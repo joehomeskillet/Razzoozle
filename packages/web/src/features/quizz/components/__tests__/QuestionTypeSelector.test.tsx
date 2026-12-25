@@ -446,7 +446,8 @@ function createListboxTestDom() {
       closest(selector: string) {
         let current = node
         while (current && current.nodeType === 1) {
-          if (selector.split(", ").some((part) => matchesSelector(current, part))) return current
+          const candidate = current
+          if (selector.split(", ").some((part) => matchesSelector(candidate, part))) return current
           current = current.parentNode
         }
         return null

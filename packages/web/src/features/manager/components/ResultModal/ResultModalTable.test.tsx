@@ -300,7 +300,7 @@ describe("ResultModalTable", () => {
 
     expect(markup).toContain("Falsch")
     expect(markup).not.toMatch(
-      /answer-[1-4]|answer-text|text-white|state-(correct|wrong)/,
+      /answer-[1-4]|answer-text|text-white|state-(correct|wrong)/, // token-ok: checks forbidden classes are absent
     )
   })
 

@@ -16,8 +16,8 @@
  *   4. `pnpm vendor:import` konvertiert und schreibt in `optimized/fixed/`.
  */
 
-const { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync, statSync } = require("node:fs")
-const { join, dirname } = require("node:path")
+const { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync, statSync } = process.getBuiltinModule("node:fs")
+const { join, dirname } = process.getBuiltinModule("node:path")
 
 const REPO_ROOT = join(__dirname, "..", "..")
 const VENDOR_LOCAL = join(REPO_ROOT, "packages/web/src/assets/experiences/flower-battle/vendor-local")

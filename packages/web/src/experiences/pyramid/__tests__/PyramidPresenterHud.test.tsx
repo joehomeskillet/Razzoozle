@@ -54,7 +54,7 @@ vi.mock("react-i18next", () => ({
     // fixed placeholder list per new key.
     t: (
       key: string,
-      options?: Record<string, unknown> & { defaultValue?: string },
+      options?: Record<string, string | number | boolean> & { defaultValue?: string },
     ) => {
       if (options?.defaultValue) {
         return Object.keys(options).reduce((str, optKey) => {

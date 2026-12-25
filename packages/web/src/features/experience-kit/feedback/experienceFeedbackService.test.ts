@@ -38,7 +38,16 @@ vi.mock("@razzoozle/web/features/theme/store", () => ({
 }))
 
 // Mock Audio globally (node environment doesn't have it).
-function MockAudio(this: any, url: string) {
+function MockAudio(this: {
+  url: string
+  volume: number
+  currentTime: number
+  preload: string
+  pause: ReturnType<typeof vi.fn>
+  play: ReturnType<typeof vi.fn>
+  load: ReturnType<typeof vi.fn>
+  addEventListener: ReturnType<typeof vi.fn>
+}, url: string) {
   this.url = url
   this.volume = 1
   this.currentTime = 0
@@ -49,7 +58,8 @@ function MockAudio(this: any, url: string) {
   this.addEventListener = vi.fn()
   return this
 }
-global.Audio = vi.fn(MockAudio) as any
+const audioConstructor = vi.fn(MockAudio)
+global.Audio = audioConstructor as unknown as typeof Audio
 
 // Import mocked modules after mocks are set up.
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
@@ -76,20 +86,20 @@ describe("experienceFeedbackService", () => {
   it("loads silent slots once and plays only the requested cue", () => {
     unlockAudio()
     unlockAudio()
-    const slots = vi.mocked(Audio).mock.instances
+    const slots = audioConstructor.mock.instances
     expect(slots).toHaveLength(6)
     for (const audio of slots) {
       expect(audio.load).toHaveBeenCalledOnce()
       expect(audio.play).not.toHaveBeenCalled()
     }
     fireFeedback("game-win")
-    expect(slots.filter(audio => vi.mocked(audio.play).mock.calls.length)).toHaveLength(1)
+    expect(slots.filter(audio => audio.play.mock.calls.length)).toHaveLength(1)
   })
 
   it("only the latest event can stop a shared sound slot", () => {
     const first = fireFeedback("negative-small")
     const last = fireFeedback("shield-block")
-    const audio = vi.mocked(Audio).mock.instances[0]!
+    const audio = audioConstructor.mock.instances[0]!
     first?.()
     expect(audio.pause).not.toHaveBeenCalled()
     last?.()

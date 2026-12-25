@@ -209,10 +209,10 @@ function createElement(tag: string, owner: DomDocument): DomNode {
 function createDocument(): DomDocument {
   const win = {
     document: null!,
-    HTMLElement: class HTMLElement {},
-    Element: class Element {},
-    Node: class Node {},
-    HTMLIFrameElement: class HTMLIFrameElement {},
+    HTMLElement: class HTMLElement { readonly tagName = "DIV" },
+    Element: class Element { readonly tagName = "DIV" },
+    Node: class Node { readonly nodeType = 1 },
+    HTMLIFrameElement: class HTMLIFrameElement { readonly tagName = "IFRAME" },
     matchMedia: () => ({
       matches: false,
       media: "",
@@ -329,13 +329,13 @@ function mount(node: ReactNode) {
 }
 
 function inputNode(): DomNode {
-  const found = findNode(container as DomNode, (node) => node.tagName === "INPUT")
+  const found = findNode(container!, (node) => node.tagName === "INPUT")
   if (!found) throw new Error("name input missing")
   return found
 }
 
 function errorNode(): DomNode | null {
-  return findNode(container as DomNode, (node) => node.getAttribute("id") === "name-error")
+  return findNode(container!, (node) => node.getAttribute("id") === "name-error")
 }
 
 function typeName(value: string) {
@@ -345,7 +345,7 @@ function typeName(value: string) {
 }
 
 function submit() {
-  const form = findNode(container as DomNode, (node) => node.tagName === "FORM")
+  const form = findNode(container!, (node) => node.tagName === "FORM")
   if (!form) throw new Error("name form missing")
   // Browsers fire no submit event while a typed value is below minLength. The
   // real Enter key is covered by __tests__/e2e/native-input.spec.ts.

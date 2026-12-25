@@ -323,10 +323,11 @@ it("returns focus to the create button after the vocabulary confirm dialog is ca
   click(button("quizz:vokabel.createQuestions"))
   click(button("common:cancel"))
   // Radix calls this when the dialog closes, by Cancel or by Escape alike.
-  const event = { preventDefault: vi.fn() } as unknown as Event
+  const preventDefault = vi.fn()
+  const event = { preventDefault } as unknown as Event
   perform(() => alertOnCloseAutoFocus?.(event))
 
   expect(createButtonId).toBeTruthy()
-  expect(event.preventDefault).toHaveBeenCalled()
+  expect(preventDefault).toHaveBeenCalled()
   expect(focused).toEqual([createButtonId])
 })

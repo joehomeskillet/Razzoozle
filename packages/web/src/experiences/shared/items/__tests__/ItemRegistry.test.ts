@@ -77,7 +77,7 @@ describe("ItemRegistry (per-game per-player inventory)", () => {
       const map = createEmptyInventoryMap()
       const seeded = ensureInventory(map, "g1", "p1")
       // Drop "push-down" to simulate a future descriptor removal.
-      const existing = seeded.get(inventoryKey("g1", "p1")) as ItemInventory
+      const existing = seeded.get(inventoryKey("g1", "p1"))!
       const brokenEntry: ItemInventory = { ...existing, "push-down": 0 }
       const broken = new Map<string, ItemInventory>(seeded)
       broken.set(inventoryKey("g1", "p1"), brokenEntry)

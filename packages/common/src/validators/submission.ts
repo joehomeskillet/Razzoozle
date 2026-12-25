@@ -6,7 +6,7 @@ import { questionReadValidator, questionValidator } from "./quizz"
 // VARCHAR(50) counts code points, not UTF-16 units.
 const storedCategoryValidator = z
   .string()
-  .refine((category) => [...category].length <= 50, "errors:submission.invalid")
+  .refine((category) => Array.from(category).length <= 50, "errors:submission.invalid")
 
 // Leave room for the REST prefix and the recipient's i64 in safe_id (VARCHAR(100)).
 const clientSubmissionId = z
@@ -21,7 +21,7 @@ export const submissionValidator = z.object({
   submittedBy: storedNameValidator,
   question: questionValidator.superRefine(({ question }, ctx) => {
     const trimmed = trimWhiteSpace(question)
-    if (!trimmed || [...trimmed].length > 1000) {
+    if (!trimmed || Array.from(trimmed).length > 1000) {
       ctx.addIssue({
         code: "custom",
         message: trimmed ? "errors:submission.invalid" : "errors:quizz.questionEmpty",

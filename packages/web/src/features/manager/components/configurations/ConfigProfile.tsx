@@ -89,7 +89,7 @@ const ConfigProfile = () => {
 
   const loadKeyStatus = useCallback(async () => {
     if (pendingKeyStatus.current) return
-    const request = Symbol()
+    const request = Symbol("key status")
     pendingKeyStatus.current = request
 
     setKeyStatusFailed(false)
@@ -128,7 +128,7 @@ const ConfigProfile = () => {
 
   const changeKey = async (providerId: string, key?: string) => {
     if (key === "" || keyControlsDisabled || pendingKeyChange.current) return
-    const request = Symbol()
+    const request = Symbol("key change")
     pendingKeyChange.current = request
     setKeyChangePending(true)
     const reply = key === undefined
@@ -141,7 +141,7 @@ const ConfigProfile = () => {
     if ("error" in reply) return
 
     const configured = key !== undefined
-    if ((reply.status[providerId] === true) !== configured) {
+    if (Object.is(reply.status[providerId], true) !== configured) {
       toast.error(t("errors:ai.userKeyOperationFailed"))
     } else if (configured) {
       setKeyInputs((current) => ({ ...current, [providerId]: "" }))

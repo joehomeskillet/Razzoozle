@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![6,165 passing tests](https://img.shields.io/badge/tests-6165%20passed-3DBFA0)
+![6,471 passing tests](https://img.shields.io/badge/tests-6471%20passed-3DBFA0)
 
 **[▶ Live demo](https://rust.razzoozle.xyz)** · **[🌐 Showcase](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Docs](docs/)** · **[Report an issue](https://github.com/joehomeskillet/Razzoozle/issues)** · *forked from [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -74,7 +74,7 @@ Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket
 | 🏆 | **Gamification** — 14 achievements, medals, streaks, confetti and sound chimes, plus a personal trophy gallery. |
 | 🥇 | **End-game awards recap** — an animated superlatives sequence (fastest finger, biggest climber, longest streak, comeback kid…) showing each winner's avatar + name, auto-paced in autoplay. |
 | 👥 | **Game & team modes** — classic presenter quiz plus 3 visual experience modes (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), red/blue/green/yellow team mode (`self` or `auto` assignment + balance), speed vs accuracy scoring, `full`/`top3`/`private` end screens, and optional low-latency mode (`lowLatencyMode`). |
-| 📱 | **Solo, practice & study** — practise any quiz alone via `/quizz/:id/solo` (score history) or `/quizz/:id/practice`. Study (`/quizz/:id/study`) is different: it shows the solutions, so the server checks access first. With a database, the study page opens only quizzes with visibility `public` and gets HTTP 403 for all others; stored quizzes default to `org`. |
+| 📱 | **Solo, practice & study** — play on your own in `/quizz/:id/solo` (with score history) or `/quizz/:id/practice`. Solo shows the solution after an incorrect answer when access permits. Study (`/quizz/:id/study`) shows solutions up front. With a database, anonymous visitors can study public quizzes. Stored quizzes default to `org`. |
 | 🏫 | **Class mode for schools** — an optional teacher mode: create classes, manage a student roster (add students, move them between classes, remove), give each student their own 4-emoji PIN, and assign a quiz to a whole class with a deadline, an attempt limit and privacy-first pseudonymous result tracking. |
 | ✍️ | **Seventeen question types** — `choice`, `boolean`, `slider`, `multiple-select`, `type-answer`, `sentence-builder`, `mathematik`, `wortarten`, `sequencing`, `fill-blank`, `matching`, `drop-pin`, plus 5 unscored formats (`poll`, `word-cloud`, `brainstorm`, `confidence`, `micro-lesson`), on top of the classic colored-tile answers. |
 | 📳 | **Mobile haptics** — optional vibration feedback on player phones for the countdown and answers, with reduced-motion support. |
@@ -85,7 +85,7 @@ Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket
 | 📺 | **Beamer kiosk + restart recovery** — `/display` & `/satellite` projector views, low-latency mode, automatic game-state and result-outbox checkpoints, reconnect grace (`10 s`), and an MCP server for AI-tool control. |
 | 🎛️ | **Unified manager console** — a redesigned manager UI with a row-based system, multi-select actions, bulk operations, and consistent controls across all `17` built-in management tabs. |
 
-The local test suites recorded **6,165 passes**: 229 in `@razzoozle/common`, 4,546 in `@razzoozle/web`, and 1,390 in the default Rust workspace run. The total excludes the web suite's 5 skipped tests and 1 todo, plus 128 ignored Rust tests. PostgreSQL integration tests run separately under `rust/gate.sh`.
+Release 3 recorded **6,471 passing tests** (4,795 web, 229 common, and 1,447 in the default Rust workspace run). PostgreSQL integration tests run separately under `rust/gate.sh`.
 
 Server safeguards include path-traversal allowlisting, caps of 100 active games and 200 players per game, rate limits of 1,200 solo requests per minute per throttle key and 60 game creations per hour per account, login and PIN throttles, and server-issued host tokens. The Docker image includes a liveness check (`rust/Dockerfile`). Historically load-tested to **600 concurrent players**.
 

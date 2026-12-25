@@ -106,7 +106,7 @@ function createDom() {
   const win = {
     ...target,
     document: doc,
-    HTMLIFrameElement: class {},
+    HTMLIFrameElement: function HTMLIFrameElement() {},
     setTimeout,
     clearTimeout,
   }

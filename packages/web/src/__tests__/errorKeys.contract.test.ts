@@ -20,11 +20,11 @@ const variants = Object.keys({
 } satisfies Record<ErrorVariant, true>)
 
 const templateKeys = new Map<string, string[]>([
-  ["errors:${variant}.title", variants.map((variant) => `${variant}.title`)],
-  ["errors:${variant}.description", variants.map((variant) => `${variant}.description`)],
-  ["errors:quotes.${variant}", variants.map((variant) => `quotes.${variant}`)],
-  ["errors:assignment.${assignment.error}", ["notFound", "closed", "networkLoad", "quizMismatch"].map((error) => `assignment.${error}`)],
-  ["errors:game.${error}", ["statusError", "networkError"].map((error) => `game.${error}`)],
+  [`errors:\${variant}.title`, variants.map((variant) => `${variant}.title`)],
+  [`errors:\${variant}.description`, variants.map((variant) => `${variant}.description`)],
+  [`errors:quotes.\${variant}`, variants.map((variant) => `quotes.${variant}`)],
+  [`errors:assignment.\${assignment.error}`, ["notFound", "closed", "networkLoad", "quizMismatch"].map((error) => `assignment.${error}`)],
+  [`errors:game.\${error}`, ["statusError", "networkError"].map((error) => `game.${error}`)],
 ])
 
 function* sourceFiles(directory: string): Generator<string> {

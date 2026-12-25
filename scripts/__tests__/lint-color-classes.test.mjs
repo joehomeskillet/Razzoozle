@@ -96,7 +96,7 @@ test("classes are read from string literals, not from comments or incomplete fra
   const code = [
     "// text-comment",
     'const a = <p className="flex hover:bg-surface-3 text-ink" />',
-    "const b = `border-line bg-answer-${n} text-ink-muted`",
+    `const b = \`border-line bg-answer-\${n} text-ink-muted\``,
     'const type = "fill-blank"',
     'const style = { "--set-from-js": 1 }',
   ].join("\n");

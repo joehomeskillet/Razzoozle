@@ -140,25 +140,23 @@ const result = validate();
 // Output
 if (isJsonFlag) {
   console.log(JSON.stringify(result, null, 2));
+} else if (result.valid) {
+  console.log(`\n✓ Release Notes Gate PASSED`);
+  console.log(`  Version: [${result.version}]`);
+  console.log(`  Migrations: ${result.migrationCount} file(s)`);
+  console.log(`  Status: Documentation verified\n`);
 } else {
-  if (result.valid) {
-    console.log(`\n✓ Release Notes Gate PASSED`);
-    console.log(`  Version: [${result.version}]`);
-    console.log(`  Migrations: ${result.migrationCount} file(s)`);
-    console.log(`  Status: Documentation verified\n`);
-  } else {
-    console.log(`\n✘ Release Notes Gate FAILED\n`);
-    result.errors.forEach((err) => {
-      console.log(`  ✘ ${err}`);
+  console.log(`\n✘ Release Notes Gate FAILED\n`);
+  result.errors.forEach((err) => {
+    console.log(`  ✘ ${err}`);
+  });
+  if (result.warnings.length > 0) {
+    console.log(`\n  Warnings:`);
+    result.warnings.forEach((warn) => {
+      console.log(`  ⚠ ${warn}`);
     });
-    if (result.warnings.length > 0) {
-      console.log(`\n  Warnings:`);
-      result.warnings.forEach((warn) => {
-        console.log(`  ⚠ ${warn}`);
-      });
-    }
-    console.log();
   }
+  console.log();
 }
 
 process.exit(result.valid ? 0 : 1);

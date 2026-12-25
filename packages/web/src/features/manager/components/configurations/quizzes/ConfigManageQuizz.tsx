@@ -217,7 +217,7 @@ const ConfigManageQuizz = () => {
           aria-label={t("manager:tabs.quizz")}
           ref={listRef}
           tabIndex={-1}
-          className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
         >
           <QuizzList
             quizz={quizz}

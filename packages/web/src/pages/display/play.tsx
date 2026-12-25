@@ -413,6 +413,7 @@ const DisplayPlayPage = () => {
 export const Route = createFileRoute("/display/play")({
   component: DisplayPlayPage,
   validateSearch: ({ gameId }: Record<string, unknown>): { gameId?: string } => ({
+    // oxlint-disable-next-line typescript/no-base-to-string -- Preserve String coercion for all defined router search values.
     gameId: gameId === undefined ? undefined : String(gameId),
   }),
 })

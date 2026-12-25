@@ -24,7 +24,6 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, resolve, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
 import { createGzip } from "node:zlib"
-import { promisify } from "node:util"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const DIST_PATH = resolve(__dirname, "../dist")
@@ -35,8 +34,8 @@ const SINGLE_CHUNK_LIMIT = 800 * 1024 // 800 KB uncompressed
 
 function parseArgs(argv) {
   let json = false
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--json") {
+  for (const arg of argv) {
+    if (arg === "--json") {
       json = true
     }
   }

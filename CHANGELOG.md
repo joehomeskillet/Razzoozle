@@ -18,6 +18,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
+## [Release 3] — 2026-12-25
+
+### Changed
+
+- The quiz entry, teacher sign-in and waiting room show the new logo. The join screen keeps PIN entry, player selection and keyboard focus clear, including when joining a class with an emoji PIN.
+- Live answer fields are easier to read and tap on small screens and easier to see on a projector. Players see confirmation when the server accepts their answer.
+- The quiz editor fits smaller screens, shows validation errors at the fields that need attention, and can recover older drafts.
+- Teachers can return to a waiting room after leaving it. Players can reconnect after a network interruption in the same tab.
+
+### Fixed
+
+- After an incorrect solo answer, the solution appears when the player has access to it. Graded assignments keep the solution hidden.
+- After a restart, the server can reopen an interrupted question from a usable checkpoint. Answers already in that checkpoint count once, and players who still need to answer get time to reconnect.
+
+### Technical
+
+- The web build targets Chrome 100 and iOS 16.0. Joining no longer loads the animated stage renderer. The stage can lower its rendering quality on slower devices.
+- Media and fonts stream with cache validation. Recovery handles failed page and translation loads, and assignment PIN checks have a separate per-client budget.
+
 ## [3.0.0] — 2026-07-23
 
 **Breaking: Rust-only deployment.** The Node.js backend and dual-stack Docker

@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![6165 项测试通过](https://img.shields.io/badge/tests-6165%20passed-3DBFA0)
+![6471 项测试通过](https://img.shields.io/badge/tests-6471%20passed-3DBFA0)
 
 **[▶ 在线演示](https://rust.razzoozle.xyz)** · **[🌐 展示](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 文档](docs/)** · **[报告问题](https://github.com/joehomeskillet/Razzoozle/issues)** · *衍生自 [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -74,7 +74,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 | 🏆 | **游戏化** —— 14 项成就、勋章、连胜、彩带和音效，加上个人奖杯库。 |
 | 🥇 | **游戏结束奖项回顾** —— 动画超级形容词序列（最快的手指、最大的爬升者、最长连胜、王者归来…），展示每个获胜者的头像和名字，自动播放。 |
 | 👥 | **游戏与团队模式** —— 经典演示测验加 3 种视觉体验模式（`pyramidClimb`、`deepSeaEscape`、`flowerBattle`），红 / 蓝 / 绿 / 黄团队模式（`self` 或 `auto` 分配与平衡）、计分模式（`speed` vs `accuracy`）、结束画面（`full`/`top3`/`private`）和低延迟模式（`lowLatencyMode`）。 |
-| 📱 | **单人、练习与学习** —— 通过 `/quizz/:id/solo`（含得分历史）或 `/quizz/:id/practice` 独自练习任何测验。学习模式（`/quizz/:id/study`）有所不同：它会显示答案，因此服务器会先检查访问权限。使用数据库时，学习页面只能打开可见性为 `public` 的测验，其他测验一律返回 HTTP 403；已保存测验的默认值为 `org`。 |
+| 📱 | **单人、练习与学习** —— 可通过 `/quizz/:id/solo`（含得分历史）或 `/quizz/:id/practice` 独自作答。单人模式下，答错后有权限的玩家可以看到正确答案。学习模式（`/quizz/:id/study`）从一开始就显示答案。使用数据库时，匿名访客可以学习公开的测验。已保存测验的默认可见性是 `org`。 |
 | 🏫 | **学校班级模式** —— 可选的教师模式：创建班级、管理学生名单（添加学生、在班级间移动、删除），为每个学生分配 4 字符表情 PIN，并为整个班级分配测验，支持截止日期、尝试次数限制和隐私优先的匿名结果追踪。 |
 | ✍️ | **十七种题型** —— `choice`、`boolean`、`slider`、`multiple-select`、`type-answer`、`sentence-builder`、`mathematik`、`wortarten`、`sequencing`、`fill-blank`、`matching`、`drop-pin` 以及 5 种不计分题型（`poll`、`word-cloud`、`brainstorm`、`confidence`、`micro-lesson`），保留经典的彩色答题方块。 |
 | 📳 | **移动振动反馈** —— 在玩家手机上为倒计时和答题提供可选振动反馈，尊重减少动态效果偏好。 |
@@ -85,7 +85,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 | 📺 | **投影仪展示 + 重启恢复** —— `/display` 和 `/satellite` 投影仪视图、低延迟模式、游戏状态与结果发送队列的自动检查点、重连宽限（`10 s`），以及用于 AI 工具控制的 MCP 服务器。 |
 | 🎛️ | **统一主持人控制台** —— 重新设计的主持人 UI，采用行基系统、多选操作、批量操作和涵盖全部 `17` 个内置管理标签的一致控制。 |
 
-本地测试套件记录到 **6165 项测试通过**：`@razzoozle/common` 229 项、`@razzoozle/web` 4546 项、Rust 工作区默认运行 1390 项。该总数不含 Web 套件中跳过的 5 项和 1 项待办，也不含被忽略的 128 项 Rust 测试。PostgreSQL 集成测试在 `rust/gate.sh` 中单独运行。
+第 3 版共有 **6471 项测试通过**（Web 4795 项、Common 229 项、Rust 工作区默认运行 1447 项）。PostgreSQL 集成测试通过 `rust/gate.sh` 单独运行。
 
 服务器防护措施包括路径遍历白名单、最多 100 个进行中的游戏和每局 200 名玩家的上限、每个限流键每分钟 1200 次单人请求和每个账户每小时创建 60 场游戏的速率限制、登录与 PIN 限流，以及由服务器签发的主持人令牌。Docker 镜像包含存活检查（`rust/Dockerfile`）。历史负载测试达到 **600 名并发玩家**。
 

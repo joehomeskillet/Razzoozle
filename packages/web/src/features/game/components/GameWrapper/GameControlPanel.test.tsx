@@ -139,7 +139,7 @@ function installDom() {
     createTextNode: (text: string) => createDomElement("#text", doc, text),
   } as DomDocument
   doc.body = createDomElement("body", doc)
-  const win = { document: doc, HTMLIFrameElement: class HTMLIFrameElement {} }
+  const win = { document: doc, HTMLIFrameElement: function HTMLIFrameElement() {} }
   doc.defaultView = win
   vi.stubGlobal("window", win)
   vi.stubGlobal("document", doc)

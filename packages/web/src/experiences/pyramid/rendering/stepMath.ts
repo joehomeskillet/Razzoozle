@@ -97,7 +97,7 @@ export function climbWaypoints(
   const step = clampedFrom <= clampedTo ? 1 : -1;
 
   let current = clampedFrom;
-  while ((step > 0 && current <= clampedTo) || (step < 0 && current >= clampedTo)) {
+  while (step > 0 ? current <= clampedTo : current >= clampedTo) {
     waypoints.push({
       x: laneX,
       y: terraceYForStep(current, stepCount),
@@ -260,7 +260,7 @@ export function backdropClimbWaypoints(
   const step = clampedFrom <= clampedTo ? 1 : -1;
 
   let current = clampedFrom;
-  while ((step > 0 && current <= clampedTo) || (step < 0 && current >= clampedTo)) {
+  while (step > 0 ? current <= clampedTo : current >= clampedTo) {
     waypoints.push({
       x: backdropLaneXForStep(current, stepCount, slot, teamCount),
       y: backdropTerraceYForStep(current, stepCount),

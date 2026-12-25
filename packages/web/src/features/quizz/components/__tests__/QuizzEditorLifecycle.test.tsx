@@ -1960,8 +1960,9 @@ it("attributes overlapping import and editor load replies to their own requests"
   vi.stubGlobal("FileReader", FakeFileReader)
   for (const subject of ["Import A", "Import B"]) {
     const files = [new File([JSON.stringify({ subject, questions: [question] })], "quiz.json")]
+    const list = quizList
     await act(async () => {
-      quizList.handleImport({ target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>)
+      list.handleImport({ target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>)
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
   }

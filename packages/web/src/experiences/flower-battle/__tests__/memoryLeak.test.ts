@@ -20,7 +20,6 @@ import {
   attachGardenPixiApplication,
   type GardenPixiDocument,
   type GardenPixiEnvironment,
-  type GardenPixiResizeObserver,
 } from "../attachGardenPixiApplication"
 import { createEmptyGardenScene } from "../garden-pixi.types"
 import type {
@@ -74,9 +73,8 @@ function createBrowserFake() {
         ResizeObserverFake as unknown as GardenPixiEnvironment["ResizeObserver"],
       document: documentFake as unknown as GardenPixiDocument,
     } satisfies GardenPixiEnvironment,
-    resizeObserver: resizeObserver as unknown as GardenPixiResizeObserver & {
-      observe: ReturnType<typeof vi.fn>
-    },
+    document: documentFake,
+    resizeObserver,
     visibilityListeners,
     getResizeCallback() {
       return resizeCallback
@@ -176,7 +174,7 @@ describe("Flower Battle host memory-leak guard", () => {
     expect(sceneDestroy).toHaveBeenCalledTimes(LIFECYCLE_CYCLES)
     expect(browser.visibilityListeners.size).toBe(0)
     expect(
-      browser.environment.document.removeEventListener,
+      browser.document.removeEventListener,
     ).toHaveBeenCalledTimes(LIFECYCLE_CYCLES)
     expect(browser.resizeObserver.disconnect).toHaveBeenCalledTimes(
       LIFECYCLE_CYCLES,
@@ -206,7 +204,7 @@ describe("Flower Battle host memory-leak guard", () => {
     expect(destroy).toHaveBeenCalledTimes(1)
     expect(browser.resizeObserver.disconnect).toHaveBeenCalledTimes(1)
     expect(
-      browser.environment.document.removeEventListener,
+      browser.document.removeEventListener,
     ).toHaveBeenCalledTimes(1)
   })
 

@@ -115,7 +115,7 @@ function installDocument() {
   const win = {
     document: null as unknown as DomDocument,
     event: undefined,
-    HTMLIFrameElement: class HTMLIFrameElement {},
+    HTMLIFrameElement: class HTMLIFrameElement { readonly tagName = "IFRAME" },
     addEventListener() {},
     removeEventListener() {},
   }

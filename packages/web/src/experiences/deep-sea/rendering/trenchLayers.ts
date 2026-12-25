@@ -230,8 +230,8 @@ function drawStarfish(
   cx: number,
   cy: number,
   color: number,
-  scale: number = 1.0,
-  rotationDeg: number = 0,
+  scale = 1.0,
+  rotationDeg = 0,
 ): void {
   const g = new Graphics()
   g.label = `seafloor-starfish-${Math.round(cx)}`
@@ -257,8 +257,8 @@ function drawShell(
   cx: number,
   cy: number,
   color: number,
-  scale: number = 1.0,
-  rotationDeg: number = 0,
+  scale = 1.0,
+  rotationDeg = 0,
 ): void {
   const g = new Graphics()
   g.label = `seafloor-shell-${Math.round(cx)}`
@@ -307,7 +307,7 @@ function drawShell(
 function paintSeafloorDecor(
   layer: Container,
   palette: DeepSeaPalette,
-  sectionIndex: number = 0,
+  sectionIndex = 0,
   terrainTextures?: Texture[],
   decorTextures?: Texture[],
 ): void {
@@ -428,7 +428,7 @@ function paintSeafloorDecor(
 
 export function buildFarRockLayer(
   palette: DeepSeaPalette,
-  sectionIndex: number = 0,
+  sectionIndex = 0,
   _sectionWidth: number = SECTION_WIDTH,
   terrainTextures?: Texture[],
   decorTextures?: Texture[],
@@ -646,7 +646,7 @@ function paintCoralFans(layer: Container, palette: DeepSeaPalette, sectionIndex:
   }
 }
 
-export function buildBioDecorLayer(palette: DeepSeaPalette, sectionIndex: number = 0, sectionWidth: number = SECTION_WIDTH, coralTextures?: Texture[], kelpTextures?: Texture[]): Container {
+export function buildBioDecorLayer(palette: DeepSeaPalette, sectionIndex = 0, sectionWidth: number = SECTION_WIDTH, coralTextures?: Texture[], kelpTextures?: Texture[]): Container {
   const layer = new Container()
   layer.label = "layer-bio-decor"
   const h = TRENCH_LOGICAL_HEIGHT
