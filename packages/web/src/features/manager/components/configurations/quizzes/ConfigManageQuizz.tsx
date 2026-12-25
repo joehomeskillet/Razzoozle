@@ -42,6 +42,7 @@ const ConfigManageQuizz = () => {
     activeQuizz,
     archivedQuizz,
     hasMatches,
+    busy,
     handleExport,
     handleBulkDelete,
     handleDelete,
@@ -217,6 +218,7 @@ const ConfigManageQuizz = () => {
           showArchived={showArchived}
           navigate={navigate}
           toggleSelect={selection.toggle}
+          busy={busy}
           handleExport={handleExport}
           handleArchived={handleArchived}
           setPendingDelete={setPendingDelete}

@@ -26,6 +26,7 @@ export const CatalogQuestionForm = ({
   const { t } = useTranslation()
   const { labels } = useLabelManager()
   const klassenEnabled = useManagerStore((s) => s.config?.klassenEnabled ?? false)
+  const readOnly = mode === "view"
 
   // Labels stay a draft until the entry is saved, so "cancel" discards them too.
   const handleLabelToggle = (labelId: number) => {
@@ -37,6 +38,10 @@ export const CatalogQuestionForm = ({
   }
 
   const handleSave = () => {
+    if (readOnly) {
+      return
+    }
+
     const { question, error } = prepareCatalogQuestion(currentQuestion)
 
     if (error !== undefined) {
@@ -64,9 +69,19 @@ export const CatalogQuestionForm = ({
         inert={saving}
         className="flex min-h-0 flex-1 flex-col bg-[var(--surface-2)]"
       >
-        <div className="flex min-h-0 flex-1 flex-col">
+        <fieldset
+          disabled={readOnly}
+          aria-disabled={readOnly || undefined}
+          className="flex min-h-0 min-w-0 flex-1 flex-col"
+          onPointerDownCapture={
+            readOnly ? (event) => event.stopPropagation() : undefined
+          }
+          onKeyDownCapture={
+            readOnly ? (event) => event.stopPropagation() : undefined
+          }
+        >
           <QuestionEditor excludeTypes={["vokabelliste"]} />
-        </div>
+        </fieldset>
 
         <div className="flex shrink-0 flex-col gap-4 border-t border-[var(--line)] bg-[var(--surface-2)] p-4 sm:p-6">
           <section className="flex flex-col gap-2">
@@ -81,6 +96,7 @@ export const CatalogQuestionForm = ({
                 id="catalog-tags"
                 value={tagsValue}
                 onChange={(e) => onTagsChange(e.target.value)}
+                readOnly={readOnly}
                 placeholder={t("manager:catalog.tagsPlaceholder")}
                 className="min-h-11 w-full rounded-[var(--radius-theme)]"
               />
@@ -107,6 +123,7 @@ export const CatalogQuestionForm = ({
                           type="button"
                           variant="ghost"
                           size="md"
+                          disabled={readOnly}
                           onClick={() => handleLabelToggle(label.id)}
                           className={`rounded-full px-3 py-1.5 text-xs ${
                             isSelected
@@ -134,17 +151,19 @@ export const CatalogQuestionForm = ({
           onClick={onClose}
           disabled={saving}
         >
-          {t("common:cancel")}
+          {t(readOnly ? "common:close" : "common:cancel")}
         </Button>
-        <Button
-          type="button"
-          variant="primary"
-          onClick={handleSave}
-          disabled={saving}
-          aria-busy={saving}
-        >
-          {t("common:save")}
-        </Button>
+        {!readOnly && (
+          <Button
+            type="button"
+            variant="primary"
+            onClick={handleSave}
+            disabled={saving}
+            aria-busy={saving}
+          >
+            {t("common:save")}
+          </Button>
+        )}
       </footer>
     </>
   )

@@ -23,7 +23,7 @@ import {
 } from "@razzoozle/web/features/manager/components/console"
 import { useLabelManager } from "@razzoozle/web/features/manager/components/configurations/labels/useLabelManager"
 import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
-import { Library, Pencil, Plus, SearchX, Trash2 } from "lucide-react"
+import { Eye, Library, Pencil, Plus, SearchX, Trash2 } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
 import { useTranslation } from "react-i18next"
 import {
@@ -69,6 +69,7 @@ const ConfigCatalog = () => {
     handleLabelAssign,
     startSave,
     saving,
+    deleting,
   } = useCatalogManager()
 
   return (
@@ -144,14 +145,17 @@ const ConfigCatalog = () => {
           />
         ) : (
           <>
-            {filteredEntries.length > 0 && (
+            {filteredEntries.some((entry) => entry.canEdit !== false) && (
               <SelectAllControl
                 id="catalog-select-all"
                 data-testid="catalog-select-all"
                 allSelected={selection.allSelected}
                 someSelected={selection.someSelected}
                 selectedCount={selection.selected.size}
-                totalCount={filteredEntries.length}
+                totalCount={
+                  filteredEntries.filter((entry) => entry.canEdit !== false)
+                    .length
+                }
                 onToggleAll={selection.toggleAll}
               />
             )}
@@ -161,6 +165,8 @@ const ConfigCatalog = () => {
               {...listContainerMotion(reducedMotion)}
             >
               {filteredEntries.map((entry, index) => {
+                const canEdit = entry.canEdit !== false
+                const canOpenEditor = canEdit && !deleting
                 const type = entry.question.type ?? "choice"
                 const source = entry.source ?? "manual"
                 const entryLabelIds = entry.labelIds ?? []
@@ -187,7 +193,10 @@ const ConfigCatalog = () => {
                       selection={
                         <RowSelectionControl
                           checked={selection.isSelected(entry.id)}
-                          onChange={() => selection.toggle(entry.id)}
+                          disabled={!canEdit}
+                          onChange={() => {
+                            if (canEdit) selection.toggle(entry.id)
+                          }}
                           ariaLabel={t("manager:catalog.selectEntry", {
                             name: entry.question.question,
                           })}
@@ -201,9 +210,14 @@ const ConfigCatalog = () => {
                       onClick={(event?: ClickEvent) =>
                         openEditModal(entry, event)
                       }
-                      bodyLabel={t("manager:catalog.editEntry", {
-                        name: entry.question.question,
-                      })}
+                      bodyLabel={t(
+                        canOpenEditor
+                          ? "manager:catalog.editEntry"
+                          : "manager:catalog.viewEntry",
+                        {
+                          name: entry.question.question,
+                        },
+                      )}
                       meta={
                         <span className="flex flex-wrap items-center gap-2">
                           <Badge>
@@ -223,18 +237,22 @@ const ConfigCatalog = () => {
                                 <LabelChip
                                   key={label.id}
                                   label={label}
-                                  onRemove={() => {
-                                    handleLabelAssign(
-                                      entry.id,
-                                      entryLabelIds.filter(
-                                        (id) => id !== label.id,
-                                      ),
-                                    )
-                                  }}
+                                  onRemove={
+                                    canEdit
+                                      ? () => {
+                                          handleLabelAssign(
+                                            entry.id,
+                                            entryLabelIds.filter(
+                                              (id) => id !== label.id,
+                                            ),
+                                          )
+                                        }
+                                      : undefined
+                                  }
                                 />
                               ))}
 
-                            {klassenEnabled && availableLabels.length > 0 && (
+                            {canEdit && klassenEnabled && availableLabels.length > 0 && (
                               <Select.Root
                                 value=""
                                 onValueChange={(val: string) => {
@@ -293,23 +311,37 @@ const ConfigCatalog = () => {
                         )
                       }
                       actions={[
-                        {
-                          key: "edit",
-                          icon: Pencil,
-                          label: t("manager:catalog.edit"),
-                          onClick: (event?: ClickEvent) =>
-                            openEditModal(entry, event),
-                        },
+                        canOpenEditor
+                          ? {
+                              key: "edit",
+                              icon: Pencil,
+                              label: t("manager:catalog.edit"),
+                              onClick: (event?: ClickEvent) =>
+                                openEditModal(entry, event),
+                            }
+                          : {
+                              key: "view",
+                              icon: Eye,
+                              label: t("manager:catalog.view"),
+                              onClick: (event?: ClickEvent) =>
+                                openEditModal(entry, event),
+                            },
                         {
                           key: "delete",
                           icon: Trash2,
                           label: t("manager:catalog.delete"),
                           destructive: true,
-                          onClick: () =>
+                            disabled: !canEdit || deleting,
+                          title: canEdit
+                            ? undefined
+                            : t("manager:catalog.locked"),
+                          onClick: () => {
+                            if (!canEdit) return
                             setPendingDelete({
                               id: entry.id,
                               question: entry.question.question,
-                            }),
+                            })
+                          },
                         },
                       ]}
                     />
@@ -365,6 +397,7 @@ const ConfigCatalog = () => {
                   iconName: "Delete",
                   intent: "danger",
                   label: t("manager:catalog.bulkDelete"),
+                  disabled: deleting,
                   onClick: () => setBulkDeleteOpen(true),
                   testId: "catalog-bulk-delete-btn",
                 },
@@ -375,6 +408,7 @@ const ConfigCatalog = () => {
                   iconName: "Create",
                   intent: "primary",
                   label: t("manager:catalog.addManual"),
+                  disabled: deleting,
                   onClick: openAddModal,
                   testId: "catalog-create-btn",
                 },

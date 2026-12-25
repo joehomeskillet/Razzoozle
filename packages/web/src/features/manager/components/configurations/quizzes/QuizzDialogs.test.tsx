@@ -418,6 +418,7 @@ const listProps = (
   showArchived: true,
   navigate: vi.fn() as ComponentProps<typeof QuizzList>["navigate"],
   toggleSelect: () => undefined,
+  busy: false,
   handleExport: () => undefined,
   handleArchived: () => undefined,
   setPendingDelete: () => undefined,
@@ -601,6 +602,33 @@ describe("QuizzList narrow actions", () => {
       view.doc.activeElement = view.doc.body
       await view.becomeNarrow()
       expect(view.doc.activeElement?.getAttribute("aria-haspopup")).toBe("menu")
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("disables export and restore while a quiz action is running", async () => {
+    const view = await mount(<QuizzList {...listProps()} busy />)
+    try {
+      const archived = rowsOf(view.doc)[2]
+      if (!archived) throw new Error("missing archived row")
+      const exportButton = buttonsOf(archived).find((button) =>
+        (button.getAttribute("aria-label") ?? "").includes("exportieren"),
+      )
+      const restore = buttonsOf(archived).find((button) =>
+        (button.getAttribute("aria-label") ?? "").includes("Wiederherstellen"),
+      )
+      if (!exportButton || !restore) throw new Error("missing locked actions")
+      expect(reactProps(exportButton)?.disabled).toBe(true)
+      expect(reactProps(restore)?.disabled).toBe(true)
+
+      await click(buttonsOf(rowsOf(view.doc)[0]).find(
+        (button) => button.getAttribute("aria-haspopup") === "menu",
+      ) as HostNode)
+      const exportItem = menuItems(view.doc).find(
+        (item) => item.getAttribute("data-testid") === "export",
+      )
+      expect(reactProps(exportItem as HostNode)?.disabled).toBe(true)
     } finally {
       await view.unmount()
     }
