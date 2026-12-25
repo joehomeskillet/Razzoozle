@@ -255,7 +255,7 @@ const ConsoleBrand = () => {
       <img
         src={theme.logo}
         alt={appTitle ?? "logo"}
-        className="h-7 w-auto shrink-0 object-contain"
+        className="h-7 w-auto min-w-0 max-w-full object-contain"
       />
     )
   }
@@ -264,7 +264,7 @@ const ConsoleBrand = () => {
     return <span className="truncate">{appTitle}</span>
   }
 
-  return <img src={logoMark} alt="logo" className="h-7 w-auto shrink-0" />
+  return <img src={logoMark} alt="logo" className="h-7 w-auto min-w-0 max-w-full object-contain" />
 }
 
 interface ConsoleBodyProps {
@@ -357,7 +357,7 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
           type="button"
           onClick={() => onSelect("play")}
           aria-label={t("manager:tabs.play")}
-          className="flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+          className="flex min-h-11 min-w-11 max-w-full items-center justify-center rounded-[var(--radius-theme)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         >
           <ConsoleBrand />
         </button>

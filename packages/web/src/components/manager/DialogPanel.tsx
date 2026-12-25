@@ -21,7 +21,7 @@ export interface DialogPanelProps {
   subtitle?: ReactNode
   /**
    * Optional action row rendered below the body, wrapped in the
-   * `mt-6 flex justify-end gap-2` shell (ConfigKlassen.tsx:340 precedent).
+   * `mt-6 flex items-center justify-end gap-2` shell.
    * DialogPanel stays presentational — callers own draft/commit/rollback
    * logic for whatever the footer's actions do.
    */
@@ -77,7 +77,7 @@ const DialogPanel = ({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Portal>
-        <Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out fixed inset-0 z-40 bg-black/40" />
+        <Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out fixed inset-0 z-50 bg-black/40" />
         <Dialog.Content
           aria-describedby={undefined}
           aria-labelledby={titleId}
@@ -138,7 +138,7 @@ const DialogPanel = ({
             <Dialog.Close asChild>
               <button
                 data-dialog-close-button
-                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center text-[var(--ink-faint)] hover:text-[var(--ink-medium)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                className="-my-2 -mr-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
                 aria-label={t("common:close")}
               >
                 <X className="size-5" />
@@ -149,7 +149,7 @@ const DialogPanel = ({
           {children}
 
           {footer && (
-            <div className="mt-6 flex justify-end gap-2">{footer}</div>
+            <div className="mt-6 flex items-center justify-end gap-2">{footer}</div>
           )}
         </Dialog.Content>
       </Portal>
