@@ -13,7 +13,6 @@ declare global {
     __fireGameStatus: (name: string, data: unknown) => void
     __fireQuestionUpdate: (current: number, total: number) => void
     __firePlayerKicked: (playerId: string) => void
-    __fireQuestionUpdate: (current: number, total: number) => void
     __fireStartWarning: () => void
     __setManagerStatus: (name: string, data: unknown) => void
     __setWortartenDisabled: (disabled: boolean) => void
