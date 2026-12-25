@@ -1386,6 +1386,32 @@ for (const viewport of [...PLAYER_VIEWPORTS, { width: 375, height: 553 }, { widt
   }
 }
 
+for (const [width, height] of [[375, 553], [360, 560], [320, 568]]) {
+  test(`live image shows long answers above the name bar at ${width}x${height}`, async ({ page }) => {
+    const labels = [
+      "Basel am Rhein im Nordwesten",
+      "Bern an der Aare in der Mitte",
+      "Genf am Genfersee ganz im Westen",
+      "Lugano am Luganersee im Süden",
+    ]
+    await openBoard(page, { width, height }, "live", {
+      ...choiceQuestion, question: threeLines, answers: labels, media: mediaFixtures.image,
+    })
+    const image = page.getByRole("img", { name: threeLines })
+    await expectMediaLoaded(image, "image")
+    const media = await box(image)
+    expect(media.height).toBeGreaterThanOrEqual(96)
+    expect(media.width).toBeGreaterThanOrEqual(128)
+    const answers = page.getByRole("button", { name: /Basel|Bern|Genf|Lugano/ })
+    await expect(answers).toHaveCount(4)
+    expect(await hiddenEdges(answers)).toEqual([])
+    for (const part of [page.getByRole("timer"), page.getByText(deGame.hud.answers, { exact: true })]) {
+      await expect(part).toBeVisible()
+      expect(await hiddenEdges(part)).toEqual([])
+    }
+  })
+}
+
 test("reduced motion drops the backdrop blur and its layers while the page is open", async ({ page }) => {
   await openStage(page, PHONE, { status: "WAIT", data: { text: "game:waitingForPlayers" } })
   const styles = () => page.evaluate(() =>
