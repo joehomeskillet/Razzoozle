@@ -62,7 +62,7 @@ type Props = PropsWithChildren & {
    */
   hidePlayerTopbar?: boolean
   /** Returns false when the command was not sent. */
-  onNext?: () => boolean | void
+  onNext?: () => boolean | undefined
   onBack?: () => void
   /** Extra phase action, rendered next to the exit button. */
   toolbarAction?: ReactNode

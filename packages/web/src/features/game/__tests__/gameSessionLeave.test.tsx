@@ -47,7 +47,7 @@ const h = vi.hoisted(() => {
       onOpenChange: (open: boolean) => void
     },
     hostConfirm: null as null | (() => void),
-    hostNext: null as null | (() => boolean | void),
+    hostNext: null as null | (() => boolean | undefined),
     pinInput: null as null | { onChange: (value: string) => void },
     answerMounts: 0,
   }
@@ -119,7 +119,7 @@ vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
-  default: (props: { children?: ReactNode; onNext?: () => boolean | void }) => {
+  default: (props: { children?: ReactNode; onNext?: () => boolean | undefined }) => {
     h.hostNext = props.onNext ?? null
 
     return props.children
@@ -351,7 +351,7 @@ describe("host route", () => {
   it("sends no command between a connection loss and the server's current state", () => {
     openRunningGame()
     const next = () => {
-      let sentIt: boolean | void = undefined
+      let sentIt: boolean | undefined
       act(() => {
         sentIt = h.hostNext?.()
       })
