@@ -49,6 +49,18 @@ const makeTeam = (
 })
 
 describe("PlantTeamCard", () => {
+  it("puts the growth bar immediately after the stage, before effects and sun points", () => {
+    const html = renderToStaticMarkup(
+      <PlantTeamCard teamName="Rot" teamKey="red" growthStage={3} sunPoints={2} />,
+    )
+    const bar = html.indexOf('role="progressbar"')
+    expect(html).toContain('data-progress-percent="30"')
+    expect(html).toContain(">3/10<")
+    expect(bar).toBeGreaterThan(html.indexOf(">3/10<"))
+    expect(bar).toBeLessThan(html.indexOf("plant-team-card-effects"))
+    expect(bar).toBeLessThan(html.indexOf(">67 %<"))
+  })
+
   it("renders team dot, name, progress x/y, sun points label + percent and a linear bar", () => {
     const html = renderToStaticMarkup(
       <PlantTeamCard
