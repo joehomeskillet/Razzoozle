@@ -13,7 +13,7 @@
   },
   "avatar": {
     "tooLarge": "Dein Avatar ist zu gross.",
-    "invalid": "Dieser Avatar wird nicht unterstuetzt."
+    "invalid": "Dieser Avatar wird nicht unterstützt."
   },
   "display": {
     "invalidCode": "Ungültiger oder abgelaufener Kopplungs-Code",
@@ -84,14 +84,14 @@
   "quotes": {
     "notFound": [
       "Diese Seite ist in einem anderen Schloss.",
-      "Schroedingers Seite: gleichzeitig da und nicht da.",
+      "Schrödingers Seite: gleichzeitig da und nicht da.",
       "Diese Seite hat sich ausgeloggt und nie wieder eingeloggt.",
       "404 — hier ist nur noch Leere und ein bisschen kosmischer Staub.",
-      "Wir haben ueberall gesucht. Sogar hinter der Couch.",
+      "Wir haben überall gesucht. Sogar hinter der Couch.",
       "Diese Seite ist auf einer Reise zu sich selbst."
     ],
     "client": [
-      "Bad Request — PEBKAC, aber wir moegen dich trotzdem.",
+      "Bad Request — PEBKAC, aber wir mögen dich trotzdem.",
       "Layer-8-Problem erkannt.",
       "Das war syntaktisch mutig.",
       "Die Anfrage war ein bisschen daneben — passiert den Besten.",
@@ -103,7 +103,7 @@
       "Hast du es schon mit aus- und wieder einschalten versucht?",
       "Stack Overflow (die schlechte Sorte).",
       "Die Hamster im Serverrad brauchen eine Pause.",
-      "Kernel Panic — der Server zaehlt erst mal bis zehn.",
+      "Kernel Panic — der Server zählt erst mal bis zehn.",
       "Es liegt nicht an dir, es liegt an uns. Wirklich."
     ],
     "generic": [
@@ -126,7 +126,7 @@
     "notFound": "Quiz nicht gefunden",
     "questionEmpty": "Die Frage darf nicht leer sein",
     "invalidQuestionType": "Der Fragetyp ist ungültig.",
-    "subjectEmpty": "Das Thema darf nicht leer sein",
+    "subjectEmpty": "Der Quiz-Titel darf nicht leer sein",
     "tooFewAnswers": "Eine Frage muss mindestens 2 Antworten haben",
     "tooManyAnswers": "Eine Frage darf nicht mehr als 4 Antworten haben",
     "fillBlankMinSlots": "Mindestens eine Lücke erforderlich",
@@ -135,7 +135,7 @@
     "slotCorrectIndex": "Richtige Option ist ungültig",
     "dropPinMediaRequired": "Bild erforderlich",
     "dropPinMinHotspots": "Mindestens eine Zone",
-    "dropPinHotspotBounds": "Zone liegt außerhalb des Bildes",
+    "dropPinHotspotBounds": "Zone liegt ausserhalb des Bildes",
     "dropPinHotspotSize": "Die Zone muss mindestens 0,01 breit und hoch sein",
     "noSolution": "Für diese Frage fehlt eine Lösung.",
     "solutionsMin2": "Wähle mindestens zwei richtige Antworten aus.",
@@ -210,7 +210,7 @@
     "invalidBackgrounds": "Die Hintergrundeinstellungen sind ungültig."
   },
   "media": {
-    "tooLarge": "Das Bild ist zu groß. Maximal 8 MB.",
+    "tooLarge": "Das Bild ist zu gross. Maximal 8 MB.",
     "invalidDataUrl": "Dieses Medienformat wird nicht unterstützt.",
     "invalidUrl": "Diese Bildquelle ist ungültig.",
     "notFound": "Medium nicht gefunden.",
@@ -247,7 +247,7 @@
   "submission": {
     "rateLimited": "Du hast zu viele Fragen eingereicht. Bitte warte einen Moment.",
     "notFound": "Vorschlag nicht gefunden.",
-    "quizzNotFound": "Quizz nicht gefunden.",
+    "quizzNotFound": "Quiz nicht gefunden.",
     "queueFull": "Es liegen gerade zu viele Vorschläge in der Moderation. Bitte später erneut.",
     "imageLimitReached": "Du hast das Stunden-Limit für KI-Bilder erreicht. Bitte später erneut.",
     "imageRateLimited": "Du erstellst zu schnell KI-Bilder. Bitte einen Moment warten.",

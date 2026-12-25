@@ -126,7 +126,7 @@
     "notFound": "未找到测验",
     "questionEmpty": "题目不能为空",
     "invalidQuestionType": "题型无效。",
-    "subjectEmpty": "主题不能为空",
+    "subjectEmpty": "测验标题不能为空",
     "tooFewAnswers": "一道题目至少需要 2 个答案",
     "tooManyAnswers": "一道题目最多只能有 4 个答案",
     "fillBlankMinSlots": "至少需要一个空格",
@@ -323,7 +323,7 @@
   },
   "label": {
     "nameExists": "已存在同名标签。",
-    "entityNotOwned": "您无权编辑此实体。",
+    "entityNotOwned": "你无权编辑此实体。",
     "invalid": "无效的标签请求。",
     "nameRequired": "请输入标签名称。",
     "idRequired": "标签 ID 缺失或无效。",
