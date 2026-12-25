@@ -373,7 +373,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
         <div
           id="emoji-pin-error"
           role="alert"
-          className="mt-2 flex items-center gap-2 rounded-lg bg-[var(--state-wrong-soft)] px-3 py-2 text-sm font-medium text-field-ink"
+          className="mt-2 flex items-center gap-2 rounded-lg bg-state-wrong-soft px-3 py-2 text-sm font-medium text-field-ink"
         >
           <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
           {error}

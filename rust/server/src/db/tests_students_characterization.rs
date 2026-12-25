@@ -287,7 +287,7 @@ mod tests {
             game.add_player("old-socket".into(), "old-browser".into(), "S1".into(), None)
                 .unwrap();
             game.players[0].identifier_hash = Some(student_id.to_string());
-            game.players[0].points = 700;
+            game.engine.players[0].points = 700;
             game.engine.phase = GamePhase::ShowLeaderboard;
             let restarted = snapshot::game_from_snapshot(&snapshot::game_to_snapshot(&game));
             *game = restarted.expect("restores");

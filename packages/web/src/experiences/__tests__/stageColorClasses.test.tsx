@@ -13,9 +13,12 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { build } from "vite"
 import { beforeAll, describe, expect, it, vi } from "vitest"
 
+import { DeepSeaFinalResults } from "@razzoozle/web/features/game/components/display/DeepSeaFinalResults"
 import { DeepSeaPlayerStatus } from "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus"
 
 import { pixiContrastRatio } from "../_core/presenter-hud"
+import { DeepSeaPresenterHud } from "../deep-sea/DeepSeaPresenterHud"
+import { PyramidPlayerStatus } from "../pyramid/PyramidPlayerStatus"
 import { PyramidPresenterHud } from "../pyramid/PyramidPresenterHud"
 
 vi.mock("react-i18next", () => ({
@@ -163,17 +166,35 @@ const pyramidHud = (
     isFinalStretch
   />
 )
-const deepSeaStatus = (
-  <DeepSeaPlayerStatus
-    playerState={{
-      playerId: "p-1",
-      name: "Finn",
-      avatar: "fish-01",
-      rank: 3,
-      score: 150,
-      streak: 2,
-      answered: true,
-      progress: 0.65,
+const fish = {
+  playerId: "p-1",
+  name: "Finn",
+  avatar: "fish-01",
+  rank: 3,
+  score: 150,
+  streak: 2,
+  answered: true,
+  progress: 0.65,
+}
+const deepSeaStatus = <DeepSeaPlayerStatus playerState={fish} />
+const deepSeaHud = <DeepSeaPresenterHud players={[fish]} isFinalStretch />
+const deepSeaFinale = (
+  <DeepSeaFinalResults
+    heading="Finale"
+    projection={{ displayResults: [{ username: "Finn", points: 150, rank: 1 }] }}
+  />
+)
+const pyramidStatus = (delta: number) => (
+  <PyramidPlayerStatus
+    teamState={{
+      teamId: "red",
+      name: "Jaguar",
+      rank: 1,
+      score: 10,
+      step: 4,
+      delta,
+      answeredCount: 2,
+      memberCount: 3,
     }}
   />
 )
@@ -207,13 +228,19 @@ describe("stage color classes in the built CSS", () => {
 
   it.each([
     ["Pyramid rank row", pyramidHud],
+    ["Pyramid player status after a gain", pyramidStatus(1)],
+    ["Pyramid player status after a loss", pyramidStatus(-1)],
+    ["Deep-Sea rank row", deepSeaHud],
     ["Deep-Sea player status", deepSeaStatus],
+    ["Deep-Sea final ranking", deepSeaFinale],
   ])("%s uses only effective classes", (_name, element) => {
     expect(ineffectiveClasses(element)).toEqual([])
   })
 
   it.each([
     ["Pyramid team pill", pyramidHud, "pyramid-team-card-t-1"],
+    ["Pyramid gain pill", pyramidStatus(1), "pyramid-player-status-delta-pill"],
+    ["Pyramid loss pill", pyramidStatus(-1), "pyramid-player-status-delta-pill"],
     ["Deep-Sea rank pill", deepSeaStatus, "deep-sea-player-status-rank-pill"],
     ["Deep-Sea score pill", deepSeaStatus, "deep-sea-player-status-score-pill"],
     [
@@ -242,6 +269,43 @@ describe("stage color classes in the built CSS", () => {
         effectiveColor(icon, "color", whiteAccent),
         effectiveColor(pill, "background-color", whiteAccent),
       ),
+    ).toBeGreaterThanOrEqual(3)
+  })
+
+  it("shows the Deep-Sea final-stretch icon and text on their pill with any theme", () => {
+    const icon = /data-testid="deep-sea-fish-final-stretch-p-1"[^>]*><svg[^>]*class="([^"]*)"/.exec(
+      markupOf(deepSeaHud),
+    )![1]!
+    const pill = classesOf(deepSeaHud, "deep-sea-fish-card-p-1")
+    // Themes that match the pill's own surface or ink are the worst case.
+    for (const token of ["--surface", "--color-field-ink"]) {
+      const color = rootTokens.get(token)!
+      const theme = {
+        "--color-primary": color,
+        "--color-secondary": color,
+        "--color-text": color,
+        "--color-accent": color,
+      }
+      // Throws for a translucent pill: its color would depend on the scene.
+      const surface = effectiveColor(pill, "background-color", theme)
+      expect(
+        pixiContrastRatio(effectiveColor(icon, "color", theme), surface),
+      ).toBeGreaterThanOrEqual(3)
+      expect(
+        pixiContrastRatio(effectiveColor(pill, "color", theme), surface),
+      ).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it("outlines the empty Deep-Sea track against the cream field", () => {
+    const empty = <DeepSeaPlayerStatus playerState={{ ...fish, progress: 0 }} />
+    const track = classesOf(empty, "deep-sea-player-status-progress-bar")
+    const border = effectiveColor(track, "border-color")
+    const field = effectiveColor("bg-field-cream", "background-color")
+
+    expect(pixiContrastRatio(border, field)).toBeGreaterThanOrEqual(3)
+    expect(
+      pixiContrastRatio(border, effectiveColor(track, "background-color")),
     ).toBeGreaterThanOrEqual(3)
   })
 

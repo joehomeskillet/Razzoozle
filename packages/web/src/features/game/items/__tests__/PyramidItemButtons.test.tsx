@@ -18,12 +18,19 @@
 // features/game/components/player/__tests__/TargetTeamVote.test.tsx
 // (event-aware, no jsdom).
 
+import i18n from "i18next"
 import { renderToStaticMarkup } from "react-dom/server"
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EVENTS } from "@razzoozle/common/constants"
+import gameDe from "@razzoozle/web/locales/de/game.json"
+import gameEn from "@razzoozle/web/locales/en/game.json"
+import gameEs from "@razzoozle/web/locales/es/game.json"
+import gameFr from "@razzoozle/web/locales/fr/game.json"
+import gameIt from "@razzoozle/web/locales/it/game.json"
+import gameZh from "@razzoozle/web/locales/zh/game.json"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import type { FlowerTeamView } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 import {
@@ -134,21 +141,22 @@ vi.mock("@razzoozle/web/features/game/items/itemRegistryStore", () => ({
 }))
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (
-      key: string,
-      options?: { defaultValue?: string; [param: string]: unknown },
-    ) => {
-      if (!options?.defaultValue) return key
-      let result = options.defaultValue
-      for (const [k, v] of Object.entries(options)) {
-        if (k === "defaultValue") continue
-        result = result.replaceAll(`{{${k}}}`, String(v))
-      }
-      return result
-    },
-  }),
+  useTranslation: () => ({ t: i18n.t }),
 }))
+
+// Real translations: a missing one comes back as its key.
+await i18n.init({
+  lng: "en",
+  fallbackLng: false,
+  resources: {
+    de: { game: gameDe },
+    en: { game: gameEn },
+    es: { game: gameEs },
+    fr: { game: gameFr },
+    it: { game: gameIt },
+    zh: { game: gameZh },
+  },
+})
 
 const {
   emitMock,
@@ -224,9 +232,8 @@ const TestItemButton = ({
       data-count={count}
       data-enabled={!isDisabled ? "true" : "false"}
       disabled={isDisabled}
-      aria-label={descriptor.label}
     >
-      {`${descriptor.label} ${count}`}
+      {count}
     </button>
   )
 }
@@ -306,7 +313,6 @@ describe("ItemButton (enable gate)", () => {
     )
     expect(html).toContain('data-item-id="skip"')
     expect(html).toContain('data-count="2"')
-    expect(html).toContain('aria-label="Skip"')
   })
 
   it("renders Push-Down the same way — same enable semantics", () => {
@@ -316,7 +322,6 @@ describe("ItemButton (enable gate)", () => {
     )
     expect(html).toContain('data-item-id="push-down"')
     expect(html).toContain('data-enabled="true"')
-    expect(html).toContain('aria-label="Push Down"')
   })
 
   it("double-disable (parent=true, count=0) stays disabled — never panic", () => {
@@ -726,9 +731,7 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
 
     expect(toastSuccessMock).toHaveBeenCalledTimes(1)
     const message = toastSuccessMock.mock.calls[0]?.[0]
-    expect(typeof message).toBe("string")
-    // defaultValue path: "Push Down applied!"
-    expect(message).toContain("Push Down")
+    expect(message).toBe("Push down used!")
 
     mounted.unmount()
   })
@@ -768,6 +771,43 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     }
 
     mounted.unmount()
+  })
+
+  it.each([
+    ["de", "Gegenstände", "Überspringen", "Zurückwerfen"],
+    ["en", "Items", "Skip", "Push down"],
+    ["es", "Objetos", "Omitir", "Hacer bajar"],
+    ["fr", "Objets", "Passer", "Faire descendre"],
+    ["it", "Oggetti", "Salta", "Fai scendere"],
+    ["zh", "道具", "跳过", "击退"],
+  ])("names, describes and confirms the items in %s", async (language, group, skip, pushDown) => {
+    await i18n.changeLanguage(language)
+    try {
+      setupPyramidContext()
+      const mounted = mountButtons({ phase: "SELECT_ANSWER" })
+
+      expect(mounted.findTestId("pyramid-item-buttons").getAttribute("aria-label")).toBe(group)
+      for (const [itemId, name] of [["skip", skip], ["push-down", pushDown]] as const) {
+        const button = mounted.findTestId(`pyramid-item-btn-${itemId}`)
+        expect(button.getAttribute("aria-label")).toBe(name)
+        expect((button.children.at(-1) as DomElement).textContent).toBe(`${name} 1`)
+        expect(button.getAttribute("title")).toMatch(/\S/)
+        expect(button.getAttribute("title")).not.toContain("pyramid.item")
+      }
+
+      act(() => {
+        emitServerEvent(EVENTS.PLAYER.ITEM_RESULT, { accepted: false, itemId: "skip" })
+        emitServerEvent(EVENTS.PLAYER.ITEM_RESULT, { accepted: true, itemId: "push-down" })
+      })
+      for (const [toast, name] of [[toastErrorMock, skip], [toastSuccessMock, pushDown]] as const) {
+        expect(toast.mock.calls[0]?.[0]).toContain(name)
+        expect(toast.mock.calls[0]?.[0]).not.toContain("pyramid.item")
+      }
+
+      mounted.unmount()
+    } finally {
+      await i18n.changeLanguage("en")
+    }
   })
 
   it("does not emit when localStorage has no player_token (SEC-01)", () => {
@@ -863,7 +903,7 @@ describe("D1 deny toast + inventory rollback", () => {
 
     expect(restoreMock).toHaveBeenCalledWith("game-1", "p-1", "skip")
     expect(toastErrorMock).toHaveBeenCalledTimes(1)
-    expect(toastErrorMock.mock.calls[0]?.[0]).toContain("Skip")
+    expect(toastErrorMock.mock.calls[0]?.[0]).toBe("Skip did not work.")
 
     mounted.unmount()
   })
