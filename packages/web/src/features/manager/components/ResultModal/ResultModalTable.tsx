@@ -212,7 +212,7 @@ const ResultModalTable = () => {
                           —
                         </span>
                       ) : isSlider ? (
-                        <span className="inline-flex items-center rounded-lg bg-[var(--surface-3)] px-2 py-1 text-xs font-semibold text-[var(--ink-muted)] tabular-nums">
+                        <span className="inline-block max-w-full rounded-lg bg-[var(--surface-3)] px-2 py-1 text-xs font-semibold wrap-anywhere text-[var(--ink-muted)] tabular-nums">
                           {pa.answerId}
                           {questionResult.unit ? ` ${questionResult.unit}` : ""}
                         </span>
