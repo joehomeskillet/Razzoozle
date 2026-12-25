@@ -11,12 +11,13 @@
 // secret-scanned (same patterns as the image handler) before it leaves this
 // module. Key policy: anthropic ALWAYS needs a key; openai-compatible needs a
 // key UNLESS the baseUrl is a local host (localhost/127.0.0.1/host.docker.internal).
-import { QUESTION_TYPES } from "@razzoozle/common/constants"
+import { MEDIA_TYPES, QUESTION_TYPES } from "@razzoozle/common/constants"
 import { AI, AI_PROVIDER_OFF } from "@razzoozle/common/constants"
 // QUESTION_TYPES used by generateQuestion
 import type { AIProviderConfig, AISettings } from "@razzoozle/common/types/ai"
 import type { Question, Quizz } from "@razzoozle/common/types/game"
 import {
+  questionMediaValidator,
   questionValidator,
   quizzValidator,
 } from "@razzoozle/common/validators/quizz"
@@ -269,7 +270,16 @@ export const generateQuestion = async (
   topic: string,
   type: (typeof QUESTION_TYPES)[number] = "choice",
   language = "de",
+  mediaUrl?: string,
 ): Promise<Question> => {
+  const media = { type: MEDIA_TYPES.IMAGE, url: mediaUrl }
+  // Checked before the model call: without a real picture nobody can place the pin.
+  if (type === "drop-pin" && !questionMediaValidator.safeParse(media).success) {
+    throw new Error(
+      "Invalid drop-pin question: mediaUrl must point to an existing picture (/media/... or http(s)://...)",
+    )
+  }
+
   const system =
     "You are a quiz author. Produce a single high-quality quiz question. " +
     "Output strict JSON only, no prose."
@@ -325,7 +335,7 @@ export const generateQuestion = async (
         maxTokens: 900,
       })
       const parsed = parseJson(raw) as Record<string, unknown>
-      const built = mapLlmToQuestion(type, parsed, language)
+      const built = mapLlmToQuestion(type, parsed, language, mediaUrl)
       const result = questionValidator.safeParse(built)
       if (!result.success) {
         throw new Error("errors:ai.invalidOutput")
@@ -343,6 +353,7 @@ function mapLlmToQuestion(
   type: string,
   parsed: Record<string, unknown>,
   language: string,
+  mediaUrl?: string,
 ): Record<string, unknown> {
   const built: Record<string, unknown> = {
     question: parsed.question,
@@ -438,10 +449,7 @@ function mapLlmToQuestion(
         : [{ label: "A", options: ["1", "2"], correctIndex: 0 }]
       break
     case "drop-pin":
-      built.media = {
-        type: "image",
-        url: "/media/placeholder-map.webp",
-      }
+      built.media = { type: MEDIA_TYPES.IMAGE, url: mediaUrl }
       built.hotspots = Array.isArray(parsed.hotspots)
         ? parsed.hotspots
         : [{ x: 0.3, y: 0.3, w: 0.2, h: 0.2 }]
