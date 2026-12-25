@@ -29,7 +29,16 @@ const baselineJsonPath = path.resolve(projectRoot, 'docs/perf/web-bundle-baselin
 const webPackageDir = path.resolve(projectRoot, 'packages/web');
 const webDistPath = path.resolve(webPackageDir, 'dist');
 const joinRoutes = ['src/pages/(auth)/layout.tsx', 'src/pages/(auth)/index.tsx'];
-const joinBudgetKb = 640;
+const playRoutes = [
+  'src/pages/party/$gameId.tsx',
+  'src/pages/party/manager/$gameId.tsx',
+  'src/pages/display/play.tsx',
+  'src/pages/satellite/$gameId.tsx',
+  'src/pages/quizz/$id/solo.tsx',
+  'src/pages/quizz/$id/practice.tsx',
+  'src/pages/quizz/$id/assignment.$assignmentId.tsx'
+];
+const joinBudgetKb = 454.90; // 433.23 KiB measured + 5%, rounded up
 const startupNamespaces = ['common', 'errors', 'experience_hud', 'game', 'submit'];
 
 const args = process.argv.slice(2);
@@ -94,28 +103,36 @@ function readBuildManifest() {
   return JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/manifest.json'), 'utf8'));
 }
 
-function routeAssets(manifest, routes) {
+function routeAssets(manifest, routes, inspect) {
   const files = new Set();
-  function visit(key) {
+  function visit(key, importPath) {
     const chunk = manifest[key];
     assert(chunk, `Missing built chunk ${key}`);
     if (files.has(chunk.file)) return;
     files.add(chunk.file);
+    const chain = inspect ? [...importPath, chunk.file] : undefined;
+    inspect?.(chunk.file, chain);
     chunk.css?.forEach((file) => files.add(file));
-    chunk.imports?.forEach(visit);
+    chunk.imports?.forEach((dependency) => visit(dependency, chain));
   }
 
-  visit('index.html');
+  visit('index.html', ['index.html']);
   for (const route of routes) {
     const keys = Object.keys(manifest).filter((key) => key.split('?')[0] === route);
     // A route without a separate manifest entry is bundled into index.html.
-    keys.forEach(visit);
+    keys.forEach((key) => visit(key, [route]));
   }
   return files;
 }
 
 function measureJoin(manifest) {
-  const files = routeAssets(manifest, joinRoutes);
+  const vendors = JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/join-vendors.json'), 'utf8'));
+  const forbidden = [];
+  const files = routeAssets(manifest, joinRoutes, (file, chain) => {
+    for (const name of vendors[file] ?? []) {
+      forbidden.push(`${name}: ${chain.join(' -> ')}`);
+    }
+  });
   files.add('index.html');
   const gzipBytes = (file) => gzipSync(fs.readFileSync(path.join(webDistPath, file))).length;
   const staticBytes = [...files].reduce((sum, file) => sum + gzipBytes(file), 0);
@@ -130,14 +147,20 @@ function measureJoin(manifest) {
   const totalBytes = staticBytes + fallbackBytes + largestLocale +
     shellAssets.reduce((sum, file) => sum + gzipBytes(file), 0);
   console.log(`Join with startup locale, English fallback, Latin font and icons: ${totalBytes} gzip bytes (${(totalBytes / 1024).toFixed(2)} KiB)`);
+  assert.equal(forbidden.length, 0, `Forbidden packages in the static join path:\n${forbidden.join('\n')}`);
+  assert(![...files].some((file) => /^assets\/vendor-markdown-/u.test(file)), 'Join must defer Markdown until play');
   assert(totalBytes <= joinBudgetKb * 1024, `Join route exceeds ${joinBudgetKb} KiB gzip budget`);
   return files;
 }
+
+function NetworkFirst(options) { this.options = options; }
+function PrecacheFallbackPlugin(options) { this.fallbackURL = options.fallbackURL; }
 
 function measurePrecache() {
   // Execute the built worker and inspect the routes it actually registers with Workbox.
   const entries = new Set();
   const routes = new Map();
+  let navigationPreload = false;
   function noop() {}
   function strategy(options) { this.options = options; }
   const define = (_dependencies, register) => register({
@@ -146,12 +169,14 @@ function measurePrecache() {
     },
     cleanupOutdatedCaches: noop,
     clientsClaim: noop,
+    enable: () => { navigationPreload = true; },
     registerRoute: (match, handler) => routes.set(handler.options.cacheName, { match, handler }),
-    NetworkFirst: strategy,
+    NetworkFirst,
     CacheFirst: strategy,
     StaleWhileRevalidate: strategy,
     CacheableResponsePlugin: strategy,
-    ExpirationPlugin: strategy
+    ExpirationPlugin: strategy,
+    PrecacheFallbackPlugin
   });
   const worker = fs.readFileSync(path.join(webDistPath, 'sw.js'), 'utf8');
   runInNewContext(worker, { define, self: { define, skipWaiting: noop } }, { timeout: 1000 });
@@ -159,11 +184,27 @@ function measurePrecache() {
 
   const sizeBytes = [...entries].reduce((sum, url) => sum + fs.statSync(path.join(webDistPath, url)).size, 0);
   console.log(`Found ${entries.size} precache entries, ${sizeBytes} bytes total`);
-  return { precacheKb: sizeBytes / 1024, entries, routes };
+  return { precacheKb: sizeBytes / 1024, entries, routes, navigationPreload };
+}
+
+function verifyOfflineNavigation({ entries, routes, navigationPreload }) {
+  assert(navigationPreload, 'HTML requests must start while the service worker wakes up');
+  assert(entries.has('offline.html'), 'Offline fallback must be precached');
+  assert(!entries.has('index.html'), 'HTML updates require NetworkFirst navigation');
+  for (const file of ['pwa-192.png', 'pwa-512.png', 'pwa-maskable-512.png']) {
+    assert(!entries.has(file), `${file} must load on demand`);
+  }
+  const shell = routes.get('html-shell');
+  assert(shell?.handler instanceof NetworkFirst, 'HTML must prefer the network and then the runtime cache');
+  assert(shell.match({ request: { mode: 'navigate' } }), 'Navigation must reach the HTML shell');
+  assert(!shell.match({ request: { mode: 'cors' } }), 'Game requests must not reach the HTML shell');
+  assert(shell.handler.options.plugins.some((plugin) =>
+    plugin instanceof PrecacheFallbackPlugin && plugin.fallbackURL === '/offline.html'),
+  'Only an unavailable HTML shell may use the offline fallback');
+  console.log('✅ Navigation preload and standalone offline fallback registered');
 }
 
 function verifyWorker({ entries, routes }, manifest) {
-  assert(!entries.has('index.html'), 'HTML updates require NetworkFirst navigation');
   for (const file of routeAssets(manifest, [...joinRoutes, 'src/pages/party/$gameId.tsx'])) {
     assert(entries.has(file), `Missing game path precache for ${file}`);
   }
@@ -191,9 +232,6 @@ function verifyWorker({ entries, routes }, manifest) {
   const matches = (route, sameOrigin, path) =>
     route.match({ sameOrigin, url: new URL(path, 'https://quiz.example') });
 
-  for (const file of ['pwa-192.png', 'pwa-512.png', 'pwa-maskable-512.png']) {
-    assert(!entries.has(file), `${file} must load on demand`);
-  }
   for (const [name, path] of [['web-assets', '/assets/quiz.js'], ['web-assets', '/pwa-192.png'], ['experience-items', '/items/bow.png']]) {
     const route = routes.get(name);
     assert(route, `Missing runtime cache ${name}`);
@@ -204,6 +242,26 @@ function verifyWorker({ entries, routes }, manifest) {
       `${name} must limit cached entries`);
   }
   console.log('✅ Core routes precached and on-demand caches bounded');
+}
+
+function verifyPlayAssets({ entries }, manifest) {
+  for (const route of playRoutes) {
+    const key = `${route}?tsr-split=component`;
+    assert(manifest[key], `${route} must load separately from join`);
+    assert([...routeAssets(manifest, [route])].some((file) => /^assets\/vendor-markdown-/u.test(file)),
+      `${route} must load Markdown before the first question`);
+  }
+  const qrRenderers = Object.keys(manifest).filter((key) => /\/qr-code-styling\//u.test(key));
+  assert(qrRenderers.length > 0, 'The QR renderer must load on demand');
+  const stickerExport = manifest['src/features/game/utils/stickerExport.ts'];
+  assert(stickerExport, 'The sticker exporter must load on demand');
+  const playAssets = routeAssets(manifest, [...joinRoutes, ...playRoutes]);
+  for (const file of [...qrRenderers.map((key) => manifest[key].file), stickerExport.file]) {
+    assert(!playAssets.has(file), `${file} must load only when used`);
+  }
+  for (const file of routeAssets(manifest, [...playRoutes, ...qrRenderers])) {
+    assert(entries.has(file), `Missing game path precache for ${file}`);
+  }
 }
 
 function verifyOldPhones() {
@@ -273,11 +331,12 @@ function main() {
 
   // Extract chunk sizes (must succeed)
   const manifest = readBuildManifest();
+  const worker = measurePrecache();
+  verifyOfflineNavigation(worker);
   const join = measureJoin(manifest);
   assert([...join].some((file) => /^assets\/vendor-socket-/u.test(file)), 'Socket.IO must have its own chunk');
   assert(![...join].some((file) => /^assets\/(?:experience-pixi-|mode-|zod-|configurations-|QuizzEditorShell-)/u.test(file)),
     'Join loaded stage, validation or console code');
-  const worker = measurePrecache();
   const actual = { ...extractChunkSizes(), precacheKb: worker.precacheKb };
   console.log('');
 
@@ -292,6 +351,7 @@ function main() {
     exitWithError(1, 'Bundle size budget exceeded!');
   } else {
     verifyWorker(worker, manifest);
+    verifyPlayAssets(worker, manifest);
     verifyOldPhones();
     console.log('✅ All bundles within budget');
     process.exit(0);

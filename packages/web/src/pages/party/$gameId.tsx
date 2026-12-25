@@ -112,8 +112,7 @@ export const isFlowerBattleGameplay = (
 
 const RECONNECT_RETRY_MS = 8000
 
-/** Exported for focused route-integration tests (WP-946-C3). */
-export const PlayerGamePage = () => {
+const PlayerGamePage = () => {
   const navigate = useNavigate()
   const { socket, isConnected, clientId } = useSocket()
   const { gameId: gameIdParam } = useParams({ from: "/party/$gameId" })

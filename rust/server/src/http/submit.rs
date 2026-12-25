@@ -30,9 +30,7 @@ pub struct SubmitRequest {
 /// PostgreSQL text cannot hold U+0000. Same name rule as `storedNameValidator`
 /// in packages/common; the category is free text, as in `submissionValidator`.
 fn sender_is_valid(submitted_by: &str, category: Option<&str>) -> bool {
-    !submitted_by.is_empty()
-        && submitted_by.chars().count() <= 100
-        && !submitted_by.contains('\0')
+    !submitted_by_rejected(submitted_by)
         && category.is_none_or(|c| c.chars().count() <= 50 && !c.contains('\0'))
 }
 
@@ -120,8 +118,30 @@ pub async fn handle_submit(
     }
 }
 
+/// Player-name minimum after trim. The 100-character cap stays.
+/// Unicode scalar values, same as `str::chars().count()`.
+pub(crate) fn submitted_by_rejected(submitted_by: &str) -> bool {
+    let name_len = submitted_by.trim().chars().count();
+    !(crate::state::USERNAME_MIN_LEN..=100).contains(&name_len) || submitted_by.contains('\0')
+}
+
 #[cfg(test)]
 mod tests {
+    use super::submitted_by_rejected;
+
+    #[test]
+    fn submitted_by_minimum_is_two_after_trim() {
+        assert!(submitted_by_rejected("A"));
+        assert!(submitted_by_rejected("  A  "));
+        // One emoji is one scalar and two UTF-16 units. The minimum counts scalars.
+        assert!(submitted_by_rejected("😀"));
+        assert!(!submitted_by_rejected("Li"));
+        assert!(!submitted_by_rejected("👍a"));
+        assert!(!submitted_by_rejected("  Li  "));
+        assert!(!submitted_by_rejected(&"a".repeat(100)));
+        assert!(submitted_by_rejected(&"a".repeat(101)));
+    }
+
     use super::*;
     use serde_json::json;
     use uuid::Uuid;
@@ -129,7 +149,9 @@ mod tests {
     #[test]
     fn sender_follows_the_column_widths() {
         for (name, expected) in [
-            ("A".to_string(), true),
+            ("A".to_string(), false),
+            ("\u{85}😀\u{85}".to_string(), false),
+            ("\u{85}😀a\u{85}".to_string(), true),
             ("🌳".repeat(100), true),
             (String::new(), false),
             ("🌳".repeat(101), false),

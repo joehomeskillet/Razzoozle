@@ -141,7 +141,7 @@ const AnswerQuestion = ({
   // choice / boolean / poll share the same tile grid; poll intentionally has no
   // correct-answer reveal (server never marks a right option).
   const isChoiceLike =
-    type === "choice" || type === "boolean" || type === "poll"
+    type == null || type === "choice" || type === "boolean" || type === "poll"
   const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel | undefined>()
   const [sliderValue, setSliderValue] = useState(
     type === "slider" && min != null && max != null

@@ -308,7 +308,7 @@ fn open_target_vote(
         return false;
     };
     let seed = offer_seed(game_id, team_id, game.engine.current_question_index as i32);
-    let vote = VoteState::new_target(
+    let mut vote = VoteState::new_target(
         open.deadline_at_server_ms,
         seed,
         open.candidates.into_iter().map(|c| c.team_id).collect(),
@@ -316,6 +316,7 @@ fn open_target_vote(
         game.flower_battle_previous_attacker.clone(),
         option_id.to_string(),
     );
+    vote.offer_id = offer_id.clone();
     game.flower_battle_votes.insert(team_id.to_string(), vote);
     true
 }
@@ -533,8 +534,10 @@ mod tests {
 
         assert!(opened);
         let vote = &game.flower_battle_votes["red"];
+        let selected = selected_by_red(&events);
+        assert_eq!(selected["offerId"].as_str(), Some(vote.offer_id.as_str()));
         assert_eq!(
-            selected_by_red(&events)["targetVote"],
+            selected["targetVote"],
             json!({
                 "deadlineAtServerMs": vote.deadline_ms,
                 "candidates": [{ "teamId": "blue", "shielded": true, "selectable": true }]

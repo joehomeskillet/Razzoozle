@@ -541,7 +541,8 @@ const receive = (event: string, payload: unknown) => {
   act(() => (handler as unknown as (_payload: unknown) => void)(payload))
 }
 
-it.each(["choice", "confidence", "micro-lesson"] as const)(
+// The editor leaves out the type of a plain choice question.
+it.each([undefined, "choice", "confidence", "micro-lesson"] as const)(
   "sends a %s answer once, also without low latency",
   (type) => {
     const container = renderChoice({ type })
@@ -728,6 +729,15 @@ it.each([
     <Answers data={{ ...data, questionStartAtServerMs: startedAt + 30_000 }} />,
   ))
   expect(submitButton().disabled).toBe(true)
+})
+
+it.each([
+  ["sentence-builder", { shuffledChunks: ["Heute"] }, "sentence-submit"],
+  ["sequencing", { shuffledItems: SEQUENCING_ITEMS.slice(0, 1) }, "sequencing-submit"],
+  ["wortarten", { tokens: ["Heute"], posSet: ["Adverb"] }, "wortarten-submit"],
+] satisfies Array<[Parameters<typeof Answers>[0]["data"]["type"], Partial<Parameters<typeof Answers>[0]["data"]>, string]>)("uses the themed text color for the %s submit button", (type, fields, submit) => {
+  const container = renderChoice({ ...choiceQuestion, ...fields, type })
+  expect(byTestId(container, submit).className.split(" ")).toContain("text-primary-contrast-text")
 })
 
 it("hides the previous child's text after a locked rejoin on the same device", () => {

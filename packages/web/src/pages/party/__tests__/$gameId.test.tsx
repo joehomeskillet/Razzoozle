@@ -118,7 +118,7 @@ vi.mock("react-hot-toast", () => ({
 }))
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (opts: { component: unknown }) => opts,
+  createFileRoute: () => (options: unknown) => ({ options }),
   useNavigate: () => vi.fn(),
   useParams: () => ({ gameId: "game-a" }),
   useBlocker: () => ({ status: "idle" }),
@@ -296,7 +296,9 @@ vi.mock("@razzoozle/web/features/game/utils/constants", async () => {
 })
 
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
-import { PlayerGamePage } from "../$gameId"
+import { Route } from "../$gameId"
+
+const PlayerGamePage = Route.options.component!
 
 const makeFlowerStatus = (
   overrides: Partial<FlowerBattlePlayerStatusData> = {},
@@ -1086,7 +1088,8 @@ it("keeps the question answerable when the mode HUD chunks are gone after an upd
       throw new TypeError("Failed to fetch dynamically imported module")
     })
   }
-  const { PlayerGamePage: UpdatedPage } = await import("../$gameId")
+  const { Route: updatedRoute } = await import("../$gameId")
+  const UpdatedPage = updatedRoute.options.component!
 
   const document = createDomDocument()
   vi.stubGlobal("document", document)

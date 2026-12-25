@@ -70,7 +70,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 }))
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (definition: object) => definition,
+  createFileRoute: () => (options: unknown) => ({ options }),
   useNavigate: () => vi.fn(),
   useParams: () => ({ gameId: "game-1" }),
   useSearch: () => ({ gameId: "game-1" }),
@@ -130,10 +130,12 @@ vi.mock("@razzoozle/web/features/experience-kit/feedback/experienceFeedbackServi
 
 // Static on purpose: dynamic imports in a hook run into its timeout under load.
 import { Route as BeamerRoute } from "@razzoozle/web/pages/display/play"
-import { PlayerGamePage } from "@razzoozle/web/pages/party/$gameId"
+import { Route as PlayerRoute } from "@razzoozle/web/pages/party/$gameId"
 import { Route as HostRoute } from "@razzoozle/web/pages/party/manager/$gameId"
 import { Route as SatelliteRoute } from "@razzoozle/web/pages/satellite/$gameId"
 import hostWire from "./fixtures/finale-host.json"
+
+const PlayerGamePage = PlayerRoute.options.component!
 
 const player = (username: string, points: number): Player => ({
   id: username,
@@ -180,7 +182,7 @@ const envelope = (mode: string, terminalView: View): ExperienceTransition => ({
 })
 
 const pageOf = (route: unknown) =>
-  (route as { component: ComponentType }).component
+  (route as { options: { component: ComponentType } }).options.component
 
 const pages = {
   host: pageOf(HostRoute),
