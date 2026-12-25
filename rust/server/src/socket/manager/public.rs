@@ -184,7 +184,9 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                 // Keyed by the DURABLE clientId so a reconnect does NOT reset the quota
                 // (socket.id changed on every reconnect → trivial bypass). REST uses the
                 // same budget, see http::submit.
-                if !RATE_LIMITER.check_public_submission_rate(&ctx.client_id) {
+                // The prefix keeps a self-chosen clientId out of the "ip:" budgets of REST.
+                let client = format!("client:{}", ctx.client_id);
+                if !RATE_LIMITER.check_public_submission_rate(&client) {
                     send_error("errors:submission.rateLimited");
                     return;
                 }

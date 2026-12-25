@@ -1112,7 +1112,7 @@
     "createManySaving": "Añadiendo estudiantes …",
     "createManyDone": "Estudiantes añadidos: {{count}}.",
     "createManyRest": "Los demás nombres siguen en el campo.",
-    "createManyClassGone": "La clase «{{name}}» ya no está activa. Actívala de nuevo para crear al resto de estudiantes.",
+    "createManyClassGone": "La clase «{{name}}» ya no está disponible. Actívala de nuevo o cierra esta ventana y vuelve a escribir los nombres restantes.",
     "firstNamePlaceholder": "Nombre",
     "firstNameInvalid": "Introduce un nombre de pila de entre 1 y 255 bytes en UTF-8.",
     "lastNamePlaceholder": "Apellido",

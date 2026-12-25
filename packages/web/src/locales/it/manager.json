@@ -1112,7 +1112,7 @@
     "createManySaving": "Aggiunta degli studenti …",
     "createManyDone": "Studenti aggiunti: {{count}}.",
     "createManyRest": "Gli altri nomi sono ancora nel campo.",
-    "createManyClassGone": "La classe «{{name}}» non è più attiva. Riattivala per creare gli altri studenti.",
+    "createManyClassGone": "La classe «{{name}}» non è più disponibile. Riattivala, oppure chiudi questa finestra e inserisci di nuovo i nomi rimanenti.",
     "firstNamePlaceholder": "Nome",
     "firstNameInvalid": "Inserisci un nome da 1 a 255 byte in UTF-8.",
     "lastNamePlaceholder": "Cognome",

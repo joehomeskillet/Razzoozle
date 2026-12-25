@@ -123,6 +123,11 @@ const studentIdentityKey = (
     birthdate ?? "",
   ].join("\0")
 
+// Request id by content, until the server confirms the student. A repeat after a
+// lost reply sends the same id and gets the same student instead of a second one.
+// Module scope, so it survives a change of tab. The server separates ids by account.
+const unconfirmedCreates = new Map<string, string>()
+
 export const useSchuelerManager = (
   options: UseSchuelerManagerOptions = {},
 ) => {
@@ -156,9 +161,6 @@ export const useSchuelerManager = (
   // Only one create may wait for a reply, even when its dialog was dismissed.
   const createOrder = useRef(0)
   const pendingCreate = useRef<PendingCreate | null>(null)
-  // Request id by content, until the server confirms the student. A repeat after a
-  // lost reply sends the same id and gets the same student instead of a second one.
-  const unconfirmedCreates = useRef(new Map<string, string>())
   const [createPending, setCreatePending] = useState(false)
   const [firstNameInvalid, setFirstNameInvalid] = useState(false)
   // Highest create order whose PIN is already on screen.
@@ -222,7 +224,7 @@ export const useSchuelerManager = (
     clearTimeout(pending.timeout)
     pendingCreate.current = null
     setCreatePending(false)
-    if (createdId !== null) unconfirmedCreates.current.delete(pending.content)
+    if (createdId !== null) unconfirmedCreates.delete(pending.content)
     pending.onSettled?.(createdId)
     return pending
   }, [])
@@ -613,8 +615,8 @@ export const useSchuelerManager = (
         ...(birthdate ? { birthdate } : {}),
       }
       const content = JSON.stringify(payload)
-      const requestId = unconfirmedCreates.current.get(content) ?? uuid()
-      unconfirmedCreates.current.set(content, requestId)
+      const requestId = unconfirmedCreates.get(content) ?? uuid()
+      unconfirmedCreates.set(content, requestId)
       pendingCreate.current = {
         content,
         key: studentIdentityKey(

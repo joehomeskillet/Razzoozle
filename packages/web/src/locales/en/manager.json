@@ -1112,7 +1112,7 @@
     "createManySaving": "Adding students …",
     "createManyDone": "Students added: {{count}}.",
     "createManyRest": "The remaining names are still in the field.",
-    "createManyClassGone": "The class “{{name}}” is no longer active. Activate it again to create the remaining students.",
+    "createManyClassGone": "The class “{{name}}” is no longer available. Activate it again, or close this window and enter the remaining names again.",
     "firstNamePlaceholder": "First name",
     "firstNameInvalid": "Enter a first name of 1 to 255 UTF-8 bytes.",
     "lastNamePlaceholder": "Last name",
