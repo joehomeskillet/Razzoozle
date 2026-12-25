@@ -6,7 +6,7 @@ use crate::socket::auth;
 use crate::socket::lifecycle::build_select_answer_data;
 use crate::socket::reveal_helpers::build_manager_show_responses;
 use crate::socket::status_emit::{
-    broadcast_status, broadcast_status_except, emit_post_reveal_resolution, send_status_to_manager,
+    broadcast_status, emit_post_reveal_resolution, send_status_to_manager,
 };
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
@@ -23,6 +23,14 @@ fn now_ms() -> i64 {
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
 }
+
+/// Answer recorded after the deadline moves and before the fan-out. The handler
+/// test uses it to stand in for that arrival; recipients are chosen afterwards,
+/// still under the same guard. Production builds have no gap to hook.
+#[cfg(test)]
+static ADJUST_TIMER_RACE_HOOK: std::sync::Mutex<
+    Option<Box<dyn FnOnce(&mut crate::state::Game) + Send>>,
+> = std::sync::Mutex::new(None);
 
 /// Adjust the answer timer by deltaSeconds. Only meaningful while a question is live (SelectAnswer phase).
 /// Handler now supports fallback resolution: when gameId is absent, resolve via manager_client_id.
@@ -134,12 +142,22 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                 // would only cosmetically change what clients are told without
                 // moving the real reveal moment.
                 game.shift_deadline(delta_clamped);
+                // An answer that arrives now is either already in `game` or still
+                // waiting on this guard. Choosing recipients after that, and
+                // sending before the guard drops, is what keeps the two in step.
+                #[cfg(test)]
+                {
+                    let hook = ADJUST_TIMER_RACE_HOOK.lock().unwrap().take();
+                    if let Some(hook) = hook {
+                        hook(&mut game);
+                    }
+                }
 
                 let new_remaining_secs = game.remaining_answer_secs();
 
-                // Re-emit the updated wall-clock deadline to clients (not just the
-                // COOLDOWN tick count) via the same SELECT_ANSWER status they
-                // already track `answer_deadline_at_server_ms` on — the original
+                // Re-emit the updated wall-clock deadline to clients who are still
+                // answering, via the SELECT_ANSWER status they already track
+                // `answer_deadline_at_server_ms` on. The original
                 // `question_start_at_server_ms` is preserved so this is a resync,
                 // not a restart.
                 let shuffled_chunks = game.shuffled_chunks.clone();
@@ -155,10 +173,11 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                     shuffled_chunks,
                     shuffled_items,
                 );
-                // Same lock as the answer record: who already committed stays
-                // locked. They get their own reconnect state (alreadyAnswered)
-                // plus the room cooldown, not a fresh open question.
-                let answered_players: Vec<(String, String)> = game
+                // Confirmed answers stay on the wait screen. A fresh SELECT_ANSWER
+                // (or a reconnect envelope that carries one) mounts the question
+                // again and restarts its music. The new time is the room cooldown;
+                // the lock is the same WAIT the answer itself already uses.
+                let answered_socket_ids: Vec<String> = game
                     .players
                     .iter()
                     .filter(|player| {
@@ -167,13 +186,8 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                             && (game.has_skipped_current_question(&player.client_id)
                                 || game.engine.current_answers.contains_key(&player.client_id))
                     })
-                    .map(|player| (player.id.clone(), player.client_id.clone()))
+                    .map(|player| player.id.clone())
                     .collect();
-                let skip_socket_ids: Vec<String> = answered_players
-                    .iter()
-                    .map(|(socket_id, _)| socket_id.clone())
-                    .collect();
-                drop(game);
 
                 info!(
                     "manager:adjustTimer deadline shifted by {}s, new countdown: {}s, gameId={}",
@@ -184,26 +198,27 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                     .to(game_id.clone())
                     .emit(constants::game::COOLDOWN, &new_remaining_secs)
                     .ok();
-                broadcast_status_except(
+                crate::socket::status_emit::broadcast_status_with_game(
                     &ctx.io,
-                    &game_ref,
+                    &mut game,
                     &game_id,
                     &GameStatus::SelectAnswer(select_data),
-                    &skip_socket_ids,
+                    &answered_socket_ids,
                 );
-                for (socket_id, client_id) in answered_players {
+                let wait_status = GameStatus::Wait(WaitData {
+                    text: "game:waitingForAnswers".to_string(),
+                    team_mode: None,
+                });
+                for socket_id in &answered_socket_ids {
                     let Ok(sid) = socket_id.parse() else {
                         continue;
                     };
                     let Some(player_socket) = ctx.io.get_socket(sid) else {
                         continue;
                     };
-                    crate::socket::player::send_player_state(
-                        &player_socket,
-                        &game_ref,
-                        &game_id,
-                        &client_id,
-                    );
+                    player_socket
+                        .emit(constants::game::STATUS, &wait_status)
+                        .ok();
                 }
             });
         }
@@ -716,9 +731,39 @@ mod tests {
         }
     }
 
-    /// Host extends the clock. The player who already answered must stay locked
-    /// (alreadyAnswered, same signal as reconnect) and only hear the new time.
-    /// Someone still answering keeps the open question.
+    fn cooldown_secs(events: &[(String, serde_json::Value)]) -> i64 {
+        events
+            .iter()
+            .find(|(event, _)| event == constants::game::COOLDOWN)
+            .and_then(|(_, payload)| payload.as_i64())
+            .unwrap_or(0)
+    }
+
+    /// Answered player stays on the wait screen: new cooldown, lock refreshed,
+    /// question not opened again (that remounts Answers and restarts its music).
+    fn assert_answered_player_keeps_wait(events: &[(String, serde_json::Value)]) {
+        assert!(
+            status_named(events, constants::game::STATUS, "SELECT_ANSWER").is_none(),
+            "answered player got the question again: {events:?}"
+        );
+        assert!(
+            events
+                .iter()
+                .all(|(event, _)| event != constants::player::SUCCESS_RECONNECT),
+            "reconnect envelope would reopen the question: {events:?}"
+        );
+        let wait = status_named(events, constants::game::STATUS, "WAIT")
+            .unwrap_or_else(|| panic!("answered player lost the lock: {events:?}"));
+        assert_eq!(wait["data"]["text"], "game:waitingForAnswers", "{events:?}");
+        assert!(
+            cooldown_secs(events) >= 15,
+            "answered player did not see the extended time: {events:?}"
+        );
+    }
+
+    /// Host extends the clock. The player who already answered stays on the
+    /// wait screen with the new time and the lock. Someone still answering
+    /// keeps the open question.
     #[tokio::test]
     async fn adjust_timer_keeps_answered_players_locked() {
         let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
@@ -768,36 +813,13 @@ mod tests {
             .await;
 
         let ada = gather(&clients[1], |events| {
-            events
-                .iter()
-                .any(|(event, _)| event == constants::player::SUCCESS_RECONNECT)
+            status_named(events, constants::game::STATUS, "WAIT").is_some()
                 && events
                     .iter()
                     .any(|(event, _)| event == constants::game::COOLDOWN)
         })
         .await;
-        assert!(
-            status_named(&ada, constants::game::STATUS, "SELECT_ANSWER").is_none(),
-            "answered player got a fresh question: {ada:?}"
-        );
-        let reconnect = ada
-            .iter()
-            .find(|(event, _)| event == constants::player::SUCCESS_RECONNECT)
-            .unwrap_or_else(|| panic!("missing reconnect state: {ada:?}"));
-        assert_eq!(reconnect.1["alreadyAnswered"], true, "{ada:?}");
-        assert_eq!(reconnect.1["status"]["name"], "SELECT_ANSWER", "{ada:?}");
-        let ada_deadline = reconnect.1["status"]["data"]["answerDeadlineAtServerMs"]
-            .as_i64()
-            .unwrap_or(0);
-        assert!(
-            ada_deadline >= before_deadline + 10_000,
-            "answered player did not see the new deadline: {ada_deadline} vs {before_deadline}"
-        );
-        assert!(
-            ada.iter()
-                .any(|(event, _)| event == constants::game::COOLDOWN),
-            "answered player did not see the new time: {ada:?}"
-        );
+        assert_answered_player_keeps_wait(&ada);
 
         let ben = gather(&clients[2], |events| {
             status_named(events, constants::game::STATUS, "SELECT_ANSWER").is_some()
@@ -805,14 +827,15 @@ mod tests {
         .await;
         let open = status_named(&ben, constants::game::STATUS, "SELECT_ANSWER")
             .unwrap_or_else(|| panic!("open player lost the question: {ben:?}"));
-        assert_eq!(
-            open["data"]["answerDeadlineAtServerMs"].as_i64(),
-            Some(ada_deadline)
+        let open_deadline = open["data"]["answerDeadlineAtServerMs"].as_i64().unwrap_or(0);
+        assert!(
+            open_deadline >= before_deadline + 10_000,
+            "open player did not see the new deadline: {open_deadline} vs {before_deadline}"
         );
-        assert!(ben.iter().all(
-            |(event, payload)| event != constants::player::SUCCESS_RECONNECT
-                || payload["alreadyAnswered"] != true
-        ));
+        assert!(
+            status_named(&ben, constants::game::STATUS, "WAIT").is_none(),
+            "open player was locked: {ben:?}"
+        );
 
         let host = gather(&clients[0], |events| {
             status_named(events, constants::game::STATUS, "SELECT_ANSWER").is_some()
@@ -826,6 +849,101 @@ mod tests {
         assert!(
             status_named(&beamer, constants::game::STATUS, "SELECT_ANSWER").is_some(),
             "{beamer:?}"
+        );
+        server.abort();
+    }
+
+    struct ClearRaceHook;
+    impl Drop for ClearRaceHook {
+        fn drop(&mut self) {
+            let _ = ADJUST_TIMER_RACE_HOOK.lock().unwrap().take();
+        }
+    }
+
+    /// An answer that lands after the deadline moves and before the fan-out is
+    /// already confirmed. That device must not be handed an open question whose
+    /// clock the following wait screen would then throw away.
+    #[tokio::test]
+    async fn adjust_timer_answer_arriving_before_fanout_stays_locked() {
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                sockets[0].id.to_string(),
+                Some("test-quiz".into()),
+                "host-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let before_deadline = {
+            let mut game = game_ref.lock().unwrap();
+            game.add_player(sockets[1].id.to_string(), "ben".into(), "Ben".into(), None)
+                .unwrap();
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            let now = now_ms();
+            game.question_start_at_server_ms = now;
+            game.deadline_ms = now + 10_000;
+            game.deadline_instant = Some(tokio::time::Instant::now() + Duration::from_secs(10));
+            game.deadline_ms
+        };
+        let probe = game_ref.clone();
+        *ADJUST_TIMER_RACE_HOOK.lock().unwrap() = Some(Box::new(move |game| {
+            assert!(
+                probe.try_lock().is_err(),
+                "answer landed after the timer update released the game lock"
+            );
+            game.engine
+                .record_answer("ben", Some(1), None, None)
+                .expect("answer during timer update");
+        }));
+        let _clear_hook = ClearRaceHook;
+        for socket in &sockets {
+            socket.join(game_id.clone()).unwrap();
+        }
+        register_adjust_timer(&sockets[0], host_ctx(Arc::new(RwLock::new(registry)), io));
+        clients[0]
+            .emit(
+                constants::manager::ADJUST_TIMER,
+                serde_json::json!({"gameId": game_id, "deltaSeconds": 10}),
+            )
+            .await;
+
+        let ben = gather(&clients[1], |events| {
+            status_named(events, constants::game::STATUS, "WAIT").is_some()
+                && events
+                    .iter()
+                    .any(|(event, _)| event == constants::game::COOLDOWN)
+        })
+        .await;
+        assert_answered_player_keeps_wait(&ben);
+        assert!(
+            game_ref
+                .lock()
+                .unwrap()
+                .engine
+                .current_answers
+                .contains_key("ben"),
+            "the in-flight answer was not kept"
+        );
+
+        let host = gather(&clients[0], |events| {
+            status_named(events, constants::game::STATUS, "SELECT_ANSWER").is_some()
+        })
+        .await;
+        let open = status_named(&host, constants::game::STATUS, "SELECT_ANSWER")
+            .unwrap_or_else(|| panic!("host lost the question: {host:?}"));
+        let open_deadline = open["data"]["answerDeadlineAtServerMs"].as_i64().unwrap_or(0);
+        assert!(
+            open_deadline >= before_deadline + 10_000,
+            "deadline was not shifted: {open_deadline} vs {before_deadline}"
         );
         server.abort();
     }

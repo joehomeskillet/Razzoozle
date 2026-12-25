@@ -1,9 +1,11 @@
 //! Single chokepoint for manager-relevant STATUS emits.
 //! Mirrors Node `broadcastStatus` / `sendStatus`: record then emit atomically.
 //!
-//! CALLER MUST NOT HOLD the game lock — the functions themselves will lock and
-//! drop before returning. Emit and record happen under the same lock guard so
-//! recorded state always matches wire order (Node single-threaded parity).
+//! [`broadcast_status`] and [`broadcast_status_except`] take the game lock
+//! themselves — do not call them while holding it. [`broadcast_status_with_game`]
+//! is that same record-then-emit for a caller that already holds the guard.
+//! Emit and record happen under one lock guard so recorded state always matches
+//! wire order (Node single-threaded parity).
 //! socketioxide 0.15 emits are sync (no .await) and non-blocking (channel try_send),
 //! so holding std::sync::Mutex across them is safe.
 //!
@@ -659,6 +661,18 @@ pub(crate) fn broadcast_status_except(
     skip_socket_ids: &[String],
 ) {
     let mut game = game_ref.lock().unwrap();
+    broadcast_status_with_game(io, &mut game, game_id, status, skip_socket_ids);
+}
+
+/// Same chokepoint as [`broadcast_status_except`] for a caller that already
+/// holds the game guard. The mutex is not re-entrant; locking again deadlocks.
+pub(crate) fn broadcast_status_with_game(
+    io: &SocketIo,
+    mut game: &mut Game,
+    game_id: &str,
+    status: &GameStatus,
+    skip_socket_ids: &[String],
+) {
     game.record_last_manager_status(status);
     cache_final_results(&mut game);
     let experience_mode = game.selected_modes.experience_mode;
