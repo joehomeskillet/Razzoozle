@@ -71,9 +71,9 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 }))
 
 vi.mock("react-i18next", () => {
-  const t = (key: string | string[], options?: { label?: string; fields?: string }) => {
+  const t = (key: string | string[], options?: { label?: string; fields?: string; row?: number }) => {
     const first = Array.isArray(key) ? key[0] : key
-    const detail = options?.label ?? options?.fields
+    const detail = options?.label ?? options?.fields ?? options?.row
     return detail ? `${first} ${detail}` : first
   }
   return { useTranslation: () => ({ t, i18n: { exists: () => true, language: "en" } }) }
@@ -545,6 +545,57 @@ it("names the question text that switching to a word list discards", async () =>
   switchType("vokabelliste")
 
   expect(hasText("quizz:typechange.fieldLossWarning quizz:question.inputLabel")).toBe(true)
+})
+
+it("cancels a type change when Ctrl+S selects a different slide with a save error", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [
+    question, { ...question, question: "", answers: ["C", "D"] },
+  ] }))
+  const before = editor.questions
+  switchType("vokabelliste")
+  expect(hasText("quizz:typechange.confirmTitle")).toBe(true)
+
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  expect(editor.currentIndex).toBe(1)
+  expect(hasText("quizz:typechange.confirmTitle")).toBe(false)
+  expect(editor.questions).toEqual(before)
+
+  act(() => editor.setCurrentIndex(0))
+  expect(hasText("quizz:typechange.confirmTitle")).toBe(false)
+})
+
+it.each(["word", "translation"] as const)("blocks conversion when a row has only its %s", async (field) => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  act(() => editor.updateQuestion(0, {
+    ...buildTypePatch(question, "vokabelliste"),
+    vokabel: {
+      direction: "word-to-translation",
+      rows: [
+        { word: "Hund", translation: "chien" },
+        { word: field === "word" ? "Katze" : " ", translation: field === "translation" ? "chat" : " " },
+        { word: " ", translation: "" },
+      ],
+    },
+  }))
+  const before = editor.currentQuestion
+
+  press("quizz:vokabel.createQuestions")
+
+  expect(editor.currentQuestion).toEqual(before)
+  expect(hasText("quizz:vokabel.incompleteRow 2")).toBe(true)
+  const placeholder = field === "word" ? TRANSLATION : WORD
+  const missingValue = field === "word" ? "chat" : "Katze"
+  act(() => inputs("placeholder", placeholder)[1].onChange({ target: { value: missingValue } }))
+  expect(hasText("quizz:vokabel.incompleteRow 2")).toBe(false)
+
+  press("quizz:vokabel.createQuestions")
+  expect(editor.questions.map((item) => [item.question, item.acceptedAnswers])).toEqual([
+    ["Hund", ["chien"]], ["Katze", ["chat"]],
+  ])
 })
 
 it("keeps the word pairs across slides, a declined type change and a session end", async () => {

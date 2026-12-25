@@ -1,6 +1,7 @@
 import type { Question } from "@razzoozle/common/types/game"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import type { VokabelDraft } from "@razzoozle/web/features/quizz/questionTypeTransition"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { X, Plus } from "lucide-react"
 import clsx from "clsx"
@@ -20,13 +21,14 @@ export function planVokabelReplacement(
   rows: VokabelDraft["rows"],
   direction: VokabelDraft["direction"],
   settings: Pick<Question, "cooldown" | "time" | "bonus" | "practice" | "media">,
-): { id: string; questions: Question[] } | null {
+): { id: string; questions: Question[] } | { incompleteRow: number } | null {
   const questions: Question[] = []
 
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     const word = row.word.trim()
     const translation = row.translation.trim()
-    if (!word || !translation) continue
+    if (!word && !translation) continue
+    if (!word || !translation) return { incompleteRow: index + 1 }
     const prompt = direction === "word-to-translation" ? word : translation
     const answer = direction === "word-to-translation" ? translation : word
     questions.push({
@@ -55,6 +57,7 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
   const { currentQuestion, currentIndex, updateQuestion, replaceQuestionWithMany } =
     useQuizzEditor()
   const { t } = useTranslation("quizz")
+  const [incompleteRow, setIncompleteRow] = useState<number | null>(null)
   const draft = currentQuestion.vokabel ?? EMPTY_DRAFT
   const { rows, direction } = draft
 
@@ -62,7 +65,10 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
     updateQuestion(currentIndex, { vokabel: { ...draft, ...changes } })
   }
 
-  const setRows = (next: VokabelDraft["rows"]) => updateDraft({ rows: next })
+  const setRows = (next: VokabelDraft["rows"]) => {
+    setIncompleteRow(null)
+    updateDraft({ rows: next })
+  }
 
   const addRow = () => {
     setRows([...rows, { word: "", translation: "" }])
@@ -92,12 +98,16 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
       currentQuestion,
     )
     if (!plan) return
+    if ("incompleteRow" in plan) {
+      setIncompleteRow(plan.incompleteRow)
+      return
+    }
     const firstId = replaceQuestionWithMany(plan.id, plan.questions)
     if (firstId) onReplaced(plan.id, firstId)
   }
 
-  const hasValidRows = rows.some(
-    (row) => row.word.trim() && row.translation.trim(),
+  const hasInput = rows.some(
+    (row) => row.word.trim() || row.translation.trim(),
   )
 
   return (
@@ -183,10 +193,15 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
         </button>
       </div>
 
+      {incompleteRow !== null && (
+        <p role="alert" className="text-sm font-medium text-status-offline-text">
+          {t("quizz:vokabel.incompleteRow", { row: incompleteRow })}
+        </p>
+      )}
       <button
         type="button"
         onClick={createQuestions}
-        disabled={!hasValidRows}
+        disabled={!hasInput}
         className="rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {t("quizz:vokabel.createQuestions", "Create Questions")}

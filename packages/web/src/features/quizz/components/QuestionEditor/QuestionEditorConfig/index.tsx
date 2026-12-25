@@ -82,8 +82,14 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
   const { t } = useTranslation("quizz")
 
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const pendingTypeRef = useRef<QuestionTypeKey | null>(null)
+  const [pendingChange, setPendingChange] = useState<{
+    questionId: string
+    type: QuestionTypeKey
+  } | null>(null)
+  const pendingType = pendingChange && pendingChange.questionId === currentQuestion.id
+    ? pendingChange.type
+    : null
+  if (pendingChange && !pendingType) setPendingChange(null)
   const scoringDrafts = useRef(new Map<string, Pick<Question, "bonus" | "practice">>())
   const currentType = (currentQuestion.type ?? "choice") as QuestionTypeKey
   const typeOptions = {
@@ -122,24 +128,20 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
       applyTypeChange(patch)
     } else {
       // Destructive transition: show confirmation dialog
-      pendingTypeRef.current = next
-      setDialogOpen(true)
+      setPendingChange({ questionId: currentQuestion.id, type: next })
     }
   }
 
   const handleConfirmTypeChange = () => {
-    if (pendingTypeRef.current) {
-      const patch = buildTypePatch(currentQuestion, pendingTypeRef.current, typeOptions)
-      applyTypeChange(patch)
-      pendingTypeRef.current = null
-      setDialogOpen(false)
-    }
+    if (!pendingType) return
+    applyTypeChange(buildTypePatch(currentQuestion, pendingType, typeOptions))
+    setPendingChange(null)
   }
 
   const getDialogDescription = (): string => {
-    if (!pendingTypeRef.current) return ""
+    if (!pendingType) return ""
 
-    const patch = buildTypePatch(currentQuestion, pendingTypeRef.current, typeOptions)
+    const patch = buildTypePatch(currentQuestion, pendingType, typeOptions)
     const cleared = getTypeChangeLoss(patch)
 
     if (cleared.length === 0) {
@@ -190,8 +192,10 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
     <aside className="z-10 m-4 flex shrink-0 flex-col gap-6 self-start overflow-visible rounded-2xl bg-white p-4 shadow-sm xl:mt-6 xl:w-72 xl:overflow-auto console-scroll">
       {/* Type Change Confirmation Dialog */}
       <AlertDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        open={pendingType !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingChange(null)
+        }}
         title={t("quizz:typechange.confirmTitle", {
           defaultValue: "Fragetyp wechseln?",
         })}

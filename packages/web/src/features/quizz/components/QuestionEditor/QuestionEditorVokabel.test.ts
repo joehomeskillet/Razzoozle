@@ -7,15 +7,15 @@ describe("planVokabelReplacement", () => {
       "list-1",
       [
         { word: " Hund ", translation: "chien" },
-        { word: "", translation: "chat" },
+        { word: "", translation: " " },
         { word: "Katze", translation: "chat" },
       ],
       "word-to-translation",
       { cooldown: 7, time: 30 },
     )
 
-    expect(plan?.id).toBe("list-1")
-    expect(plan?.questions).toEqual([
+    expect(plan).toHaveProperty("id", "list-1")
+    expect(plan).toHaveProperty("questions", [
       {
         type: "type-answer",
         question: "Hund",
@@ -33,7 +33,7 @@ describe("planVokabelReplacement", () => {
         time: 30,
       },
     ])
-    expect(plan?.questions[0]).not.toHaveProperty("answers")
+    expect(plan).not.toHaveProperty("questions.0.answers")
   })
 
   it.each(["bonus", "practice"] as const)("keeps the %s flag of the list", (flag) => {
@@ -44,12 +44,12 @@ describe("planVokabelReplacement", () => {
       { cooldown: 7, time: 30, [flag]: true },
     )
 
-    expect(plan?.questions.map((question) => question[flag])).toEqual([true, true])
+    expect(plan).toMatchObject({ questions: [{ [flag]: true }, { [flag]: true }] })
   })
 
-  it("returns null when no pair is complete", () => {
+  it("returns null when all rows are blank", () => {
     expect(
-      planVokabelReplacement("list-1", [{ word: "Hund", translation: " " }], "translation-to-word", {
+      planVokabelReplacement("list-1", [{ word: "", translation: " " }], "translation-to-word", {
         cooldown: 5,
         time: 20,
       }),
