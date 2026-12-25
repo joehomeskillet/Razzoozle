@@ -98,6 +98,9 @@ All of these commands **MUST pass before committing changes**:
    bash rust/gate.sh
    ```
    Compiles the Rust server, runs server tests, and validates feature markers (deterministic, comprehensive).
+   The gate starts a disposable PostgreSQL instance or uses the one supplied via
+   `RUST_GATE_DATABASE_URL`. For direct runs of ignored DB tests, set
+   `TEST_DATABASE_URL` to a migrated disposable PostgreSQL database.
 
 5. **End-to-End Tests**
    ```bash

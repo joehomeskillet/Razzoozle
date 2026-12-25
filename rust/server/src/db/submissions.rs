@@ -615,7 +615,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
     async fn catalog_approval_stores_the_question_locked_in_the_transaction() {
-        let pool = disposable_pool().await;
+        let pool = crate::migrate::tests::disposable_test_pool().await;
         let id = format!("k2-lock-{}", uuid::Uuid::new_v4());
         let owner = crate::db::users::create_user(&pool, &id, "test-only", "user")
             .await
@@ -735,10 +735,7 @@ mod tests {
     }
 
     async fn disposable_pool() -> PgPool {
-        let url = std::env::var("TEST_DATABASE_URL").expect("set harness TEST_DATABASE_URL");
-        PgPool::connect(&url)
-            .await
-            .expect("connect disposable test database")
+        crate::migrate::tests::disposable_test_pool().await
     }
 
     #[tokio::test]

@@ -2477,44 +2477,12 @@ async fn concurrent_snapshots_do_not_break_each_other() {
     .expect("all queued snapshot writers must make progress");
 }
 
-/// Throwaway databases this destructive test may use: the migrated lane
-/// databases and the one from scripts/test-postgres-harness.sh.
-fn is_disposable_test_db(options: &sqlx::postgres::PgConnectOptions) -> bool {
-    matches!(options.get_host(), "127.0.0.1" | "localhost")
-        && options.get_socket().is_none()
-        && options.get_port() != 5432
-        && options
-            .get_database()
-            .is_some_and(|name| name == "testdb" || name.starts_with("rzz_"))
-}
-
-#[test]
-fn only_local_throwaway_databases_are_accepted() {
-    let accepted = |url: &str| is_disposable_test_db(&url.parse().unwrap());
-    assert!(accepted("postgres://u:p@127.0.0.1:55439/rzz_int"));
-    assert!(accepted("postgres://u:p@127.0.0.1:54321/testdb"));
-    for url in [
-        "postgres://u:p@127.0.0.1:55439/razzoozle",
-        "postgres://u:p@127.0.0.1:5432/testdb",
-        "postgres://u:p@db.example.org:55439/rzz_int",
-        "postgres://u:p@127.0.0.1:55439/rzz_int?host=/run/postgresql",
-    ] {
-        assert!(!accepted(url), "{url} must be rejected");
-    }
-}
-
 #[tokio::test]
 #[ignore = "requires a migrated disposable PostgreSQL database"]
 async fn finished_result_retries_after_removal_and_restart_without_duplicates() {
     let _guard = ConfigPathGuard::acquire().unwrap();
-    let options: sqlx::postgres::PgConnectOptions = std::env::var("DATABASE_URL")
-        .expect("disposable DATABASE_URL required")
-        .parse()
-        .unwrap();
-    assert!(
-        is_disposable_test_db(&options),
-        "DATABASE_URL is not a known throwaway test database"
-    );
+    let options: sqlx::postgres::PgConnectOptions =
+        crate::migrate::tests::test_database_url().parse().unwrap();
     let pool = sqlx::postgres::PgPoolOptions::new()
         .connect_with(options.clone())
         .await

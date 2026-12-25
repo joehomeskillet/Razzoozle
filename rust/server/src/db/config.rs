@@ -562,7 +562,7 @@ pub async fn update_game_config(
 pub(crate) async fn test_config_pg_pool() -> PgPool {
     use sqlx::postgres::PgPoolOptions;
 
-    let url = std::env::var("DATABASE_URL").expect("set DATABASE_URL to a test database");
+    let url = crate::migrate::tests::test_database_url();
     PgPoolOptions::new()
         .max_connections(1)
         .connect(&url)
@@ -768,7 +768,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "requires a PostgreSQL test database in DATABASE_URL"]
+    #[ignore = "requires a PostgreSQL test database in TEST_DATABASE_URL"]
     async fn achievement_reset_preserves_copy_and_bonus_in_postgres() {
         let pool = test_config_pg_pool().await;
         sqlx::query(
@@ -813,7 +813,7 @@ mod tests {
     /// A patch that fails on a later achievement must not keep the earlier
     /// upserts. The check constraint rejects only the second row.
     #[tokio::test]
-    #[ignore = "requires a PostgreSQL test database in DATABASE_URL"]
+    #[ignore = "requires a PostgreSQL test database in TEST_DATABASE_URL"]
     async fn update_achievements_config_is_all_or_nothing() {
         let pool = test_config_pg_pool().await;
         sqlx::query(
