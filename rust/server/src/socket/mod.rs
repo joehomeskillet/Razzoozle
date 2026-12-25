@@ -220,12 +220,7 @@ pub(crate) mod test_support {
         role: &str,
         client_id: &str,
         registry: Arc<RwLock<GameRegistry>>,
-    ) -> (
-        PollingSocketClient,
-        SocketRef,
-        HandlerCtx,
-        JoinHandle<()>,
-    ) {
+    ) -> (PollingSocketClient, SocketRef, HandlerCtx, JoinHandle<()>) {
         let (client, io, socket, server) = PollingSocketClient::connect().await;
         let ctx = HandlerCtx {
             registry,

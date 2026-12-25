@@ -1527,7 +1527,12 @@ async fn g1_duplicate_invite_code_does_not_overwrite_game() {
         "the later snapshot game kept the code and replaced the earlier one"
     );
     assert_eq!(
-        fresh.get_game_by_code(&code).unwrap().lock().unwrap().game_id,
+        fresh
+            .get_game_by_code(&code)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .game_id,
         kept_id
     );
     assert_eq!(

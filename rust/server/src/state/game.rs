@@ -1339,7 +1339,9 @@ mod tests {
                 ],
             },
         });
-        assert!(snap["lastDisplayStatus"]["data"].to_string().contains(data_url));
+        assert!(snap["lastDisplayStatus"]["data"]
+            .to_string()
+            .contains(data_url));
 
         let restored = game_from_snapshot(&snap).expect("old snapshot restores");
         let stored = restored
