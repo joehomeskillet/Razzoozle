@@ -170,9 +170,11 @@ const ResultModalTable = () => {
                 const isSlider = questionResult.type === "slider"
                 const isUnscored = isUnscoredQuestionType(questionResult.type)
                 const isCorrect = isAnswerCorrect(pa)
-                const textAnswer = pa.answerText != null || pa.answerOrder?.length || isSlider || questionResult.type === "confidence"
-                  ? formatResultAnswer(questionResult, pa, t, isCorrect)
-                  : null
+                const textAnswer =
+                  pa.answerText != null || pa.answerOrder?.length || isSlider ||
+                  questionResult.type === "confidence" || questionResult.type === "micro-lesson"
+                    ? formatResultAnswer(questionResult, pa, t, isCorrect)
+                    : null
                 const label =
                   pa.answerId !== null
                     ? answerLabel(pa.answerId)

@@ -6,7 +6,9 @@ import ResultModalHeader from "@razzoozle/web/features/manager/components/Result
 import ResultModalStats from "@razzoozle/web/features/manager/components/ResultModal/ResultModalStats"
 import ResultModalTable from "@razzoozle/web/features/manager/components/ResultModal/ResultModalTable"
 import { ResultModalProvider, useResultModal } from "@razzoozle/web/features/manager/contexts/result-modal-context"
+import { buildQuestionsCsv } from "@razzoozle/web/features/manager/utils/resultExport"
 import { byLabel, cleanup, click, render as renderDom, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import type { TFunction } from "i18next"
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
@@ -91,6 +93,61 @@ it("shows the sequence solution, selected labels and full credit for a correct a
   expect(render(result, <ResultModalStats />)).toContain("100%")
 })
 
+it("counts legacy sequence answers stored only as answerOrder", () => {
+  const result = makeResult(2, 1)
+  Object.assign(result.questions[0], {
+    type: "sequencing",
+    items: [{ id: "a", label: "First" }],
+    correctOrder: ["a"],
+    playerAnswers: [
+      { playerName: "P0", answerId: null, answerOrder: ["a"] },
+      { playerName: "P1", answerId: null, answerOrder: [] },
+    ],
+  })
+  expect(render(result, <ResultModalStats />)).toContain("1/2")
+  expect(render(result, <ResultModalAnswers />)).toContain("manager:result.noAnswer (1)")
+})
+
+it.each(["word-cloud", "brainstorm"] as const)("shows player contributions for %s", (type) => {
+  const result = makeFreeTextResult()
+  Object.assign(result.questions[0], { type, answers: ["Teacher example"] })
+  result.questions[0].playerAnswers.forEach((answer) => { answer.answerId = -1 })
+
+  const html = render(result, <ResultModalAnswers />)
+  expect(html).toContain("Bern")
+  expect(html).toContain("Basel")
+  expect(html).not.toContain("Teacher example")
+  expect(html).not.toContain("bg-status-offline-bg")
+  expect(html).not.toContain("bg-status-online-bg")
+})
+
+const makeLessonResult = () => {
+  const result = makeResult(2, 1)
+  Object.assign(result.questions[0], { type: "micro-lesson", answers: ["Lesson paragraph"] })
+  return result
+}
+
+it("shows lesson completions and missing answers in the results", () => {
+  const result = makeLessonResult()
+  const overview = render(result, <ResultModalAnswers />)
+  expect(overview).toContain("game:microLesson.done (1)")
+  expect(overview).toContain("manager:result.noAnswer (1)")
+  expect(overview).not.toContain("Lesson paragraph")
+  const table = render(result, <ResultModalTable />)
+  expect(table).toContain("game:microLesson.done")
+  expect(table).not.toContain("Lesson paragraph")
+})
+
+it("exports lesson completions as a localized label and leaves missing answers empty", () => {
+  const csv = buildQuestionsCsv(makeLessonResult(), {
+    questionNo: "No.", question: "Question", player: "Player", answer: "Answer",
+    correct: "Correct", responseMs: "Time", yes: "Yes", no: "No",
+  }, (name) => name, ((key: string) => key) as TFunction)
+  expect(csv).toContain('"P0","game:microLesson.done","",""')
+  expect(csv).toContain('"P1","","",""')
+  expect(csv).not.toContain("Lesson paragraph")
+})
+
 const ToggleNames = () => {
   const { toggleShowNames } = useResultModal()
 
@@ -102,6 +159,7 @@ it("masks JSON downloads by default and restores the full result when names are 
   const avatars = { avatar: "avatar-for-Ada", clientId: "ada-id" }
   Object.assign(result.players[0], avatars, { username: "Ada Beispiel" })
   const [question] = result.questions
+  question.submittedBy = "Private submitter"
   Object.assign(question.playerAnswers[0], avatars, { playerName: "Ada Beispiel", answerId: -1, answerText: "[1]" })
   Object.assign(question, { type: "fill-blank", slots: [{ options: ["rot", "blau"], correctIndex: 1 }] })
   result.questions.push({
@@ -133,6 +191,7 @@ it("masks JSON downloads by default and restores the full result when names are 
     expect(masked).not.toContain("Ada Beispiel")
     expect(masked).not.toContain("avatar-for-Ada")
     expect(masked).not.toContain("ada-id")
+    expect(masked).not.toContain("Private submitter")
     const exported = JSON.parse(masked) as GameResult
     const alias = exported.players[0].username
     expect(exported.questions[0].playerAnswers[0].playerName).toBe(alias)
@@ -140,12 +199,16 @@ it("masks JSON downloads by default and restores the full result when names are 
 
     await click(byLabel("manager:aria.exportQuestionsCsv"))
     const csv = await (createUrl.mock.calls[1][0] as Blob).text()
+    expect(csv).not.toContain("Private submitter")
     expect(csv).toContain('"blau","manager:result.table.yes"')
     expect(csv).toContain('"game:confidence.medium",""')
 
+    await click(byLabel("manager:result.export.csv"))
+    expect(await (createUrl.mock.calls[2][0] as Blob).text()).not.toContain("Private submitter")
+
     await click(byLabel("Toggle names"))
     await click(byLabel("manager:result.export.json"))
-    expect(JSON.parse(await (createUrl.mock.calls[2][0] as Blob).text())).toEqual(result)
+    expect(JSON.parse(await (createUrl.mock.calls[3][0] as Blob).text())).toEqual(result)
   } finally {
     vi.restoreAllMocks()
     cleanup()

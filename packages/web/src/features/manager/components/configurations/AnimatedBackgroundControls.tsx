@@ -2,7 +2,6 @@ import type {
   AnimatedBackgroundConfig,
   ThemeBackgrounds,
 } from "@razzoozle/common/types/theme"
-import ColorPickerField from "@razzoozle/web/components/ui/ColorPickerField"
 import LabelRow from "@razzoozle/web/components/ui/LabelRow"
 import AnimatedCssEditor from "@razzoozle/web/features/manager/components/configurations/AnimatedCssEditor"
 import {
@@ -13,11 +12,6 @@ import { Sparkles } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 type SlotKey = keyof ThemeBackgrounds["animated"]
-
-// Default animated background color. Must be a hex string (not CSS var)
-// because it's passed to <input type="color">, which does not accept
-// CSS custom properties — only literal hex values.
-const DEFAULT_ANIMATED_BG_COLOR = "#7c3aed"
 
 export interface AnimatedBackgroundControlsProps {
   /** The draft's per-slot animated-background config (draft.backgrounds.animated). */
@@ -107,8 +101,8 @@ const RANGE_CLASS = [
 /**
  * AnimatedBackgroundControls — edits `draft.backgrounds.animated` per slot
  * (auth / managerGame / playerGame). Each slot is a clean ON/OFF toggle:
- * ON → type "creamBackdrop" (animated) revealing the three range sliders
- * (speed / intensity / iconCount); OFF → type "none" (no background), sliders
+ * ON → type "creamBackdrop" (animated) revealing the supported sliders;
+ * OFF → type "none" (no background), sliders
  * hidden. Slider bounds mirror the zod themeValidator (animatedBg) so the
  * editor can never produce a rejected value — keep in sync with
  * packages/common/src/validators/theme.ts. A single global CSS editor at the
@@ -188,12 +182,11 @@ const AnimatedBackgroundControls = ({
 
               {animatedOn && (
                 <>
-                  <ColorPickerField
-                    label={t("manager:theme.animatedBg.color")}
-                    value={config.color || DEFAULT_ANIMATED_BG_COLOR}
-                    onChange={setField(slot.key, "color")}
-                  />
                   {SLIDERS.map(({ key, min, max, step, labelKey, fallback }) => {
+                    // Only the console uses the academy icons. Phone decor is static.
+                    if (key === "iconCount" && slot.key !== "managerGame") return null
+                    if (key === "speed" && slot.key === "playerGame") return null
+
                     const current = config[key]
                     const label = t(labelKey, { defaultValue: fallback })
                     const inputId = `anim-bg-${slot.key}-${key}`

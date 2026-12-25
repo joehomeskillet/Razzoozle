@@ -1,5 +1,6 @@
 import {
   EVENTS,
+  MEDIA_UPLOAD_MAX_BYTES,
   type SoundSlot,
   type ThemeSlot,
 } from "@razzoozle/common/constants"
@@ -30,7 +31,6 @@ import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 import { create } from "zustand"
 import { sendFile, UPLOAD_TIMEOUT_MS, useAckQueue } from "../useAckQueue"
-import { MAX_UPLOAD_BYTES } from "./constants"
 
 // The shared theme queue can complete uploads while the editor is unmounted.
 const useThemeUploads = create<{
@@ -264,9 +264,9 @@ export const useConfigTheme = () => {
     preview(setTokenColor(draft, path, hex))
 
   // AssetPreview hands back a File (its own size guard runs first); we keep a
-  // defensive MAX_UPLOAD_BYTES check before streaming over the socket.
+  // defensive size check before streaming over the socket.
   const handleUpload = (slot: ThemeSlot) => (file: File) => {
-    if (file.size > MAX_UPLOAD_BYTES) {
+    if (file.size > MEDIA_UPLOAD_MAX_BYTES) {
       setSlotError(slot, "errors:theme.imageTooLarge")
 
       return

@@ -68,7 +68,7 @@ pub(crate) fn build_select_answer_data(
         server_now_ms: Some(server_now_ms),
         question_start_at_server_ms: Some(question_start_at_server_ms),
         answer_deadline_at_server_ms: Some(deadline_ms),
-        submitted_by: question.submitted_by.clone(),
+        submitted_by: None,
         sentence: question.sentence.clone(),
         tokens: question.tokens.clone(),
         pos_set: question.pos_set.clone(),

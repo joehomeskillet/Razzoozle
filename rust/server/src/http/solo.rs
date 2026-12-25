@@ -785,13 +785,20 @@ pub async fn handle_get_quiz_study(
         .await
         .map_err(|reason| (StatusCode::FORBIDDEN, reason.to_string()))?;
 
+    study_response(quiz).map(Json)
+}
+
+fn study_response(mut quiz: Quizz) -> Result<serde_json::Value, (StatusCode, String)> {
+    for question in &mut quiz.questions {
+        question.submitted_by = None;
+    }
     let questions = serde_json::to_value(&quiz.questions)
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    Ok(Json(serde_json::json!({
+    Ok(serde_json::json!({
         "subject": quiz.subject,
         "questions": questions,
         "mode": "study",
-    })))
+    }))
 }
 
 /// Practice mode score sink: never writes leaderboard entries.
@@ -1827,10 +1834,22 @@ mod tests {
                 "id": "work", "quizzId": "quiz", "createdAt": 1, "showCorrectAnswers": true,
             })
         );
-        let mut question = test_quiz().questions.remove(0);
-        question.answers = Some(vec!["Basel".into(), "Bern".into()]);
+        let mut quiz = test_quiz();
+        quiz.questions[0].answers = Some(vec!["Basel".into(), "Bern".into()]);
+        quiz.questions[0].submitted_by = Some("Private submitter".into());
+        let engine = razzoozle_engine::state::GameState::new(quiz, vec![]);
+        let shown = serde_json::to_value(engine.current_show_question_data()).unwrap();
+        assert!(shown.get("submittedBy").is_none(), "{shown}");
         let data = crate::socket::lifecycle::build_select_answer_data(
-            &question, 1, 0, 0, 10000, None, None, None, None,
+            engine.current_question(),
+            1,
+            0,
+            0,
+            10000,
+            None,
+            None,
+            None,
+            None,
         );
         let event = razzoozle_protocol::status::GameStatus::SelectAnswer(data);
         let wire = serde_json::to_value(event).unwrap();
@@ -1841,9 +1860,23 @@ mod tests {
             "studyAllowed",
             "quizId",
             "quizzId",
+            "submittedBy",
         ] {
             assert!(wire["data"].get(key).is_none(), "{wire}");
         }
+    }
+
+    #[test]
+    fn study_response_keeps_solutions_without_submitter_names() {
+        let mut quiz = test_quiz();
+        quiz.questions[0].submitted_by = Some("Private submitter".into());
+        quiz.questions[0].solutions = Some(vec![1]);
+        let response = study_response(quiz).unwrap();
+        assert!(response["questions"][0].get("submittedBy").is_none());
+        assert_eq!(
+            response["questions"][0]["solutions"],
+            serde_json::json!([1])
+        );
     }
 
     #[tokio::test]

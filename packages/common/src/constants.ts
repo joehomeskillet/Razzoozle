@@ -482,10 +482,7 @@ export const AVATAR_MAX_BYTES = 4_000_000
 // verbatim and sends it to every player.
 export const AVATAR_MAX_CHARS = 64 * 1024
 
-// Max decoded size for a public /submit image upload (8 MB, matching the
-// background cap). Enforced server-side before saveMediaFile; mirrored client-side
-// as a pre-emit guard. saveMediaFile/mediaUploadValidator enforce NO size on their
-// own, so this is the byte cap for the public upload path (#23).
+// Maximum decoded media upload size (8 MB), mirrored by the Rust handlers.
 export const MEDIA_UPLOAD_MAX_BYTES = 8_000_000
 
 // Media-manager storage categories (subdirs under config/media/).

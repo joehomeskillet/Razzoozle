@@ -1,3 +1,4 @@
+use crate::media_ai::MEDIA_UPLOAD_MAX_BYTES;
 use lazy_static::lazy_static;
 use regex::Regex;
 
@@ -71,6 +72,9 @@ pub(super) fn decode_data_url(data_url: &str) -> Result<(String, Vec<u8>), Strin
 
     let buffer = super::super::theme::decode_base64(base64_part)
         .map_err(|_| "errors:media.invalidDataUrl".to_string())?;
+    if buffer.len() > MEDIA_UPLOAD_MAX_BYTES {
+        return Err("errors:media.tooLarge".to_string());
+    }
 
     Ok((mime, buffer))
 }
@@ -113,8 +117,19 @@ pub(super) fn extension_for_mime(mime: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_upload_payload;
+    use super::{decode_data_url, validate_upload_payload};
+    use base64::{engine::general_purpose::STANDARD, Engine};
     use serde_json::json;
+
+    #[test]
+    fn media_upload_accepts_exactly_eight_million_bytes() {
+        let url = |size| format!("data:audio/ogg;base64,{}", STANDARD.encode(vec![0; size]));
+        assert_eq!(decode_data_url(&url(8_000_000)).unwrap().1.len(), 8_000_000);
+        assert_eq!(
+            decode_data_url(&url(8_000_001)).err().as_deref(),
+            Some("errors:media.tooLarge"),
+        );
+    }
 
     #[test]
     fn r5a_upload_validator_rejects_unsupported_mime_types() {

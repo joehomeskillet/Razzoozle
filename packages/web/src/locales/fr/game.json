@@ -1094,7 +1094,7 @@
   "confidence": {
     "thanks": "Merci d’avoir indiqué ton niveau de confiance !",
     "noAnswer": "Aucun niveau de confiance indiqué",
-    "prompt": "À quel point êtes-vous sûr ?",
+    "prompt": "À quel point es-tu sûr(e) ?",
     "high": "100 % sûr",
     "medium": "Incertain",
     "low": "Au hasard"

@@ -172,16 +172,26 @@ fn list_templates_in_dir(dir: &std::path::Path) -> Vec<TemplateMeta> {
 pub async fn handle_get_template(
     Path(id): Path<String>,
 ) -> Result<Json<TemplateFull>, (StatusCode, String)> {
-    safe_asset_id(&id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-    let path = templates_dir().join(format!("{}.json", id));
+    get_template_in_dir(&templates_dir(), &id).map(Json)
+}
+
+fn get_template_in_dir(
+    dir: &std::path::Path,
+    id: &str,
+) -> Result<TemplateFull, (StatusCode, String)> {
+    safe_asset_id(id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    let path = dir.join(format!("{}.json", id));
     let v = load_template_file(&path)
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Template not found".to_string()))?;
 
-    let questions = v
+    let mut questions = v
         .get("questions")
         .and_then(|q| q.as_array())
         .cloned()
         .unwrap_or_default();
+    for question in questions.iter_mut().filter_map(Value::as_object_mut) {
+        question.remove("submittedBy");
+    }
 
     let full = TemplateFull {
         id: v
@@ -216,7 +226,7 @@ pub async fn handle_get_template(
         question_count: questions.len(),
         questions,
     };
-    Ok(Json(full))
+    Ok(full)
 }
 
 pub async fn handle_create_template(
@@ -560,6 +570,24 @@ mod tests {
     use socketioxide::SocketIo;
     use std::sync::Arc;
     use tokio::sync::RwLock;
+
+    #[test]
+    fn publicly_read_templates_omit_submitter_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let question = serde_json::json!({
+            "question": "Which city?", "submittedBy": "Private submitter"
+        });
+        let path = dir.path().join("sample.json");
+        let template = serde_json::json!({"id":"sample", "questions":[question]});
+        std::fs::write(&path, template.to_string()).unwrap();
+
+        let response = super::get_template_in_dir(dir.path(), "sample").unwrap();
+        assert_eq!(
+            response.questions,
+            vec![serde_json::json!({"question": "Which city?"})],
+        );
+        assert_eq!(load_template_file(&path).unwrap(), template);
+    }
 
     // ── Helper: create a HeaderMap with no authorization ─────────────────────
     fn empty_headers() -> HeaderMap {
