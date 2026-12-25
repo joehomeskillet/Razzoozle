@@ -239,6 +239,9 @@ const QuestionEditorAIAssist = () => {
 
     if (pendingResult.kind === "question") {
       const patch = projectQuestionForMerge(pendingResult.question)
+      // Preview hides timings; preserve the slide's existing time and cooldown.
+      delete patch.time
+      delete patch.cooldown
 
       if (currentType === "drop-pin") {
         // The author supplies the image. Keep the coordinate space of the new

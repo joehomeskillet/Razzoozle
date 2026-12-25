@@ -43,7 +43,8 @@
       "editButton": "用文本编辑图片",
       "editing": "编辑中",
       "chooseTypeHint": "请选择图片、视频或音频以附加媒体。",
-      "targetGone": "该图片对应的题目已不存在，图片未应用。"
+      "targetGone": "该图片对应的题目已不存在，图片未应用。",
+      "targetChanged": "新图片未插入，因为你在此期间已选择了另一张图片。"
     },
     "mediaUrlPlaceholder": "输入网址…",
     "placeholder": "开始输入你的题目…",
@@ -179,7 +180,10 @@
     "removeRow": "删除行",
     "addRow": "添加行",
     "createQuestions": "创建问题",
-    "incompleteRow": "请补全第 {{row}} 行缺少的单词或译文。"
+    "incompleteRow": "请补全第 {{row}} 行缺少的单词或译文。",
+    "replaceConfirmTitle": "放弃题目文本吗？",
+    "replaceConfirmDescription": "创建单个题目将替换此幻灯片，你输入的题目文本将会丢失。",
+    "replaceConfirmButton": "仍然创建"
   },
   "wortarten": {
     "sentence": "句子",
