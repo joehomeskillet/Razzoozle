@@ -1,4 +1,8 @@
-import { AVATAR_MAX_BYTES, EVENTS } from "@razzoozle/common/constants"
+import {
+  AVATAR_MAX_BYTES,
+  AVATAR_MAX_CHARS,
+  EVENTS,
+} from "@razzoozle/common/constants"
 import Avatar from "@razzoozle/web/components/Avatar"
 import Button from "@razzoozle/web/components/Button"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
@@ -26,8 +30,9 @@ const STYLE_ICONS: Record<AvatarStyle, ReactNode> = {
 // Preview must read clearly above the compact style bar (design: ≥128px).
 const PREVIEW_SIZE = 144
 
-// Every player receives the photo, and the server rejects more than 64 KiB.
 const PHOTO_SIZE = 192
+// A detailed photo can exceed AVATAR_MAX_CHARS at the first quality.
+const PHOTO_QUALITIES = [0.85, 0.7, 0.5, 0.3]
 
 // Scale to fit PHOTO_SIZE. JPEG because Safari cannot encode WebP; it has no
 // transparency, hence the white ground.
@@ -51,7 +56,15 @@ const shrinkPhoto = async (file: File): Promise<string> => {
     context.fillRect(0, 0, canvas.width, canvas.height)
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
 
-    return canvas.toDataURL("image/jpeg", 0.85)
+    for (const quality of PHOTO_QUALITIES) {
+      const uri = canvas.toDataURL("image/jpeg", quality)
+
+      if (uri.length <= AVATAR_MAX_CHARS) {
+        return uri
+      }
+    }
+
+    throw new Error("Photo exceeds AVATAR_MAX_CHARS at every quality")
   } finally {
     URL.revokeObjectURL(url)
   }

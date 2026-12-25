@@ -204,22 +204,19 @@ pub(super) fn register_set_avatar(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                if let Err(error) = crate::state::GameRegistry::validate_avatar(&avatar) {
-                    socket.emit(constants::game::ERROR_MESSAGE, error).ok();
-                    return;
-                }
-
                 let registry = registry.read().await;
-                if let Some((player, game_id, manager_socket_id)) =
-                    registry.set_player_avatar(&socket_id, avatar)
-                {
-                    broadcast_player_update(
+                match registry.set_player_avatar(&socket_id, avatar) {
+                    Ok(Some((player, game_id, manager_socket_id))) => broadcast_player_update(
                         &registry,
                         &io_handle,
                         &game_id,
                         &manager_socket_id,
                         player,
-                    );
+                    ),
+                    Ok(None) => {}
+                    Err(error) => {
+                        socket.emit(constants::game::ERROR_MESSAGE, error).ok();
+                    }
                 }
             });
         }
