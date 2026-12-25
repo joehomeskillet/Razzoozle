@@ -14,7 +14,7 @@ export const UPLOAD_TIMEOUT_MS = 60_000
 
 type ServerEvent = keyof ServerToClientEvents
 
-/** The events that carry a refusal. None of them names the refused request. */
+/** The events that carry a refusal. Only quiz writes are named in theirs. */
 type ErrorEvent =
   | typeof EVENTS.MANAGER.ERROR_MESSAGE
   | typeof EVENTS.MANAGER.SUBMISSION_ERROR
@@ -31,6 +31,11 @@ interface Attempt {
   signal: AbortSignal
   /** Fails this request, and does nothing once it is over. */
   fail: (error: string) => void
+  /**
+   * Lets the next request go although the reply to this one is still open.
+   * Needs a requestId, which tells the late reply from the next one's.
+   */
+  abandon: () => void
 }
 
 export interface AckRequest {
@@ -42,6 +47,8 @@ export interface AckRequest {
   replies: {
     [E in ServerEvent]?: (data: Parameters<ServerToClientEvents[E]>[0]) => Verdict
   }
+  /** Sent along with a quiz write. Replies that name another one are ignored. */
+  requestId?: string
   timeoutMs?: number
   /**
    * Hears how a timed-out request ended after all: null for a confirmation,
@@ -74,9 +81,14 @@ const judge = (job: Job, event: ServerEvent, data: unknown) => {
   return reply ? reply(data) : null
 }
 
+const requestIdOf = (data: unknown) =>
+  data && typeof data === "object" && "requestId" in data
+    ? data.requestId
+    : undefined
+
 /**
- * Sends one request at a time and waits for its reply. The server's replies
- * and errors name no request, so only one may be open per connection. After a
+ * Sends one request at a time and waits for its reply. Except for quiz writes,
+ * replies and errors name no request, so only one is open per connection. After a
  * timeout the next request therefore goes out on a new connection, where the
  * late reply to the old one can no longer arrive.
  */
@@ -90,13 +102,16 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
   let renewing = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let errorClaimed = false
+  // Sent on this connection and given up. Their replies may still arrive.
+  const abandoned = new Set<unknown>()
   const listening = new Set<ServerEvent>()
 
-  const listen = (event: ServerEvent, listener: (data: unknown) => void) => {
+  type Listener = (data: unknown, requestId?: unknown) => void
+  const listen = (event: ServerEvent, listener: Listener) => {
     if (listening.has(event)) return
     listening.add(event)
     const on = socket?.on.bind(socket) as
-      | ((event: ServerEvent, listener: (data: unknown) => void) => void)
+      | ((event: ServerEvent, listener: Listener) => void)
       | undefined
     on?.(event, listener)
   }
@@ -140,6 +155,11 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
       fail: (error) => {
         if (running === job) finish(error)
       },
+      abandon: () => {
+        if (running !== job || !job.requestId) return
+        abandoned.add(job.requestId)
+        finish("errors:connection.interrupted")
+      },
     })
   }
 
@@ -161,21 +181,36 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
     finish(error, others)
   }
 
+  /** Older servers name no request: then it may be the reply to an abandoned one. */
+  const isForeign = (job: Job, requestId: unknown) =>
+    typeof requestId === "string"
+      ? requestId !== job.requestId
+      : job.requestId !== undefined && abandoned.size > 0
+
   const handleReply = (event: ServerEvent, data: unknown) => {
+    const requestId = requestIdOf(data)
+    if (abandoned.delete(requestId)) return
     const job = running ?? overdue
     // Without onLate nobody needs the reply, and the next request reconnects.
     if (!job || (job === overdue && !job.onLate)) return
+    if (job.requestId && isForeign(job, requestId)) return
     const verdict = judge(job, event, data)
     if (verdict) conclude(job, verdict === true ? null : verdict)
   }
 
-  const handleError = (error: unknown) => {
+  const handleError = (error: unknown, requestId?: unknown) => {
+    if (abandoned.delete(requestId)) {
+      errorClaimed = true
+      return
+    }
     const job = running ?? (overdue?.onLate && overdue)
     const verdict = !job
       ? null
-      : job.replies[errorEvent]
-        ? judge(job, errorEvent, error)
-        : (error as string)
+      : isForeign(job, requestId)
+        ? false
+        : job.replies[errorEvent]
+          ? judge(job, errorEvent, error)
+          : (error as string)
     errorClaimed = verdict !== null
     if (job && verdict) conclude(job, verdict === true ? null : verdict)
   }
@@ -200,10 +235,12 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
       reconnect = renew
       listen(errorEvent, handleError)
       listen(EVENTS.MANAGER.UNAUTHORIZED, () => {
+        abandoned.clear()
         overdue?.onLate?.("errors:class.unauthorized")
         failAll("errors:class.unauthorized")
       })
       connection.on("disconnect", () => {
+        abandoned.clear()
         if (renewing) return
         dropOverdue()
         failAll("errors:connection.interrupted")

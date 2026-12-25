@@ -15,6 +15,7 @@ import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+import { v7 as uuid } from "uuid"
 import TextProviderSection from "./TextProviderSection"
 import ImageSection from "./ImageSection"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
@@ -41,7 +42,7 @@ const savableForm = (s: AISettingsPublic) => ({
 const ConfigAI = () => {
   const { socket } = useSocket()
   const { t } = useTranslation()
-  // Shared with the import and the editor: quiz replies name no request.
+  // Shared with the import and the editor, whose replies use the same events.
   const { enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR)
   const [settings, setSettings] = useState<AISettingsPublic | null>(null)
   const [keyInput, setKeyInput] = useState("")
@@ -112,10 +113,12 @@ const ConfigAI = () => {
   )
 
   useEvent(EVENTS.AI.QUIZ_GENERATED, ({ quizz }: { quizz: Quizz }) => {
+    const requestId = uuid()
     enqueue(
       [
         {
-          send: () => socket.emit(EVENTS.QUIZZ.SAVE, quizz),
+          requestId,
+          send: () => socket.emit(EVENTS.QUIZZ.SAVE, { ...quizz, requestId }),
           replies: { [EVENTS.QUIZZ.SAVE_SUCCESS]: () => true },
         },
       ],

@@ -876,10 +876,13 @@ it("does not apply late replies for quiz A to quiz B", async () => {
   act(() => click("quizz:editor.startBlank"))
   fillNewQuiz("Quiz B")
   act(pressSave)
-  const [a] = sent(EVENTS.QUIZZ.SAVE)
-  expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(1)
+  const [a, b] = sent(EVENTS.QUIZZ.SAVE)
+  expect(b).toMatchObject({ subject: "Quiz B" })
+  // An older server names no request, so this may be the reply to quiz A.
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-a", updatedAt: "a1" }))
+  expect(editor.quizzId).toBeNull()
   await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-a", updatedAt: "a1", requestId: a.requestId }))
-  const [, b] = sent(EVENTS.QUIZZ.SAVE)
+  expect(editor.quizzId).toBeNull()
 
   await act(async () => reply(EVENTS.MANAGER.UNAUTHORIZED, { requestId: a.requestId }))
   expect(io.toast.error).not.toHaveBeenCalled()
@@ -898,6 +901,52 @@ it("does not apply late replies for quiz A to quiz B", async () => {
   expect(router.state.location.pathname).toBe("/manager/quizz/quiz-b")
   await act(async () => reply(EVENTS.MANAGER.UNAUTHORIZED, { requestId: a.requestId }))
   expect(router.state.location.pathname).toBe("/manager/quizz/quiz-b")
+})
+
+it.each(["create", "update"])("frees the queue when the editor closes during an unanswered %s", async (kind) => {
+  const creating = kind === "create"
+  await mount("/manager/config/quiz", creating ? "/manager/quizz/" : "/manager/quizz/quiz-1")
+  if (!creating) act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
+  fillNewQuiz("Abandoned")
+  act(pressSave)
+  const [{ requestId }] = sent(creating ? EVENTS.QUIZZ.SAVE : EVENTS.QUIZZ.UPDATE)
+  await leaveTo("/manager/config/quiz")
+  act(() => quizList.handleBulkDelete(["other"]))
+  expect(sent(EVENTS.QUIZZ.DELETE)).toEqual(["other"])
+
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave", requestId))
+  expect(io.toast.error).not.toHaveBeenCalled()
+  act(() => reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "other" }))
+  expect(io.toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.deleted")
+})
+
+it("confirms a create that is repeated from the draft of an abandoned one", async () => {
+  await mount("/manager/config/quiz", "/manager/quizz/")
+  fillNewQuiz("Abandoned")
+  act(pressSave)
+  await leaveTo("/manager/config/quiz")
+  await leaveTo("/manager/quizz")
+  act(() => click("quizz:editor.restoreDraft"))
+  act(pressSave)
+  const [first, repeated] = sent(EVENTS.QUIZZ.SAVE)
+  expect(repeated).toEqual(first)
+
+  // The server answers each send, both times with the one quiz it created.
+  const saved = { id: "quiz-1", updatedAt: "v1", requestId: first.requestId }
+  await act(async () => { reply(EVENTS.QUIZZ.SAVE_SUCCESS, saved); reply(EVENTS.QUIZZ.SAVE_SUCCESS, saved) })
+  expect(editor.quizzId).toBe("quiz-1")
+  expect(editor.isDirty).toBe(false)
+  expect(io.toast.success).toHaveBeenCalledOnce()
+})
+
+it("does not report the late refusal of an abandoned save in the quiz list", async () => {
+  await mount("/manager/config/quiz", "/manager/quizz/")
+  fillNewQuiz("Abandoned")
+  act(pressSave)
+  const [{ requestId }] = sent(EVENTS.QUIZZ.SAVE)
+  await leaveTo("/manager/config/quiz")
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave", requestId))
+  expect(io.toast.error).not.toHaveBeenCalled()
 })
 
 it.each([true, false])("stores the draft and leaves for the login when the session ends (save open: %s)", async (saving) => {

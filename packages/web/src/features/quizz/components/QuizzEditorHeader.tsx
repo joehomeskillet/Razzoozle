@@ -105,6 +105,8 @@ interface SaveRequest {
   proceed?: () => void
   interrupted?: boolean
   attempt?: object
+  /** Frees the shared queue while the reply is still open. */
+  abandon?: () => void
   acceptLegacyCreateReply?: boolean
 }
 
@@ -157,8 +159,10 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
   }, [createSnapshot, persistDraft])
 
   const clearPending = useCallback(() => {
-    if (pending.current) window.clearTimeout(pending.current.timer)
+    const request = pending.current
     pending.current = null
+    window.clearTimeout(request?.timer)
+    request?.abandon?.()
   }, [])
 
   useEffect(() => clearPending, [clearPending])
@@ -264,10 +268,12 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       return true
     }
     enqueue([{
+      requestId: request.requestId,
       timeoutMs: SAVE_TIMEOUT_MS,
       onLate: settle,
-      send: ({ fail }) => {
+      send: ({ fail, abandon }) => {
         if (pending.current !== request) return fail("errors:connection.interrupted")
+        request.abandon = abandon
         attempt.started = true
         if (!listenOnly) request.send()
       },
