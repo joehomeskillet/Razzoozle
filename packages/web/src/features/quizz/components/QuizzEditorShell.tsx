@@ -490,7 +490,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
           <QuizzEditorSidebar />
           <div ref={questionFrame} className="flex min-h-0 flex-1 flex-col overflow-hidden" onChange={() => clearIssueOf(currentQuestion.id)}>
             {activeIssue && (
-              <p id={issueId} className="shrink-0 px-3 py-1 text-sm text-state-wrong">
+              <p id={issueId} className="shrink-0 px-3 py-1 text-sm text-status-offline-text">
                 {t("quizz:editor.slideError", { index: currentIndex + 1, message: activeIssue.message })}
               </p>
             )}

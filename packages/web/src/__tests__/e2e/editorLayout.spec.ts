@@ -3,7 +3,7 @@
 // Builds the pages with Vite and opens them without a server.
 // Run from packages/web:
 // playwright test --config src/__tests__/e2e/playwright.config.ts editorLayout
-// Set DP6_SHOTS_DIR or DP18_SHOTS_DIR to keep the screenshots.
+// Set DP6_SHOTS_DIR, DP11_SHOTS_DIR or DP18_SHOTS_DIR to keep the screenshots.
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -15,7 +15,7 @@ const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const FIXTURE_URL = "https://editor-layout-fixture.invalid/"
 const ENTRY = "editor-layout-fixture"
 const SOCKET = "editor-layout-socket"
-const SHOTS = process.env.DP18_SHOTS_DIR ?? process.env.DP6_SHOTS_DIR
+const SHOTS = process.env.DP18_SHOTS_DIR ?? process.env.DP11_SHOTS_DIR ?? process.env.DP6_SHOTS_DIR
 
 const fixture = { js: "", css: "" }
 
@@ -99,6 +99,7 @@ test.beforeAll(async () => {
                   listeners.get(event).add(callback)
                 },
                 off(event, callback) { listeners.get(event)?.delete(callback) },
+                onAny() {},
                 emit(event) {
                   const reply = replies[event]
                   if (reply) setTimeout(() => {
@@ -125,7 +126,10 @@ test.beforeAll(async () => {
             import "@razzoozle/web/index.css"
             import { createElement } from "react"
             import { createRoot } from "react-dom/client"
+            import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
             import QuestionEditor from "@razzoozle/web/features/quizz/components/QuestionEditor"
+            import QuizzEditorShell from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
+            import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
             import SubmitPage from "@razzoozle/web/features/submission/SubmitPage/SubmitPage"
             import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
@@ -160,6 +164,24 @@ test.beforeAll(async () => {
                   ),
                 )),
               )
+              await document.fonts.ready
+            }
+
+            // The whole editor of a stored quiz. Every save ends in a conflict.
+            window.renderShell = async ({ subject, questions }) => {
+              await prepare()
+              replies[EVENTS.QUIZZ.UPDATE] = [EVENTS.QUIZZ.ERROR, "errors:quizz.conflict"]
+              useManagerStore.setState({ username: "test", role: "admin", config: { themeTemplates: [] } })
+              const router = createRouter({
+                history: createMemoryHistory(),
+                routeTree: createRootRoute({
+                  component: () => createElement(QuizzEditorProvider, {
+                    initialData: { id: "quiz-1", subject, questions },
+                  }, createElement(QuizzEditorShell)),
+                  notFoundComponent: () => null,
+                }),
+              })
+              createRoot(document.getElementById("root")).render(createElement(RouterProvider, { router }))
               await document.fonts.ready
             }
 
@@ -216,6 +238,7 @@ test.beforeAll(async () => {
 
 type Render =
   | "renderEditor"
+  | "renderShell"
   | "renderSubmit"
   | "renderMedia"
   | "renderLibrary"
@@ -316,7 +339,7 @@ test("config card shares the main card edges at 820", async ({ page }) => {
   const aside = configAside(page)
   await aside.waitFor()
   await shoot(page, "editor-820x1180")
-  const card = page.locator("main .rounded-2xl").first()
+  const card = page.locator(".rounded-2xl").first()
   const asideBox = await box(aside)
   const cardBox = await box(card)
   expect(Math.abs(asideBox.x - cardBox.x)).toBeLessThanOrEqual(1)
@@ -371,11 +394,11 @@ test("a missing name is one message at 375", async ({ page }) => {
   await openFixture(page, { width: 375, height: 667 }, "renderSubmit")
   await page.getByRole("button", { name: "Frage einreichen" }).click()
   await shoot(page, "submit-375x667-name-error")
-  const message = page.getByText("Bitte gib einen Spitznamen ein")
+  const message = page.getByText("Bitte gib einen Namen ein")
   await expect(message).toHaveCount(1)
   const name = page.locator("#submit-submitted-by")
   await expect(name).toBeFocused()
-  await expect(name).toHaveAccessibleDescription("Bitte gib einen Spitznamen ein")
+  await expect(name).toHaveAccessibleDescription("Bitte gib einen Namen ein")
 })
 
 const choice = {
@@ -396,11 +419,11 @@ for (const viewport of tablets) {
   const size = `${viewport.width}x${viewport.height}`
   test(`audio controls are visible in the editor at ${size}`, async ({ page }) => {
     await openFixture(page, viewport, "renderEditor", { ...choice, media: audio })
-    const player = page.locator("main audio")
+    const player = page.locator("audio")
     await player.scrollIntoViewIfNeeded()
     await shoot(page, `audio-${size}`)
     const inner = await box(player)
-    const card = await box(page.locator("main .rounded-2xl").first())
+    const card = await box(page.locator(".rounded-2xl").first())
     expect(inner.width).toBeGreaterThanOrEqual(240)
     expect(inner.x).toBeGreaterThanOrEqual(card.x)
     expect(inner.x + inner.width).toBeLessThanOrEqual(card.x + card.width)
@@ -534,7 +557,7 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 375, height: 667 
   test(`the new catalog question fills the dialog at ${size}`, async ({ page }) => {
     await openFixture(page, viewport, "renderCatalog")
     const dialog = page.getByRole("dialog")
-    const scroller = page.locator("main").locator("..")
+    const scroller = configAside(page).locator("..")
     await scroller.waitFor()
     await shoot(page, `catalog-${size}`)
     const header = await box(dialog.locator("header").first())
@@ -548,5 +571,236 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 375, height: 667 
     await tags.fill("leicht")
     await expect(tags).toHaveValue("leicht")
     await shoot(page, `catalog-${size}-tags`)
+  })
+}
+
+const TITLE = "Der Igel im Laubhaufen"
+const quizTitle = (page: Page) => page.locator("#quizz-subject-input")
+const slides = (page: Page) => page.locator('[id^="slide-"][role=button]')
+const saveButton = (page: Page) => page.getByRole("button", { name: "Speichern", exact: true })
+
+for (const viewport of tablets) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`the editor header shows the whole title at ${size}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderShell", { subject: "Igel", questions: [choice] })
+    const title = quizTitle(page)
+    // The note about unsaved changes shares the header with the title.
+    await title.fill(TITLE)
+    await title.blur()
+    await expect(page.getByText("Ungespeicherte Änderungen")).toBeVisible()
+    await shoot(page, `header-${size}`)
+    expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    if (viewport.width < 1024) {
+      const inner = await page.locator("header").evaluate((el) =>
+        el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight))
+      const field = await box(title)
+      expect(inner - (field.x + field.width)).toBeLessThanOrEqual(8)
+    }
+
+    const levels = await page.locator("h1, h2, h3, h4").evaluateAll((all) => all.map((el) => el.tagName))
+    expect(levels).toEqual(["H1", "H2", "H2", "H2"])
+    // The page around the editor owns the main landmark.
+    await expect(page.locator("main")).toHaveCount(0)
+  })
+}
+
+const dropPin = {
+  type: "drop-pin",
+  question: "Wo?",
+  media: { type: "image", url: `${FIXTURE_URL}star.svg` },
+  hotspots: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, { x: 0.6, y: 0.5, w: 0.2, h: 0.2 }],
+  cooldown: 5,
+  time: 20,
+}
+
+for (const viewport of tablets) {
+  const size = `${viewport.width}x${viewport.height}`
+  for (const hotspotSpace of ["frame", "image"]) {
+    test(`a drop-pin slide (${hotspotSpace}) keeps its title and zone count at ${size}`, async ({ page }) => {
+      const space = hotspotSpace === "image" ? { hotspotSpace } : {}
+      await openFixture(page, viewport, "renderShell", {
+        subject: TITLE,
+        questions: [
+          { ...dropPin, ...space },
+          { ...dropPin, ...space, question: "Wo auf dem Bild versteckt sich der Igel im Winter?" },
+        ],
+      })
+      await expect(slides(page)).toHaveCount(2)
+      await expect.poll(() => slides(page).locator("img").evaluateAll((all) =>
+        all.every((el) => (el as HTMLImageElement).complete))).toBe(true)
+      await shoot(page, `slide-drop-pin-${hotspotSpace}-${size}`)
+
+      const starts: number[] = []
+      for (const slide of await slides(page).all()) {
+        const card = await box(slide)
+        const title = slide.locator("p")
+        expect((await box(title)).height).toBeGreaterThanOrEqual(14)
+        const count = await box(slide.getByText("2 Zonen"))
+        expect(count.y).toBeGreaterThanOrEqual(card.y)
+        expect(count.y + count.height).toBeLessThanOrEqual(card.y + card.height)
+        const picture = await box(slide.locator("[data-pin-space]"))
+        expect(picture.y).toBeGreaterThanOrEqual((await box(title)).y + (await box(title)).height)
+        const text = await textRect(title)
+        starts.push(text.left - card.x)
+      }
+      expect(Math.abs(starts[0]! - starts[1]!)).toBeLessThanOrEqual(1)
+    })
+  }
+
+  test(`a long slider unit stays on one line in its slide at ${size}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderShell", {
+      subject: TITLE,
+      questions: [{ ...slider, step: 1, unit: "kilomètres par heure" }],
+    })
+    const range = slides(page).getByText("0–100 kilomètres par heure")
+    await range.waitFor()
+    await shoot(page, `slide-unit-${size}`)
+    const frame = await box(range)
+    const text = await textRect(range)
+    expect(text.lines).toBe(1)
+    // The box of a fallback font may be a pixel taller than its glyphs.
+    expect(text.top).toBeGreaterThanOrEqual(frame.y - 1)
+    expect(text.bottom).toBeLessThanOrEqual(frame.y + frame.height + 1)
+  })
+}
+
+/** The rendered text itself, not the element around it. */
+const textRect = (locator: Locator) =>
+  locator.evaluate((el) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const { top, bottom, left } = range.getBoundingClientRect()
+    return { top, bottom, left, lines: new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size }
+  })
+
+/** Text colour against everything painted behind it. */
+const contrast = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!
+    const layers: string[] = []
+    for (let el: Element | null = element; el; el = el.parentElement) {
+      layers.unshift(getComputedStyle(el).backgroundColor)
+    }
+    const paint = (color: string) => {
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+      const [red, green, blue] = Array.from(context.getImageData(0, 0, 1, 1).data, (channel) => {
+        const value = channel / 255
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!
+    }
+    const [back] = ["white", ...layers].map(paint).slice(-1)
+    const front = paint(getComputedStyle(element).color)
+    return (Math.max(front, back!) + 0.05) / (Math.min(front, back!) + 0.05)
+  })
+
+const words = {
+  type: "wortarten",
+  question: "Welche Wortarten?",
+  sentence: "Igel",
+  tokens: ["Igel"],
+  posSet: ["Nomen", "Verb"],
+  solutions: [0],
+  cooldown: 5,
+  time: 20,
+}
+const maths = { type: "mathematik", question: "Wie viel?", correct: 1, tolerance: 0, decimals: 0, cooldown: 5, time: 20 }
+const errorCases: { name: string; questions: unknown[]; error: (page: Page) => Promise<Locator> }[] = [
+  {
+    name: "missing title",
+    questions: [choice],
+    error: async (page) => {
+      await quizTitle(page).fill("")
+      await saveButton(page).click()
+      await expect(quizTitle(page)).toBeFocused()
+      return page.locator("#quizz-subject-error")
+    },
+  },
+  {
+    name: "missing question",
+    questions: [{ ...choice, question: "" }],
+    error: async (page) => {
+      await saveButton(page).click()
+      return page.getByText(/^Folie 1:/)
+    },
+  },
+  {
+    name: "missing picture",
+    questions: [{ ...dropPin, media: undefined, hotspots: [] }],
+    error: async (page) => page.getByText("Bild erforderlich", { exact: true }),
+  },
+  {
+    name: "zone out of range",
+    questions: [dropPin],
+    error: async (page) => {
+      await page.getByTestId("droppin-x-0").fill("200")
+      return page.getByTestId("droppin-range-error-0-x")
+    },
+  },
+  ...(["correct", "tolerance", "decimals"] as const).map((field, index) => ({
+    name: `maths ${field}`,
+    questions: [maths],
+    error: async (page: Page) => {
+      const hint = page.locator(`#mathe-${field}-hint`)
+      await hint.locator("..").locator("input").fill(["", "-1", "9"][index]!)
+      return hint
+    },
+  })),
+  {
+    name: "last word",
+    questions: [words],
+    error: async (page) => {
+      await page.getByTestId("wortarten-editor-disable-0").click()
+      return page.getByRole("alert")
+    },
+  },
+]
+
+for (const { name, questions, error } of errorCases) {
+  test(`the ${name} error is readable`, async ({ page }) => {
+    await openFixture(page, { width: 390, height: 844 }, "renderShell", { subject: TITLE, questions })
+    await quizTitle(page).waitFor()
+    const message = await error(page)
+    await expect(message).not.toBeEmpty()
+    await message.scrollIntoViewIfNeeded()
+    await shoot(page, `error-${name.replaceAll(" ", "-")}-390x844`)
+    expect(await contrast(message)).toBeGreaterThanOrEqual(4.5)
+  })
+}
+
+test("a mistake found while leaving is focused once the dialog is gone", async ({ page }) => {
+  await openFixture(page, { width: 390, height: 844 }, "renderShell", { subject: TITLE, questions: [choice] })
+  await quizTitle(page).fill("")
+  await page.getByTestId("editor-exit").click()
+  const dialog = page.getByRole("alertdialog")
+  await dialog.getByRole("button", { name: "Speichern" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(quizTitle(page)).toBeFocused()
+})
+
+for (const viewport of tablets) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`the conflict dialog names both losses and marks overwriting as dangerous at ${size}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderShell", { subject: TITLE, questions: [choice] })
+    const saveColor = await saveButton(page).evaluate((el) => getComputedStyle(el).backgroundColor)
+    await saveButton(page).click()
+    const dialog = page.getByRole("alertdialog")
+    await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused()
+    await shoot(page, `conflict-${size}`)
+    await expect(dialog).toContainText("«Neu laden» verwirft deine ungespeicherten Änderungen")
+    await expect(dialog).toContainText("«Trotzdem überschreiben» ersetzt den gespeicherten Stand")
+
+    const overwrite = dialog.getByRole("button", { name: "Trotzdem überschreiben" })
+    const [color, danger] = await overwrite.evaluate((el) => {
+      const probe = document.createElement("div")
+      probe.style.backgroundColor = "var(--status-offline-bg)"
+      el.append(probe)
+      const expected = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      return [getComputedStyle(el).backgroundColor, expected]
+    })
+    expect(color).toBe(danger)
+    expect(color).not.toBe(saveColor)
   })
 }

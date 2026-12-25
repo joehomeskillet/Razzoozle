@@ -5,7 +5,6 @@
   "answersCountSuffix": " 个答案",
   "deleteQuestion": "删除题目",
   "markAnswerCorrectLabel": "将答案 {{label}} 标记为正确",
-  "noQuestionYet": "尚无题目",
   "question": {
     "removeOption": "移除选项",
     "addMediaHint": "为你的题目添加图片、视频或音频",
@@ -234,7 +233,7 @@
     "slideError": "第 {{index}} 张幻灯片：{{message}}",
     "restoreDraft": "恢复",
     "conflictTitle": "此测验已在其他地方修改",
-    "conflictDescription": "请重新加载最新版本，或用你的修改覆盖它。",
+    "conflictDescription": "“重新加载”会放弃你未保存的修改。“仍然覆盖”会替换已保存的版本。",
     "reload": "重新加载",
     "overwrite": "仍然覆盖",
     "testDirty": "试玩使用已保存的版本。请先保存以测试你的修改。",

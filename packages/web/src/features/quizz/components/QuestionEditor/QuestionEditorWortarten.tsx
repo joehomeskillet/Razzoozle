@@ -129,7 +129,7 @@ const QuestionEditorWortarten = () => {
 
           {toastError && (
             <div
-              className="rounded-lg border border-hairline bg-state-wrong-soft px-3 py-2 text-sm text-ink"
+              className="rounded-lg border border-hairline bg-status-offline-bg px-3 py-2 text-sm text-status-offline-text"
               role="alert"
             >
               {toastError}

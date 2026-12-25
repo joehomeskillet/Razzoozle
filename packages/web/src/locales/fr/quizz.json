@@ -5,7 +5,6 @@
   "answersCountSuffix": " réponses",
   "deleteQuestion": "Supprimer la question",
   "markAnswerCorrectLabel": "Marquer la réponse {{label}} comme correcte",
-  "noQuestionYet": "Aucune question pour l'instant",
   "question": {
     "removeOption": "Retirer l’option",
     "addMediaHint": "Ajoute une image, une vidéo ou un audio à ta question",
@@ -234,7 +233,7 @@
     "slideError": "Diapositive {{index}} : {{message}}",
     "restoreDraft": "Restaurer",
     "conflictTitle": "Ce quiz a été modifié ailleurs",
-    "conflictDescription": "Recharge la dernière version ou remplace-la par tes modifications.",
+    "conflictDescription": "« Recharger » supprime tes modifications non enregistrées. « Remplacer quand même » remplace la version enregistrée.",
     "reload": "Recharger",
     "overwrite": "Remplacer quand même",
     "testDirty": "L’essai ouvre la version enregistrée. Enregistre d’abord pour tester tes modifications.",

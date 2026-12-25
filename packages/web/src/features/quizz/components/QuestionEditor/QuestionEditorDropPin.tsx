@@ -434,7 +434,7 @@ const QuestionEditorDropPin = () => {
           </div>
         </div>
       ) : (
-        <p className="text-sm text-state-wrong">
+        <p className="text-sm text-status-offline-text">
           {t("errors:quizz.dropPinMediaRequired")}
         </p>
       )}
@@ -534,7 +534,7 @@ const QuestionEditorDropPin = () => {
                     id={rangeErrorId}
                     role="alert"
                     data-testid={`droppin-range-error-${fieldId}`}
-                    className="text-xs text-state-wrong"
+                    className="text-xs text-status-offline-text"
                   >
                     {t("dropPin.outOfRange", {
                       field: label,

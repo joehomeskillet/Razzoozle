@@ -5,7 +5,6 @@
   "answersCountSuffix": " respuestas",
   "deleteQuestion": "Eliminar pregunta",
   "markAnswerCorrectLabel": "Marcar la respuesta {{label}} como correcta",
-  "noQuestionYet": "Aún no hay preguntas",
   "question": {
     "removeOption": "Quitar opción",
     "addMediaHint": "Añade una imagen, video o audio a tu pregunta",
@@ -234,7 +233,7 @@
     "slideError": "Diapositiva {{index}}: {{message}}",
     "restoreDraft": "Restaurar",
     "conflictTitle": "El cuestionario se modificó en otro lugar",
-    "conflictDescription": "Vuelve a cargar la versión actual o sobrescríbela con tus cambios.",
+    "conflictDescription": "«Volver a cargar» descarta tus cambios sin guardar. «Sobrescribir de todos modos» reemplaza la versión guardada.",
     "reload": "Volver a cargar",
     "overwrite": "Sobrescribir de todos modos",
     "testDirty": "La prueba abre la versión guardada. Guarda primero para probar tus cambios.",
