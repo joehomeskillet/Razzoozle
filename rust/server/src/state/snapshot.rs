@@ -35,7 +35,8 @@ use tracing::{info, warn};
 //     v1–v12 omit → None (no shuffle, natural question order).
 // v14: Durable pending results, including results for games removed from the registry.
 // v15: Independent result IDs. v14 pending writes receive a fresh ID on restore.
-const SNAPSHOT_VERSION: u32 = 15;
+// v16: playerIdentifierHashes keeps student IDs separate from the wire roster.
+const SNAPSHOT_VERSION: u32 = 16;
 
 /// Get the snapshot directory path. Uses CONFIG_PATH env var or falls back to relative path.
 pub fn snapshot_dir() -> PathBuf {
@@ -241,6 +242,16 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         "shuffledQuestionIndices": &game.shuffled_question_indices,
         "snapshotInstanceId": &game.snapshot_instance_id,
     });
+    let identifier_hashes: std::collections::HashMap<_, _> = players
+        .iter()
+        .filter_map(|player| {
+            player
+                .identifier_hash
+                .as_ref()
+                .map(|hash| (&player.id, hash))
+        })
+        .collect();
+    snapshot["playerIdentifierHashes"] = serde_json::json!(identifier_hashes);
     // Last status the displays received, for late display joins. Set separately:
     // the json! literal above is at the macro recursion limit.
     if let Some((status, data)) = &game.last_display_status {
@@ -585,6 +596,13 @@ fn game_from_snapshot_with_version(
     for player in &mut players {
         if let Some(token) = player_tokens.get(&player.id) {
             player.player_token = Some(token.clone());
+        }
+        if let Some(identifier) = snap
+            .get("playerIdentifierHashes")
+            .and_then(|hashes| hashes.get(&player.id))
+            .and_then(serde_json::Value::as_str)
+        {
+            player.identifier_hash = Some(identifier.to_owned());
         }
         // No socket survives a restart. A slot restored as connected would keep
         // the game from ever being reaped; player:reconnect sets it again.
@@ -1321,6 +1339,7 @@ mod tests {
                 {
                     "id": "p1",
                     "clientId": "c1",
+                    "identifierHash": "1001",
                     "connected": true,
                     "username": "Alice",
                     "points": 100,
@@ -1366,6 +1385,21 @@ mod tests {
             Some("token-bob-secret".to_string()),
             "p2 token mismatch"
         );
+        assert_eq!(p1.identifier_hash.as_deref(), Some("1001"));
+
+        let saved = game_to_snapshot(&restored);
+        assert!(saved["players"][0].get("identifierHash").is_none());
+        assert_eq!(saved["playerIdentifierHashes"]["p1"], "1001");
+        let roundtrip = game_from_snapshot(&saved).unwrap();
+        assert_eq!(
+            roundtrip.players[0].identifier_hash.as_deref(),
+            Some("1001")
+        );
+        assert_eq!(
+            roundtrip.engine.players[0].identifier_hash.as_deref(),
+            Some("1001")
+        );
+        assert!(roundtrip.players[1].identifier_hash.is_none());
     }
 
     /// Test that Player wire serialization does NOT include playerToken (security regression guard).
@@ -1819,10 +1853,10 @@ mod tests {
         );
     }
 
-    /// R4: v15 checkpoints independent result IDs alongside the game registry.
+    /// v16 stores player identifiers outside the wire roster.
     #[test]
     fn test_snapshot_version() {
-        assert_eq!(SNAPSHOT_VERSION, 15);
+        assert_eq!(SNAPSHOT_VERSION, 16);
     }
 
     fn restore_single_game_from_envelope(envelope: &serde_json::Value) -> Game {
