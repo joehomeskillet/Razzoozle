@@ -46,7 +46,7 @@ pub(crate) mod flower_battle_emit;
 pub(crate) mod flower_battle_tick;
 pub(crate) mod flower_battle_votes_tick;
 pub(crate) mod payloads;
-pub(crate) use payloads::build_select_answer_data;
+pub(crate) use payloads::{broadcast_open_question, build_select_answer_data};
 pub(crate) mod offer_timing_test;
 pub(crate) mod pyramid_items_emit;
 pub(crate) mod timing;
@@ -63,6 +63,10 @@ const LEADERBOARD_DWELL_SECS: i32 = 5;
 /// Brief "Question N of M" screen shown after SHOW_PREPARED, before SHOW_QUESTION
 /// (node: `await sleep(2)` in `newQuestion()`).
 const PREPARED_DWELL_SECS: u64 = 2;
+/// Least time for a question a restart interrupted, and the wait before the
+/// reveal if its time was already up. A device waits up to 7.5 s between two
+/// attempts to reconnect.
+const RECONNECT_GRACE: Duration = Duration::from_secs(10);
 /// WP #1366 (2026-08-10): Per-round recap phase disabled — recap only shown at game end.
 /// Code path preserved for future re-enablement. Set to `true` to restore.
 const PER_ROUND_RECAP_ENABLED: bool = false;
@@ -70,6 +74,8 @@ const PER_ROUND_RECAP_ENABLED: bool = false;
 /// Open question `index`: transitions the engine ShowStart/ShowLeaderboard ->
 /// ShowQuestion -> SelectAnswer, emitting UPDATE_QUESTION, SHOW_PREPARED,
 /// SHOW_QUESTION and SELECT_ANSWER in that order (node `newQuestion()`).
+/// A question that a restart interrupted keeps its confirmed answers and
+/// continues with the time that was left.
 /// Returns `false` if the engine rejected the transition (index out of range,
 /// or the game already moved on via a different path) — the caller should stop.
 async fn open_question(
@@ -98,8 +104,20 @@ async fn open_question(
         {
             game.engine.current_show_question_data()
         } else {
+            let confirmed = game.interrupted_question.map(|_| {
+                (
+                    game.engine.current_answers.clone(),
+                    game.engine.answer_order.clone(),
+                )
+            });
             match game.engine.show_question(index) {
-                Ok(d) => d,
+                Ok(d) => {
+                    if let Some((answers, order)) = confirmed {
+                        game.engine.current_answers = answers;
+                        game.engine.answer_order = order;
+                    }
+                    d
+                }
                 Err(e) => {
                     warn!(
                         "Lifecycle stopping: show_question({}) rejected for gameId={}: {}",
@@ -144,31 +162,35 @@ async fn open_question(
     broadcast_status(io, game_ref, game_id, &show_question_status);
     emit_plugin_lifecycle(io, game_id, "onQuestionShown", "SHOW_QUESTION");
 
-    let (
-        question,
-        total_players,
-        server_now_ms,
-        deadline_ms,
-        server_seq,
-        display_order,
-        shuffled_chunks,
-        shuffled_items,
-    ) = {
+    // One lock from opening to sending: manager:adjustTimer moves the deadline of an
+    // open question, and the one sent here must not replace its new one.
+    let question = {
         let mut game = game_ref.lock().unwrap();
         let server_now_ms = timing::now_ms();
         game.engine.set_clock_ms(server_now_ms);
-        let _ = game.engine.open_answers();
         let question = game.engine.current_question().clone();
+        let question_ms = i64::from(question.time.max(0)) * 1000;
+        let (elapsed_ms, left_ms, extra_ms) = game
+            .interrupted_question
+            .take()
+            .map_or((0, question_ms, 0), |window| {
+                (window.elapsed_ms, window.remaining_ms, window.extra_ms)
+            });
+        let remaining_ms = left_ms.max(question_ms.min(RECONNECT_GRACE.as_millis() as i64));
+        let _ = game
+            .engine
+            .reopen_answers(elapsed_ms, extra_ms + remaining_ms - left_ms);
         let total_players = game.players.len() as i32;
-        let deadline_ms = server_now_ms + question.time as i64 * 1000;
+        let question_start_ms = server_now_ms - elapsed_ms;
+        let deadline_ms = server_now_ms + remaining_ms;
         game.deadline_ms = deadline_ms;
-        game.question_start_at_server_ms = server_now_ms;
+        game.question_start_at_server_ms = question_start_ms;
         // Internal tick-loop deadline on tokio's clock (see field doc on
         // `Game::deadline_instant`) — kept in lockstep with `deadline_ms` but
         // computed independently so it tracks tokio's (possibly virtual/paused)
         // time instead of wall-clock `SystemTime`.
         game.deadline_instant =
-            Some(tokio::time::Instant::now() + Duration::from_secs(question.time.max(0) as u64));
+            Some(tokio::time::Instant::now() + Duration::from_millis(remaining_ms as u64));
         game.last_show_result_data.clear();
         let server_seq = if game.low_latency {
             game.server_seq += 1;
@@ -220,33 +242,22 @@ async fn open_question(
                 game.shuffled_items = None;
                 None
             };
-        (
-            question,
+        let select_data = build_select_answer_data(
+            &question,
             total_players,
             server_now_ms,
+            question_start_ms,
             deadline_ms,
             server_seq,
             game.engine.current_display_order.clone(),
             shuffled,
             shuffled_items_opt,
-        )
+        );
+        // Before SELECT_ANSWER, so the item buttons are there when answering opens.
+        emit_pyramid_player_statuses(io, game_id, &game);
+        broadcast_open_question(io, &mut game, game_id, select_data);
+        question
     };
-
-    let select_data = build_select_answer_data(
-        &question,
-        total_players,
-        server_now_ms,
-        server_now_ms,
-        deadline_ms,
-        server_seq,
-        display_order,
-        shuffled_chunks,
-        shuffled_items,
-    );
-    // Before SELECT_ANSWER, so the item buttons are there when answering opens.
-    emit_pyramid_player_statuses(io, game_id, &game_ref.lock().unwrap());
-    let select_status = GameStatus::SelectAnswer(select_data);
-    broadcast_status(io, game_ref, game_id, &select_status);
 
     let (bot_manager, bots) = {
         let game = game_ref.lock().unwrap();
@@ -338,7 +349,13 @@ async fn run_lifecycle_from(
     let mut index = start_index;
 
     loop {
-        if !open_question(&io, &game_ref, &game_id, index).await {
+        // A restart found the time already up: no new answers, straight to the
+        // reveal. Give the devices time to come back and see it.
+        let time_was_up = game_ref.lock().unwrap().engine.phase == GamePhase::SelectAnswer;
+        if time_was_up {
+            let abort = game_ref.lock().unwrap().arm_abort();
+            let _ = tokio::time::timeout(RECONNECT_GRACE, abort.notified()).await;
+        } else if !open_question(&io, &game_ref, &game_id, index).await {
             return;
         }
 
@@ -374,9 +391,7 @@ async fn run_lifecycle_from(
         )
         .await;
 
-        // Time is up: no more answers, even though the phase stays SelectAnswer
-        // until the reveal (a FlowerBattle target vote holds it for 12 s).
-        game_ref.lock().unwrap().deadline_instant = None;
+        game_ref.lock().unwrap().close_answer_window();
 
         {
             let bm = game_ref.lock().unwrap().bot_manager.clone();
@@ -388,6 +403,10 @@ async fn run_lifecycle_from(
         // FlowerBattle: evaluate open power-up/target votes BEFORE reveal
         // (L-04: after vote-loop wait, before reveal). Non-FLB is a no-op.
         flower_battle_tick::resolve_votes_before_reveal(&io, &game_ref, &game_id).await;
+        if !time_was_up {
+            // Without a restart, whoever is connected at the reveal counts.
+            game_ref.lock().unwrap().window_participants = None;
+        }
 
         // Reveal now — safe to call regardless of WHY the wait ended (timeout,
         // skip, revealAnswer, all-answered): engine.reveal() is phase-guarded,

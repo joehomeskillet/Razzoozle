@@ -1,6 +1,6 @@
 import clsx from "clsx"
 import { useReducedMotion } from "motion/react"
-import { useEffect, useRef } from "react"
+import { useEffect, useLayoutEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
@@ -84,7 +84,8 @@ const CircularTimer = ({ seconds, total, paused = false, endsAt, size = 88, clas
     endsAt: number
   } | null>(null)
 
-  useEffect(() => {
+  // Before the first paint: the markup below only knows the rounded seconds.
+  useLayoutEffect(() => {
     const now = performance.now()
     const secondsLeft =
       endsAt === undefined

@@ -113,7 +113,7 @@ const DisplayRegisterPage = () => {
         onClick={toggleFullscreen}
         title={t("display:fullscreen", { defaultValue: "Vollbild" })}
         aria-label={t("display:fullscreen", { defaultValue: "Vollbild" })}
-        className="fixed top-[2vh] right-[2vh] z-50 rounded-md bg-[color:var(--color-field-ink)]/5 p-[1.4vh] text-[color:var(--color-field-ink)]/60 ring-1 ring-[var(--border-hairline)] transition-colors hover:bg-[color:var(--color-field-ink)]/10 hover:text-[color:var(--color-field-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-field-ink)]"
+        className="fixed top-[2vh] right-[2vh] z-50 rounded-md bg-field-ink/5 p-[1.4vh] text-field-ink ring-1 ring-hairline transition-colors duration-150 hover:bg-field-ink/10 not-supports-[color:color-mix(in_oklab,black,white)]:bg-surface-2 not-supports-[color:color-mix(in_oklab,black,white)]:hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
       >
         <Maximize className="h-[3vh] w-[3vh]" />
       </button>

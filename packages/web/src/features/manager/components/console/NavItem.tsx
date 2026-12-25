@@ -50,14 +50,14 @@ const NavItem = ({
       // item is active.
       tabIndex={active ? 0 : -1}
       className={clsx(
-        "group relative flex min-h-11 items-center gap-3 rounded-[var(--radius-theme)] text-sm font-semibold transition-colors",
+        "relative flex min-h-11 items-center gap-3 rounded-[var(--radius-theme)] text-sm font-semibold transition-colors duration-150",
         "focus-visible:outline-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2",
         isVertical
           ? "w-full px-3 py-2.5 text-left"
           : "shrink-0 flex-col justify-center px-2.5 py-2 sm:flex-row",
         active
           ? "bg-accent-tint text-accent-contrast"
-          : "text-[var(--ink-medium)] hover:bg-[var(--surface-3)] hover:text-[var(--ink)]",
+          : "text-ink-medium enabled:not-aria-disabled:hover:bg-surface-2",
         className,
       )}
       {...buttonProps}
@@ -84,10 +84,10 @@ const NavItem = ({
         <Icon
           aria-hidden
           className={clsx(
-            "size-5 shrink-0 transition-colors",
+            "size-5 shrink-0",
             active
               ? "text-accent-contrast"
-              : "text-[var(--ink-faint)] group-hover:text-[var(--ink-medium)]",
+              : "text-ink-medium",
           )}
           strokeWidth={active ? 2.6 : 2}
         />
@@ -107,7 +107,7 @@ const NavItem = ({
           "inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-bold tabular-nums",
           active
             ? "bg-[var(--accent-contrast)] text-white" // token-ok: white-on-accent-contrast, AA per tokens.css §design.md
-            : "bg-[var(--surface-4)] text-[var(--ink-muted)] group-hover:bg-[var(--surface-5)]",
+            : "bg-surface-4 text-ink-muted",
           !isVertical && hasBadge && "absolute -top-0.5 -right-0.5 sm:static",
           !hasBadge && "sr-only",
         )}
