@@ -94,12 +94,14 @@ export function MicroLessonViewer({
 
       {/* Slide Body */}
       <div
-        className="flex min-h-[220px] flex-col gap-4 py-2"
+        className="flex flex-col gap-4 py-2"
         data-testid={`${testIdPrefix}microlesson-slide-${currentSlide.id}`}
       >
-        <h3 className="text-xl font-bold text-[var(--ink)]">
-          {currentSlide.title}
-        </h3>
+        {currentSlide.title && (
+          <h3 className="text-xl font-bold text-[var(--ink)]">
+            {currentSlide.title}
+          </h3>
+        )}
 
         {currentSlide.mediaUrl && (
           <div className="overflow-hidden rounded-lg bg-[var(--surface-2)]">
@@ -119,8 +121,8 @@ export function MicroLessonViewer({
       </div>
 
       {/* Controls Footer */}
-      <StageAction className="max-w-4xl flex-col px-6">
-        <div className="flex items-center justify-between border-t border-[var(--border-hairline)] pt-4">
+      <StageAction className="max-w-4xl flex-col px-4">
+        <div className="flex items-center justify-between gap-2">
           <Button
             type="button"
             variant="secondary"
