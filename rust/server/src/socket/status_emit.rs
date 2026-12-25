@@ -203,7 +203,10 @@ fn post_reveal_resolution_allowed(game: &Game) -> bool {
     true
 }
 
-fn project_final_results(finished: &FinishedData) -> FinalResultsProjection {
+fn project_final_results(
+    finished: &FinishedData,
+    winner_team_ids: Option<Vec<String>>,
+) -> FinalResultsProjection {
     FinalResultsProjection {
         player_rank: finished.rank,
         display_results: finished
@@ -217,6 +220,7 @@ fn project_final_results(finished: &FinishedData) -> FinalResultsProjection {
             })
             .collect(),
         team_standings: finished.team_standings.clone(),
+        winner_team_ids,
     }
 }
 
@@ -229,7 +233,10 @@ fn cache_final_results(game: &mut Game) {
     let Some(GameStatus::Finished(finished)) = game.last_manager_game_status() else {
         return;
     };
-    game.final_results_projection = Some(project_final_results(&finished));
+    game.final_results_projection = Some(project_final_results(
+        &finished,
+        game.flower_battle_winner_team_ids.clone(),
+    ));
     game.terminal_view = Some(TerminalViewKind::FinalResults);
 }
 
@@ -302,6 +309,7 @@ pub(crate) fn build_player_finale_replay(
     if let Some(result) = private_result {
         projection.display_results = vec![result];
         projection.team_standings = None;
+        projection.winner_team_ids = None;
         match &mut transition.payload {
             ExperiencePayload::Classic => {}
             ExperiencePayload::Pyramid(payload) => payload.team_steps.clear(),

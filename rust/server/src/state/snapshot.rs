@@ -2323,6 +2323,7 @@ mod tests {
                     rank: 1,
                 }],
                 team_standings: None,
+                winner_team_ids: Some(vec!["blue".into()]),
             });
             game.experience_revision
                 .store(37, std::sync::atomic::Ordering::Relaxed);

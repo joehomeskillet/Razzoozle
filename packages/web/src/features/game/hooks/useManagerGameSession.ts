@@ -43,12 +43,19 @@ export const useManagerGameSession = (
 ) => {
   const { onConnect, onReset, reconnectIfConnected } = options
   const { socket } = useSocket()
-  const { status, experienceTransition, setGameId, setStatus, setPlayers, setTotalPlayers, resetStatus, setExperienceTransition } =
+  const { status, experienceTransition, setGameId, setStatus, setPlayers, setTotalPlayers, resetStatus, setExperienceTransition, setFlowerBattleWinnerTeamIds } =
     useManagerStore()
   const { setQuestionStates } = useQuestionStore()
 
   useEvent(EVENTS.EXPERIENCE.TRANSITION, (data: ExperienceTransition) => {
     setExperienceTransition(data)
+  })
+
+  useEvent(EVENTS.FLOWER_BATTLE.GAME_COMPLETED, (payload) => {
+    // A display paired to another game can still get events of the previous one.
+    if ("winnerTeamIds" in payload && payload.gameId === gameId) {
+      setFlowerBattleWinnerTeamIds(payload.winnerTeamIds)
+    }
   })
 
   useEvent(EVENTS.GAME.STATUS, ({ name, data }) => {
