@@ -16,6 +16,8 @@ export const catalogEntryValidator = z.object({
   source: z.enum(CATALOG_SOURCES).optional(),
   // ISO timestamp; server stamps it on save.
   addedAt: z.string().optional(),
+  // List payload only. Absent on entries stored before the flag existed.
+  canEdit: z.boolean().optional(),
 })
 
 // ADD payload (id/addedAt are server-assigned, ignored if sent).
