@@ -1,5 +1,6 @@
 {
   "correct": "Bravo!",
+  "partlyCorrect": "In parte corretto",
   "enlargeQr": "Ingrandisci il codice QR",
   "gamePinLabel": "PIN del gioco:",
   "hud": {

@@ -109,6 +109,7 @@ test.beforeAll(async () => {
           import RewardRow from "@razzoozle/web/features/game/components/RewardRow"
           import RewardStack from "@razzoozle/web/features/game/components/RewardStack"
           import SoloRewardToast from "@razzoozle/web/features/game/components/SoloRewardToast"
+          import { ACHIEVEMENT_META } from "@razzoozle/web/features/game/utils/achievements"
           import { BrainstormBoard } from "@razzoozle/web/features/game/components/answers/BrainstormBoard"
           import { ConfidenceSelector } from "@razzoozle/web/features/game/components/answers/ConfidenceSelector"
           import { WordCloudDisplay } from "@razzoozle/web/features/game/components/answers/WordCloudDisplay"
@@ -135,6 +136,9 @@ test.beforeAll(async () => {
             const [toggled, setToggled] = useState(false)
             if (name === "diamond") return createElement(SoloRewardToast, {
               achievementIds: ["streak_10"], visible: true,
+            })
+            if (name === "badges") return createElement(SoloRewardToast, {
+              achievementIds: Object.keys(ACHIEVEMENT_META), visible: true,
             })
             if (name === "reward") return createElement(RewardStack, {
               bonus: true, achievementIds: [], visible: true, tone: "toast",
@@ -516,6 +520,28 @@ test.describe("HV3 touch actions", () => {
         }
       })
     }
+  }
+
+  for (const [locale, game] of Object.entries(gameLocales)) {
+    test(`no badge title breaks inside a word at 360px (${locale})`, async ({ page }) => {
+      await openStage(page, { width: 360, height: 640 }, { status: "HOVER", data: "badges", locale })
+      await page.evaluate(() => document.fonts.ready)
+      await shoot(page, `abzeichen-360-${locale}`)
+      const rows = page.getByRole("listitem")
+      const names = Object.values(game.achievements).flatMap((entry) => "name" in entry ? [entry.name] : [])
+      await expect(rows).toHaveCount(names.length)
+      for (const name of names) {
+        const title = rows.getByText(name, { exact: true })
+        await expect(title).toBeVisible()
+        // Without the emergency break, a word that is too long sticks out.
+        expect.soft(await title.evaluate((el) => {
+          el.style.overflowWrap = "normal"
+          const text = document.createRange()
+          text.selectNodeContents(el)
+          return text.getBoundingClientRect().width - el.getBoundingClientRect().width
+        }), name).toBeLessThanOrEqual(0.01)
+      }
+    })
   }
 
   test("tapping a reward title does not pause auto-dismiss", async ({ browser }) => {
@@ -2867,19 +2893,23 @@ test.describe("DP8 answer boards and tiles", () => {
     type: "choice", question: "Was ist die Hauptstadt der Schweiz?", answers: ["Basel", "Bern", "Genf", "Lugano"], time: 20,
   }
 
-  for (const result of [{ correct: true, points: 1000 }, { correct: false, points: 0 }]) {
-    const verdict = result.correct ? deGame.correct : deGame.wrong
+  for (const [verdict, result] of [
+    [deGame.correct, { correct: true, points: 1000 }],
+    [deGame.partlyCorrect, { correct: false, points: 667 }],
+    [deGame.wrong, { correct: false, points: 0 }],
+  ] as const) {
 
     test(`the solo toast "${verdict}" covers neither the header nor the question`, async ({ page }) => {
       await openStage(page, PHONE, { status: "SOLO", data: soloQuestion, result })
       await expect(page.getByRole("status").filter({ hasText: verdict })).toHaveText(
-        result.correct ? `${verdict} +${result.points}` : verdict,
+        result.points ? `${verdict} +${result.points}` : verdict,
       )
       const toast = page.getByTestId("solo-score-toast")
       await expect(toast.getByText(verdict, { exact: true })).toBeVisible()
-      if (result.correct) await expect(toast).toContainText("+1000")
-      await shoot(page, `solo-meldung-${result.correct ? "richtig" : "falsch"}-375x667`)
+      if (result.points) await expect(toast).toContainText(`+${result.points}`)
+      await shoot(page, `solo-meldung-${result.points}-375x667`)
       const card = await box(toast)
+      expect((await box(toast.getByText(verdict, { exact: true }))).height).toBeLessThan(20) // One line.
       for (const label of ["10 / 12", deGame.badge.solo]) {
         expect(card.y, label).toBeGreaterThanOrEqual((await box(page.getByText(label, { exact: true }))).bottom)
       }

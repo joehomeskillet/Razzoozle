@@ -16,6 +16,7 @@ const renders = vi.hoisted(() => ({ question: 0, tiles: 0 }))
 vi.mock("@razzoozle/web/features/game/stores/solo", () => ({
   useSoloStore: () => ({
     submitAnswer,
+    answers: [],
     lastResult: null,
     phase: "answering",
     ...target,

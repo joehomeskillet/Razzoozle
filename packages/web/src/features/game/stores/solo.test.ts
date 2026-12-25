@@ -913,6 +913,31 @@ describe("useSoloStore.submitAnswer late-response and duplicate guards", () => {
   })
 })
 
+describe("useSoloStore.submitAnswer trophies", () => {
+  it.each([
+    ["ranked", { sharpshooter: 1, streak_3: 1 }],
+    ["practice", undefined],
+  ] as const)("collects the badges of a %s answer once", async (mode, expected) => {
+    const saved = new Map<string, string>()
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => saved.set(key, value),
+    })
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      Response.json({ correct: true, points: 1000, achievements: ["sharpshooter"] })))
+    useSoloStore.setState({
+      quizzId: "quiz-a", mode, phase: "answering", currentIndex: 0,
+      questions: [makeQuestion("Q1")], answers: [], streak: 2,
+    })
+
+    expect(await useSoloStore.getState().submitAnswer("quiz-a", { answerId: 0 })).toBe("scored")
+    expect(await useSoloStore.getState().submitAnswer("quiz-a", { answerId: 0 })).toBe("ignored")
+
+    const stored = saved.get("rahoot_achievements")
+    expect(stored && JSON.parse(stored)).toEqual(expected)
+  })
+})
+
 describe("useSoloStore.submitAnswer check-answer transport failures", () => {
   function armStreak() {
     useSoloStore.setState({

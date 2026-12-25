@@ -167,22 +167,23 @@ const RewardRow = ({
         {icon}
       </span>
 
-      {/* Title — field ink on the flat white card */}
-      <span className="relative z-10 min-w-0 flex-1 text-sm font-extrabold leading-tight wrap-anywhere">
-        {title}
+      {/* Title — field ink on the flat white card. On phones the badge goes
+          below it: beside it, a long word would break in the middle. */}
+      <span className="relative z-10 flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
+        <span className="min-w-0 text-sm font-extrabold leading-tight wrap-anywhere sm:flex-1">
+          {title}
+        </span>
+        {badge !== undefined && (
+          <span className="shrink-0 text-xs font-bold uppercase tracking-widest text-[color:var(--color-field-ink)]/60">
+            {badge}
+          </span>
+        )}
       </span>
 
       {/* Optional value */}
       {value !== undefined && (
         <span className="relative z-10 shrink-0 text-base font-extrabold tabular-nums">
           {value}
-        </span>
-      )}
-
-      {/* Optional badge */}
-      {badge !== undefined && (
-        <span className="relative z-10 shrink-0 text-[10px] font-bold uppercase tracking-widest text-[color:var(--color-field-ink)]/60">
-          {badge}
         </span>
       )}
 

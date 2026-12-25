@@ -10,6 +10,7 @@
 import type { SequencingItem, SoloCheckAnswerResponse, SoloQuestion, SoloScoreEntry } from "@razzoozle/common/types/game"
 import { mergeAchievementsConfig } from "@razzoozle/common/achievements"
 import { storedNameIssues, trimWhiteSpace } from "@razzoozle/common/validators/storedName"
+import { persistAchievements } from "@razzoozle/web/features/game/utils/achievementsStore"
 import { v4 as uuid } from "uuid"
 import { create } from "zustand"
 
@@ -689,6 +690,8 @@ export const useSoloStore = create<SoloState>((set, get) => ({
           phase: "result",
         }
       })
+      // Practice shows no badges, so it does not collect any either.
+      if (get().mode === "ranked") persistAchievements(get().lastAchievements)
       return "scored"
     } catch {
       if (isStaleAnswer()) return "ignored"

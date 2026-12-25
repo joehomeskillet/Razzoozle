@@ -25,7 +25,7 @@ const solo = vi.hoisted(() => ({
 const fireCenterSalvo = vi.hoisted(() => vi.fn())
 
 vi.mock("@razzoozle/web/features/game/stores/solo", () => ({
-  useSoloStore: () => ({ submitAnswer, ...solo }),
+  useSoloStore: () => ({ submitAnswer, answers: [], ...solo }),
 }))
 vi.mock("@razzoozle/web/features/game/utils/confetti", () => ({ fireCenterSalvo }))
 

@@ -91,7 +91,8 @@ export default function MultiSelectGrid({
               >
                 <AnswerButton
                   colorIndex={key}
-                  correct={feedback && isPicked ? feedback.correct : undefined}
+                  // The verdict covers the whole choice: when it is wrong, single tiles may still be right.
+                  correct={feedback?.correct && isPicked ? true : undefined}
                   muted={disabled && !isPicked}
                   reserveFeedback
                   aria-pressed={isPicked}

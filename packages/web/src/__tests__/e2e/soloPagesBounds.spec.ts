@@ -9,6 +9,7 @@ import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import game from "../../locales/de/game.json" with { type: "json" }
 import common from "../../locales/de/common.json" with { type: "json" }
+import errors from "../../locales/de/errors.json" with { type: "json" }
 import results from "../../locales/de/results.json" with { type: "json" }
 import { DEFAULT_THEME } from "../../../../common/src/types/theme"
 import { contrastRatio } from "../../features/manager/components/console/contrast"
@@ -76,7 +77,7 @@ test.beforeAll(async () => {
           return `
             import "@fontsource-variable/rubik/wght.css"
             import "@razzoozle/web/index.css"
-            import { createElement as h } from "react"
+            import { createElement as h, Fragment } from "react"
             import { createRoot } from "react-dom/client"
             import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
             import { Route as Study } from "@razzoozle/web/pages/quizz/$id/study"
@@ -86,6 +87,8 @@ test.beforeAll(async () => {
             import { Route as Shared } from "@razzoozle/web/pages/r/$id"
             import { Route as Trophies } from "@razzoozle/web/pages/trophies/index"
             import Background from "@razzoozle/web/components/Background"
+            import Toaster from "@razzoozle/web/components/Toaster"
+            import toast from "react-hot-toast"
             import AnimatedErrorPage from "@razzoozle/web/components/AnimatedErrorPage"
             import { GameAudienceContext } from "@razzoozle/web/features/game/audience"
             import Start from "@razzoozle/web/features/game/components/states/Start"
@@ -144,8 +147,10 @@ test.beforeAll(async () => {
                 route(Assignment, "/quizz/$id/assignment/$assignmentId"),
               ])
               const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [screens[path] ? "/" : path] }) })
-              createRoot(document.getElementById("root")).render(h(RouterProvider, { router }))
+              createRoot(document.getElementById("root")).render(h(Fragment, null, h(RouterProvider, { router }), h(Toaster)))
             }
+            // Same notice as socket-context.tsx.
+            window.loseConnection = () => toast.loading(i18n.t("errors:connection.lost"))
           `
         },
       },
@@ -466,6 +471,27 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
       await checkMargins(card)
       await shoot(page, "404")
     })
+
+    if (width === 375) {
+      test("the lost connection notice leaves the unsent score message readable", async ({ page }) => {
+        await open(page, "/quizz/long/solo")
+        await page.getByRole("textbox").fill("Lena")
+        await page.getByRole("button", { name: game.startGame }).click()
+        await page.getByTestId("solo-choice-tile-0").click()
+        await page.evaluate(() => (window as unknown as { loseConnection: () => void }).loseConnection())
+        // The fixture answers the score with 404; offline, the request never arrives.
+        await page.route("**/solo-score", route => route.abort())
+        await page.getByRole("button", { name: game.solo.finish, exact: true }).click()
+        const message = page.getByTestId("solo-score-submit-error")
+        await expect(message).toBeVisible()
+        const notice = page.getByText(errors.connection.lost).locator("..")
+        await expect(notice).toBeVisible()
+        await shoot(page, "score-unsent-offline")
+        const noticeBounds = (await notice.boundingBox())!
+        expect((await message.boundingBox())!.y).toBeGreaterThanOrEqual(noticeBounds.y + noticeBounds.height)
+        await checkVisible(page.getByTestId("solo-score-retry"))
+      })
+    }
 
     for (const mode of ["solo", "practice"]) {
       test(`${mode} keeps answer geometry and dims unpicked tiles without transparency`, async ({ page }) => {
