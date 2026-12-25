@@ -14,6 +14,7 @@ use crate::db::pins::{
     solo_submission_is_stored, store_solo_result, SoloResult, SoloSubmitOutcome,
 };
 use crate::question_type_wire;
+use crate::socket::reveal_helpers::format_correct_answer;
 use crate::state::safe_asset_id;
 
 // ── Solo play types ─────────────────────────────────────────────────────────
@@ -291,6 +292,8 @@ pub struct CheckAnswerResponse {
     pub achievements: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poll: Option<bool>,
+    #[serde(rename = "correctAnswer", skip_serializing_if = "Option::is_none")]
+    pub correct_answer: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -535,6 +538,8 @@ pub async fn handle_check_answer(
         .get_quiz_by_id(&quiz_id)
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Quiz not found".to_string()))?;
 
+    drop(registry);
+
     if payload.question_index >= quiz.questions.len() {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -574,7 +579,21 @@ pub async fn handle_check_answer(
         accuracy: None,
         achievements: None,
         poll: if is_unscored { Some(true) } else { None },
+        correct_answer: None,
     };
+
+    // This route has no session, so a wrong guess must not reveal more than study
+    // mode already does. A failed lookup only drops the solution, not the verdict.
+    if !eval_result.correct {
+        if let Some(solution) = format_correct_answer(question) {
+            if may_see_solutions(&headers, &state.db_pool, &quiz_id)
+                .await
+                .unwrap_or(false)
+            {
+                response.correct_answer = Some(solution);
+            }
+        }
+    }
 
     // For slider questions, include accuracy
     if question.r#type.as_ref() == Some(&QuestionType::Slider) {
@@ -645,6 +664,91 @@ pub fn count_scored_questions(quiz: &Quizz) -> i32 {
         .count() as i32
 }
 
+/// Whether this viewer may see the quiz's solutions (ADR §4.1 quiz.study action).
+/// Without a database there is no ownership to check.
+async fn may_see_solutions(
+    headers: &HeaderMap,
+    db_pool: &Option<sqlx::PgPool>,
+    quiz_id: &str,
+) -> Result<bool, (StatusCode, String)> {
+    let Some(pool) = db_pool else {
+        return Ok(true);
+    };
+    let (owner_user_id, organization_id, visibility_str): (
+        Option<i64>,
+        Option<i64>,
+        Option<String>,
+    ) = sqlx::query_as(
+        "SELECT owner_id, organization_id, CAST(visibility AS TEXT) FROM quizzes WHERE id = $1",
+    )
+    .bind(quiz_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("DB error: {}", e),
+        )
+    })?
+    .unwrap_or((None, None, Some("org".to_string())));
+    let visibility = visibility_str.map(|s| crate::db::types::QuizVisibility::from_str(&s));
+
+    let user_opt = if let Some(auth_header) = headers.get("authorization") {
+        if let Ok(auth_str) = auth_header.to_str() {
+            if let Some(token) = auth_str.strip_prefix("Bearer ") {
+                crate::db::users::session_user(pool, token)
+                    .await
+                    .ok()
+                    .flatten()
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else if let Some(token_header) = headers.get("x-manager-token") {
+        if let Ok(token_str) = token_header.to_str() {
+            crate::db::users::session_user(pool, token_str)
+                .await
+                .ok()
+                .flatten()
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    let ctx = crate::auth::AuthContext {
+        actor_id: user_opt.as_ref().map(|u| u.user_id).unwrap_or(0),
+        actor_role: user_opt
+            .as_ref()
+            .map(|u| u.role.clone())
+            .unwrap_or_default(),
+        organization_id,
+        class_id: None,
+        student_id: None,
+    };
+
+    let resource = crate::auth::Resource {
+        resource_type: crate::auth::ResourceType::Quiz,
+        owner_user_id,
+        organization_id,
+        visibility,
+        class_id: None,
+        student_id: None,
+    };
+
+    Ok(matches!(
+        crate::auth::authorize(
+            &ctx,
+            &crate::auth::Action::Quiz(crate::auth::QuizAction::Study),
+            &resource,
+        ),
+        crate::auth::Decision::Allow
+    ))
+}
+
 /// Study mode: return quiz questions WITH solutions for free-paced review.
 /// Checks authorization via ADR §4.1 quiz.study action (WP-2b).
 pub async fn handle_get_quiz_study(
@@ -668,82 +772,8 @@ pub async fn handle_get_quiz_study(
     drop(registry);
 
     // WP-2b: Check authorization before returning study mode (solutions/answers).
-    if let Some(pool) = &state.db_pool {
-        let (owner_user_id, organization_id, visibility_str): (
-            Option<i64>,
-            Option<i64>,
-            Option<String>,
-        ) = sqlx::query_as(
-            "SELECT owner_id, organization_id, CAST(visibility AS TEXT) FROM quizzes WHERE id = $1",
-        )
-        .bind(&quiz_id)
-        .fetch_optional(pool)
-        .await
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("DB error: {}", e),
-            )
-        })?
-        .unwrap_or((None, None, Some("org".to_string())));
-        let visibility = visibility_str.map(|s| crate::db::types::QuizVisibility::from_str(&s));
-
-        let user_opt = if let Some(auth_header) = headers.get("authorization") {
-            if let Ok(auth_str) = auth_header.to_str() {
-                if let Some(token) = auth_str.strip_prefix("Bearer ") {
-                    crate::db::users::session_user(pool, token)
-                        .await
-                        .ok()
-                        .flatten()
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        } else if let Some(token_header) = headers.get("x-manager-token") {
-            if let Ok(token_str) = token_header.to_str() {
-                crate::db::users::session_user(pool, token_str)
-                    .await
-                    .ok()
-                    .flatten()
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-
-        let ctx = crate::auth::AuthContext {
-            actor_id: user_opt.as_ref().map(|u| u.user_id).unwrap_or(0),
-            actor_role: user_opt
-                .as_ref()
-                .map(|u| u.role.clone())
-                .unwrap_or_default(),
-            organization_id,
-            class_id: None,
-            student_id: None,
-        };
-
-        let resource = crate::auth::Resource {
-            resource_type: crate::auth::ResourceType::Quiz,
-            owner_user_id,
-            organization_id,
-            visibility,
-            class_id: None,
-            student_id: None,
-        };
-
-        match crate::auth::authorize(
-            &ctx,
-            &crate::auth::Action::Quiz(crate::auth::QuizAction::Study),
-            &resource,
-        ) {
-            crate::auth::Decision::Allow => {}
-            crate::auth::Decision::DenyReason(_) => {
-                return Err((StatusCode::FORBIDDEN, "Access denied".to_string()));
-            }
-        }
+    if !may_see_solutions(&headers, &state.db_pool, &quiz_id).await? {
+        return Err((StatusCode::FORBIDDEN, "Access denied".to_string()));
     }
 
     let questions = serde_json::to_value(&quiz.questions)
@@ -1617,6 +1647,56 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn check_answer_names_the_solution_only_after_a_scored_miss() {
+        let mut choice = test_question(QuestionType::Choice);
+        choice.answers = Some(vec!["Basel".to_string(), "Bern".to_string()]);
+        choice.solutions = Some(vec![1]);
+        let mut poll = choice.clone();
+        poll.r#type = Some(QuestionType::Poll);
+        let mut quiz = test_quiz();
+        quiz.questions = vec![choice, poll];
+        let open = solo_test_state("solution", quiz).await;
+        // The visibility lookup fails here, so nothing may be revealed.
+        let mut unknown = open.clone();
+        unknown.db_pool = Some(
+            sqlx::postgres::PgPoolOptions::new()
+                .acquire_timeout(std::time::Duration::from_millis(200))
+                .connect_lazy("postgres://127.0.0.1:1/none")
+                .unwrap(),
+        );
+
+        for (state, question_index, answer_id, solution) in [
+            (&open, 0, Some(0), Some("Bern")),
+            (&open, 0, None, Some("Bern")),
+            (&open, 0, Some(1), None),
+            (&open, 1, Some(0), None),
+            (&unknown, 0, Some(0), None),
+        ] {
+            let Json(response) = handle_check_answer(
+                HeaderMap::new(),
+                ConnectInfo(SocketAddr::from(([10, 77, 3, 1], 1))),
+                Path("solution".to_string()),
+                axum::extract::State(state.clone()),
+                Json(CheckAnswerRequest {
+                    question_index,
+                    answer_id: answer_id.map(f64::from),
+                    answer_ids: None,
+                    answer_text: None,
+                }),
+            )
+            .await
+            .expect("the verdict arrives with or without the solution");
+            assert_eq!(response.correct, answer_id == Some(1));
+            let wire = serde_json::to_value(&response).unwrap();
+            assert_eq!(
+                wire.get("correctAnswer").and_then(|value| value.as_str()),
+                solution,
+                "question {question_index}, answer {answer_id:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn names_follow_the_column_width() {
         let state = AppState {
             registry: std::sync::Arc::new(tokio::sync::RwLock::new(
@@ -1675,6 +1755,7 @@ mod tests {
             accuracy: None,
             achievements: None,
             poll: Some(true),
+            correct_answer: None,
         };
 
         let json = serde_json::to_string(&response).unwrap();
@@ -1689,6 +1770,7 @@ mod tests {
             accuracy: None,
             achievements: None,
             poll: None,
+            correct_answer: None,
         };
 
         let json = serde_json::to_string(&response).unwrap();

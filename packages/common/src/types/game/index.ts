@@ -166,6 +166,9 @@ export interface SoloCheckAnswerResponse {
   // Poll response: true if this is a poll question (neutral feedback, no sfx/haptic,
   // no streak impact). Absent or false for regular questions.
   poll?: boolean
+  // Solution text after a wrong answer to a scored question. Absent when the
+  // quiz's solutions are not open to this viewer (same rule as study mode).
+  correctAnswer?: string
 }
 
 export interface SoloScoreEntry {
