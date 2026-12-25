@@ -11,7 +11,9 @@ use razzoozle_protocol::player::Player;
 use razzoozle_protocol::status::{GameStatus, WaitData};
 use socketioxide::extract::{Data, SocketRef};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::Mutex;
+use tokio::time::{timeout_at, Instant};
 use tracing::{info, warn};
 
 mod class_login;
@@ -28,6 +30,8 @@ const INVALID_CREDENTIALS: &str = "errors:game.invalidCredentials";
 const ALREADY_JOINED: &str = "errors:game.alreadyJoined";
 const DUPLICATE_NAME: &str = "errors:game.duplicateName";
 const SERVER_BUSY: &str = "errors:game.serverBusy";
+/// Shared by both database reads of a login. The client gives up after 8 s.
+const LOGIN_DB_BUDGET: Duration = Duration::from_secs(6);
 
 fn resume_free_text_slot(
     game: &mut Game,
@@ -238,19 +242,30 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                 let mut admit_username = username.to_string();
                                 let mut admit_student_id: Option<i64> = None;
 
+                                let db_deadline = Instant::now() + LOGIN_DB_BUDGET;
+
                                 if is_klassen {
-                                    let validation_result = class_login::validate_klassen_login(
-                                        &socket,
-                                        &client_id,
-                                        game_id,
-                                        &db_pool,
-                                        class_id,
-                                        owner_id,
-                                        student_id,
-                                        emoji_pin_symbols,
-                                        &active_student_ids,
+                                    // The roster read is the only await, so a timeout
+                                    // cannot cut off a counted PIN attempt.
+                                    let validation_result = timeout_at(
+                                        db_deadline,
+                                        class_login::validate_klassen_login(
+                                            &socket,
+                                            &client_id,
+                                            game_id,
+                                            &db_pool,
+                                            class_id,
+                                            owner_id,
+                                            student_id,
+                                            emoji_pin_symbols,
+                                            &active_student_ids,
+                                        ),
                                     )
-                                    .await;
+                                    .await
+                                    .unwrap_or_else(|_| {
+                                        warn!("klassen login unavailable: roster read timed out");
+                                        KlassenValidationResult::Unavailable
+                                    });
 
                                     match validation_result {
                                         KlassenValidationResult::Allow { display_name, student_id } => {
@@ -293,11 +308,20 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                 }
 
                                 // An unknown lock state must not open the lobby to new players.
-                                let join_rejection = match crate::db::get_join_locked(&db_pool).await {
-                                    Ok(true) => Some("errors:game.locked"),
-                                    Ok(false) => None,
-                                    Err(error) => {
+                                let join_rejection = match timeout_at(
+                                    db_deadline,
+                                    crate::db::get_join_locked(&db_pool),
+                                )
+                                .await
+                                {
+                                    Ok(Ok(true)) => Some("errors:game.locked"),
+                                    Ok(Ok(false)) => None,
+                                    Ok(Err(error)) => {
                                         warn!("join lock unknown: config read failed: {}", error);
+                                        Some(SERVER_BUSY)
+                                    }
+                                    Err(_) => {
+                                        warn!("join lock unknown: config read timed out");
                                         Some(SERVER_BUSY)
                                     }
                                 };
@@ -323,23 +347,9 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     let mut game = game_ref.lock().unwrap();
 
                                     let game_ended = game.engine.phase == GamePhase::Finished;
-                                    let already_joined =
-                                        game.players.iter().any(|p| p.client_id == client_id);
-                                    // A student's slot belongs to them even while it is
-                                    // disconnected and tied to another browser.
-                                    let has_own_slot = admit_student_id.is_some_and(|sid| {
-                                        game.players
-                                            .iter()
-                                            .any(|p| student_id_from_player(p) == Some(sid))
-                                    });
-                                    if let Some(error) = join_rejection
-                                        .filter(|_| !game_ended && !already_joined && !has_own_slot)
-                                    {
-                                        drop(game);
-                                        socket.emit(constants::game::ERROR_MESSAGE, error).ok();
-                                        return;
-                                    }
-
+                                    // A closed lobby only lets players back into their own
+                                    // slot. It never replaces somebody else's.
+                                    let join_open = join_rejection.is_none();
                                     let mut ghost_old_socket_ids = Vec::new();
                                     let resumed = if is_klassen && game_ended {
                                         None
@@ -349,6 +359,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                             admit_student_id,
                                             &client_id,
                                             &socket_id,
+                                            join_open,
                                             &mut ghost_old_socket_ids,
                                         )
                                     } else if client_id.is_empty() || client_id == "unknown" {
@@ -361,7 +372,9 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                             &socket_id,
                                             &admit_username,
                                         );
-                                        if resumed.is_none() && game.engine.phase == GamePhase::ShowRoom
+                                        if resumed.is_none()
+                                            && join_open
+                                            && game.engine.phase == GamePhase::ShowRoom
                                         {
                                             ghost_old_socket_ids
                                                 .extend(game.take_over_ghost_slot(&client_id));
@@ -372,6 +385,8 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     if resumed.is_none() {
                                         let error = if game_ended {
                                             Some("errors:game.gameEnded")
+                                        } else if join_rejection.is_some() {
+                                            join_rejection
                                         } else if game.is_at_player_cap() {
                                             Some("errors:game.gameFull")
                                         } else {

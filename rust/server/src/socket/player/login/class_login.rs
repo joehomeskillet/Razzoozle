@@ -31,13 +31,14 @@ pub(super) fn resume_class_slot(
     student_id: Option<i64>,
     client_id: &str,
     socket_id: &str,
+    join_open: bool,
     old_socket_ids: &mut Vec<String>,
 ) -> Option<(Player, String)> {
     let student_id = student_id?;
     if let Some(resumed) = game.resume_student_slot(student_id, client_id, socket_id) {
         return Some(resumed);
     }
-    if game.engine.phase == GamePhase::ShowRoom {
+    if join_open && game.engine.phase == GamePhase::ShowRoom {
         // A ghost for another student on this browser can block the transfer.
         old_socket_ids.push(game.take_over_ghost_slot(client_id)?);
         return game.resume_student_slot(student_id, client_id, socket_id);
@@ -167,9 +168,15 @@ mod tests {
         }
 
         let mut removed = Vec::new();
-        let (player, old_socket) =
-            resume_class_slot(&mut game, Some(7), "tablet", "new-socket", &mut removed)
-                .expect("validated student should resume the existing lobby slot");
+        let (player, old_socket) = resume_class_slot(
+            &mut game,
+            Some(7),
+            "tablet",
+            "new-socket",
+            true,
+            &mut removed,
+        )
+        .expect("validated student should resume the existing lobby slot");
 
         assert!(removed.is_empty());
         assert_eq!(old_socket, "old-socket");
