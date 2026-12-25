@@ -2,35 +2,9 @@ import { execFile } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 import { test, expect, type Page } from "@playwright/test"
+import { ensureKlassenModeEnabled } from "./helpers/flower-battle"
 
 const E2E_USER = process.env.E2E_USER ?? "admin"
-const localPath = (path: string) => fileURLToPath(new URL(path, import.meta.url))
-
-let fixtureQuizId = ""
-
-/** Save the sample quiz and return the id the server gave it. */
-async function upsertFixtureQuiz() {
-  const { stdout } = await promisify(execFile)(process.execPath, [
-    localPath("./scripts/upsert-quiz.mjs"),
-    localPath("./fixtures/all-types-quiz.json"),
-  ])
-  const id = /^\s*ID: (\S+)$/m.exec(stdout)?.[1]
-  if (!id) throw new Error("upsert-quiz.mjs reported no quiz id")
-  return id
-}
-
-/** The vocabulary list type only exists in class mode. */
-async function ensureClassMode(page: Page) {
-  await page.goto("/manager/config/gamemode")
-  const toggle = page.locator("#setting-klassen-mode [role='switch']")
-  await expect(toggle).toBeVisible({ timeout: 30_000 })
-  if ((await toggle.getAttribute("aria-checked")) !== "true") {
-    await toggle.click()
-    // The switch stays disabled until the server confirms the save.
-    await expect(toggle).toBeEnabled({ timeout: 15_000 })
-  }
-  await expect(toggle).toHaveAttribute("aria-checked", "true")
-}
 
 async function managerLogin(page: Page) {
   const password = process.env.E2E_PW
@@ -40,6 +14,17 @@ async function managerLogin(page: Page) {
   await page.getByTestId("login-password").fill(password)
   await page.getByTestId("login-submit").click()
   await expect(page).toHaveURL(/\/manager\/config/, { timeout: 30_000 })
+}
+
+/** Creates or refreshes the "E2E All Types" quiz and returns its server id. */
+async function upsertAllTypesQuiz() {
+  const { stdout } = await promisify(execFile)(process.execPath, [
+    fileURLToPath(new URL("./scripts/upsert-quiz.mjs", import.meta.url)),
+    fileURLToPath(new URL("./fixtures/all-types-quiz.json", import.meta.url)),
+  ])
+  const id = stdout.match(/^\s*ID: (\S+)$/m)?.[1]
+  if (!id) throw new Error("The upsert script reported no quiz id")
+  return id
 }
 
 async function openTypePicker(page: Page) {
@@ -119,15 +104,6 @@ async function hardReload(page: Page) {
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 test.describe("WP-QEI-13: Inspector Flow", () => {
-  test.beforeAll(async ({ browser }) => {
-    test.setTimeout(120_000)
-    fixtureQuizId = await upsertFixtureQuiz()
-    const page = await browser.newPage()
-    await managerLogin(page)
-    await ensureClassMode(page)
-    await page.close()
-  })
-
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
       window.localStorage.setItem("i18nextLng", "de")
@@ -138,9 +114,10 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     page,
   }) => {
     test.setTimeout(120_000)
+    const quizId = await upsertAllTypesQuiz()
     await managerLogin(page)
 
-    await page.goto(`/manager/quizz/${fixtureQuizId}`)
+    await page.goto(`/manager/quizz/${quizId}`)
     await expect(page.locator("#quizz-subject-input")).toBeVisible({
       timeout: 30_000,
     })
@@ -187,8 +164,8 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     const dialog = page.getByRole("alertdialog")
     expect(await dialog.count()).toBe(0)
 
-    // One correct answer is not enough for this type. A switch may have marked
-    // a second one already, so start from exactly one.
+    // One correct answer is not enough for this type. Older builds mark a
+    // second one on the switch, so start from exactly one.
     const markB = page.getByRole("button", {
       name: "Antwort B als richtig markieren",
       exact: true,
@@ -402,8 +379,9 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
   }) => {
     test.setTimeout(120_000)
     await managerLogin(page)
+    // Vokabelliste is only offered in class mode; a fresh instance has it off.
+    await ensureKlassenModeEnabled(page)
 
-    // Check Manager Editor has vokabelliste
     await test.step("manager editor: vokabelliste present", async () => {
       await page.goto("/manager/quizz")
       await openTypePicker(page)
@@ -412,36 +390,17 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
       await closeTypePicker(page)
     })
 
-    // Check Catalog Editor excludes vokabelliste
-    // The catalog editor is under manager/config/catalog or similar
     await test.step("catalog editor: vokabelliste excluded", async () => {
-      // Navigate to catalog — typically /manager/config/catalog or /manager/config/quizz with different context
-      // For this test, we navigate to the catalog editor add question flow
-      await page.goto("/manager/config")
-      // Click into "Fragen" oder "Katalog" section
-      const catalogLink = page.getByRole("link", { name: /katalog|fragen/i }).first()
-      if (await catalogLink.isVisible().catch(() => false)) {
-        await catalogLink.click()
-        await page.waitForLoadState("networkidle")
-
-        // Try to add/edit a question in catalog context
-        // Look for "add question" or similar button
-        const addBtn = page.getByRole("button", { name: /frage.*hinzufügen|neu/i }).first()
-        if (await addBtn.isVisible().catch(() => false)) {
-          await addBtn.click()
-          await page.waitForLoadState("networkidle")
-
-          // Now check: vokabelliste should NOT be present
-          const triggerExists = await page.getByTestId("question-type-trigger").isVisible().catch(() => false)
-          if (triggerExists) {
-            await openTypePicker(page)
-            const vokOption = page.getByTestId("question-type-option-vokabelliste")
-            const vokVisible = await vokOption.isVisible().catch(() => false)
-            expect(vokVisible).toBe(false)
-            await closeTypePicker(page)
-          }
-        }
-      }
+      await page.goto("/manager/config/catalog")
+      await page.getByTestId("catalog-create-btn").click()
+      const form = page.getByRole("dialog", { name: "Neue Frage anlegen" })
+      await expect(form.getByTestId("question-type-trigger")).toBeVisible()
+      await openTypePicker(page)
+      await expect(page.getByTestId("question-type-option-choice")).toBeVisible()
+      await expect(
+        page.getByTestId("question-type-option-vokabelliste"),
+      ).toHaveCount(0)
+      await closeTypePicker(page)
     })
   })
 })

@@ -68,16 +68,19 @@ export function resetTriggerFromClick(
 
 /**
  * Radix closes these controlled dialogs without a Trigger, so it drops focus.
- * Restore the clicked control after its 0ms focus-scope turn. An aria-disabled
- * control keeps its focus while the server answers. One with the disabled
- * attribute cannot take focus (D10); move to the nearest reachable sibling.
+ * Restore the clicked control after its 0ms focus-scope turn. It keeps focus
+ * while the server answers if it is only `aria-disabled`. A natively disabled
+ * control cannot take focus (D10); move to the nearest reachable sibling.
  */
 export function restoreResetFocus(trigger: HTMLElement | null): void {
   if (!trigger) return
   setTimeout(() => {
     if (!trigger.isConnected) return
-    if ((trigger as HTMLButtonElement).disabled) focusSubstitute(trigger)
-    else trigger.focus()
+    if (!(trigger as HTMLButtonElement).disabled) {
+      trigger.focus()
+      return
+    }
+    focusSubstitute(trigger)
   }, 0)
 }
 
