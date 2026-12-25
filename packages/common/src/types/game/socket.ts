@@ -542,7 +542,7 @@ export interface ServerToClientEvents {
   [EVENTS.PLAYER.SUCCESS_RECONNECT]: (_data: {
     gameId: string
     status: { name: Status; data: StatusDataMap[Status] }
-    player: { username: string; points: number }
+    player: { username: string; points: number; avatar?: string }
     currentQuestion: GameUpdateQuestion
     // True if this player already answered or skipped the current question
     // (resume shows "answered" instead of re-enabling buttons).
