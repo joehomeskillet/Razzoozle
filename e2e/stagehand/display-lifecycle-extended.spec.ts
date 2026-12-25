@@ -12,10 +12,8 @@
  *
  * Run: E2E_PW=… npx tsx e2e/stagehand/display-lifecycle-extended.spec.ts
  */
-import { newStagehand } from './config';
+import { BASE_URL, newStagehand } from './config';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
-
-const BASE_URL = process.env.E2E_BASE_URL ?? 'https://rust.razzoozle.xyz';
 
 function requireE2EPassword(): string {
   const pw = process.env.E2E_PW;

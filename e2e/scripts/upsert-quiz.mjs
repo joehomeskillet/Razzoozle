@@ -20,7 +20,7 @@
  *   E2E_BASE_URL=http://localhost:3000 E2E_USER=admin E2E_PW=password node e2e/scripts/upsert-quiz.mjs e2e/fixtures/all-types-quiz.json
  *
  * Environment:
- *   E2E_BASE_URL - HTTP server base URL (default: http://localhost:3000)
+ *   E2E_BASE_URL - HTTP server base URL (required; no default)
  *   E2E_USER     - username for login (default: "admin")
  *   E2E_PW       - password for login (required; no default)
  *   E2E_PATH     - socket.io path (default: /socket.io/)
@@ -47,11 +47,16 @@ const require = createRequire(
 )
 const { io } = require("socket.io-client")
 
-const baseUrl = process.env.E2E_BASE_URL || "http://localhost:3000"
+const baseUrl = process.env.E2E_BASE_URL
 const username = process.env.E2E_USER || "admin"
 const password = process.env.E2E_PW
 const socketPath = process.env.E2E_PATH || "/socket.io/"
 const fixturePath = process.argv[2]
+
+if (!baseUrl) {
+  console.error("Error: E2E_BASE_URL environment variable is not set (address of the test server, e.g. http://localhost:3012)")
+  process.exit(1)
+}
 
 if (!password) {
   console.error("Error: E2E_PW environment variable is not set")
@@ -60,7 +65,7 @@ if (!password) {
 
 if (!fixturePath) {
   console.error("Usage: node upsert-quiz.mjs <fixture-path>")
-  console.error("Example: E2E_PW=mypassword node upsert-quiz.mjs e2e/fixtures/all-types-quiz.json")
+  console.error("Example: E2E_BASE_URL=http://localhost:3012 E2E_PW=mypassword node upsert-quiz.mjs e2e/fixtures/all-types-quiz.json")
   process.exit(1)
 }
 

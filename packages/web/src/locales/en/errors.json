@@ -276,6 +276,7 @@
   },
   "catalog": {
     "notFound": "Catalog question not found.",
+    "loadFailed": "Could not load the catalog. Try again later.",
     "saveFailed": "Could not save the question to the catalog.",
     "deleteFailed": "Could not remove the question.",
     "invalid": "The question is incomplete."

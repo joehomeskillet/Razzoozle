@@ -15,7 +15,8 @@ test("diagnose login issue", async ({ browser }) => {
   console.log(`[ENV] E2E_USER: ${process.env.E2E_USER}`)
   console.log(`[ENV] E2E_PW: ${process.env.E2E_PW?.slice(0,5)}***`)
   
-  const baseUrl = process.env.E2E_BASE_URL || "https://rust.razzoozle.xyz"
+  // playwright.config.ts refuses to start without it.
+  const baseUrl = process.env.E2E_BASE_URL!
   await page.goto(baseUrl + "/manager")
   
   const username = await page.getByTestId("login-username").inputValue()
