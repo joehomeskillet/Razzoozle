@@ -1,7 +1,15 @@
+import de from "@razzoozle/web/locales/de/experience_hud.json"
+import en from "@razzoozle/web/locales/en/experience_hud.json"
+import es from "@razzoozle/web/locales/es/experience_hud.json"
+import fr from "@razzoozle/web/locales/fr/experience_hud.json"
+import it_ from "@razzoozle/web/locales/it/experience_hud.json"
+import zh from "@razzoozle/web/locales/zh/experience_hud.json"
 import { createDomDocument } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { lazyRouteComponent } from "@tanstack/react-router"
+import { createInstance } from "i18next"
 import { act, lazy, type ReactNode, Suspense } from "react"
 import { createRoot, type Root } from "react-dom/client"
+import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 vi.mock("@razzoozle/web/components/AnimatedErrorPage", () => ({
@@ -16,6 +24,8 @@ const { ExperienceDisplay } = await import(
   "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 )
 
+const { takeOverRouterReload } = await import("./chunkRecovery")
+
 const reload = vi.fn()
 const CHUNK = "https://quiz.example/assets/stage.js"
 const location = { pathname: "", search: "", hash: "", reload }
@@ -26,6 +36,13 @@ let root: Root | undefined
 const MESSAGE = "Failed to fetch dynamically imported module: /assets/stage.js"
 const failedImport = async (): Promise<never> => {
   throw new TypeError(MESSAGE)
+}
+
+/** Vite's import wrapper reports the failure before it passes the error on. */
+const failedRoute = async (): Promise<never> => {
+  const payload = new TypeError(MESSAGE)
+  window.dispatchEvent(Object.assign(new Event("vite:preloadError", { cancelable: true }), { payload }))
+  throw payload
 }
 
 const render = async (node: ReactNode) => {
@@ -95,18 +112,33 @@ afterEach(async () => {
   vi.clearAllMocks()
 })
 
-it("recovers a route that the router never imports again", async () => {
-  const importer = vi.fn(failedImport)
+it("waits for the server when a route fails to load for the first time", async () => {
+  takeOverRouterReload()
+  fetchPage.mockRejectedValueOnce(new TypeError("offline"))
+  const importer = vi.fn(failedRoute)
   const Game = lazyRouteComponent(importer as () => Promise<{ default: () => null }>)
-  // The router's own reload is already used up in this tab.
-  storage.set(`tanstack_router_reload:${MESSAGE}`, "1")
 
-  await render(<Game />)
+  const container = await render(<Game />)
+  expect(text(container)).toBe("error page")
+  expect(reload).not.toHaveBeenCalled()
 
+  fetchPage.mockClear()
+  await act(async () => window.dispatchEvent(new Event("online")))
   expect(importer).toHaveBeenCalledTimes(1)
   // Without this request WebKit gives the new page the failed response again.
   expect(fetchPage.mock.calls.map(([url]) => url)).toEqual(["/", CHUNK])
   expect(reload).toHaveBeenCalledTimes(1)
+})
+
+it("keeps a code-paired display connected when its route fails for the first time", async () => {
+  Object.assign(location, { pathname: "/display/play", search: "?gameId=game-1" })
+  takeOverRouterReload()
+  const Play = lazyRouteComponent(failedRoute as () => Promise<{ default: () => null }>)
+
+  const container = await render(<Play />)
+  await act(async () => vi.advanceTimersByTimeAsync(60_000))
+  expect(text(container)).toBe("error page")
+  expect(reload).not.toHaveBeenCalled()
 })
 
 it("waits for the server before it reloads a stage that did not load", async () => {
@@ -175,7 +207,16 @@ it.each([
   expect(reload).toHaveBeenCalledTimes(reloads ? 2 : 0)
 })
 
-it("keeps a code-paired display running without its stage", async () => {
+it.each([
+  ["de", de],
+  ["en", en],
+  ["es", es],
+  ["fr", fr],
+  ["it", it_],
+  ["zh", zh],
+])("keeps a code-paired display running without its stage (%s)", async (lng, experience_hud) => {
+  const i18n = createInstance({ lng, resources: { [lng]: { experience_hud } } })
+  await i18n.init()
   Object.assign(location, { pathname: "/display/play", search: "?gameId=game-1" })
   vi.doMock("@razzoozle/web/experiences/deep-sea/DeepSeaDisplay", () => ({
     get DeepSeaDisplay() {
@@ -183,11 +224,14 @@ it("keeps a code-paired display running without its stage", async () => {
     },
   }))
   const container = await render(
-    <ExperienceDisplay data={{ mode: "deepSeaEscape", phase: "question", answered: 2, total: 5 }} />,
+    <I18nextProvider i18n={i18n}>
+      <ExperienceDisplay data={{ mode: "deepSeaEscape", phase: "question", answered: 2, total: 5 }} />
+    </I18nextProvider>,
   )
   await act(async () => vi.dynamicImportSettled())
   await act(async () => vi.advanceTimersByTimeAsync(60_000))
-  expect(text(container)).toContain("40%")
+  const { label, unit } = experience_hud.roundProgress
+  expect(text(container)).toBe(`${label}2 / 540 ${unit}`)
   expect(reload).not.toHaveBeenCalled()
 })
 

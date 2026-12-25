@@ -154,7 +154,6 @@ test.describe("a short outage while a chunk loads", () => {
     const manifest = JSON.parse(await readFile(new URL(".vite/manifest.json", dist), "utf8")) as Record<string, { file: string }>
     const key = Object.keys(manifest).find((candidate) => source.test(candidate))
     if (!key) throw new Error(`No built file for ${source}`)
-    const url = `${origin()}/${manifest[key].file}`
     const file = ({ pathname }: URL) => pathname === `/${manifest[key].file}`
     const probe = `${origin()}/`
     let dropped = 0
@@ -163,9 +162,6 @@ test.describe("a short outage while a chunk loads", () => {
       dropped += 1
       return route.abort()
     })
-    // The router itself reloads the page once per tab and chunk. Start after that.
-    await page.addInitScript((message) => sessionStorage.setItem(message, "1"),
-      `tanstack_router_reload:Failed to fetch dynamically imported module: ${url}`)
     return { requests: () => dropped, restore: () => Promise.all([page.unroute(file), page.unroute(probe)]) }
   }
   /** Counts how often the page is loaded again from now on. */
@@ -218,13 +214,14 @@ test.describe("a short outage while a chunk loads", () => {
       const outage = await dropAsset(page, source)
       await page.goto(`${origin()}/display`)
       await expect(page.getByText("4711", { exact: true })).toBeVisible()
+      // From here on, a new document would end the pairing.
+      const documents = countDocuments(page)
       game.pairDisplay()
       const stage = page.locator(substitute)
       await expect(stage).toBeVisible()
       await expect(page).toHaveURL(`${origin()}/display/play?gameId=display-regression`)
       expect(outage.requests()).toBeGreaterThan(0)
 
-      const documents = countDocuments(page)
       await outage.restore()
       await page.evaluate(() => window.dispatchEvent(new Event("online")))
       // Longer than the wait between two attempts to reach the server.
@@ -232,7 +229,7 @@ test.describe("a short outage while a chunk loads", () => {
       expect(documents()).toBe(0)
 
       game.answer(3)
-      if (part === "stage") await expect(stage).toContainText("60%")
+      if (part === "stage") await expect(stage).toContainText("60 %")
       await expect(stage).toBeVisible()
     })
   }

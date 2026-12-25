@@ -15,6 +15,20 @@ export const isChunkFailure = (error: unknown): boolean =>
   error instanceof Error && LOAD_FAILURE.test(error.message)
 
 /**
+ * TanStack's lazyRouteComponent reloads the page itself when a route fails to load
+ * for the first time in a tab, even if the server is down or a display would lose
+ * its pairing. Vite reports the failure before the router handles it: with the
+ * router's own mark set, the error goes to the error page and reloadWhenReachable.
+ */
+export const takeOverRouterReload = (): void => {
+  window.addEventListener("vite:preloadError", ({ payload }) => {
+    if (isChunkFailure(payload)) {
+      sessionStorage.setItem(`tanstack_router_reload:${payload.message}`, "1")
+    }
+  })
+}
+
+/**
  * Requests the page and the chunks Vite has asked for so far; rejects while one
  * of them is unavailable. WebKit also hands the failed response to the next
  * document until the same address has been fetched again.
