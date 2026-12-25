@@ -330,7 +330,7 @@ export const ExperienceModeField = ({
 }
 
 const ConfigSelectQuizz = () => {
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
   const { quizz: quizzList } = useConfig()
   const config = useConfig()
   const navigate = useNavigate()
@@ -649,7 +649,11 @@ const ConfigSelectQuizz = () => {
   })
 
   // The answer to a request sent before the connection dropped never arrives.
-  useEvent("disconnect", () => setIsOpeningLobby(false))
+  useEffect(() => {
+    if (!isConnected) {
+      setIsOpeningLobby(false)
+    }
+  }, [isConnected])
 
   const handleCopySoloLink = async () => {
     if (!selected) {
