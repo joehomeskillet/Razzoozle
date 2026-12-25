@@ -8,7 +8,7 @@
   "auth": {
     "invalidInviteCode": "Codice di invito non valido",
     "usernameTooLong": "Il nome utente non può superare i 20 caratteri",
-    "usernameTooShort": "Il nome utente non può avere meno di 4 caratteri",
+    "usernameTooShort": "Il nome utente non può avere meno di 2 caratteri",
     "roleConflict": "Questo account è già connesso con un altro ruolo."
   },
   "avatar": {

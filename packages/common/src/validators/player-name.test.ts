@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest"
+import { usernameValidator } from "./auth"
+import { soloScoreSubmitValidator } from "./solo"
+import { submissionValidator } from "./submission"
+
+const choice = {
+  question: "Pick one",
+  answers: ["A", "B"],
+  solutions: [0],
+  cooldown: 5,
+  time: 20,
+}
+
+describe("player name minimum of 2 after trim", () => {
+  it("accepts two characters and rejects one for usernames, solo and submissions", () => {
+    expect(usernameValidator.parse("  ab  ")).toBe("ab")
+    expect(usernameValidator.safeParse(" a ").success).toBe(false)
+    expect(usernameValidator.safeParse("a".repeat(20)).success).toBe(true)
+    expect(usernameValidator.safeParse("a".repeat(21)).success).toBe(false)
+
+    expect(soloScoreSubmitValidator.parse({ playerName: "  Al  ", score: 1 }).playerName).toBe("Al")
+    expect(soloScoreSubmitValidator.safeParse({ playerName: " A ", score: 1 }).success).toBe(false)
+    expect(soloScoreSubmitValidator.safeParse({ playerName: "A".repeat(40), score: 1 }).success).toBe(true)
+    expect(soloScoreSubmitValidator.safeParse({ playerName: "A".repeat(41), score: 1 }).success).toBe(false)
+
+    const parsed = submissionValidator.parse({
+      submittedBy: "  Li  ",
+      question: choice,
+    })
+    expect(parsed.submittedBy).toBe("Li")
+    expect(submissionValidator.safeParse({
+      submittedBy: "A",
+      question: choice,
+    }).success).toBe(false)
+    expect(submissionValidator.safeParse({
+      submittedBy: "A".repeat(20),
+      question: choice,
+    }).success).toBe(true)
+    expect(submissionValidator.safeParse({
+      submittedBy: "A".repeat(21),
+      question: choice,
+    }).success).toBe(false)
+  })
+})

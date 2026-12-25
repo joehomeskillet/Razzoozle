@@ -7,7 +7,7 @@ import Button from "@razzoozle/web/components/Button"
 // Name entry screen
 // ---------------------------------------------------------------------------
 
-const USERNAME_MIN_LENGTH = 4
+const USERNAME_MIN_LENGTH = 2
 
 // ponytail: same helper lives in Username. A shared module would be a new file outside this fix.
 function fieldErrorKey(value: string): string | null {

@@ -889,6 +889,15 @@ pub async fn handle_solo_score(
     // ── STRUCTURE VALIDATION (SEC-05 DoS guards) ───────────────────────────────
     // Prevent oversized payloads: player name, assignment ID, answer text lengths.
 
+    // Minimum is the shared player-name rule, measured after trim.
+    // The byte cap below is unchanged.
+    if payload.player_name.trim().chars().count() < crate::state::USERNAME_MIN_LEN {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "errors:auth.usernameTooShort".to_string(),
+        ));
+    }
+
     // Validate player name length
     if payload.player_name.len() > crate::state::SOLO_SCORE_PLAYER_NAME_MAX {
         warn!(
@@ -1490,6 +1499,51 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn solo_score_rejects_player_name_shorter_than_two_after_trim() {
+        let quiz = Quizz {
+            subject: "n".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        let registry = crate::state::GameRegistry::new(&None, quiz).await;
+        let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: None,
+            io,
+        };
+
+        for name in ["A", "  A  "] {
+            let result = handle_solo_score(
+                ConnectInfo(std::net::SocketAddr::from(([10, 77, 9, 9], 1))),
+                Path("shortname".to_string()),
+                axum::extract::State(state.clone()),
+                Json(serde_json::from_value(serde_json::json!({ "playerName": name })).unwrap()),
+            )
+            .await;
+            assert_eq!(
+                result.unwrap_err(),
+                (
+                    StatusCode::BAD_REQUEST,
+                    "errors:auth.usernameTooShort".to_string()
+                ),
+                "{name}"
+            );
+        }
+
+        let long_enough = handle_solo_score(
+            ConnectInfo(std::net::SocketAddr::from(([10, 77, 9, 10], 1))),
+            Path("shortname".to_string()),
+            axum::extract::State(state),
+            Json(serde_json::from_value(serde_json::json!({ "playerName": "  Al  " })).unwrap()),
+        )
+        .await;
+        let message = long_enough.as_ref().err().map(|(_, body)| body.as_str());
+        assert_ne!(message, Some("errors:auth.usernameTooShort"));
+    }
+
+    #[tokio::test]
     async fn fractional_answer_id_is_rejected_unless_slider() {
         let mut slider = test_question(QuestionType::Slider);
         slider.min = Some(0.0);
@@ -1534,7 +1588,7 @@ mod tests {
                 axum::extract::State(state.clone()),
                 Json(
                     serde_json::from_value(serde_json::json!({
-                        "playerName": "A",
+                        "playerName": "Al",
                         "answers": [{"questionIndex": question_index, "answerId": answer_id}]
                     }))
                     .unwrap(),

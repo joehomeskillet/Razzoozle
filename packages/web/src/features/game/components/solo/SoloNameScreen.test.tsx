@@ -373,19 +373,19 @@ describe("SoloNameScreen", () => {
     expect(onStart).not.toHaveBeenCalled()
   })
 
-  it("shows usernameTooShort for Mia and keeps length 4 valid", () => {
+  it("shows usernameTooShort for one character and keeps length 2 valid", () => {
     mount(<NameScreen subject="Mathe" onStart={onStart} />)
-    typeName("Mia")
+    typeName("M")
     submit()
     expectFieldError(TOO_SHORT)
     expect(errorNode()?.textContent).not.toBe(REQUIRED)
     expect(onStart).not.toHaveBeenCalled()
 
-    typeName("Mias")
+    typeName("Mi")
     submit()
     expect(errorNode()).toBeNull()
     expect(inputNode().getAttribute("aria-describedby")).toBeNull()
-    expect(onStart).toHaveBeenCalledWith("Mias")
+    expect(onStart).toHaveBeenCalledWith("Mi")
   })
 
   it("updates a visible error while typing, from empty to too short to valid", () => {
@@ -397,10 +397,10 @@ describe("SoloNameScreen", () => {
     submit()
     expectFieldError(REQUIRED)
 
-    typeName("Mia")
+    typeName("M")
     expectFieldError(TOO_SHORT)
 
-    typeName("Mias")
+    typeName("Mi")
     expect(errorNode()).toBeNull()
     expect(inputNode().getAttribute("aria-invalid")).toBe("false")
   })

@@ -11,6 +11,8 @@
 # - AF1: Using old ActionFooter (non-compact) in config tabs → must use ActionFooterCompact
 # - AF2: Sticky/bottom-0 footer patterns in config tab content (hacks forbidden)
 # - AF3: Multiple ActionFooter instances in same tab (only one per tab allowed)
+# - AF4: Empty shell footer must collapse (empty:hidden, AF-14)
+# - AF5: Compact primary action keeps a visible label at 390px; secondary stays w-11
 #
 # Allowed exceptions (NOT violations):
 # - pb-20 class on inner columns (documented scroll-clearance, see ConfigTheme.tsx:362)
@@ -81,6 +83,25 @@ for file in $(find "$SCAN_ROOT" -name 'Config*.tsx' -type f 2>/dev/null); do
 done
 
 done
+
+# AF4: an empty footer band must take no space.
+HOST_SLOT="packages/web/src/features/manager/contexts/action-footer-host-context.tsx"
+if [[ ! -f "$HOST_SLOT" ]] || ! grep -q 'empty:hidden' "$HOST_SLOT"; then
+  echo "${HOST_SLOT}:1:AF4 empty ActionFooter host must include empty:hidden so a footer with no action takes no space" >>"$TMPFILE"
+fi
+
+# AF5: primary compact action shows its label beside the icon at every width.
+# Secondary buttons stay the square w-11 control.
+PRIMITIVES="packages/web/src/components/ui/ActionFooter.primitives.tsx"
+LABEL_LINE=$(grep -n 'data-footer-label' "$PRIMITIVES" 2>/dev/null || true)
+if [[ -z "$LABEL_LINE" ]]; then
+  echo "${PRIMITIVES}:1:AF5 primary ActionFooter label must render data-footer-label as visible text" >>"$TMPFILE"
+elif printf '%s\n' "$LABEL_LINE" | grep -q 'sr-only\|sm:hidden\|max-sm:hidden\|max-\[390px\]'; then
+  echo "${PRIMITIVES}:1:AF5 primary ActionFooter label must stay visible at 390px (no sr-only or breakpoint hide)" >>"$TMPFILE"
+fi
+if [[ ! -f "$PRIMITIVES" ]] || ! grep -q 'intent === "primary" ? "w-auto min-w-11 gap-2 px-3" : "w-11"' "$PRIMITIVES"; then
+  echo "${PRIMITIVES}:1:AF5 primary action must use w-auto with a visible label; secondary actions must stay w-11" >>"$TMPFILE"
+fi
 
 # Output findings. Each line is one match (matches counted, not lines).
 # Lines with token-ok: comments in source are excluded via pre-filter list.

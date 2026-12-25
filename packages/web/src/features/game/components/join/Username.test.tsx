@@ -612,15 +612,15 @@ describe("Username", () => {
     expect(socketHarness.emit).not.toHaveBeenCalled()
   })
 
-  it("shows usernameTooShort for Mia and keeps length 4 valid", () => {
+  it("shows usernameTooShort for one character and keeps length 2 valid", () => {
     mount(<Username />)
-    typeName("Mia")
+    typeName("M")
     submit()
     expectFieldError(TOO_SHORT)
     expect(errorNode()?.textContent).not.toBe(REQUIRED)
     expect(socketHarness.emit).not.toHaveBeenCalled()
 
-    typeName("Mias")
+    typeName("Mi")
     submit()
     expect(errorNode()).toBeNull()
     expect(inputNode().getAttribute("aria-describedby")).toBeNull()
@@ -628,7 +628,7 @@ describe("Username", () => {
       EVENTS.PLAYER.LOGIN,
       expect.objectContaining({
         gameId: "game-1",
-        data: expect.objectContaining({ username: "Mias" }),
+        data: expect.objectContaining({ username: "Mi" }),
       }),
     )
   })

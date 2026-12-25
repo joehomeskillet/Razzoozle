@@ -111,6 +111,10 @@ const ActionFooter = ({
     overflowActions != null ||
     primaryAction != null
 
+  // No action and no other footer content: render nothing so the shell band
+  // stays empty and collapses (AF-14).
+  if (!hasZones && children == null) return null
+
   const willPortal = Boolean(portalTarget)
   const body = hasZones ? (
     <div

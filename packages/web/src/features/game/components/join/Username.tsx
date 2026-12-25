@@ -17,7 +17,7 @@ import { AlertTriangle } from "lucide-react"
 import { type KeyboardEvent, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-const USERNAME_MIN_LENGTH = 4
+const USERNAME_MIN_LENGTH = 2
 const USERNAME_MAX_LENGTH = 20
 const LOGIN_TIMEOUT_MS = 8000
 const CLASS_ROSTER_ERROR_ID = "class-roster-error"

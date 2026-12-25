@@ -125,6 +125,27 @@ describe("IconBarButton", () => {
     expect(html).toContain('data-action-key="auto"')
   })
 
+  it("shows the primary label beside the icon and keeps secondary actions compact", () => {
+    const primary = render(
+      <IconBarButton action={{ ...baseAction, intent: "primary", label: "Speichern" }} />,
+    )
+    const secondary = render(
+      <IconBarButton action={{ ...baseAction, intent: "secondary", label: "Kopieren" }} />,
+    )
+
+    expect(primary).toContain('data-footer-label="true"')
+    expect(primary).toContain("whitespace-nowrap")
+    expect(primary).toContain(">Speichern</span>")
+    expect(primary).toMatch(/class="[^"]*\bw-auto\b/)
+    expect(primary).toMatch(/class="[^"]*\bmin-w-11\b/)
+    expect(primary).not.toMatch(/data-footer-label="true"[^>]*\bsr-only\b/)
+    expect(primary).not.toContain("sm:hidden")
+    expect(primary).not.toContain("max-[390px]")
+    expect(secondary).not.toContain("data-footer-label")
+    expect(secondary).toMatch(/class="[^"]*\bw-11\b/)
+    expect(secondary).not.toMatch(/class="[^"]*\bw-auto\b/)
+  })
+
   it("keeps the legacy Users action styling when intent is omitted", () => {
     const html = render(<IconBarButton action={baseAction} />)
     expect(html).toContain("h-11")
@@ -167,9 +188,9 @@ describe("IconBarButton", () => {
     expect(designedHint(disabled)).toBe("Bitte wähle ein Quiz aus")
     expect(disabled).toContain("border-dashed")
     expect(disabled).toContain("h-11")
-    expect(disabled).toContain("w-11")
-    expect(disabled).not.toContain("w-auto")
-    expect(disabled).not.toContain("px-4")
+    expect(disabled).toContain('data-footer-label="true"')
+    expect(disabled).toContain("w-auto")
+    expect(disabled).toContain(">Auto-Modus</span>")
   })
 
   it("passes popup controls through aria attributes", () => {

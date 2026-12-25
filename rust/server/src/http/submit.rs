@@ -58,8 +58,7 @@ pub async fn handle_submit(
         .map(|s| s.len())
         .unwrap_or(usize::MAX);
 
-    if submitted_by.is_empty()
-        || submitted_by.chars().count() > 100
+    if submitted_by_rejected(&submitted_by)
         || q_text.chars().count() > 1000
         || question_bytes > 16_384
     {
@@ -104,6 +103,12 @@ pub async fn handle_submit(
     Ok(StatusCode::CREATED)
 }
 
+/// Player-name minimum after trim. The 100-character cap stays.
+fn submitted_by_rejected(submitted_by: &str) -> bool {
+    let name_len = submitted_by.trim().chars().count();
+    name_len < crate::state::USERNAME_MIN_LEN || name_len > 100
+}
+
 /// Slug a question text into a safe id, mirroring the public socket submit path.
 fn slug_id(text: &str) -> String {
     let mut s = String::new();
@@ -127,6 +132,18 @@ fn slug_id(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::submitted_by_rejected;
+
+    #[test]
+    fn submitted_by_minimum_is_two_after_trim() {
+        assert!(submitted_by_rejected("A"));
+        assert!(submitted_by_rejected("  A  "));
+        assert!(!submitted_by_rejected("Li"));
+        assert!(!submitted_by_rejected("  Li  "));
+        assert!(!submitted_by_rejected(&"a".repeat(100)));
+        assert!(submitted_by_rejected(&"a".repeat(101)));
+    }
+
     use super::*;
     use serde_json::json;
 
