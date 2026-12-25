@@ -1232,7 +1232,11 @@ mod tests {
                     .as_array()
                     .unwrap()
                     .len(),
-                if mode == ExperienceMode::Classic { 0 } else { 2 }
+                if mode == ExperienceMode::Classic {
+                    0
+                } else {
+                    2
+                }
             );
             assert_eq!(terminal["revision"], revision_before_reconnect);
             let wire = terminal.to_string();

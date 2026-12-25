@@ -457,9 +457,7 @@ mod tests {
                 tokio::task::yield_now().await;
             }
         });
-        let answer = |index: usize| {
-            json!({"gameId": game_id, "data": {"answerKey": 0, "playerToken": tokens[index]}})
-        };
+        let answer = |index: usize| json!({"gameId": game_id, "data": {"answerKey": 0, "playerToken": tokens[index]}});
         let first = async {
             clients[0]
                 .emit(constants::player::SELECTED_ANSWER, answer(0))
@@ -507,14 +505,20 @@ mod tests {
             .await;
         wait(clients[1].poll_events().await);
         crate::socket::manager::games_list::remove_game_and_reset(&registry, &io, &game_id).await;
-        assert_eq!(game_ref.lock().unwrap().engine.phase, GamePhase::SelectAnswer);
+        assert_eq!(
+            game_ref.lock().unwrap().engine.phase,
+            GamePhase::SelectAnswer
+        );
         tokio::time::advance(Duration::from_millis(SCOREBOARD_THROTTLE_MS + 1)).await;
         tokio::task::yield_now().await;
         sockets[0].emit("test:done", &true).unwrap();
         assert_eq!(
             clients[0].poll_events().await,
             [
-                (constants::game::RESET.to_owned(), json!("errors:game.managerDisconnected")),
+                (
+                    constants::game::RESET.to_owned(),
+                    json!("errors:game.managerDisconnected")
+                ),
                 ("test:done".to_owned(), json!(true)),
             ]
         );
