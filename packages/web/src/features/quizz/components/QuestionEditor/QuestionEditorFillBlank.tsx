@@ -65,24 +65,24 @@ const QuestionEditorFillBlank = () => {
   }
 
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-xl bg-white p-4 shadow-sm">
-      <p className="text-sm text-gray-600">
+    <div className="z-10 flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]">
+      <p className="text-sm text-ink-medium">
         {t("quizz:fillBlank.placeholder", {
           defaultValue: "Text or blank",
         })}
       </p>
 
       {slots.map((slot, i) => (
-        <div key={i} className="flex flex-col gap-2 rounded-lg border border-gray-100 p-3">
+        <div key={i} className="flex flex-col gap-2 rounded-lg border border-line p-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-gray-700">
+            <span className="text-sm font-semibold text-ink-muted">
               #{i + 1}
             </span>
             <button
               type="button"
               onClick={() => removeSlot(i)}
               disabled={slots.length <= 1}
-              className="inline-flex min-h-10 items-center gap-1 rounded-md border border-gray-200 px-2 text-sm disabled:opacity-40"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border border-line px-2 text-sm disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
               aria-label={t("quizz:fillBlank.removeSlot", {
                 defaultValue: "Remove blank",
               })}
@@ -97,7 +97,7 @@ const QuestionEditorFillBlank = () => {
             placeholder={t("quizz:fillBlank.placeholder", {
               defaultValue: "Text before blank",
             })}
-            className="min-h-10 rounded-md border border-gray-200 px-3 text-sm"
+            className="min-h-11 min-w-0 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             data-testid={`fillblank-segment-${i}`}
           />
           <QuestionEditorSlotOptions
@@ -116,14 +116,14 @@ const QuestionEditorFillBlank = () => {
         placeholder={t("quizz:fillBlank.placeholder", {
           defaultValue: "Text after last blank",
         })}
-        className="min-h-10 rounded-md border border-gray-200 px-3 text-sm"
+        className="min-h-11 min-w-0 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         data-testid="fillblank-segment-trailing"
       />
 
       <button
         type="button"
         onClick={addSlot}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-dashed border-gray-300 text-sm font-medium"
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-dashed border-line text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         data-testid="fillblank-add-slot"
       >
         <Plus className="h-4 w-4" />
