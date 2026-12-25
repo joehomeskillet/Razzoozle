@@ -30,7 +30,8 @@ const LOBBY_SLOTS = [
   { top: "22%", left: "92%" }, { top: "39%", left: "88%" }, { top: "54%", left: "93%" }, { top: "70%", left: "87%" }, { top: "86%", left: "91%" },
   // Bottom row leaves the centre free: an avatar over the QR code breaks scanning.
   { top: "88%", left: "20%" }, { top: "92%", left: "31%" }, { top: "90%", left: "69%" }, { top: "92%", left: "80%" },
-  { top: "12%", left: "30%" }, { top: "12%", left: "70%" }, { top: "12%", left: "19%" }, { top: "12%", left: "81%" }, { top: "70%", left: "22%" }, { top: "70%", left: "78%" },
+  // The top row keeps clear of the logo.
+  { top: "52%", left: "22%" }, { top: "52%", left: "78%" }, { top: "12%", left: "19%" }, { top: "12%", left: "81%" }, { top: "70%", left: "22%" }, { top: "70%", left: "78%" },
 ] as const
 
 /**

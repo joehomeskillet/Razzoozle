@@ -358,7 +358,8 @@ for (const viewport of [{ width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
       const code = parts.qr.locator("svg:not([aria-hidden])")
       await expect(code).toBeVisible()
       const toolbar = screen === "host" ? await box(page.getByTestId("presenter-toolbar")) : null
-      const content = [await box(parts.pin), await box(parts.counter), await box(parts.qr)]
+      const logo = page.getByRole("img", { name: "Razzoozle", exact: true })
+      const content = [await box(parts.pin), await box(parts.counter), await box(parts.qr), await box(logo)]
       expect(content[2]!.bottom).toBeLessThanOrEqual(viewport.height)
       const scroller = page.locator("[aria-disabled=false]")
       expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
@@ -375,9 +376,14 @@ for (const viewport of [{ width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
             }
           }, progress)
         }
+        const cards: Box[] = []
         for (const avatar of await avatars.all()) {
           const rect = await box(avatar)
           const name = (await avatar.textContent()) ?? ""
+          // Card margins may touch, names and pictures may not.
+          const inner = { ...rect, y: rect.y + 8, bottom: rect.bottom - 8 }
+          expect(cards.filter((card) => overlaps(inner, card)), name).toEqual([])
+          cards.push(inner)
           if (toolbar) expect(rect.y, name).toBeGreaterThanOrEqual(toolbar.bottom)
           expect(rect.bottom, name).toBeLessThanOrEqual(viewport.height)
           expect(content.filter((part) => overlaps(rect, part)), name).toEqual([])
