@@ -645,6 +645,15 @@ describe("getClearedNonEmptyFields", () => {
     expect(getClearedNonEmptyFields(current, patch)).toEqual([])
   })
 
+  it("warns when the solution of a written true/false statement changes", () => {
+    const draft = { type: "boolean" as const, answers: ["Wahr", "Falsch"], solutions: [0] }
+    const written = { ...draft, question: "Die Erde ist rund." }
+    const lost = (current: typeof draft) =>
+      getClearedNonEmptyFields(current, buildTypePatch(current, "multiple-select"))
+    expect(lost(written)).toEqual(["solutions"])
+    expect(lost(draft)).toEqual([])
+  })
+
   it("warns when a moved hotspot would be removed", () => {
     const current = {
       type: "drop-pin" as const,
@@ -667,17 +676,9 @@ describe("save projection and fresh questions", () => {
     expect(getClearedNonEmptyFields(current, patch)).toEqual([])
   })
 
-  it("does not copy a decimal mathematic answer onto a slider", () => {
-    const patch = buildTypePatch(
-      { type: "mathematik", min: 0, max: 5, correct: 2.5, step: 0.5 },
-      "slider",
-    )
-    expect(patch.step).toBe(1)
-    expect(patch.correct).not.toBe(2.5)
-    expect(Number.isInteger(patch.min)).toBe(true)
-    expect(Number.isInteger(patch.max)).toBe(true)
-    expect(Number.isInteger(patch.correct)).toBe(true)
-    expect(Number.isInteger(patch.step)).toBe(true)
+  it("keeps a decimal mathematic answer on a slider", () => {
+    const patch = buildTypePatch({ type: "mathematik", correct: 2.5, tolerance: 0.1 }, "slider")
+    expect(patch).toMatchObject({ min: 0, max: 100, correct: 2.5, step: 1 })
   })
 
   it("marks a new drop-pin zone as image space without saving the placeholder", () => {

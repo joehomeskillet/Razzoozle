@@ -22,30 +22,13 @@ const COOLDOWN_MAX = 15
 const TIME_MIN = 5
 const TIME_MAX = 120
 
-/** Answer protocol is i32. Values outside this range truncate or fail to deserialise. */
-const SLIDER_I32_MIN = -2147483648
-const SLIDER_I32_MAX = 2147483647
-
-export function sliderFitsProtocol(value: number): boolean {
-  return Number.isFinite(value) && value >= SLIDER_I32_MIN && value <= SLIDER_I32_MAX
-}
-
-/** Empty stays empty. Anything other than a whole number inside i32 is rejected. */
-export function parseSliderInteger(raw: string): number | undefined | "reject" {
-  const trimmed = raw.trim()
-  if (trimmed === "") return undefined
-  if (!/^-?\d+$/.test(trimmed)) return "reject"
-  const value = Number(trimmed)
-  if (!sliderFitsProtocol(value)) return "reject"
-  return value
-}
-
-/** Slider step must be a positive whole number. The live game scores integers. */
-export function parseSliderStep(raw: string): number | undefined | "reject" {
-  const parsed = parseSliderInteger(raw)
-  if (parsed === "reject" || parsed === undefined) return parsed
-  if (parsed <= 0) return "reject"
-  return parsed
+/**
+ * Slider number while typing. Empty stays empty. Everything else is stored, also
+ * the "0" on the way to 0.5: the hint and both validators judge the result.
+ */
+export function parseSliderNumber(raw: string): number | undefined {
+  const value = raw.trim() === "" ? Number.NaN : Number(raw)
+  return Number.isFinite(value) ? value : undefined
 }
 
 const SLIDER_FIELDS: Array<{
@@ -175,23 +158,17 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
   const setNum =
     (field: "min" | "max" | "correct" | "step") =>
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const parsed =
-        field === "step" ? parseSliderStep(e.target.value) : parseSliderInteger(e.target.value)
-      if (parsed === "reject") return
-      updateQuestion(currentIndex, { [field]: parsed })
+      updateQuestion(currentIndex, { [field]: parseSliderNumber(e.target.value) })
     }
 
   const setUnit = (e: React.ChangeEvent<HTMLInputElement>) =>
     updateQuestion(currentIndex, { unit: e.target.value })
 
-  const sliderNeedsInteger = (["min", "max", "correct", "step"] as const).some((field) => {
-    const value = currentQuestion[field]
-    return typeof value === "number" && !Number.isInteger(value)
-  })
-  const sliderOutOfRange = (["min", "max", "correct", "step"] as const).some((field) => {
-    const value = currentQuestion[field]
-    return typeof value === "number" && !sliderFitsProtocol(value)
-  })
+  // Same limits as the validators: a number the answer protocol (f64) keeps exact.
+  const sliderOutOfRange = SLIDER_FIELDS.some(
+    ({ field }) => Math.abs(currentQuestion[field] ?? 0) > Number.MAX_SAFE_INTEGER,
+  )
+  const sliderStepInvalid = (currentQuestion.step ?? 1) <= 0
 
   return (
     <aside className="z-10 m-4 flex shrink-0 flex-col gap-6 self-start overflow-visible rounded-2xl bg-white p-4 shadow-sm xl:mt-6 xl:w-72 xl:overflow-auto console-scroll">
@@ -273,7 +250,7 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
                   </span>
                   <input
                     type="number"
-                    step={1}
+                    step="any"
                     value={currentQuestion[field] ?? ""}
                     onChange={setNum(field)}
                     className="h-8 rounded-md border border-[var(--line)] px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
@@ -293,12 +270,8 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
                 />
               </label>
             </div>
-            {sliderNeedsInteger && (
-              <p className="text-xs text-ink-muted">
-                {t("slider.integerOnly", {
-                  defaultValue: "Whole numbers only. The live game cannot score decimals.",
-                })}
-              </p>
+            {sliderStepInvalid && (
+              <p className="text-xs text-ink-muted">{t("errors:quizz.sliderStep")}</p>
             )}
             {sliderOutOfRange && (
               <p className="text-xs text-ink-muted">{t("errors:quizz.sliderBounds")}</p>

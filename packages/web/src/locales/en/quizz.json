@@ -1,9 +1,4 @@
 {
-  "defaultTitle": "Untitled quiz",
-  "boolean": {
-    "true": "True",
-    "false": "False"
-  },
   "addAnswerPlaceholder": "Add an answer...",
   "addQuestion": "Add question",
   "answerInputLabel": "Answer {{label}}",
@@ -21,6 +16,7 @@
       "timings": "Timings",
       "rangeMin": "At least {{min}} seconds.",
       "rangeMax": "At most {{max}} seconds.",
+      "wholeSeconds": "Enter a whole number of seconds.",
       "questionType": "Question type",
       "options": "Options"
     },
@@ -45,10 +41,13 @@
       "rawLabel": "Your input",
       "editPromptPlaceholder": "Describe the change to the image",
       "editButton": "Edit image with text",
-      "editing": "Editing"
+      "editing": "Editing",
+      "chooseTypeHint": "Choose image, video or audio to attach the media.",
+      "targetGone": "The question for this image no longer exists. The image was not applied."
     },
     "mediaUrlPlaceholder": "Enter URL...",
-    "placeholder": "Start typing your question..."
+    "placeholder": "Start typing your question...",
+    "duplicateQuestion": "Duplicate question"
   },
   "quizzSaved": "Quiz saved successfully",
   "quizzUpdated": "Quiz updated successfully",
@@ -60,8 +59,7 @@
     "correct": "Correct",
     "step": "Step",
     "unit": "Unit",
-    "unitPlaceholder": "e.g. kWh",
-    "integerOnly": "Whole numbers only. The live game cannot score decimals."
+    "unitPlaceholder": "e.g. kWh"
   },
   "subjectInputLabel": "Quiz title",
   "titleQuizzPlaceholder": "Quiz title...",
@@ -122,7 +120,31 @@
       "normalized": "Normalized (recommended)",
       "fuzzy": "Fuzzy (typos ok)"
     },
-    "minAnswersRequired": "At least one answer required"
+    "minAnswersRequired": "At least one answer required",
+    "acceptedAnswerItemLabel": "Accepted answer {{index}}",
+    "emptyAcceptedAnswer": "Answer cannot be empty"
+  },
+  "wordCloud": {
+    "termsCountSuffix": " terms",
+    "addTermPlaceholder": "Add starter term...",
+    "termInputLabel": "Starter term {{label}}",
+    "addTermCountLabel": "Add starter term",
+    "removeTermCountLabel": "Remove starter term"
+  },
+  "brainstorm": {
+    "ideasCountSuffix": " ideas",
+    "addIdeaPlaceholder": "Add idea...",
+    "ideaInputLabel": "Idea {{label}}",
+    "addIdeaCountLabel": "Add idea",
+    "removeIdeaCountLabel": "Remove idea"
+  },
+  "microLesson": {
+    "linesCount_one": "{{count}} line",
+    "linesCount_other": "{{count}} lines",
+    "addLinePlaceholder": "Add lesson text...",
+    "lineInputLabel": "Lesson text {{label}}",
+    "addLineCountLabel": "Add line",
+    "removeLineCountLabel": "Remove line"
   },
   "addAnswerCountLabel": "Add answer",
   "removeAnswerCountLabel": "Remove answer",
@@ -181,17 +203,35 @@
     "allTokensDisabledError": "At least one word must be active"
   },
   "editor": {
-    "testPlay": "Test play"
+    "testPlay": "Test play",
+    "offline": "Connection lost. Your edits are still here.",
+    "saveInterrupted": "Saving was interrupted. Check the saved version after reconnecting.",
+    "saveTimeout": "The server has yet to confirm the save. Reload the editor to enable saving again. Your changes will be kept as a local draft.",
+    "saveTimeoutCreate": "Before saving again, check the quiz list to see whether the quiz was created.",
+    "saveUnauthorized": "Saving is unavailable. Sign in again.",
+    "draftPersistFailed": "The draft could not be stored locally. The editor will stay open.",
+    "loadError": "The quiz could not be loaded.",
+    "saveFailed": "The quiz could not be saved.",
+    "invalidField": "Check the value in this field.",
+    "draftFound": "Local draft from {{date}}",
+    "restoreDraft": "Restore",
+    "conflictTitle": "This quiz was changed elsewhere",
+    "conflictDescription": "Reload the latest version or overwrite it with your changes.",
+    "reload": "Reload",
+    "overwrite": "Overwrite anyway",
+    "testDirty": "Test play opens the saved version. Save first to test your changes.",
+    "templateDirty": "The template uses the saved version. Save first to include your changes.",
+    "useSaved": "Use saved version"
   },
   "sequencing": {
-    "itemsLabel": "Items to order",
+    "itemsLabel": "Items in the correct order",
     "newItemPlaceholder": "Type new item...",
     "itemPlaceholder": "Item text",
     "addItem": "Add item",
     "moveUp": "Move up",
     "moveDown": "Move down",
     "removeItem": "Remove item",
-    "preview": "Players will order these items",
+    "preview": "Players see these items shuffled",
     "minItemsRequired": "At least 2 items required"
   },
   "fillBlank": {
@@ -212,21 +252,12 @@
     "correctOption": "Correct option",
     "minItemsRequired": "At least 1 pair required"
   },
-  "mathematik": {
-    "correct": "Correct answer",
-    "tolerance": "Tolerance",
-    "decimals": "Decimal places",
-    "correctRequired": "A correct answer is required.",
-    "toleranceRequired": "A tolerance is required.",
-    "toleranceNonNegative": "Tolerance must be 0 or greater.",
-    "decimalsRange": "Decimal places from 0 to 6."
-  },
   "dropPin": {
     "prompt": "Click the correct spot on the image",
-    "editorHint": "Draw a zone on the image. Move and resize it with the pointer, touch, or arrow keys.",
     "addZone": "Add zone",
     "removeZone": "Remove zone",
     "minZonesRequired": "At least one zone required",
+    "editorHint": "Draw a zone on the image. Move and resize it with the pointer, touch, or arrow keys.",
     "zoneLabel": "Zone {{index}}, x {{x}}, y {{y}}, width {{w}}, height {{h}}",
     "moved": "Zone {{index}} moved, x {{x}}, y {{y}}",
     "resized": "Zone {{index}} resized, width {{w}}, height {{h}}",
@@ -270,5 +301,27 @@
       "tolerance": "Tolerance",
       "decimals": "Decimal Places"
     }
+  },
+  "selectSlideLabel": "Select slide {{index}}",
+  "reorderSlide": {
+    "instructions": "Press Space to pick up the slide. Use the arrow keys to move it. Press Space to drop it or Escape to cancel.",
+    "pickedUp": "Picked up slide {{index}}.",
+    "moved": "Moved slide to position {{index}}.",
+    "dropped": "Dropped slide at position {{index}}.",
+    "cancelled": "Move cancelled. The slide remains at position {{index}}.",
+    "outside": "The slide is outside the slide rail."
+  },
+  "boolean": {
+    "true": "True",
+    "false": "False"
+  },
+  "mathematik": {
+    "correct": "Correct answer",
+    "tolerance": "Tolerance",
+    "decimals": "Decimal places",
+    "correctRequired": "A correct answer is required.",
+    "toleranceRequired": "A tolerance is required.",
+    "toleranceNonNegative": "Tolerance must be 0 or greater.",
+    "decimalsRange": "Decimal places from 0 to 6."
   }
 }

@@ -1,9 +1,4 @@
 {
-  "defaultTitle": "Unbenanntes Quiz",
-  "boolean": {
-    "true": "Wahr",
-    "false": "Falsch"
-  },
   "addAnswerPlaceholder": "Antwort hinzufügen...",
   "addQuestion": "Frage hinzufügen",
   "answerInputLabel": "Antwort {{label}}",
@@ -21,6 +16,7 @@
       "timings": "Zeiten",
       "rangeMin": "Mindestens {{min}} Sekunden.",
       "rangeMax": "Höchstens {{max}} Sekunden.",
+      "wholeSeconds": "Gib ganze Sekunden ein.",
       "questionType": "Fragetyp",
       "options": "Optionen"
     },
@@ -45,16 +41,19 @@
       "rawLabel": "Deine Eingabe",
       "editPromptPlaceholder": "Beschreibe die Änderung am Bild",
       "editButton": "Bild per Text ändern",
-      "editing": "Wird bearbeitet"
+      "editing": "Wird bearbeitet",
+      "chooseTypeHint": "Wähle Bild, Video oder Audio, um das Medium anzuhängen.",
+      "targetGone": "Die Frage zu diesem Bild gibt es nicht mehr. Das Bild wurde nicht übernommen."
     },
     "mediaUrlPlaceholder": "URL eingeben...",
-    "placeholder": "Beginne deine Frage zu tippen..."
+    "placeholder": "Beginne deine Frage zu tippen...",
+    "duplicateQuestion": "Frage duplizieren"
   },
   "quizzSaved": "Quiz erfolgreich gespeichert",
   "quizzUpdated": "Quiz erfolgreich aktualisiert",
   "reorderSlideLabel": "Folie {{index}} verschieben",
   "slideLabel": "Folie {{index}}",
-  "subjectInputLabel": "Quizz-Titel",
+  "subjectInputLabel": "Quiz-Titel",
   "titleQuizzPlaceholder": "Quiz-Titel...",
   "type": {
     "choice": "Auswahl",
@@ -103,8 +102,7 @@
     "correct": "Richtig",
     "step": "Schritt",
     "unit": "Einheit",
-    "unitPlaceholder": "z.B. kWh",
-    "integerOnly": "Nur ganze Zahlen. Dezimalwerte kann das Live-Spiel nicht werten."
+    "unitPlaceholder": "z.B. kWh"
   },
   "multipleSelect": {
     "minSolutionsHint": "Mindestens 2 richtige Antworten markieren",
@@ -122,7 +120,31 @@
       "normalized": "Normalisiert (empfohlen)",
       "fuzzy": "Tolerant (Tippfehler ok)"
     },
-    "minAnswersRequired": "Mindestens eine Antwort erforderlich"
+    "minAnswersRequired": "Mindestens eine Antwort erforderlich",
+    "acceptedAnswerItemLabel": "Akzeptierte Antwort {{index}}",
+    "emptyAcceptedAnswer": "Antwort darf nicht leer sein"
+  },
+  "wordCloud": {
+    "termsCountSuffix": " Begriffe",
+    "addTermPlaceholder": "Startbegriff hinzufügen...",
+    "termInputLabel": "Startbegriff {{label}}",
+    "addTermCountLabel": "Startbegriff hinzufügen",
+    "removeTermCountLabel": "Startbegriff entfernen"
+  },
+  "brainstorm": {
+    "ideasCountSuffix": " Ideen",
+    "addIdeaPlaceholder": "Idee hinzufügen...",
+    "ideaInputLabel": "Idee {{label}}",
+    "addIdeaCountLabel": "Idee hinzufügen",
+    "removeIdeaCountLabel": "Idee entfernen"
+  },
+  "microLesson": {
+    "linesCount_one": "{{count}} Zeile",
+    "linesCount_other": "{{count}} Zeilen",
+    "addLinePlaceholder": "Lektionstext hinzufügen...",
+    "lineInputLabel": "Lektionstext {{label}}",
+    "addLineCountLabel": "Zeile hinzufügen",
+    "removeLineCountLabel": "Zeile entfernen"
   },
   "addAnswerCountLabel": "Antwort hinzufügen",
   "removeAnswerCountLabel": "Antwort entfernen",
@@ -163,7 +185,7 @@
     "sentencePlaceholder": "Gib den Satz für die Wortart-Bestimmung ein...",
     "tokenizeButton": "In Wörter zerlegen",
     "tokensLabel": "Wörter und Wortarten",
-    "noTokensHint": "Klicke auf „In Wörter zerlegen“, um die Wörter zu erzeugen.",
+    "noTokensHint": "Klicke auf «In Wörter zerlegen», um die Wörter zu erzeugen.",
     "pos": {
       "Nomen": "Nomen",
       "Verb": "Verb",
@@ -174,24 +196,42 @@
       "Präposition": "Präposition",
       "Konjunktion": "Konjunktion"
     },
-    "selectLabel": "Part-of-Speech wählen",
+    "selectLabel": "Wortart wählen",
     "tapHint": "Tippe jedes Wort, um seine Wortart zu wählen",
     "disableTokenLabel": "Wort deaktivieren",
     "enableTokenLabel": "Wort aktivieren",
     "allTokensDisabledError": "Mindestens ein Wort muss aktiv sein"
   },
   "editor": {
-    "testPlay": "Probe spielen"
+    "testPlay": "Probe spielen",
+    "offline": "Verbindung unterbrochen. Deine Eingaben bleiben erhalten.",
+    "saveInterrupted": "Speichern wurde unterbrochen. Prüfe nach dem Verbinden den gespeicherten Stand.",
+    "saveTimeout": "Der Server hat das Speichern noch nicht bestätigt. Lade den Editor neu, um wieder speichern zu können. Deine Änderungen bleiben als lokaler Entwurf erhalten.",
+    "saveTimeoutCreate": "Prüfe vor dem nächsten Speichern in der Quizliste, ob das Quiz bereits angelegt wurde.",
+    "saveUnauthorized": "Speichern nicht möglich. Melde dich erneut an.",
+    "draftPersistFailed": "Der Entwurf konnte lokal nicht gesichert werden. Der Editor bleibt geöffnet.",
+    "loadError": "Das Quiz konnte nicht geladen werden.",
+    "saveFailed": "Das Quiz konnte nicht gespeichert werden.",
+    "invalidField": "Prüfe den Wert in diesem Feld.",
+    "draftFound": "Lokaler Entwurf vom {{date}}",
+    "restoreDraft": "Wiederherstellen",
+    "conflictTitle": "Quiz wurde zwischenzeitlich geändert",
+    "conflictDescription": "Lade den aktuellen Stand oder überschreibe ihn mit deinen Änderungen.",
+    "reload": "Neu laden",
+    "overwrite": "Trotzdem überschreiben",
+    "testDirty": "Das Probespiel öffnet den gespeicherten Stand. Speichere zuerst, um deine Änderungen zu testen.",
+    "templateDirty": "Die Vorlage übernimmt den gespeicherten Stand. Speichere zuerst, um deine Änderungen zu übernehmen.",
+    "useSaved": "Gespeicherten Stand verwenden"
   },
   "sequencing": {
-    "itemsLabel": "Elemente zum Sortieren",
+    "itemsLabel": "Elemente in der richtigen Reihenfolge",
     "newItemPlaceholder": "Neues Element eingeben…",
     "itemPlaceholder": "Element-Text",
     "addItem": "Element hinzufügen",
     "moveUp": "Nach oben",
     "moveDown": "Nach unten",
     "removeItem": "Element entfernen",
-    "preview": "Spieler ordnen diese Elemente",
+    "preview": "Spieler sehen diese Elemente gemischt",
     "minItemsRequired": "Mindestens 2 Elemente erforderlich"
   },
   "fillBlank": {
@@ -212,21 +252,12 @@
     "correctOption": "Richtige Option",
     "minItemsRequired": "Mindestens 1 Paar erforderlich"
   },
-  "mathematik": {
-    "correct": "Richtige Antwort",
-    "tolerance": "Toleranz",
-    "decimals": "Dezimalstellen",
-    "correctRequired": "Eine richtige Antwort ist nötig.",
-    "toleranceRequired": "Eine Toleranz ist nötig.",
-    "toleranceNonNegative": "Die Toleranz muss 0 oder grösser sein.",
-    "decimalsRange": "Dezimalstellen von 0 bis 6."
-  },
   "dropPin": {
     "prompt": "Klicke auf die richtige Stelle im Bild",
-    "editorHint": "Ziehe eine Zone direkt auf dem Bild auf. Verschieben und Grösse ändern geht mit Maus, Touch oder Pfeiltasten.",
     "addZone": "Zone hinzufügen",
     "removeZone": "Zone entfernen",
     "minZonesRequired": "Mindestens eine Zone erforderlich",
+    "editorHint": "Ziehe eine Zone direkt auf dem Bild auf. Verschieben und Grösse ändern geht mit Maus, Touch oder Pfeiltasten.",
     "zoneLabel": "Zone {{index}}, x {{x}}, y {{y}}, Breite {{w}}, Höhe {{h}}",
     "moved": "Zone {{index}} verschoben, x {{x}}, y {{y}}",
     "resized": "Zone {{index}} geändert, Breite {{w}}, Höhe {{h}}",
@@ -270,5 +301,27 @@
       "tolerance": "Toleranz",
       "decimals": "Dezimalstellen"
     }
+  },
+  "selectSlideLabel": "Folie {{index}} auswählen",
+  "reorderSlide": {
+    "instructions": "Drücke die Leertaste, um die Folie aufzunehmen. Verschiebe sie mit den Pfeiltasten. Drücke die Leertaste zum Ablegen oder Escape zum Abbrechen.",
+    "pickedUp": "Folie {{index}} aufgenommen.",
+    "moved": "Folie auf Position {{index}} verschoben.",
+    "dropped": "Folie auf Position {{index}} abgelegt.",
+    "cancelled": "Verschieben abgebrochen. Die Folie bleibt auf Position {{index}}.",
+    "outside": "Die Folie ist ausserhalb der Folienleiste."
+  },
+  "boolean": {
+    "true": "Wahr",
+    "false": "Falsch"
+  },
+  "mathematik": {
+    "correct": "Richtige Antwort",
+    "tolerance": "Toleranz",
+    "decimals": "Dezimalstellen",
+    "correctRequired": "Eine richtige Antwort ist nötig.",
+    "toleranceRequired": "Eine Toleranz ist nötig.",
+    "toleranceNonNegative": "Die Toleranz muss 0 oder grösser sein.",
+    "decimalsRange": "Dezimalstellen von 0 bis 6."
   }
 }

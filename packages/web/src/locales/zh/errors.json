@@ -1,8 +1,15 @@
 {
+  "assignment": {
+    "notFound": "未找到作业",
+    "closed": "此作业已关闭",
+    "networkLoad": "无法加载作业。请检查网络连接后重试。",
+    "quizMismatch": "此作业链接指向了错误的测验。"
+  },
   "auth": {
     "invalidInviteCode": "邀请码无效",
     "usernameTooLong": "用户名不能超过 20 个字符",
-    "usernameTooShort": "用户名不能少于 4 个字符"
+    "usernameTooShort": "用户名不能少于 4 个字符",
+    "roleConflict": "此账号已以其他角色连接。"
   },
   "avatar": {
     "tooLarge": "你的头像太大了。",
@@ -39,14 +46,18 @@
     "submitRejectedOther": "你的提交未被接受。",
     "submitNetworkTitle": "提交未发送成功",
     "submitNetworkMessage": "你的提交没有送达。请检查网络连接后再试一次。",
-    "submitRetry": "重新发送"
+    "submitRetry": "重新发送",
+    "invalidPayload": "游戏数据无效。",
+    "noScoredQuestions": "此测验没有计分题目。"
   },
   "manager": {
     "failedToReadConfig": "读取游戏配置失败",
+    "gameConfigAdminRequired": "只有管理员可以更改全局游戏设置。",
     "invalidPassword": "密码无效",
     "passwordNotConfigured": "尚未配置主持人密码",
     "simModeDisabled": "服务器未启用模拟模式",
-    "simWindowOpen": "你只能在大厅或题目之间添加机器人，不能在题目进行时添加"
+    "simWindowOpen": "你只能在大厅或题目之间添加机器人，不能在题目进行时添加",
+    "saveFailed": "无法保存设置。"
   },
   "notFound": {
     "back": "返回首页",
@@ -102,6 +113,8 @@
     ]
   },
   "quizz": {
+    "conflict": "此测验已被修改。请重新加载后再继续。",
+    "invalidPayload": "测验数据无效。",
     "answerEmpty": "答案不能为空",
     "failedToDelete": "删除测验失败",
     "failedToSave": "测验不完整，请确保所有题目都有标题且至少有一个正确答案",
@@ -120,12 +133,22 @@
     "dropPinMediaRequired": "需要图片",
     "dropPinMinHotspots": "至少需要一个区域",
     "dropPinHotspotBounds": "区域超出图片范围",
-    "sliderInteger": "滑块只能使用整数",
-    "sliderBounds": "滑块只能使用 -2147483648 到 2147483647 之间的值",
+    "acceptedAnswersMin": "请至少填写一个可接受的答案。",
+    "chunkEmpty": "句子片段不能为空。",
+    "chunkTooLong": "句子片段不能超过 40 个字符。",
+    "noSolution": "这道题缺少正确答案。",
+    "sentenceEmpty": "句子不能为空。",
+    "sliderCorrect": "正确答案必须在滑块范围内。",
+    "sliderMissing": "请填写最小值、最大值和正确答案。",
+    "sliderRange": "最小值必须小于最大值。",
+    "solutionsMin2": "请至少选择两个正确答案。",
+    "tooFewChunks": "请至少填写两个句子片段。",
+    "sliderBounds": "数值必须介于 -9007199254740991 和 9007199254740991 之间。",
     "microLessonEmpty": "微课至少需要一行文字",
     "matheCorrect": "请填写有效的正确答案",
     "matheTolerance": "容差必须大于或等于 0",
-    "matheDecimals": "小数位数必须在 0 到 6 之间"
+    "matheDecimals": "小数位数必须在 0 到 6 之间",
+    "sliderStep": "步长必须大于 0。"
   },
   "route": {
     "back": "返回首页",
@@ -133,6 +156,7 @@
     "title": "出了点问题"
   },
   "theme": {
+    "invalidAppTitle": "应用标题最多可包含 40 个字符。",
     "imageTooLarge": "图片太大（最大 8 MB）",
     "uploadFailed": "图片上传失败",
     "saveFailed": "无法保存设计",
@@ -141,14 +165,26 @@
     "invalidAudio": "不支持此音频格式（仅支持 MP3、WAV、OGG）",
     "invalidColor": "颜色值无效",
     "invalidImage": "不支持此图片格式",
-    "invalidAsset": "资源路径无效"
+    "invalidAsset": "资源路径无效",
+    "invalidStyle": "主题样式无效。",
+    "missingColorPrimary": "缺少主色。",
+    "missingColorSecondary": "缺少辅助色。",
+    "invalidAnswerColors": "请指定四种答案颜色。",
+    "missingAnswerColors": "缺少答案颜色。",
+    "invalidRadius": "圆角半径必须介于 0 和 40 之间。",
+    "invalidScrim": "遮罩不透明度必须介于 0 和 100 之间。",
+    "invalidLogo": "标志无效。",
+    "invalidShowBranding": "品牌显示设置无效。",
+    "invalidBackgrounds": "背景设置无效。"
   },
   "media": {
     "tooLarge": "图片太大。最大 8 MB。",
-    "invalidDataUrl": "不支持此图片格式。",
+    "invalidDataUrl": "不支持此媒体格式。",
     "invalidUrl": "此图片来源无效。",
     "notFound": "未找到媒体。",
-    "invalidCategory": "媒体分类无效。"
+    "invalidCategory": "媒体分类无效。",
+    "invalidId": "媒体 ID 无效。",
+    "saveFailed": "无法保存媒体文件。"
   },
   "plugin": {
     "notFound": "未找到插件",
@@ -160,7 +196,8 @@
     "tooLarge": "插件包过大",
     "assetTooLarge": "插件包中的某个文件过大",
     "missingManifest": "插件包中缺少 plugin.json",
-    "idCollision": "已安装使用此 ID 的插件"
+    "idCollision": "已安装使用此 ID 的插件",
+    "invalidId": "插件 ID 无效。"
   },
   "skeleton": {
     "invalidKind": "骨架类型无效",
@@ -168,10 +205,12 @@
     "tooManyEntries": "骨架包中的文件过多",
     "tooLarge": "骨架包过大",
     "assetTooLarge": "骨架包中的某个文件过大",
-    "missingManifest": "骨架包中缺少 skeleton.json"
+    "missingManifest": "骨架包中缺少 skeleton.json",
+    "invalidZip": "布局模板的 ZIP 压缩包无效。"
   },
   "themeTemplate": {
-    "notFound": "未找到主题模板"
+    "notFound": "未找到主题模板",
+    "deleteFailed": "无法删除设计模板"
   },
   "submission": {
     "rateLimited": "你提交的题目太多了。请稍候片刻。",
@@ -183,7 +222,13 @@
     "imageGenFailed": "无法创建 AI 图片。请稍后再试。",
     "promptInvalid": "图片描述无效。请调整后重试。",
     "promptRejected": "图片描述被拒绝。请重新措辞。",
-    "saveFailed": "无法保存建议。请稍后再试。"
+    "saveFailed": "无法保存建议。请稍后再试。",
+    "invalidId": "建议 ID 无效。",
+    "invalidQuestion": "建议的题目无效。",
+    "reasonTooLong": "原因说明太长。",
+    "invalidCategory": "建议的类别无效。",
+    "invalid": "建议中包含无效信息。",
+    "imageGenTimeout": "图片生成超时，请重试。"
   },
   "catalog": {
     "notFound": "未找到题库中的题目。",
@@ -192,6 +237,8 @@
     "invalid": "该题目不完整。"
   },
   "class": {
+    "bulkEmpty": "请至少选择一个班级或一名学生。",
+    "bulkTooMany": "每次最多可选择 200 项。",
     "invalidName": "班级名称无效",
     "createFailed": "无法创建班级。可能已存在同名班级。",
     "invalidId": "班级ID无效",
@@ -224,7 +271,8 @@
     "rateLimited": "AI 请求过多。请稍候片刻。",
     "testFailed": "无法连接到 AI 提供商。",
     "saveFailed": "无法保存 AI 设置。",
-    "unsupported": "所选提供商不支持此功能。"
+    "unsupported": "所选提供商不支持此功能。",
+    "unsupportedType": "AI 无法生成此题型的题目。"
   },
   "back": "返回首页",
   "detail": {
@@ -237,11 +285,23 @@
   "label": {
     "nameExists": "已存在同名标签。",
     "entityNotOwned": "您无权编辑此实体。",
-    "invalid": "无效的标签请求。"
+    "invalid": "无效的标签请求。",
+    "nameRequired": "请输入标签名称。",
+    "idRequired": "标签 ID 缺失或无效。",
+    "invalidEntityId": "标签分配的目标 ID 无效。",
+    "assignFailed": "无法分配标签。"
   },
   "results": {
     "bulkEmpty": "未选择结果。",
     "bulkTooMany": "一次选择的结果过多（最多 200 个）。",
-    "bulkFailed": "批量删除失败。"
+    "bulkFailed": "批量删除失败。",
+    "notFound": "未找到结果。"
+  },
+  "result": {
+    "failedToSave": "无法保存游戏结果。"
+  },
+  "themeRevision": {
+    "notFound": "找不到此主题版本。",
+    "restoreFailed": "无法恢复此主题版本。"
   }
 }

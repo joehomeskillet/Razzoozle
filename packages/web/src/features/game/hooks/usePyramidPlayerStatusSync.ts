@@ -2,7 +2,7 @@ import { toast } from "react-hot-toast"
 
 import { EVENTS } from "@razzoozle/common/constants"
 import type { PlayerItemGranted } from "@razzoozle/common/types/game/socket"
-import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 
@@ -23,25 +23,37 @@ export const usePyramidPlayerStatusSync = (): void => {
   const receivePyramidExperienceTransition = usePlayerStore(
     (s) => s.receivePyramidExperienceTransition,
   )
-  const playerIdForGrantEvents = usePlayerStore((s) => s.playerId)
-  const gameIdForGrantEvents = usePlayerStore((s) => s.gameId)
-  const grantItem = useItemRegistryStore((s) => s.grant)
+  const { clientId } = useSocket()
+  const gameId = usePlayerStore((s) => s.gameId)
+  const hydratePyramidPlayerStatus = usePlayerStore(
+    (s) => s.hydratePyramidPlayerStatus,
+  )
   const setCountItem = useItemRegistryStore((s) => s.setCount)
 
   useEvent(EVENTS.EXPERIENCE.TRANSITION, (transition) => {
     receivePyramidExperienceTransition(transition)
   })
 
+  // The own team and the item counts arrive here right before each
+  // SELECT_ANSWER, so the item buttons also work without a reconnect.
+  useEvent(EVENTS.PLAYER.PYRAMID_STATUS, (status) => {
+    if (!clientId || !gameId || status.gameId !== gameId) return
+
+    setCountItem(gameId, clientId, "skip", status.itemCounts.skip)
+    setCountItem(gameId, clientId, "push-down", status.itemCounts.pushDown)
+    hydratePyramidPlayerStatus(status, gameId)
+  })
+
   // W3-D: Listen for server-authoritative grant events (R-6 connected-only delivery)
   useEvent(EVENTS.PLAYER.ITEM_GRANTED, (payload: PlayerItemGranted) => {
-    if (!playerIdForGrantEvents || !gameIdForGrantEvents) return
+    if (!clientId || payload.gameId !== gameId) return
 
-    // Server sends new_count as authoritative post-grant; set it directly (R-6)
-    setCountItem(payload.gameId, playerIdForGrantEvents, payload.item_id, payload.new_count)
+    // Server sends newCount as authoritative post-grant; set it directly (R-6).
+    setCountItem(payload.gameId, clientId, payload.itemId, payload.newCount)
 
     // Toast notification (pattern: react-hot-toast, Masterplan §3 D4)
-    const itemName = payload.item_id === "skip" ? "Skip" : "Push Down"
-    toast.success(`Collected ${itemName}! (${payload.new_count})`, {
+    const itemName = payload.itemId === "skip" ? "Skip" : "Push Down"
+    toast.success(`Collected ${itemName}! (${payload.newCount})`, {
       duration: 3000,
     })
   })

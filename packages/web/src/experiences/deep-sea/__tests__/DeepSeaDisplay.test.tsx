@@ -1,13 +1,17 @@
 // Unit tests for DeepSeaDisplay component.
 
-import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { EVENTS } from "@razzoozle/common/constants"
+import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
+import { socketClient } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import {
   createDomDocument,
   flushAct,
   type DomDocument,
+  type DomElement,
 } from "../../shared/test-utils/dom-shim"
 
 // Full replace (not delegate-to-actual): these mounted tests only assert
@@ -47,7 +51,7 @@ describe("DeepSeaDisplay — Content-Free Display (static fallback, SSR)", () =>
                   score: 100,
                   streak: 2,
                   answered: true,
-                  progress: 0.75,
+                  progress: 1,
                 },
                 {
                   playerId: "p2",
@@ -69,11 +73,15 @@ describe("DeepSeaDisplay — Content-Free Display (static fallback, SSR)", () =>
     expect(markup).toContain('data-testid="deep-sea-display"')
     expect(markup).toContain('data-testid="deep-sea-standings"')
     expect(markup).toContain('data-rank="1"')
-    expect(markup).toContain('data-progress="0.75"')
+    expect(markup).toContain('data-progress="1"')
     expect(markup).toContain('data-rank="2"')
     expect(markup).toContain('data-progress="0.5"')
     expect(markup).toContain("Nemo")
     expect(markup).toContain("Dory")
+    expect(markup).toContain(">1.</span>")
+    expect(markup).toContain(">100 ")
+    expect(markup).not.toContain("margin-inline-start")
+    expect(markup).toContain("bottom:var(--experience-safe-bottom, 7.5rem)")
   })
 
   it("renders empty-players envelope without crashing", () => {
@@ -83,7 +91,7 @@ describe("DeepSeaDisplay — Content-Free Display (static fallback, SSR)", () =>
         data={{
           mode: "deepSea",
           phase: "racing",
-          payload: { mode: "deepSea", data: {} },
+          payload: { mode: "deepSea", data: { players: [], background: { seed: "0", recipeVersion: 1 } } },
         }}
       />,
     )
@@ -189,8 +197,106 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
+    useLowLatencyStore.getState().reset()
     vi.unstubAllGlobals()
     vi.mocked(attachTrenchPixiApplication).mockReset()
+  })
+
+  it.each(["clock sync", "health timestamp"])("uses %s for the reduced-motion countdown and urgency", async (source) => {
+    const serverNow = 1_700_000_000_000
+    vi.useFakeTimers({ toFake: ["Date", "performance", "setInterval", "clearInterval"] })
+    vi.setSystemTime(serverNow + 15_000)
+    const fetchHealth = vi.fn(async () =>
+      Response.json({ ts: new Date(serverNow).toISOString() }),
+    )
+    vi.stubGlobal("fetch", fetchHealth)
+    if (source === "clock sync") {
+      useLowLatencyStore.getState().setOffset(serverNow - performance.now(), 10)
+    }
+    const doc = document as unknown as DomDocument
+    Object.assign(doc.defaultView, { matchMedia: () => ({ matches: true }) })
+    const container = doc.createElement("div")
+    const root = createRoot(container as unknown as HTMLElement)
+
+    try {
+      await flushAct(() => root.render(
+        <DeepSeaDisplay quality="static" data={{
+          mode: "deepSeaEscape",
+          phase: "question",
+          phaseStartedAtServerMs: serverNow - 14_000,
+          phaseDurationMs: 20_000,
+        }} />,
+      ))
+      const timer = findByTestId(container, "hud-countdown-display")
+      const number = timer?.children[0] as (DomElement & { textContent: string }) | undefined
+      expect(number?.textContent).toBe("6")
+      expect(number?.getAttribute("class")).not.toContain("text-[var(--timer-urgent)]")
+      if (source === "health timestamp") {
+        expect(fetchHealth).toHaveBeenCalledOnce()
+        expect(fetchHealth).toHaveBeenCalledWith(
+          "/api/v1/health",
+          expect.objectContaining({ credentials: "omit", cache: "no-store" }),
+        )
+      } else {
+        expect(fetchHealth).not.toHaveBeenCalled()
+      }
+
+      await flushAct(() => { vi.advanceTimersByTime(1000) })
+      expect(number?.textContent).toBe("5")
+      expect(number?.getAttribute("class")).toContain("text-[var(--timer-urgent)]")
+
+      await flushAct(() => { vi.advanceTimersByTime(6000) })
+      expect(number?.textContent).toBe("0")
+    } finally {
+      await flushAct(() => root.unmount())
+    }
+  })
+
+  it("shows question progress separately from live answers and resets for the next question", async () => {
+    const doc = document as unknown as DomDocument
+    const container = doc.createElement("div")
+    const root = createRoot(container as unknown as HTMLElement)
+    const data: ExperienceTransition = {
+      mode: "deepSeaEscape",
+      phase: "question",
+      phaseStartedAtServerMs: 1000,
+      answered: 0,
+      total: 6,
+      payload: {
+        mode: "deepSea",
+        data: {
+          background: { seed: "0", recipeVersion: 1 },
+          players: [
+            { playerId: "p1", name: "Nemo", rank: 1, score: 0, streak: 0, answered: true, progress: 0 },
+            { playerId: "p2", name: "Dory", rank: 2, score: 0, streak: 0, answered: false, progress: 0 },
+          ],
+        },
+      },
+    }
+
+    try {
+      await flushAct(() => root.render(<DeepSeaDisplay quality="static" data={data} />))
+      const phase = findByTestId(container, "hud-phase-indicator")
+      const counter = findByTestId(container, "hud-answer-counter")
+      expect(phase?.children[1]).toHaveProperty("textContent", "1 phaseIndicator.of 6")
+      expect(counter?.children[1]).toHaveProperty("textContent", "1/2")
+
+      await flushAct(() => {
+        for (const listener of socketClient.listeners(EVENTS.GAME.PLAYER_ANSWER)) {
+          listener(2)
+        }
+      })
+      expect(counter?.children[1]).toHaveProperty("textContent", "2/2")
+
+      await flushAct(() => root.render(
+        <DeepSeaDisplay quality="static" data={{ ...data, answered: 1, phaseStartedAtServerMs: 2000 }} />,
+      ))
+      expect(phase?.children[1]).toHaveProperty("textContent", "2 phaseIndicator.of 6")
+      expect(counter?.children[1]).toHaveProperty("textContent", "1/2")
+    } finally {
+      await flushAct(() => root.unmount())
+    }
   })
 
   it("mounts the canvas host and pushes the mapped {players, background, phase} snapshot into the scene", async () => {
@@ -301,3 +407,11 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
     })
   })
 })
+
+function findByTestId(root: DomElement, id: string): DomElement | undefined {
+  if (root.getAttribute("data-testid") === id) return root
+  for (const child of root.children as DomElement[]) {
+    const match = findByTestId(child, id)
+    if (match) return match
+  }
+}

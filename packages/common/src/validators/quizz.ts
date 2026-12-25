@@ -138,25 +138,24 @@ export const questionValidator = z
         return
       }
 
-      const whole = (value: number) => Number.isFinite(value) && Number.isInteger(value)
-      if (
-        !whole(q.min) ||
-        !whole(q.max) ||
-        !whole(q.correct) ||
-        (q.step != null && (!whole(q.step) || q.step <= 0))
-      ) {
-        ctx.addIssue({ code: "custom", message: "errors:quizz.sliderInteger" })
+      if (q.step != null && q.step <= 0) {
+        ctx.addIssue({
+          code: "custom",
+          message: "errors:quizz.sliderStep",
+          path: ["step"],
+        })
       }
 
-      // Solo deserialises the answer as i32. Live casts i64 to i32 and truncates.
-      const protocol = (value: number) => value >= -2147483648 && value <= 2147483647
-      if (
-        !protocol(q.min) ||
-        !protocol(q.max) ||
-        !protocol(q.correct) ||
-        (q.step != null && !protocol(q.step))
-      ) {
-        ctx.addIssue({ code: "custom", message: "errors:quizz.sliderBounds" })
+      // The answer protocol carries the value as f64: whole numbers are only
+      // exact up to 2^53 - 1. Mirrors validation.rs.
+      for (const field of ["min", "max", "correct", "step"] as const) {
+        if (Math.abs(q[field] ?? 0) > Number.MAX_SAFE_INTEGER) {
+          ctx.addIssue({
+            code: "custom",
+            message: "errors:quizz.sliderBounds",
+            path: [field],
+          })
+        }
       }
 
       if (q.min >= q.max) {

@@ -7,9 +7,9 @@
 use razzoozle_protocol::quizz::{Question, QuestionType};
 use serde_json::Value;
 
-fn is_whole(n: f64) -> bool {
-    n.is_finite() && n.fract() == 0.0
-}
+/// Largest whole number a slider value keeps exactly: the answer protocol
+/// carries it as f64 (JavaScript's `Number.MAX_SAFE_INTEGER`).
+const SLIDER_LIMIT: f64 = 9_007_199_254_740_991.0;
 
 /// Validate a question payload against the Node `questionValidator` contract.
 ///
@@ -103,20 +103,12 @@ pub fn validate_question(q: &Value) -> Result<(), &'static str> {
                 (Some(min), Some(max), Some(correct)) => (min, max, correct),
                 _ => return Err("errors:quizz.sliderMissing"),
             };
-            if !is_whole(min) || !is_whole(max) || !is_whole(correct) {
-                return Err("errors:quizz.sliderInteger");
+            if question.step.is_some_and(|step| step <= 0.0) {
+                return Err("errors:quizz.sliderStep");
             }
-            if let Some(step) = question.step {
-                if !is_whole(step) || step <= 0.0 {
-                    return Err("errors:quizz.sliderInteger");
-                }
-            }
-            // The answer protocol carries the chosen value as i32.
-            let fits = |value: f64| value >= i32::MIN as f64 && value <= i32::MAX as f64;
-            if !fits(min)
-                || !fits(max)
-                || !fits(correct)
-                || question.step.is_some_and(|step| !fits(step))
+            if [min, max, correct, question.step.unwrap_or(0.0)]
+                .iter()
+                .any(|value| value.abs() > SLIDER_LIMIT)
             {
                 return Err("errors:quizz.sliderBounds");
             }
@@ -717,58 +709,38 @@ mod tests {
         );
     }
 
-    #[test]
-    fn slider_rejects_decimal() {
-        let q = json!({
-            "question": "Pick a number",
-            "type": "slider",
-            "min": 0,
-            "max": 5,
-            "correct": 2.5,
-            "step": 0.5,
-            "cooldown": 5,
-            "time": 20
-        });
-        assert_eq!(validate_question(&q), Err("errors:quizz.sliderInteger"));
-    }
-
-    #[test]
-    fn slider_rejects_i32_overflow_and_zero_step() {
-        let min = i32::MAX as i64 + 1;
-        let overflow = json!({
+    fn slider(min: f64, max: f64, correct: f64, step: f64) -> Value {
+        json!({
             "question": "Pick a number",
             "type": "slider",
             "min": min,
-            "max": min + 2,
-            "correct": min + 1,
-            "step": 1,
+            "max": max,
+            "correct": correct,
+            "step": step,
             "cooldown": 5,
             "time": 20
-        });
-        assert_eq!(validate_question(&overflow), Err("errors:quizz.sliderBounds"));
+        })
+    }
 
-        let zero = json!({
-            "question": "Pick a number",
-            "type": "slider",
-            "min": 0,
-            "max": 5,
-            "correct": 1,
-            "step": 0,
-            "cooldown": 5,
-            "time": 20
-        });
-        assert_eq!(validate_question(&zero), Err("errors:quizz.sliderInteger"));
+    #[test]
+    fn slider_accepts_decimals_and_values_beyond_i32() {
+        assert!(validate_question(&slider(0.0, 5.0, 2.5, 0.5)).is_ok());
+        let min = 2_147_483_648.0;
+        assert!(validate_question(&slider(min, min + 2.0, min + 1.0, 1.0)).is_ok());
+        assert!(validate_question(&slider(-SLIDER_LIMIT, SLIDER_LIMIT, 0.0, 1.0)).is_ok());
+    }
 
-        let edge = json!({
-            "question": "Pick a number",
-            "type": "slider",
-            "min": i32::MIN as i64,
-            "max": i32::MAX as i64,
-            "correct": 0,
-            "step": 1,
-            "cooldown": 5,
-            "time": 20
-        });
-        assert!(validate_question(&edge).is_ok());
+    #[test]
+    fn slider_rejects_inexact_values_and_a_step_that_is_not_positive() {
+        assert_eq!(
+            validate_question(&slider(0.0, SLIDER_LIMIT + 1.0, 1.0, 1.0)),
+            Err("errors:quizz.sliderBounds")
+        );
+        for step in [0.0, -0.5] {
+            assert_eq!(
+                validate_question(&slider(0.0, 5.0, 1.0, step)),
+                Err("errors:quizz.sliderStep")
+            );
+        }
     }
 }

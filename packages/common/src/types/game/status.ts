@@ -165,7 +165,7 @@ export interface CommonStatusDataMap {
 }
 
 interface ManagerExtraStatus {
-  SHOW_ROOM: { text: string; inviteCode?: string }
+  SHOW_ROOM: { text: string; inviteCode?: string; totalPlayers?: number }
   SHOW_RESPONSES: {
     question: string
     responses: Record<number, number>

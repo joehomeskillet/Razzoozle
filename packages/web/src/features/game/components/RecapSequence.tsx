@@ -66,6 +66,7 @@ interface Props {
   autoAdvanceMs?: number
   /** Opt OUT of auto-advance (defaults to true → cards advance on their own). */
   autoMode?: boolean
+  controls?: boolean
 }
 
 // Playful emoji per superlative key — labels themselves live in i18n (du-form).
@@ -135,6 +136,7 @@ const RecapSequence = ({
   onComplete,
   autoAdvanceMs = DEFAULT_AUTO_MS,
   autoMode = true,
+  controls = true,
 }: Props) => {
   const { t } = useTranslation()
   const reveal = useReveal()
@@ -203,6 +205,7 @@ const RecapSequence = ({
     // onComplete so the sequence never dead-ends. A visible "Weiter" button
     // (below) lets the host skip the hold instead of waiting it out.
     if (isFinalCue) {
+      if (!controls) return
       const done = setTimeout(fireComplete, 1400)
       return () => clearTimeout(done)
     }
@@ -221,6 +224,7 @@ const RecapSequence = ({
     advance,
     autoMode,
     autoAdvanceMs,
+    controls,
     fireComplete,
   ])
 
@@ -261,14 +265,16 @@ const RecapSequence = ({
     >
       {/* Click-anywhere-to-advance — non-essential enhancement, hidden from AT
           (the Weiter button below is the accessible control). */}
-      <button
-        type="button"
-        data-testid="recap-advance"
-        aria-hidden
-        tabIndex={-1}
-        onClick={advance}
-        className="absolute inset-0 z-0 cursor-pointer focus-visible:outline-none"
-      />
+      {controls && (
+        <button
+          type="button"
+          data-testid="recap-advance"
+          aria-hidden
+          tabIndex={-1}
+          onClick={advance}
+          className="absolute inset-0 z-0 cursor-pointer focus-visible:outline-none"
+        />
+      )}
 
       {/* Title + progress */}
       <motion.h2
@@ -399,58 +405,66 @@ const RecapSequence = ({
       {/* Controls: progress dots + buttons (per-card), or the final-cue advance */}
       {!isFinalCue ? (
         <div className="relative z-10 flex flex-col items-center gap-4 md:gap-5">
-          {/* Progress dots — one per card, filling step-by-step as the index advances
-              (a dot lights only once its card has been reached). */}
-          <div className="flex items-center gap-2" aria-hidden>
-            {cards.map((c, i) => (
-              <span
-                key={`${c.key}-${i}`}
-                className={
-                  i <= step
-                    ? "h-2.5 w-2.5 rounded-full bg-white"
-                    : "h-2.5 w-2.5 rounded-full bg-white/40"
-                }
-              />
-            ))}
+          <div className="flex items-center gap-3">
+            {/* Progress dots — one per card, filling step-by-step as the index advances
+                (a dot lights only once its card has been reached). */}
+            <div className="flex items-center gap-2" aria-hidden="true">
+              {cards.map((c, i) => (
+                <span
+                  key={`${c.key}-${i}`}
+                  className={`size-3 rounded-full border-2 border-field-ink md:size-4 ${i <= step ? "bg-field-ink" : "bg-white"}`}
+                />
+              ))}
+            </div>
+            <p className="text-lg font-bold tabular-nums text-[color:var(--game-fg)] md:text-2xl">
+              <span className="sr-only">
+                {t("game:recap.awardProgress", { current: step + 1, total })}
+              </span>
+              <span aria-hidden="true">{step + 1} / {total}</span>
+            </p>
           </div>
 
           {/* Pause/Resume + Weiter buttons via shared Button component */}
-          <div className="flex items-center gap-2 md:gap-3">
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => setPaused((p) => !p)}
-              aria-pressed={paused}
-            >
-              {paused
-                ? t("game:recap.resume")
-                : t("game:recap.pause")}
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              data-testid="recap-advance"
-              onClick={advance}
-            >
-              {t("game:recap.advance")}
-            </Button>
-          </div>
+          {controls && (
+            <div className="flex items-center gap-2 md:gap-3">
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => setPaused((p) => !p)}
+                aria-pressed={paused}
+              >
+                {paused
+                  ? t("game:recap.resume")
+                  : t("game:recap.pause")}
+              </Button>
+              <Button
+                variant="primary"
+                size="md"
+                data-testid="recap-advance"
+                onClick={advance}
+              >
+                {t("game:recap.advance")}
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         // Final-cue advance: fires the same `fireComplete` the 1400ms auto-hold
         // timer uses, so the host isn't stuck waiting on it — a real click can
         // hand off immediately. Guarded above, so this can't double-fire even
         // if it lands right as the timer resolves.
-        <div className="relative z-10 flex items-center">
-          <Button
-            variant="primary"
-            size="md"
-            data-testid="recap-final-advance"
-            onClick={fireComplete}
-          >
-            {t("game:recap.advance")}
-          </Button>
-        </div>
+        controls && (
+          <div className="relative z-10 flex items-center">
+            <Button
+              variant="primary"
+              size="md"
+              data-testid="recap-final-advance"
+              onClick={fireComplete}
+            >
+              {t("game:recap.advance")}
+            </Button>
+          </div>
+        )
       )}
     </section>
   )

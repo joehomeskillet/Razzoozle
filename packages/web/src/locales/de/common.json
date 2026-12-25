@@ -1,4 +1,5 @@
 {
+  "home": "Zur Startseite",
   "back": "Zurück",
   "networkError": "Netzwerkfehler",
   "cancel": "Abbrechen",
@@ -23,7 +24,7 @@
   "seconds": "Sek",
   "skip": "Überspringen",
   "submit": "Absenden",
-  "close": "Schließen",
+  "close": "Schliessen",
   "expand": "Erweitern",
   "collapse": "Einklappen",
   "create": "Erstellen",

@@ -15,6 +15,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
 import type { Status } from "@razzoozle/common/types/game/status"
 import { STATUS } from "@razzoozle/common/types/game/status"
+import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
 
 // --- Controllable player store mock ----------------------------------------
 
@@ -28,9 +29,14 @@ type MockPowerupSelection = {
   offerId: string
   optionId: string
   selectedAtServerMs: number
+  targetVote?: {
+    deadlineAtServerMs: number
+    candidates: { teamId: string; shielded: boolean; selectable: boolean }[]
+  }
 }
 
 type PlayerStoreSlice = {
+  gameId: string
   status: MockGameStatus | null
   flowerBattlePlayerStatus: FlowerBattlePlayerStatusData | null
   flowerBattlePowerup: {
@@ -43,6 +49,8 @@ type PlayerStoreSlice = {
   setStatus: ReturnType<typeof vi.fn>
   reset: ReturnType<typeof vi.fn>
   hydrateFlowerBattlePlayerStatus: ReturnType<typeof vi.fn>
+  hydratePyramidPlayerStatus: ReturnType<typeof vi.fn>
+  hydrateDeepSeaPlayerStatus: ReturnType<typeof vi.fn>
   receiveFlowerBattlePlayerStatus: ReturnType<typeof vi.fn>
   clearFlowerBattlePlayerStatus: ReturnType<typeof vi.fn>
   receiveFlowerBattlePowerupOffered: ReturnType<typeof vi.fn>
@@ -54,6 +62,7 @@ type PlayerStoreSlice = {
 }
 
 const playerStore: PlayerStoreSlice = {
+  gameId: "game-a",
   status: null,
   flowerBattlePlayerStatus: null,
   flowerBattlePowerup: { offer: null, selection: null },
@@ -63,6 +72,8 @@ const playerStore: PlayerStoreSlice = {
   setStatus: vi.fn(),
   reset: vi.fn(),
   hydrateFlowerBattlePlayerStatus: vi.fn(),
+  hydratePyramidPlayerStatus: vi.fn(),
+  hydrateDeepSeaPlayerStatus: vi.fn(),
   receiveFlowerBattlePlayerStatus: vi.fn(),
   clearFlowerBattlePlayerStatus: vi.fn(),
   receiveFlowerBattlePowerupOffered: vi.fn(),
@@ -74,7 +85,8 @@ const playerStore: PlayerStoreSlice = {
 }
 
 vi.mock("@razzoozle/web/features/game/stores/player", () => ({
-  usePlayerStore: Object.assign(() => playerStore, {
+  usePlayerStore: Object.assign((select?: (_state: PlayerStoreSlice) => unknown) =>
+    select ? select(playerStore) : playerStore, {
     getState: () => playerStore,
   }),
 }))
@@ -101,6 +113,7 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: { component: unknown }) => opts,
   useNavigate: () => vi.fn(),
   useParams: () => ({ gameId: "game-a" }),
+  useBlocker: () => ({ status: "idle" }),
 }))
 
 const { socketEmit } = vi.hoisted(() => ({
@@ -109,7 +122,7 @@ const { socketEmit } = vi.hoisted(() => ({
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   socketClient: { emit: vi.fn() },
-  useSocket: () => ({ isConnected: true, socket: { emit: socketEmit } }),
+  useSocket: () => ({ clientId: "player-a", isConnected: true, socket: { emit: socketEmit } }),
   useEvent: vi.fn(),
   useClockSync: vi.fn(),
 }))
@@ -198,20 +211,20 @@ vi.mock("@razzoozle/web/features/game/components/player/TargetTeamVote", () => (
   default: ({
     mode,
     selection,
-    teams,
-    ownTeamName,
   }: {
     mode: string
-    selection?: { optionId: string } | null
-    teams?: unknown[]
-    ownTeamName?: string
+    selection?: {
+      optionId: string
+      targetVote?: { candidates: { teamId: string }[] }
+    } | null
   }) => (
     <div
       data-testid="target-team-vote"
       data-mode={mode}
       data-selection-option={selection?.optionId ?? ""}
-      data-teams-count={teams?.length ?? 0}
-      data-own-team={ownTeamName ?? ""}
+      data-candidates={
+        selection?.targetVote?.candidates.map((c) => c.teamId).join(",") ?? ""
+      }
     />
   ),
 }))
@@ -251,8 +264,7 @@ vi.mock("@razzoozle/web/experiences/pyramid/PyramidPlayerStatus", () => ({
 }))
 
 // B4-B5 (Pyramid items wave): PyramidItemButtons mounts on the player
-// route with the same phase gate (pyramidPlayerStatus + select_answer)
-// that drives PyramidPlayerStatus. Stub it to a tiny marker so this
+// route for pyramidPlayerStatus + game status SELECT_ANSWER. Stub it to a tiny marker so this
 // file stays a route-wiring test, not a re-test of the buttons
 // themselves (PyramidItemButtons.test.tsx owns that surface).
 vi.mock("@razzoozle/web/features/game/items/PyramidItemButtons", () => ({
@@ -318,6 +330,47 @@ const handlerFor = (event: string) => {
   return call[1] as (_payload: unknown) => void
 }
 
+it("uses the reconnect inventory to render Pyramid item buttons", async () => {
+  const { PyramidItemButtons } = await vi.importActual<
+    typeof import("@razzoozle/web/features/game/items/PyramidItemButtons")
+  >("@razzoozle/web/features/game/items/PyramidItemButtons")
+  const itemStore = useItemRegistryStore.getState()
+  const previousStatus = playerStore.pyramidPlayerStatus
+  const pyramidPlayerStatus = {
+    gameId: "game-a",
+    teamId: "blue",
+    stepCount: 9,
+    rank: 1,
+    score: 50,
+    step: 1,
+    delta: 0,
+    answeredCount: 1,
+    memberCount: 1,
+    itemCounts: { skip: 0, pushDown: 3 },
+    targetTeamIds: ["red"],
+  }
+
+  try {
+    vi.mocked(useEvent).mockClear()
+    renderToStaticMarkup(<PlayerGamePage />)
+    handlerFor(EVENTS.PLAYER.SUCCESS_RECONNECT)({
+      gameId: "game-a",
+      status: { name: STATUS.SELECT_ANSWER, data: {} },
+      player: { username: "Ada", points: 50 },
+      pyramidPlayerStatus,
+    })
+    playerStore.pyramidPlayerStatus = { ...pyramidPlayerStatus, currentStep: 1, maxStep: 9 }
+    itemStore.seedIfNeeded("game-a", "player-a")
+
+    const html = renderToStaticMarkup(<PyramidItemButtons phase={STATUS.SELECT_ANSWER} />)
+    expect(html).toMatch(/data-testid="pyramid-item-btn-skip"[^>]*data-count="0"[^>]* disabled=""/)
+    expect(html).toMatch(/data-testid="pyramid-item-btn-push-down"[^>]*data-count="3"[^>]*data-enabled="true"/)
+  } finally {
+    playerStore.pyramidPlayerStatus = previousStatus
+    useItemRegistryStore.setState({ inventories: itemStore.inventories })
+  }
+})
+
 describe("PlayerGamePage power-up-vote mount gating (FLB-T5)", () => {
   beforeEach(() => {
     playerStore.status = null
@@ -359,7 +412,6 @@ describe("PlayerGamePage power-up-vote mount gating (FLB-T5)", () => {
     expect(html).toContain('data-testid="flower-powerup-vote"')
     expect(html).toContain('data-offer-id="offer-1"')
     expect(html).toContain('data-testid="target-team-vote"')
-    expect(html).toContain('data-own-team="blue"')
   })
 
   it("passes a null targetVoteSelection for a garbled/unknown optionId, and the parsed PowerupType otherwise", () => {
@@ -667,7 +719,15 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
     playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
     playerStore.flowerBattlePowerup = {
       offer: null,
-      selection: { offerId: "o1", optionId: "acid_rain", selectedAtServerMs: 1 },
+      selection: {
+        offerId: "o1",
+        optionId: "acid_rain",
+        selectedAtServerMs: 1,
+        targetVote: {
+          deadlineAtServerMs: 2,
+          candidates: [{ teamId: "red", shielded: false, selectable: true }],
+        },
+      },
     }
     // Use a non-gameplay status: SHOW_START (pre-gameplay)
     setGameStatus(STATUS.SHOW_START, { time: 5, subject: "Quiz" })
@@ -679,6 +739,7 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
     // But TargetTeamVote SHOULD mount because selection exists
     expect(html).toContain('data-testid="target-team-vote"')
     expect(html).toContain('data-selection-option="acid_rain"')
+    expect(html).toContain('data-candidates="red"')
   })
 })
 
@@ -760,72 +821,51 @@ describe("PlayerGamePage lazy-loaded component rendering (PyramidPlayerStatus + 
   })
 })
 
-// B4-B5: PyramidItemButtons mount gating on the player route.
-// Mirrors the FLB-T5 vote-mount gating pattern: PyramidItemButtons is
-// mounted iff pyramidPlayerStatus is set AND experienceTransition.phase
-// is exactly "select_answer". Any other phase (or a classic game without
-// pyramidPlayerStatus) keeps the HUD mount off the wire.
+// B4-B5: PyramidItemButtons mount gating on the player route: mounted iff
+// pyramidPlayerStatus is set AND the game status is SELECT_ANSWER. The display
+// envelope (game:experience) plays no part, players do not get it in-game.
 describe("PlayerGamePage PyramidItemButtons mount gating (B4-B5)", () => {
-  beforeEach(() => {
-    playerStore.status = null
+  const pyramidPlayerStatus = { gameId: "game-a", currentStep: 3, maxStep: 10 }
+
+  /** Static markup shows a lazy component only once its import has settled. */
+  const expectButtonsMounted = () =>
+    vi.waitFor(() => {
+      expect(renderToStaticMarkup(<PlayerGamePage />)).toContain(
+        '<div data-testid="pyramid-item-buttons" data-phase="SELECT_ANSWER">',
+      )
+    })
+
+  beforeEach(async () => {
     playerStore.flowerBattlePlayerStatus = null
-    playerStore.pyramidPlayerStatus = null
+    playerStore.pyramidPlayerStatus = pyramidPlayerStatus
     playerStore.pyramidStepCount = null
     playerStore.flowerBattlePowerup = { offer: null, selection: null }
     playerStore.experienceTransition = null
     playerStore.player = { username: "Ada", points: 0 }
+    setGameStatus(STATUS.SELECT_ANSWER)
+    // Loads the lazy chunk, so the negative cases below cannot pass by default.
+    await expectButtonsMounted()
   })
 
-  it("mounts PyramidItemButtons when pyramidPlayerStatus is set AND phase is select_answer", () => {
-    playerStore.pyramidPlayerStatus = {
-      gameId: "game-a",
-      currentStep: 3,
-      maxStep: 10,
-    }
-    playerStore.experienceTransition = { mode: "pyramidClimb", phase: "select_answer" }
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    // Just verify that renderToStaticMarkup doesn't crash (lazy component)
-    expect(() => {
-      renderToStaticMarkup(<PlayerGamePage />)
-    }).not.toThrow()
+  it("mounts PyramidItemButtons with the game status while no experience envelope arrived", async () => {
+    expect(playerStore.experienceTransition).toBeNull()
+    await expectButtonsMounted()
   })
 
   it("does NOT mount PyramidItemButtons when pyramidPlayerStatus is null", () => {
-    playerStore.experienceTransition = { mode: "pyramidClimb", phase: "select_answer" }
-    setGameStatus(STATUS.SELECT_ANSWER)
+    playerStore.pyramidPlayerStatus = null
 
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    expect(html).not.toContain('data-testid="pyramid-item-buttons"')
+    expect(renderToStaticMarkup(<PlayerGamePage />)).not.toContain(
+      'data-testid="pyramid-item-buttons"',
+    )
   })
 
-  it("does NOT mount PyramidItemButtons when phase is anything other than select_answer", () => {
-    playerStore.pyramidPlayerStatus = {
-      gameId: "game-a",
-      currentStep: 3,
-      maxStep: 10,
+  it("does NOT mount PyramidItemButtons in any other game status", () => {
+    for (const name of [STATUS.SHOW_QUESTION, STATUS.SHOW_RESULT, STATUS.PAUSED]) {
+      setGameStatus(name)
+      expect(renderToStaticMarkup(<PlayerGamePage />)).not.toContain(
+        'data-testid="pyramid-item-buttons"',
+      )
     }
-    playerStore.experienceTransition = { mode: "pyramidClimb", phase: "show_question" }
-    setGameStatus(STATUS.SHOW_QUESTION)
-
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    expect(html).not.toContain('data-testid="pyramid-item-buttons"')
-  })
-
-  it("does NOT mount PyramidItemButtons when experienceTransition is null", () => {
-    playerStore.pyramidPlayerStatus = {
-      gameId: "game-a",
-      currentStep: 3,
-      maxStep: 10,
-    }
-    // experienceTransition stays null.
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    expect(html).not.toContain('data-testid="pyramid-item-buttons"')
   })
 })
-

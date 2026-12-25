@@ -153,13 +153,13 @@ pub struct SelectAnswerData {
     pub question_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub min: Option<i32>,
+    pub min: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub max: Option<i32>,
+    pub max: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub step: Option<i32>,
+    pub step: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub unit: Option<String>,
@@ -320,7 +320,7 @@ pub struct ShowResponsesData {
     pub question_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub correct: Option<i32>,
+    pub correct: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "correctAnswer")]
     #[ts(optional)]
@@ -335,13 +335,13 @@ pub struct ShowResponsesData {
     pub time: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub min: Option<i32>,
+    pub min: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub max: Option<i32>,
+    pub max: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub step: Option<i32>,
+    pub step: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub average_guess: Option<f64>,

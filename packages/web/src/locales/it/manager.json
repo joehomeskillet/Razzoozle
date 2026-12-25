@@ -49,7 +49,7 @@
     "archived": "Archiviato",
     "archivedSection": "Archivio",
     "archivedHint": "I quiz archiviati sono nascosti dall'elenco di gioco, ma restano conservati e modificabili.",
-    "archivedToast": "Quiz archiviato",
+    "archivedToast": "Quiz archiviato. Lo trovi in fondo all’elenco, sotto «Archivio».",
     "unarchivedToast": "Quiz ripristinato",
     "showArchived": "Mostra archivio",
     "hideArchived": "Nascondi archivio",
@@ -230,11 +230,12 @@
   "satellite": {
     "title": "Schermo satellite",
     "description": "Collega un Raspberry Pi o un PC con proiettore come schermo grande. Il satellite mostra la vista host (sala, domande, risultati) sullo schermo grande, mentre tu controlli tutto il gioco dal telefono. Nessun laptop necessario.",
-    "howto": "Apri razzoozle.joelduss.xyz/display sul proiettore e inserisci qui il codice mostrato.",
+    "howto": "Apri sul proiettore l’indirizzo di questa pagina, ma sostituisci /party e tutto ciò che segue con /display. Inserisci qui il codice mostrato.",
     "codePlaceholder": "ABC123",
     "pair": "Abbina",
+    "openHere": "Apri su questo dispositivo",
     "paired": "Schermo abbinato",
-    "step1": "Collega il Pi o il proiettore a internet e apri razzoozle.joelduss.xyz/display — lo schermo grande mostra un codice di abbinamento.",
+    "step1": "Collega il Pi o il proiettore a internet. Apri lì l’indirizzo di questa console, ma sostituisci /manager e tutto ciò che segue con /display — lo schermo grande mostra allora un codice di abbinamento.",
     "step3": "Il telefono resta il telecomando: avvio, avanti e modalità automatica si controllano da qui.",
     "hint": "L’abbinamento funziona solo con una partita in corso — il codice richiede la partita attiva e la tua password da manager.",
     "codeLabel": "Codice di abbinamento",
@@ -242,7 +243,7 @@
     "step2Enter": "Avvia una partita e tocca «Satellite» in alto nell’intestazione del gioco. Inserisci lì il codice mostrato sul grande schermo.",
     "step2Result": "Tocca «Abbina» per testare la connessione. Se funziona, compare «Schermo abbinato».",
     "troubleCode": "«Codice non valido o scaduto»: il codice è errato o troppo vecchio (è valido solo 5 minuti). Ricarica la pagina /display sul grande schermo — mostrerà un codice nuovo — e digitalo esattamente come appare.",
-    "troubleNotConnected": "«Schermo non connesso»: il proiettore o il Pi ha perso la connessione. Controlla che sia ancora online e ricarica la pagina /display. Su una rete propria un firewall può bloccarlo; in tal caso vanno aperte le porte per razzoozle.joelduss.xyz.",
+    "troubleNotConnected": "«Schermo non connesso»: il proiettore o il Pi ha perso la connessione. Controlla che sia ancora online e ricarica la pagina /display. Su una rete propria un firewall può bloccarlo; in tal caso vanno aperte le porte per il server Razzoozle.",
     "troubleGame": "«Partita non trovata» o «Password non valida»: l’abbinamento funziona solo finché la tua partita è in corso e sei connesso come conduttore. Riavvia la partita o accedi di nuovo, poi riprova subito.",
     "troubleTitle": "Se l’abbinamento non funziona"
   },
@@ -288,97 +289,102 @@
       "revealAnswer": "Mostra risposta",
       "subtractTime": "Sottrai 10 secondi",
       "addTime": "Aggiungi 10 secondi"
-    }
+    },
+    "actionFooter": "Azioni della pagina"
   },
   "theme": {
+    "contrast": {
+      "hint": "Contrasto",
+      "fail": "Contrasto basso"
+    },
     "sounds": {
       "slots": {
         "flowerFertilizer": "Suono Fertilizzante (Battaglia dei Fiori)",
         "flowerSunbeam": "Suono Raggio di Sole (Battaglia dei Fiori)",
         "flowerAcidRain": "Suono Pioggia Acida (Battaglia dei Fiori)"
       },
-      "custom": "Custom sound",
-      "default": "Default",
-      "description": "Sound slots for game events.",
-      "reset": "Reset",
-      "test": "Test",
-      "title": "Sounds",
+      "custom": "Suono personalizzato",
+      "default": "Predefinito",
+      "description": "Slot sonori per gli eventi di gioco.",
+      "reset": "Reimposta",
+      "test": "Prova",
+      "title": "Suoni",
       "toast": {
-        "uploaded": "Sound uploaded"
+        "uploaded": "Suono caricato"
       },
-      "upload": "Upload"
+      "upload": "Carica"
     },
-    "title": "Theme",
-    "intro": "Customize the look and feel of your quiz.",
-    "default": "Default",
-    "branding": "Branding",
-    "appTitle": "App title",
+    "title": "Design",
+    "intro": "Personalizza l’aspetto del tuo quiz.",
+    "default": "Predefinito",
+    "branding": "Identità visiva",
+    "appTitle": "Titolo dell’app",
     "logo": "Logo",
-    "backgrounds": "Backgrounds",
-    "uiColors": "UI colors",
+    "backgrounds": "Sfondi",
+    "uiColors": "Colori dell’interfaccia",
     "colors": {
-      "primary": "Primary",
-      "background": "Background",
-      "accent": "Accent",
-      "text": "Text"
+      "primary": "Primario",
+      "background": "Sfondo",
+      "accent": "Accento",
+      "text": "Testo"
     },
-    "answerColors": "Answer colors",
-    "contrastNote": "Contrast automatically adjusts for readability.",
-    "showFooter": "Show footer",
+    "answerColors": "Colori delle risposte",
+    "contrastNote": "Il contrasto si adatta automaticamente per una buona leggibilità.",
+    "showFooter": "Mostra piè di pagina",
     "preview": {
-      "openWindow": "Open preview window",
-      "join": "Join",
-      "leaderboard": "Leaderboard",
-      "question": "Question",
-      "title": "Preview"
+      "openWindow": "Apri finestra di anteprima",
+      "join": "Partecipa",
+      "leaderboard": "Classifica",
+      "question": "Domanda",
+      "title": "Anteprima"
     },
     "templates": {
-      "delete": "Delete template",
-      "apply": "Apply",
-      "edit": "Edit",
-      "emptyHeadline": "No templates yet",
-      "export": "Export",
-      "import": "Import",
-      "namePrompt": "Template name",
-      "none": "No templates available",
-      "save": "Save",
-      "title": "Templates",
-      "saved": "Template saved"
+      "delete": "Elimina modello",
+      "apply": "Applica",
+      "edit": "Modifica",
+      "emptyHeadline": "Ancora nessun modello",
+      "export": "Esporta",
+      "import": "Importa",
+      "namePrompt": "Nome del modello",
+      "none": "Nessun modello disponibile",
+      "save": "Salva",
+      "title": "Modelli",
+      "saved": "Modello salvato"
     },
     "animatedBg": {
-      "color": "Background color",
+      "color": "Colore di sfondo",
       "mode": {
-        "animated": "Animated",
-        "wallpaper": "Wallpaper"
+        "animated": "Animato",
+        "wallpaper": "Immagine di sfondo"
       },
-      "title": "Animated background",
-      "toggle": "Toggle animation",
-      "wallpaper": "Wallpaper image",
+      "title": "Sfondo animato",
+      "toggle": "Attiva o disattiva l’animazione",
+      "wallpaper": "Immagine di sfondo",
       "css": {
-        "description": "Custom CSS for the animated background. Saving applies the current theme.",
-        "placeholder": "/* CSS here */",
-        "title": "Animated CSS"
+        "description": "CSS personalizzato per lo sfondo animato. Salvando si applica il design attuale.",
+        "placeholder": "/* CSS qui */",
+        "title": "CSS di animazione"
       },
-      "iconCount": "Icons",
-      "intensity": "Intensity",
-      "speed": "Speed",
+      "iconCount": "Icone",
+      "intensity": "Intensità",
+      "speed": "Velocità",
       "slot": {
-        "auth": "Start / join",
-        "managerGame": "Host screen",
-        "playerGame": "Player phone"
+        "auth": "Inizio / partecipa a una partita",
+        "managerGame": "Schermo dell’host",
+        "playerGame": "Telefono del giocatore"
       }
     },
     "animation": {
-      "description": "Animation settings for the player display.",
-      "previewLabel": "Preview",
-      "replay": "Replay",
-      "title": "Animation"
+      "description": "Impostazioni di animazione per lo schermo dei giocatori.",
+      "previewLabel": "Anteprima",
+      "replay": "Riproduci di nuovo",
+      "title": "Animazione"
     },
     "toast": {
-      "imageUploaded": "Image uploaded",
-      "saved": "Theme saved"
+      "imageUploaded": "Immagine caricata",
+      "saved": "Design salvato"
     },
-    "upload": "Upload"
+    "upload": "Carica"
   },
   "submissions": {
     "empty": "Nessuna proposta in sospeso.",
@@ -426,7 +432,7 @@
       "other": "Altro"
     },
     "submitLinkUnavailable": "Non ancora disponibile — il tuo link personale sarà attivato presto.",
-    "intro": "Esamina le domande inviate e approvane."
+    "intro": "Esamina le domande inviate e approvale."
   },
   "media": {
     "title": "Libreria multimediale",
@@ -472,7 +478,7 @@
     "details": "Dettagli",
     "scope": {
       "own": "Personali",
-      "global": "Globale",
+      "global": "Per tutti gli insegnanti",
       "all": "Tutte",
       "label": "Visibilità"
     },
@@ -520,7 +526,7 @@
     "approveToCatalogHint": "Metti la domanda approvata nel catalogo invece che direttamente in un quiz.",
     "scope": {
       "own": "Personali",
-      "global": "Globale",
+      "global": "Per tutti gli insegnanti",
       "all": "Tutte",
       "label": "Visibilità"
     },
@@ -529,7 +535,9 @@
     "bulkSelected": "{{count}} selezionati",
     "bulkDelete": "Elimina",
     "bulkDeleteTitle": "Elimina domande",
-    "bulkDeleteConfirm": "{{count}} domande selezionate verranno rimosse definitivamente dal catalogo."
+    "bulkDeleteConfirm": "{{count}} domande selezionate verranno rimosse definitivamente dal catalogo.",
+    "savedCount": "{{count}} domande salvate nel catalogo",
+    "discardDescription": "Le tue modifiche a questa domanda andranno perse."
   },
   "ai": {
     "title": "Impostazioni IA",
@@ -595,7 +603,8 @@
         "noQuestion": "(Nessuna domanda)",
         "emptyAnswer": "(vuoto)",
         "apply": "Applica",
-        "discard": "Scarta"
+        "discard": "Scarta",
+        "typeChanged": "Il tipo di domanda è cambiato. Scarta la proposta e generala di nuovo."
       },
       "distractorsCountValue": "Risposte: {{count}}"
     },
@@ -635,7 +644,7 @@
     "intro": "Scegli un quiz e avvia una partita.",
     "optionsTitle": "Opzioni del gioco",
     "applyOptions": "Applica opzioni",
-    "optionsActivateHint": "Le impostazioni si attivano cliccando su “Inizia il gioco”.",
+    "optionsActivateHint": "Le impostazioni valgono non appena apri la sala d’attesa.",
     "discardChangesDialog": {
       "title": "Scartare le modifiche?",
       "description": "Hai modificato delle opzioni che non sono ancora state applicate. Vuoi salvarle?",
@@ -723,7 +732,7 @@
     "endScreenModeDescription": {
       "full": "Mostra la classifica completa alla fine del gioco.",
       "top3": "Mostra solo i tre migliori alla fine del gioco.",
-      "private": "I risultati sono visibili solo all'insegnante."
+      "private": "Alla fine i bambini non vedono alcuna classifica sul proprio dispositivo. Resta visibile sul tuo schermo e sul proiettore."
     },
     "endScreenMinOneActive": "Almeno un'opzione della schermata finale deve rimanere attiva.",
     "experienceModesTitle": "Modalità esperienza",
@@ -835,6 +844,8 @@
     "deleted": "Classe eliminata",
     "none": "Nessuna classe creata ancora",
     "pleaseCreate": "Crea prima una classe",
+    "noResults": "Nessuna classe corrispondente",
+    "resetFilters": "Reimposta filtri",
     "search": "Cerca classe",
     "searchPlaceholder": "Cerca classi o studenti …",
     "classNamePlaceholder": "Nome della classe",
@@ -902,13 +913,13 @@
     "passwordRequired": "Password obbligatoria",
     "passwordReset": "Password reimpostata",
     "resetFailed": "Reimpostazione non riuscita",
-    "enterNewPassword": "Immettere la nuova password",
+    "enterNewPassword": "Inserisci la nuova password",
     "role": {
       "user": "Utente",
       "admin": "Amministratore",
       "lehrkraft": "Insegnante"
     },
-    "create": "Creare",
+    "create": "Crea",
     "delete": "Elimina",
     "deleteConfirmTitle": "Eliminare l'utente?",
     "deleteConfirmDescription": "{{name}} verrà eliminato definitivamente. Questa azione non può essere annullata.",
@@ -968,8 +979,8 @@
   },
   "schueler": {
     "title": "Gestione Studenti",
-    "description": "Gestisci gli studenti tra le classi e visualizza i loro risultati di gioco in un'occhiata.",
-    "empty": "Nessuno studente creato ancora. Aggiungi studenti nella gestione delle classi.",
+    "description": "Gestisci gli studenti di tutte le classi e consulta i loro risultati di gioco a colpo d’occhio.",
+    "empty": "Ancora nessuno studente. Crea il primo con il pulsante più in basso a destra.",
     "create": "Crea studente",
     "createTitle": "Crea studente",
     "createDescription": "Crea un nuovo studente e assegnalo facoltativamente a una o più classi subito.",
@@ -1011,6 +1022,11 @@
     "selectFiltered": "Seleziona tutti gli alunni filtrati",
     "printCredentials": "Stampa credenziali",
     "printDialogTitle": "Stampa credenziali",
+    "printSummaryTitle": "Codici di accesso degli alunni",
+    "printName": "Nome",
+    "printStatus": "Stato",
+    "printQrAria": "Codice QR per accedere: {{url}}",
+    "printQrError": "Impossibile generare il codice QR.",
     "printScopeActiveOnly": "Solo alunni attivi",
     "printScopeAll": "Tutti gli alunni",
     "printScopeSelected": "Selezione corrente",
@@ -1127,23 +1143,23 @@
   "templates": {
     "title": "Modelli",
     "use": "Usa",
-    "open": "Da Modello",
-    "dialogTitle": "Scegli Modello",
+    "open": "Da modello",
+    "dialogTitle": "Scegli modello",
     "searchPlaceholder": "Cerca modelli",
     "allCategories": "Tutti",
     "questionCount_one": "{{count}} domanda",
     "questionCount_other": "{{count}} domande",
     "empty": {
       "title": "Nessun modello ancora",
-      "body": "Crea un modello per avviare quiz piu velocemente."
+      "body": "Crea un modello per avviare quiz più velocemente."
     },
     "noMatches": "Nessun modello corrisponde alla tua ricerca.",
     "loading": "Caricamento modelli",
     "loadError": "Impossibile caricare i modelli.",
     "edit": "Modifica",
     "delete": "Elimina",
-    "create": "Nuovo Modello",
-    "saveAsTemplate": "Salva come Modello",
+    "create": "Nuovo modello",
+    "saveAsTemplate": "Salva come modello",
     "form": {
       "name": "Nome",
       "category": "Categoria",
@@ -1153,7 +1169,7 @@
     },
     "deleteConfirm": {
       "title": "Eliminare il modello?",
-      "body": "Il modello verra eliminato permanentemente. Questa azione non puo essere annullata.",
+      "body": "Il modello verrà eliminato permanentemente. Questa azione non può essere annullata.",
       "confirm": "Elimina"
     },
     "saved": "Modello salvato",
@@ -1168,7 +1184,7 @@
     "teamSetupIncomplete": "Questa modalità consiglia almeno due squadre. La configurazione attuale delle squadre è incompleta.",
     "confirmAnyway": "Avvia comunque",
     "unscoredFiltered": "Alcune domande verranno saltate in questa modalità.",
-    "seasonMinEligibleNotMet": "La modalità Season richiede almeno 4 domande valutate — questo quiz ne ha solo {{count}}."
+    "seasonMinEligibleNotMet": "La modalità stagioni richiede almeno 4 domande valutate — questo quiz ne ha solo {{count}}."
   },
   "cap": {
     "title": "Limite di partecipanti",
@@ -1177,5 +1193,8 @@
     "custom": "Personalizzato"
   },
   "showLeaderboard": "Classifica generale",
-  "backToFinale": "Indietro"
+  "backToFinale": "Indietro",
+  "actionFooter": {
+    "options": "Opzioni"
+  }
 }

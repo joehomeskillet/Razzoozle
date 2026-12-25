@@ -1,5 +1,5 @@
 import clsx from "clsx"
-import { forwardRef } from "react"
+import { forwardRef, useId } from "react"
 import { useTranslation } from "react-i18next"
 import {
   SettingRowRestartBadge,
@@ -26,7 +26,7 @@ export interface ToggleFieldProps {
     text: string
     tone: "success" | "error" | "pending"
   }
-  /** Reason shown in tooltip/aria when disabled. */
+  /** Reason shown next to the switch (and announced with it) when disabled. */
   disabledReason?: string
   /** Row container ID for aria-describedby chaining. */
   id?: string
@@ -41,7 +41,8 @@ export interface ToggleFieldProps {
  * Label sits left, toggle right. Optional description, restartBadge, statusMessage below.
  * Stacks below `sm`.
  *
- * Supports ARIA chaining via `id` prop for aria-labelledby/aria-describedby.
+ * ARIA chaining (aria-labelledby/aria-describedby) derives from `id`, or from a
+ * generated id when the prop is omitted.
  * Supports forwardRef for focus restoration and scroll coordination.
  */
 const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
@@ -63,10 +64,15 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
     ref
   ) => {
     const { t } = useTranslation("common")
-    const titleId = id ? `${id}-title` : undefined
-    const descId = id && description ? `${id}-desc` : undefined
-    const statusId = id && statusMessage ? `${id}-status` : undefined
-    const describedBy = clsx(descId, statusId)
+    const generatedId = useId()
+    const baseId = id ?? generatedId
+    const titleId = `${baseId}-title`
+    const switchId = `${baseId}-switch`
+    const descId = description ? `${baseId}-desc` : undefined
+    const statusId = statusMessage ? `${baseId}-status` : undefined
+    const activeReason = disabled ? disabledReason : undefined
+    const reasonId = activeReason ? `${baseId}-reason` : undefined
+    const describedBy = clsx(descId, statusId, reasonId)
 
     const isInteractionDisabled = disabled || pending
     const cursorClass = pending ? "cursor-wait" : disabled ? "cursor-not-allowed" : "cursor-pointer"
@@ -79,14 +85,16 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
           className
         )}
         id={id}
-        title={disabled && disabledReason ? disabledReason : undefined}
+        title={activeReason || undefined}
       >
         {/* Row 1: Label (col 1) + Toggle Control (col 2) */}
-        <span
+        <label
           id={titleId}
+          htmlFor={switchId}
           className={clsx(
             "shrink-0 text-sm font-medium text-[var(--ink-muted)]",
             "flex flex-wrap items-start gap-2",
+            cursorClass,
             isInteractionDisabled && "opacity-50"
           )}
         >
@@ -97,10 +105,11 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
               t={t}
             />
           )}
-        </span>
+        </label>
 
-        <div className={clsx("flex min-h-11 flex-1 items-center", isInteractionDisabled && "opacity-50")}>
+        <div className="flex min-h-11 flex-1 items-center gap-3">
           <button
+            id={switchId}
             type="button"
             role="switch"
             aria-checked={checked}
@@ -111,8 +120,11 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
             onClick={() => onChange(!checked)}
             className={clsx(
               "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full",
+              // Extends the 28px track to a 44px touch target (D8).
+              "before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']",
               "transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
               cursorClass,
+              isInteractionDisabled && "opacity-50",
               checked ? "bg-[var(--color-primary)]" : "bg-[var(--surface-5)]"
             )}
           >
@@ -123,6 +135,11 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
               )}
             />
           </button>
+          {reasonId && (
+            <span id={reasonId} className="text-xs text-[var(--ink-subtle)]">
+              {activeReason}
+            </span>
+          )}
         </div>
 
         {/* Row 2: Description with hidden spacer in col 1 + description in col 2 */}

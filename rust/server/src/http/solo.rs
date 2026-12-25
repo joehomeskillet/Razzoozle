@@ -4,12 +4,13 @@ use axum::{
     Json,
 };
 use razzoozle_engine::eval::{evaluate_answer, AnswerInput};
-use razzoozle_protocol::quizz::{QuestionType, Quizz, SequencingItem};
+use razzoozle_protocol::quizz::{Question, QuestionType, Quizz, SequencingItem};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use tracing::warn;
 
 use super::AppState;
+use crate::db::pins::{store_solo_result, SoloResult, SoloSubmitOutcome};
 use crate::question_type_wire;
 use crate::state::safe_asset_id;
 
@@ -38,6 +39,98 @@ fn shuffle_chunks_with_guard(chunks: Vec<String>) -> Vec<String> {
     }
 
     shuffled
+}
+
+/// Sequencing items sorted by label. The position in this list is the item id on
+/// the solo wire: stored ids may reveal the solution (generated quizzes number
+/// them in solution order).
+fn sequencing_wire_items(items: &[SequencingItem]) -> Vec<&SequencingItem> {
+    let mut sorted: Vec<&SequencingItem> = items.iter().collect();
+    sorted.sort_by(|a, b| (&a.label, &a.id).cmp(&(&b.label, &b.id)));
+    sorted
+}
+
+/// Play-time item list for a sequencing question: wire ids, random order. Plain
+/// shuffle on purpose — excluding the stored order would give away the solution
+/// of a two-item question.
+fn shuffled_sequencing_items(items: &[SequencingItem]) -> Vec<SequencingItem> {
+    use rand::seq::SliceRandom;
+
+    let mut wire: Vec<SequencingItem> = sequencing_wire_items(items)
+        .into_iter()
+        .enumerate()
+        .map(|(position, item)| SequencingItem {
+            id: format!("v1:{position}"),
+            label: item.label.clone(),
+        })
+        .collect();
+    wire.shuffle(&mut rand::thread_rng());
+    wire
+}
+
+/// Maps v1 wire ids to stored ids. Old rounds sent stored ids directly;
+/// the interim R3 format used untagged numeric positions.
+fn sequencing_answer_from_wire(items: &[SequencingItem], answer_text: &str) -> Option<String> {
+    let ids: Vec<String> = serde_json::from_str(answer_text).ok()?;
+    if let Some(original) = ids
+        .iter()
+        .map(|id| id.strip_prefix("v0:"))
+        .collect::<Option<Vec<_>>>()
+    {
+        return serde_json::to_string(&original).ok();
+    }
+    let versioned = ids.iter().all(|id| id.starts_with("v1:"));
+    if !versioned && ids.iter().all(|id| items.iter().any(|item| item.id == *id)) {
+        return Some(answer_text.to_string());
+    }
+    let wire = sequencing_wire_items(items);
+    let ids = ids
+        .iter()
+        .map(|id| {
+            let position = if versioned {
+                id.strip_prefix("v1:")?
+            } else {
+                id
+            };
+            Some(wire.get(position.parse::<usize>().ok()?)?.id.as_str())
+        })
+        .collect::<Option<Vec<&str>>>()?;
+    serde_json::to_string(&ids).ok()
+}
+
+/// Engine input for a solo answer (shared by /check-answer and /solo-score).
+fn solo_answer_input(
+    question: &Question,
+    answer_id: Option<f64>,
+    answer_ids: Option<Vec<i32>>,
+    answer_text: Option<String>,
+) -> AnswerInput {
+    let answer_text = match (&question.r#type, &question.items) {
+        (Some(QuestionType::Sequencing), Some(items)) => {
+            answer_text.and_then(|text| sequencing_answer_from_wire(items, &text))
+        }
+        _ => answer_text,
+    };
+    AnswerInput {
+        answer_key: answer_id,
+        answer_keys: answer_ids,
+        answer_text,
+    }
+}
+
+/// Only a slider takes a fractional `answerId`; for every other type it is an
+/// option index.
+fn answer_id_is_valid(question: Option<&Question>, answer_id: Option<f64>) -> bool {
+    let is_slider = question.is_some_and(|q| q.r#type == Some(QuestionType::Slider));
+    is_slider
+        || answer_id.is_none()
+        || AnswerInput {
+            answer_key: answer_id,
+            answer_keys: None,
+            answer_text: None,
+        }
+        .answer_index()
+        .is_some()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -70,9 +163,7 @@ pub struct SoloQuestion {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shuffledChunks: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub items: Option<Vec<SequencingItem>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub shuffledItems: Option<Vec<String>>,
+    pub shuffledItems: Option<Vec<SequencingItem>>,
     /// Fill-blank text segments (play-time).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub segments: Option<Vec<String>>,
@@ -100,7 +191,7 @@ pub struct CheckAnswerRequest {
     #[serde(rename = "questionIndex")]
     pub question_index: usize,
     #[serde(rename = "answerId")]
-    pub answer_id: Option<i32>,
+    pub answer_id: Option<f64>,
     #[serde(rename = "answerIds")]
     pub answer_ids: Option<Vec<i32>>,
     #[serde(rename = "answerText")]
@@ -125,7 +216,7 @@ pub struct SoloScoreSubmitAnswer {
     #[serde(rename = "questionIndex")]
     pub question_index: i32,
     #[serde(rename = "answerId")]
-    pub answer_id: Option<i32>,
+    pub answer_id: Option<f64>,
     #[serde(rename = "answerIds")]
     pub answer_ids: Option<Vec<i32>>,
     #[serde(rename = "answerText")]
@@ -141,6 +232,8 @@ pub struct SoloScoreRequest {
     pub assignment_id: Option<String>,
     #[serde(rename = "studentToken")]
     pub student_token: Option<String>,
+    #[serde(rename = "submissionId")]
+    pub submission_id: Option<uuid::Uuid>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -206,19 +299,13 @@ pub async fn handle_get_quiz_solo(
                     None
                 };
 
-            // Shuffle items for sequencing questions
-            let (items, shuffled_items) =
-                if q.r#type.as_ref().map(|t| question_type_wire(t)) == Some("sequencing") {
-                    if let Some(items) = &q.items {
-                        let item_ids: Vec<String> = items.iter().map(|it| it.id.clone()).collect();
-                        let shuffled_ids = shuffle_chunks_with_guard(item_ids);
-                        (q.items.clone(), Some(shuffled_ids))
-                    } else {
-                        (None, None)
-                    }
-                } else {
-                    (None, None)
-                };
+            // Shuffled items for sequencing questions; the stored list is in solution order.
+            let shuffled_items = match (&q.r#type, &q.items) {
+                (Some(QuestionType::Sequencing), Some(items)) => {
+                    Some(shuffled_sequencing_items(items))
+                }
+                _ => None,
+            };
 
             SoloQuestion {
                 question: q.question.clone(),
@@ -240,7 +327,6 @@ pub async fn handle_get_quiz_solo(
                 posSet: q.pos_set.clone(),
                 disabledTokens: q.disabled_tokens.clone(),
                 shuffledChunks: shuffled_chunks,
-                items,
                 shuffledItems: shuffled_items,
                 segments: q.segments.clone(),
                 // Strip real correctIndex for client (scoring stays server-side).
@@ -312,11 +398,19 @@ pub async fn handle_check_answer(
 
     let question = &quiz.questions[payload.question_index];
 
-    let answer_input = AnswerInput {
-        answer_key: payload.answer_id,
-        answer_keys: payload.answer_ids,
-        answer_text: payload.answer_text,
-    };
+    if !answer_id_is_valid(Some(question), payload.answer_id) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Answer id must be an integer".to_string(),
+        ));
+    }
+
+    let answer_input = solo_answer_input(
+        question,
+        payload.answer_id,
+        payload.answer_ids,
+        payload.answer_text,
+    );
 
     let eval_result = evaluate_answer(question, &answer_input);
 
@@ -375,11 +469,12 @@ fn compute_solo_score(quiz: &Quizz, answers: Option<&[SoloScoreSubmitAnswer]>) -
         }
 
         let question = &quiz.questions[idx];
-        let answer_input = AnswerInput {
-            answer_key: answer.answer_id,
-            answer_keys: answer.answer_ids.clone(),
-            answer_text: answer.answer_text.clone(),
-        };
+        let answer_input = solo_answer_input(
+            question,
+            answer.answer_id,
+            answer.answer_ids.clone(),
+            answer.answer_text.clone(),
+        );
         let eval_result = evaluate_answer(question, &answer_input);
         score += (eval_result.base * 1000.0).round() as i32;
     }
@@ -537,16 +632,6 @@ fn deadline_passed(deadline_ms: i64, now_ms: i64) -> bool {
     now_ms > deadline_ms
 }
 
-/// #471: true if `attempt_count` prior submissions already exhaust
-/// `max_attempts` for this assignment. The submission under review would be
-/// attempt number `attempt_count + 1`, so equality already means no
-/// attempts are left (e.g. max_attempts=3, attempt_count=2 is the 3rd/last
-/// allowed attempt and must still pass; attempt_count=3 is the 4th and must
-/// be rejected).
-fn attempt_limit_reached(attempt_count: i64, max_attempts: i64) -> bool {
-    attempt_count >= max_attempts
-}
-
 pub async fn handle_solo_score(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(quiz_id): Path<String>,
@@ -631,8 +716,18 @@ pub async fn handle_solo_score(
             ));
         }
 
-        // Validate each answer's text length if present
+        // Validate each answer's id and text length if present
         for (idx, answer) in answers.iter().enumerate() {
+            let question = usize::try_from(answer.question_index)
+                .ok()
+                .and_then(|i| quiz.questions.get(i));
+            if !answer_id_is_valid(question, answer.answer_id) {
+                warn!("solo_score: answer[{}].id is not an option index", idx);
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    format!("Answer id at index {} must be an integer", idx),
+                ));
+            }
             if let Some(ref text) = answer.answer_text {
                 if text.len() > crate::state::SOLO_SCORE_ANSWER_TEXT_MAX {
                     warn!(
@@ -686,13 +781,15 @@ pub async fn handle_solo_score(
     // both restrictions inside are independently optional (missing metadata
     // key = no restriction for that rule) so an assignment without a
     // deadline or without a max_attempts keeps working exactly as before.
-    // An assignmentId that doesn't match any row is treated the same as no
-    // assignmentId at all (fail-open) — this handler has never validated
-    // assignment existence and adding that check is out of scope here.
+    // The assignment must exist AND belong to this quiz; both misses answer the
+    // same 404, otherwise results of quiz Y could be filed under quiz X.
+    let mut max_attempts = None;
+    let mut past_deadline = false;
     if let Some(ref assignment_id) = payload.assignment_id {
         let metadata: Option<serde_json::Value> =
-            sqlx::query_scalar("SELECT metadata FROM assignments WHERE id = $1")
+            sqlx::query_scalar("SELECT metadata FROM assignments WHERE id = $1 AND quiz_id = $2")
                 .bind(assignment_id)
+                .bind(&quiz_id)
                 .fetch_optional(pool)
                 .await
                 .map_err(|e| {
@@ -702,97 +799,78 @@ pub async fn handle_solo_score(
                     )
                 })?;
 
-        if let Some(metadata) = metadata {
-            if let Some(deadline) = metadata.get("deadline").and_then(|v| v.as_i64()) {
-                if deadline_passed(deadline, now.timestamp_millis()) {
-                    warn!(
-                        "solo_score: submission after deadline for assignment {}",
-                        assignment_id
-                    );
-                    return Err((
-                        StatusCode::FORBIDDEN,
-                        "Assignment deadline has passed".to_string(),
-                    ));
-                }
-            }
+        let Some(metadata) = metadata else {
+            warn!(
+                "solo_score: assignment {} not found for quiz {}",
+                assignment_id, quiz_id
+            );
+            return Err((StatusCode::NOT_FOUND, "Assignment not found".to_string()));
+        };
 
-            if let Some(max_attempts) = metadata.get("maxAttempts").and_then(|v| v.as_i64()) {
-                let attempt_count: i64 = sqlx::query_scalar(
-                    "SELECT COUNT(*) FROM solo_results WHERE assignment_id = $1",
-                )
-                .bind(assignment_id)
-                .fetch_one(pool)
-                .await
-                .map_err(|e| {
-                    (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        format!("Failed to count attempts: {}", e),
-                    )
-                })?;
+        past_deadline = metadata
+            .get("deadline")
+            .and_then(|v| v.as_i64())
+            .is_some_and(|deadline| deadline_passed(deadline, now.timestamp_millis()));
 
-                if attempt_limit_reached(attempt_count, max_attempts) {
-                    warn!(
-                        "solo_score: attempt limit reached for assignment {} ({} >= {})",
-                        assignment_id, attempt_count, max_attempts
-                    );
-                    return Err((
-                        StatusCode::FORBIDDEN,
-                        "Maximum number of attempts reached".to_string(),
-                    ));
-                }
-            }
-        }
+        max_attempts = metadata.get("maxAttempts").and_then(|v| v.as_i64());
     }
 
-    // WP-3b: Consume student token if provided (fail-closed: invalid/used token → DENY)
-    if let Some(ref student_token) = payload.student_token {
-        match crate::db::pins::consume_solo_session(pool, student_token).await {
-            Ok(Some(_session_id)) => {
-                // Token consumed successfully; continue
-            }
-            Ok(None) => {
-                // Token already used, expired, or not found (fail-closed semantics)
-                warn!(
-                    "solo_score: student token consumption failed (already used, expired, or not found)"
-                );
-                return Err((
-                    StatusCode::FORBIDDEN,
-                    "Student token is invalid, expired, or has already been used".to_string(),
-                ));
-            }
-            Err(e) => {
-                warn!("solo_score: database error consuming token: {}", e);
-                return Err((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Failed to validate student token".to_string(),
-                ));
-            }
-        }
-    }
-
-    // Generate unique ID: format!("{}-{}", quiz_id, uuid12)
-    let uuid12 = uuid::Uuid::new_v4().to_string().replace("-", "")[0..12].to_string();
-    let result_id = format!("{}-{}", quiz_id, uuid12);
-
-    // INSERT into solo_results
-    sqlx::query(
-        "INSERT INTO solo_results (id, quiz_id, player_name, score, answered_at, assignment_id) \
-         VALUES ($1, $2, $3, $4, $5, $6)",
+    // Token consumption, attempt limit and INSERT are one transaction.
+    let outcome = store_solo_result(
+        pool,
+        &SoloResult {
+            quiz_id: &quiz_id,
+            player_name: &payload.player_name,
+            score: final_score,
+            answered_at: now,
+            assignment_id: payload.assignment_id.as_deref(),
+            submission_id: payload.submission_id,
+        },
+        payload.student_token.as_deref(),
+        max_attempts,
+        past_deadline,
     )
-    .bind(&result_id)
-    .bind(&quiz_id)
-    .bind(&payload.player_name)
-    .bind(final_score)
-    .bind(now)
-    .bind(&payload.assignment_id)
-    .execute(pool)
     .await
     .map_err(|e| {
+        warn!("solo_score: storing result failed: {}", e);
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to insert result: {}", e),
+            "Failed to store result".to_string(),
         )
     })?;
+
+    match outcome {
+        SoloSubmitOutcome::Stored => {}
+        SoloSubmitOutcome::DeadlinePassed => {
+            return Err((
+                StatusCode::FORBIDDEN,
+                "Assignment deadline has passed".to_string(),
+            ));
+        }
+        SoloSubmitOutcome::SubmissionConflict => {
+            return Err((
+                StatusCode::CONFLICT,
+                "Submission ID is already in use".to_string(),
+            ));
+        }
+        SoloSubmitOutcome::InvalidToken => {
+            warn!("solo_score: student token not valid for this assignment");
+            return Err((
+                StatusCode::FORBIDDEN,
+                "Student token is invalid, expired, or has already been used".to_string(),
+            ));
+        }
+        SoloSubmitOutcome::LimitReached => {
+            warn!(
+                "solo_score: attempt limit reached for assignment {:?}",
+                payload.assignment_id
+            );
+            return Err((
+                StatusCode::FORBIDDEN,
+                "Maximum number of attempts reached".to_string(),
+            ));
+        }
+    }
 
     // SELECT leaderboard: ORDER BY score DESC LIMIT 1000
     // SEC-#856: Filter leaderboard scope to prevent cross-assignment leaks:
@@ -864,7 +942,6 @@ mod tests {
             ]),
             disabledTokens: None,
             shuffledChunks: None,
-            items: None,
             shuffledItems: None,
             segments: None,
             slots: None,
@@ -899,62 +976,166 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_solo_question_sequencing_shuffled() {
-        use razzoozle_protocol::quizz::SequencingItem;
+    /// Generated quizzes number their items in solution order.
+    fn sequencing_quiz() -> Quizz {
+        let ids = ["item-0", "item-1", "item-2", "item-3"];
+        let mut question = test_question(QuestionType::Sequencing);
+        question.items = Some(
+            ids.iter()
+                .zip(["Tertiary", "Jurassic", "Cretaceous", "Triassic"])
+                .map(|(id, label)| SequencingItem {
+                    id: id.to_string(),
+                    label: label.to_string(),
+                })
+                .collect(),
+        );
+        question.correct_order = Some(ids.iter().map(|id| id.to_string()).collect());
+        let mut quiz = test_quiz();
+        quiz.questions = vec![question];
+        quiz
+    }
 
-        let items = vec![
-            SequencingItem {
-                id: "item-1".to_string(),
-                label: "First".to_string(),
-            },
-            SequencingItem {
-                id: "item-2".to_string(),
-                label: "Second".to_string(),
-            },
-            SequencingItem {
-                id: "item-3".to_string(),
-                label: "Third".to_string(),
-            },
-            SequencingItem {
-                id: "item-4".to_string(),
-                label: "Fourth".to_string(),
-            },
-        ];
-        let question = SoloQuestion {
-            question: "Arrange in order".to_string(),
-            r#type: Some("sequencing".to_string()),
-            media: None,
-            answers: None,
-            min: None,
-            max: None,
-            step: None,
-            unit: None,
-            decimals: None,
-            sentence: None,
-            tokens: None,
-            posSet: None,
-            disabledTokens: None,
-            shuffledChunks: None,
-            items: Some(items.clone()),
-            shuffledItems: Some(vec![
-                "item-1".to_string(),
-                "item-2".to_string(),
-                "item-3".to_string(),
-                "item-4".to_string(),
-            ]),
-            segments: None,
-            slots: None,
-            leftItems: None,
-            hotspotSpace: None,
-            time: 30,
-            cooldown: 0,
+    #[tokio::test]
+    async fn solo_sequencing_does_not_expose_the_solution_order() {
+        let quiz = sequencing_quiz();
+        let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes([("seq".to_string(), quiz.clone())].into());
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: None,
+            io: socketioxide::SocketIo::builder().build_layer().1,
         };
 
-        let json = serde_json::to_string(&question).unwrap();
-        assert!(json.contains("items"));
-        assert!(json.contains("shuffledItems"));
-        assert!(json.contains("item-1"));
+        let mut orders = std::collections::HashSet::new();
+        let mut delivered = Vec::new();
+        for i in 0..20 {
+            let Json(response) = handle_get_quiz_solo(
+                ConnectInfo(SocketAddr::from(([10, 77, 0, i], 1))),
+                Path("seq".to_string()),
+                axum::extract::State(state.clone()),
+            )
+            .await
+            .unwrap();
+            let json = serde_json::to_value(&response.questions[0]).unwrap();
+            assert!(json.get("items").is_none());
+            assert!(!json.to_string().contains("item-"), "stored ids leaked");
+            delivered = response.questions[0].shuffledItems.clone().unwrap();
+            // Ids carry no more than the label does.
+            let mut by_id = delivered.clone();
+            by_id.sort_by(|a, b| a.id.cmp(&b.id));
+            assert!(by_id.windows(2).all(|w| w[0].label <= w[1].label));
+            orders.insert(delivered.iter().map(|i| i.id.clone()).collect::<Vec<_>>());
+        }
+        assert!(orders.len() > 1, "delivery order must be random");
+
+        // The delivered ids still score: right order 1000, any other order 0.
+        let id_of = |label: &str| delivered.iter().find(|i| i.label == label).unwrap();
+        let mut ids: Vec<&str> = ["Tertiary", "Jurassic", "Cretaceous", "Triassic"]
+            .iter()
+            .map(|label| id_of(label).id.as_str())
+            .collect();
+        let submit = |ids: &[&str]| {
+            let mut submitted = answer(0, None);
+            submitted.answer_text = Some(serde_json::to_string(ids).unwrap());
+            compute_solo_score(&quiz, Some(&[submitted]))
+        };
+        assert_eq!(submit(&ids), 1000);
+        ids.swap(0, 1);
+        assert_eq!(submit(&ids), 0);
+        assert_eq!(submit(&["9", "x"]), 0);
+    }
+
+    #[test]
+    fn resumed_solo_sequencing_round_scores_stored_ids() {
+        let quiz = sequencing_quiz();
+        for ids in [
+            ["item-0", "item-1", "item-2", "item-3"],
+            ["v0:item-0", "v0:item-1", "v0:item-2", "v0:item-3"],
+            ["2", "1", "0", "3"],
+        ] {
+            let payload: SoloScoreRequest = serde_json::from_value(serde_json::json!({
+                "playerName": "Alex",
+                "answers": [{
+                    "questionIndex": 0,
+                    "answerText": serde_json::to_string(&ids).unwrap()
+                }]
+            }))
+            .unwrap();
+            assert_eq!(compute_solo_score(&quiz, payload.answers.as_deref()), 1000);
+        }
+    }
+
+    #[tokio::test]
+    async fn fractional_answer_id_is_rejected_unless_slider() {
+        let mut slider = test_question(QuestionType::Slider);
+        slider.min = Some(0.0);
+        slider.max = Some(2.0);
+        slider.step = Some(0.5);
+        slider.correct = Some(1.5);
+        let mut quiz = test_quiz();
+        quiz.questions = vec![test_question(QuestionType::Choice), slider];
+        let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes([("frac".to_string(), quiz)].into());
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: None,
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        };
+
+        // Without a database a submission that passes validation ends in a 500.
+        for (question_index, answer_id, check_status, score_status) in [
+            (0, 1.5, 400, 400),
+            (0, 1.0, 200, 500),
+            (1, 1.5, 200, 500),
+            (7, 1.5, 400, 400),
+        ] {
+            let check = handle_check_answer(
+                ConnectInfo(SocketAddr::from(([10, 77, 1, 1], 1))),
+                Path("frac".to_string()),
+                axum::extract::State(state.clone()),
+                Json(
+                    serde_json::from_value(serde_json::json!({
+                        "questionIndex": question_index, "answerId": answer_id
+                    }))
+                    .unwrap(),
+                ),
+            )
+            .await;
+            let status = check.map_or_else(|e| e.0, |_| StatusCode::OK);
+            assert_eq!(status, check_status, "check {question_index}/{answer_id}");
+
+            let score = handle_solo_score(
+                ConnectInfo(SocketAddr::from(([10, 77, 1, 2], 1))),
+                Path("frac".to_string()),
+                axum::extract::State(state.clone()),
+                Json(
+                    serde_json::from_value(serde_json::json!({
+                        "playerName": "A",
+                        "answers": [{"questionIndex": question_index, "answerId": answer_id}]
+                    }))
+                    .unwrap(),
+                ),
+            )
+            .await;
+            let status = score.map_or_else(|e| e.0, |_| StatusCode::OK);
+            assert_eq!(status, score_status, "score {question_index}/{answer_id}");
+        }
+    }
+
+    #[test]
+    fn compute_solo_score_accepts_decimal_slider_from_wire() {
+        let mut slider = test_question(QuestionType::Slider);
+        slider.min = Some(0.0);
+        slider.max = Some(1.0);
+        slider.step = Some(0.5);
+        slider.correct = Some(0.5);
+        let mut quiz = test_quiz();
+        quiz.questions = vec![slider];
+        let request: SoloScoreRequest = serde_json::from_str(
+            r#"{"playerName":"A","answers":[{"questionIndex":0,"answerId":0.5}]}"#,
+        )
+        .unwrap();
+        assert_eq!(compute_solo_score(&quiz, request.answers.as_deref()), 1000);
     }
 
     #[test]
@@ -1027,7 +1208,6 @@ mod tests {
             posSet: None,
             disabledTokens: None,
             shuffledChunks: None,
-            items: None,
             shuffledItems: None,
             segments: None,
             slots: None,
@@ -1042,8 +1222,6 @@ mod tests {
     }
 
     // ── SEC-05: compute_solo_score (server-side re-evaluation) ─────────────
-
-    use razzoozle_protocol::quizz::Question;
 
     fn test_question(q_type: QuestionType) -> Question {
         Question {
@@ -1112,7 +1290,7 @@ mod tests {
     fn answer(question_index: i32, answer_id: Option<i32>) -> SoloScoreSubmitAnswer {
         SoloScoreSubmitAnswer {
             question_index,
-            answer_id,
+            answer_id: answer_id.map(f64::from),
             answer_ids: None,
             answer_text: None,
         }
@@ -1329,26 +1507,6 @@ mod tests {
     fn deadline_boundary_exact_deadline_still_allowed() {
         // Mirrors the client's `deadline < Date.now()` gate: equality passes.
         assert!(!deadline_passed(10_000, 10_000));
-    }
-
-    #[test]
-    fn attempt_limit_allows_submission_under_limit() {
-        // max_attempts=3, 1 prior attempt -> this would be the 2nd, allowed.
-        assert!(!attempt_limit_reached(1, 3));
-    }
-
-    #[test]
-    fn attempt_limit_rejects_submission_over_limit() {
-        // max_attempts=3, 3 prior attempts already used -> this would be the
-        // 4th, rejected.
-        assert!(attempt_limit_reached(3, 3));
-    }
-
-    #[test]
-    fn attempt_limit_boundary_last_allowed_attempt_still_allowed() {
-        // max_attempts=3, 2 prior attempts -> this would be the 3rd/last
-        // allowed attempt, must still pass.
-        assert!(!attempt_limit_reached(2, 3));
     }
 
     // WP-3b: Student token consumption tests

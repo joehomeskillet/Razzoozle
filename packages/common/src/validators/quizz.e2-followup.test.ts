@@ -8,61 +8,31 @@ const base = {
 }
 
 describe("questionValidator follow-up rules", () => {
-  it("rejects a slider outside i32 and a zero step", () => {
-    const overflow = questionValidator.safeParse({
-      ...base,
-      type: "slider",
-      min: 2147483648,
-      max: 2147483650,
-      correct: 2147483649,
-      step: 1,
-    })
-    const zero = questionValidator.safeParse({
-      ...base,
-      type: "slider",
-      min: 0,
-      max: 5,
-      correct: 1,
-      step: 0,
-    })
-    const edge = questionValidator.safeParse({
-      ...base,
-      type: "slider",
-      min: -2147483648,
-      max: 2147483647,
-      correct: 0,
-      step: 1,
-    })
-    expect(overflow.success).toBe(false)
-    expect(zero.success).toBe(false)
-    expect(edge.success).toBe(true)
-    if (!overflow.success) {
-      expect(overflow.error.issues.some((issue) => issue.message === "errors:quizz.sliderBounds")).toBe(
-        true,
-      )
-    }
-    if (!zero.success) {
-      expect(zero.error.issues.some((issue) => issue.message === "errors:quizz.sliderInteger")).toBe(
-        true,
-      )
-    }
-  })
-
-  it("rejects a decimal slider", () => {
+  const slider = (min: number, max: number, correct: number, step: number) => {
     const result = questionValidator.safeParse({
       ...base,
       type: "slider",
-      min: 0,
-      max: 5,
-      correct: 2.5,
-      step: 0.5,
+      min,
+      max,
+      correct,
+      step,
     })
-    expect(result.success).toBe(false)
-    if (!result.success) {
-      expect(result.error.issues.some((issue) => issue.message === "errors:quizz.sliderInteger")).toBe(
-        true,
-      )
-    }
+
+    return result.success ? [] : result.error.issues.map(({ message }) => message)
+  }
+
+  it("accepts a decimal slider and values beyond i32", () => {
+    expect(slider(0, 5, 2.5, 0.5)).toEqual([])
+    expect(slider(2147483648, 2147483650, 2147483649, 1)).toEqual([])
+    expect(slider(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, 0, 1)).toEqual([])
+  })
+
+  it("rejects a step that is not positive and values the protocol cannot keep exact", () => {
+    expect(slider(0, 5, 1, 0)).toEqual(["errors:quizz.sliderStep"])
+    expect(slider(0, 5, 1, -0.5)).toEqual(["errors:quizz.sliderStep"])
+    expect(slider(0, Number.MAX_SAFE_INTEGER + 1, 1, 1)).toEqual([
+      "errors:quizz.sliderBounds",
+    ])
   })
 
   it("rejects an out-of-range decimal count and a negative tolerance", () => {

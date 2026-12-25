@@ -3,7 +3,8 @@ import { z } from "zod"
 // Solo play check-answer request (POST /api/quizz/:id/check-answer)
 export const soloCheckAnswerRequestValidator = z.object({
   questionIndex: z.number().int().min(0),
-  answerId: z.number().int().optional(),
+  // Option index, or the slider value (may be fractional).
+  answerId: z.number().optional(),
   answerIds: z.array(z.number().int()).optional(),
   answerText: z.string().optional(),
 })

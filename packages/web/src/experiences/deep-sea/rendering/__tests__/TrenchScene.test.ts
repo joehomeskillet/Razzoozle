@@ -409,7 +409,6 @@ describe("createTrenchScene — section manager (WP-DS-B3 §4 point 1/4)", () =>
     const { app, tick } = fakeApp()
     const scene = createTrenchScene(app, { palette: TEST_PALETTE })
 
-    const initialFern = fernGroup(scene).children.slice()
     const initialMittel = mittelGroup(scene).children.slice()
 
     // Drive the leader far along the world in the panning ("resolution")

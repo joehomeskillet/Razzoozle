@@ -14,6 +14,7 @@
  * that wraps the scene to satisfy the contract. See WP-REPORT.
  */
 import { useMemo } from "react"
+import { useTranslation } from "react-i18next"
 
 import type {
   ExperienceTransition,
@@ -142,11 +143,22 @@ const attachPyramid: ExperienceAttachFn<
 }
 
 export function PyramidDisplay({ data, quality }: PyramidDisplayProps) {
-  const teamSteps: PyramidTeamState[] = data.payload?.data?.teamSteps ?? []
-  const stepCount: number = data.payload?.data?.stepCount ?? 0
-  const isFinalStretch: boolean = data.payload?.data?.isFinalStretch ?? false
-  const background: PyramidBackground =
-    data.payload?.data?.background ?? DEFAULT_PYRAMID_BACKGROUND
+  const climb = data.payload?.mode === "pyramid" ? data.payload.data : undefined
+  const { t } = useTranslation()
+  const wireTeamSteps = climb?.teamSteps
+  // The server sends the team id as name. HUD, canvas and fallback all read the
+  // name from here; `teamId` stays the stable identity.
+  const teamSteps = useMemo<PyramidTeamState[]>(
+    () =>
+      (wireTeamSteps ?? []).map((team) => ({
+        ...team,
+        name: t(`game:teams.${team.teamId}`, { defaultValue: team.name }),
+      })),
+    [wireTeamSteps, t],
+  )
+  const stepCount = climb?.stepCount ?? 0
+  const isFinalStretch = climb?.isFinalStretch ?? false
+  const background = climb?.background ?? DEFAULT_PYRAMID_BACKGROUND
 
   // Background ambient loop — under the cue sounds, respects global mute.
   useSceneAmbient("/sounds/ambient/pyramid-ambient.mp3")

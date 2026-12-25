@@ -9,11 +9,20 @@ pub const SLIDER_TOLERANCE_FRACTION: f64 = 0.05;
 /// Answer submission from client (can be multiple types)
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnswerInput {
-    pub answer_key: Option<i32>,       // for choice, boolean, slider (as i32)
+    pub answer_key: Option<f64>, // slider value, or option index for choice/boolean
     pub answer_keys: Option<Vec<i32>>, // for multiple-select
     // type-answer, sentence-builder, wortarten, sequencing,
     // fill-blank/matching (JSON selectedIndices), drop-pin (JSON {x,y})
     pub answer_text: Option<String>,
+}
+
+impl AnswerInput {
+    /// `answer_key` as an option index; None for a fractional value.
+    pub fn answer_index(&self) -> Option<i32> {
+        self.answer_key
+            .filter(|k| k.fract() == 0.0 && k.abs() <= f64::from(i32::MAX))
+            .map(|k| k as i32)
+    }
 }
 
 /// Result of evaluating an answer
@@ -174,12 +183,21 @@ pub fn evaluate_answer(question: &Question, answer: &AnswerInput) -> EvalResult 
             if let Some(answer_val) = answer.answer_key {
                 let range = (max - min).abs();
                 let range = if range == 0.0 { 1.0 } else { range };
-                let dist = (answer_val as f64 - correct_val).abs();
+                let dist = (answer_val - correct_val).abs();
                 let accuracy = (1.0 - dist / range).max(0.0);
 
                 let step = question.step.unwrap_or(0.0);
                 let tolerance = step.max(range * SLIDER_TOLERANCE_FRACTION);
-                let within = dist <= tolerance;
+                // Decimal steps are inexact in f64 (0.4 - 0.3 > 0.1): without the margin a
+                // value exactly one step away would be rejected. The rounding error grows
+                // with the operands, not with the step, so it is capped below half a step:
+                // it must never reach the next value on the grid.
+                let mut margin =
+                    2.0 * f64::EPSILON * (answer_val.abs() + correct_val.abs() + tolerance);
+                if step > 0.0 {
+                    margin = margin.min(step * 0.45);
+                }
+                let within = dist <= tolerance + margin;
 
                 return EvalResult {
                     correct: within,
@@ -363,7 +381,7 @@ pub fn evaluate_answer(question: &Question, answer: &AnswerInput) -> EvalResult 
     }
 
     // Choice / Boolean (default): index-based solutions lookup
-    if let Some(answer_key) = answer.answer_key {
+    if let Some(answer_key) = answer.answer_index() {
         if let Some(solutions) = &question.solutions {
             let correct = solutions.contains(&answer_key);
             return EvalResult {
@@ -539,7 +557,7 @@ mod tests {
         let mut q = test_question(QuestionType::Choice);
         q.solutions = Some(vec![1]);
         let ans = AnswerInput {
-            answer_key: Some(1),
+            answer_key: Some(1.0),
             answer_keys: None,
             answer_text: None,
         };
@@ -553,7 +571,7 @@ mod tests {
         let mut q = test_question(QuestionType::Boolean);
         q.solutions = Some(vec![1]);
         let ans = AnswerInput {
-            answer_key: Some(1),
+            answer_key: Some(1.0),
             answer_keys: None,
             answer_text: None,
         };
@@ -582,13 +600,69 @@ mod tests {
         q.correct = Some(50.0);
         q.step = Some(1.0);
         let ans = AnswerInput {
-            answer_key: Some(50),
+            answer_key: Some(50.0),
             answer_keys: None,
             answer_text: None,
         };
         let result = evaluate_answer(&q, &ans);
         assert!(result.correct);
         assert_eq!(result.base, 1.0);
+    }
+
+    fn slider_result(min: f64, max: f64, step: f64, correct: f64, value: f64) -> EvalResult {
+        let mut q = test_question(QuestionType::Slider);
+        q.min = Some(min);
+        q.max = Some(max);
+        q.step = Some(step);
+        q.correct = Some(correct);
+        evaluate_answer(
+            &q,
+            &AnswerInput {
+                answer_key: Some(value),
+                answer_keys: None,
+                answer_text: None,
+            },
+        )
+    }
+
+    #[test]
+    fn slider_decimal_value_is_scored() {
+        assert_eq!(slider_result(0.0, 5.0, 0.5, 2.5, 2.5).base, 1.0);
+        assert!(!slider_result(0.0, 5.0, 0.5, 2.5, 3.5).correct);
+    }
+
+    #[test]
+    fn slider_accepts_value_exactly_one_decimal_step_away() {
+        // 0.4 - 0.3 is slightly larger than 0.1 in f64.
+        assert!(slider_result(0.0, 1.0, 0.1, 0.3, 0.4).correct);
+        assert!(!slider_result(0.0, 1.0, 0.1, 0.3, 0.5).correct);
+    }
+
+    #[test]
+    fn slider_accepts_neighbour_step_of_a_large_value() {
+        // The f64 distance between the two values is 0.0001000166.
+        let score = |value| slider_result(1e9, 1e9 + 0.001, 0.0001, 1000000000.0001, value);
+        assert!(score(1000000000.0002).correct);
+        assert!(!score(1000000000.0003).correct);
+    }
+
+    #[test]
+    fn slider_rejects_two_steps_at_the_limit_of_f64() {
+        let score = |offset| slider_result(1e15, 1e15 + 2.0, 0.125, 1e15, 1e15 + offset);
+        assert!(score(0.125).correct);
+        assert!(!score(0.25).correct);
+    }
+
+    #[test]
+    fn choice_never_matches_a_fractional_key() {
+        let mut q = test_question(QuestionType::Choice);
+        q.solutions = Some(vec![1]);
+        let ans = AnswerInput {
+            answer_key: Some(1.5),
+            answer_keys: None,
+            answer_text: None,
+        };
+        assert!(!evaluate_answer(&q, &ans).correct);
     }
 
     #[test]
@@ -657,7 +731,7 @@ mod tests {
     fn poll_always_neutral() {
         let q = test_question(QuestionType::Poll);
         let ans = AnswerInput {
-            answer_key: Some(0),
+            answer_key: Some(0.0),
             answer_keys: None,
             answer_text: None,
         };
@@ -696,7 +770,7 @@ mod tests {
     fn confidence_always_neutral() {
         let q = test_question(QuestionType::Confidence);
         let ans = AnswerInput {
-            answer_key: Some(2),
+            answer_key: Some(2.0),
             answer_keys: None,
             answer_text: None,
         };
@@ -1237,7 +1311,7 @@ mod tests {
             // panicking, even with generic/incomplete answer+question data.
             let q = test_question(q_type);
             let ans = AnswerInput {
-                answer_key: Some(0),
+                answer_key: Some(0.0),
                 answer_keys: Some(vec![0]),
                 answer_text: Some("x".to_string()),
             };

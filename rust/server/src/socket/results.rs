@@ -97,6 +97,10 @@ fn register_get(socket: &SocketRef, ctx: HandlerCtx) {
 
                 if let Some(result) = db::get_result_by_id(&ctx.db_pool, &id, me).await {
                     socket.emit(constants::results::DATA, &result).ok();
+                } else {
+                    socket
+                        .emit(constants::manager::ERROR_MESSAGE, "errors:results.notFound")
+                        .ok();
                 }
             });
         }
@@ -140,9 +144,10 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx) {
                     crate::socket::manager::config_helper::build_and_emit_config(&socket, &ctx)
                         .await;
                 } else {
-                    // Not found or not owned — never silently succeed
+                    // Missing or not owned. Do not emit manager:unauthorized — that
+                    // drops the open session on the client.
                     socket
-                        .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                        .emit(constants::manager::ERROR_MESSAGE, "errors:results.notFound")
                         .ok();
                     crate::socket::manager::config_helper::build_and_emit_config(&socket, &ctx)
                         .await;

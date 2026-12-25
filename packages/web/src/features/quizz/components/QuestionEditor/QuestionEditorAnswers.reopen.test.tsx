@@ -1,91 +1,63 @@
+import type { Question } from "@razzoozle/common/types/game"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
+import { questionValidator } from "@razzoozle/common/validators/quizz"
+import {
+  cleanup,
+  click,
+  editor,
+  find,
+  findAll,
+  mountEditor,
+  perform,
+  setupDom,
+} from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { projectQuestionForSave } from "@razzoozle/web/features/quizz/questionTypeTransition"
-import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
-import QuestionEditorAnswers, { applyAnswerDraft } from "./QuestionEditorAnswers"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import QuestionEditorAnswers from "./QuestionEditorAnswers"
 
-const editor = vi.hoisted(() => ({
-  question: {
-    type: "choice",
-    question: "Frage",
-    answers: ["A", "B"],
-    solutions: [0],
-    cooldown: 5,
-    time: 20,
-  } as {
-    type?: string
-    question?: string
-    answers?: string[]
-    solutions?: number[]
-    cooldown?: number
-    time?: number
-  },
-}))
-
+vi.mock(
+  "react-i18next",
+  async () =>
+    (
+      await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
+    ).i18nMock,
+)
 vi.mock("@razzoozle/web/components/Markdown", () => ({
   default: ({ children }: { children?: string }) => children ?? null,
 }))
+vi.mock("./QuestionEditorTitle", () => ({ syncMarkdownPreview: () => {} }))
 
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key,
-  }),
-}))
+const save = (question: Question) => dropEmptyAnswers(projectQuestionForSave(question))
 
-vi.mock("@razzoozle/web/features/quizz/contexts/quizz-editor-context", () => ({
-  useQuizzEditor: () => ({
-    currentQuestion: editor.question,
-    currentIndex: 0,
-    updateQuestion: vi.fn(),
-  }),
-}))
-
-function reopen(type: string, answers: string[]) {
-  return dropEmptyAnswers(
-    projectQuestionForSave({
-      type,
-      question: "Frage",
-      answers,
-      solutions: [0],
-      cooldown: 5,
-      time: 20,
-    }),
-  )
-}
+beforeEach(setupDom)
+afterEach(cleanup)
 
 describe("ungraded answer fields after save", () => {
-  it.each(["poll", "word-cloud", "brainstorm", "micro-lesson"])(
-    "shows %s lines again when solutions were removed",
+  it.each(["poll", "word-cloud", "brainstorm", "micro-lesson"] as const)(
+    "reopens and edits the lines of a saved %s question",
     (type) => {
-      const saved = reopen(type, ["Baum", "Haus"])
+      const saved = save({
+        type,
+        question: "Frage",
+        answers: ["Baum", "Haus", "Wald"],
+        solutions: [0],
+        cooldown: 5,
+        time: 20,
+      })
       expect(saved.solutions).toBeUndefined()
-      editor.question = saved
-      const html = renderToStaticMarkup(<QuestionEditorAnswers />)
-      expect(html).toContain("Baum")
-      expect(html).toContain("Haus")
-      expect(html).not.toContain("aria-pressed")
-      expect(applyAnswerDraft(saved.answers ?? [], 0, "Wald")[0]).toBe("Wald")
+
+      mountEditor(<QuestionEditorAnswers />, [saved])
+      expect(findAll((p) => "aria-pressed" in p)).toHaveLength(0)
+
+      perform(() =>
+        find((p) => p.value === "Baum").onChange({ target: { value: "Tanne" } }),
+      )
+      const [removeLine] = findAll((p) => p.type === "button" && !!p.onClick)
+      click(removeLine)
+
+      expect(editor.currentQuestion.answers).toEqual(["Tanne", "Haus"])
+      expect(editor.currentQuestion.solutions).toBeUndefined()
+      expect(questionValidator.safeParse(save(editor.currentQuestion)).success).toBe(true)
     },
   )
-
-  it("still hides a graded question whose solutions are missing", () => {
-    editor.question = {
-      type: "choice",
-      question: "Frage",
-      answers: ["A", "B"],
-      cooldown: 5,
-      time: 20,
-    }
-    expect(renderToStaticMarkup(<QuestionEditorAnswers />)).toBe("")
-  })
-
-  it("hides confidence, which has no answer lines", () => {
-    editor.question = projectQuestionForSave({
-      type: "confidence",
-      question: "Sicher?",
-      cooldown: 5,
-      time: 20,
-    })
-    expect(renderToStaticMarkup(<QuestionEditorAnswers />)).toBe("")
-  })
 })

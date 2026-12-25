@@ -1,9 +1,4 @@
 {
-  "defaultTitle": "Quiz senza titolo",
-  "boolean": {
-    "true": "Vero",
-    "false": "Falso"
-  },
   "addAnswerPlaceholder": "Aggiungi una risposta...",
   "addQuestion": "Aggiungi domanda",
   "answersCountSuffix": " risposte",
@@ -19,6 +14,7 @@
       "timings": "Tempi",
       "rangeMin": "Almeno {{min}} secondi.",
       "rangeMax": "Al massimo {{max}} secondi.",
+      "wholeSeconds": "Inserisci un numero intero di secondi.",
       "questionType": "Tipo di domanda",
       "options": "Opzioni"
     },
@@ -42,11 +38,14 @@
       "rawLabel": "Il tuo testo",
       "editPromptPlaceholder": "Descrivi la modifica all'immagine",
       "editButton": "Modifica immagine con testo",
-      "editing": "Modifica in corso"
+      "editing": "Modifica in corso",
+      "chooseTypeHint": "Scegli immagine, video o audio per allegare il contenuto.",
+      "targetGone": "La domanda di questa immagine non esiste più. L'immagine non è stata applicata."
     },
     "mediaUrlPlaceholder": "Inserisci URL...",
     "placeholder": "Inizia a scrivere la tua domanda...",
-    "inputLabel": "Domanda"
+    "inputLabel": "Domanda",
+    "duplicateQuestion": "Duplica domanda"
   },
   "quizzSaved": "Quiz salvato con successo",
   "quizzUpdated": "Quiz aggiornato con successo",
@@ -103,8 +102,7 @@
     "correct": "Corretto",
     "step": "Passo",
     "unit": "Unità",
-    "unitPlaceholder": "es. kWh",
-    "integerOnly": "Solo numeri interi. Il gioco dal vivo non valuta i decimali."
+    "unitPlaceholder": "es. kWh"
   },
   "multipleSelect": {
     "minSolutionsHint": "Seleziona almeno 2 risposte corrette",
@@ -122,7 +120,31 @@
       "normalized": "Normalizzato (consigliato)",
       "fuzzy": "Tollerante (refusi ok)"
     },
-    "minAnswersRequired": "È richiesta almeno una risposta"
+    "minAnswersRequired": "È richiesta almeno una risposta",
+    "acceptedAnswerItemLabel": "Risposta accettata {{index}}",
+    "emptyAcceptedAnswer": "La risposta non può essere vuota"
+  },
+  "wordCloud": {
+    "termsCountSuffix": " termini",
+    "addTermPlaceholder": "Aggiungi termine iniziale...",
+    "termInputLabel": "Termine iniziale {{label}}",
+    "addTermCountLabel": "Aggiungi termine iniziale",
+    "removeTermCountLabel": "Rimuovi termine iniziale"
+  },
+  "brainstorm": {
+    "ideasCountSuffix": " idee",
+    "addIdeaPlaceholder": "Aggiungi idea...",
+    "ideaInputLabel": "Idea {{label}}",
+    "addIdeaCountLabel": "Aggiungi idea",
+    "removeIdeaCountLabel": "Rimuovi idea"
+  },
+  "microLesson": {
+    "linesCount_one": "{{count}} riga",
+    "linesCount_other": "{{count}} righe",
+    "addLinePlaceholder": "Aggiungi testo della lezione...",
+    "lineInputLabel": "Testo della lezione {{label}}",
+    "addLineCountLabel": "Aggiungi riga",
+    "removeLineCountLabel": "Rimuovi riga"
   },
   "addAnswerCountLabel": "Aggiungi risposta",
   "removeAnswerCountLabel": "Rimuovi risposta",
@@ -174,24 +196,42 @@
       "Präposition": "Preposizione",
       "Konjunktion": "Congiunzione"
     },
-    "selectLabel": "Selezionare parte del discorso",
+    "selectLabel": "Seleziona parte del discorso",
     "tapHint": "Tocca ogni parola per selezionare la sua parte del discorso",
     "disableTokenLabel": "Disabilita parola",
     "enableTokenLabel": "Abilita parola",
     "allTokensDisabledError": "Almeno una parola deve essere attiva"
   },
   "editor": {
-    "testPlay": "Prova"
+    "testPlay": "Prova",
+    "offline": "Connessione interrotta. Le modifiche sono conservate.",
+    "saveInterrupted": "Il salvataggio è stato interrotto. Controlla la versione salvata dopo la riconnessione.",
+    "saveTimeout": "Il server non ha ancora confermato il salvataggio. Ricarica l’editor per poter salvare di nuovo. Le tue modifiche saranno conservate in una bozza locale.",
+    "saveTimeoutCreate": "Prima di salvare di nuovo, controlla nell’elenco dei quiz se il quiz è già stato creato.",
+    "saveUnauthorized": "Impossibile salvare. Accedi di nuovo.",
+    "draftPersistFailed": "Non è stato possibile salvare la bozza in locale. L’editor resta aperto.",
+    "loadError": "Impossibile caricare il quiz.",
+    "saveFailed": "Impossibile salvare il quiz.",
+    "invalidField": "Controlla il valore in questo campo.",
+    "draftFound": "Bozza locale del {{date}}",
+    "restoreDraft": "Ripristina",
+    "conflictTitle": "Il quiz è stato modificato altrove",
+    "conflictDescription": "Ricarica l’ultima versione o sovrascrivila con le tue modifiche.",
+    "reload": "Ricarica",
+    "overwrite": "Sovrascrivi comunque",
+    "testDirty": "La prova apre la versione salvata. Salva prima per provare le modifiche.",
+    "templateDirty": "Il modello usa la versione salvata. Salva prima per includere le tue modifiche.",
+    "useSaved": "Usa la versione salvata"
   },
   "sequencing": {
-    "itemsLabel": "Elementi da ordinare",
+    "itemsLabel": "Elementi nell’ordine corretto",
     "newItemPlaceholder": "Digita un nuovo elemento...",
     "itemPlaceholder": "Testo dell'elemento",
     "addItem": "Aggiungi elemento",
     "moveUp": "Sposta su",
     "moveDown": "Sposta giù",
     "removeItem": "Rimuovi elemento",
-    "preview": "I giocatori ordineranno questi elementi",
+    "preview": "I giocatori vedono questi elementi mescolati",
     "minItemsRequired": "Sono richiesti almeno 2 elementi"
   },
   "fillBlank": {
@@ -212,21 +252,12 @@
     "correctOption": "Opzione corretta",
     "minItemsRequired": "Serve almeno 1 coppia"
   },
-  "mathematik": {
-    "correct": "Risposta corretta",
-    "tolerance": "Tolleranza",
-    "decimals": "Decimali",
-    "correctRequired": "Serve una risposta corretta.",
-    "toleranceRequired": "Serve una tolleranza.",
-    "toleranceNonNegative": "La tolleranza deve essere 0 o maggiore.",
-    "decimalsRange": "Decimali da 0 a 6."
-  },
   "dropPin": {
     "prompt": "Clicca sul punto giusto",
-    "editorHint": "Traccia una zona sull'immagine. Spostala e ridimensionala con mouse, tocco o frecce.",
     "addZone": "Aggiungi zona",
     "removeZone": "Rimuovi zona",
     "minZonesRequired": "Serve almeno una zona",
+    "editorHint": "Traccia una zona sull'immagine. Spostala e ridimensionala con mouse, tocco o frecce.",
     "zoneLabel": "Zona {{index}}, x {{x}}, y {{y}}, larghezza {{w}}, altezza {{h}}",
     "moved": "Zona {{index}} spostata, x {{x}}, y {{y}}",
     "resized": "Zona {{index}} ridimensionata, larghezza {{w}}, altezza {{h}}",
@@ -270,5 +301,27 @@
       "tolerance": "Tolleranza",
       "decimals": "Decimali"
     }
+  },
+  "selectSlideLabel": "Seleziona diapositiva {{index}}",
+  "reorderSlide": {
+    "instructions": "Premi la barra spaziatrice per afferrare la diapositiva. Usa i tasti freccia per spostarla. Premi la barra spaziatrice per rilasciarla o Esc per annullare.",
+    "pickedUp": "Hai afferrato la diapositiva {{index}}.",
+    "moved": "Hai spostato la diapositiva alla posizione {{index}}.",
+    "dropped": "Hai rilasciato la diapositiva alla posizione {{index}}.",
+    "cancelled": "Spostamento annullato. La diapositiva resta in posizione {{index}}.",
+    "outside": "La diapositiva è fuori dall’elenco."
+  },
+  "boolean": {
+    "true": "Vero",
+    "false": "Falso"
+  },
+  "mathematik": {
+    "correct": "Risposta corretta",
+    "tolerance": "Tolleranza",
+    "decimals": "Decimali",
+    "correctRequired": "Serve una risposta corretta.",
+    "toleranceRequired": "Serve una tolleranza.",
+    "toleranceNonNegative": "La tolleranza deve essere 0 o maggiore.",
+    "decimalsRange": "Decimali da 0 a 6."
   }
 }

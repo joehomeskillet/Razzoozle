@@ -26,6 +26,7 @@ import {
   type ReactNode,
 } from "react"
 import type { Application } from "pixi.js"
+import { useTranslation } from "react-i18next"
 
 import { EVENTS } from "@razzoozle/common/constants"
 import { collectGardenExperienceLayoutDiagnostics } from "./experienceLayoutDiagnostics"
@@ -201,6 +202,7 @@ export function GardenBattleCanvasHost({
   environment,
   winnerTeamIds,
 }: GardenBattleCanvasHostInternalProps) {
+  const { t } = useTranslation()
   const hostRef = useRef<HTMLDivElement | null>(null)
   const teamSnapshotRef = useRef<GardenBattleCanvasHostProps["teams"]>([])
   // FB-HUD4: live viewport size for the team-card overlay. Re-measured on
@@ -290,6 +292,7 @@ export function GardenBattleCanvasHost({
     return {
       teams: renderedTeams.map((team: FlowerBattleTeamState) => ({
         name: team.name,
+        displayName: t(`game:teams.${team.name}`, { defaultValue: team.name }),
         growthStage: team.growthStage,
         effects: team.effects,
       })),
@@ -298,7 +301,7 @@ export function GardenBattleCanvasHost({
       season: seasonSnapshot,
       winnerTeamIds,
     }
-  }, [renderedTeams, phase, seed, season, winnerTeamIds])
+  }, [renderedTeams, phase, seed, season, winnerTeamIds, t])
 
   const resolveFallback = makeGardenFallback({
     teams: renderedTeams,

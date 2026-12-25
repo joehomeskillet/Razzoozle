@@ -75,7 +75,7 @@ function MockAudioCtor(this: unknown, url: string): MockAudio {
   return audio
 }
 
-const MockAudioStatic = vi.fn(MockAudioCtor) as unknown as typeof Audio
+const MockAudioStatic = vi.fn(MockAudioCtor)
 
 // --- Minimal DOM shim (createRoot needs `window`, `document`, …) -----------
 type DomElement = {

@@ -112,9 +112,8 @@ function clearedTypeFields(): Record<TypeField, undefined> {
   }
 }
 
-/** Whole number, or the fallback. Type changes must not copy a decimal slider. */
-function wholeOr(value: number | undefined, fallback: number): number {
-  return typeof value === "number" && Number.isInteger(value) ? value : fallback
+function numberOr(value: number | undefined, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback
 }
 
 function booleanSolutions(current: CurrentQuestion): number[] {
@@ -137,12 +136,12 @@ function specificFields(
         solutions: booleanSolutions(current),
       }
     case "slider": {
-      const min = wholeOr(current.min, 0)
-      let max = wholeOr(current.max, 100)
+      const min = numberOr(current.min, 0)
+      let max = numberOr(current.max, 100)
       if (max <= min) max = min + 1
-      let step = wholeOr(current.step, 1)
+      let step = numberOr(current.step, 1)
       if (step <= 0) step = 1
-      let correct = wholeOr(current.correct, 50)
+      let correct = numberOr(current.correct, 50)
       if (correct < min || correct > max) correct = min
       return {
         type: "slider",
@@ -313,6 +312,9 @@ export function getClearedNonEmptyFields(
   // A new question has no type yet. It is the choice default, including solutions [0].
   const seed = projectType({}, current.type ?? "choice", options)
   const untouched = isUntouchedDraft(current, seed)
+  // The answers of a true/false statement are always the seed labels, so a
+  // written statement is what makes its marked solution the teacher's own.
+  const writtenStatement = current.type === "boolean" && !isValueEmpty(current.question)
   const cleared: string[] = []
 
   for (const key of Object.keys(patch)) {
@@ -321,7 +323,13 @@ export function getClearedNonEmptyFields(
     const next = patch[key as keyof Question]
     if (sameValue(prev, next)) continue
     if (isValueEmpty(prev)) continue
-    if (untouched && sameValue(prev, seed[key as keyof Question])) continue
+    if (
+      untouched &&
+      !(writtenStatement && key === "solutions") &&
+      sameValue(prev, seed[key as keyof Question])
+    ) {
+      continue
+    }
     cleared.push(key)
   }
 

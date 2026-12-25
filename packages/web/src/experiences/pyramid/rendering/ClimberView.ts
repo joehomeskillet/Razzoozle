@@ -161,9 +161,7 @@ const AURA_MIDDLE_ALPHA = 0.12
 const AURA_CORE_WIDTH = 2.6
 const AURA_CORE_ALPHA = 0.24
 const AURA_GLINT_RADIUS = 2.4
-const AURA_PULSE_HZ = 0.5
 const AURA_PULSE_MIN = 0.55
-const AURA_PULSE_MAX = 1.0
 const AURA_HALO_ROTATION_PERIOD_MS = 3000
 
 /** Ground shadow ellipse — anchors the figure to the step instead of floating. */
@@ -203,7 +201,6 @@ const SYMBOL_GLYPH_SHAPE: Record<string, number> = {
 const POSE_TWEEN_DURATION_MS = 300
 const CHEER_TWEEN_DURATION_MS = 500
 const SHADOW_PULSE_PERIOD_MS = 800
-const HALO_ROTATION_PERIOD_MS = 3000
 const REST_BREATH_PERIOD_MS = 1600
 
 /** Climb jump squash/stretch phases (WP-34). Times in ms, scales as decimals. */

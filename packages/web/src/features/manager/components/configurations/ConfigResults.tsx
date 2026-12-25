@@ -115,6 +115,18 @@ const ConfigResults = () => {
     ),
   )
 
+  useEvent(
+    EVENTS.MANAGER.ERROR_MESSAGE,
+    useCallback(
+      (message) => {
+        if (!message.startsWith("errors:results.bulk")) return
+        setBulkProcessing(false)
+        toast.error(t(message))
+      },
+      [t],
+    ),
+  )
+
   const handleOpen = (id: string) => () => {
     socket.emit(EVENTS.RESULTS.GET, id)
   }

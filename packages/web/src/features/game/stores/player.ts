@@ -4,6 +4,7 @@ import type {
   PowerupOffer,
   PowerupOffered,
   PowerupSelected,
+  PowerupTargetVote,
   FlowerBattlePlayerStatus,
   PyramidPlayerStatus,
   DeepSeaPlayerStatus,
@@ -42,6 +43,8 @@ export interface FlowerBattlePowerupSelection {
   offerId: string
   optionId: string
   selectedAtServerMs: number
+  /** Set only while the server holds a target vote open for this selection. */
+  targetVote?: PowerupTargetVote
 }
 
 /**
@@ -174,13 +177,19 @@ interface PlayerStore<T> {
    * omits fields.
    */
   receiveFlowerBattlePowerupSelected: (
-    _payload: PowerupSelected,
+    _payload: Omit<PowerupSelected, "offerId" | "selectedAtServerMs"> &
+      Partial<Pick<PowerupSelected, "offerId" | "selectedAtServerMs">>,
     _routeGameId: string,
     _anchors: FlowerBattlePowerupSelectedAnchors,
   ) => void
-  /** Shared clear for `game:flowerBattle:powerupApplied` / `gameCompleted`. */
+  /**
+   * Live `game:flowerBattle:powerupApplied` path. The event goes to the whole
+   * room, so only the own team's effect for the active vote closes it. Without
+   * `sourceTeamId` (game completed, next question) it clears unconditionally.
+   */
   receiveFlowerBattlePowerupApplied: (
-    _payload: Pick<PowerupApplied, "gameId">,
+    _payload: Pick<PowerupApplied, "gameId"> &
+      Partial<Pick<PowerupApplied, "sourceTeamId" | "optionId">>,
     _routeGameId: string,
   ) => void
 
@@ -543,6 +552,25 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
         return state
       }
 
+      // Repeated without a target vote: the server closed the open one without
+      // a target. End the countdown so the dialog reports it and closes.
+      const current = state.flowerBattlePowerup.selection
+      if (
+        current?.targetVote &&
+        !payload.targetVote &&
+        current.offerId === payload.offerId
+      ) {
+        return {
+          flowerBattlePowerup: {
+            offer: null,
+            selection: {
+              ...current,
+              targetVote: { ...current.targetVote, deadlineAtServerMs: 0 },
+            },
+          },
+        }
+      }
+
       return {
         flowerBattlePowerup: {
           offer: null,
@@ -556,6 +584,7 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
             optionId: payload.optionId,
             selectedAtServerMs:
               payload.selectedAtServerMs ?? anchors.localSelectedAtServerMs,
+            ...(payload.targetVote ? { targetVote: payload.targetVote } : {}),
           },
         },
       }
@@ -566,8 +595,18 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
       if (routeGameId !== state.gameId || payload.gameId !== state.gameId) {
         return state
       }
-      if (!state.flowerBattlePowerup.offer && !state.flowerBattlePowerup.selection) {
+      const { offer, selection } = state.flowerBattlePowerup
+      if (!offer && !selection) {
         return state
+      }
+      if (payload.sourceTeamId !== undefined) {
+        const ownTeam = state.flowerBattlePlayerStatus?.teamId
+        if (ownTeam != null && payload.sourceTeamId !== ownTeam) {
+          return state
+        }
+        if (selection && payload.optionId !== selection.optionId) {
+          return state
+        }
       }
       return { flowerBattlePowerup: NO_FLOWER_POWERUP }
     }),
@@ -592,10 +631,10 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
 
   receivePyramidExperienceTransition: (transition) =>
     set((state) => {
-      if (transition.mode !== "pyramidClimb") {
+      if (transition.mode !== "pyramidClimb" || transition.payload?.mode !== "pyramid") {
         return state
       }
-      const data = transition.payload?.data
+      const { data } = transition.payload
       if (!data?.teamSteps || typeof data.stepCount !== "number") {
         return state
       }

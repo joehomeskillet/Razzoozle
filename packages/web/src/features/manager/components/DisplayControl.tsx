@@ -8,7 +8,7 @@ import Input from "@razzoozle/web/components/Input"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
 import clsx from "clsx"
-import { Monitor, MonitorCheck } from "lucide-react"
+import { ExternalLink, Monitor, MonitorCheck } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -20,8 +20,8 @@ import { useTranslation } from "react-i18next"
 // types it here and the server (which already holds the manager password +
 // gameId) binds that on-screen kiosk to the live game.
 const DisplayControl = () => {
-  const { gameId, password } = useManagerStore()
-  const { socket } = useSocket()
+  const { gameId, inviteCode, password, setInviteCode } = useManagerStore()
+  const { socket, isConnected } = useSocket()
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [code, setCode] = useState("")
@@ -46,6 +46,22 @@ const DisplayControl = () => {
     wasOpenRef.current = open
   }, [open])
 
+  // The PIN lives in memory only and the host's reconnect does not return it, so
+  // after a reload it comes from the list of running games.
+  useEffect(() => {
+    if (gameId && isConnected) {
+      socket.emit(EVENTS.MANAGER.LIST_GAMES)
+    }
+  }, [gameId, isConnected, socket])
+
+  useEvent(EVENTS.MANAGER.GAMES_DATA, (games) => {
+    const current = games.find((game) => game.gameId === gameId)
+
+    if (current) {
+      setInviteCode(current.inviteCode)
+    }
+  })
+
   const pair = () => {
     if (!gameId || code.trim().length === 0) {
       return
@@ -60,6 +76,22 @@ const DisplayControl = () => {
     })
   }
 
+  // Opens the big screen as a tab on this device. It pairs itself with the game
+  // PIN, so the button stays disabled until the PIN is known. `noopener` matters:
+  // otherwise the browser copies this tab's sessionStorage, including the manager
+  // token, into the new tab.
+  const openHere = () => {
+    if (!gameId || !inviteCode) {
+      return
+    }
+
+    window.open(
+      `/satellite/${encodeURIComponent(gameId)}#pin=${encodeURIComponent(inviteCode)}`,
+      "_blank",
+      "noopener",
+    )
+  }
+
   useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, () => {
     setPaired(true)
     setCode("")
@@ -72,11 +104,11 @@ const DisplayControl = () => {
   })
 
   // The server re-pushes the live display list on every pair / ping / kiosk
-  // disconnect. When no displays remain, the beamer is gone, so drop the paired
-  // status (it was previously latched true forever after the first PAIR_SUCCESS).
+  // disconnect. It is the only signal for a screen that paired itself by PIN,
+  // and an empty list means the beamer is gone.
   useEvent(EVENTS.DISPLAY.STATUS, ({ displays }) => {
-    if (Array.isArray(displays) && displays.length === 0) {
-      setPaired(false)
+    if (Array.isArray(displays)) {
+      setPaired(displays.length > 0)
     }
   })
 
@@ -146,6 +178,16 @@ const DisplayControl = () => {
               {t("manager:satellite.pair")}
             </Button>
           </div>
+          <Button
+            type="button"
+            variant="primary"
+            className="mt-2 w-full"
+            onClick={openHere}
+            disabled={!gameId || !inviteCode}
+          >
+            <ExternalLink className="size-5" aria-hidden />
+            {t("manager:satellite.openHere")}
+          </Button>
           {paired && (
             <p className="mt-2 flex items-center gap-1 text-xs font-semibold text-status-online-text">
               <MonitorCheck className="size-4" />

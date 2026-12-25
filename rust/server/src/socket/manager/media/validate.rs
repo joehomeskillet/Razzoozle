@@ -3,7 +3,9 @@ use regex::Regex;
 
 lazy_static! {
     static ref DATA_URL_REGEX: Regex = Regex::new(r"^data:([^;,]+);base64,(.+)$").unwrap();
-    static ref DATA_URL_VALIDATOR_REGEX: Regex = Regex::new(r"^data:(?:image|audio)\/").unwrap();
+    static ref DATA_URL_VALIDATOR_REGEX: Regex =
+        Regex::new(r"^data:(?:image/(?:png|jpeg|webp)|audio/(?:mpeg|mp3|wav|ogg));base64,")
+            .unwrap();
 }
 
 /// Validate upload payload and return (filename, dataUrl, category) or error message.
@@ -18,7 +20,7 @@ pub(super) fn validate_upload_payload(
         None => return Err("errors:media.invalidDataUrl".to_string()),
     };
 
-    // Validate dataUrl: required, string, regex /^data:(?:image|audio)\/
+    // Match the common media upload validator before decoding bytes.
     let data_url = match payload.get("dataUrl").and_then(|v| v.as_str()) {
         Some(d) if DATA_URL_VALIDATOR_REGEX.is_match(d) => d,
         Some(_) => return Err("errors:media.invalidDataUrl".to_string()),
@@ -79,37 +81,11 @@ pub(super) fn infer_type_and_validate_mime(
     mime: &str,
     category: Option<&str>,
 ) -> Result<(String, String), String> {
-    let inferred_type = if mime.starts_with("video/") {
-        "video"
-    } else if mime.starts_with("audio/") {
-        "audio"
-    } else {
-        "image"
+    let inferred_type = match mime {
+        "image/png" | "image/jpeg" | "image/webp" => "image",
+        "audio/mpeg" | "audio/mp3" | "audio/wav" | "audio/ogg" => "audio",
+        _ => return Err("errors:media.invalidDataUrl".to_string()),
     };
-
-    // Validate MIME type
-    if inferred_type == "image" {
-        if !mime.starts_with("image/png")
-            && !mime.starts_with("image/jpeg")
-            && !mime.starts_with("image/webp")
-        {
-            return Err("errors:media.invalidDataUrl".to_string());
-        }
-    } else if inferred_type == "audio" {
-        if !mime.starts_with("audio/mpeg")
-            && !mime.starts_with("audio/mp3")
-            && !mime.starts_with("audio/wav")
-            && !mime.starts_with("audio/ogg")
-        {
-            return Err("errors:media.invalidDataUrl".to_string());
-        }
-    } else if inferred_type == "video"
-        && !mime.starts_with("video/mp4")
-        && !mime.starts_with("video/webm")
-        && !mime.starts_with("video/ogg")
-    {
-        return Err("errors:media.invalidDataUrl".to_string());
-    }
 
     // Resolve category: Node semantics (audio→"audio", else→"questions")
     let resolved_category = if let Some(cat) = category {
@@ -131,9 +107,44 @@ pub(super) fn extension_for_mime(mime: &str) -> &'static str {
         "audio/mpeg" | "audio/mp3" => ".mp3",
         "audio/wav" => ".wav",
         "audio/ogg" => ".ogg",
-        "video/mp4" => ".mp4",
-        "video/webm" => ".webm",
-        "video/ogg" => ".ogv",
         _ => ".bin",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_upload_payload;
+    use serde_json::json;
+
+    #[test]
+    fn r5a_upload_validator_rejects_unsupported_mime_types() {
+        for mime in ["video/mp4", "image/gif", "audio/flac"] {
+            assert_eq!(
+                validate_upload_payload(&json!({
+                    "filename": "asset",
+                    "dataUrl": format!("data:{mime};base64,YQ=="),
+                })),
+                Err("errors:media.invalidDataUrl".to_owned()),
+                "{mime}"
+            );
+        }
+        for mime in [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "audio/mpeg",
+            "audio/mp3",
+            "audio/wav",
+            "audio/ogg",
+        ] {
+            assert!(
+                validate_upload_payload(&json!({
+                    "filename": "asset",
+                    "dataUrl": format!("data:{mime};base64,YQ=="),
+                }))
+                .is_ok(),
+                "{mime}"
+            );
+        }
     }
 }
