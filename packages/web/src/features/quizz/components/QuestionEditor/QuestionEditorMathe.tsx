@@ -112,7 +112,7 @@ const QuestionEditorMathe = () => {
   }
 
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-xl bg-surface-3 p-4 shadow-sm">
+    <div className="z-10 flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-surface-3 p-4 shadow-[var(--shadow-flat)]">
       <label className="flex flex-col gap-2 text-sm font-semibold text-ink-muted">
         {t("mathematik.correct", { defaultValue: "Correct answer" })}
         <NumberInput

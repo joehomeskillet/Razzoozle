@@ -267,7 +267,8 @@
     "optionPlaceholder": "Opzione",
     "removeSlot": "Rimuovi spazio",
     "optionsLabel": "Opzioni dello spazio",
-    "correctOption": "Opzione corretta",
+    "correctOption": "Opzione corretta {{index}}",
+    "removeOption": "Rimuovi opzione {{index}}",
     "minSlotsRequired": "Serve almeno 1 spazio"
   },
   "matching": {
@@ -276,7 +277,8 @@
     "optionPlaceholder": "Opzione destra",
     "removeItem": "Rimuovi coppia",
     "optionsLabel": "Opzioni",
-    "correctOption": "Opzione corretta",
+    "correctOption": "Opzione corretta {{index}}",
+    "removeOption": "Rimuovi opzione {{index}}",
     "minItemsRequired": "Serve almeno 1 coppia"
   },
   "dropPin": {

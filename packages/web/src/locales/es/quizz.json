@@ -267,7 +267,8 @@
     "optionPlaceholder": "Opción",
     "removeSlot": "Quitar hueco",
     "optionsLabel": "Opciones del hueco",
-    "correctOption": "Opción correcta",
+    "correctOption": "Opción correcta {{index}}",
+    "removeOption": "Quitar opción {{index}}",
     "minSlotsRequired": "Se requiere al menos 1 hueco"
   },
   "matching": {
@@ -276,7 +277,8 @@
     "optionPlaceholder": "Opción derecha",
     "removeItem": "Quitar par",
     "optionsLabel": "Opciones",
-    "correctOption": "Opción correcta",
+    "correctOption": "Opción correcta {{index}}",
+    "removeOption": "Quitar opción {{index}}",
     "minItemsRequired": "Se requiere al menos 1 par"
   },
   "dropPin": {

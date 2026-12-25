@@ -320,7 +320,7 @@ const QuestionEditorDropPin = () => {
     })
 
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-xl bg-surface-3 p-4 shadow-sm">
+    <div className="z-10 flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-surface-3 p-4 shadow-[var(--shadow-flat)]">
       <p className="text-sm text-ink-medium">
         {t("dropPin.editorHint")}
       </p>
@@ -456,7 +456,7 @@ const QuestionEditorDropPin = () => {
         onConfirm={switchToImageSpace}
       />
       {zones.map((zone, index) => (
-        <div key={index} className="grid grid-cols-2 gap-2 rounded-lg border border-line p-3 sm:grid-cols-5">
+        <div key={index} className="grid grid-cols-2 gap-2 rounded-lg border border-line p-3 lg:grid-cols-5">
           {(["x", "y", "w", "h"] as const).map((key) => {
             const fieldId = `${index}-${key}`
             const raw = rawFields[fieldId]
@@ -483,7 +483,10 @@ const QuestionEditorDropPin = () => {
                   <span className="flex items-baseline justify-between gap-2">
                     <span>{label}</span>
                     {percentSource !== null && (
-                      <span data-testid={`droppin-percent-${key}-${index}`}>
+                      <span
+                        data-testid={`droppin-percent-${key}-${index}`}
+                        className="whitespace-nowrap tabular-nums"
+                      >
                         {t("dropPin.percent", { value: percentText(percentSource) })}
                       </span>
                     )}
@@ -546,7 +549,7 @@ const QuestionEditorDropPin = () => {
             type="button"
             onClick={() => apply((list) => list.filter((_, item) => item !== index))}
             disabled={zones.length <= 1}
-            className="inline-flex min-h-11 items-center justify-center rounded border border-line bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-11 items-center justify-center self-end rounded-lg border border-line bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
             aria-label={t("dropPin.removeZone")}
           >
             <Minus className="h-4 w-4" />

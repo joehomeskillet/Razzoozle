@@ -927,11 +927,39 @@ button:not(:disabled, [aria-disabled="true"]),
   grid-template-rows: min-content minmax(min-content, 1fr);
 }
 
-/* Live player stage on low screens (QuestionStage.tsx). The HUD wraps at its limit,
-   so the "saved" pill does not take the width of the media or the question.
-   Portrait: media | HUD. Landscape: question | HUD, then media | answers. */
+/* Live player stage on low portrait screens: media | HUD, then answers. */
 @utility grid-cols-stage-media-low {
-  grid-template-columns: minmax(0, 1fr) fit-content(15rem);
+  grid-template-columns: minmax(8rem, 1fr) minmax(0, max-content);
+
+  & .max-w-stage-media {
+    height: 6rem;
+  }
+
+  /* The answer HUD is the first child of the controls wrapper in QuestionStage. */
+  & > :last-child > .flex:first-child {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--game-space-1);
+    padding-inline: 0;
+
+    & > :first-child > span {
+      display: none; /* The timer has its own translated accessible label. */
+    }
+
+    & [role="timer"] {
+      max-width: 3rem;
+      max-height: 3rem;
+    }
+
+    & > :nth-child(2) {
+      padding-inline: var(--game-space-1);
+      text-align: center;
+    }
+
+    & > [role="status"] {
+      grid-column: 1 / -1;
+    }
+  }
 }
 
 @utility grid-cols-stage-media-landscape {

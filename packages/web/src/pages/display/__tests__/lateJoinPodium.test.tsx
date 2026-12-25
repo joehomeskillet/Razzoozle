@@ -1,8 +1,9 @@
 // A display that joins by PIN during the last question starts with an empty sound
 // cache. The join snapshot names the question, so the fanfare is ready when the
 // podium shows the winner at once (fewer than three players).
-import { EVENTS, SOUND_DEFAULTS } from "@razzoozle/common/constants"
+import { EVENTS } from "@razzoozle/common/constants"
 import { cleanup, fire, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { act, type ComponentType } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
@@ -66,11 +67,15 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  useThemeStore.setState(useThemeStore.getInitialState(), true)
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
 it("plays the fanfare with the winner on a display that joined during the last question", async () => {
+  // SELECT_ANSWER already preloads the default fanfare for the first correct answer.
+  const fanfare = "/theme/school-winner.mp3"
+  useThemeStore.getState().setSound("podiumFirst", fanfare)
   render(<Page />)
   // The order of emit_join_snapshot in rust/server/src/socket/display.rs.
   fire(EVENTS.GAME.UPDATE_QUESTION, { current: 2, total: 2 })
@@ -91,6 +96,6 @@ it("plays the fanfare with the winner on a display that joined during the last q
   })
   await pass(DOWNLOAD_MS + 500)
 
-  expect(started.map(({ url }) => url)).toEqual([SOUND_DEFAULTS.podiumFirst])
+  expect(started.map(({ url }) => url)).toEqual([fanfare])
   expect(started[0].at - shownAt).toBeLessThan(DOWNLOAD_MS / 3)
 })

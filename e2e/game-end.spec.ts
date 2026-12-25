@@ -44,12 +44,10 @@ function personalResult(page: Page, title: string): Locator {
 }
 
 // The podium keeps the winner's name transparent until its last reveal step.
-const winnerName = (page: Page) => {
-  const podium = page.getByTestId("podium")
-  return podium
-    .getByRole("paragraph")
-    .and(podium.getByText(phones[0].name, { exact: true }))
-}
+const winnerName = (page: Page) =>
+  page
+    .getByTestId("podium-winner-name")
+    .filter({ hasText: new RegExp(`^${phones[0].name}$`) })
 
 /** Presses "Weiter" through every award card the host sees before the podium. */
 async function walkThroughAwards(host: Page) {

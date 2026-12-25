@@ -267,7 +267,8 @@
     "optionPlaceholder": "Option",
     "removeSlot": "Supprimer le trou",
     "optionsLabel": "Options du trou",
-    "correctOption": "Option correcte",
+    "correctOption": "Option correcte {{index}}",
+    "removeOption": "Retirer l’option {{index}}",
     "minSlotsRequired": "Au moins 1 trou requis"
   },
   "matching": {
@@ -276,7 +277,8 @@
     "optionPlaceholder": "Option droite",
     "removeItem": "Supprimer la paire",
     "optionsLabel": "Options",
-    "correctOption": "Option correcte",
+    "correctOption": "Option correcte {{index}}",
+    "removeOption": "Retirer l’option {{index}}",
     "minItemsRequired": "Au moins 1 paire requise"
   },
   "dropPin": {
