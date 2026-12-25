@@ -9,7 +9,7 @@ import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { SearchField } from "@razzoozle/web/features/manager/components/console"
 import { Trash2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 
 import { useLabelManager } from "../labels/useLabelManager"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
@@ -96,6 +96,9 @@ const ConfigManageQuizz = () => {
   const selectedSubjects = filteredActive
     .filter((quiz) => selection.selected.has(quiz.id))
     .map((quiz) => quiz.subject)
+
+  const listRef = useRef<HTMLElement>(null)
+  const focusList = () => listRef.current?.focus()
 
   const handleBulkDeleteConfirm = () => {
     handleBulkDelete(Array.from(selection.selected))
@@ -209,23 +212,34 @@ const ConfigManageQuizz = () => {
           />
         )}
 
-        <QuizzList
-          quizz={quizz}
-          hasMatches={hasFilteredMatches}
-          activeQuizz={filteredActive}
-          archivedQuizz={filteredArchived}
-          selected={selection.selected}
-          showArchived={showArchived}
-          navigate={navigate}
-          toggleSelect={selection.toggle}
-          busy={busy}
-          handleExport={handleExport}
-          handleArchived={handleArchived}
-          setPendingDelete={setPendingDelete}
-          setPendingDuplicate={setPendingDuplicate}
-          setShowArchived={setShowArchived}
-          labels={klassenEnabled ? labels : []}
-        />
+        <section
+          aria-label={t("manager:tabs.quizz")}
+          ref={listRef}
+          tabIndex={-1}
+          className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <QuizzList
+            quizz={quizz}
+            hasMatches={hasFilteredMatches}
+            activeQuizz={filteredActive}
+            archivedQuizz={filteredArchived}
+            selected={selection.selected}
+            showArchived={showArchived}
+            navigate={navigate}
+            toggleSelect={selection.toggle}
+            busy={busy}
+            handleExport={handleExport}
+            handleArchived={(id, archived) => {
+              handleArchived(id, archived)
+              // The menu first restores focus to its trigger, which may disappear.
+              if (archived) window.requestAnimationFrame(focusList)
+            }}
+            setPendingDelete={setPendingDelete}
+            setPendingDuplicate={setPendingDuplicate}
+            setShowArchived={setShowArchived}
+            labels={klassenEnabled ? labels : []}
+          />
+        </section>
 
         <QuizzDialogs
           pendingDelete={pendingDelete}
@@ -243,6 +257,10 @@ const ConfigManageQuizz = () => {
           importPreviewId={importPreviewId}
           confirmImport={confirmImport}
           dismissImportPreview={dismissImportPreview}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            focusList()
+          }}
         />
       </div>
 

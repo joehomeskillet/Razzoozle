@@ -7,6 +7,7 @@
   "markAnswerCorrectLabel": "将答案 {{label}} 标记为正确",
   "noQuestionYet": "尚无题目",
   "question": {
+    "removeOption": "移除选项",
     "addMediaHint": "为你的题目添加图片、视频或音频",
     "config": {
       "answerTime": "作答时间",
@@ -24,6 +25,7 @@
     "deleteQuestionConfirm": "确定要删除这道题目吗？",
     "inputLabel": "题目",
     "media": {
+      "alt": "题目图片",
       "audio": "音频",
       "image": "图片",
       "video": "视频",
@@ -224,6 +226,11 @@
     "saveFailed": "无法保存测验。",
     "invalidField": "请检查此字段的值。",
     "draftFound": "{{date}}的本地草稿",
+    "draftLocked": "请先选择如何处理草稿，再继续编辑。",
+    "discardDraftTitle": "放弃草稿？",
+    "discardDraftDescription": "保存在此设备上的草稿将被删除。",
+    "discardDraftConfirm": "放弃草稿",
+    "slideError": "第 {{index}} 张幻灯片：{{message}}",
     "restoreDraft": "恢复",
     "conflictTitle": "此测验已在其他地方修改",
     "conflictDescription": "请重新加载最新版本，或用你的修改覆盖它。",

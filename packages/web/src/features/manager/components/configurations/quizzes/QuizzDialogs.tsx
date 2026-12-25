@@ -25,6 +25,7 @@ type QuizzDialogsProps = Pick<
   /** Subjects of the selected quizzes, in list order. */
   selectedSubjects: readonly string[]
   handleBulkDelete: () => void
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 const QuizzDialogs = ({
@@ -36,6 +37,7 @@ const QuizzDialogs = ({
   selectionCount,
   selectedSubjects,
   handleBulkDelete,
+  onCloseAutoFocus,
   pendingDuplicate,
   setPendingDuplicate,
   handleDuplicate,
@@ -99,6 +101,7 @@ const QuizzDialogs = ({
         })}
         confirmLabel={t("common:delete")}
         onConfirm={handleDelete}
+        onCloseAutoFocus={onCloseAutoFocus}
       />
 
       <AlertDialog
@@ -122,7 +125,9 @@ const QuizzDialogs = ({
           name: pendingDuplicate?.subject ?? "",
         })}
         confirmLabel={t("manager:quizz.duplicateAction")}
+        confirmVariant="primary"
         onConfirm={handleDuplicate}
+        onCloseAutoFocus={onCloseAutoFocus}
       />
 
       <DialogPanel

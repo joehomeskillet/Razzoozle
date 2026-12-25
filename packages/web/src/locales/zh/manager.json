@@ -913,6 +913,7 @@
     "studentUpdated": "学生已更新",
     "deleteStudent": "删除学生",
     "deleteStudentTitle": "删除学生",
+    "removeStudent": "移除",
     "deleteStudentConfirm": "确定要从班级中删除\"{{name}}\"吗？",
     "studentRemoved": "学生已删除",
     "noStudents": "此班级中没有学生",
@@ -1099,7 +1100,7 @@
   "labels": {
     "title": "标签",
     "description": "定义全局标签（科目）以组织测验、媒体和目录条目。",
-    "emptyState": "尚未定义任何标签。使用下方按钮创建你的第一个标签。",
+    "emptyState": "使用右上角的按钮创建你的第一个标签。",
     "create": "创建标签",
     "namePlaceholder": "标签名称",
     "colorLabel": "颜色",
@@ -1206,6 +1207,7 @@
     "dialogTitle": "选择模板",
     "searchPlaceholder": "搜索模板",
     "allCategories": "全部",
+    "categoryCustom": "自定义",
     "questionCount_other": "{{count}} 个问题",
     "empty": {
       "title": "还没有模板",

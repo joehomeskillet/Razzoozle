@@ -151,6 +151,8 @@
     "sliderCorrect": "La respuesta correcta debe estar dentro del intervalo del control deslizante.",
     "sliderBounds": "Los valores deben estar entre -9007199254740991 y 9007199254740991.",
     "sliderStepPositive": "El tamaño de paso debe ser mayor que 0",
+    "sliderStepRange": "El tamaño del paso no puede ser mayor que el intervalo.",
+    "sliderOffGrid": "La respuesta correcta debe poder seleccionarse con este tamaño de paso.",
     "acceptedAnswersMin": "Indica al menos una respuesta aceptada.",
     "acceptedAnswersMax": "Se permiten como máximo 20 respuestas aceptadas",
     "acceptedAnswerEmpty": "Una respuesta aceptada no puede estar vacía",

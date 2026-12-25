@@ -947,6 +947,7 @@
     "studentUpdated": "Student updated",
     "deleteStudent": "Remove student",
     "deleteStudentTitle": "Remove student",
+    "removeStudent": "Remove",
     "deleteStudentConfirm": "Do you really want to remove \"{{name}}\" from the class?",
     "studentRemoved": "Student removed",
     "noStudents": "No students in this class",
@@ -1099,7 +1100,7 @@
   "labels": {
     "title": "Labels",
     "description": "Define global labels (subjects) for organizing quizzes, media, and catalog entries.",
-    "emptyState": "No labels defined yet. Create your first label with the button below.",
+    "emptyState": "Create your first label using the button at the top right.",
     "create": "Create label",
     "namePlaceholder": "Label name",
     "colorLabel": "Color",
@@ -1206,6 +1207,7 @@
     "dialogTitle": "Choose Template",
     "searchPlaceholder": "Search templates",
     "allCategories": "All",
+    "categoryCustom": "Custom",
     "questionCount_one": "{{count}} question",
     "questionCount_other": "{{count}} questions",
     "empty": {

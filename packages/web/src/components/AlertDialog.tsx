@@ -10,6 +10,7 @@ interface Props {
   title: string
   description: ReactNode
   confirmLabel?: string
+  confirmVariant?: "primary" | "danger"
   onConfirm: () => void
   /** Controlled open state. When provided, the dialog is driven by the caller. */
   open?: boolean
@@ -31,6 +32,7 @@ const AlertDialog = ({
   title,
   description,
   confirmLabel,
+  confirmVariant = "danger",
   onConfirm,
   open,
   onOpenChange,
@@ -81,7 +83,7 @@ const AlertDialog = ({
             </RadixAlertDialog.Cancel>
 
             <RadixAlertDialog.Action asChild>
-              <Button variant="danger" onClick={onConfirm} disabled={confirmDisabled}>
+              <Button variant={confirmVariant} onClick={onConfirm} disabled={confirmDisabled}>
                 {confirmLabel ?? t("common:confirm")}
               </Button>
             </RadixAlertDialog.Action>

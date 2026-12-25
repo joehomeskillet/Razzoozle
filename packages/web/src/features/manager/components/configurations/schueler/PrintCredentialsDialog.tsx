@@ -114,9 +114,14 @@ const PrintCredentialsDialog = ({
     setIsPrinting(true)
     // Use window.print() after render
     setTimeout(() => {
-      window.print()
-      setIsPrinting(false)
-      onOpenChange(false)
+      document.body.setAttribute("data-print-credentials", "")
+      try {
+        window.print()
+      } finally {
+        document.body.removeAttribute("data-print-credentials")
+        setIsPrinting(false)
+        onOpenChange(false)
+      }
     }, 100)
   }, [onOpenChange])
 
@@ -253,7 +258,7 @@ const PrintCredentialsDialog = ({
       {/* Hidden print container — portaled to <body> so the console-shell's
           @media-print display:none cannot swallow it (structural, not CSS). */}
       {createPortal(
-        <div className="print-only" style={{ display: "none" }}>
+        <div className="print-only credential-print" style={{ display: "none" }}>
           {format === "sheets" ? (
             <PrintSheets students={filteredStudents} pins={pinMap} className={selectedClass?.name ?? ""} loginUrl={window.location.origin} />
           ) : (

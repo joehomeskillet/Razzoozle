@@ -7,6 +7,7 @@
   "markAnswerCorrectLabel": "Mark answer {{label}} correct",
   "noQuestionYet": "No question yet",
   "question": {
+    "removeOption": "Remove option",
     "addMediaHint": "Add an image, video or audio to your question",
     "config": {
       "answerTime": "Answer time",
@@ -24,6 +25,7 @@
     "deleteQuestionConfirm": "Are you sure you want to delete this question?",
     "inputLabel": "Question",
     "media": {
+      "alt": "Question image",
       "audio": "Audio",
       "image": "Image",
       "video": "Video",
@@ -224,6 +226,11 @@
     "saveFailed": "The quiz could not be saved.",
     "invalidField": "Check the value in this field.",
     "draftFound": "Local draft from {{date}}",
+    "draftLocked": "Choose how to proceed with the draft before editing.",
+    "discardDraftTitle": "Discard draft?",
+    "discardDraftDescription": "The draft stored on this device will be deleted.",
+    "discardDraftConfirm": "Discard draft",
+    "slideError": "Slide {{index}}: {{message}}",
     "restoreDraft": "Restore",
     "conflictTitle": "This quiz was changed elsewhere",
     "conflictDescription": "Reload the latest version or overwrite it with your changes.",

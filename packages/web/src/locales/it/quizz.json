@@ -5,6 +5,7 @@
   "deleteQuestion": "Elimina domanda",
   "noQuestionYet": "Nessuna domanda ancora",
   "question": {
+    "removeOption": "Rimuovi opzione",
     "addMediaHint": "Aggiungi un'immagine, video o audio alla tua domanda",
     "config": {
       "answerTime": "Tempo di risposta",
@@ -21,6 +22,7 @@
     "deleteQuestion": "Elimina domanda",
     "deleteQuestionConfirm": "Sei sicuro di voler eliminare questa domanda?",
     "media": {
+      "alt": "Immagine della domanda",
       "audio": "Audio",
       "image": "Immagine",
       "video": "Video",
@@ -224,6 +226,11 @@
     "saveFailed": "Impossibile salvare il quiz.",
     "invalidField": "Controlla il valore in questo campo.",
     "draftFound": "Bozza locale del {{date}}",
+    "draftLocked": "Scegli come procedere con la bozza prima di modificare il quiz.",
+    "discardDraftTitle": "Scartare la bozza?",
+    "discardDraftDescription": "La bozza salvata su questo dispositivo verrà eliminata.",
+    "discardDraftConfirm": "Scarta la bozza",
+    "slideError": "Diapositiva {{index}}: {{message}}",
     "restoreDraft": "Ripristina",
     "conflictTitle": "Il quiz è stato modificato altrove",
     "conflictDescription": "Ricarica l’ultima versione o sovrascrivila con le tue modifiche.",
