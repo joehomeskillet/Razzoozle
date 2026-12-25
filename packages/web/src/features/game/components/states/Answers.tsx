@@ -80,6 +80,7 @@ const Answers = ({
     matchItems,
     hotspotSpace,
     displayOrder,
+    serverSeq,
     serverNowMs,
     answerDeadlineAtServerMs,
   },
@@ -88,7 +89,6 @@ const Answers = ({
   const { player, gameId } = usePlayerStore()
   const audience = useGameAudience()
   const muted = useSoundStore((s) => s.muted)
-  const llActive = useLowLatencyStore((s) => s.active)
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
   const clockSynced = useLowLatencyStore((s) => s.synced)
   const playerToken = localStorage.getItem(`player_token:${gameId}`) ?? undefined
@@ -110,10 +110,10 @@ const Answers = ({
   const setSubmittedSlotIndices = useAnswerStore(
     (s) => s.setSubmittedSlotIndices,
   )
-  // Low-latency mode is active for THIS question when the master flag is on and
-  // the payload actually carried a server deadline to count down from.
+  // Every question carries a server deadline; only low-latency mode adds a
+  // sequence, and only then does the server ack answers.
   const hasServerDeadline = typeof answerDeadlineAtServerMs === "number"
-  const lowLatency = llActive && hasServerDeadline
+  const lowLatency = typeof serverSeq === "number" && hasServerDeadline
   // Without a synced clock the deadline cannot be compared with this device.
   const serverCountdown = lowLatency && clockSynced
   // The big screen keeps the authored order it already showed with the question.
@@ -263,8 +263,7 @@ const Answers = ({
 
     setBankChips(chips)
     setPlacedChunks([])
-    setSubmittedChunks(undefined)
-  }, [isSentenceBuilder, shuffledChunks, setSubmittedChunks])
+  }, [isSentenceBuilder, shuffledChunks])
 
   useEffect(() => {
     if (!isSequencing || !shuffledItems) {
@@ -279,8 +278,7 @@ const Answers = ({
 
     setBankChips(chips)
     setPlacedChunks([])
-    setSubmittedChunks(undefined)
-  }, [isSequencing, shuffledItems, setSubmittedChunks])
+  }, [isSequencing, shuffledItems])
 
   // Wortarten: reset the per-token POS picks (and close any open picker) each
   // time a fresh Wortarten question mounts.
@@ -291,8 +289,7 @@ const Answers = ({
 
     setWortartenChoices(new Array(tokens.length).fill(null))
     setOpenTokenIndex(null)
-    setSubmittedChunks(undefined)
-  }, [isWortarten, tokens, setSubmittedChunks])
+  }, [isWortarten, tokens])
 
   useEffect(() => {
     if (isFillBlank && slotOptions) {
@@ -307,14 +304,18 @@ const Answers = ({
   // Fresh question mount (Answers remounts per SELECT_ANSWER): clear every
   // reveal field so a previous question's submission can't leak into this
   // question's SHOW_RESULT. `alreadyAnswered`/`gameId` stay untouched — they
-  // carry the reconnect/resume signal, not a reveal value.
+  // carry the reconnect/resume signal, not a reveal value. A question that is
+  // already answered mounts again too, and its reveal still needs the values.
   useEffect(() => {
+    if (resumeAnswered) return
+
     setSubmittedChunks(undefined)
     setSubmittedText(undefined)
     setSubmittedNumber(undefined)
     setSubmittedPin(undefined)
     setSubmittedSlotIndices(undefined)
   }, [
+    resumeAnswered,
     setSubmittedChunks,
     setSubmittedText,
     setSubmittedNumber,

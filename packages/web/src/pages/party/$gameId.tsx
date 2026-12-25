@@ -208,14 +208,9 @@ export const PlayerGamePage = () => {
 
     const anchored = data as Partial<CommonStatusDataMap["SELECT_ANSWER"]>
 
-    if (
-      typeof anchored?.serverNowMs === "number" ||
-      typeof anchored?.answerDeadlineAtServerMs === "number"
-    ) {
-      setLowLatencyActive(true)
-    }
-
+    // The time anchors are always there, the sequence only in low-latency mode.
     if (typeof anchored?.serverSeq === "number") {
+      setLowLatencyActive(true)
       lastServerSeqRef.current = anchored.serverSeq
     }
   }
@@ -321,10 +316,16 @@ export const PlayerGamePage = () => {
     if (name in GAME_STATE_COMPONENTS) {
       if (name === STATUS.SHOW_QUESTION) {
         receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
+        setAlreadyAnswered(gameIdParam, false)
       }
 
-      if (name === STATUS.SELECT_ANSWER) {
-        setAlreadyAnswered(gameIdParam, false)
+      // The answer lock lasts until the next question: SELECT_ANSWER also comes
+      // again for the same one when the host changes the time.
+      if (
+        name === STATUS.WAIT &&
+        (data as CommonStatusDataMap["WAIT"]).text === "game:waitingForAnswers"
+      ) {
+        setAlreadyAnswered(gameIdParam, true)
       }
 
       syncAnswerClock(name, data)

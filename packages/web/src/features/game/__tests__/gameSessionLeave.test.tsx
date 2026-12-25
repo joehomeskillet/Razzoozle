@@ -5,6 +5,7 @@
 // approach as contexts/socket-context.test.tsx (no jsdom in this package).
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
+import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
@@ -93,6 +94,7 @@ vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
   GAME_STATE_COMPONENTS: {
     WAIT: () => null,
     FINISHED: () => null,
+    SHOW_QUESTION: () => null,
     SELECT_ANSWER: () => {
       useEffect(() => {
         h.answerMounts += 1
@@ -128,6 +130,10 @@ vi.mock(
 vi.mock("@razzoozle/web/features/game/components/states/Ended", () => ({
   default: () => null,
 }))
+vi.mock(
+  "@razzoozle/web/features/game/components/player/PyramidConfidenceSelector",
+  () => ({ default: () => <p>wager</p> }),
+)
 vi.mock("@razzoozle/web/components/Loader", () => ({
   default: () => <i data-testid="loader" />,
 }))
@@ -299,6 +305,8 @@ beforeEach(() => {
   h.playerDialog = null
   h.hostDialog = null
   usePlayerStore.getState().reset()
+  useAnswerStore.getState().reset()
+  useLowLatencyStore.getState().reset()
   useManagerStore.setState({
     status: null,
     gameId: null,
@@ -454,7 +462,7 @@ describe("player route", () => {
     expect(sent(EVENTS.PLAYER.RECONNECT)).toHaveLength(1)
   })
 
-  const reconnectTo = (question: number) =>
+  const reconnectTo = (question: number, alreadyAnswered = false) =>
     receive(EVENTS.PLAYER.SUCCESS_RECONNECT, {
       gameId: "game-a",
       status: {
@@ -463,22 +471,67 @@ describe("player route", () => {
       },
       player: { username: "Ada", points: 300 },
       currentQuestion: { current: question, total: 3 },
-      alreadyAnswered: false,
+      alreadyAnswered,
     })
 
   it("restores a running question like a live one", () => {
-    useLowLatencyStore.getState().reset()
     usePlayerStore.getState().setAvatar("dicebear:fox:1")
     mount(playerRoute)
     reconnectTo(2)
 
     expect(usePlayerStore.getState().status?.name).toBe(STATUS.SELECT_ANSWER)
-    expect(useLowLatencyStore.getState().active).toBe(true)
     expect(usePlayerStore.getState().player).toEqual({
       username: "Ada",
       points: 300,
       avatar: "dicebear:fox:1",
     })
+  })
+
+  it("takes only a server sequence for low latency, not the time anchors", () => {
+    const data = { question: "Q1", serverNowMs: 1, answerDeadlineAtServerMs: 2 }
+    mount(playerRoute)
+    reconnectTo(1)
+    receive(EVENTS.GAME.STATUS, { name: STATUS.SELECT_ANSWER, data })
+    expect(useLowLatencyStore.getState().active).toBe(false)
+
+    receive(EVENTS.GAME.STATUS, {
+      name: STATUS.SELECT_ANSWER,
+      data: { ...data, serverSeq: 1 },
+    })
+    expect(useLowLatencyStore.getState().active).toBe(true)
+  })
+
+  it.each([
+    [
+      "after the answer was confirmed",
+      () => {
+        receive(EVENTS.GAME.STATUS, { name: STATUS.SELECT_ANSWER, data: {} })
+        receive(EVENTS.GAME.STATUS, {
+          name: STATUS.WAIT,
+          data: { text: "game:waitingForAnswers" },
+        })
+      },
+    ],
+    ["after a reconnect", () => reconnectTo(1, true)],
+  ])("keeps the answer locked when the time is extended %s", (_case, answered) => {
+    const locked = () => useAnswerStore.getState().alreadyAnswered
+    mount(playerRoute)
+    answered()
+    act(() =>
+      usePlayerStore.setState({
+        pyramidTeamSteps: [{ teamId: "red", step: 1 }] as never,
+      }),
+    )
+
+    // The host changes the time: the same question comes again.
+    receive(EVENTS.GAME.STATUS, { name: STATUS.SELECT_ANSWER, data: {} })
+    expect(locked()).toBe(true)
+    expect(allText(container)).toContain("wager")
+
+    receive(EVENTS.GAME.STATUS, { name: STATUS.SHOW_QUESTION, data: {} })
+    receive(EVENTS.GAME.STATUS, { name: STATUS.SELECT_ANSWER, data: {} })
+    expect(locked()).toBe(false)
+    expect(allText(container)).not.toContain("wager")
   })
 
   it("starts over when the reconnect lands in a later question", () => {

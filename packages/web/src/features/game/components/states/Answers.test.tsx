@@ -608,8 +608,8 @@ it("orders the tiles as the question says, for players only", () => {
 })
 
 it("starts a replayed question with the time that is left, before any clock sync", () => {
-  useLowLatencyStore.getState().setActive(true)
   const container = renderChoice({
+    serverSeq: 1,
     serverNowMs: 1_700_000_012_500,
     answerDeadlineAtServerMs: 1_700_000_020_000,
   })
@@ -618,6 +618,39 @@ it("starts a replayed question with the time that is left, before any clock sync
 
   receive(EVENTS.GAME.COOLDOWN, 6)
   expect(container.textContent).toContain("6")
+})
+
+it.each([
+  ["expects no ack in normal mode, even after a low-latency game", undefined, false],
+  ["waits for the ack in low-latency mode", 1, true],
+])("%s", (_title, serverSeq, waits) => {
+  vi.useFakeTimers()
+  try {
+    useLowLatencyStore.getState().setActive(true)
+    const container = renderChoice({
+      serverSeq,
+      serverNowMs: 1_700_000_000_000,
+      answerDeadlineAtServerMs: 1_700_000_020_000,
+    })
+    act(() => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!.click())
+    act(() => void vi.advanceTimersByTime(1000))
+
+    expect(container.textContent?.includes("game:sending")).toBe(waits)
+    expect("clientMessageId" in (sentAnswers()[0] as object)).toBe(waits)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each([
+  ["keeps the given answer for the reveal when the locked question mounts again", true, ["item-2"]],
+  ["drops the previous question's answer when a new question mounts", false, undefined],
+])("%s", (_title, answered, kept) => {
+  useAnswerStore.getState().setAlreadyAnswered("game-1", answered)
+  useAnswerStore.getState().setSubmittedChunks(["item-2"])
+  renderChoice({ type: "sequencing", shuffledItems: SEQUENCING_ITEMS })
+
+  expect(useAnswerStore.getState().submittedChunks).toEqual(kept)
 })
 
 it("keeps the HUD live region mounted and announces only the saved answer", () => {
