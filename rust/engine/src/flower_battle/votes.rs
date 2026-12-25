@@ -59,6 +59,9 @@ pub struct VoteState {
     pub attacker_team_id: TeamId,
     /// For target validation: map of team_id → last team that attacked them.
     pub previous_attacker_by_team: HashMap<TeamId, Option<TeamId>>,
+    /// Offer this session was opened for. Empty when a test builds the vote
+    /// directly. A client that names an offer must match this one.
+    pub offer_id: String,
     /// Pending option_id (set when target vote is opened for acid_rain/locust_swarm).
     pending_option_id: Option<String>,
     evaluated: bool,
@@ -248,6 +251,7 @@ impl VoteState {
             candidates: option_ids,
             attacker_team_id: attacker_team_id.into(),
             previous_attacker_by_team: HashMap::new(),
+            offer_id: String::new(),
             pending_option_id: None,
             evaluated: false,
             cached_result: None,
@@ -271,6 +275,7 @@ impl VoteState {
             candidates: candidate_teams,
             attacker_team_id: attacker_team_id.into(),
             previous_attacker_by_team,
+            offer_id: String::new(),
             pending_option_id: Some(pending_option_id.into()),
             evaluated: false,
             cached_result: None,

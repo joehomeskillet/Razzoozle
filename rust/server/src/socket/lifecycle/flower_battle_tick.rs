@@ -302,7 +302,8 @@ fn offer_and_open_vote(
         .map(|s| s.to_string())
         .collect();
     let seed = offer_seed(game_id, team_id, q_idx);
-    let vote = VoteState::new_powerup(expires_at, seed, options, team_id.to_string());
+    let mut vote = VoteState::new_powerup(expires_at, seed, options, team_id.to_string());
+    vote.offer_id = offer.id.clone();
     game.flower_battle_votes.insert(team_id.to_string(), vote);
 
     emit_powerup_offered(io, game_id, team_id, &offer);

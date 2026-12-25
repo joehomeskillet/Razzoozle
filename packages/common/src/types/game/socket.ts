@@ -462,6 +462,8 @@ export interface FlowerBattlePowerupVote {
   playerToken: string
   /** Echoed in PowerupVoteAck. */
   clientMessageId?: string
+  /** Offer the player voted on. Omitted by tabs opened before this field. */
+  offerId?: string
 }
 
 /**
@@ -498,6 +500,8 @@ export interface FlowerBattleTargetVote {
   playerToken: string
   /** Echoed in PowerupVoteAck. */
   clientMessageId?: string
+  /** Offer the selection came from. Omitted by tabs opened before this field. */
+  offerId?: string
 }
 
 export interface ServerToClientEvents {
