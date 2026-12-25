@@ -76,6 +76,18 @@ Wie viel ist 2+2?,3,4,,,1,15,choice`
     expect(res.questions[0]?.correctAnswerIndex).toBe(0)
   })
 
+  it("detects the separator from quoted headers and reports surplus fields", () => {
+    const res = parseQuestionCsv(
+      'question;answer1;answer2;correctIndex;"note,a,b,c,d,e"\n' +
+      'Gut?;Ja;Nein;0;"two\nlines"\nZuviel?;Ja;Nein;1;note;surplus',
+    )
+
+    expect(res.questions.map(({ line }) => line)).toEqual([2])
+    expect(res.errors).toEqual([
+      expect.objectContaining({ line: 4, code: "extraColumns" }),
+    ])
+  })
+
   it("keeps the file line number when a blank line precedes a bad row", () => {
     const csv = `question,answer1,answer2,correctIndex
 

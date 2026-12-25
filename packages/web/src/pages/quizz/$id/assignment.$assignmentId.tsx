@@ -116,6 +116,7 @@ const AssignmentPlayPage = () => {
     answers,
     error,
     submitError,
+    isSubmittingScore,
     loadQuiz,
     setPlayerName,
     setAssignmentId,
@@ -254,6 +255,21 @@ const AssignmentPlayPage = () => {
 
   // ─ Finished
   if (phase === "finished") {
+    // finishGame clears submitError as soon as a retry starts. Until the
+    // response arrives, keep the result screen (and its replay) hidden so a
+    // second run cannot drop the in-flight submission.
+    if (isSubmittingScore) {
+      return (
+        <section
+          role="status"
+          className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream"
+        >
+          <Loader className="h-20" />
+          <p className="text-xl font-bold text-field-ink">{t("game:sending")}</p>
+        </section>
+      )
+    }
+
     // #471: the score POST was rejected or never reached the server. Same
     // mapping as free solo: retry on network, 429 and 503; a definitive
     // rejection (including 403) does not offer a retry.

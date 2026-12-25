@@ -115,13 +115,17 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
 
     let copy = format!("{id}-copy");
     assert_eq!(
-        duplicate_quiz(&pool, &id, &copy, "Copy", Some(other), Some(other)).await,
-        Err("errors:quizz.notFound".into())
-    );
-    assert_eq!(
-        duplicate_quiz(&pool, &id, &copy, "Copy", Some(owner), Some(owner))
-            .await
-            .unwrap(),
+        duplicate_quiz(
+            &pool,
+            &copy,
+            "Copy",
+            canonical.clone(),
+            None,
+            true,
+            Some(owner)
+        )
+        .await
+        .unwrap(),
         copy
     );
     let copied = get_quiz(&pool, &copy, Some(owner))

@@ -196,7 +196,7 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                     .unwrap_or("")
                     .trim()
                     .to_string();
-                let question = payload
+                let mut question = payload
                     .get("question")
                     .cloned()
                     .unwrap_or(serde_json::Value::Null);
@@ -227,7 +227,7 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                 }
 
                 // Full questionValidator (Node submissionValidator includes questionValidator)
-                if let Err(key) = validation::validate_question(&question) {
+                if let Err(key) = validation::validate_and_normalize_question(&mut question) {
                     socket.emit(constants::manager::SUBMISSION_ERROR, key).ok();
                     return;
                 }

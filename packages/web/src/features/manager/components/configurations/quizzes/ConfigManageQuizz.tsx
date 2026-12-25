@@ -53,6 +53,7 @@ const ConfigManageQuizz = () => {
     dismissImportPreview,
   } = useQuizzManager()
   const { t } = useTranslation()
+  const importPreviewId = "quizz-csv-preview"
   const { klassenEnabled } = useConfig()
   const { labels } = useLabelManager()
   const [activeFilterId, setActiveFilterId] = useState<number | null>(null)
@@ -230,6 +231,7 @@ const ConfigManageQuizz = () => {
           setPendingDuplicate={setPendingDuplicate}
           handleDuplicate={handleDuplicate}
           importPreview={importPreview}
+          importPreviewId={importPreviewId}
           confirmImport={confirmImport}
           dismissImportPreview={dismissImportPreview}
         />
@@ -252,6 +254,7 @@ const ConfigManageQuizz = () => {
             intent: "secondary",
             testId: "quizz-import-btn",
             label: t("manager:quizz.import"),
+            popup: { hasPopup: "dialog", controls: importPreviewId, expanded: Boolean(importPreview) },
             onClick: () => fileInputRef.current?.click(),
           },
           {

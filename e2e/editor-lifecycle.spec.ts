@@ -112,6 +112,28 @@ base("cleanup accepts an empty quiz list", async ({ page }) => {
   }
 })
 
+base("CSV preview returns focus to the import button on Escape and Cancel", async ({ page }) => {
+  await login(page)
+  await page.goto(quizListPath)
+  const trigger = page.getByTestId("quizz-import-btn")
+  const preview = page.getByTestId("quizz-csv-preview")
+
+  for (const close of ["Escape", "Cancel"]) {
+    const fileChooser = page.waitForEvent("filechooser")
+    await trigger.press("Enter")
+    await (await fileChooser).setFiles({
+      name: "Geografie.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("question,answer1,answer2,correctIndex\nBern?,Ja,Nein,0"),
+    })
+    await expect(preview).toBeVisible()
+    if (close === "Escape") await page.keyboard.press("Escape")
+    else await preview.getByRole("button", { name: "Abbrechen", exact: true }).press("Enter")
+    await expect(preview).toBeHidden()
+    await expect(trigger).toBeFocused()
+  }
+})
+
 test("01 saves and reopens Übung Brüche", async ({
   page,
   fixture: { title },

@@ -23,8 +23,8 @@ type ErrorEvent =
   | typeof EVENTS.QUIZZ.ERROR
   | typeof EVENTS.THEME_TEMPLATE.ERROR
 
-/** True confirms the request, a string fails it with that i18n key. */
-type Verdict = boolean | string
+/** True confirms, a string fails, false waits, and null leaves an error unclaimed. */
+type Verdict = boolean | string | null
 
 interface Attempt {
   /** Aborted as soon as the request is over, however it ended. */
@@ -69,9 +69,10 @@ interface Job extends AckRequest {
   settle: (error: string | null) => void
 }
 
-const judge = (job: Job, event: ServerEvent, data: unknown) =>
-  (job.replies[event] as ((data: unknown) => Verdict) | undefined)?.(data) ??
-  false
+const judge = (job: Job, event: ServerEvent, data: unknown) => {
+  const reply = job.replies[event] as ((data: unknown) => Verdict) | undefined
+  return reply ? reply(data) : null
+}
 
 /**
  * Sends one request at a time and waits for its reply. The server's replies
@@ -170,12 +171,13 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
 
   const handleError = (error: unknown) => {
     const job = running ?? (overdue?.onLate && overdue)
-    errorClaimed = job !== undefined
-    if (!job) return
-    const verdict = job.replies[errorEvent]
-      ? judge(job, errorEvent, error)
-      : (error as string)
-    if (verdict) conclude(job, verdict === true ? null : verdict)
+    const verdict = !job
+      ? null
+      : job.replies[errorEvent]
+        ? judge(job, errorEvent, error)
+        : (error as string)
+    errorClaimed = verdict !== null
+    if (job && verdict) conclude(job, verdict === true ? null : verdict)
   }
 
   const conclude = (job: Job, error: string | null) => {
