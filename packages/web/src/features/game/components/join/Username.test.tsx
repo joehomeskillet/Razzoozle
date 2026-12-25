@@ -15,7 +15,9 @@ const TOO_SHORT = errorsDe.auth.usernameTooShort
 const DUPLICATE = errorsDe.game.duplicateName
 const GENERAL = gameDe.joinTimeout
 const CLASS_GENERIC = gameDe.classJoin.error
+const CLASS_NAME = "Anna"
 const PIN = "🐱🐶🐭🐹"
+const PIN_SYMBOLS = ["🐱", "🐶", "🐭", "🐹"]
 
 const socketHarness = vi.hoisted(() => {
   const handlers = new Map<string, Set<(message: string) => void>>()
@@ -458,7 +460,7 @@ function mountClassJoin() {
   vi.stubGlobal("fetch", () => new Promise(() => {}))
   usePlayerStore.getState().join("game-1", {
     klassen: true,
-    roster: [{ studentId: 1, displayName: "Mia", alreadyJoined: false }],
+    roster: [{ studentId: 1, displayName: CLASS_NAME, alreadyJoined: false }],
   })
   mount(<Username />)
   selectClassName()
@@ -477,8 +479,43 @@ function expectAttemptKept() {
     container as DomNode,
     (node) => node.getAttribute("role") === "option" && node.getAttribute("aria-selected") === "true",
   )
-  expect(selected?.textContent).toContain("Mia")
-  expect(container?.textContent).toContain("Beitreten als Mia")
+  expect(selected?.textContent).toContain(CLASS_NAME)
+  expect(container?.textContent).toContain(`Beitreten als ${CLASS_NAME}`)
+}
+
+function submitClassJoin() {
+  const button = findNode(
+    container as DomNode,
+    (node) => node.getAttribute("data-testid") === "class-join-submit",
+  )
+  if (!button) throw new Error("class join submit missing")
+  act(() => {
+    reactHandler(button, "onClick")({ type: "click" })
+  })
+}
+
+function expectClassLogin() {
+  expect(socketHarness.emit).toHaveBeenCalledWith(
+    EVENTS.PLAYER.LOGIN,
+    expect.objectContaining({
+      gameId: "game-1",
+      data: expect.objectContaining({
+        username: CLASS_NAME,
+        studentId: 1,
+        emojiPin: PIN_SYMBOLS,
+      }),
+    }),
+  )
+}
+
+function beginClassAttempt() {
+  mountClassJoin()
+  submitClassJoin()
+  expectClassLogin()
+}
+
+function alertNode(): DomNode | null {
+  return findNode(container as DomNode, (node) => node.getAttribute("role") === "alert")
 }
 
 function expectLinkedClassError(message: string) {
@@ -567,7 +604,7 @@ describe("PlayerAuthPage error messages", () => {
   })
 
   it("keeps the class attempt and hides credential oracles", () => {
-    mountClassJoin()
+    beginClassAttempt()
     fireClassError("errors:game.invalidCredentials")
     expectLinkedClassError(CLASS_GENERIC)
     expect(container?.textContent).not.toContain(errorsDe.game.invalidCredentials)
@@ -588,14 +625,14 @@ describe("PlayerAuthPage error messages", () => {
     ["errors:game.notFound", errorsDe.game.notFound],
     ["errors:game.expired", errorsDe.game.expired],
   ] as const)("names %s with its own text", (key, copy) => {
-    mountClassJoin()
+    beginClassAttempt()
     fireClassError(key)
     expectLinkedClassError(copy)
     expect(container?.textContent).not.toContain(CLASS_GENERIC)
   })
 
   it("uses the general join message for an unknown key and plain text", () => {
-    mountClassJoin()
+    beginClassAttempt()
     fireClassError("errors:game.notARealKey")
     expectLinkedClassError(GENERAL)
     expect(classErrorNode()?.textContent).not.toBe(CLASS_GENERIC)
@@ -603,5 +640,47 @@ describe("PlayerAuthPage error messages", () => {
     fireClassError("plain server text")
     expectLinkedClassError(GENERAL)
     expect(container?.textContent).not.toContain("plain server text")
+  })
+
+  it("clears the class alert on resubmit and announces the same rejection again", () => {
+    beginClassAttempt()
+    fireClassError("errors:game.locked")
+    expectLinkedClassError(errorsDe.game.locked)
+    const firstAlert = classErrorNode()
+
+    submitClassJoin()
+    expect(classErrorNode()).toBeNull()
+    expectAttemptKept()
+    expect(socketHarness.emit).toHaveBeenCalledTimes(2)
+    expectClassLogin()
+
+    fireClassError("errors:game.locked")
+    expectLinkedClassError(errorsDe.game.locked)
+    expect(classErrorNode()).not.toBe(firstAlert)
+  })
+
+  it("keeps class mode for an empty roster and shows the server reason", () => {
+    vi.stubGlobal("fetch", () => new Promise(() => {}))
+    usePlayerStore.getState().join("game-1", { klassen: true, roster: [] })
+    mount(<Username />)
+
+    expect(
+      findNode(container as DomNode, (node) => node.getAttribute("data-testid") === "username-input"),
+    ).toBeNull()
+    expect(container?.textContent).toContain(gameDe.classJoin.heading)
+    expect(container?.textContent).toContain(gameDe.nameSelect.empty)
+
+    fireClassError("errors:game.invalidCredentials")
+    const generic = alertNode()
+    expect(generic?.textContent).toBe(CLASS_GENERIC)
+    expect(container?.textContent).not.toContain(errorsDe.game.invalidCredentials)
+    expect(`${generic?.className ?? ""} ${generic?.getAttribute("class") ?? ""}`).toContain(
+      "text-status-offline-text",
+    )
+
+    fireClassError("errors:game.notFound")
+    expect(alertNode()?.textContent).toBe(errorsDe.game.notFound)
+    expect(toastError).not.toHaveBeenCalled()
+    expect(socketHarness.emit).not.toHaveBeenCalled()
   })
 })

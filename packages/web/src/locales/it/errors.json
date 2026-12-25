@@ -16,7 +16,7 @@
     "invalid": "Questo avatar non è supportato."
   },
   "game": {
-    "expired": "Partita terminata",
+    "expired": "Partita scaduta",
     "gameEnded": "La partita è terminata",
     "gameFull": "Questa partita è piena",
     "invalidAnswer": "Risposta non valida",

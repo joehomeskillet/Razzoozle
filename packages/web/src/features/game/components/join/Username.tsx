@@ -132,6 +132,9 @@ const Username = () => {
       return
     }
 
+    // Drop the previous alert so the same rejection mounts a new one and is read again.
+    setKlassError("")
+
     const style =
       AVATAR_STYLES[Math.floor(Math.random() * AVATAR_STYLES.length)]!
     const seed =
@@ -218,8 +221,8 @@ const Username = () => {
     navigate({ to: "/party/$gameId", params: { gameId: payload.gameId } })
   })
 
-  // Class-mode flow
-  if (klassen && roster.length > 0) {
+  // Class mode, including an empty roster. The free-text form would hide klassError.
+  if (klassen) {
     return (
       <Card>
         <div className="space-y-4">
@@ -264,7 +267,7 @@ const Username = () => {
 
           {/* Before a name is chosen there is no PIN field to describe. */}
           {klassError && selectedStudentId === null && (
-            <p role="alert" className="mt-2 text-sm font-semibold text-state-wrong">
+            <p role="alert" className="mt-2 text-sm font-semibold text-status-offline-text">
               {klassError}
             </p>
           )}
