@@ -6,7 +6,7 @@ import { act } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import ConfigResults from "./ConfigResults"
-import { mount, reply, resetHarness, toast } from "./testHarness"
+import { mount, reply, resetHarness, sent, toast } from "./testHarness"
 
 // Radix portals into document.body and restores focus on a timer. The shared
 // test document has neither events nor focus, so this file supplies them.
@@ -552,6 +552,12 @@ const results = vi.hoisted(() => [
     date: "2026-12-24T10:00:00Z",
     playerCount: 2,
   },
+  {
+    id: "result-2",
+    subject: "Dezimalzahlen",
+    date: "2026-12-24T11:00:00Z",
+    playerCount: 3,
+  },
 ])
 
 const writeText = vi.fn(() => Promise.resolve())
@@ -612,12 +618,21 @@ let view: DomNode
 
 const body = () => document.body as unknown as DomNode
 
-const shareButton = () => {
+const shareButton = (index = 0) => {
   const button = findAll(
     view,
     (node) => attribute(node, "aria-label") === "manager:result.share.action",
-  )[0]
-  if (!button) throw new Error("share button missing")
+  )[index]
+  if (!button) throw new Error(`share button missing at index ${index}`)
+  return button
+}
+
+const openRowButton = (index = 0) => {
+  const button = findAll(
+    view,
+    (node) => attribute(node, "aria-label") === "manager:result.open",
+  )[index]
+  if (!button) throw new Error(`row open button missing at index ${index}`)
   return button
 }
 
@@ -650,9 +665,9 @@ const settle = async () => {
   })
 }
 
-const openShare = async () => {
+const openShare = async (index = 0) => {
   document.body.focus()
-  const button = shareButton()
+  const button = shareButton(index)
   await click(button)
   if (!dialogs()[0]) throw new Error("share dialog did not open")
   return button
@@ -709,8 +724,11 @@ it("opens a finished result while nothing is being shared", async () => {
   expect(resultModal()?.textContent).toBe("result-1")
 })
 
-it("holds a late result behind the share dialog until that dialog closes", async () => {
-  await openShare()
+it("discards an in-flight detail reply when opening share on another row and returns focus", async () => {
+  await click(openRowButton(0))
+  expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1"])
+
+  const shareB = await openShare(1)
   await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
 
   expect(dialogs()).toHaveLength(1)
@@ -720,6 +738,26 @@ it("holds a late result behind the share dialog until that dialog closes", async
   await settle()
 
   expect(dialogs()).toHaveLength(0)
-  expect(resultModal()?.textContent).toBe("result-1")
+  expect(resultModal()?.textContent ?? null).toBeNull()
+  expect(document.activeElement).toBe(shareB)
   expect(writeText).not.toHaveBeenCalled()
+})
+
+it("ignores a pending detail reply even if it arrives after the share dialog closed, and lets reopening work", async () => {
+  await click(openRowButton(0))
+  expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1"])
+
+  const shareB = await openShare(1)
+  await click(dialogButton("common:cancel"))
+  await settle()
+
+  expect(dialogs()).toHaveLength(0)
+  expect(document.activeElement).toBe(shareB)
+
+  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
+  expect(resultModal()?.textContent ?? null).toBeNull()
+
+  await click(openRowButton(0))
+  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
+  expect(resultModal()?.textContent).toBe("result-1")
 })

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import {
   FakeFileReader,
   mountHook,
+  reconnect,
   reply,
   resetHarness,
   sent,
@@ -15,6 +16,7 @@ import {
   toast,
   unmount,
 } from "../testHarness"
+import { UPLOAD_TIMEOUT_MS } from "../useAckQueue"
 import { useConfigTheme } from "./useConfigTheme"
 
 const mocks = vi.hoisted(() => ({
@@ -190,4 +192,97 @@ it.each([true, false])("retains an uploaded sound across tab changes (return bef
       sounds: expect.objectContaining({ [slot]: assetRef }),
     }),
   ])
+})
+
+it.each([true, false])(
+  "applies a late BACKGROUND_UPLOADED reply after the upload queue timed out (unmounted: %s)",
+  async (leaveWhileWaiting) => {
+    const slot = "auth"
+    const path = "/media/backgrounds/auth-late.png"
+    let tab = await mountHook(useConfigTheme)
+    vi.stubGlobal("FileReader", FakeFileReader)
+    vi.useFakeTimers()
+
+    await act(async () => {
+      tab().handleUpload(slot)(new File(["x"], "large.png", { type: "image/png" }))
+    })
+    expect(sent(EVENTS.MANAGER.UPLOAD_BACKGROUND)).toHaveLength(1)
+    expect(tab().pendingSlot).toBe(slot)
+
+    await act(async () => vi.advanceTimersByTime(UPLOAD_TIMEOUT_MS))
+    expect(tab().pendingSlot).toBeNull()
+    expect(tab().slotErrors[slot]).toBe("errors:connection.timeout")
+    expect(tab().uploading).toBe(false)
+
+    if (leaveWhileWaiting) await unmount()
+
+    await reply(EVENTS.MANAGER.BACKGROUND_UPLOADED, { slot, path })
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:theme.toast.imageUploaded")
+
+    if (leaveWhileWaiting) tab = await mountHook(useConfigTheme)
+
+    expect(tab().slotErrors[slot]).toBeUndefined()
+    expect(tab().draft.backgrounds[slot]).toBe(path)
+    expect(mocks.shouldBlock(leaving)).toBe(true)
+  },
+)
+
+it("does not let an earlier upload overwrite a newer upload for the same slot", async () => {
+  const slot = "auth"
+  const tab = await mountHook(useConfigTheme)
+  vi.stubGlobal("FileReader", FakeFileReader)
+  vi.useFakeTimers()
+
+  await act(async () => {
+    tab().handleUpload(slot)(new File(["old"], "old.png", { type: "image/png" }))
+  })
+  await act(async () => vi.advanceTimersByTime(UPLOAD_TIMEOUT_MS))
+  expect(tab().slotErrors[slot]).toBe("errors:connection.timeout")
+
+  // Start a newer upload on the same slot; the timed-out job is dropped on reconnect.
+  await act(async () => {
+    tab().handleUpload(slot)(new File(["new"], "new.png", { type: "image/png" }))
+  })
+  expect(reconnect).toHaveBeenCalledOnce()
+  expect(tab().slotErrors[slot]).toBeUndefined()
+  expect(tab().pendingSlot).toBe(slot)
+
+  await setConnected(true)
+  expect(sent(EVENTS.MANAGER.UPLOAD_BACKGROUND)).toHaveLength(2)
+
+  await reply(EVENTS.MANAGER.BACKGROUND_UPLOADED, {
+    slot,
+    path: "/media/backgrounds/auth-new.png",
+  })
+  expect(tab().draft.backgrounds[slot]).toBe("/media/backgrounds/auth-new.png")
+  expect(tab().pendingSlot).toBeNull()
+  expect(tab().slotErrors[slot]).toBeUndefined()
+})
+
+it("keeps the newer queued upload when an older in-flight upload finishes first", async () => {
+  const slot = "auth"
+  const tab = await mountHook(useConfigTheme)
+  vi.stubGlobal("FileReader", FakeFileReader)
+
+  await act(async () => {
+    tab().handleUpload(slot)(new File(["old"], "old.png", { type: "image/png" }))
+    tab().handleUpload(slot)(new File(["new"], "new.png", { type: "image/png" }))
+  })
+  expect(sent(EVENTS.MANAGER.UPLOAD_BACKGROUND)).toHaveLength(1)
+
+  await reply(EVENTS.MANAGER.BACKGROUND_UPLOADED, {
+    slot,
+    path: "/media/backgrounds/auth-old.png",
+  })
+  expect(tab().draft.backgrounds[slot]).toBeNull()
+  expect(tab().pendingSlot).toBe(slot)
+  expect(toast.success).not.toHaveBeenCalled()
+
+  await reply(EVENTS.MANAGER.BACKGROUND_UPLOADED, {
+    slot,
+    path: "/media/backgrounds/auth-new.png",
+  })
+  expect(tab().draft.backgrounds[slot]).toBe("/media/backgrounds/auth-new.png")
+  expect(tab().pendingSlot).toBeNull()
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:theme.toast.imageUploaded")
 })

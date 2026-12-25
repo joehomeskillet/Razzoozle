@@ -67,10 +67,11 @@ const ConfigResults = () => {
   } | null>(null)
   const [pendingShareId, setPendingShareId] = useState<string | null>(null)
   const shareReturnFocus = useRef<HTMLElement | null>(null)
-  // A detail reply can land while Teilen is open. Hold it, or the result
-  // window stacks on that dialog and takes focus.
   const shareOpen = useRef(false)
-  const deferredResult = useRef<GameResult | null>(null)
+  // Opening Teilen discards in-flight detail requests so late replies open
+  // neither over the dialog nor after it closes.
+  const pendingDetailIds = useRef(new Set<string>())
+  const discardedDetailIds = useRef(new Set<string>())
   const [bulkConfirm, setBulkConfirm] = useState(false)
   const [typeConfirmValue, setTypeConfirmValue] = useState("")
   const { t } = useTranslation()
@@ -102,15 +103,19 @@ const ConfigResults = () => {
   useEvent(
     EVENTS.RESULTS.DATA,
     useCallback((data) => {
+      pendingDetailIds.current.delete(data.id)
       if (shareOpen.current) {
-        deferredResult.current = data
+        discardedDetailIds.current.delete(data.id)
         return
       }
+      if (discardedDetailIds.current.delete(data.id)) return
       setSelectedResult(data)
     }, []),
   )
 
   const handleOpen = (id: string) => () => {
+    discardedDetailIds.current.delete(id)
+    pendingDetailIds.current.add(id)
     socket.emit(EVENTS.RESULTS.GET, id)
   }
 
@@ -187,6 +192,10 @@ const ConfigResults = () => {
       trigger && typeof (trigger as HTMLElement).focus === "function"
         ? (trigger as HTMLElement)
         : null
+    for (const detailId of pendingDetailIds.current) {
+      discardedDetailIds.current.add(detailId)
+    }
+    pendingDetailIds.current.clear()
     shareOpen.current = true
     setPendingShareId(id)
   }
@@ -196,12 +205,8 @@ const ConfigResults = () => {
     shareReturnFocus.current = null
     shareOpen.current = false
     setPendingShareId(null)
-    const deferred = deferredResult.current
-    deferredResult.current = null
-    if (deferred) setSelectedResult(deferred)
     // After the dialog unmounts. Radix restores focus on a timer as well.
-    // The held detail opens its own window and takes focus from there.
-    if (returnFocus && !deferred) setTimeout(() => returnFocus.focus(), 0)
+    if (returnFocus) setTimeout(() => returnFocus.focus(), 0)
   }
 
   const confirmShare = async () => {

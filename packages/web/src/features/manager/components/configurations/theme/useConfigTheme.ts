@@ -45,6 +45,10 @@ const changePendingUploads = (delta: 1 | -1) =>
 const hasUnappliedUploads = ({ pending, images }: ReturnType<typeof useThemeUploads.getState>) =>
   pending > 0 || images !== null
 
+// Tracks the latest upload per slot so a late ack never overwrites a newer one.
+let nextUploadId = 0
+const latestUploadIds: Partial<Record<ThemeSlot, number>> = {}
+
 export const useConfigTheme = () => {
   const { socket } = useSocket()
   const { theme, setTheme } = useThemeStore()
@@ -254,10 +258,26 @@ export const useConfigTheme = () => {
       return
     }
 
+    const uploadId = ++nextUploadId
+    latestUploadIds[slot] = uploadId
     setSlotError(slot, null)
     setPendingSlot(slot)
     const token = useManagerStore.getState().token
     changePendingUploads(1)
+
+    const recordUpload = (path: string) => {
+      if (latestUploadIds[slot] !== uploadId) return
+      if (useManagerStore.getState().token !== token) return
+      useThemeUploads.setState(({ images }) => ({
+        images: {
+          token,
+          paths: {
+            ...(images?.token === token ? images.paths : {}),
+            [slot]: path,
+          },
+        },
+      }))
+    }
 
     enqueue(
       [
@@ -268,28 +288,29 @@ export const useConfigTheme = () => {
           replies: {
             [EVENTS.MANAGER.BACKGROUND_UPLOADED]: (uploaded) => {
               if (uploaded.slot !== slot) return false
-              if (useManagerStore.getState().token === token) {
-                useThemeUploads.setState(({ images }) => ({
-                  images: {
-                    token,
-                    paths: {
-                      ...(images?.token === token ? images.paths : {}),
-                      [slot]: uploaded.path,
-                    },
-                  },
-                }))
-              }
+              recordUpload(uploaded.path)
               return true
             },
           },
           timeoutMs: UPLOAD_TIMEOUT_MS,
+          onLate: (error) => {
+            if (latestUploadIds[slot] !== uploadId) return
+            if (!error) {
+              setSlotError(slot, null)
+              toast.success(t("manager:theme.toast.imageUploaded"))
+            } else if (error !== "errors:connection.interrupted") {
+              setSlotError(slot, error)
+            }
+          },
         },
       ],
       ({ error }) => {
-        setPendingSlot((current) => (current === slot ? null : current))
-        setSlotError(slot, error)
+        if (latestUploadIds[slot] === uploadId) {
+          setPendingSlot((current) => (current === slot ? null : current))
+          setSlotError(slot, error)
+          if (!error) toast.success(t("manager:theme.toast.imageUploaded"))
+        }
         changePendingUploads(-1)
-        if (!error) toast.success(t("manager:theme.toast.imageUploaded"))
       },
     )
   }
