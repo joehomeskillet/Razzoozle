@@ -200,7 +200,9 @@
     "tapHint": "Tippe jedes Wort, um seine Wortart zu wählen",
     "disableTokenLabel": "Wort deaktivieren",
     "enableTokenLabel": "Wort aktivieren",
-    "allTokensDisabledError": "Mindestens ein Wort muss aktiv sein"
+    "allTokensDisabledError": "Mindestens ein Wort muss aktiv sein",
+    "tokensOutdated": "Die Wortliste passt nicht mehr zum Satz.",
+    "rebuildTokens": "Wortliste neu bilden"
   },
   "editor": {
     "testPlay": "Probe spielen",

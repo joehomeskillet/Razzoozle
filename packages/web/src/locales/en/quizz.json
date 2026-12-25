@@ -200,7 +200,9 @@
     "tapHint": "Tap each word to select its part of speech",
     "disableTokenLabel": "Disable word",
     "enableTokenLabel": "Enable word",
-    "allTokensDisabledError": "At least one word must be active"
+    "allTokensDisabledError": "At least one word must be active",
+    "tokensOutdated": "The word list no longer matches the sentence.",
+    "rebuildTokens": "Rebuild word list"
   },
   "editor": {
     "testPlay": "Test play",

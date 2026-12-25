@@ -200,7 +200,9 @@
     "tapHint": "点击每个词来选择其词性",
     "disableTokenLabel": "禁用单词",
     "enableTokenLabel": "启用单词",
-    "allTokensDisabledError": "至少有一个单词必须处于活跃状态"
+    "allTokensDisabledError": "至少有一个单词必须处于活跃状态",
+    "tokensOutdated": "词语列表与句子不再匹配。",
+    "rebuildTokens": "重新生成词语列表"
   },
   "editor": {
     "testPlay": "试玩",
