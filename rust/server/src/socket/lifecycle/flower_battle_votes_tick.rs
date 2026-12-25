@@ -2,11 +2,15 @@
 
 use crate::state::{get_now_ms, Game};
 use razzoozle_engine::flower_battle::{
-    apply_effects, offer_seed, powerup_requires_target, record_attack, validate_target_choice,
-    OfferedEffect, VoteState, VotingResult, OPTION_ACID_RAIN, OPTION_FERTILIZER,
-    OPTION_LOCUST_SWARM, OPTION_SUNBEAM, OPTION_UMBRELLA_SHIELD, TARGET_VOTE_TIMEOUT_MS,
+    apply_effects, offer_seed, parse_offer_options, powerup_requires_target, record_attack,
+    validate_target_choice, OfferedEffect, VoteKind, VoteState, VotingResult, OPTION_ACID_RAIN,
+    OPTION_FERTILIZER, OPTION_LOCUST_SWARM, OPTION_SUNBEAM, OPTION_UMBRELLA_SHIELD,
+    TARGET_VOTE_TIMEOUT_MS,
 };
-use razzoozle_protocol::experience::{PowerupTargetCandidate, PowerupTargetVote};
+use razzoozle_protocol::constants;
+use razzoozle_protocol::experience::{PowerupSelected, PowerupTargetCandidate, PowerupTargetVote};
+use razzoozle_protocol::player::Player;
+use razzoozle_protocol::status::{GameStatus, WaitData};
 use socketioxide::SocketIo;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -30,7 +34,11 @@ pub async fn resolve_votes_before_reveal(
         if !is_flower_battle(&game) || game.flower_battle_effects.victory_resolved {
             return;
         }
-        evaluate_all_votes(io, &mut game, game_id, /*allow_open_target=*/ true)
+        let opened = evaluate_all_votes(io, &mut game, game_id, /*allow_open_target=*/ true);
+        if opened {
+            show_question_closed(io, &game, game_id);
+        }
+        opened
     };
 
     if need_target_wait {
@@ -41,6 +49,69 @@ pub async fn resolve_votes_before_reveal(
         }
         let _ = evaluate_all_votes(io, &mut game, game_id, /*allow_open_target=*/ false);
     }
+}
+
+/// The answer window is over, but SHOW_RESULT only follows the target vote.
+/// Stop the visible countdown at 0 and move every player off the answer fields,
+/// like a submitted answer does. The target vote dialog stays on top of WAIT.
+fn show_question_closed(io: &SocketIo, game: &Game, game_id: &str) {
+    io.to(game_id.to_string())
+        .emit(constants::game::COOLDOWN, &0)
+        .ok();
+    let wait_status = GameStatus::Wait(WaitData {
+        text: "game:waitingForAnswers".to_string(),
+        team_mode: None,
+    });
+    for player in game.players.iter().filter(|player| player.connected) {
+        let Ok(socket_id) = player.id.parse() else {
+            continue;
+        };
+        if let Some(socket) = io.get_socket(socket_id) {
+            socket.emit(constants::game::STATUS, &wait_status).ok();
+        }
+    }
+}
+
+/// The target vote a returning player can still take part in: `POWERUP_SELECTED`
+/// is sent only once, and their new socket missed it.
+///
+/// `None` without an open target vote of the player's own team and after their vote.
+pub fn open_target_vote_for_reconnect(
+    game_id: &str,
+    game: &Game,
+    player: &Player,
+) -> Option<PowerupSelected> {
+    let team_id = player.team_id.as_deref()?;
+    let vote = game.flower_battle_votes.get(team_id)?;
+    if vote.kind != VoteKind::Target
+        || vote.deadline_ms <= get_now_ms() as i64
+        || vote.votes.contains_key(&player.client_id)
+    {
+        return None;
+    }
+    let option_id = vote.pending_option_id()?;
+    let (_, offer) = game
+        .flower_battle_offers
+        .iter()
+        .filter(|((gid, tid, _), _)| gid == game_id && tid == team_id)
+        .max_by_key(|((_, _, q), _)| *q)?;
+    let mut candidates = target_candidates(game, team_id);
+    // Teams that joined after the vote opened are no legal target.
+    candidates.retain(|candidate| vote.candidates.contains(&candidate.team_id));
+    Some(PowerupSelected {
+        game_id: game_id.to_string(),
+        team_id: team_id.to_string(),
+        offer_id: offer.id.clone(),
+        option_index: parse_offer_options(&offer.offer_type)
+            .iter()
+            .position(|option| *option == option_id)?,
+        option_id: option_id.to_string(),
+        selected_at_server_ms: offer.expires_at,
+        target_vote: Some(PowerupTargetVote {
+            deadline_at_server_ms: vote.deadline_ms,
+            candidates,
+        }),
+    })
 }
 
 /// Returns true if any new target vote was opened (caller should wait).

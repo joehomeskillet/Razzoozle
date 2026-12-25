@@ -1127,6 +1127,7 @@ fn player_reconnect_replays_the_open_question_on_the_current_server_clock() {
         test_quiz(),
     );
     game.engine.phase = GamePhase::SelectAnswer;
+    game.deadline_instant = Some(tokio::time::Instant::now() + std::time::Duration::from_secs(20));
     game.last_manager_status = Some((
         Status::SelectAnswer,
         serde_json::json!({

@@ -4,6 +4,7 @@ use crate::socket::lifecycle::flower_battle_emit::{
     migrate_socket_keyed_cache, open_offer_for_reconnect,
     player_status_for_reconnect as flower_battle_status_for_reconnect,
 };
+use crate::socket::lifecycle::flower_battle_votes_tick::open_target_vote_for_reconnect;
 use crate::socket::manager::game_flow::deep_sea_display::player_status_for_reconnect as deep_sea_status_for_reconnect;
 use crate::socket::manager::game_flow::pyramid_display::player_status_for_reconnect as pyramid_status_for_reconnect;
 use crate::socket::status_emit::build_player_finale_replay;
@@ -347,15 +348,22 @@ pub(super) fn send_player_state(
     socket
         .emit(constants::player::SUCCESS_RECONNECT, &payload)
         .ok();
-    // After the state: the client matches the offer against its team in there.
-    let open_offer = game
+    // After the state: the client matches the vote against its team in there.
+    let player = game
         .players
         .iter()
-        .find(|player| player.client_id == client_id)
-        .and_then(|player| open_offer_for_reconnect(game_id, &game, player));
-    if let Some(offer) = open_offer {
+        .find(|player| player.client_id == client_id);
+    if let Some(offer) = player.and_then(|player| open_offer_for_reconnect(game_id, &game, player))
+    {
         socket
             .emit(constants::flower_battle::POWERUP_OFFERED, &offer)
+            .ok();
+    }
+    if let Some(selected) =
+        player.and_then(|player| open_target_vote_for_reconnect(game_id, &game, player))
+    {
+        socket
+            .emit(constants::flower_battle::POWERUP_SELECTED, &selected)
             .ok();
     }
     if let Some(transition) = terminal_transition {
@@ -628,6 +636,8 @@ mod tests {
             // The next question opens. This player skipped only the first one.
             game.engine.current_question_index = 1;
             game.engine.phase = GamePhase::SelectAnswer;
+            game.deadline_instant =
+                Some(tokio::time::Instant::now() + std::time::Duration::from_secs(20));
         }
         let opened: GameStatus = serde_json::from_value(serde_json::json!({
             "name": "SELECT_ANSWER",
@@ -685,6 +695,8 @@ mod tests {
                 game.engine.start().unwrap();
                 game.engine.show_question(0).unwrap();
                 game.engine.open_answers().unwrap();
+                game.deadline_instant =
+                    Some(tokio::time::Instant::now() + std::time::Duration::from_secs(20));
                 game.engine
                     .record_answer("client-a", Some(1), None, None)
                     .unwrap();
@@ -826,7 +838,21 @@ mod tests {
 
         game_ref.lock().unwrap().engine.phase = GamePhase::SelectAnswer;
         assert_eq!(reconnect().await, ["state"], "next question open");
-        game_ref.lock().unwrap().engine.phase = GamePhase::ShowResult;
+        {
+            // Sent, but the answers are not open yet.
+            let mut game = game_ref.lock().unwrap();
+            game.engine.phase = GamePhase::ShowQuestion;
+            game.last_manager_status = Some((
+                razzoozle_protocol::status::Status::ShowQuestion,
+                serde_json::json!({ "question": "Next?" }),
+            ));
+        }
+        assert_eq!(reconnect().await, ["state"], "next question shown");
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.engine.phase = GamePhase::ShowResult;
+            game.last_manager_status = None;
+        }
 
         game_ref
             .lock()
@@ -871,6 +897,8 @@ mod tests {
                     game.engine.start().unwrap();
                     game.engine.show_question(0).unwrap();
                     game.engine.open_answers().unwrap();
+                    game.deadline_instant =
+                        Some(tokio::time::Instant::now() + std::time::Duration::from_secs(20));
                 }
                 let opened: GameStatus = serde_json::from_value(serde_json::json!({
                     "name": "SELECT_ANSWER",

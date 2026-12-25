@@ -591,6 +591,15 @@ impl Game {
                     "teamMode": self.selected_modes.team_mode.unwrap_or(false),
                 }),
             ),
+            // The answer window is over, the reveal still waits for a target vote.
+            Some((Status::SelectAnswer, _))
+                if phase == GamePhase::SelectAnswer && !self.answer_window_open() =>
+            {
+                (
+                    "WAIT".to_string(),
+                    serde_json::json!({ "text": "game:waitingForAnswers" }),
+                )
+            }
             Some((Status::SelectAnswer, data)) if phase == GamePhase::SelectAnswer => {
                 let mut data = data.clone();
                 // The deadline is absolute: with the current clock next to it the
