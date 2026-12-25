@@ -13,8 +13,10 @@ import {
   fire,
   mountEditor,
   perform,
+  render,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import QuestionEditorMedia from "./QuestionEditorMedia"
@@ -53,7 +55,10 @@ const typeUrl = (value: string) =>
 const media = () => editor.questions.map((q) => q.media?.url)
 
 beforeEach(setupDom)
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 describe("generated and uploaded images", () => {
   it("reach the question they were requested for", () => {
@@ -106,7 +111,7 @@ describe("generated and uploaded images", () => {
     )
   })
 
-  it("uploads land on the question the file was chosen for", () => {
+  const chooseImage = () => {
     vi.stubGlobal(
       "FileReader",
       class {
@@ -117,18 +122,72 @@ describe("generated and uploaded images", () => {
         }
       },
     )
-    mountEditor(<QuestionEditorMedia />, [choice("A"), choice("B")])
     perform(() =>
       find((p) => p.type === "file").onChange({
         target: { files: [{ name: "a.png", size: 10 }], value: "a.png" },
       }),
     )
-    expect(emitted(MANAGER.SUBMIT_UPLOAD_IMAGE)).toHaveLength(1)
+  }
+
+  it("uploads manager images to the library and applies the matching asset to the original question", () => {
+    mountEditor(<QuestionEditorMedia />, [choice("A"), choice("B")])
+    chooseImage()
+
+    const uploads = emitted(EVENTS.MEDIA.UPLOAD)
+    expect(uploads).toEqual([
+      expect.objectContaining({
+        category: "questions",
+        dataUrl: "data:image/png;base64,AA==",
+      }),
+    ])
+    expect(emitted(MANAGER.SUBMIT_UPLOAD_IMAGE)).toEqual([])
+    const { filename } = uploads[0] as { filename: string }
+    const savedFilename = `${filename.slice(0, -4)}-9ce1f56a.webp`
+    const url = `/media/questions/${savedFilename}`
 
     perform(() => editor.setCurrentIndex(1))
-    fire(MANAGER.UPLOAD_IMAGE_SUCCESS, { url: "/media/a.webp" })
+    fire(EVENTS.MEDIA.UPLOAD_SUCCESS)
+    expect(emitted(EVENTS.MEDIA.LIST)).toHaveLength(1)
+    const other = {
+      filename: "a-20da061b.webp",
+      url: "/media/questions/a-20da061b.webp",
+      category: "questions",
+      type: "image",
+    }
+    fire(EVENTS.MEDIA.DATA, [other])
+    expect(media()).toEqual([undefined, undefined])
 
-    expect(media()).toEqual(["/media/a.webp", undefined])
+    fire(EVENTS.MEDIA.DATA, [other, { ...other, filename: savedFilename, url }])
+
+    expect(media()).toEqual([url, undefined])
+  })
+
+  it("releases a manager upload when its asset does not arrive", () => {
+    vi.useFakeTimers()
+    mountEditor(<QuestionEditorMedia />, [choice("A")])
+    chooseImage()
+    fire(EVENTS.MEDIA.UPLOAD_SUCCESS)
+    fire(EVENTS.MEDIA.DATA, [])
+
+    perform(() => vi.runOnlyPendingTimers())
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:connection.timeout")
+    chooseImage()
+    expect(emitted(EVENTS.MEDIA.UPLOAD)).toHaveLength(2)
+  })
+
+  it("keeps the public submission upload path", () => {
+    render(
+      <QuizzEditorProvider isManager={false}>
+        <QuestionEditorMedia />
+      </QuizzEditorProvider>,
+    )
+    chooseImage()
+
+    expect(emitted(MANAGER.SUBMIT_UPLOAD_IMAGE)).toEqual([
+      { filename: "a.png", dataUrl: "data:image/png;base64,AA==" },
+    ])
+    expect(emitted(EVENTS.MEDIA.UPLOAD)).toEqual([])
   })
 
   it("can be requested again after the connection dropped", () => {
