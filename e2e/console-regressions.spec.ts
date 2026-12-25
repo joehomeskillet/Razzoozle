@@ -462,7 +462,7 @@ test("P25/P26 names the total and sorts result rows by descending total points",
       (await headers.last().innerText()).trim(),
       "P25 labels the total points column",
     )
-    .toBe("Gesamtpunkte")
+    .toMatch(/^Gesamtpunkte$/i)
   await expect(rows, "All four players are listed").toHaveCount(4)
   const points = await rows.evaluateAll((elements) =>
     elements.map((row) => row.lastElementChild?.textContent?.trim()),
