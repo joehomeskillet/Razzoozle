@@ -123,6 +123,7 @@ export function SatelliteManagerPage() {
   const session = useManagerGameSession(pin ? undefined : gameIdParam, {
     onConnect: joinByPin,
     reconnectIfConnected: true,
+    shownGameId: gameIdParam,
   })
 
   // The server sends the game state before PAIR_SUCCESS names the game, so a

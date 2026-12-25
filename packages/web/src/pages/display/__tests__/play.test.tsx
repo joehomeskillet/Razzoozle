@@ -24,6 +24,7 @@ const { store, handlers, socket, search } = vi.hoisted(() => {
     setExperienceTransition: (transition: unknown) => {
       state.experienceTransition = transition
     },
+    setFlowerBattleWinnerTeamIds: vi.fn(),
   }
 
   return {
@@ -395,6 +396,18 @@ describe("display/play reconnect", () => {
       [EVENTS.DISPLAY.PIN_JOIN, { pin: "123456", gameId: "game-a" }],
     ])
     expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([])
+  })
+
+  it("takes the Flower Battle winners only from the PIN's confirmed game", () => {
+    rememberPin()
+    mount()
+    connect()
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-b" })
+
+    receive(EVENTS.FLOWER_BATTLE.GAME_COMPLETED, { gameId: "game-a", winnerTeamIds: ["red"] })
+    expect(store.setFlowerBattleWinnerTeamIds).not.toHaveBeenCalled()
+    receive(EVENTS.FLOWER_BATTLE.GAME_COMPLETED, { gameId: "game-b", winnerTeamIds: ["blue"] })
+    expect(store.setFlowerBattleWinnerTeamIds).toHaveBeenCalledExactlyOnceWith(["blue"])
   })
 
   it("retains the PIN's confirmed game after the page remounts", () => {

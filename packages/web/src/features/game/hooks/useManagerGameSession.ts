@@ -24,6 +24,9 @@ interface ManagerGameSessionOptions {
   // When true, also fire MANAGER.RECONNECT immediately on mount if the socket
   // is already connected (in-app navigation that skips a fresh `connect`).
   reconnectIfConnected?: boolean
+  // The game on screen when no `gameId` is passed: a PIN-paired display must not
+  // send MANAGER.RECONNECT. Defaults to `gameId`.
+  shownGameId?: string
 }
 
 // UseManagerGameSession — shared socket wiring for the three manager-presentation
@@ -41,7 +44,12 @@ export const useManagerGameSession = (
   gameId: string | undefined,
   options: ManagerGameSessionOptions = {},
 ) => {
-  const { onConnect, onReset, reconnectIfConnected } = options
+  const {
+    onConnect,
+    onReset,
+    reconnectIfConnected,
+    shownGameId = gameId,
+  } = options
   const { socket } = useSocket()
   const { status, experienceTransition, setGameId, setStatus, setPlayers, setTotalPlayers, resetStatus, setExperienceTransition, setFlowerBattleWinnerTeamIds } =
     useManagerStore()
@@ -53,7 +61,7 @@ export const useManagerGameSession = (
 
   useEvent(EVENTS.FLOWER_BATTLE.GAME_COMPLETED, (payload) => {
     // A display paired to another game can still get events of the previous one.
-    if ("winnerTeamIds" in payload && payload.gameId === gameId) {
+    if ("winnerTeamIds" in payload && payload.gameId === shownGameId) {
       setFlowerBattleWinnerTeamIds(payload.winnerTeamIds)
     }
   })
