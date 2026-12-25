@@ -211,4 +211,19 @@ describe("PyramidDisplay — Content-Free Display (static fallback, SSR)", () =>
     expect(markup).toContain('data-testid="pyramid-canvas-slot"')
     expect(markup).toContain("var(--pyramid-sky)")
   })
+
+  it("selects low render quality automatically on weak hardware", () => {
+    vi.stubGlobal("navigator", {
+      hardwareConcurrency: 8,
+      connection: { saveData: true },
+    })
+    try {
+      const markup = renderToStaticMarkup(
+        <PyramidDisplay data={{ mode: "pyramid", phase: "climbing" }} />,
+      )
+      expect(markup).toContain('data-quality="low"')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

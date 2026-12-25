@@ -65,7 +65,7 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
               </span>
               <span aria-hidden="true">{row.rank}.</span>
             </span>
-            <span title={row.username} className="line-clamp-2 min-w-0 flex-1 wrap-anywhere sm:line-clamp-1">
+            <span title={row.username} className="min-w-0 flex-1 max-sm:line-clamp-2 max-sm:wrap-anywhere sm:truncate">
               {row.username}
             </span>
             <span className="shrink-0 font-bold tabular-nums">

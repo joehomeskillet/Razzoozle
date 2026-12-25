@@ -116,7 +116,7 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints }: Props) => {
                 </div>
 
                 {/* Score */}
-                <span className="shrink-0 rounded-lg bg-field-ink/5 px-3 py-1 text-lg font-bold tabular-nums slashed-zero text-field-ink">
+                <span className="shrink-0 rounded-lg bg-surface-2 supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/5 px-3 py-1 text-lg font-bold tabular-nums slashed-zero text-field-ink">
                   {entry.score}
                 </span>
               </motion.li>

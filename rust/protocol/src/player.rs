@@ -71,7 +71,8 @@ pub enum AnswerAckReason {
     InvalidAnswer,
 }
 
-/// Answer ack payload (low-latency mode).
+/// Verdict on one answer. Sent for every answer with a `client_message_id`, and
+/// for every accepted one in low-latency mode.
 /// Emitted on `player:answerAck`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -106,6 +107,11 @@ pub struct PlayerSuccessReconnect {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub already_answered: Option<bool>,
+    /// Set with `already_answered` when the player skipped the question: it is
+    /// locked for them, but there is no answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub skipped: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub flower_battle_player_status: Option<FlowerBattlePlayerStatus>,
@@ -458,6 +464,7 @@ mod tests {
                 total: 5,
             },
             already_answered: Some(true),
+            skipped: None,
             flower_battle_player_status: None,
             pyramid_player_status: None,
             deep_sea_player_status: None,

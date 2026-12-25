@@ -138,8 +138,10 @@ export function HotspotImage({
         })}
         data-testid={isSolo ? "solo-hotspot-image" : "hotspot-image"}
         className={clsx(
-          // Without these units (Chrome 100) the frame just takes the full width.
-          "min-h-[min(56.25cqw,12rem,45dvh)] shrink basis-[min(56.25cqw,45dvh,max(12rem,100dvh-28rem))] self-center supports-[height:1dvh]:w-auto",
+          `min-h-[min(56.25vw,12rem,45vh)] basis-[min(56.25vw,45vh,max(12rem,100vh-28rem))]
+           supports-[width:1cqw]:supports-[height:1dvh]:min-h-[min(56.25cqw,12rem,45dvh)]
+           supports-[width:1cqw]:supports-[height:1dvh]:basis-[min(56.25cqw,45dvh,max(12rem,100dvh-28rem))]
+           shrink self-center supports-[height:1dvh]:w-auto`,
           "peer relative aspect-video w-full cursor-crosshair overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
           disabled && "cursor-not-allowed opacity-90",
@@ -182,7 +184,7 @@ export function HotspotImage({
             return (
               <div
                 key={i}
-                className="pointer-events-none absolute border-2 border-[var(--state-correct)] bg-[var(--state-correct)]/25"
+                className="pointer-events-none absolute border-2 border-[var(--state-correct)] bg-state-correct-soft"
                 style={{
                   left: box.left,
                   top: box.top,

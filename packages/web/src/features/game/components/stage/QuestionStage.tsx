@@ -10,6 +10,10 @@ import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 
 const ActionRowContext = createContext<HTMLElement | null>(null)
 
+export function useHasActionRowPortal(): boolean {
+  return Boolean(useContext(ActionRowContext))
+}
+
 /**
  * Submit row of an answer board. A stage with `fitContent` shows it in its fixed
  * action row, below the scrolling content; elsewhere it stays inside the board.
@@ -122,13 +126,16 @@ export function QuestionStage({
                   audience === "player" ? "gap-2" : "gap-3",
                   // A phone scrolls a long question in place. Nobody scrolls the beamer.
                   audience === "player" &&
-                    `[&>h2]:max-h-[calc(3lh+0.25rem)] [&>h2]:overflow-y-auto [&>h2]:pb-1
-                     [@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(5lh+0.25rem)]`,
+                    `[&>h2]:max-h-[calc(4em+0.25rem)] supports-[height:1lh]:[&>h2]:max-h-[calc(3lh+0.25rem)]
+                     [&>h2]:overflow-y-auto [&>h2]:pb-1
+                     [@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(6.67em+0.25rem)]
+                     supports-[height:1lh]:[@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(5lh+0.25rem)]`,
                   sharedRow && "max-sm:contents max-sm:[&>h2]:col-span-2",
                 )
-              : `${reservedLines} justify-center-safe overflow-y-auto overscroll-contain [&>*]:shrink-0
+              : `${reservedLines} overflow-y-auto overscroll-contain [&>*]:shrink-0 [&>h2]:my-auto
                  [@media(height<40rem)]:min-h-min [@media(height<40rem)]:overflow-visible
-                 [@media(height<40rem)]:[&>h2]:max-h-[5lh] [@media(height<40rem)]:[&>h2]:overflow-y-auto`,
+                 [@media(height<40rem)]:[&>h2]:max-h-[7em] supports-[height:1lh]:[@media(height<40rem)]:[&>h2]:max-h-[5lh]
+                 [@media(height<40rem)]:[&>h2]:overflow-y-auto`,
           lowSharedRow && `[@media(height<40rem)]:contents [@media(height<40rem)]:[&>h2]:text-xl
                              [@media(height<40rem)]:[&>h2]:col-span-2 [@media(height<40rem)]:[&>h2]:self-center`,
         )}
@@ -158,7 +165,8 @@ export function QuestionStage({
                     video && "[@media(height>=36rem)]:max-sm:min-h-32",
                     // The stage keeps the answers in view, so the picture gives way first.
                     audience === "player"
-                      ? "[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140dvh-45.5rem),15rem)]"
+                      ? `[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140vh-45.5rem),15rem)]
+                         supports-[height:100dvh]:[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140dvh-45.5rem),15rem)]`
                       : "sm:min-h-40",
                     sharedRow && "max-sm:h-full",
                   ]

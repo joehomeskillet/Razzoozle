@@ -10,7 +10,12 @@ import QRCode from "./QRCode"
 
 const VALUE = "https://quiz.example/?pin=123456"
 const append = vi.fn()
+const rendererOptions = vi.fn()
 class Renderer {
+  constructor(options: unknown) {
+    rendererOptions(options)
+  }
+
   append = append
   update = vi.fn()
 }
@@ -112,6 +117,14 @@ it("renews a request that hangs and draws the code once", async () => {
   expect(scripts).toHaveLength(1)
   expect(append).toHaveBeenCalledTimes(1)
   expect(text(frame)).not.toContain(VALUE)
+})
+
+it("gives the renderer a fixed white background for scanning", async () => {
+  await show()
+  await load()
+  expect(rendererOptions).toHaveBeenCalledWith(expect.objectContaining({
+    backgroundOptions: { color: "white" },
+  }))
 })
 
 it("aborts each hanging download before retrying or closing the QR", async () => {

@@ -43,6 +43,7 @@ it.each([20, 26])("caps the stalled countdown at the current %d s question lengt
   render(
     <AnswersHud
       submitted={false}
+      sending={false}
       data={{
         question: "One?",
         time: 20,

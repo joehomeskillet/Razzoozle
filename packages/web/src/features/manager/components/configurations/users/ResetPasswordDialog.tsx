@@ -35,6 +35,7 @@ export default function ResetPasswordDialog({
         if (!open) onClose()
       }}
       titleId="reset-user-password-dialog-title"
+      subtitle={<span className="break-words">{user.username}</span>}
       title={
         <span className="flex items-center gap-2">
           <Key aria-hidden="true" className="size-5 text-[var(--ink-muted)]" />
@@ -64,6 +65,7 @@ export default function ResetPasswordDialog({
             value={newPassword}
             onChange={(e) => onPasswordChange(e.target.value)}
             placeholder={t("manager:users.enterNewPassword")}
+            className="w-full"
             required
           />
         </div>

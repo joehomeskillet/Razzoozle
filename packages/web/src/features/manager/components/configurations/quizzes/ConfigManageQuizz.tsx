@@ -93,9 +93,9 @@ const ConfigManageQuizz = () => {
     [filteredActive],
   )
   const selection = useEntitySelection(selectableQuizIds)
-  const selectedSubjects = filteredActive
-    .filter((quiz) => selection.selected.has(quiz.id))
-    .map((quiz) => quiz.subject)
+  const selectedSubjects = bulkDeleteOpen
+    ? filteredActive.filter((quiz) => selection.selected.has(quiz.id)).map((quiz) => quiz.subject)
+    : []
 
   const listRef = useRef<HTMLElement>(null)
   const focusList = () => listRef.current?.focus()
@@ -189,12 +189,13 @@ const ConfigManageQuizz = () => {
               size="sm"
               variant="danger"
               className="rounded-lg"
+              disabled={busy}
               onClick={() => setBulkDeleteOpen(true)}
               classNameContent="min-w-0 gap-1"
             >
               <Trash2 className="size-4 shrink-0" aria-hidden />
               <span className="min-w-0 truncate">
-                {t("manager:quizz.bulkDelete")}
+                {t("manager:bulk.deleteSelected")}
               </span>
             </Button>
           </BulkActionToolbar>
@@ -246,6 +247,7 @@ const ConfigManageQuizz = () => {
           setPendingDelete={setPendingDelete}
           handleDelete={handleDelete}
           bulkDeleteOpen={bulkDeleteOpen}
+          busy={busy}
           setBulkDeleteOpen={setBulkDeleteOpen}
           selectionCount={selection.selected.size}
           selectedSubjects={selectedSubjects}

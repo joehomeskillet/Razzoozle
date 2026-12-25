@@ -1,4 +1,10 @@
 {
+  "entry": {
+    "teachers": "For teachers",
+    "back": "Back to game PIN",
+    "about": "About Razzoozle",
+    "source": "Source code"
+  },
   "home": "Go to home",
   "back": "Back",
   "networkError": "Network error",

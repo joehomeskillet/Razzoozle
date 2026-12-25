@@ -25,14 +25,12 @@ const SelectAllControl = ({
     <div className="flex min-h-11 shrink-0 items-center gap-3">
       <Checkbox
         id={id}
+        label={t("manager:bulk.selectAll")}
         checked={allSelected}
         indeterminate={someSelected}
         onChange={onToggleAll}
         data-testid={dataTestId}
       />
-      <label htmlFor={id} className="cursor-pointer text-sm font-medium text-[var(--ink)]">
-        {t("manager:bulk.selectAll")}
-      </label>
       <span
         className="ml-auto text-sm tabular-nums text-[var(--ink-subtle)]"
         aria-live="polite"

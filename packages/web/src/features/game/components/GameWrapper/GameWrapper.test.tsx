@@ -131,6 +131,8 @@ import { preloadFirstCorrectSound } from "@razzoozle/web/features/game/utils/fir
 import { usePodiumSoundPreload } from "@razzoozle/web/features/game/utils/sfx"
 
 import GameWrapper from "./GameWrapper"
+import { SequencingBoard } from "../answers/SequencingBoard"
+import { cleanup, find, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 
 beforeEach(() => {
   socketState.isConnected = true
@@ -957,5 +959,27 @@ describe("GameWrapper player Flower HUD chrome (WP-946-C3)", () => {
     expect(contentKeyOf(html)).toBe("flowerBattle")
     // Player footer (username/points) remains for score continuity.
     expect(html).toContain('data-testid="player-footer"')
+  })
+
+  it("flushes the sticky submit bar with the bottom of the player shell", () => {
+    setupDom()
+    const shellClasses = () => find((props) => props["data-content-transition-key"] !== undefined)
+      .className.split(/\s+/)
+    const show = (child: ReactNode) => render(
+      <GameWrapper statusName={STATUS.WAIT}>
+        {child}
+      </GameWrapper>,
+    )
+
+    try {
+      show(<SequencingBoard value={{ bank: [], placed: [] }} onChange={vi.fn()} onSubmit={vi.fn()} disabled={false} />)
+      expect(shellClasses()).toContain("pb-0")
+      expect(shellClasses()).not.toContain("pb-4")
+
+      show(null)
+      expect(shellClasses()).toContain("pb-4")
+    } finally {
+      cleanup()
+    }
   })
 })
