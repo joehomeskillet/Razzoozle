@@ -85,10 +85,14 @@ describe("Bildzone auf Deutsch", () => {
     expect(percent("w")).toBe("40 %")
     expect(percent("h")).toBe("50 %")
 
-    const field = find((props) => props["data-testid"] === "droppin-x-0")
-    perform(() => field.onChange({ target: { value: "0.25" } }))
+    const readX = () => find((props) => props["data-testid"] === "droppin-x-0")
+    expect(readX().value).toBe("20")
+    expect(readX().min).toBe(0)
+    expect(readX().max).toBe(60)
+    perform(() => readX().onChange({ target: { value: "25" } }))
 
     const stored = editor.currentQuestion.hotspots?.[0]
+    expect(readX().value).toBe("25")
     expect(stored).toEqual({ ...zone, x: 0.25 })
     expect(stored?.x).toBeGreaterThanOrEqual(0)
     expect(stored?.x).toBeLessThanOrEqual(1)
@@ -112,12 +116,16 @@ describe("Abgelehnte Bildzone", () => {
 
   afterEach(cleanup)
 
-  it("zeigt bei maximal 0.75 den wirksamen Zonenwert statt 90 %", () => {
-    const field = find((props) => props["data-testid"] === "droppin-x-0")
-    perform(() => field.onChange({ target: { value: "0.9" } }))
+  it("zeigt bei maximal 75 Prozent den wirksamen Zonenwert statt 90", () => {
+    const readX = () => find((props) => props["data-testid"] === "droppin-x-0")
+    expect(readX().value).toBe("20")
+    expect(readX().min).toBe(0)
+    expect(readX().max).toBe(75)
+    perform(() => readX().onChange({ target: { value: "90" } }))
 
+    expect(readX().value).toBe("90")
     expect(editor.currentQuestion.hotspots?.[0]).toEqual(tight)
-    expect(hasText("0.75")).toBe(true)
+    expect(hasText("0 bis 75")).toBe(true)
     expect(percent("x")).toBe("20 %")
   })
 })

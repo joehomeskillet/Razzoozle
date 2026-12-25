@@ -74,8 +74,20 @@ const FIELD_LABEL = {
   h: "height",
 } as const
 
-/** Percent of a coordinate that is stored from 0 to 1. */
-const percentText = (fraction: number) => String(Math.round(fraction * 10000) / 100)
+/** Percent of a coordinate that is stored from 0 to 1. Two decimals match four stored decimals. */
+const percentNumber = (fraction: number) => Math.round(fraction * 10000) / 100
+
+const percentText = (fraction: number) => String(percentNumber(fraction))
+
+/**
+ * The field speaks percent. Divide by 100 before the geometry check, which still
+ * speaks 0 to 1. Unfinished text stays unfinished so that check can ignore it.
+ */
+const fractionTextFromPercent = (raw: string): string => {
+  const trimmed = raw.trim()
+  if (trimmed === "" || !Number.isFinite(Number(trimmed))) return trimmed
+  return String(Number(trimmed) / 100)
+}
 
 /**
  * Map stored frame zones onto the picture. Zones that only cover the
@@ -440,7 +452,12 @@ const QuestionEditorDropPin = () => {
               ? clampZone({ ...zone, [key]: 1, [side]: Math.max(zone[side], persisted[index]?.[side] ?? 0) })[key]
               : 1
             const invalid = rejected?.id === fieldId && raw !== undefined
-            const coordinate = raw === undefined ? null : nextCoordinateText(raw, min, max)
+            const shownMin = percentNumber(min)
+            const shownMax = percentNumber(max)
+            const coordinate =
+              raw === undefined
+                ? null
+                : nextCoordinateText(fractionTextFromPercent(raw), min, max)
             // Rejected text is not stored. The percent stays on the zone that still applies.
             const percentSource =
               coordinate === null || coordinate.rejected ? zone[key] : coordinate.value
@@ -457,21 +474,25 @@ const QuestionEditorDropPin = () => {
                     )}
                   </span>
                   <NumberInput
-                    min={min}
-                    max={max}
-                    step={0.01}
+                    min={shownMin}
+                    max={shownMax}
+                    step={1}
                     aria-invalid={invalid || undefined}
                     aria-describedby={invalid ? rangeErrorId : undefined}
-                    value={raw ?? zone[key]}
+                    value={raw ?? percentText(zone[key])}
                     onChange={(event) => {
-                      const { text, value, ...result } = nextCoordinateText(
-                        event.target.value,
+                      const typed = event.target.value
+                      const fractionText = fractionTextFromPercent(typed)
+                      const { text, value, rejected: outOfRange } = nextCoordinateText(
+                        fractionText,
                         min,
                         max,
                       )
-                      setRawFields((prev) => ({ ...prev, [fieldId]: text }))
+                      const display =
+                        text === fractionText || value === null ? typed : percentText(value)
+                      setRawFields((prev) => ({ ...prev, [fieldId]: display }))
                       if (value === null) {
-                        setRejected(result.rejected ? { id: fieldId, min, max } : null)
+                        setRejected(outOfRange ? { id: fieldId, min, max } : null)
                         return
                       }
                       apply(
@@ -498,8 +519,8 @@ const QuestionEditorDropPin = () => {
                   >
                     {t("dropPin.outOfRange", {
                       field: label,
-                      min: rejected.min,
-                      max: rejected.max,
+                      min: percentNumber(rejected.min),
+                      max: percentNumber(rejected.max),
                     })}
                   </p>
                 )}
