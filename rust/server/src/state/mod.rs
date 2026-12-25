@@ -16,7 +16,7 @@ mod role_tests;
 pub mod snapshot;
 pub mod socket_role;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use game::{Game, PlayerItemInventory, PyramidSpawnState};
 pub use rate_limit::{client_throttle_key, RateLimiter};
