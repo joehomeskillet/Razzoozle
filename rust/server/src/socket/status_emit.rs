@@ -21,7 +21,6 @@
 //!
 //! Display emit does **not** require a connected manager socket.
 
-use crate::socket::lifecycle::deep_sea_tick::emit_deep_sea_player_statuses;
 use crate::socket::lifecycle::flower_battle_emit::{self, is_flower_battle};
 use crate::socket::lifecycle::pyramid_items_emit::emit_pyramid_player_statuses;
 use crate::socket::manager::game_flow::{deep_sea_display, flower_battle_display, pyramid_display};
@@ -379,7 +378,7 @@ fn emit_experience_to_display_room(
 }
 
 /// After `after_reveal_tick`: emit personalized-display `resolution` from post-tick state,
-/// plus each PyramidClimb or DeepSeaEscape player's own status (no-op in other modes).
+/// plus each PyramidClimb player's own status (no-op in other modes).
 /// No-op when Classic/None or when the tick already finished the game.
 pub fn emit_post_reveal_resolution(io: &SocketIo, game_ref: &Arc<Mutex<Game>>, game_id: &str) {
     let game = game_ref.lock().unwrap();
@@ -395,7 +394,6 @@ pub fn emit_post_reveal_resolution(io: &SocketIo, game_ref: &Arc<Mutex<Game>>, g
     // Reconnect cannot capture old state and send it after this live revision.
     emit_experience_to_display_room(io, game_id, &transition);
     emit_pyramid_player_statuses(io, game_id, &game);
-    emit_deep_sea_player_statuses(io, game_id, &game);
 }
 
 /// Re-project an accepted Pyramid item immediately to Presenter/Display.

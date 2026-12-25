@@ -861,88 +861,186 @@ async fn pyramid_players_get_their_own_status_before_answers_open_on_wire() {
 }
 
 /// The phone HUD used to keep the zeros of the first reconnect payload for the
-/// whole game. Every resolution must bring it level with the beamer.
+/// whole game. Every resolution must bring it level with the beamer, and so must
+/// a reload. Runs the real question loop and the real reconnect over the wire.
 #[tokio::test]
-async fn deep_sea_players_get_the_beamer_progress_after_each_resolution_on_wire() {
-    use crate::socket::manager::game_flow::deep_sea_display::player_status_for_reconnect;
+async fn deep_sea_phones_match_the_beamer_after_each_resolution_and_reload_on_wire() {
     use crate::socket::status_emit::tests::PollingSocketClient;
 
-    let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
-    let game_id = "game-deep-sea-status";
-    let mut game = Game::new(
-        game_id.into(),
-        "DEEP".into(),
-        "offline-manager".into(),
-        "test-quiz".into(),
-        QuizFixture::load().expect("fixture quiz loads"),
-    );
-    game.selected_modes.experience_mode = Some(ExperienceMode::DeepSeaEscape);
-    for (index, name) in ["Ada", "Bo"].into_iter().enumerate() {
-        game.add_player(
-            sockets[index].id.to_string(),
-            format!("client-{index}"),
-            name.into(),
+    // Sockets: Ada, Bo, display, Bo after a reload.
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
+    let mut quiz = QuizFixture::load().expect("fixture quiz loads");
+    // A third question, so that neither played round is the last one.
+    quiz.questions.push(quiz.questions[0].clone());
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    registry.quizzes.insert("test-quiz".into(), quiz);
+    let (game_id, _, _) = registry
+        .create_game(
+            "offline-manager".into(),
+            Some("test-quiz".into()),
+            "manager-client".into(),
+            None,
+            false,
+            serde_json::json!({"enabled": false}),
             None,
         )
         .unwrap();
-        sockets[index].join(game_id).unwrap();
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    let bo_token = {
+        let mut game = game_ref.lock().unwrap();
+        game.selected_modes.experience_mode = Some(ExperienceMode::DeepSeaEscape);
+        game.auto_mode = false;
+        game.add_player(
+            sockets[0].id.to_string(),
+            "client-ada".into(),
+            "Ada".into(),
+            None,
+        )
+        .unwrap();
+        let bo = game
+            .add_player(
+                sockets[1].id.to_string(),
+                "client-bo".into(),
+                "Bo".into(),
+                None,
+            )
+            .unwrap();
+        game.engine.start().unwrap();
+        bo.player_token.unwrap()
+    };
+    for socket in &sockets[..3] {
+        socket.join(game_id.clone()).unwrap();
     }
-    sockets[2].join(game_id).unwrap();
     sockets[2].join(format!("display:{game_id}")).unwrap();
-    game.engine.phase = GamePhase::ShowResult;
-    let game_ref = Arc::new(Mutex::new(game));
+    let registry = Arc::new(RwLock::new(registry));
+    crate::socket::player::register(
+        &sockets[3],
+        crate::socket::HandlerCtx {
+            registry: registry.clone(),
+            io: io.clone(),
+            client_id: "client-bo".into(),
+            db_pool: None,
+            session_token: None,
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        },
+    );
 
-    for (points, progress, ranks) in [
-        ([1000, 440], [1.0, 0.44], [1, 2]),
-        ([1000, 2000], [0.5, 1.0], [2, 1]),
-    ] {
+    // Everything a socket got so far.
+    let received = |index: usize| {
+        sockets[index].emit("test:done", &true).unwrap();
+        let client = &clients[index];
+        async move {
+            let mut events = Vec::new();
+            while !events.iter().any(|(event, _)| event == "test:done") {
+                events.extend(client.poll_events().await);
+            }
+            events
+        }
+    };
+    let payloads = |events: &[(String, serde_json::Value)], name: &str| {
+        events
+            .iter()
+            .filter(|(event, _)| event == name)
+            .map(|(_, payload)| payload.clone())
+            .collect::<Vec<_>>()
+    };
+    let reach = |phase: GamePhase| {
+        let game_ref = game_ref.clone();
+        async move {
+            for _ in 0..1_000 {
+                if game_ref.lock().unwrap().engine.phase == phase {
+                    // Let the loop arm the abort handle of this phase.
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            panic!("{phase:?} never came");
+        }
+    };
+
+    tokio::time::pause();
+    let lifecycle = tokio::spawn(run_lifecycle_from(io, registry, game_id.clone(), 0, false));
+
+    // Both are right first, then only Ada: Bo falls back. From the second round
+    // on, Bo plays on the reloaded phone.
+    for (round, bo_socket) in [(0, 1), (1, 3)] {
+        reach(GamePhase::SelectAnswer).await;
         {
             let mut game = game_ref.lock().unwrap();
-            for (player, points) in game.engine.players.iter_mut().zip(points) {
-                player.points = points;
+            let right = [1, 2][round];
+            for (client_id, answer) in [("client-ada", right), ("client-bo", 1)] {
+                game.engine
+                    .record_answer(client_id, Some(answer), None, None)
+                    .unwrap();
             }
         }
-        emit_post_reveal_resolution(&io, &game_ref, game_id);
+        assert!(request_abort(&game_ref, GamePhase::SelectAnswer));
+        reach(GamePhase::ShowResult).await;
+        // The loop repeats the resolution after the result dwell.
+        assert!(request_abort(&game_ref, GamePhase::ShowResult));
+        reach(GamePhase::ShowLeaderboard).await;
+        tokio::time::resume();
 
-        let display = clients[2].poll_events().await;
-        assert!(
-            display
-                .iter()
-                .all(|(event, _)| event != constants::player::DEEP_SEA_STATUS),
-            "{display:?}"
-        );
-        let beamer = display
-            .iter()
-            .find(|(event, _)| event == constants::experience::TRANSITION)
-            .map(|(_, transition)| &transition["payload"]["data"]["players"])
+        let display = received(2).await;
+        assert!(payloads(&display, constants::player::DEEP_SEA_STATUS).is_empty());
+        let resolution = payloads(&display, constants::experience::TRANSITION)
+            .into_iter()
+            .filter(|transition| transition["phase"] == "resolution")
+            .next_back()
             .expect("resolution on the display socket");
-
-        for index in 0..2 {
-            let events = clients[index].poll_events().await;
-            // Only the own status: all standings stay off player sockets.
-            assert_eq!(events.len(), 1, "{events:?}");
-            let (event, status) = &events[0];
-            assert_eq!(event, constants::player::DEEP_SEA_STATUS);
-            assert_eq!(status["gameId"], game_id);
-            assert_eq!(status["score"], points[index]);
-            assert_eq!(status["rank"], ranks[index]);
-            assert_eq!(status["progress"], progress[index]);
-
+        let beamer = &resolution["payload"]["data"]["players"];
+        let assert_level_with_beamer = |status: &serde_json::Value| {
             let own_fish = beamer
                 .as_array()
                 .unwrap()
                 .iter()
                 .find(|fish| fish["playerId"] == status["playerId"])
                 .expect("the beamer shows this player's fish");
-            assert_eq!(status["progress"], own_fish["progress"]);
+            for field in ["progress", "score", "rank", "streak"] {
+                assert_eq!(status[field], own_fish[field], "{field}: {status}");
+            }
+        };
 
-            // A reload right after the resolution shows the same state.
-            let game = game_ref.lock().unwrap();
-            let reconnect = player_status_for_reconnect(game_id, &game, &game.players[index]);
-            assert_eq!(status, &serde_json::to_value(reconnect).unwrap());
+        let mut own_statuses = Vec::new();
+        for index in [0, bo_socket] {
+            let events = received(index).await;
+            // All standings stay off player sockets.
+            assert!(payloads(&events, constants::experience::TRANSITION).is_empty());
+            let statuses = payloads(&events, constants::player::DEEP_SEA_STATUS);
+            assert_eq!(statuses.len(), 1, "one status per round: {statuses:?}");
+            assert_eq!(statuses[0]["gameId"], game_id);
+            assert_level_with_beamer(&statuses[0]);
+            own_statuses.extend(statuses);
         }
+        assert_ne!(own_statuses[0]["playerId"], own_statuses[1]["playerId"]);
+        assert_eq!(own_statuses[0]["progress"], 1.0);
+        let bo_progress = own_statuses[1]["progress"].as_f64().unwrap();
+        assert!(bo_progress > 0.0, "{bo_progress}");
+        assert_eq!(bo_progress < 0.9, round == 1, "{bo_progress}");
+
+        // Bo reloads and gets the same state back.
+        clients[3]
+            .emit(
+                constants::player::RECONNECT,
+                serde_json::json!({ "gameId": game_id, "playerToken": bo_token }),
+            )
+            .await;
+        let state = loop {
+            let events = clients[3].poll_events().await;
+            if let Some(state) = payloads(&events, constants::player::SUCCESS_RECONNECT).pop() {
+                break state;
+            }
+        };
+        assert_eq!(state["deepSeaPlayerStatus"], own_statuses[1]);
+        assert_level_with_beamer(&state["deepSeaPlayerStatus"]);
+
+        tokio::time::pause();
+        assert!(request_abort(&game_ref, GamePhase::ShowLeaderboard));
     }
 
+    lifecycle.abort();
     server.abort();
 }
 
