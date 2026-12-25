@@ -23,7 +23,7 @@
     "1": "1st place",
     "2": "2nd place",
     "3": "3rd place",
-    "other": "{{rank}}th place"
+    "other": "Place {{rank}}"
   },
   "rankSuffix": " place",
   "resultBehind": ", behind ",
@@ -37,7 +37,7 @@
   },
   "usernameLabel": "Nickname",
   "usernamePlaceholder": "Username here",
-  "usernameRequired": "Please enter a nickname",
+  "usernameRequired": "Please enter a name",
   "waitingForAnswers": "Waiting for the players to answer",
   "waitingForPlayers": "Waiting for players",
   "waitingToContinue": "Continuing shortly",
@@ -204,7 +204,7 @@
     "rank": "Rank {{rank}}",
     "replay": "Play again",
     "trophies": "My trophies",
-    "noScores": "—"
+    "noScores": "No results yet"
   },
   "reward": {
     "bonusPoints": "Bonus",
@@ -222,6 +222,7 @@
       "accuracy": "Accuracy",
       "correct": "Correct",
       "wrong": "Wrong",
+      "missed": "Unanswered",
       "fastest": "Fastest answer",
       "peakStreak": "Longest streak",
       "noFastest": "—",
@@ -792,7 +793,7 @@
     "slotWrong": "Wrong",
     "correctAnswer": "Correct answer: {{option}}",
     "selectOption": "Select option",
-    "fillAllSlots": "Please fill all blanks",
+    "fillAllSlots": "Please match each item",
     "correctMatches": "Correct matches"
   },
   "dropPin": {
@@ -811,7 +812,8 @@
     "reveal": "Correct zone",
     "correct": "Hit!",
     "incorrect": "Miss",
-    "correctLocation": "Correct location"
+    "correctLocation": "Correct location",
+    "markedOnScreen": "The targets are also marked on the main screen."
   },
   "study": {
     "badge": "Study",
@@ -1024,6 +1026,7 @@
         "label": "Push down",
         "description": "Push another team down one step."
       },
+      "collected": "Collected {{item}}! ({{amount}})",
       "denied": "{{item}} did not work.",
       "applied": "{{item}} used!"
     },

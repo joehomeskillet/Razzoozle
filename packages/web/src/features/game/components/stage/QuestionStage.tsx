@@ -1,5 +1,7 @@
+import { MEDIA_TYPES } from "@razzoozle/common/constants"
+import type { QuestionMedia } from "@razzoozle/common/types/game"
 import clsx from "clsx"
-import { createContext, useContext, useState, type ReactNode } from "react"
+import { createContext, isValidElement, useContext, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { motion } from "motion/react"
 import Markdown from "@razzoozle/web/components/Markdown"
@@ -34,7 +36,7 @@ export interface QuestionStageProps {
   fitContent?: boolean
   /** Kind of `media`: pictures and videos fill the height that is left, audio keeps its own. */
   mediaType?: string
-  /** The HUD shows more than the clock. On phones it then gets a row of its own. */
+  /** The HUD shows more than the clock. It gets its own row while there is enough height. */
   wideHud?: boolean
   /** Question and media rise in. Only for the screen that shows them first. */
   animateQuestion?: boolean
@@ -73,9 +75,14 @@ export function QuestionStage({
       : "text-3xl font-bold md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]"
 
   const sharedRow = fitContent && media && !wideHud
+  // The live player layout shares rows on low screens to leave room for answers.
+  const lowSharedRow = media && audience === "player" && (!fitContent || wideHud)
   // A class per kind instead of :has(), which Chrome 100 does not know.
-  const video = mediaType === "video"
-  const sizedMedia = video || mediaType === "image"
+  const resolvedMediaType = mediaType ?? (isValidElement<{ media?: QuestionMedia }>(media)
+    ? media.props.media?.type ?? media.type
+    : undefined)
+  const video = resolvedMediaType === MEDIA_TYPES.VIDEO
+  const visual = video || resolvedMediaType === MEDIA_TYPES.IMAGE || resolvedMediaType === "img"
 
   // Three lines stay visible for a question that wraps or breaks past two on a phone.
   const reservedLines =
@@ -88,11 +95,15 @@ export function QuestionStage({
       // The beamer has no toolbar or padding above the stage.
       audience === "display" && fitContent && "pt-(--game-space-2)",
     )}>
-      {/* No box of its own, except on phones with media: question, media | HUD, answers. */}
+      {/* No box of its own, except on phones with media: question, media | HUD, answers.
+          Low landscape screens have no height for three rows: question | HUD, media | answers. */}
       <div className={sharedRow
         ? `contents max-sm:grid max-sm:min-h-min max-sm:flex-1 max-sm:grid-cols-stage-media
            max-sm:grid-rows-stage-media max-sm:items-start max-sm:gap-(--game-space-2)`
-        : "contents"}>
+        : lowSharedRow
+          ? `contents [@media(height<40rem)]:grid [@media(height<40rem)]:items-start [@media(height<40rem)]:gap-(--game-space-2)
+             [@media(height<40rem)]:max-sm:grid-cols-stage-media-low [@media(height<40rem)]:sm:grid-cols-stage-media-landscape`
+          : "contents"}>
       {/* Question + optional media. The player has already read the question when the
           answers open, so it only animates where `animateQuestion` is set. */}
       <motion.div
@@ -100,7 +111,8 @@ export function QuestionStage({
         variants={reveal.container()}
         initial={animateQuestion ? "hidden" : false}
         animate="visible"
-        className={`mx-auto inline-flex w-full max-w-7xl flex-1 flex-col items-center gap-(--game-space-5) lg:max-w-[85vw] ${
+        className={clsx(
+          "mx-auto inline-flex w-full max-w-7xl flex-1 flex-col items-center gap-(--game-space-5) lg:max-w-[85vw]",
           !fitContent
             ? "min-h-0 justify-center"
             : media
@@ -116,8 +128,10 @@ export function QuestionStage({
                 )
               : `${reservedLines} justify-center-safe overflow-y-auto overscroll-contain [&>*]:shrink-0
                  [@media(height<40rem)]:min-h-min [@media(height<40rem)]:overflow-visible
-                 [@media(height<40rem)]:[&>h2]:max-h-[5lh] [@media(height<40rem)]:[&>h2]:overflow-y-auto`
-        }`}
+                 [@media(height<40rem)]:[&>h2]:max-h-[5lh] [@media(height<40rem)]:[&>h2]:overflow-y-auto`,
+          lowSharedRow && `[@media(height<40rem)]:contents [@media(height<40rem)]:[&>h2]:text-xl
+                             [@media(height<40rem)]:[&>h2]:col-span-2 [@media(height<40rem)]:[&>h2]:self-center`,
+        )}
       >
         <motion.h2
           variants={reveal.item()}
@@ -134,7 +148,8 @@ export function QuestionStage({
             transition={reveal.spring}
             className={clsx(
               "w-full",
-              fitContent && (sizedMedia
+              lowSharedRow && "[@media(height<40rem)]:sm:row-start-2",
+              fitContent && (visual
                 ? [
                     `relative max-h-60 min-h-24 flex-1 sm:max-h-100
                      [&>:is(img,video)]:absolute [&>:is(img,video)]:inset-0 [&>:is(img,video)]:m-auto
@@ -147,7 +162,7 @@ export function QuestionStage({
                       : "sm:min-h-40",
                     sharedRow && "max-sm:h-full",
                   ]
-                : "[&>audio]:mx-auto [&>audio]:my-0 [&>audio]:block [&>audio]:w-full [&>audio]:max-w-75"),
+                : "flex-none [&>audio]:mx-auto [&>audio]:my-0 [&>audio]:block [&>audio]:w-full [&>audio]:max-w-75"),
             )}
           >
             {media}
@@ -156,20 +171,25 @@ export function QuestionStage({
       </motion.div>
 
       {/* HUD + interaction + actions */}
-      <div className={!fitContent
-        ? "space-y-(--game-space-5)"
-        : `flex flex-col gap-(--game-space-3) ${media ? "shrink-0" : "min-h-0"} ${sharedRow ? "max-sm:contents" : ""}`}>
+      <div className={clsx(
+        fitContent ? "flex flex-col gap-(--game-space-3)" : "space-y-(--game-space-5)",
+        fitContent && (media ? "shrink-0" : "min-h-0"),
+        sharedRow && "max-sm:contents",
+        lowSharedRow && "[@media(height<40rem)]:contents [@media(height<40rem)]:space-y-0 [@media(height<40rem)]:[&>:first-child]:flex-wrap",
+      )}>
         {hud}
 
         {children && (
           <div className={fitContent && !media
             ? "w-full overflow-y-auto overscroll-contain [@media(height<40rem)]:overflow-visible"
-            : `w-full ${sharedRow ? "max-sm:col-span-2" : ""}`}>
+            : `w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow
+                ? "[@media(height<40rem)]:col-span-2 [@media(height<40rem)]:[&>*]:mb-0"
+                : ""}`}>
             <ActionRowContext value={actionRow}>{children}</ActionRowContext>
           </div>
         )}
 
-        {actions && <div className={`w-full ${sharedRow ? "max-sm:col-span-2" : ""}`}>{actions}</div>}
+        {actions && <div className={`w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow ? "[@media(height<40rem)]:col-span-full" : ""}`}>{actions}</div>}
       </div>
       </div>
 

@@ -125,16 +125,26 @@ function routeAssets(manifest, routes, inspect) {
   return files;
 }
 
-function measureJoin(manifest) {
-  const vendors = JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/join-vendors.json'), 'utf8'));
+export function measureJoin(manifest, distPath = webDistPath) {
+  const { packages, importers } = JSON.parse(fs.readFileSync(path.join(distPath, '.vite/join-vendors.json'), 'utf8'));
   const forbidden = [];
   const files = routeAssets(manifest, joinRoutes, (file, chain) => {
-    for (const name of vendors[file] ?? []) {
-      forbidden.push(`${name}: ${chain.join(' -> ')}`);
-    }
+    const names = [...(packages[file] ?? [])];
+    if (/^assets\/(?:experience-pixi-|mode-|zod-|configurations-|QuizzEditorShell-|vendor-markdown-)/u.test(file)) names.push(file);
+    if (names.length === 0) return;
+    // Name the source modules behind each step, so that the import to change is known.
+    const trail = chain.map((step, index) => {
+      // A package can also share the last chunk with the module that imports it.
+      const targets = index + 1 < chain.length ? [chain[index + 1]] : names;
+      const modules = targets.flatMap((target) => importers[step]?.[target] ?? []);
+      const sources = modules.filter((id) => !id.startsWith('node_modules/'));
+      return [step, ...(sources.length ? sources : modules).map((id) => `    imported by ${id}`)].join('\n');
+    }).join('\n  -> ');
+    forbidden.push(`${names.join(', ')}:\n  ${trail}`);
   });
+  assert.equal(forbidden.length, 0, `Forbidden code in the static join path (stage, validation, console or Markdown):\n${forbidden.join('\n')}`);
   files.add('index.html');
-  const gzipBytes = (file) => gzipSync(fs.readFileSync(path.join(webDistPath, file))).length;
+  const gzipBytes = (file) => gzipSync(fs.readFileSync(path.join(distPath, file))).length;
   const staticBytes = [...files].reduce((sum, file) => sum + gzipBytes(file), 0);
   console.log(`Join HTML, JS and CSS: ${files.size} files, ${staticBytes} gzip bytes (${(staticBytes / 1024).toFixed(2)} KiB)`);
 
@@ -147,8 +157,6 @@ function measureJoin(manifest) {
   const totalBytes = staticBytes + fallbackBytes + largestLocale +
     shellAssets.reduce((sum, file) => sum + gzipBytes(file), 0);
   console.log(`Join with startup locale, English fallback, Latin font and icons: ${totalBytes} gzip bytes (${(totalBytes / 1024).toFixed(2)} KiB)`);
-  assert.equal(forbidden.length, 0, `Forbidden packages in the static join path:\n${forbidden.join('\n')}`);
-  assert(![...files].some((file) => /^assets\/vendor-markdown-/u.test(file)), 'Join must defer Markdown until play');
   assert(totalBytes <= joinBudgetKb * 1024, `Join route exceeds ${joinBudgetKb} KiB gzip budget`);
   return files;
 }
@@ -244,6 +252,15 @@ function verifyWorker({ entries, routes }, manifest) {
   console.log('✅ Core routes precached and on-demand caches bounded');
 }
 
+function verifyGamePrefetch(manifest) {
+  const html = fs.readFileSync(path.join(webDistPath, 'index.html'), 'utf8');
+  const listed = JSON.parse(/<script type="application\/json" id="game-files">([^<]*)<\/script>/u.exec(html)?.[1] ?? '[]');
+  const join = routeAssets(manifest, joinRoutes);
+  const game = [...routeAssets(manifest, [...joinRoutes, 'src/pages/party/$gameId.tsx'])].filter((file) => !join.has(file));
+  assert.deepEqual(listed.sort(), game.map((file) => `/${file}`).sort(), 'The name step must fetch the files of the play route');
+  console.log(`✅ Name step fetches ${listed.length} files of the play route`);
+}
+
 function verifyPlayAssets({ entries }, manifest) {
   for (const route of playRoutes) {
     const key = `${route}?tsr-split=component`;
@@ -335,8 +352,6 @@ function main() {
   verifyOfflineNavigation(worker);
   const join = measureJoin(manifest);
   assert([...join].some((file) => /^assets\/vendor-socket-/u.test(file)), 'Socket.IO must have its own chunk');
-  assert(![...join].some((file) => /^assets\/(?:experience-pixi-|mode-|zod-|configurations-|QuizzEditorShell-)/u.test(file)),
-    'Join loaded stage, validation or console code');
   const actual = { ...extractChunkSizes(), precacheKb: worker.precacheKb };
   console.log('');
 
@@ -351,6 +366,7 @@ function main() {
     exitWithError(1, 'Bundle size budget exceeded!');
   } else {
     verifyWorker(worker, manifest);
+    verifyGamePrefetch(manifest);
     verifyPlayAssets(worker, manifest);
     verifyOldPhones();
     console.log('✅ All bundles within budget');
@@ -358,4 +374,4 @@ function main() {
   }
 }
 
-main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

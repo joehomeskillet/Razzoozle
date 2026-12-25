@@ -38,6 +38,10 @@ import {
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { isReconnectForActiveRoute } from "@razzoozle/web/features/game/utils/reconnectRouteGuard"
 import Result from "@razzoozle/web/features/game/components/states/Result"
+import {
+  isChunkFailure,
+  reloadWhenReachable,
+} from "@razzoozle/web/utils/chunkRecovery"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import {
   lazy,
@@ -77,8 +81,19 @@ const DeepSeaPlayerStatus = lazy(() =>
 
 // A mode HUD is optional: after an update its chunk can be gone from the server.
 // Then only the HUD is missing, and the player can still answer the question.
-const OptionalHud = ({ children }: { children: ReactNode }) => (
-  <ExperienceCanvasErrorBoundary fallback={null}>
+const OptionalHud = ({
+  children,
+  onMissing,
+}: {
+  children: ReactNode
+  onMissing: () => void
+}) => (
+  <ExperienceCanvasErrorBoundary
+    fallback={null}
+    onError={(error) => {
+      if (isChunkFailure(error)) onMissing()
+    }}
+  >
     <Suspense fallback={null}>{children}</Suspense>
   </ExperienceCanvasErrorBoundary>
 )
@@ -118,6 +133,7 @@ const PlayerGamePage = () => {
   const { gameId: gameIdParam } = useParams({ from: "/party/$gameId" })
   const {
     status,
+    player,
     setPlayer,
     setGameId,
     setStatus,
@@ -421,6 +437,15 @@ const PlayerGamePage = () => {
     }
   }, [isConnected])
 
+  // A mode HUD that did not load stays away until the page reloads. Do that
+  // while a result is on screen: no answer is open then.
+  const [hudMissing, setHudMissing] = useState(false)
+  const reportMissingHud = () => setHudMissing(true)
+  const showsResult = status?.name === STATUS.SHOW_RESULT
+  useEffect(() => {
+    if (showsResult && hudMissing) return reloadWhenReachable()
+  }, [showsResult, hudMissing])
+
   if (!gameIdParam) {
     return null
   }
@@ -554,7 +579,7 @@ const PlayerGamePage = () => {
         contentTransitionKey={flowerBattleGameplay ? "flowerBattle" : undefined}
       >
         {flowerBattleGameplay && flowerBattlePlayerStatus && (
-          <OptionalHud>
+          <OptionalHud onMissing={reportMissingHud}>
             <FlowerBattlePlayerStatus
               status={flowerBattlePlayerStatus}
               season={flowerBattleSeason}
@@ -562,7 +587,7 @@ const PlayerGamePage = () => {
           </OptionalHud>
         )}
         {pyramidPlayerStatus && (
-          <OptionalHud>
+          <OptionalHud onMissing={reportMissingHud}>
             <PyramidPlayerStatus
               playerStatus={pyramidPlayerStatus}
               maxStep={pyramidStepCount ?? 10}
@@ -573,12 +598,12 @@ const PlayerGamePage = () => {
             players get no game:experience before the finale, that envelope is
             for the display. */}
         {pyramidPlayerStatus && status.name === STATUS.SELECT_ANSWER && (
-          <OptionalHud>
+          <OptionalHud onMissing={reportMissingHud}>
             <PyramidItemButtons phase={status.name} />
           </OptionalHud>
         )}
         {deepSeaPlayerStatus && (
-          <OptionalHud>
+          <OptionalHud onMissing={reportMissingHud}>
             <DeepSeaPlayerStatus
               playerStatus={deepSeaPlayerStatus}
             />
@@ -589,23 +614,31 @@ const PlayerGamePage = () => {
         {experienceFinalResults && (
           <PlayerFinalResults
             projection={experienceFinalResults}
+            playerName={player?.username}
             endScreen={
               (status.data as CommonStatusDataMap["FINISHED"]).endScreen
             }
           />
         )}
+        {/* The open decision comes before the waiting screen. */}
+        {showPyramidConfidence && <PyramidConfidenceSelector gameId={gameIdParam} />}
         {CurrentComponent && (
           <CurrentComponent
             // A reconnect can go straight from one open question to the next.
             key={status.name === STATUS.SELECT_ANSWER ? questionStates?.current : undefined}
             {...(CurrentComponent === Result ? { audience: "player" } : {})}
             {...(status.name === STATUS.FINISHED
-              ? { showStandings: !experienceFinalResults?.displayResults?.length }
+              ? {
+                  showStandings: !experienceFinalResults?.displayResults?.length,
+                  showResultCard: !(
+                    experienceFinalResults?.playerRank &&
+                    experienceFinalResults.displayResults?.length
+                  ),
+                }
               : {})}
             data={status.data as never}
           />
         )}
-        {showPyramidConfidence && <PyramidConfidenceSelector gameId={gameIdParam} />}
         {CurrentComponent && (
           <PluginRenderSlot status={status.name} data={status.data} />
         )}

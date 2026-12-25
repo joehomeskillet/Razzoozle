@@ -12,3 +12,12 @@ export function rankKeyFor(rank: number | null | undefined): string {
     ? (rankKeyMap[rank] ?? "game:rank.other")
     : "game:rank.other"
 }
+
+/** Assign shared places (1, 1, 3) to standings ordered by descending points. */
+export function competitionRanks(standings: readonly { points: number }[]): number[] {
+  let rank = 1
+  return standings.map(({ points }, index) => {
+    if (index > 0 && points !== standings[index - 1].points) rank = index + 1
+    return rank
+  })
+}

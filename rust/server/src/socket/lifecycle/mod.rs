@@ -46,7 +46,7 @@ pub(crate) mod flower_battle_emit;
 pub(crate) mod flower_battle_tick;
 pub(crate) mod flower_battle_votes_tick;
 pub(crate) mod payloads;
-pub(crate) use payloads::build_select_answer_data;
+pub(crate) use payloads::{broadcast_open_question, build_select_answer_data};
 pub(crate) mod offer_timing_test;
 pub(crate) mod pyramid_items_emit;
 pub(crate) mod timing;
@@ -63,6 +63,10 @@ const LEADERBOARD_DWELL_SECS: i32 = 5;
 /// Brief "Question N of M" screen shown after SHOW_PREPARED, before SHOW_QUESTION
 /// (node: `await sleep(2)` in `newQuestion()`).
 const PREPARED_DWELL_SECS: u64 = 2;
+/// Least time for a question a restart interrupted, and the wait before the
+/// reveal if its time was already up. A device waits up to 7.5 s between two
+/// attempts to reconnect.
+const RECONNECT_GRACE: Duration = Duration::from_secs(10);
 /// WP #1366 (2026-08-10): Per-round recap phase disabled — recap only shown at game end.
 /// Code path preserved for future re-enablement. Set to `true` to restore.
 const PER_ROUND_RECAP_ENABLED: bool = false;
@@ -70,14 +74,17 @@ const PER_ROUND_RECAP_ENABLED: bool = false;
 /// Open question `index`: transitions the engine ShowStart/ShowLeaderboard ->
 /// ShowQuestion -> SelectAnswer, emitting UPDATE_QUESTION, SHOW_PREPARED,
 /// SHOW_QUESTION and SELECT_ANSWER in that order (node `newQuestion()`).
-/// Returns `false` if the engine rejected the transition (index out of range,
-/// or the game already moved on via a different path) — the caller should stop.
+/// A question that a restart interrupted keeps its confirmed answers and
+/// continues with the time that was left.
+/// Returns the countdown's abort signal, or `None` if the engine rejected the
+/// transition (index out of range, or the game already moved on via a different
+/// path) — the caller should stop.
 async fn open_question(
     io: &SocketIo,
     game_ref: &Arc<Mutex<Game>>,
     game_id: &str,
     index: usize,
-) -> bool {
+) -> Option<Arc<Notify>> {
     let show_data = {
         let mut game = game_ref.lock().unwrap();
         // Fresh question → clear per-round confidence votes/outcomes (WP conf-1).
@@ -98,14 +105,26 @@ async fn open_question(
         {
             game.engine.current_show_question_data()
         } else {
+            let confirmed = game.interrupted_question.map(|_| {
+                (
+                    game.engine.current_answers.clone(),
+                    game.engine.answer_order.clone(),
+                )
+            });
             match game.engine.show_question(index) {
-                Ok(d) => d,
+                Ok(d) => {
+                    if let Some((answers, order)) = confirmed {
+                        game.engine.current_answers = answers;
+                        game.engine.answer_order = order;
+                    }
+                    d
+                }
                 Err(e) => {
                     warn!(
                         "Lifecycle stopping: show_question({}) rejected for gameId={}: {}",
                         index, game_id, e
                     );
-                    return false;
+                    return None;
                 }
             }
         }
@@ -144,31 +163,37 @@ async fn open_question(
     broadcast_status(io, game_ref, game_id, &show_question_status);
     emit_plugin_lifecycle(io, game_id, "onQuestionShown", "SHOW_QUESTION");
 
-    let (
-        question,
-        total_players,
-        server_now_ms,
-        deadline_ms,
-        server_seq,
-        display_order,
-        shuffled_chunks,
-        shuffled_items,
-    ) = {
+    // One lock from opening to sending: manager:adjustTimer moves the deadline of an
+    // open question, and the one sent here must not replace its new one.
+    let (question, abort) = {
         let mut game = game_ref.lock().unwrap();
         let server_now_ms = timing::now_ms();
         game.engine.set_clock_ms(server_now_ms);
-        let _ = game.engine.open_answers();
         let question = game.engine.current_question().clone();
+        let question_ms = i64::from(question.time.max(0)) * 1000;
+        let (elapsed_ms, left_ms, extra_ms) = game
+            .interrupted_question
+            .take()
+            .map_or((0, question_ms, 0), |window| {
+                (window.elapsed_ms, window.remaining_ms, window.extra_ms)
+            });
+        let remaining_ms = left_ms.max(question_ms.min(RECONNECT_GRACE.as_millis() as i64));
+        game.engine
+            .reopen_answers(elapsed_ms, extra_ms + remaining_ms - left_ms)
+            .ok()?;
+        // A host can skip as soon as this lock is released, before the first tick.
+        let abort = game.arm_abort();
         let total_players = game.players.len() as i32;
-        let deadline_ms = server_now_ms + question.time as i64 * 1000;
+        let question_start_ms = server_now_ms - elapsed_ms;
+        let deadline_ms = server_now_ms + remaining_ms;
         game.deadline_ms = deadline_ms;
-        game.question_start_at_server_ms = server_now_ms;
+        game.question_start_at_server_ms = question_start_ms;
         // Internal tick-loop deadline on tokio's clock (see field doc on
         // `Game::deadline_instant`) — kept in lockstep with `deadline_ms` but
         // computed independently so it tracks tokio's (possibly virtual/paused)
         // time instead of wall-clock `SystemTime`.
         game.deadline_instant =
-            Some(tokio::time::Instant::now() + Duration::from_secs(question.time.max(0) as u64));
+            Some(tokio::time::Instant::now() + Duration::from_millis(remaining_ms as u64));
         game.last_show_result_data.clear();
         let server_seq = if game.low_latency {
             game.server_seq += 1;
@@ -220,33 +245,26 @@ async fn open_question(
                 game.shuffled_items = None;
                 None
             };
-        (
-            question,
+        let select_data = build_select_answer_data(
+            &question,
             total_players,
             server_now_ms,
+            question_start_ms,
             deadline_ms,
             server_seq,
             game.engine.current_display_order.clone(),
             shuffled,
             shuffled_items_opt,
-        )
+        );
+        // Before SELECT_ANSWER, so the item buttons are there when answering opens.
+        emit_pyramid_player_statuses(io, game_id, &game);
+        #[cfg(test)]
+        tests::before_open_status(deadline_ms);
+        broadcast_open_question(io, &mut game, game_id, select_data);
+        #[cfg(test)]
+        let _hold = crate::socket::manager::game_flow::HoldAfterRelease::new(game);
+        (question, abort)
     };
-
-    let select_data = build_select_answer_data(
-        &question,
-        total_players,
-        server_now_ms,
-        server_now_ms,
-        deadline_ms,
-        server_seq,
-        display_order,
-        shuffled_chunks,
-        shuffled_items,
-    );
-    // Before SELECT_ANSWER, so the item buttons are there when answering opens.
-    emit_pyramid_player_statuses(io, game_id, &game_ref.lock().unwrap());
-    let select_status = GameStatus::SelectAnswer(select_data);
-    broadcast_status(io, game_ref, game_id, &select_status);
 
     let (bot_manager, bots) = {
         let game = game_ref.lock().unwrap();
@@ -273,7 +291,7 @@ async fn open_question(
         }
     }
 
-    true
+    Some(abort)
 }
 
 /// Entry point, spawned once by `manager:startGame` after SHOW_START. Runs the
@@ -338,18 +356,35 @@ async fn run_lifecycle_from(
     let mut index = start_index;
 
     loop {
-        if !open_question(&io, &game_ref, &game_id, index).await {
+        // A restart found the time already up: no new answers, straight to the
+        // reveal. Give the devices time to come back and see it.
+        let (time_was_up, restored) = {
+            let mut game = game_ref.lock().unwrap();
+            let time_was_up = game.engine.phase == GamePhase::SelectAnswer;
+            let restored = time_was_up || game.interrupted_question.is_some();
+            // Only a reopened question inherits pending players from the snapshot.
+            if !restored {
+                game.window_participants = None;
+            }
+            (time_was_up, restored)
+        };
+        let abort = if time_was_up {
+            let abort = game_ref.lock().unwrap().arm_abort();
+            let _ = tokio::time::timeout(RECONNECT_GRACE, abort.notified()).await;
+            abort
+        } else if let Some(abort) = open_question(&io, &game_ref, &game_id, index).await {
+            abort
+        } else {
             return;
-        }
+        };
 
         // Per-question SELECT_ANSWER cooldown — the server clock driving the
         // countdown UI. Resolves at 0 (timeout) OR early via signal_abort
         // (manager:skipQuestion / manager:revealAnswer / all-answered).
-        // FIX L105 (abort race): arm BEFORE cooldown to ensure signals after
-        // open_answers() land on the correct Notify.
-        let abort = { game_ref.lock().unwrap().arm_abort() };
+        // FIX L105: use the signal armed with the answer window, including any pending click.
         let seconds = { game_ref.lock().unwrap().engine.current_question().time };
         let game_ref_cooldown = game_ref.clone();
+        let reconnect_until = tokio::time::Instant::now() + RECONNECT_GRACE;
         let io_tick = io.clone();
         let gid_tick = game_id.clone();
         run_cooldown_with_deadline(
@@ -369,14 +404,22 @@ async fn run_lifecycle_from(
                 // would desync from the tick interval and the loop would spin/hang.
                 // `deadline_ms` stays wall-clock — it's only for the client-facing
                 // `answer_deadline_at_server_ms` payload field.
-                game_ref_cooldown.lock().unwrap().remaining_answer_secs()
+                let mut game = game_ref_cooldown.lock().unwrap();
+                // Recheck once even if a missing device never sends another event.
+                if game.window_participants.is_some()
+                    && game.selected_modes.experience_mode
+                        == Some(razzoozle_protocol::game::ExperienceMode::PyramidClimb)
+                    && tokio::time::Instant::now() >= reconnect_until
+                {
+                    game.window_participants = None;
+                    super::items::maybe_advance_pyramid(&game);
+                }
+                game.remaining_answer_secs()
             },
         )
         .await;
 
-        // Time is up: no more answers, even though the phase stays SelectAnswer
-        // until the reveal (a FlowerBattle target vote holds it for 12 s).
-        game_ref.lock().unwrap().deadline_instant = None;
+        game_ref.lock().unwrap().close_answer_window();
 
         {
             let bm = game_ref.lock().unwrap().bot_manager.clone();
@@ -388,6 +431,11 @@ async fn run_lifecycle_from(
         // FlowerBattle: evaluate open power-up/target votes BEFORE reveal
         // (L-04: after vote-loop wait, before reveal). Non-FLB is a no-op.
         flower_battle_tick::resolve_votes_before_reveal(&io, &game_ref, &game_id).await;
+        // For either kind of restart, growth uses the roster at window close.
+        if !restored {
+            // Without a restart, whoever is connected at the reveal counts.
+            game_ref.lock().unwrap().window_participants = None;
+        }
 
         // Reveal now — safe to call regardless of WHY the wait ended (timeout,
         // skip, revealAnswer, all-answered): engine.reveal() is phase-guarded,
@@ -493,12 +541,12 @@ async fn run_lifecycle_from(
         };
 
         if should_show_recap {
-            // Arm abort for the recap dwell
-            let abort_recap = { game_ref.lock().unwrap().arm_abort() };
-
-            // Set phase to ShowRoundRecap and emit to manager (+ experience mirror)
-            {
+            // Set phase to ShowRoundRecap and emit to manager (+ experience mirror).
+            // The abort for the recap dwell is armed under the same lock: a late
+            // click on the result screen would otherwise end the recap unseen.
+            let abort_recap = {
                 let mut game = game_ref.lock().unwrap();
+                let abort = game.arm_abort();
                 game.engine.phase = GamePhase::ShowRoundRecap;
                 game.last_show_result_data.clear();
                 game.last_show_result_data.clear();
@@ -513,7 +561,8 @@ async fn run_lifecycle_from(
                         round_recap: recap_data,
                     }),
                 );
-            }
+                abort
+            };
 
             // Dwell on the recap screen (manual or auto mode)
             dwell_auto_or_manual(&game_ref, 3600, RESULT_DWELL_SECS, abort_recap).await;
@@ -531,15 +580,15 @@ async fn run_lifecycle_from(
             }
         }
 
-        // Leaderboard-Notify VOR dem phase-flip armen (L105-Race:
-        // ein request_abort der phase==ShowLeaderboard sieht, landet garantiert auf DIESEM Notify).
-        let abort_leaderboard = { game_ref.lock().unwrap().arm_abort() };
-
-        let (leaderboard_result, phase_after_leaderboard) = {
+        // Leaderboard-Notify unter demselben Lock wie den phase-flip armen (L105-Race:
+        // ein request_abort der phase==ShowLeaderboard sieht, landet garantiert auf DIESEM
+        // Notify, ein verspaeteter Klick auf den Ergebnisbildschirm nie).
+        let (abort_leaderboard, leaderboard_result, phase_after_leaderboard) = {
             let mut game = game_ref.lock().unwrap();
+            let abort = game.arm_abort();
             let result = game.engine.leaderboard_view();
             let phase = game.engine.phase;
-            (result, phase)
+            (abort, result, phase)
         };
         let leaderboard_data = match leaderboard_result {
             Ok(data) => data,
@@ -671,16 +720,17 @@ pub(crate) struct PendingGameResult {
 
 impl PendingGameResult {
     pub(crate) fn from_game(game: &Game) -> Self {
-        let players: Vec<_> = game
-            .engine
-            .sorted_leaderboard()
-            .into_iter()
-            .enumerate()
+        let standings = game.engine.sorted_leaderboard();
+        let ranks =
+            razzoozle_engine::scoring::competition_ranks(standings.iter().map(|p| p.points));
+        let players: Vec<_> = standings
+            .iter()
+            .zip(ranks)
             .map(
-                |(index, player)| razzoozle_protocol::results_display::GameResultPlayer {
-                    username: player.username,
+                |(player, rank)| razzoozle_protocol::results_display::GameResultPlayer {
+                    username: player.username.clone(),
                     points: player.points,
-                    rank: (index + 1) as i32,
+                    rank,
                 },
             )
             .collect();

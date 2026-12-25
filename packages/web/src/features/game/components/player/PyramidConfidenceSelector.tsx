@@ -8,7 +8,7 @@ import { Check } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-const LEVELS: readonly PyramidConfidenceLevel[] = ["high", "medium", "low"]
+const LEVELS: readonly PyramidConfidenceLevel[] = ["low", "medium", "high"]
 
 const TITLE_ID = "pyramid-confidence-title"
 const DESCRIPTION_ID = "pyramid-confidence-description"

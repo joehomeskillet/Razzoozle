@@ -126,6 +126,23 @@ describe("Podium standings toggle", () => {
     useManagerStore.setState({ terminalView: null })
   })
 
+  it("shows shared places and skips the next place in the presenter standings", async () => {
+    useManagerStore.setState({ terminalView: "recap_leaderboard" })
+    setupDom()
+    try {
+      await renderDom(
+        <Podium data={{ ...base, top: [basePlayer("Alice", 300), basePlayer("Bob", 300), basePlayer("Cleo", 100)] }} />,
+      )
+      const rowsAt = (rank: number) =>
+        findAll((props) => props["data-testid"] === `final-standings-row-${rank}`)
+      expect(rowsAt(1)).toHaveLength(2)
+      expect(rowsAt(2)).toHaveLength(0)
+      expect(rowsAt(3)).toHaveLength(1)
+    } finally {
+      await cleanup()
+    }
+  })
+
   it("plays one winner cue via Web Audio and stops it on the standings", async () => {
     motionPref.reduced = true
     try {
@@ -285,6 +302,30 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
     const superlatives = [{ key: "fastest_finger", winnerName: "Alice", value: 1200 }] as const
     expect(render()).toMatch(title)
     expect(render({ recap: { superlatives: [...superlatives] } })).not.toMatch(title)
+  })
+
+  it("uses the winner's avatar even outside the top three and respects an explicit award image", () => {
+    const winner = { ...basePlayer("Dana", 80), avatar: "/dana.png" }
+    const award = { key: "most_correct", winnerName: winner.username, value: 3 } as const
+    const card = (winnerAvatar?: string) =>
+      render({
+        top: [...base.top, winner],
+        endScreen: "top3",
+        recap: { superlatives: [{ ...award, winnerAvatar }] },
+      }).split('data-testid="recap-sequence"')[1].split("</section>")[0]
+    expect(card()).toContain('src="/dana.png"')
+    expect(card("/award.png")).toContain('src="/award.png"')
+  })
+
+  it.each([
+    ["most_correct", 3, "3×"],
+    ["fastest_finger", 1500, "1.5 s"],
+    ["biggest_climber", 2, "+2"],
+    ["comeback_kid", 4, "+4"],
+    ["hardest_question", 25, "25 %"],
+  ] as const)("shows the unit of %s on the award", (key, value, label) => {
+    const html = render({ recap: { superlatives: [{ key, winnerName: "Alice", value }] } })
+    expect(html).toContain(`>${label}</p>`)
   })
 
   it("does not hide the podium behind the award recap under reduced motion", () => {

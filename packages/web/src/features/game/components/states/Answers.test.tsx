@@ -1,4 +1,4 @@
-import { act } from "react"
+import { act, useLayoutEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { EVENTS } from "@razzoozle/common/constants"
@@ -610,6 +610,52 @@ it("sends no answer between a connection loss and the server's current state", (
   expect(sentAnswers()).toEqual([{ answerKey: 1, questionIndex: 2 }])
 })
 
+it("calls a slider answer submitted only once the server has it", () => {
+  const slider = { ...choiceQuestion, type: "slider" as const, min: 0, max: 10 }
+  const container = renderChoice(slider)
+  const label = () => byTestId(container, "slider-submit").textContent
+  const setSliderConnected = (isConnected: boolean) => {
+    connection.isConnected = isConnected
+    act(() => activeRoot?.render(<Answers data={slider} />))
+  }
+  expect(label()).toBe("game:slider.submit")
+
+  setSliderConnected(false)
+  expect(byTestId(container, "slider-submit").disabled).toBe(true)
+  expect(label()).toBe("common:reconnecting")
+
+  setSliderConnected(true)
+  stateReply(false)
+  act(() => byTestId(container, "slider-submit").click())
+  expect(label()).toBe("game:sending")
+
+  // The network breaks while the answer is on its way, and it is lost.
+  setSliderConnected(false)
+  expect(label()).toBe("common:reconnecting")
+  setSliderConnected(true)
+  expect(label()).toBe("common:reconnecting")
+  stateReply(false)
+  expect(label()).toBe("game:slider.submit")
+
+  // The second one arrives, only its confirmation is lost.
+  act(() => byTestId(container, "slider-submit").click())
+  setSliderConnected(false)
+  setSliderConnected(true)
+  stateReply(true)
+  expect(label()).toBe("game:slider.submitted")
+  expect(sentAnswers()).toHaveLength(2)
+})
+
+it("reports an answer as saved only after the server has accepted it", () => {
+  const container = renderChoice({ serverSeq: 1, answerDeadlineAtServerMs: Date.now() + 20_000 })
+  const saved = () => container.querySelectorAll('[data-testid="answer-submitted"]').length
+  act(() => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!.click())
+  expect(saved()).toBe(0)
+
+  receive(EVENTS.PLAYER.ANSWER_ACK, { accepted: true })
+  expect(saved()).toBe(1)
+})
+
 it("orders the tiles as the question says, for players only", () => {
   const order = (container: DomNode) =>
     container.querySelectorAll("button").map((tile) => tile.getAttribute("data-testid"))
@@ -934,8 +980,16 @@ describe("countdown ring after joining in the middle of a question", () => {
     serverNowMs: 1_015_900,
     answerDeadlineAtServerMs: 1_020_000,
   }
-  const animate = vi.fn((_frames: object[], _options: { duration: number }) => ({ cancel: vi.fn(), pause: vi.fn() }))
+  const animate = vi.fn((_frames: { strokeDashoffset: number }[], _options: { duration: number }) => ({ cancel: vi.fn(), pause: vi.fn() }))
   const runs = () => animate.mock.calls.map(([, { duration }]) => Math.round(duration))
+
+  let beforePaint: number[] = []
+  const Joined = ({ data }: { data: object }) => {
+    useLayoutEffect(() => {
+      beforePaint = runs()
+    }, [])
+    return <Answers data={{ ...choiceQuestion, ...midway, ...data }} />
+  }
 
   const join = (data: object) => {
     installAnswerDom()
@@ -943,7 +997,7 @@ describe("countdown ring after joining in the middle of a question", () => {
     Object.assign(document, {
       createElementNS: (ns: string, tag: string) => Object.assign(create(ns, tag), { animate }),
     })
-    act(() => activeRoot?.render(<Answers data={{ ...choiceQuestion, ...midway, ...data }} />))
+    act(() => activeRoot?.render(<Joined data={data} />))
   }
 
   beforeEach(() => {
@@ -956,7 +1010,9 @@ describe("countdown ring after joining in the middle of a question", () => {
 
   it("runs once to the deadline across the server's ticks and follows an extension", () => {
     join({})
-    expect(runs()).toEqual([4100])
+    expect(beforePaint).toEqual([4100])
+    const [[start, end]] = animate.mock.calls[0]
+    expect(1 - start.strokeDashoffset / end.strokeDashoffset).toBeCloseTo(4.1 / 20)
 
     act(() => void vi.advanceTimersByTime(100))
     receive(EVENTS.GAME.COOLDOWN, 4)

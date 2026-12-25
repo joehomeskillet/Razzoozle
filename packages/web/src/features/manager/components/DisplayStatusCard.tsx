@@ -132,8 +132,8 @@ const DisplayStatusCard = () => {
         aria-expanded={open}
         aria-controls="display-status-popover"
         aria-label={`${t("manager:display.status.title")} (${displays.length})`}
-        className={clsx("min-h-11", {
-          "border-[var(--state-correct)]/30 bg-[var(--state-correct)]/15 text-[var(--state-correct)] hover:bg-[var(--state-correct)]/25 active:bg-[var(--state-correct)]/25":
+        className={clsx("min-h-11 duration-150", {
+          "border-status-online-bg bg-status-online-bg! text-status-online-text hover:border-status-online-text":
             onlineCount > 0,
         })}
       >
@@ -183,12 +183,8 @@ const DisplayStatusCard = () => {
                       </p>
                     </div>
                     <Badge
-                      className={clsx(
-                        "shrink-0",
-                        stale
-                          ? "bg-[var(--surface-4)] text-[var(--ink-medium)]"
-                          : "bg-[var(--state-correct)]/15 text-[var(--state-correct)]",
-                      )}
+                      tone={stale ? undefined : "success"}
+                      className={clsx("shrink-0", stale && "bg-surface-4 text-ink-medium")}
                     >
                       {stale
                         ? t("manager:display.status.stale")

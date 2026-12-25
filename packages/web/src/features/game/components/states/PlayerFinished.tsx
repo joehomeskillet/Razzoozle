@@ -13,7 +13,7 @@ import {
   TIER_TEXT,
   type AchievementTier,
 } from "@razzoozle/web/features/game/utils/achievements"
-import { rankKeyFor } from "@razzoozle/web/features/game/utils/rank"
+import { competitionRanks, rankKeyFor } from "@razzoozle/web/features/game/utils/rank"
 import { safeHex } from "@razzoozle/web/features/game/utils/color"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
 import clsx from "clsx"
@@ -26,6 +26,8 @@ import { useTranslation } from "react-i18next"
 interface Props {
   data: CommonStatusDataMap["FINISHED"]
   showStandings?: boolean
+  /** Off if PlayerFinalResults above already names the own rank. */
+  showResultCard?: boolean
 }
 
 const LS_KEY = "rahoot_achievements"
@@ -71,6 +73,7 @@ const TopThreeLeaderboard = ({
   }
 
   const displayPlayers = topThree ? topPlayers.slice(0, 3) : topPlayers
+  const ranks = competitionRanks(displayPlayers)
 
   return (
     <motion.section
@@ -94,7 +97,7 @@ const TopThreeLeaderboard = ({
         animate="visible"
       >
         {displayPlayers.map((player, idx) => {
-          const rank = idx + 1
+          const rank = ranks[idx]
           return (
             <motion.div
               key={player.id}
@@ -144,6 +147,9 @@ const MyRecapCard = ({ myRecap }: { myRecap: PlayerRecap["myRecap"] }) => {
     },
     { label: t("game:recap.myCard.correct"), value: `${myRecap.correct}` },
     { label: t("game:recap.myCard.wrong"), value: `${myRecap.wrong}` },
+    ...(myRecap.missed === undefined
+      ? []
+      : [{ label: t("game:recap.myCard.missed"), value: `${myRecap.missed}` }]),
     { label: t("game:recap.myCard.fastest"), value: fastest },
     {
       label: t("game:recap.myCard.peakStreak"),
@@ -407,7 +413,11 @@ const ShareStickerButton = ({
   )
 }
 
-const PlayerFinished = ({ data, showStandings = true }: Props) => {
+const PlayerFinished = ({
+  data,
+  showStandings = true,
+  showResultCard = true,
+}: Props) => {
   const { rank, subject, top, recap, endScreen } = data
   const { player } = usePlayerStore()
   const { t } = useTranslation()
@@ -429,49 +439,51 @@ const PlayerFinished = ({ data, showStandings = true }: Props) => {
       initial="hidden"
       animate="visible"
     >
-      <motion.div
-        className="flex w-full max-w-md flex-col items-center gap-3 rounded-2xl border border-[var(--border-hairline)] bg-white px-6 py-6 shadow-md"
-        variants={reveal.pop()}
-        transition={reveal.spring}
-      >
-        <motion.p
-          className="text-center text-lg font-semibold text-[color:var(--color-field-ink)]/70"
-          variants={reveal.item()}
+      {showResultCard && (
+        <motion.div
+          className="flex w-full max-w-md flex-col items-center gap-3 rounded-2xl border border-[var(--border-hairline)] bg-white px-6 py-6 shadow-md"
+          variants={reveal.pop()}
           transition={reveal.spring}
         >
-          {subject}
-        </motion.p>
-
-        <motion.p
-          className="text-center text-4xl font-bold text-[color:var(--game-fg)] drop-shadow-lg"
-          variants={reveal.item()}
-          transition={reveal.spring}
-        >
-          {rankKey !== null ? t(rankKey, { rank }) : "—"}
-        </motion.p>
-
-        {typeof rank === "number" && rank >= 1 && rank <= 3 && (
-          <motion.div
-            className="flex flex-col items-center gap-1"
+          <motion.p
+            className="text-center text-lg font-semibold text-[color:var(--color-field-ink)]/70"
             variants={reveal.item()}
             transition={reveal.spring}
           >
-            <Medal
-              className="size-10 drop-shadow"
-              style={{ color: tierColors[rank] }}
-              aria-hidden
-            />
-          </motion.div>
-        )}
+            {subject}
+          </motion.p>
 
-        <motion.p
-          className="text-center text-2xl font-bold text-[color:var(--color-field-ink)] tabular-nums"
-          variants={reveal.item()}
-          transition={reveal.spring}
-        >
-          {player?.points ?? 0} {t("game:recap.sticker.points")}
-        </motion.p>
-      </motion.div>
+          <motion.p
+            className="text-center text-4xl font-bold text-[color:var(--game-fg)] drop-shadow-lg"
+            variants={reveal.item()}
+            transition={reveal.spring}
+          >
+            {rankKey !== null ? t(rankKey, { rank }) : "—"}
+          </motion.p>
+
+          {typeof rank === "number" && rank >= 1 && rank <= 3 && (
+            <motion.div
+              className="flex flex-col items-center gap-1"
+              variants={reveal.item()}
+              transition={reveal.spring}
+            >
+              <Medal
+                className="size-10 drop-shadow"
+                style={{ color: tierColors[rank] }}
+                aria-hidden
+              />
+            </motion.div>
+          )}
+
+          <motion.p
+            className="text-center text-2xl font-bold text-[color:var(--color-field-ink)] tabular-nums"
+            variants={reveal.item()}
+            transition={reveal.spring}
+          >
+            {player?.points ?? 0} {t("game:recap.sticker.points")}
+          </motion.p>
+        </motion.div>
+      )}
 
       {showPublicRanking && top && top.length > 0 && (
         <TopThreeLeaderboard topPlayers={top} topThree={endScreen === "top3"} />
@@ -540,7 +552,7 @@ const PlayerFinished = ({ data, showStandings = true }: Props) => {
 
         <motion.a
           href="/submit"
-          className="focus-visible:ring-primary/60 inline-flex min-h-11 items-center rounded px-3 py-2 text-center text-base font-semibold text-[color:var(--game-fg)] underline-offset-4 drop-shadow-lg hover:underline focus-visible:ring-2 focus-visible:outline-none"
+          className="text-field-ink inline-flex min-h-11 items-center rounded px-3 py-2 text-center text-base font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
           variants={reveal.item()}
           transition={reveal.spring}
         >

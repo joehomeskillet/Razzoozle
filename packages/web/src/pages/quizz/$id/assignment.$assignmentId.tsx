@@ -77,13 +77,7 @@ const AssignmentErrorScreen = ({
             {t("errors:game.submitDiscard")}
           </Button>
         )}
-        <button
-          type="button"
-          onClick={() => navigate({ to: "/" })}
-          className="rounded-xl bg-white px-6 py-3 font-bold text-black transition-all hover:bg-gray-100 active:scale-95"
-        >
-          {t("common:home")}
-        </button>
+        <Button onClick={() => navigate({ to: "/" })}>{t("common:home")}</Button>
       </div>
     </section>
   )
@@ -252,18 +246,7 @@ const AssignmentPlayPage = () => {
 
   // ─ Solo quiz error
   if (error) {
-    return (
-      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream px-6 text-center">
-        <p className="text-2xl font-bold text-field-ink">{t(error)}</p>
-        <button
-          type="button"
-          onClick={() => navigate({ to: "/" })}
-          className="mt-4 rounded-xl bg-white px-6 py-3 font-bold text-black"
-        >
-          {t("common:exit")}
-        </button>
-      </section>
-    )
+    return <AssignmentErrorScreen title={t(error)} />
   }
 
   // ─ Solo quiz loading

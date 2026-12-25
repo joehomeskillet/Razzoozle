@@ -269,6 +269,23 @@ describe("PresenterHud on screen", () => {
     }
   })
 
+  it.each([
+    [440, 956, 1],
+    [820, 1180, 2],
+    [1366, 768, 4],
+    [1920, 1080, 4],
+  ])("keeps race names readable at %ix%i in %i columns", (width, height, columns) => {
+    const { hud, items } = mountDeepSeaHud(width, height)
+    const names = ["DZ-Alessandra", "DZ-Ben", "DZ-Hans", "DZ-Iris"]
+    hud.update(raceEntries(names, () => 12345, 0.75))
+    const labels = names.map((name) => items.getChildByLabel(`hud-name-${name}`)!)
+    expect(contentOf(labels[0]!)).toBe(names[0])
+    expect(new Set(labels.map((label) => label.x)).size).toBe(columns)
+    expect(new Set(labels.map((label) => label.y)).size).toBe(4 / columns)
+    if (width === 1920) expect(screenBox(labels[0]!).fontSize).toBeGreaterThanOrEqual(24)
+    hud.destroy()
+  })
+
   it("shortens long names instead of running into the score", () => {
     const { items } = mountDeepSeaHud(1024, 768)
     const name = items.getChildByLabel(/^hud-name-Max/) as RenderedText
@@ -400,6 +417,16 @@ describe("PresenterHud on screen", () => {
       expect(items.children).toHaveLength(12)
       expect(fontsOf(items)).toEqual(["sans-serif"])
     })
+  })
+
+  it("clears the first fish lane when there is no floating toolbar", () => {
+    const { root, chips } = mountDeepSeaHud(1334, 668)
+    class Canvas {
+      closest() { return { querySelectorAll: () => [] } }
+    }
+    vi.stubGlobal("HTMLCanvasElement", Canvas)
+    root.onRender!({ canvas: new Canvas() } as never)
+    expect(chips.getBounds().maxY).toBeLessThan(70)
   })
 
   it("follows the lowest top overlay relative to the canvas on the next frame", () => {

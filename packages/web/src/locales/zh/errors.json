@@ -35,6 +35,8 @@
     "notFound": "未找到游戏",
     "playerAlreadyConnected": "玩家已连接",
     "serverBusy": "服务器繁忙，请稍后再试",
+    "commandOutdated": "未执行：游戏已经进入其他环节。",
+    "createLimit": "你在短时间内创建了很多游戏。{{minutes}} 分钟后可以创建下一个。",
     "locked": "房间已被锁定 — 新玩家无法加入",
     "playerNotFound": "游戏或玩家未找到 — 请重新加入",
     "invalidCredentials": "姓名或 PIN 与班级不匹配。",

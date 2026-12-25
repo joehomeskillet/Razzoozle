@@ -1,8 +1,9 @@
-// Editor config column and the public submit form, measured in a real browser.
+// Editor config column, media, library, catalog form and the public submit form,
+// measured in a real browser.
 // Builds the pages with Vite and opens them without a server.
 // Run from packages/web:
 // playwright test --config src/__tests__/e2e/playwright.config.ts editorLayout
-// Set DP6_SHOTS_DIR to keep the screenshots.
+// Set DP6_SHOTS_DIR or DP18_SHOTS_DIR to keep the screenshots.
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -14,7 +15,7 @@ const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const FIXTURE_URL = "https://editor-layout-fixture.invalid/"
 const ENTRY = "editor-layout-fixture"
 const SOCKET = "editor-layout-socket"
-const SHOTS = process.env.DP6_SHOTS_DIR
+const SHOTS = process.env.DP18_SHOTS_DIR ?? process.env.DP6_SHOTS_DIR
 
 const fixture = { js: "", css: "" }
 
@@ -31,6 +32,36 @@ const slider = {
 }
 
 test.use({ contextOptions: { reducedMotion: "reduce" } })
+
+/** One second of silence: 8 kHz, 8 bit, mono. */
+const silence = () => {
+  const wav = Buffer.alloc(44 + 8000, 128)
+  wav.write("RIFF", 0)
+  wav.writeUInt32LE(36 + 8000, 4)
+  wav.write("WAVEfmt ", 8)
+  wav.writeUInt32LE(16, 16)
+  wav.writeUInt16LE(1, 20)
+  wav.writeUInt16LE(1, 22)
+  wav.writeUInt32LE(8000, 24)
+  wav.writeUInt32LE(8000, 28)
+  wav.writeUInt16LE(1, 32)
+  wav.writeUInt16LE(8, 34)
+  wav.write("data", 36)
+  wav.writeUInt32LE(8000, 40)
+  return wav
+}
+
+const PICTURE =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="teal"/></svg>'
+
+const audio = { type: "audio", url: `${FIXTURE_URL}tone.wav` }
+const libraryImage = (id: string, filename: string) => ({
+  id,
+  filename,
+  url: `${FIXTURE_URL}${filename}`,
+  category: "questions",
+  type: "image",
+})
 
 test.beforeAll(async () => {
   test.setTimeout(180_000)
@@ -56,15 +87,35 @@ test.beforeAll(async () => {
         },
         load(id) {
           if (id === `\0${SOCKET}`) {
+            // A test answers a request by putting [event, data] into replies.
             return `
-              const socket = { connected: true, emit() {}, on() {}, off() {} }
+              import { useEffect } from "react"
+              const listeners = new Map()
+              export const replies = {}
+              const socket = {
+                connected: true,
+                on(event, callback) {
+                  if (!listeners.has(event)) listeners.set(event, new Set())
+                  listeners.get(event).add(callback)
+                },
+                off(event, callback) { listeners.get(event)?.delete(callback) },
+                emit(event) {
+                  const reply = replies[event]
+                  if (reply) setTimeout(() => {
+                    for (const callback of listeners.get(reply[0]) ?? []) callback(reply[1])
+                  })
+                },
+              }
               export const socketClient = socket
               export const getClientId = () => "client-0"
               export const useSocket = () => ({
                 socket, isConnected: true, clientId: "client-0",
                 connect() {}, disconnect() {}, reconnect() {},
               })
-              export function useEvent() {}
+              export const useEvent = (event, callback) => useEffect(() => {
+                socket.on(event, callback)
+                return () => socket.off(event, callback)
+              }, [event, callback])
               export const useClockSync = () => {}
             `
           }
@@ -77,6 +128,12 @@ test.beforeAll(async () => {
             import QuestionEditor from "@razzoozle/web/features/quizz/components/QuestionEditor"
             import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
             import SubmitPage from "@razzoozle/web/features/submission/SubmitPage/SubmitPage"
+            import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
+            import MediaPickerModal from "@razzoozle/web/features/quizz/components/MediaPickerModal"
+            import CatalogPickerModal from "@razzoozle/web/features/quizz/components/CatalogPickerModal"
+            import { CatalogQuestionModal } from "@razzoozle/web/features/manager/components/configurations/catalog/CatalogQuestionModal"
+            import { EVENTS } from "@razzoozle/common/constants"
+            import { replies } from "${SOCKET}"
             import i18n from "@razzoozle/web/i18n"
 
             const prepare = async () => {
@@ -106,6 +163,34 @@ test.beforeAll(async () => {
               await document.fonts.ready
             }
 
+            const mount = async (element) => {
+              await prepare()
+              createRoot(document.getElementById("root")).render(element)
+              await document.fonts.ready
+            }
+
+            // As on the study page: a plain block container.
+            window.renderMedia = (media) => mount(
+              createElement("div", { className: "p-4" }, createElement(QuestionMedia, { media })),
+            )
+
+            window.renderLibrary = (items) => {
+              replies[EVENTS.MEDIA.LIST] = [EVENTS.MEDIA.DATA, items]
+              return mount(createElement(MediaPickerModal, {
+                open: true, onClose() {}, onSelect(url) { window.picked = url },
+              }))
+            }
+
+            window.renderCatalogPicker = (entries) => {
+              replies[EVENTS.CATALOG.LIST] = [EVENTS.CATALOG.DATA, entries]
+              return mount(createElement(CatalogPickerModal, { open: true, onClose() {}, onPick() {} }))
+            }
+
+            window.renderCatalog = (entry) => mount(createElement(CatalogQuestionModal, {
+              open: true, mode: entry ? "view" : "add", editingEntry: entry ?? null, opener: null,
+              onClose() {}, onSaveStart() {}, saving: false,
+            }))
+
             window.renderSubmit = async () => {
               await prepare()
               createRoot(document.getElementById("root")).render(createElement(SubmitPage))
@@ -129,32 +214,51 @@ test.beforeAll(async () => {
   }
 })
 
-const openFixture = async (page: Page, viewport: { width: number; height: number }, kind: "editor" | "submit") => {
+type Render =
+  | "renderEditor"
+  | "renderSubmit"
+  | "renderMedia"
+  | "renderLibrary"
+  | "renderCatalog"
+  | "renderCatalogPicker"
+
+// Files named "late-…" are answered only once `held` resolves.
+const openFixture = async (page: Page, viewport: { width: number; height: number }, render: Render, argument?: unknown, held?: Promise<void>) => {
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(String(error)))
   page.on("console", (msg) => {
-    if (msg.type() === "error") errors.push(msg.text())
+    // Missing files are what some tests are about.
+    if (msg.type() === "error" && !msg.text().startsWith("Failed to load resource")) {
+      errors.push(msg.text())
+    }
   })
   await page.setViewportSize(viewport)
-  await page.route(`${FIXTURE_URL}**`, (route) =>
-    route.request().url() === FIXTURE_URL
-      ? route.fulfill({
-          contentType: "text/html",
-          body: '<!doctype html><html lang="de"><head><meta name="viewport" content="width=device-width"></head><body style="margin:0"><div id="root"></div></body></html>',
-        })
-      : route.fulfill({ status: 404 }),
-  )
+  await page.route(`${FIXTURE_URL}**`, async (route) => {
+    const url = route.request().url()
+    if (url.includes("/late-")) await held
+    if (url === FIXTURE_URL) {
+      return route.fulfill({
+        contentType: "text/html",
+        body: '<!doctype html><html lang="de"><head><meta name="viewport" content="width=device-width"></head><body style="margin:0"><div id="root"></div></body></html>',
+      })
+    }
+    if (url === audio.url) {
+      return route.fulfill({ contentType: "audio/wav", body: silence() })
+    }
+    if (url.endsWith(".svg")) {
+      return route.fulfill({ contentType: "image/svg+xml", body: PICTURE })
+    }
+    return route.fulfill({ status: 404 })
+  })
   await page.goto(FIXTURE_URL)
   await page.addStyleTag({ content: fixture.css })
   await page.addScriptTag({ type: "module", content: fixture.js })
   await page.waitForFunction(() => "renderEditor" in window)
-  if (kind === "editor") {
-    await page.evaluate((question) =>
-      (window as unknown as { renderEditor: (q: unknown) => Promise<void> }).renderEditor(question), slider)
-  } else {
-    await page.evaluate(() =>
-      (window as unknown as { renderSubmit: () => Promise<void> }).renderSubmit())
-  }
+  await page.evaluate(
+    ([name, value]) =>
+      (window as unknown as Record<string, (v: unknown) => Promise<void>>)[name as string](value),
+    [render, render === "renderEditor" ? (argument ?? slider) : argument] as const,
+  )
   if (errors.length > 0) throw new Error(errors.join("\n"))
 }
 
@@ -180,7 +284,7 @@ for (const viewport of [
   { width: 1366, height: 640 },
 ]) {
   test(`slider settings scroll to the practice box at ${viewport.width}x${viewport.height}`, async ({ page }) => {
-    await openFixture(page, viewport, "editor")
+    await openFixture(page, viewport, "renderEditor")
     const aside = configAside(page)
     await aside.waitFor()
     await shoot(page, `editor-${viewport.width}x${viewport.height}`)
@@ -208,7 +312,7 @@ for (const viewport of [
 }
 
 test("config card shares the main card edges at 820", async ({ page }) => {
-  await openFixture(page, { width: 820, height: 1180 }, "editor")
+  await openFixture(page, { width: 820, height: 1180 }, "renderEditor")
   const aside = configAside(page)
   await aside.waitFor()
   await shoot(page, "editor-820x1180")
@@ -228,7 +332,7 @@ const phones = [
 for (const viewport of phones) {
   const size = `${viewport.width}x${viewport.height}`
   test(`slider fields and step error at ${size}`, async ({ page }) => {
-    await openFixture(page, viewport, "editor")
+    await openFixture(page, viewport, "renderEditor")
     const error = page.getByText("Die Schrittweite muss grösser als 0 sein")
     await error.scrollIntoViewIfNeeded()
     await shoot(page, `editor-${size}-step`)
@@ -253,7 +357,7 @@ for (const viewport of phones) {
 for (const viewport of [...phones, { width: 820, height: 1180 }, { width: 1366, height: 768 }]) {
   const size = `${viewport.width}x${viewport.height}`
   test(`question type sits above the question at ${size}`, async ({ page }) => {
-    await openFixture(page, viewport, "submit")
+    await openFixture(page, viewport, "renderSubmit")
     const type = page.getByTestId("question-type-trigger")
     const question = page.locator("#submit-section-question")
     await type.waitFor()
@@ -264,7 +368,7 @@ for (const viewport of [...phones, { width: 820, height: 1180 }, { width: 1366, 
 }
 
 test("a missing name is one message at 375", async ({ page }) => {
-  await openFixture(page, { width: 375, height: 667 }, "submit")
+  await openFixture(page, { width: 375, height: 667 }, "renderSubmit")
   await page.getByRole("button", { name: "Frage einreichen" }).click()
   await shoot(page, "submit-375x667-name-error")
   const message = page.getByText("Bitte gib einen Spitznamen ein")
@@ -273,3 +377,176 @@ test("a missing name is one message at 375", async ({ page }) => {
   await expect(name).toBeFocused()
   await expect(name).toHaveAccessibleDescription("Bitte gib einen Spitznamen ein")
 })
+
+const choice = {
+  type: "choice",
+  question: "Wie klingt Stille?",
+  answers: ["Leise", "Laut"],
+  solutions: [0],
+  cooldown: 5,
+  time: 20,
+}
+const tablets = [
+  { width: 375, height: 667 },
+  { width: 820, height: 1180 },
+  { width: 1366, height: 768 },
+]
+
+for (const viewport of tablets) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`audio controls are visible in the editor at ${size}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderEditor", { ...choice, media: audio })
+    const player = page.locator("main audio")
+    await player.scrollIntoViewIfNeeded()
+    await shoot(page, `audio-${size}`)
+    const inner = await box(player)
+    const card = await box(page.locator("main .rounded-2xl").first())
+    expect(inner.width).toBeGreaterThanOrEqual(240)
+    expect(inner.x).toBeGreaterThanOrEqual(card.x)
+    expect(inner.x + inner.width).toBeLessThanOrEqual(card.x + card.width)
+  })
+}
+
+test("audio controls are visible on their own, as on the study page", async ({ page }) => {
+  await openFixture(page, { width: 375, height: 667 }, "renderMedia", audio)
+  await shoot(page, "audio-study-375x667")
+  expect((await box(page.locator("audio"))).width).toBeGreaterThanOrEqual(240)
+})
+
+for (const viewport of tablets.slice(0, 2)) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`a library file that does not load cannot be picked at ${size}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderLibrary", [
+      libraryImage("1", "gone-0123456789-abcdef.png"),
+      libraryImage("2", "hill.svg"),
+    ])
+    const gone = page.getByRole("button", { name: /gone-/ })
+    await expect(gone).toBeDisabled()
+    await expect(page.getByRole("button", { name: /hill/ })).toBeEnabled()
+    await shoot(page, `library-${size}`)
+  })
+}
+
+test("a library file cannot be picked while its answer is still out", async ({ page }) => {
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  await openFixture(page, { width: 375, height: 667 }, "renderLibrary", [
+    libraryImage("1", "late-gone.png"),
+    libraryImage("2", "late-hill.svg"),
+  ], held)
+  const gone = page.getByRole("button", { name: /late-gone/ })
+  const hill = page.getByRole("button", { name: /late-hill/ })
+  const picked = () => page.evaluate(() => (window as unknown as { picked?: string }).picked)
+
+  await expect(hill).toBeDisabled()
+  await expect(gone).toBeDisabled()
+  // Reachable by keyboard: a lazy image further down loads once it is scrolled to.
+  await gone.focus()
+  await expect(gone).toBeFocused()
+  await gone.click({ force: true })
+  expect(await picked()).toBeUndefined()
+  await shoot(page, "library-loading-375x667")
+
+  answer()
+  await expect(hill).toBeEnabled()
+  await expect(gone.getByRole("img", { name: "Dieses Medium lässt sich nicht laden." })).toBeVisible()
+  await expect(gone).toBeDisabled()
+  await hill.click()
+  expect(await picked()).toBe(`${FIXTURE_URL}late-hill.svg`)
+})
+
+for (const viewport of [{ width: 375, height: 667 }, { width: 1366, height: 768 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`tags of a view-only catalog question can be read and copied by keyboard at ${size}`, async ({ page }) => {
+    const tags = Array.from({ length: 12 }, (_, index) => `winterschlaf-${index}`)
+    await openFixture(page, viewport, "renderCatalog", { id: "1", question: choice, tags, canEdit: false })
+    const field = page.locator("#catalog-tags")
+    await field.scrollIntoViewIfNeeded()
+    await expect(field).toHaveAccessibleName("Schlagwörter")
+    // Nothing is cut off.
+    expect(await field.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+
+    // Tab from the header's close button, as a keyboard user does.
+    await page.getByRole("dialog").locator("header button").focus()
+    for (let step = 0; step < 40; step += 1) {
+      if (await field.evaluate((el) => el === document.activeElement)) break
+      await page.keyboard.press("Tab")
+    }
+    await expect(field).toBeFocused()
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(tags.join(", "))
+    await shoot(page, `catalog-view-${size}-tags`)
+  })
+}
+
+const searches: { name: string; render: Render; entries: unknown[]; hit: RegExp }[] = [
+  { name: "library", render: "renderLibrary", entries: [libraryImage("2", "hill.svg")], hit: /hill/ },
+  {
+    name: "catalog",
+    render: "renderCatalogPicker",
+    entries: [{ id: "1", question: choice }],
+    hit: /Aus Katalog einfügen/,
+  },
+]
+
+for (const { name, render, entries, hit } of searches) {
+  for (const viewport of [...phones.slice(0, 2), { width: 1366, height: 768 }]) {
+    const size = `${viewport.width}x${viewport.height}`
+    test(`a ${name} search without hits offers to clear it at ${size}`, async ({ page }) => {
+      await openFixture(page, viewport, render, entries)
+      const search = page.getByRole("textbox")
+      await search.fill("zzz")
+      const clear = page.getByRole("button", { name: "Suche löschen" })
+      await expect(clear).toBeVisible()
+      await shoot(page, `${name}-no-hits-${size}`)
+      expect((await box(clear)).height).toBeGreaterThanOrEqual(44)
+      await clear.click()
+      await expect(search).toBeFocused()
+      await expect(page.getByRole("button", { name: hit })).toBeVisible()
+    })
+  }
+}
+
+test("a broken medium and a rejected address are explained at 375", async ({ page }) => {
+  await openFixture(page, { width: 375, height: 667 }, "renderEditor", {
+    ...choice,
+    media: { type: "image", url: `${FIXTURE_URL}gone.png` },
+  })
+  const alert = page.getByRole("alert")
+  await expect(alert).toContainText("Dieses Medium lässt sich nicht laden.")
+  await alert.scrollIntoViewIfNeeded()
+  await shoot(page, "broken-medium-375x667")
+  await page.getByRole("button", { name: "Löschen", exact: true }).click()
+
+  const address = page.getByRole("textbox", { name: "URL eingeben..." })
+  await address.fill("abc")
+  await page.getByRole("button", { name: "Bild", exact: true }).click()
+  await expect(address).toBeFocused()
+  await expect(address).toHaveAttribute("aria-invalid", "true")
+  await expect(address).toHaveAccessibleDescription(/URL/)
+  expect((await box(address)).height).toBeGreaterThanOrEqual(44)
+  await shoot(page, "rejected-address-375x667")
+})
+
+for (const viewport of [{ width: 1366, height: 768 }, { width: 375, height: 667 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`the new catalog question fills the dialog at ${size}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderCatalog")
+    const dialog = page.getByRole("dialog")
+    const scroller = page.locator("main").locator("..")
+    await scroller.waitFor()
+    await shoot(page, `catalog-${size}`)
+    const header = await box(dialog.locator("header").first())
+    const footer = await box(dialog.locator("footer"))
+    const free = footer.y - (header.y + header.height)
+    expect(Math.abs((await box(scroller)).height - free)).toBeLessThanOrEqual(2)
+
+    const tags = page.locator("#catalog-tags")
+    await tags.scrollIntoViewIfNeeded()
+    await expect(tags).toBeInViewport({ ratio: 1 })
+    await tags.fill("leicht")
+    await expect(tags).toHaveValue("leicht")
+    await shoot(page, `catalog-${size}-tags`)
+  })
+}

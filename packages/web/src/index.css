@@ -208,6 +208,7 @@
 @theme reference inline {
   --color-field-cream: var(--color-field-cream);
   --color-field-ink: var(--color-field-ink);
+  --radius-theme: var(--radius-theme);
 }
 
 /* Defaults overridden at runtime by the theme (features/theme/apply.ts). */
@@ -349,6 +350,21 @@
   }
 }
 
+/* Keep hover defaults above rest utilities and below explicit hover/active utilities. */
+@layer utilities {
+  @media (hover: hover) {
+    button.button-primary:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-primary-hover; }
+    button.button-secondary:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-surface-2; }
+    button.button-stage:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-field-cream; }
+    button.button-danger:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-danger-hover; }
+    button.button-ghost:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-surface-3; }
+
+    @supports not (color: color-mix(in srgb, black, white)) {
+      button.button-primary:where(:enabled:hover:not([aria-disabled="true"])) { @apply text-surface; }
+    }
+  }
+}
+
 /* Round banner of the ranking: the plain tier colour carries the text where
    color-mix() is missing (Chrome 100, iOS 16.0). */
 .tier-banner { background-color: var(--banner); }
@@ -430,10 +446,13 @@ body {
 /* A running Pixi scene (ExperienceCanvasHost sets the attribute) covers the backdrop:
    give it the GPU. No :has() here, Chrome 100 does not know it. */
 body[data-scene-running] .cream-backdrop * { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .cb-blob, .cb-ico, .cb-brand-bubble, .cb-brand-sparkle, .animate-loader { animation: none !important; will-change: auto; } }
+@media (prefers-reduced-motion: reduce) {
+  .cb-blob { display: none; }
+  .cb-ico, .cb-brand-bubble, .cb-brand-sparkle, .animate-loader { animation: none !important; will-change: auto; }
+}
 
-button:not(:disabled),
-[role="button"]:not(:disabled) {
+button:not(:disabled, [aria-disabled="true"]),
+[role="button"]:not(:disabled, [aria-disabled="true"]) {
   cursor: pointer;
 }
 
@@ -498,7 +517,7 @@ button:not(:disabled),
   );
   opacity: 0;
   /* Resting position; the animation offsets this with transform only. */
-  left: -50%;
+  left: calc(-50% + var(--spotlight-x, 0px));
   top: -50%;
   transform-origin: center;
   transition:
@@ -685,6 +704,23 @@ button:not(:disabled),
 
 @utility grid-rows-stage-media {
   grid-template-rows: min-content minmax(min-content, 1fr);
+}
+
+/* Live player stage on low screens (QuestionStage.tsx). The HUD wraps at its limit,
+   so the "saved" pill does not take the width of the media or the question.
+   Portrait: media | HUD. Landscape: question | HUD, then media | answers. */
+@utility grid-cols-stage-media-low {
+  grid-template-columns: minmax(0, 1fr) fit-content(15rem);
+}
+
+@utility grid-cols-stage-media-landscape {
+  grid-template-columns: max(9rem, 32vh) minmax(0, 1fr) fit-content(15rem);
+}
+
+/* Width of the question media on an answering phone: it follows the viewport
+   height, which leaves room for the answers (QuestionMedia.tsx). */
+@utility max-w-stage-media {
+  max-width: max(12rem, 32vh);
 }
 
 .lobby-bob { animation: lobby-bob 4.5s ease-in-out infinite; }

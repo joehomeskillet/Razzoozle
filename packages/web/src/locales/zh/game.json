@@ -37,7 +37,7 @@
   },
   "usernameLabel": "昵称",
   "usernamePlaceholder": "在此输入用户名",
-  "usernameRequired": "请输入昵称",
+  "usernameRequired": "请输入名字",
   "waitingForAnswers": "等待玩家作答",
   "waitingForPlayers": "等待玩家",
   "waitingToContinue": "马上继续",
@@ -199,7 +199,7 @@
     "rank": "第 {{rank}} 名",
     "replay": "再玩一次",
     "trophies": "我的奖杯",
-    "noScores": "—"
+    "noScores": "暂无成绩"
   },
   "reward": {
     "bonusPoints": "奖励",
@@ -217,6 +217,7 @@
       "accuracy": "正确率",
       "correct": "答对",
       "wrong": "答错",
+      "missed": "未作答",
       "fastest": "最快作答",
       "peakStreak": "最长连胜",
       "noFastest": "—",
@@ -791,7 +792,7 @@
     "slotWrong": "错误",
     "correctAnswer": "正确答案：{{option}}",
     "selectOption": "选择选项",
-    "fillAllSlots": "请填写所有空格",
+    "fillAllSlots": "请为每一项选择匹配的选项",
     "correctMatches": "正确匹配"
   },
   "dropPin": {
@@ -810,7 +811,8 @@
     "reveal": "正确区域",
     "correct": "命中！",
     "incorrect": "未中",
-    "correctLocation": "正确位置"
+    "correctLocation": "正确位置",
+    "markedOnScreen": "大屏幕上也标出了目标位置。"
   },
   "study": {
     "badge": "学习",
@@ -1023,6 +1025,7 @@
         "label": "击退",
         "description": "让另一支队伍后退一级。"
       },
+      "collected": "已收集{{item}}！（{{amount}}）",
       "denied": "{{item}}未成功。",
       "applied": "已使用{{item}}！"
     },

@@ -3,12 +3,12 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 import AnswerButton from "./AnswerButton"
 
-const classOf = (html: string) => /<button[^>]*class="([^"]*)"/.exec(html)![1]
+const classOf = (html: string) => /^<\w+[^>]*class="([^"]*)"/.exec(html)![1]
 
 describe("AnswerButton", () => {
   it("is named by letter and Markdown answer text, not by the letter alone", () => {
     const html = renderToStaticMarkup(
-      <AnswerButton colorIndex={1}>
+      <AnswerButton colorIndex={1} onClick={vi.fn()}>
         <Markdown>{"**Bern** am Fluss"}</Markdown>
       </AnswerButton>,
     )
@@ -49,5 +49,17 @@ describe("AnswerButton", () => {
       expect(classOf(html)).toContain("lg:py-[clamp(0.75rem,2vh,2.5rem)]")
       expect(classOf(html)).not.toContain("lg:py-10")
     }
+  })
+
+  it("keeps the tile label readable without a drop-shadow filter", () => {
+    const html = renderToStaticMarkup(
+      <AnswerButton colorIndex={0}>Antwort</AnswerButton>,
+    )
+    const paragraph = /<p[^>]*class="([^"]*)"/.exec(html)?.[1] ?? ""
+
+    // Label and shape icon alike.
+    expect(html).toContain("<svg")
+    expect(html).not.toContain("drop-shadow")
+    expect(paragraph).toContain("text-answer-text")
   })
 })

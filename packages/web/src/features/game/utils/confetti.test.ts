@@ -17,7 +17,7 @@ describe("fireFullScreenBurst physics variance", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useFakeTimers()
-    vi.stubGlobal("navigator", { hardwareConcurrency: 8 })
+    vi.stubGlobal("navigator", { hardwareConcurrency: 8, deviceMemory: 8 })
   })
 
   afterEach(() => {
@@ -120,6 +120,14 @@ describe("fireFullScreenBurst physics variance", () => {
     await fireFullScreenBurst(true)
 
     // Should not create confetti or fire any bursts
+    expect(mockCreate).not.toHaveBeenCalled()
+    expect(mockFireFn).not.toHaveBeenCalled()
+  })
+
+  it("takes the reduced-motion path when the device reports 2 GB or less", async () => {
+    vi.stubGlobal("navigator", { hardwareConcurrency: 8, deviceMemory: 2 })
+    await fireFullScreenBurst(false)
+
     expect(mockCreate).not.toHaveBeenCalled()
     expect(mockFireFn).not.toHaveBeenCalled()
   })

@@ -14,6 +14,7 @@ import { getLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatency
 import { preloadFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
 import { usePodiumSoundPreload } from "@razzoozle/web/features/game/utils/sfx"
 import { useAudioUnlock } from "@razzoozle/web/features/game/hooks/useAudioUnlock"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useWakeLock } from "@razzoozle/web/features/game/hooks/useWakeLock"
 import {
   useEvent,
@@ -45,7 +46,21 @@ type Props = PropsWithChildren & {
   // scenes (Flower/Pixi) survive Question → Result → next Question. When omitted,
   // falls back to statusName (classic remount / re-animation behavior).
   contentTransitionKey?: string
-  onNext?: () => void
+  /**
+   * Optional player chrome rendered in the topbar region, outside the
+   * scrollable and animated game-content subtree.
+   */
+  playerTopbarReplacement?: ReactNode
+  /**
+   * WP-946-C3: hide the player top chrome (question progress + AV toggles)
+   * on Flower Battle gameplay. The compact FlowerBattlePlayerStatus HUD
+   * replaces it; classic/join/waiting keep the default top bar.
+   */
+  hidePlayerTopbar?: boolean
+  /** Returns false when the command was not sent. */
+  // Resolves to true once the server has confirmed the advance. Until then the
+  // host may repeat it.
+  onNext?: () => Promise<boolean | null> | undefined
   onBack?: (event?: MouseEvent<HTMLButtonElement>) => void
   /** Extra phase action, rendered next to the exit button. */
   toolbarAction?: ReactNode
@@ -76,6 +91,8 @@ const GameWrapper = ({
   children,
   statusName,
   contentTransitionKey,
+  playerTopbarReplacement,
+  hidePlayerTopbar = false,
   onNext,
   onBack,
   toolbarAction,
@@ -85,8 +102,9 @@ const GameWrapper = ({
   presenterLayout = "normal",
   fullBleedCanvas = false,
 }: Props) => {
-  const { isConnected, socket } = useSocket()
-  const { player } = usePlayerStore()
+  const { isConnected } = useSocket()
+  const { ready, sendCommand } = useHostCommand()
+  const { player, gameId: playerGameId } = usePlayerStore()
   const { gameId, inviteCode } = useManagerStore()
   const { questionStates, setQuestionStates } = useQuestionStore()
   // Host opt-in for the LowLatencyHealth diagnostic widget. Mirrors the
@@ -94,6 +112,9 @@ const GameWrapper = ({
   // since GameWrapper renders outside the manager ConfigProvider. Default off.
   const [lowLatencyEnabled] = useState(getLowLatencyPref)
   const { t } = useTranslation()
+  // Players cannot answer again before the server has sent the current state.
+  const [playerSynced, setPlayerSynced] = useState(true)
+  const reconnecting = !isConnected || (!manager && !playerSynced)
   const [isDisabled, setIsDisabled] = useState(false)
   const [autoOn, setAutoOn] = useState(false)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -112,13 +133,13 @@ const GameWrapper = ({
     presenting && (manager === true || statusName !== STATUS.FINISHED)
   useWakeLock(keepScreenAwake)
 
-  const toggleAuto = () => {
+  const toggleAuto = async () => {
     const nextAuto = !autoOn
-    setAutoOn(nextAuto)
-    socket.emit(EVENTS.MANAGER.SET_AUTO, {
+    const sent = await sendCommand(EVENTS.MANAGER.SET_AUTO, {
       gameId: gameId ?? undefined,
       auto: nextAuto,
     })
+    if (sent) setAutoOn(nextAuto)
   }
 
   const toggleFullscreen = () => {
@@ -150,13 +171,22 @@ const GameWrapper = ({
   })
 
   useEffect(() => {
-    // Clear any pending timeout when status changes (action succeeded)
+    if (!isConnected) setPlayerSynced(false)
+  }, [isConnected])
+
+  useEvent(EVENTS.PLAYER.SUCCESS_RECONNECT, (state) => {
+    if (state.gameId === playerGameId) setPlayerSynced(true)
+  })
+
+  useEffect(() => {
+    // Clear any pending timeout when status changes (action succeeded) or the
+    // connection was replaced (a click lost with the old one can be repeated)
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current)
       timeoutRef.current = null
     }
     setIsDisabled(false)
-  }, [statusName])
+  }, [statusName, ready])
 
   // Preload the "champions" sting while the players answer: the result that may
   // need it comes next, and the lobby stays light.
@@ -174,6 +204,10 @@ const GameWrapper = ({
   )
 
   const handleNext = () => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current)
+    }
+
     setIsDisabled(true)
     // Arm a timeout: if no new status arrives within ~5s, re-enable the button
     // so the host can retry instead of being permanently stuck. Clear the
@@ -182,7 +216,9 @@ const GameWrapper = ({
       setIsDisabled(false)
       timeoutRef.current = null
     }, 5000)
-    onNext?.()
+    void onNext?.()?.then((sent) => {
+      if (!sent) setIsDisabled(false)
+    })
   }
 
   const audience = audienceFromWrapperProps(manager, controls)
@@ -284,8 +320,9 @@ const GameWrapper = ({
                   statusName is already set, so the full-screen connecting loader
                   above no longer fires) would otherwise be invisible. Show it
                   whenever the socket is down so players/host know the game is
-                  paused, and block answer interaction until it recovers. */}
-              {!isConnected && (
+                  paused. For players it stays until the current state is here,
+                  which is also when every answer type unlocks again. */}
+              {reconnecting && statusName && (
                 <div
                   role="status"
                   aria-live="polite"
@@ -296,26 +333,35 @@ const GameWrapper = ({
                 </div>
               )}
 
-              {/* Outside the scrollable, animated content. Every mode shows it, a
-                  mode's own player status follows inside the content. */}
-              {!manager && (
-                <div
-                  data-testid="game-topbar"
-                  className="border-line bg-surface flex w-full items-center justify-between gap-2 border-b px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]"
-                >
-                  <div className="flex shrink-0 justify-start">
-                    {questionStates && (
-                      <div className="flex items-center gap-1 text-sm font-semibold text-[color:var(--game-fg)]">
-                        <span>{t("game:questionPrefix")}</span>
-                        <span>{`${questionStates.current} / ${questionStates.total}`}</span>
-                      </div>
-                    )}
+              {/* Player topbar region stays outside the scrollable, animated
+                  content shell. Flower Battle supplies its compact HUD here;
+                  classic/join/waiting retain the default player chrome. */}
+              {!manager &&
+                (playerTopbarReplacement !== undefined ? (
+                  <div
+                    data-testid="player-topbar-replacement"
+                    className="w-full shrink-0 px-4 pt-[max(0.5rem,env(safe-area-inset-top))]"
+                  >
+                    {playerTopbarReplacement}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <AvToggles />
+                ) : !hidePlayerTopbar ? (
+                  <div
+                    data-testid="game-topbar"
+                    className="border-line bg-surface flex w-full items-center justify-between gap-2 border-b px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]"
+                  >
+                    <div className="flex shrink-0 justify-start">
+                      {questionStates && (
+                        <div className="flex items-center gap-1 text-sm font-semibold text-[color:var(--game-fg)]">
+                          <span>{t("game:questionPrefix")}</span>
+                          <span>{`${questionStates.current} / ${questionStates.total}`}</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <AvToggles />
+                    </div>
                   </div>
-                </div>
-              )}
+                ) : null)}
 
               {/* Presenter-Toolbar (flow): classic cream presenter only */}
               {showFlowToolbar && controls && (
@@ -354,11 +400,11 @@ const GameWrapper = ({
                   {/* GROUP A: Progress + Auto-Mode */}
                   <div
                     className={clsx(
-                      "flex shrink-0 items-center gap-2 p-0",
+                      "flex shrink-0 items-center gap-1 p-0 sm:gap-2",
                     )}
                   >
                     {questionStates && (
-                      <div className="flex min-h-11 items-center rounded-lg bg-surface px-4 text-lg font-bold text-ink">
+                      <div className="flex min-h-11 items-center rounded-lg bg-surface px-1 text-lg font-bold text-ink sm:px-4">
                         {`${questionStates.current} / ${questionStates.total}`}
                       </div>
                     )}
@@ -367,8 +413,8 @@ const GameWrapper = ({
                       size="sm"
                       onClick={toggleAuto}
                       aria-pressed={autoOn}
-                      className={clsx("min-h-11", {
-                        "bg-accent-tint text-accent-contrast hover:bg-accent-tint border-[var(--accent-tint)]":
+                      className={clsx("min-h-11 duration-150 max-sm:px-2", {
+                        "border-accent-tint bg-accent-tint! text-accent-contrast hover:border-accent-contrast":
                           autoOn,
                       })}
                       title={t("game:controls.autoTitle")}
@@ -405,8 +451,8 @@ const GameWrapper = ({
                   {/* GROUP B: Media/Display Controls (Icon Buttons) */}
                   <div
                     className={clsx(
-                      // Phones: second row, below progress, main action and exit.
-                      "flex flex-1 flex-wrap items-center justify-center gap-2 p-0 max-sm:order-last max-sm:basis-full max-sm:gap-1",
+                      // Phones and tablets: keep the primary action on the first row.
+                      "flex flex-1 flex-wrap items-center justify-center gap-2 p-0 max-xl:order-last max-xl:flex-none max-xl:basis-full max-sm:gap-0.5",
                     )}
                   >
                     <AvToggles />
@@ -422,14 +468,6 @@ const GameWrapper = ({
                     {statusName !== STATUS.FINISHED && import.meta.env.DEV && (
                       <SimControl />
                     )}
-                    {statusName !== STATUS.FINISHED &&
-                      inviteCode &&
-                      statusName !== STATUS.SHOW_ROOM && (
-                        <RejoinQrDialog
-                          inviteCode={inviteCode}
-                          statusName={statusName}
-                        />
-                      )}
                     <Button
                       variant="secondary"
                       size="icon"
@@ -442,12 +480,17 @@ const GameWrapper = ({
                     </Button>
                   </div>
 
-                  {/* GROUP C: Phase Actions (Primary Next + Secondary Exit) */}
+                  {/* GROUP C: Phase Actions (Rejoin, Next, Exit) */}
                   <div
                     className={clsx(
-                      "flex shrink-0 items-center gap-2 p-0",
+                      "flex min-w-0 items-center justify-end gap-2 p-0 max-sm:flex-1 max-sm:gap-1",
                     )}
                   >
+                    {statusName !== STATUS.FINISHED &&
+                      inviteCode &&
+                      statusName !== STATUS.SHOW_ROOM && (
+                        <RejoinQrDialog inviteCode={inviteCode} statusName={statusName} />
+                      )}
                     {statusName !== STATUS.FINISHED &&
                       statusName !== STATUS.SHOW_ROUND_RECAP &&
                       next && (
@@ -455,7 +498,7 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className={clsx("min-h-11 px-5", {
+                          className={clsx("h-auto min-h-11 min-w-11 px-5 max-sm:px-2", {
                             "pointer-events-none": isDisabled,
                           })}
                           onClick={handleNext}
@@ -468,7 +511,8 @@ const GameWrapper = ({
                       <Button
                         variant="secondary"
                         size="sm"
-                        className="min-h-11"
+                        className="min-h-11 min-w-11 shrink-0"
+                        aria-label={t("common:exit")}
                         onClick={onBack}
                       >
                         <LogOut className="size-5" aria-hidden />
@@ -564,13 +608,13 @@ const GameWrapper = ({
                 >
                   <div
                     className={clsx(
-                      "pointer-events-auto flex shrink-0 items-center gap-2 p-0",
+                      "pointer-events-auto flex shrink-0 items-center gap-1 p-0 sm:gap-2",
                     )}
                   >
-{questionStates && (
+                    {questionStates && (
                       <div
                         className={clsx(
-                          "flex min-h-11 items-center rounded-lg px-4 text-lg font-bold text-ink",
+                          "flex min-h-11 items-center rounded-lg px-1 text-lg font-bold text-ink sm:px-4",
                         )}
                       >
                         {`${questionStates.current} / ${questionStates.total}`}
@@ -581,8 +625,8 @@ const GameWrapper = ({
                       size="sm"
                       onClick={toggleAuto}
                       aria-pressed={autoOn}
-                      className={clsx("min-h-11", {
-                        "bg-accent-tint text-accent-contrast hover:bg-accent-tint border-[var(--accent-tint)]":
+                      className={clsx("min-h-11 duration-150 max-sm:px-2", {
+                        "border-accent-tint bg-accent-tint! text-accent-contrast hover:border-accent-contrast":
                           autoOn,
                       })}
                       title={t("game:controls.autoTitle")}
@@ -618,7 +662,7 @@ const GameWrapper = ({
 
                   <div
                     className={clsx(
-                      "pointer-events-auto flex max-w-full flex-1 flex-wrap items-center justify-center gap-1 p-0 max-sm:order-last max-sm:basis-full sm:gap-2",
+                      "pointer-events-auto flex max-w-full flex-1 flex-wrap items-center justify-center gap-2 p-0 max-xl:order-last max-xl:flex-none max-xl:basis-full max-sm:gap-0.5",
                     )}
                   >
                     <AvToggles />
@@ -634,14 +678,6 @@ const GameWrapper = ({
                     {statusName !== STATUS.FINISHED && import.meta.env.DEV && (
                       <SimControl />
                     )}
-                    {statusName !== STATUS.FINISHED &&
-                      inviteCode &&
-                      statusName !== STATUS.SHOW_ROOM && (
-                        <RejoinQrDialog
-                          inviteCode={inviteCode}
-                          statusName={statusName}
-                        />
-                      )}
                     <Button
                       variant="secondary"
                       size="icon"
@@ -656,9 +692,14 @@ const GameWrapper = ({
 
                   <div
                     className={clsx(
-                      "pointer-events-auto flex shrink-0 items-center gap-2 p-0",
+                      "pointer-events-auto flex min-w-0 items-center justify-end gap-2 p-0 max-sm:flex-1 max-sm:gap-1",
                     )}
                   >
+                    {statusName !== STATUS.FINISHED &&
+                      inviteCode &&
+                      statusName !== STATUS.SHOW_ROOM && (
+                        <RejoinQrDialog inviteCode={inviteCode} statusName={statusName} />
+                      )}
                     {statusName !== STATUS.FINISHED &&
                       statusName !== STATUS.SHOW_ROUND_RECAP &&
                       next && (
@@ -666,7 +707,7 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className={clsx("min-h-11 px-5", {
+                          className={clsx("h-auto min-h-11 min-w-11 px-5 max-sm:px-2", {
                             "pointer-events-none": isDisabled,
                           })}
                           onClick={handleNext}
@@ -679,7 +720,8 @@ const GameWrapper = ({
                       <Button
                         variant="secondary"
                         size="sm"
-                        className="min-h-11"
+                        className="min-h-11 min-w-11 shrink-0"
+                        aria-label={t("common:exit")}
                         onClick={onBack}
                       >
                         <LogOut className="size-5" aria-hidden />
@@ -704,6 +746,10 @@ const GameWrapper = ({
                       // long grid. Short player screens center via my-auto
                       // on the content shell below.
                       : "overflow-y-auto px-4 pt-2",
+                  // On a short phone the lobby's QR preview yields space to the
+                  // toolbar. Its full-size dialog stays available above the fold.
+                  showFlowToolbar && controls && statusName === STATUS.SHOW_ROOM &&
+                    "[@media(height<42rem)]:max-sm:[&_section>div>button[aria-haspopup=dialog]>div:first-child]:max-w-24!",
                   // FB-HUD5 (WP-G): the toolbar is `absolute inset-x-0 top-0`
                   // AND the canvas now extends full-bleed behind it
                   // (FlowerBattleDisplay's root is `absolute inset-0`, no

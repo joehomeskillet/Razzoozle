@@ -123,14 +123,20 @@ vi.mock(
   }),
 )
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
-  default: () => {
+  // The form hands its tags and labels to the editor as children.
+  default: ({ children }: { children?: ReactNode }) => {
     modalEditor = useQuizzEditor()
 
-    if (modalEditor.currentQuestion.type === "drop-pin") {
-      return <QuestionEditorDropPin />
-    }
-
-    return <QuestionTypeSelector currentType="choice" onTypeChange={vi.fn()} />
+    return (
+      <>
+        {modalEditor.currentQuestion.type === "drop-pin" ? (
+          <QuestionEditorDropPin />
+        ) : (
+          <QuestionTypeSelector currentType="choice" onTypeChange={vi.fn()} />
+        )}
+        {children}
+      </>
+    )
   },
 }))
 
@@ -914,6 +920,20 @@ describe("entries the signed-in person may not change", () => {
 
     perform(() => manager.openEditModal(entry))
     expect(manager.modalMode).toBe("edit")
+  })
+})
+
+describe("tags of an entry that can only be viewed", () => {
+  it("can be reached by keyboard outside of any disabled control", () => {
+    perform(() => manager.openEditModal({ ...entry, canEdit: false, tags: ["tiere", "winter"] }))
+
+    const tags = find((props) => props.id === "catalog-tags")
+    expect(tags.role).toBe("textbox")
+    expect(tags["aria-readonly"]).toBe(true)
+    expect(tags.tabIndex).toBe(0)
+    expect(tags.children).toBe("tiere, winter")
+    // The form itself stays locked.
+    expect(find((props) => props["aria-disabled"] === true).disabled).toBe(true)
   })
 })
 

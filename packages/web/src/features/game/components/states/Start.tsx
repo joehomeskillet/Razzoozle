@@ -5,7 +5,6 @@ import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { hapticCountdown } from "@razzoozle/web/features/game/utils/haptics"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
-import clsx from "clsx"
 import { AnimatePresence, motion } from "motion/react"
 import { useState } from "react"
 
@@ -34,19 +33,17 @@ const Start = ({ data: { time, subject } }: Props) => {
   return (
     <section className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center">
       {showTitle ? (
-        <h2 className="anim-show text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]">
+        <h2 className="anim-show max-w-full text-center text-3xl font-bold wrap-anywhere hyphens-auto text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]">
           {subject}
         </h2>
       ) : (
-        <>
+        <div className="anim-show relative flex items-center justify-center">
           <div
-            className={clsx(
-              `anim-show bg-primary aspect-square h-32 rounded-2xl transition-transform md:h-60 lg:h-[clamp(15rem,30vh,28rem)]`,
-            )}
+            className="bg-primary aspect-square h-32 rounded-2xl transition-transform md:h-60 lg:h-[clamp(15rem,30vh,28rem)]"
             style={{
               transform: `rotate(${45 * (time - cooldown)}deg)`,
             }}
-          ></div>
+          />
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
               key={cooldown}
@@ -54,12 +51,12 @@ const Start = ({ data: { time, subject } }: Props) => {
               initial="hidden"
               animate="visible"
               transition={reveal.snap}
-              className="absolute text-6xl font-bold text-[color:var(--game-fg)] tabular-nums md:text-8xl lg:text-[clamp(6rem,15vh,16rem)]"
+              className="absolute text-6xl font-bold text-primary-contrast-text tabular-nums slashed-zero md:text-8xl lg:text-[clamp(6rem,15vh,16rem)]"
             >
               {cooldown}
             </motion.span>
           </AnimatePresence>
-        </>
+        </div>
       )}
     </section>
   )

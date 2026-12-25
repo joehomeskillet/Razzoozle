@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
+import { GameAudienceContext } from "@razzoozle/web/features/game/audience"
 import type { QuestionTypeDisplay, ResponsesDisplayProps } from "./questionTypeDisplays"
 import {
   QUESTION_TYPE_DISPLAYS,
@@ -123,5 +124,30 @@ describe("questionTypeDisplays", () => {
     expect(html).not.toContain("Hund → Welpe")
     expect(html).not.toContain("Pferd → Fohlen")
     expect(html).not.toContain(">klein<")
+  })
+
+  it("wortarten display widens the stage shell and scales down long sentences from 8+ pairs", () => {
+    const display = QUESTION_TYPE_DISPLAYS.wortarten
+    if (!display) {
+      throw new Error("wortarten display is not registered")
+    }
+    const pairs = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ token: `Wort${i}`, pos: "Nomen" }))
+
+    const renderPresenter = (n: number) =>
+      renderToStaticMarkup(
+        <GameAudienceContext.Provider value="display">
+          {display({ ...matchingBase, correctTokenPos: pairs(n) })}
+        </GameAudienceContext.Provider>,
+      )
+
+    const shortHtml = renderPresenter(4)
+    const midHtml = renderPresenter(8)
+    const longHtml = renderPresenter(14)
+
+    expect(shortHtml).toContain("lg:max-w-[85vw]")
+    expect(shortHtml).toContain("md:text-5xl")
+    expect(midHtml).toContain("md:text-4xl")
+    expect(longHtml).toContain("md:text-3xl")
   })
 })

@@ -1,5 +1,7 @@
 import type { DropPinRevealData } from "@razzoozle/common/types/game/status"
 import clsx from "clsx"
+import type { TFunction } from "i18next"
+import { Check } from "lucide-react"
 import { useRef, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { pinBoxToFrame, useObjectContainBox } from "../answers/imageContain"
@@ -9,6 +11,12 @@ type DropPinPoint = NonNullable<DropPinRevealData["playerPin"]>
 
 type DropPinRevealProps = DropPinRevealData & {
   className?: string
+}
+
+// Older servers sent a count instead of geometry. Keep authored labels intact.
+export function dropPinAnswer(answer: string, t: TFunction): string {
+  const count = /^(\d+) zone\(s\)$/.exec(answer)
+  return count ? t("quizz:preview.zoneCount", { count: Number(count[1]) }) : answer
 }
 
 function isInside(pin: DropPinPoint, zone: DropPinZone): boolean {
@@ -42,8 +50,11 @@ export function DropPinReveal({
       className={clsx("mx-auto flex w-full max-w-2xl flex-col gap-3", className)}
       data-testid="drop-pin-reveal"
     >
-      <p className="text-center text-sm font-semibold text-field-ink">
+      <p className="flex items-center justify-center gap-2 text-center text-sm font-semibold text-field-ink md:text-xl">
+        <Check aria-hidden className="size-5 shrink-0 rounded-full bg-state-correct text-answer-text" />
         {t("game:dropPin.correctLocation")}
+        {" · "}
+        {t("quizz:preview.zoneCount", { count: hotspots.length })}
       </p>
       <div className="overflow-hidden rounded-xl border border-hairline bg-surface">
         <div ref={frameRef} className="relative aspect-video w-full">
