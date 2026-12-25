@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { extname } from "node:path"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test"
 
 const dist = new URL("../packages/web/dist/", import.meta.url)
 const contentTypes: Record<string, string> = {
@@ -14,7 +14,7 @@ const contentTypes: Record<string, string> = {
 }
 const server = createServer(async (request, response) => {
   const { pathname } = new URL(request.url ?? "/", "http://localhost")
-  const file = /^\/(?:$|display$|party\/)/u.test(pathname) ? "index.html" : pathname.slice(1)
+  const file = /^\/(?:$|display(?:\/play)?$|party\/)/u.test(pathname) ? "index.html" : pathname.slice(1)
   const asset = new URL(`./${file}`, dist)
   if (!asset.href.startsWith(dist.href)) {
     response.writeHead(404).end()
@@ -32,8 +32,20 @@ const server = createServer(async (request, response) => {
 const origin = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 const questionText = "Which planet has rings?"
 
-/** Answers like the server for one player and one display. */
+/** Answers like the server for one player and one display that is paired by code. */
 async function serveGame(page: Page, gameId: string) {
+  const emit = (socket: WebSocketRoute, event: string, data: unknown) =>
+    socket.send(`42${JSON.stringify([event, data])}`)
+  // Like the server: the pairing belongs to this one connection.
+  let display: WebSocketRoute | undefined
+  let paired: WebSocketRoute | undefined
+  const race = (answered: number) => ({
+    mode: "deepSeaEscape",
+    phase: "question",
+    answered,
+    total: 5,
+    payload: { mode: "deepSea", data: { players: [], background: { seed: "1", recipeVersion: 1 } } },
+  })
   const replies: Record<string, [string, unknown]> = {
     "player:join": ["game:successRoom", { gameId }],
     "player:login": ["game:successJoin", { gameId, playerToken: "fixture-player" }],
@@ -50,10 +62,32 @@ async function serveGame(page: Page, gameId: string) {
     socket.onMessage((packet) => {
       if (typeof packet !== "string") return
       if (packet.startsWith("40")) socket.send('40{"sid":"offline-fixture"}')
-      const reply = replies[/^42\["([^"]+)"/u.exec(packet)?.[1] ?? ""]
-      if (reply) socket.send(`42${JSON.stringify(reply)}`)
+      const event = /^42\["([^"]+)"/u.exec(packet)?.[1] ?? ""
+      if (event === "clock:ping") {
+        const [, { clientSendMonoMs }] = JSON.parse(packet.slice(2)) as [string, { clientSendMonoMs: number }]
+        emit(socket, "clock:pong", { clientSendMonoMs, serverNowMs: Date.now() })
+      }
+      if (event === "display:register") display = socket
+      if (event === "manager:reconnect") {
+        if (socket === paired) emit(socket, "game:experience", race(1))
+        else emit(socket, "manager:unauthorized", [])
+      }
+      const reply = replies[event]
+      if (reply) emit(socket, ...reply)
     })
   })
+  return {
+    /** The host enters the code that the display shows. */
+    pairDisplay() {
+      if (!display) throw new Error("No display has registered")
+      paired = display
+      emit(display, "display:pairSuccess", { gameId })
+    },
+    answer(answered: number) {
+      if (!paired) throw new Error("No display is paired")
+      emit(paired, "game:experience", race(answered))
+    },
+  }
 }
 
 test.use({ locale: "fr-CH" })
@@ -116,7 +150,7 @@ test.describe("a short outage while a chunk loads", () => {
   test.use({ serviceWorkers: "block" })
 
   /** Drops the built file and the reachability probe until `restore` is called. */
-  async function dropAsset(page: Page, source: RegExp) {
+  async function dropAsset(page: Page, source: RegExp, { routerReloaded = true } = {}) {
     const manifest = JSON.parse(await readFile(new URL(".vite/manifest.json", dist), "utf8")) as Record<string, { file: string }>
     const key = Object.keys(manifest).find((candidate) => source.test(candidate))
     if (!key) throw new Error(`No built file for ${source}`)
@@ -128,28 +162,79 @@ test.describe("a short outage while a chunk loads", () => {
       dropped += 1
       return route.abort()
     })
-    // The router reloads the page once per tab and chunk. Start after that.
-    await page.addInitScript((message) => sessionStorage.setItem(message, "1"),
-      `tanstack_router_reload:Failed to fetch dynamically imported module: ${url}`)
+    // The router itself reloads the page once per tab and chunk. By default start after that.
+    if (routerReloaded) {
+      await page.addInitScript((message) => sessionStorage.setItem(message, "1"),
+        `tanstack_router_reload:Failed to fetch dynamically imported module: ${url}`)
+    }
     return { requests: () => dropped, restore: () => Promise.all([page.unroute(url), page.unroute(probe)]) }
   }
   const playRoute = /^src\/pages\/party\/\$gameId\.tsx\?/u
 
-  test("does not cost the game when the preload fails", async ({ page }) => {
-    await serveGame(page, "preload-regression")
-    const outage = await dropAsset(page, playRoute)
+  for (const routerReloaded of [false, true]) {
+    test(`does not cost the game when the preload fails (router reload used: ${routerReloaded})`, async ({ page }) => {
+      await serveGame(page, "preload-regression")
+      const outage = await dropAsset(page, playRoute, { routerReloaded })
+      await page.goto(`${origin()}/?pin=123456`)
+      const name = page.getByTestId("username-input")
+      await expect(name).toBeVisible()
+      await expect.poll(outage.requests).toBeGreaterThan(0)
+      await expect(name).toBeVisible()
+
+      await outage.restore()
+      await name.fill("Player")
+      await name.press("Enter")
+      await expect(page.getByText(questionText, { exact: true })).toBeVisible()
+      await expect(page).toHaveURL(`${origin()}/party/preload-regression`)
+    })
+  }
+
+  test("opens the preloaded game directly when only a language file is missing", async ({ page }) => {
+    await serveGame(page, "language-regression")
+    const outage = await dropAsset(page, /^src\/locales\/fr\/quizz\.json$/u)
     await page.goto(`${origin()}/?pin=123456`)
     const name = page.getByTestId("username-input")
-    await expect(name).toBeVisible()
     await expect.poll(outage.requests).toBeGreaterThan(0)
-    await expect(name).toBeVisible()
-
-    await outage.restore()
+    let documents = 0
+    page.on("request", (request) => {
+      if (request.isNavigationRequest()) documents += 1
+    })
     await name.fill("Player")
     await name.press("Enter")
     await expect(page.getByText(questionText, { exact: true })).toBeVisible()
-    await expect(page).toHaveURL(`${origin()}/party/preload-regression`)
+    expect(documents).toBe(0)
   })
+
+  for (const [part, source, substitute] of [
+    ["renderer", /\/pixi\.js\/lib\/index\.mjs$/u, "[data-testid='deep-sea-static-fallback']"],
+    ["stage", /^src\/experiences\/deep-sea\/DeepSeaDisplay\.tsx$/u, ".display-stage .display-stage"],
+  ] as const) {
+    test(`keeps a display paired by code when its ${part} fails to load`, async ({ page }) => {
+      const game = await serveGame(page, "display-regression")
+      const outage = await dropAsset(page, source)
+      await page.goto(`${origin()}/display`)
+      await expect(page.getByText("4711", { exact: true })).toBeVisible()
+      game.pairDisplay()
+      const stage = page.locator(substitute)
+      await expect(stage).toBeVisible()
+      await expect(page).toHaveURL(`${origin()}/display/play?gameId=display-regression`)
+      expect(outage.requests()).toBeGreaterThan(0)
+
+      let documents = 0
+      page.on("request", (request) => {
+        if (request.isNavigationRequest()) documents += 1
+      })
+      await outage.restore()
+      await page.evaluate(() => window.dispatchEvent(new Event("online")))
+      // Longer than the wait between two attempts to reach the server.
+      await page.waitForTimeout(4_000)
+      expect(documents).toBe(0)
+
+      game.answer(3)
+      if (part === "stage") await expect(stage).toContainText("60%")
+      await expect(stage).toBeVisible()
+    })
+  }
 
   test("brings the game back when the route itself fails to load", async ({ page }) => {
     await serveGame(page, "route-regression")

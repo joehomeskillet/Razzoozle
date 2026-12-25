@@ -13,6 +13,7 @@ import gameIt from "../../../../locales/it/game.json"
 import commonDe from "../../../../locales/de/common.json"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
+import { trackChunkFailures } from "@razzoozle/web/utils/chunkRecovery"
 
 const REQUIRED = gameDe.usernameRequired
 const TOO_SHORT = errorsDe.auth.usernameTooShort
@@ -49,9 +50,6 @@ const preloadRoute = vi.hoisted(() => vi.fn(async (_options: unknown) => undefin
 const router = { preloadRoute }
 
 const navigate = vi.hoisted(() => vi.fn())
-const chunkFailed = vi.hoisted(() => vi.fn(() => false))
-const refetchChunks = vi.hoisted(() => vi.fn(async (_signal: AbortSignal) => undefined))
-vi.mock("@razzoozle/web/utils/chunkRecovery", () => ({ hasChunkFailure: chunkFailed, refetchChunks }))
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
@@ -941,22 +939,22 @@ describe("PlayerAuthPage game preload", () => {
     })
   })
 
-  it.each([false, true])("opens the game in a new document only after a failed load (%s)", async (failed) => {
-    chunkFailed.mockReturnValue(failed)
+  it("opens the preloaded game at once although a language file failed to load", () => {
+    const page = new EventTarget()
+    Object.assign(window, {
+      addEventListener: page.addEventListener.bind(page),
+      removeEventListener: page.removeEventListener.bind(page),
+    })
+    trackChunkFailures()
+    page.dispatchEvent(Object.assign(new Event("vite:preloadError"), { payload: new TypeError("offline") }))
     vi.stubGlobal("localStorage", { setItem: vi.fn() })
-    try {
-      usePlayerStore.getState().join("game-1")
-      mount(<PlayerAuthPage />)
-      await act(async () => socketHarness.fire(EVENTS.GAME.SUCCESS_JOIN, { gameId: "game-1", playerToken: "token" }))
-      expect(refetchChunks).toHaveBeenCalledTimes(failed ? 1 : 0)
-      expect(navigate).toHaveBeenLastCalledWith({
-        to: "/party/$gameId",
-        params: { gameId: "game-1" },
-        reloadDocument: failed,
-      })
-    } finally {
-      chunkFailed.mockReturnValue(false)
-    }
+    navigate.mockClear()
+    usePlayerStore.getState().join("game-1")
+    mount(<PlayerAuthPage />)
+
+    act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_JOIN, { gameId: "game-1", playerToken: "token" }))
+
+    expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/party/$gameId", params: { gameId: "game-1" } })
   })
 
   it("warms the game with a timer on browsers without requestIdleCallback", () => {

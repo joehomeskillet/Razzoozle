@@ -23,7 +23,21 @@
  */
 
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
+import type { ExperienceFinaleCallbacks } from "@razzoozle/web/experiences/_core/pixi-host"
+import { ExperienceCanvasErrorBoundary } from "@razzoozle/web/experiences/_core/pixi-host/ExperienceCanvasErrorBoundary"
+import {
+  isChunkFailure,
+  reloadForOptionalPart,
+} from "@razzoozle/web/utils/chunkRecovery"
+import {
+  type ComponentType,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import { playFinaleFanfareSound } from "../../utils/finaleFanfareSound"
 import { FinalePresenter } from "./FinalePresenter"
 
@@ -45,6 +59,12 @@ const PyramidDisplay = lazy(() =>
   })),
 )
 
+const STAGES: Partial<Record<string, ComponentType<ExperienceDisplayProps & ExperienceFinaleCallbacks>>> = {
+  flowerBattle: FlowerBattleDisplay,
+  deepSeaEscape: DeepSeaDisplay,
+  pyramidClimb: PyramidDisplay,
+}
+
 export interface ExperienceDisplayProps {
   data: ExperienceTransition
 }
@@ -63,6 +83,7 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   const [sceneFinished, setSceneFinished] = useState(Boolean(terminalView))
   const [sceneReady, setSceneReady] = useState(false)
   const [finaleShown, setFinaleShown] = useState(false)
+  const [stageMissing, setStageMissing] = useState(false)
   const fanfarePlayed = useRef(false)
   const handleFinaleShown = useCallback(() => setFinaleShown(true), [])
 
@@ -108,6 +129,10 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
     }
   }, [data.mode, terminalView, showFinalResults, hasResults])
 
+  useEffect(() => {
+    if (stageMissing) return reloadForOptionalPart()
+  }, [stageMissing])
+
   // WP-FIN-SHELL: Terminal-view presenter switch. If terminalView is set,
   // we render FinalePresenter which routes to FinalResults or RecapLeaderboard.
   if (
@@ -117,41 +142,12 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
     return <FinalePresenter data={data} />
   }
 
-  const finaleCallbacks = {
-    onSceneReady: setSceneReady,
-    onFinaleShown: sceneFinishing ? handleFinaleShown : undefined,
-  }
-
-  if (data.mode === "flowerBattle") {
-    return (
-      <Suspense fallback={null}>
-        <FlowerBattleDisplay data={data} {...finaleCallbacks} />
-      </Suspense>
-    )
-  }
-
-  if (data.mode === "deepSeaEscape") {
-    return (
-      <Suspense fallback={null}>
-        <DeepSeaDisplay data={data} {...finaleCallbacks} />
-      </Suspense>
-    )
-  }
-
-  if (data.mode === "pyramidClimb") {
-    return (
-      <Suspense fallback={null}>
-        <PyramidDisplay data={data} {...finaleCallbacks} />
-      </Suspense>
-    )
-  }
-
   const phase = data.phase?.replace(/_/g, " ").toLowerCase() || "loading"
   const answered = data.answered ?? 0
   const total = data.total ?? 0
   const progressPct = total > 0 ? Math.round((answered / total) * 100) : 0
 
-  return (
+  const placeholder = (
     <div className="display-stage flex h-full flex-col items-center justify-center gap-8 p-8 text-center">
       {/* Phase Display */}
       <div className="flex flex-col items-center gap-4">
@@ -175,6 +171,30 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
       {/* Percentage Display */}
       <p className="text-[3vh] font-medium text-ink-subtle">{progressPct}% complete</p>
     </div>
+  )
+
+  const Stage = STAGES[data.mode]
+  if (!Stage) return placeholder
+
+  return (
+    // The placeholder stands in for a stage that did not load, so a display
+    // keeps its connection. Other errors still reach the error page.
+    <ExperienceCanvasErrorBoundary
+      key={data.mode}
+      onError={() => setStageMissing(true)}
+      fallback={(error) => {
+        if (error && !isChunkFailure(error)) throw error
+        return placeholder
+      }}
+    >
+      <Suspense fallback={null}>
+        <Stage
+          data={data}
+          onSceneReady={setSceneReady}
+          onFinaleShown={sceneFinishing ? handleFinaleShown : undefined}
+        />
+      </Suspense>
+    </ExperienceCanvasErrorBoundary>
   )
 }
 

@@ -39,9 +39,8 @@ import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { isReconnectForActiveRoute } from "@razzoozle/web/features/game/utils/reconnectRouteGuard"
 import Result from "@razzoozle/web/features/game/components/states/Result"
 import {
-  hasChunkFailure,
-  OPTIONAL_GAP_MS,
-  reloadWhenReachable,
+  isChunkFailure,
+  reloadForOptionalPart,
 } from "@razzoozle/web/utils/chunkRecovery"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import {
@@ -82,8 +81,19 @@ const DeepSeaPlayerStatus = lazy(() =>
 
 // A mode HUD is optional: after an update its chunk can be gone from the server.
 // Then only the HUD is missing, and the player can still answer the question.
-const OptionalHud = ({ children }: { children: ReactNode }) => (
-  <ExperienceCanvasErrorBoundary fallback={null}>
+const OptionalHud = ({
+  children,
+  onMissing,
+}: {
+  children: ReactNode
+  onMissing: () => void
+}) => (
+  <ExperienceCanvasErrorBoundary
+    fallback={null}
+    onError={(error) => {
+      if (isChunkFailure(error)) onMissing()
+    }}
+  >
     <Suspense fallback={null}>{children}</Suspense>
   </ExperienceCanvasErrorBoundary>
 )
@@ -412,10 +422,12 @@ const PlayerGamePage = () => {
 
   // A mode HUD that did not load stays away until the page reloads. Do that
   // while a result is on screen: no answer is open then.
+  const [hudMissing, setHudMissing] = useState(false)
+  const reportMissingHud = () => setHudMissing(true)
   const showsResult = status?.name === STATUS.SHOW_RESULT
   useEffect(() => {
-    if (showsResult && hasChunkFailure()) return reloadWhenReachable(OPTIONAL_GAP_MS)
-  }, [showsResult])
+    if (showsResult && hudMissing) return reloadForOptionalPart()
+  }, [showsResult, hudMissing])
 
   if (!gameIdParam) {
     return null
@@ -532,7 +544,7 @@ const PlayerGamePage = () => {
         hidePlayerTopbar={flowerBattleGameplay}
       >
         {flowerBattleGameplay && flowerBattlePlayerStatus && (
-          <OptionalHud>
+          <OptionalHud onMissing={reportMissingHud}>
             <FlowerBattlePlayerStatus
               status={flowerBattlePlayerStatus}
               season={flowerBattleSeason}
@@ -540,7 +552,7 @@ const PlayerGamePage = () => {
           </OptionalHud>
         )}
         {pyramidPlayerStatus && (
-          <OptionalHud>
+          <OptionalHud onMissing={reportMissingHud}>
             <PyramidPlayerStatus
               playerStatus={pyramidPlayerStatus}
               maxStep={pyramidStepCount ?? 10}
@@ -551,12 +563,12 @@ const PlayerGamePage = () => {
             players get no game:experience before the finale, that envelope is
             for the display. */}
         {pyramidPlayerStatus && status.name === STATUS.SELECT_ANSWER && (
-          <OptionalHud>
+          <OptionalHud onMissing={reportMissingHud}>
             <PyramidItemButtons phase={status.name} />
           </OptionalHud>
         )}
         {deepSeaPlayerStatus && (
-          <OptionalHud>
+          <OptionalHud onMissing={reportMissingHud}>
             <DeepSeaPlayerStatus
               playerStatus={deepSeaPlayerStatus}
             />

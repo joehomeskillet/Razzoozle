@@ -5,18 +5,22 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 vi.mock("@razzoozle/web/components/AnimatedErrorPage", () => ({
-  default: () => null,
+  default: () => <p>error page</p>,
 }))
 
 const { ExperienceCanvasHost } = await import(
   "@razzoozle/web/experiences/_core/pixi-host/ExperienceCanvasHost"
 )
 const { default: ErrorBoundary } = await import("@razzoozle/web/components/ErrorBoundary")
-const { hasChunkFailure, OPTIONAL_GAP_MS, reloadWhenReachable, trackChunkFailures } =
-  await import("./chunkRecovery")
+const { ExperienceDisplay } = await import(
+  "@razzoozle/web/features/game/components/display/ExperienceDisplay"
+)
+const { reloadForOptionalPart, trackChunkFailures } = await import("./chunkRecovery")
 
 const reload = vi.fn()
 const CHUNK = "https://quiz.example/assets/stage.js"
+const OPTIONAL_GAP_MS = 10 * 60_000
+const location = { pathname: "", search: "", hash: "", reload }
 const fetchPage = vi.fn(async (_url: string) => ({ status: 200 }))
 let storage: Map<string, string>
 let root: Root | undefined
@@ -32,16 +36,37 @@ const render = async (node: ReactNode) => {
   const container = document.createElement("div")
   root = createRoot(container, { onCaughtError: () => {} })
   await act(async () => root?.render(<ErrorBoundary><Suspense>{node}</Suspense></ErrorBoundary>))
+  return container
 }
+
+const canvasHost = (onError?: () => void) => (
+  <ExperienceCanvasHost
+    snapshot={null}
+    attach={failedImport}
+    attachOptions={{}}
+    environment={{}}
+    backgroundToken="--surface"
+    defaultRecipeVersion="1"
+    e2eProbeQueryParam="probe"
+    e2eProbePropertyName="__probe"
+    collectLayoutDiagnostics={() => null}
+    testId="stage"
+    canvasTestId="stage-canvas"
+    ariaLabel="Stage"
+    fallback={null}
+    onError={onError}
+  />
+)
 
 beforeEach(() => {
   vi.useFakeTimers()
   storage = new Map()
+  Object.assign(location, { pathname: "/party/manager/game-1", search: "", hash: "" })
   const doc = createDomDocument()
   const page = Object.assign(new EventTarget(), {
     document: doc,
     HTMLIFrameElement: EventTarget,
-    location: { reload },
+    location,
   })
   vi.stubGlobal("document", Object.assign(doc, { defaultView: page, querySelectorAll: () => [{ href: CHUNK }] }))
   vi.stubGlobal("window", page)
@@ -69,7 +94,6 @@ it("recovers a route whose preload failed although the router never imports it a
   storage.set("tanstack_router_reload:Failed to fetch dynamically imported module: /assets/stage.js", "1")
 
   await Game.preload?.()
-  expect(hasChunkFailure()).toBe(true)
   await render(<Game />)
 
   expect(importer).toHaveBeenCalledTimes(1)
@@ -101,29 +125,64 @@ it("waits for the server before it reloads a stage that did not load", async () 
 it("keeps the static stage until the renderer can load again", async () => {
   fetchPage.mockRejectedValueOnce(new TypeError("offline"))
   const onError = vi.fn()
-  await render(
-    <ExperienceCanvasHost
-      snapshot={null}
-      attach={failedImport}
-      attachOptions={{}}
-      environment={{}}
-      backgroundToken="--surface"
-      defaultRecipeVersion="1"
-      e2eProbeQueryParam="probe"
-      e2eProbePropertyName="__probe"
-      collectLayoutDiagnostics={() => null}
-      testId="stage"
-      canvasTestId="stage-canvas"
-      ariaLabel="Stage"
-      fallback={null}
-      onError={onError}
-    />,
-  )
+  await render(canvasHost(onError))
   expect(onError).toHaveBeenCalledTimes(1)
   expect(reload).not.toHaveBeenCalled()
 
   await act(async () => window.dispatchEvent(new Event("online")))
   expect(reload).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  ["a code", "/display/play", "?gameId=game-1", "", false],
+  ["a removed kiosk token", "/satellite/game-1", "?satellite=true", "", false],
+  ["a stored PIN", "/display/play", "", "", true],
+  ["a PIN link", "/satellite/game-1", "", "#pin=123456", true],
+])("reloads a display paired by %s only if it pairs again", async (_, pathname, search, hash, reloads) => {
+  Object.assign(location, { pathname, search, hash })
+  await render(canvasHost())
+  await act(async () => vi.advanceTimersByTimeAsync(OPTIONAL_GAP_MS))
+  expect(reload.mock.calls.length > 0).toBe(reloads)
+})
+
+const text = (node: unknown): string => {
+  const { nodeValue, textContent, children = [] } = node as {
+    nodeValue?: string
+    textContent?: string
+    children?: unknown[]
+  }
+  return nodeValue ?? ((textContent ?? "") + children.map(text).join(""))
+}
+
+it("keeps a code-paired display running without its stage", async () => {
+  Object.assign(location, { pathname: "/display/play", search: "?gameId=game-1" })
+  vi.doMock("@razzoozle/web/experiences/deep-sea/DeepSeaDisplay", () => ({
+    get DeepSeaDisplay() {
+      const error = new TypeError("offline")
+      window.dispatchEvent(Object.assign(new Event("vite:preloadError"), { payload: error }))
+      throw error
+    },
+  }))
+  const container = await render(
+    <ExperienceDisplay data={{ mode: "deepSeaEscape", phase: "question", answered: 2, total: 5 }} />,
+  )
+  await act(async () => vi.dynamicImportSettled())
+  await act(async () => vi.advanceTimersByTimeAsync(OPTIONAL_GAP_MS))
+  expect(text(container)).toContain("40%")
+  expect(reload).not.toHaveBeenCalled()
+})
+
+it("shows the error page when a loaded stage crashes", async () => {
+  vi.doMock("@razzoozle/web/experiences/pyramid/PyramidDisplay", () => ({
+    PyramidDisplay: () => {
+      throw new Error("stage bug")
+    },
+  }))
+  const container = await render(
+    <ExperienceDisplay data={{ mode: "pyramidClimb", phase: "question", answered: 2, total: 5 }} />,
+  )
+  await act(async () => vi.dynamicImportSettled())
+  expect(text(container)).toBe("error page")
 })
 
 it("leaves other render errors on the error page", async () => {
@@ -137,12 +196,12 @@ it("leaves other render errors on the error page", async () => {
 })
 
 it("reloads for optional parts at most once in ten minutes and stops on request", async () => {
-  reloadWhenReachable(OPTIONAL_GAP_MS)()
+  reloadForOptionalPart()?.()
   await vi.advanceTimersByTimeAsync(60_000)
   expect(reload).not.toHaveBeenCalled()
 
-  const stop = reloadWhenReachable(OPTIONAL_GAP_MS)
+  const stop = reloadForOptionalPart()
   await vi.advanceTimersByTimeAsync(OPTIONAL_GAP_MS - 5_000)
   expect(reload).toHaveBeenCalledTimes(1)
-  stop()
+  stop?.()
 })

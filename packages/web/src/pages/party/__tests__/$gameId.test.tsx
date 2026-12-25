@@ -296,7 +296,6 @@ vi.mock("@razzoozle/web/features/game/utils/constants", async () => {
 })
 
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
-import { trackChunkFailures } from "@razzoozle/web/utils/chunkRecovery"
 import { Route } from "../$gameId"
 
 const PlayerGamePage = Route.options.component!
@@ -1074,41 +1073,72 @@ describe("PlayerGamePage end screen", () => {
   })
 })
 
-it("reloads for a HUD that did not load once the result is on screen", async () => {
-  const document = createDomDocument()
-  const reload = vi.fn()
-  const page = Object.assign(new EventTarget(), {
-    document,
-    HTMLIFrameElement: EventTarget,
-    location: { reload },
-  })
-  vi.stubGlobal("document", Object.assign(document, { defaultView: page, querySelectorAll: () => [] }))
-  vi.stubGlobal("window", page)
-  vi.stubGlobal("localStorage", { getItem: () => null })
-  vi.stubGlobal("sessionStorage", { getItem: () => null, setItem: vi.fn() })
-  vi.stubGlobal("fetch", async () => ({ status: 200 }))
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
-  trackChunkFailures()
-  window.dispatchEvent(
-    Object.assign(new Event("vite:preloadError"), { payload: new TypeError("offline") }),
-  )
-  const root = createRoot(document.createElement("div") as unknown as HTMLElement)
-  const previous = { ...playerStore }
+it.each([STATUS.SELECT_ANSWER, STATUS.SHOW_RESULT])(
+  "reloads during the result for a HUD that failed to load in %s",
+  async (failsIn) => {
+    const hud = "@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus"
+    let failImport = () => {}
+    const connectionLost = new Promise<void>((resolve) => {
+      failImport = resolve
+    })
+    vi.resetModules()
+    vi.doMock(hud, async () => {
+      await connectionLost
+      return {
+        // Fails like a built import: Vite reports the error, then the import rejects with it.
+        get FlowerBattlePlayerStatus() {
+          const error = new TypeError("offline")
+          window.dispatchEvent(Object.assign(new Event("vite:preloadError"), { payload: error }))
+          throw error
+        },
+      }
+    })
+    const { trackChunkFailures } = await import("@razzoozle/web/utils/chunkRecovery")
+    const { Route: freshRoute } = await import("../$gameId")
+    const Page = freshRoute.options.component!
 
-  try {
-    setGameStatus(STATUS.SELECT_ANSWER)
-    await act(async () => root.render(<PlayerGamePage />))
-    expect(reload).not.toHaveBeenCalled()
+    const document = createDomDocument()
+    const reload = vi.fn()
+    const page = Object.assign(new EventTarget(), {
+      document,
+      HTMLIFrameElement: EventTarget,
+      location: { pathname: "/party/game-a", search: "", hash: "", reload },
+    })
+    vi.stubGlobal("document", Object.assign(document, { defaultView: page, querySelectorAll: () => [] }))
+    vi.stubGlobal("window", page)
+    vi.stubGlobal("localStorage", { getItem: () => null })
+    vi.stubGlobal("sessionStorage", { getItem: () => null, setItem: vi.fn() })
+    vi.stubGlobal("fetch", async () => ({ status: 200 }))
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    trackChunkFailures()
+    const root = createRoot(document.createElement("div") as unknown as HTMLElement, {
+      onCaughtError: () => {},
+    })
+    const previous = { ...playerStore }
+    const show = async (status: Status) => {
+      setGameStatus(status, { message: "game:correct" })
+      await act(async () => root.render(<Page />))
+      if (status !== failsIn) return
+      failImport()
+      await act(async () => vi.dynamicImportSettled())
+    }
 
-    setGameStatus(STATUS.SHOW_RESULT, { message: "game:correct" })
-    await act(async () => root.render(<PlayerGamePage key="result" />))
-    expect(reload).toHaveBeenCalledTimes(1)
-    await act(async () => root.unmount())
-  } finally {
-    Object.assign(playerStore, previous)
-    vi.unstubAllGlobals()
-  }
-})
+    try {
+      playerStore.flowerBattlePlayerStatus = makeFlowerStatus()
+      await show(STATUS.SELECT_ANSWER)
+      expect(reload).not.toHaveBeenCalled()
+
+      await show(STATUS.SHOW_RESULT)
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+      await act(async () => root.unmount())
+    } finally {
+      Object.assign(playerStore, previous)
+      vi.unstubAllGlobals()
+      vi.doUnmock(hud)
+      vi.resetModules()
+    }
+  },
+)
 
 it("keeps the question answerable when the mode HUD chunks are gone after an update", async () => {
   const hudChunks = [

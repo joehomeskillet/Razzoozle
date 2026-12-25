@@ -25,7 +25,7 @@ const PlayerAuthPage = () => {
     // which loads all question renderers before any timed round can render.
     const preload = () => {
       // A speculative preload must never block the name form. If it fails, the
-      // join opens the game in a new document (see Username).
+      // route reloads the page once the player opens it (see ErrorBoundary).
       void router.preloadRoute({ to: "/party/$gameId", params: { gameId } }).catch(() => {})
     }
     if (typeof window.requestIdleCallback === "function") {

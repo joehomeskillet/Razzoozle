@@ -6,29 +6,23 @@ const RELOAD_KEY = "chunk-recovery:reloaded-at"
 const RETRY_MS = 3_000
 const ATTEMPT_TIMEOUT_MS = 20_000
 const REQUIRED_GAP_MS = 30_000
-/** For parts the game can do without: a chunk that stays broken must not keep interrupting it. */
-export const OPTIONAL_GAP_MS = 10 * 60_000
+const OPTIONAL_GAP_MS = 10 * 60_000
 
 const failures = new WeakSet<Error>()
-let anyFailed = false
 
 /** Vite reports every failed import here, whatever the browser calls the error. */
 export const trackChunkFailures = (): void => {
   window.addEventListener("vite:preloadError", ({ payload }) => {
     failures.add(payload)
-    anyFailed = true
   })
 }
-
-/** Whether this document can no longer load all of its chunks. */
-export const hasChunkFailure = (): boolean => anyFailed
 
 /**
  * Requests the page and the chunks Vite has asked for so far; rejects while one
  * of them is unavailable. WebKit also hands the failed response to the next
  * document until the same address has been fetched again.
  */
-export const refetchChunks = async (signal?: AbortSignal): Promise<void> => {
+const refetchChunks = async (signal: AbortSignal): Promise<void> => {
   const links = document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]')
   const responses = await Promise.all(
     ["/", ...Array.from(links, ({ href }) => href)].map((url) => fetch(url, { signal })),
@@ -79,3 +73,20 @@ export const reloadWhenReachable = (gapMs = REQUIRED_GAP_MS): (() => void) => {
     window.removeEventListener("online", attempt)
   }
 }
+
+/**
+ * The server binds a display that was paired by code, or by a token that has
+ * already left the address, to its current connection. Only a PIN pairs again.
+ */
+const reloadEndsPairing = (): boolean => {
+  const { pathname, search, hash } = window.location
+  if (pathname === "/display/play") return new URLSearchParams(search).has("gameId")
+  return pathname.startsWith("/satellite/") && !new URLSearchParams(hash.slice(1)).has("pin")
+}
+
+/**
+ * Reloads for a part the game can do without. A chunk that stays broken must not
+ * keep interrupting the game, and a display must not lose its pairing over it.
+ */
+export const reloadForOptionalPart = (): (() => void) | undefined =>
+  reloadEndsPairing() ? undefined : reloadWhenReachable(OPTIONAL_GAP_MS)
