@@ -30,10 +30,7 @@ const managerSession = vi.hoisted(() => {
 })
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute:
-    () =>
-    (definition: object): object =>
-      definition,
+  createFileRoute: () => (options: unknown) => ({ options }),
   useParams: () => ({ gameId: "satellite-game" }),
   useNavigate: () => vi.fn(),
 }))
@@ -77,7 +74,9 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useEvent: () => {},
 }))
 
-import { SatelliteManagerPage } from "../$gameId"
+import { Route } from "../$gameId"
+
+const SatelliteManagerPage = Route.options.component!
 
 const CurrentComponent = ({ data }: { data: Record<string, unknown> }) => (
   <div data-status-component={String(data.kind)} />

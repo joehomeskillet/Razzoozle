@@ -13,10 +13,35 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
-import { fetchTheme } from "./apply"
+import { applyTheme, fetchTheme } from "./apply"
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+it("updates the primary text token for light and dark theme colors", () => {
+  const tokens = new Map<string, string>()
+  vi.stubGlobal("document", {
+    documentElement: {
+      dataset: {},
+      style: { setProperty: (name: string, value: string) => tokens.set(name, value) },
+    },
+    getElementById: () => null,
+  })
+
+  for (const [colorPrimary, textColor] of [
+    [DEFAULT_THEME.colorPrimary, "white"],
+    ["#ff9900", "black"],
+    ["#fff", "black"],
+    ["#000000", "white"],
+    ["#767676", "black"],
+    ["#757575", "white"],
+    [DEFAULT_THEME.colorPrimary, "white"],
+  ] as const) {
+    applyTheme({ ...DEFAULT_THEME, colorPrimary })
+    expect(tokens.get("--color-primary")).toBe(colorPrimary)
+    expect(tokens.get("--primary-contrast-text"), colorPrimary).toBe(textColor)
+  }
 })
 
 describe("fetchTheme", () => {

@@ -276,6 +276,7 @@
   },
   "catalog": {
     "notFound": "Domanda del catalogo non trovata.",
+    "loadFailed": "Impossibile caricare il catalogo. Riprova più tardi.",
     "saveFailed": "Impossibile salvare la domanda nel catalogo.",
     "deleteFailed": "Impossibile rimuovere la domanda.",
     "invalid": "La domanda è incompleta."

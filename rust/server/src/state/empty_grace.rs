@@ -27,8 +27,9 @@ impl GameRegistry {
 
     /// Periodic cleanup: RESET + remove games that stayed empty past their grace window.
     ///
-    /// A running game whose host has left is not idle while real players are
-    /// still connected. The deadline restarts instead of deleting that game.
+    /// A game whose host has left is not idle while real players are still
+    /// connected (lobby, running, or finished podium). The deadline restarts
+    /// instead of deleting that game.
     /// Bots always count as connected, so they must not keep a game alive.
     pub fn cleanup_empty_games(&mut self, io: &SocketIo) {
         let now = get_now_ms();
@@ -44,8 +45,7 @@ impl GameRegistry {
             };
             let game = Self::lock_game_recover(game_ref);
             let phase = game.engine.phase;
-            let running = phase != GamePhase::ShowRoom && phase != GamePhase::Finished;
-            if running && game.has_connected_humans() {
+            if game.has_connected_humans() {
                 still_live.push(empty.game_id.clone());
                 continue;
             }
