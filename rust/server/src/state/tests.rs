@@ -1190,6 +1190,8 @@ async fn finale_and_result_survive_a_crash_right_after_the_last_reveal() {
         game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
         game.add_player("socket".into(), "player".into(), "Alice".into(), None)
             .unwrap();
+        game.add_player("socket-2".into(), "player-2".into(), "Bob".into(), None)
+            .unwrap();
         for player in game.players.iter_mut() {
             player.team_id = Some("blue".into());
         }
@@ -1203,7 +1205,11 @@ async fn finale_and_result_survive_a_crash_right_after_the_last_reveal() {
     // The last periodic snapshot caught the open question. None follows it.
     let registry = tokio::sync::RwLock::new(registry);
     snapshot::save_snapshot(&registry).await.unwrap();
-    game.lock().unwrap().engine.players[0].points = 700;
+    {
+        let mut game = game.lock().unwrap();
+        game.engine.players[0].points = 700;
+        game.engine.players[1].points = 900;
+    }
     let io = make_socket_io();
     assert!(
         crate::socket::lifecycle::flower_battle_tick::after_reveal_tick(
@@ -1214,7 +1220,14 @@ async fn finale_and_result_survive_a_crash_right_after_the_last_reveal() {
         )
         .await
     );
-    assert!(game.lock().unwrap().finish_broadcast_done);
+    let (shown_status_revision, shown_results) = {
+        let game = game.lock().unwrap();
+        assert!(game.finish_broadcast_done);
+        (
+            game.flower_battle_player_status_revision,
+            game.final_results_projection.clone().unwrap(),
+        )
+    };
 
     let mut restarted = GameRegistry::new(&None, quiz).await;
     let mut plans = restarted.load_snapshot().await;
@@ -1225,7 +1238,20 @@ async fn finale_and_result_survive_a_crash_right_after_the_last_reveal() {
         .expect("the shown result must be on disk before the finale");
     assert_eq!(
         serde_json::to_value(pending.as_ref()).unwrap()["players"],
-        serde_json::json!([{"username": "Alice", "points": 700, "rank": 1}])
+        serde_json::json!([
+            {"username": "Bob", "points": 900, "rank": 1},
+            {"username": "Alice", "points": 700, "rank": 2},
+        ])
+    );
+    assert!(
+        restarted
+            .get_game_by_id(&game_id)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .flower_battle_player_status_revision
+            < shown_status_revision,
+        "the only write comes before the winner events"
     );
 
     // The restart repeats the finale and does not reopen the last question.
@@ -1237,7 +1263,120 @@ async fn finale_and_result_survive_a_crash_right_after_the_last_reveal() {
     let game = game.lock().unwrap();
     assert_eq!(game.engine.phase, GamePhase::Finished);
     assert!(game.finish_broadcast_done);
-    assert!(game.final_results_projection.is_some());
+    assert_eq!(game.final_results_projection, Some(shown_results.clone()));
+    assert_eq!(
+        serde_json::to_value(&shown_results).unwrap()["displayResults"],
+        serde_json::json!([
+            {"username": "Bob", "points": 900, "rank": 1},
+            {"username": "Alice", "points": 700, "rank": 2},
+        ])
+    );
+}
+
+/// A registry with one Classic game on its last question, already finished.
+async fn registry_with_finished_game() -> (tokio::sync::RwLock<GameRegistry>, String) {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz.clone());
+    let (game_id, _, _) = registry
+        .create_game(
+            "manager".into(),
+            Some("test-quiz".into()),
+            "host".into(),
+            None,
+            false,
+            serde_json::Value::Null,
+            None,
+        )
+        .unwrap();
+    {
+        let game = registry.get_game_by_id(&game_id).unwrap();
+        let mut game = game.lock().unwrap();
+        game.add_player("socket".into(), "player".into(), "Alice".into(), None)
+            .unwrap();
+        game.engine.players[0].points = 700;
+        game.engine.current_question_index = quiz.questions.len() - 1;
+        game.engine.phase = GamePhase::Finished;
+    }
+    (tokio::sync::RwLock::new(registry), game_id)
+}
+
+#[tokio::test]
+async fn finale_waits_until_the_result_is_on_disk() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, game_id) = registry_with_finished_game().await;
+    let game = registry.read().await.get_game_by_id(&game_id).unwrap();
+    // A file in place of the state directory makes every write fail.
+    std::fs::write(snapshot::snapshot_dir(), "").unwrap();
+
+    let io = make_socket_io();
+    let finale =
+        crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, Some(&registry));
+    tokio::pin!(finale);
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(200), &mut finale)
+            .await
+            .is_err(),
+        "the finale must wait for the write"
+    );
+    {
+        let game = game.lock().unwrap();
+        assert!(!game.finish_broadcast_done);
+        assert!(game.last_manager_status.is_none());
+        assert!(game.final_results_projection.is_none());
+    }
+
+    std::fs::remove_file(snapshot::snapshot_dir()).unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(10), finale)
+        .await
+        .expect("the finale follows once the write succeeds");
+    assert!(game.lock().unwrap().finish_broadcast_done);
+    let mut restarted = GameRegistry::new(&None, test_quiz()).await;
+    restarted.load_snapshot().await;
+    assert!(restarted.result_outbox[&game_id].is_some());
+}
+
+#[tokio::test]
+async fn failing_writes_do_not_hold_the_finale_of_a_removed_game() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, game_id) = registry_with_finished_game().await;
+    let game = registry.read().await.get_game_by_id(&game_id).unwrap();
+    std::fs::write(snapshot::snapshot_dir(), "").unwrap();
+    assert!(registry.write().await.remove_game(&game_id));
+
+    let io = make_socket_io();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, Some(&registry)),
+    )
+    .await
+    .expect("nothing is left to wait for");
+    assert!(!game.lock().unwrap().finish_broadcast_done);
+}
+
+#[tokio::test]
+async fn restart_repairs_a_finale_marked_done_without_its_result() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, game_id) = registry_with_finished_game().await;
+    let game = registry.read().await.get_game_by_id(&game_id).unwrap();
+    game.lock().unwrap().finish_broadcast_done = true;
+    snapshot::save_snapshot(&registry).await.unwrap();
+
+    let mut restarted = GameRegistry::new(&None, test_quiz()).await;
+    let plan = restarted
+        .load_snapshot()
+        .await
+        .pop()
+        .expect("an incomplete finale must be repeated");
+    let restarted = Arc::new(tokio::sync::RwLock::new(restarted));
+    crate::socket::lifecycle::resume_game_lifecycle(make_socket_io(), Arc::clone(&restarted), plan)
+        .await;
+
+    // A display paired now gets the podium, not the last round.
+    let game = restarted.read().await.get_game_by_id(&game_id).unwrap();
+    let (name, data) = game.lock().unwrap().display_join_status();
+    assert_eq!(name, "FINISHED");
+    assert_eq!(data["top"][0]["points"], 700);
 }
 
 #[tokio::test]

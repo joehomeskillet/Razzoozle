@@ -15,8 +15,7 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::RwLock;
 use tracing::info;
 
-use super::flower_battle_tick::finish_once;
-use super::save_finished_result;
+use super::{broadcast_finale, save_finished_result};
 
 /// Owner-decision 2026-08-13: disable DeepSea GameFailed trigger.
 /// Codepath remains for future re-enable. When false, game continues despite low performance.
@@ -69,9 +68,10 @@ pub async fn after_reveal_tick(
             ModeOutcome::Completed { .. } => {
                 // GameFailed: save, then emit experience phase + results
                 game_ref.lock().unwrap().engine.phase = GamePhase::Finished;
-                save_finished_result(registry, game_id).await;
-                emit_deep_sea_game_failed(io, game_id, game_ref.clone());
-                finish_once(io, game_ref, game_id, registry).await;
+                if save_finished_result(registry, game_id).await {
+                    emit_deep_sea_game_failed(io, game_id, game_ref.clone());
+                    broadcast_finale(io, game_ref, game_id);
+                }
                 info!("DeepSea GameFailed: gameId={}", game_id);
                 true
             }

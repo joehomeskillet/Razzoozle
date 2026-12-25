@@ -1,6 +1,7 @@
 use crate::socket::lifecycle::PendingGameResult;
 use crate::state::{Game, GameRegistry, PlayerItemInventory, PyramidSpawnState};
 use razzoozle_engine::state::GamePhase;
+use razzoozle_protocol::experience::FinalResultsProjection;
 use serde::Deserialize;
 use std::fs;
 use std::path::PathBuf;
@@ -127,6 +128,21 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         })
         .collect::<Vec<_>>();
 
+    // Scoring happens in the engine. The registry copy keeps the roster order
+    // and connection state, but never receives points.
+    let mut players = game.players.clone();
+    for player in &mut players {
+        if let Some(scored) = game
+            .engine
+            .players
+            .iter()
+            .find(|scored| scored.client_id == player.client_id)
+        {
+            player.points = scored.points;
+            player.streak = scored.streak;
+        }
+    }
+
     let mut snapshot = serde_json::json!({
         "gameId": game.game_id,
         "inviteCode": game.invite_code,
@@ -148,7 +164,7 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         "quizz": &game.engine.quiz,
         "quizId": game.quiz_id,
         "lowLatencyConfig": game.low_latency_config,
-        "players": &game.players,
+        "players": players,
         "playerTokens": player_tokens,
         "autoMode": game.auto_mode,
         "currentQuestionIndex": game.engine.current_question_index,
@@ -905,10 +921,7 @@ fn game_from_snapshot_with_version(
         flower_battle_winner_team_ids: snap
             .get("flowerBattleWinnerTeamIds")
             .and_then(|v| serde_json::from_value(v.clone()).ok()),
-        finish_broadcast_done: snap
-            .get("finishBroadcastDone")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false),
+        finish_broadcast_done: finale_broadcast_done(snap).unwrap_or(false),
         // WP #939A: garden-background seed (v7); v1–v6 snapshots omit it →
         // safe static default (0), never re-rolled at restore time so a
         // restore stays idempotent/deterministic given the same raw snapshot.
@@ -958,6 +971,18 @@ fn game_from_snapshot_with_version(
     Some(game)
 }
 
+/// Whether the finale went out, or `None` for older snapshots without the flag.
+/// A marker without its results projection is an unfinished finale: a late
+/// display would find no result to show.
+fn finale_broadcast_done(snap: &serde_json::Value) -> Option<bool> {
+    let done = snap.get("finishBroadcastDone")?.as_bool()?;
+    Some(
+        done && snap
+            .get("finalResultsProjection")
+            .is_some_and(|projection| FinalResultsProjection::deserialize(projection).is_ok()),
+    )
+}
+
 /// How a snapshot-restored game should resume its per-game lifecycle task
 /// (BLOCKER #12). Derived from the RAW snapshot — which still carries the true
 /// running phase — even though `game_from_snapshot` collapses `engine.phase` to
@@ -986,8 +1011,8 @@ pub struct ResumePlan {
 /// PAST it to the next question — or finish, when it was the last one, to avoid
 /// re-revealing and double-counting it.
 ///
-/// FINISHED with the broadcast still pending → repeat the finale. The result was
-/// saved first, and the crash came before the broadcast was on record.
+/// FINISHED with the broadcast pending or incomplete → repeat the finale. The
+/// result was saved first, and the crash came before the broadcast was on record.
 ///
 /// Lobby (WAIT) / other FINISHED / unknown → `None` (no lifecycle to resume).
 pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan> {
@@ -1033,13 +1058,11 @@ pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan>
             }
         }
         // Older snapshots without the flag stay as they are.
-        "FINISHED" if snap.get("finishBroadcastDone") == Some(&serde_json::json!(false)) => {
-            Some(ResumePlan {
-                game_id,
-                start_index: index,
-                finish_now: true,
-            })
-        }
+        "FINISHED" if finale_broadcast_done(snap) == Some(false) => Some(ResumePlan {
+            game_id,
+            start_index: index,
+            finish_now: true,
+        }),
         _ => None,
     }
 }
@@ -1493,16 +1516,19 @@ mod tests {
         // Finished, but saved before the broadcast → only the finale is repeated.
         let mut finished = snap("FINISHED", 2, 3, true);
         finished["finishBroadcastDone"] = serde_json::json!(true);
+        finished["finalResultsProjection"] = serde_json::json!({"displayResults": []});
         assert_eq!(resume_plan_from_snapshot(&finished), None);
+        let repeat_finale = Some(ResumePlan {
+            game_id: "game-1".into(),
+            start_index: 2,
+            finish_now: true,
+        });
         finished["finishBroadcastDone"] = serde_json::json!(false);
-        assert_eq!(
-            resume_plan_from_snapshot(&finished),
-            Some(ResumePlan {
-                game_id: "game-1".into(),
-                start_index: 2,
-                finish_now: true
-            })
-        );
+        assert_eq!(resume_plan_from_snapshot(&finished), repeat_finale);
+        // Marked as done, but without the result.
+        finished["finishBroadcastDone"] = serde_json::json!(true);
+        finished["finalResultsProjection"] = serde_json::Value::Null;
+        assert_eq!(resume_plan_from_snapshot(&finished), repeat_finale);
 
         // Pre-reveal → replay the current question (start_index == index).
         for phase in ["SHOW_START", "SHOW_QUESTION", "SELECT_ANSWER"] {

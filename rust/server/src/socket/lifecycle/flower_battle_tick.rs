@@ -41,7 +41,7 @@ use super::flower_battle_emit::{
     emit_flb_snapshot, emit_game_completed, emit_player_statuses, emit_powerup_offered,
     emit_round_resolved, is_flower_battle,
 };
-use super::save_finished_result;
+use super::{broadcast_finale, save_finished_result};
 
 // Vote resolve lives in flower_battle_votes_tick (L-03/L-04).
 pub use super::flower_battle_votes_tick::resolve_votes_before_reveal;
@@ -122,7 +122,9 @@ pub async fn after_reveal_tick(
     }
 
     // The winner events below already reveal the result, so save it first.
-    save_finished_result(registry, game_id).await;
+    if !save_finished_result(registry, game_id).await {
+        return true;
+    }
     {
         let mut game = game_ref.lock().unwrap();
         let winner_team_ids = game
@@ -138,7 +140,7 @@ pub async fn after_reveal_tick(
         // The payload must observe victory and every tied winner.
         emit_player_statuses(io, game_id, &mut game);
     }
-    finish_once(io, game_ref, game_id, registry).await;
+    broadcast_finale(io, game_ref, game_id);
     true
 }
 

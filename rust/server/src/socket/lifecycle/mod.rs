@@ -38,7 +38,7 @@ use super::reveal_helpers::perform_reveal_and_broadcast;
 use super::status_emit::emit_plugin_lifecycle;
 use super::status_emit::{
     begin_result_resolution_window, broadcast_status, build_player_finale_replay,
-    emit_post_reveal_resolution, send_status_to_manager,
+    emit_post_reveal_resolution, send_locked_status_to_manager, send_status_to_manager,
 };
 
 pub(crate) mod deep_sea_tick;
@@ -706,22 +706,36 @@ impl PendingGameResult {
     }
 }
 
+const RESULT_SAVE_RETRY: Duration = Duration::from_secs(1);
+
 /// Save the finished game and its pending result to disk. Runs before anything
 /// final is shown: the periodic snapshot can be seconds old, and a crash would
 /// otherwise reopen the last question and lose the result players already saw.
-/// A failed write is only logged. The periodic snapshot retries it.
-pub(crate) async fn save_finished_result(registry: Option<&RwLock<GameRegistry>>, game_id: &str) {
-    let Some(registry) = registry else { return };
-    if let Err(error) = crate::state::snapshot::save_snapshot(registry).await {
+///
+/// A failed write is retried until it succeeds. Returns `false` when the game
+/// was removed in the meantime: there is no finale left to show.
+#[must_use]
+pub(crate) async fn save_finished_result(
+    registry: Option<&RwLock<GameRegistry>>,
+    game_id: &str,
+) -> bool {
+    let Some(registry) = registry else {
+        return true;
+    };
+    while let Err(error) = crate::state::snapshot::save_snapshot(registry).await {
         warn!(
-            "Failed to save the result before the finale: gameId={}: {}",
+            "Finale waits for the result to be saved: gameId={}: {}",
             game_id, error
         );
+        if registry.read().await.get_game_by_id(game_id).is_none() {
+            return false;
+        }
+        tokio::time::sleep(RESULT_SAVE_RETRY).await;
     }
+    true
 }
 
-/// Broadcast FINISHED to the manager and every
-/// player (personalized rank + own recap). Reached from both FINISHED sites in
+/// Save the result, then broadcast the finale. Reached from both FINISHED sites in
 /// the loop (leaderboard_view on the last round, and next_or_finish) and from
 /// `resume_game_lifecycle` when a restart landed post-reveal on the last
 /// question. Assumes `engine.phase == Finished` and the leaderboard order is
@@ -743,34 +757,33 @@ pub(crate) async fn finish_and_broadcast(
     }
     // Saved while the broadcast is still pending, so a restart repeats it. The
     // snapshot worker moves the saved result to the database.
-    save_finished_result(registry, game_id).await;
-
-    {
-        let mut game = game_ref.lock().unwrap();
-        if game.finish_broadcast_done {
-            warn!(
-                "finish_and_broadcast skipped (already done): gameId={}",
-                game_id
-            );
-            return;
-        }
-        game.finish_broadcast_done = true;
+    if save_finished_result(registry, game_id).await {
+        broadcast_finale(io, game_ref, game_id);
     }
+}
+
+/// Broadcast FINISHED to the manager and every player (personalized rank + own
+/// recap), at most once per game. The caller has saved the result. One lock
+/// covers the marker, FINISHED and the results projection, so a snapshot sees
+/// either all of them or none.
+pub(crate) fn broadcast_finale(io: &SocketIo, game_ref: &Arc<Mutex<Game>>, game_id: &str) {
+    let mut game = game_ref.lock().unwrap();
+    if game.finish_broadcast_done {
+        warn!("Finale skipped (already done): gameId={}", game_id);
+        return;
+    }
+    game.finish_broadcast_done = true;
 
     info!("Game finished: gameId={}", game_id);
-    let finished = {
-        let game = game_ref.lock().unwrap();
-        let (recap, _) = payloads::build_recap_and_questions(&game.engine);
-        payloads::build_finished_data(&game, recap)
-    };
+    let (recap, _) = payloads::build_recap_and_questions(&game.engine);
+    let finished = payloads::build_finished_data(&game, recap);
 
     // Personalized FINISHED: send to manager with rank: None, then per-player with personalized rank.
     // Also mirrors GameComplete experience to the display room (works without manager socket).
-    send_status_to_manager(io, game_ref, game_id, &GameStatus::Finished(finished));
+    send_locked_status_to_manager(io, &mut game, game_id, &GameStatus::Finished(finished));
 
     // Send each connected human player personalized FINISHED followed by the
     // same safe terminal projection the display received, with playerRank set.
-    let game = game_ref.lock().unwrap();
     for player in &game.players {
         let Some((personalized_status, terminal_transition)) =
             build_player_finale_replay(&game, &player.client_id)

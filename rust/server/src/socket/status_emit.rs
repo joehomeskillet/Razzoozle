@@ -907,19 +907,28 @@ pub fn send_status_to_manager(
     game_id: &str,
     status: &GameStatus,
 ) {
-    let mut game = game_ref.lock().unwrap();
+    send_locked_status_to_manager(io, &mut game_ref.lock().unwrap(), game_id, status);
+}
+
+/// [`send_status_to_manager`] for a caller that already holds the game lock.
+pub(crate) fn send_locked_status_to_manager(
+    io: &SocketIo,
+    game: &mut Game,
+    game_id: &str,
+    status: &GameStatus,
+) {
     game.record_last_manager_status(status);
-    cache_final_results(&mut game);
+    cache_final_results(game);
     let manager_socket = game
         .manager_socket_id
         .parse()
         .ok()
         .and_then(|sid| io.get_socket(sid));
     let transition = match (
-        status_experience_mode(&game, status),
+        status_experience_mode(game, status),
         manager_status_experience_phase(status),
     ) {
-        (Some(mode), Some(phase)) => Some(build_experience_transition(&game, mode, phase, true)),
+        (Some(mode), Some(phase)) => Some(build_experience_transition(game, mode, phase, true)),
         _ => None,
     };
 
@@ -927,14 +936,8 @@ pub fn send_status_to_manager(
         socket.emit(constants::game::STATUS, status).ok();
     }
 
-    if let Some(display_status) = project_classic_round_status(&game, status) {
-        emit_classic_display_status(
-            io,
-            &mut game,
-            game_id,
-            manager_socket.as_ref(),
-            &display_status,
-        );
+    if let Some(display_status) = project_classic_round_status(game, status) {
+        emit_classic_display_status(io, game, game_id, manager_socket.as_ref(), &display_status);
     }
 
     if let Some(transition) = transition {
