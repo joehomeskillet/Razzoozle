@@ -39,6 +39,7 @@ import {
   Gauge,
   ListChecks,
   Pyramid,
+  SearchX,
   SlidersHorizontal,
   Sparkles,
   Users,
@@ -347,10 +348,7 @@ const ConfigSelectQuizz = () => {
   const [isOpeningLobby, setIsOpeningLobby] = useState(false)
   const { t } = useTranslation()
   const list = useMemo(() => quizzList.filter((q) => !q.archived), [quizzList])
-  // Same live-search matching as the Quiz tab (QuizzList/useQuizzManager):
-  // case-insensitive substring match on subject. Filtered list only feeds
-  // rendering — `list` (unfiltered) still drives the selection-reset effect
-  // below, so filtering a selected quiz out of view doesn't clear it.
+  // Match subjects case-insensitively, as in the Quiz tab.
   const filteredList = useMemo(() => {
     const query = search.trim().toLowerCase()
 
@@ -360,10 +358,10 @@ const ConfigSelectQuizz = () => {
   }, [list, search])
 
   useEffect(() => {
-    if (selected && !list.some((q) => q.id === selected)) {
+    if (selected && (filteredList.length === 0 || !list.some((q) => q.id === selected))) {
       setSelected(null)
     }
-  }, [list, selected])
+  }, [filteredList.length, list, selected])
 
   // Parse endScreenModes CSV and set defaults
   useEffect(() => {
@@ -908,30 +906,38 @@ const ConfigSelectQuizz = () => {
           />
         </div>
 
-        <div
-          role="radiogroup"
-          aria-label={t("manager:quizz.startGame")}
-          className="min-h-0 flex-1 space-y-3 p-0.5"
-          ref={listMotion("play", filteredList.length)}
-        >
-          {filteredList.map((quizz) => (
-            <div key={quizz.id}>
-              <SelectableRow
-                data-testid={`quizz-row-${quizz.id}`}
-                title={quizz.subject}
-                meta={
-                  quizz.questionCount != null
-                    ? t("manager:selectQuizz.meta.questions", {
-                        count: quizz.questionCount,
-                      })
-                    : undefined
-                }
-                selected={selected === quizz.id}
-                onClick={handleSelect(quizz.id)}
-              />
-            </div>
-          ))}
-        </div>
+        {filteredList.length === 0 ? (
+          <EmptyState
+            icon={SearchX}
+            headline={t("manager:quizz.noResults")}
+            hint={t("manager:quizz.noResultsHint")}
+          />
+        ) : (
+          <div
+            role="radiogroup"
+            aria-label={t("manager:quizz.startGame")}
+            className="min-h-0 flex-1 space-y-3 p-0.5"
+            ref={listMotion("play", filteredList.length)}
+          >
+            {filteredList.map((quizz) => (
+              <div key={quizz.id}>
+                <SelectableRow
+                  data-testid={`quizz-row-${quizz.id}`}
+                  title={quizz.subject}
+                  meta={
+                    quizz.questionCount != null
+                      ? t("manager:selectQuizz.meta.questions", {
+                          count: quizz.questionCount,
+                        })
+                      : undefined
+                  }
+                  selected={selected === quizz.id}
+                  onClick={handleSelect(quizz.id)}
+                />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <DialogPanel
