@@ -184,7 +184,7 @@ const QuestionEditorAnswers = () => {
             onClick={removeAnswer}
             disabled={answers.length <= minAnswers}
             aria-label={removeCountAriaLabel}
-            className="flex size-11 items-center justify-center rounded-lg bg-button-danger text-surface in-[.console-shell]:text-status-offline-text transition-colors enabled:hover:bg-danger-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex size-11 items-center justify-center rounded-lg bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-surface-2 in-[.console-shell]:enabled:hover:bg-danger-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Minus className="size-4" />
           </button>

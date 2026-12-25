@@ -357,6 +357,8 @@ Bestätigungsknöpfe folgen derselben Absicht: `AlertDialog` ist standardmässig
 
 **D5 — Surface hierarchy, never `bg-white`.** Use `bg-surface` (the white-level base, used sparingly), `bg-surface-2` (list row hover), `bg-surface-3` (card fills), and `bg-surface-4` (modals/popovers). **Carve-out:** fixed modal/dialog scrims (D10) are allowed `bg-black/40`.
 
+Rückfragen im Kopf des Quiz-Editors verwenden wie `AlertDialog` die Fläche `bg-surface` mit `border-hairline`, `p-6` und `--shadow-flat`. Ihre Knöpfe stehen mobil gleich breit untereinander und ab `sm` rechts nebeneinander.
+
 **D6 — Ink-on-fill rule (Guardrail #5 adapted for console).** Never white text on colored fills. On status badges (green/red/amber) and accent fills, use `text-[var(--ink)]` or the dedicated status `-text` token. White text is allowed **only** on the pinned violet primary (`--color-primary: #7c3aed`), on `--accent-contrast` (darkened primary, intentionally lowered for AA white-text legibility; see Console Tokens table), or on stage (accepted STAGE convention, not console).
 
 **D7 — EINE Focus-Formel für ALLE interaktiv.** Every button, input, select, date, nav item, and icon button carries:

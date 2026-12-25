@@ -394,6 +394,8 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
           : byPlaceholder("quizz:sequencing.newItemPlaceholder"))
     } else if (field === "media") {
       control = byTestId("media-url-input") ?? byTestId("media-upload")
+      const details = control?.closest("details")
+      if (details) details.open = true
     } else {
       control = labelled(t("quizz:question.inputLabel"))
     }
