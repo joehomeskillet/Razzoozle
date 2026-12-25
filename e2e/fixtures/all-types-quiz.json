@@ -150,7 +150,7 @@
       "question": "Drop a pin on the capital of France.",
       "media": {
         "type": "image",
-        "url": "/media/placeholder-map.webp"
+        "url": "http://localhost:3000/og-image.webp"
       },
       "hotspots": [
         {

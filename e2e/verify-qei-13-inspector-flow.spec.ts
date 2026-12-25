@@ -1,6 +1,36 @@
+import { execFile } from "node:child_process"
+import { fileURLToPath } from "node:url"
+import { promisify } from "node:util"
 import { test, expect, type Page } from "@playwright/test"
 
 const E2E_USER = process.env.E2E_USER ?? "admin"
+const localPath = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+
+let fixtureQuizId = ""
+
+/** Save the sample quiz and return the id the server gave it. */
+async function upsertFixtureQuiz() {
+  const { stdout } = await promisify(execFile)(process.execPath, [
+    localPath("./scripts/upsert-quiz.mjs"),
+    localPath("./fixtures/all-types-quiz.json"),
+  ])
+  const id = /^\s*ID: (\S+)$/m.exec(stdout)?.[1]
+  if (!id) throw new Error("upsert-quiz.mjs reported no quiz id")
+  return id
+}
+
+/** The vocabulary list type only exists in class mode. */
+async function ensureClassMode(page: Page) {
+  await page.goto("/manager/config/gamemode")
+  const toggle = page.locator("#setting-klassen-mode [role='switch']")
+  await expect(toggle).toBeVisible({ timeout: 30_000 })
+  if ((await toggle.getAttribute("aria-checked")) !== "true") {
+    await toggle.click()
+    // The switch stays disabled until the server confirms the save.
+    await expect(toggle).toBeEnabled({ timeout: 15_000 })
+  }
+  await expect(toggle).toHaveAttribute("aria-checked", "true")
+}
 
 async function managerLogin(page: Page) {
   const password = process.env.E2E_PW
@@ -89,6 +119,15 @@ async function hardReload(page: Page) {
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 test.describe("WP-QEI-13: Inspector Flow", () => {
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(120_000)
+    fixtureQuizId = await upsertFixtureQuiz()
+    const page = await browser.newPage()
+    await managerLogin(page)
+    await ensureClassMode(page)
+    await page.close()
+  })
+
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
       window.localStorage.setItem("i18nextLng", "de")
@@ -101,7 +140,7 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     test.setTimeout(120_000)
     await managerLogin(page)
 
-    await page.goto("/manager/quizz/e2e-all-ty-pKcA4Qj2")
+    await page.goto(`/manager/quizz/${fixtureQuizId}`)
     await expect(page.locator("#quizz-subject-input")).toBeVisible({
       timeout: 30_000,
     })
@@ -147,6 +186,20 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     await selectType(page, "Mehrfachauswahl")
     const dialog = page.getByRole("alertdialog")
     expect(await dialog.count()).toBe(0)
+
+    // One correct answer is not enough for this type. A switch may have marked
+    // a second one already, so start from exactly one.
+    const markB = page.getByRole("button", {
+      name: "Antwort B als richtig markieren",
+      exact: true,
+    })
+    if ((await markB.getAttribute("aria-pressed")) === "true") await markB.click()
+    await expect(markB).toHaveAttribute("aria-pressed", "false")
+    await page.getByRole("button", { name: /^Speichern/ }).click()
+    await expect(
+      page.getByText("Wähle mindestens zwei richtige Antworten aus.").first(),
+    ).toBeVisible()
+    await markB.click()
 
     await saveQuiz(page)
 
