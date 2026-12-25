@@ -212,6 +212,9 @@ test("classic finale shows the podium, readable results and exit confirmation", 
             requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
           }),
       )
+      await host.screenshot({
+        path: testInfo.outputPath("podium-zurueck-host.png"),
+      })
       await expect
         .soft(documentRoot, "The podium entrance does not play again")
         .toHaveAttribute("data-podium-animationstart", "1")
