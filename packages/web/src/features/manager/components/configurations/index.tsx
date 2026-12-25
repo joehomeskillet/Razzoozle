@@ -40,6 +40,7 @@ import { ActiveConsoleTabProvider } from "@razzoozle/web/features/manager/contex
 import { SelectConsoleTabProvider } from "@razzoozle/web/features/manager/contexts/select-console-tab"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import logoMark from "@razzoozle/web/assets/logo-mark.svg"
+import clsx from "clsx"
 import {
   Award,
   ClipboardList,
@@ -357,7 +358,10 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
           type="button"
           onClick={() => onSelect("play")}
           aria-label={t("manager:tabs.play")}
-          className="flex min-h-11 min-w-11 max-w-full items-center justify-center rounded-[var(--radius-theme)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+          className={clsx(
+            "flex min-h-11 min-w-11 max-w-full items-center justify-center rounded-[var(--radius-theme)] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+            active.key !== "play" && "hover:bg-surface-2",
+          )}
         >
           <ConsoleBrand />
         </button>

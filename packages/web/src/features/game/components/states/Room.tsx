@@ -4,6 +4,7 @@ import type { Player } from "@razzoozle/common/types/game"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import defaultLogo from "@razzoozle/web/assets/logo.svg"
 import Avatar from "@razzoozle/web/components/Avatar"
+import Button from "@razzoozle/web/components/Button"
 import { Sparkle4 } from "@razzoozle/web/components/CreamBackdrop"
 import {
   useEvent,
@@ -260,18 +261,17 @@ const Room = ({ data, controls = true }: Props) => {
               ref={qrTriggerRef}
               type="button"
               aria-label={t("game:enlargeQr")}
-              className="group relative flex shrink-0 cursor-pointer rounded-xl bg-white p-3 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              className="flex shrink-0 cursor-pointer flex-col items-center gap-1 rounded-xl bg-surface p-3 text-field-ink shadow-sm transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
             >
               <QRCode
                 className="h-auto w-auto"
-                size={200}
+                size={176}
                 value={buildJoinUrl(inviteCode, webUrl)}
               />
-              <div className="absolute inset-0 flex items-center justify-center rounded-xl opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                <div className="rounded-md bg-black/80 p-2">
-                  <Maximize2 className="size-6 text-white" />
-                </div>
-              </div>
+              <span className="flex items-center gap-2 text-sm font-semibold">
+                <Maximize2 className="size-4" aria-hidden />
+                {t("game:enlargeQr")}
+              </span>
             </button>
           </AlertDialog.Trigger>
 
@@ -354,7 +354,7 @@ const Room = ({ data, controls = true }: Props) => {
                         setKickOpen(true)
                       }}
                       aria-label={t("manager:kickPlayer.aria", { name: player.username })}
-                      className="pointer-events-auto flex cursor-pointer flex-col items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-accent)]"
+                      className="pointer-events-auto flex cursor-pointer flex-col items-center gap-1.5 rounded-lg transition-colors duration-150 hover:bg-status-offline-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent"
                     >
                       {card}
                     </button>
@@ -401,14 +401,15 @@ const Room = ({ data, controls = true }: Props) => {
               <AlertDialog.Cancel asChild>
                 <button
                   type="button"
-                  className="min-h-11 rounded-md bg-[var(--surface)] px-4 py-2 font-bold text-ink border border-[var(--border-hairline)] shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-500"
+                  className="min-h-11 rounded-md border border-hairline bg-surface px-4 py-2 font-bold text-ink shadow-[var(--shadow-flat)] transition-colors duration-150 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-subtle"
                 >
                   {t("common:cancel")}
                 </button>
               </AlertDialog.Cancel>
               <AlertDialog.Action asChild>
-                <button
+                <Button
                   type="button"
+                  variant="danger"
                   data-testid="kick-confirm-btn"
                   // The button keeps the focus during the fade-out: Enter must
                   // not kick after Escape.
@@ -418,10 +419,10 @@ const Room = ({ data, controls = true }: Props) => {
                     kickTriggerRef.current = null
                     kickPlayer(kickTarget.id)
                   }}
-                  className="min-h-11 rounded-md bg-[var(--state-wrong)] px-4 py-2 font-bold text-answer-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                  className="disabled:bg-button-danger!"
                 >
                   {t("manager:kickPlayer.confirm")}
-                </button>
+                </Button>
               </AlertDialog.Action>
             </div>
           </AlertDialog.Content>

@@ -411,7 +411,7 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                if let Some((game_ref, game_id)) = game_ref {
+                if let Some((game_ref, game_id)) = &game_ref {
                     {
                         let game = game_ref.lock().unwrap();
                         // Per-game ownership check: only the socket that created this game can set auto
@@ -439,7 +439,10 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                         }
                     }
 
-                    let mut game = game_ref.lock().unwrap();
+                    let game = game_ref.lock().unwrap();
+                    #[cfg(test)]
+                    let game = pacing::HoldAfterRelease::new(game);
+                    let mut game = game;
                     let was_auto = game.auto_mode;
                     game.auto_mode = auto_flag;
                     info!("auto_mode set to {} for game {}", game.auto_mode, game_id);
@@ -451,7 +454,19 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                             GamePhase::ShowResult => {
                                 // Re-send cached SHOW_RESULT with autoAdvanceMs so clients
                                 // already on the result screen get a countdown (FIX 9).
-                                let payloads = game.last_show_result_data.clone();
+                                // Under the lock that read the phase: later, it could
+                                // cover the next question.
+                                // Per-player SHOW_RESULT stays raw (personalized — not manager status).
+                                for (socket_id, show_result_data) in &game.last_show_result_data {
+                                    let mut show_result_data = show_result_data.clone();
+                                    show_result_data.auto_advance_ms = Some(AUTO_RESULT_MS);
+                                    let status = GameStatus::ShowResult(show_result_data);
+                                    if let Ok(sid) = socket_id.parse() {
+                                        if let Some(sock) = ctx.io.get_socket(sid) {
+                                            sock.emit(constants::game::STATUS, &status).ok();
+                                        }
+                                    }
+                                }
 
                                 // FIX 8 (immediacy): arm auto-advance for THIS screen now.
                                 // Guard: only arm if no timer is pending (prevents duplicate timers).
@@ -497,19 +512,6 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                                         "auto-advance task armed for gameId={}, will fire in {}ms",
                                         game_id_clone, AUTO_RESULT_MS
                                     );
-                                }
-
-                                drop(game);
-
-                                // Per-player SHOW_RESULT stays raw (personalized — not manager status).
-                                for (socket_id, mut show_result_data) in payloads {
-                                    show_result_data.auto_advance_ms = Some(AUTO_RESULT_MS);
-                                    let status = GameStatus::ShowResult(show_result_data);
-                                    if let Ok(sid) = socket_id.parse() {
-                                        if let Some(sock) = ctx.io.get_socket(sid) {
-                                            sock.emit(constants::game::STATUS, &status).ok();
-                                        }
-                                    }
                                 }
                             }
                             GamePhase::ShowLeaderboard => {

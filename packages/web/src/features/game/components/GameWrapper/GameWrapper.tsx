@@ -387,8 +387,8 @@ const GameWrapper = ({
                       size="sm"
                       onClick={toggleAuto}
                       aria-pressed={autoOn}
-                      className={clsx("min-h-11", {
-                        "bg-accent-tint text-accent-contrast hover:bg-accent-tint border-[var(--accent-tint)]":
+                      className={clsx("min-h-11 duration-150", {
+                        "border-accent-tint bg-accent-tint! text-accent-contrast hover:border-accent-contrast":
                           autoOn,
                       })}
                       title={t("game:controls.autoTitle")}
@@ -426,6 +426,9 @@ const GameWrapper = ({
                   <div
                     className={clsx(
                       "flex flex-1 flex-wrap items-center justify-center gap-2 p-0",
+                      // Keep the lobby icons from stacking into a single
+                      // column and pushing the QR action below the viewport.
+                      statusName === STATUS.SHOW_ROOM && "max-sm:min-w-40",
                     )}
                   >
                     <AvToggles />
@@ -598,8 +601,8 @@ const GameWrapper = ({
                       size="sm"
                       onClick={toggleAuto}
                       aria-pressed={autoOn}
-                      className={clsx("min-h-11", {
-                        "bg-accent-tint text-accent-contrast hover:bg-accent-tint border-[var(--accent-tint)]":
+                      className={clsx("min-h-11 duration-150", {
+                        "border-accent-tint bg-accent-tint! text-accent-contrast hover:border-accent-contrast":
                           autoOn,
                       })}
                       title={t("game:controls.autoTitle")}
