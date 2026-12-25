@@ -293,15 +293,24 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 {
                                     game.answer_count_push_pending = true;
                                     let game_ref = game_ref.clone();
+                                    let registry = registry.clone();
                                     let io_handle = io_handle.clone();
                                     let game_id = game_id.to_owned();
                                     let due = tokio::time::Instant::now()
                                         + Duration::from_millis(SCOREBOARD_THROTTLE_MS);
                                     tokio::spawn(async move {
                                         tokio::time::sleep_until(due).await;
+                                        // Removal holds the write guard through RESET.
+                                        let registry = registry.read().await;
+                                        if !registry.get_game_by_id(&game_id).is_some_and(|current| {
+                                            std::sync::Arc::ptr_eq(&current, &game_ref)
+                                        }) {
+                                            return;
+                                        }
                                         let mut game = game_ref.lock().unwrap();
                                         game.answer_count_push_pending = false;
                                         if game.engine.phase == GamePhase::SelectAnswer {
+                                            // Sample the open round, even if the window began in the previous one.
                                             let count = game.completed_player_count() as i32;
                                             if count > 0 {
                                                 io_handle.to(game_id).emit(constants::game::PLAYER_ANSWER, &count).ok();
@@ -463,20 +472,52 @@ mod tests {
                 .await;
             clients[1].poll_events().await
         };
-        let (first, second) = tokio::join!(first, second);
-        for events in [first, second] {
+        let wait = |events: Vec<(String, serde_json::Value)>| {
             assert_eq!(events.len(), 1, "{events:?}");
             assert_eq!(events[0].0, constants::game::STATUS);
             assert_eq!(events[0].1["name"], "WAIT");
-        }
+        };
+        let (first, second) = tokio::join!(first, second);
+        wait(first);
+        wait(second);
         assert_eq!(game_ref.lock().unwrap().completed_player_count(), 2);
-        tokio::time::advance(Duration::from_millis(SCOREBOARD_THROTTLE_MS + 1)).await;
-        for client in clients {
+        tokio::time::advance(Duration::from_millis(SCOREBOARD_THROTTLE_MS / 2)).await;
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.engine.phase = GamePhase::ShowLeaderboard;
+            game.engine.show_question(1).unwrap();
+            game.engine.open_answers().unwrap();
+        }
+        clients[0]
+            .emit(constants::player::SELECTED_ANSWER, answer(0))
+            .await;
+        wait(clients[0].poll_events().await);
+
+        // A window may straddle a round boundary, but its count comes from the open round.
+        tokio::time::advance(Duration::from_millis(SCOREBOARD_THROTTLE_MS)).await;
+        for client in &clients {
             assert_eq!(
                 client.poll_events().await,
-                [(constants::game::PLAYER_ANSWER.to_owned(), json!(2))]
+                [(constants::game::PLAYER_ANSWER.to_owned(), json!(1))]
             );
         }
+
+        clients[1]
+            .emit(constants::player::SELECTED_ANSWER, answer(1))
+            .await;
+        wait(clients[1].poll_events().await);
+        crate::socket::manager::games_list::remove_game_and_reset(&registry, &io, &game_id).await;
+        assert_eq!(game_ref.lock().unwrap().engine.phase, GamePhase::SelectAnswer);
+        tokio::time::advance(Duration::from_millis(SCOREBOARD_THROTTLE_MS + 1)).await;
+        tokio::task::yield_now().await;
+        sockets[0].emit("test:done", &true).unwrap();
+        assert_eq!(
+            clients[0].poll_events().await,
+            [
+                (constants::game::RESET.to_owned(), json!("errors:game.managerDisconnected")),
+                ("test:done".to_owned(), json!(true)),
+            ]
+        );
         hold_clock.abort();
         server.abort();
     }
