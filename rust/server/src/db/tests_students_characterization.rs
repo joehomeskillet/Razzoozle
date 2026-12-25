@@ -718,6 +718,210 @@ mod tests {
         cleanup(&pool, &[owner]).await;
     }
 
+    /// Removing a student from one of two classes drops only that membership.
+    /// Drives the `class:removeFromClass` handler the class view emits. Calling
+    /// `remove_student_from_class` directly would stay green if that handler
+    /// still deleted the student via `remove_student`.
+    #[tokio::test]
+    #[ignore]
+    async fn test_student_in_two_classes_survives_removal_from_one() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::socket::HandlerCtx;
+        use crate::state::GameRegistry;
+        use razzoozle_protocol::constants;
+        use std::sync::Arc;
+        use tokio::sync::RwLock;
+
+        let _lock = lock_db_isolation().await;
+        let (pool, opt, owner) = ready("test_n1_twoclass").await;
+        let class_a = create_class(&opt, "test_n1_twoclass_a", owner)
+            .await
+            .unwrap();
+        let class_b = create_class(&opt, "test_n1_twoclass_b", owner)
+            .await
+            .unwrap();
+        let student_id = create_student(
+            &opt,
+            "test_n1_twoclass_s",
+            "",
+            &[class_a, class_b],
+            owner,
+            Some(owner),
+            None,
+            "1234",
+        )
+        .await
+        .unwrap();
+
+        let token = crate::db::users::mint_session(&pool, owner, 1)
+            .await
+            .expect("session");
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = razzoozle_protocol::quizz::Quizz {
+            subject: "N1".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        let ctx = HandlerCtx {
+            registry: Arc::new(RwLock::new(GameRegistry::new(&None, quiz).await)),
+            io,
+            client_id: "n1-twoclass".into(),
+            db_pool: opt.clone(),
+            session_token: Some(token),
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        };
+        crate::socket::manager::classes::register(&socket, ctx);
+        client
+            .emit(
+                constants::class::REMOVE_FROM_CLASS,
+                serde_json::json!({
+                    "studentId": student_id,
+                    "classId": class_a,
+                }),
+            )
+            .await;
+
+        let mut ack = None;
+        for _ in 0..5 {
+            let events = client.poll_events().await;
+            if let Some((_, payload)) = events
+                .iter()
+                .find(|(name, _)| name == constants::class::REMOVED_FROM_CLASS)
+            {
+                ack = Some(payload.clone());
+                break;
+            }
+            assert!(
+                events
+                    .iter()
+                    .all(|(name, _)| name != constants::class::ERROR),
+                "unlink handler failed: {events:?}"
+            );
+        }
+        server.abort();
+        let ack = ack.expect("class:removeFromClass must emit class:removedFromClass");
+        assert_eq!(ack["studentId"], serde_json::json!(student_id));
+        assert_eq!(ack["classId"], serde_json::json!(class_a));
+        assert_eq!(ack["studentDeleted"], serde_json::json!(false));
+
+        assert_eq!(
+            count_membership(&pool, student_id, class_a).await,
+            0,
+            "the class named in the handler payload must be unlinked"
+        );
+        assert_eq!(
+            count_membership(&pool, student_id, class_b).await,
+            1,
+            "the other class membership must stay"
+        );
+        let survives: i64 =
+            sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM students WHERE id = $1")
+                .bind(student_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+                .0;
+        assert_eq!(
+            survives, 1,
+            "unlinking one class must not delete the student"
+        );
+
+        cleanup(&pool, &[owner]).await;
+    }
+
+    /// A teacher who only owns a class the student sits in must not delete the
+    /// student, and must not strip the owning teacher's class either.
+    #[tokio::test]
+    #[ignore]
+    async fn test_remove_student_foreign_teacher_cannot_delete() {
+        let _lock = lock_db_isolation().await;
+        let (pool, opt, owner) = ready("test_n1_foreign").await;
+        let other_name = format!("test_n1_foreign_b_{}", uuid::Uuid::new_v4());
+        let other = create_user(&pool, &other_name, "pass123", "user")
+            .await
+            .unwrap();
+        let class_owner = create_class(&opt, "test_n1_foreign_a", owner)
+            .await
+            .unwrap();
+        let class_other = create_class(&opt, "test_n1_foreign_b", other)
+            .await
+            .unwrap();
+        let student_id = create_student(
+            &opt,
+            "test_n1_foreign_s",
+            "",
+            &[class_owner],
+            owner,
+            Some(owner),
+            None,
+            "1234",
+        )
+        .await
+        .unwrap();
+        move_student_to_class(&opt, student_id, class_other, None)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            remove_student(&opt, student_id, Some(other)).await.unwrap(),
+            0,
+            "a class owner who does not own the student must not delete them"
+        );
+
+        let survives: i64 =
+            sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM students WHERE id = $1")
+                .bind(student_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+                .0;
+        assert_eq!(survives, 1, "the student row must still exist");
+        assert_eq!(
+            count_membership(&pool, student_id, class_owner).await,
+            1,
+            "the owning teacher's class must stay"
+        );
+        assert_eq!(
+            count_membership(&pool, student_id, class_other).await,
+            1,
+            "refusing the delete must not unlink the caller's class either"
+        );
+
+        let bulk = bulk_delete_students(
+            &opt,
+            vec![student_id],
+            Some(other),
+            super::super::classes::BULK_MAX_IDS,
+        )
+            .await
+            .expect("bulk delete must answer, not error");
+        assert!(
+            bulk.succeeded.is_empty(),
+            "a class owner must not bulk-delete a student they do not own: {bulk:?}"
+        );
+        assert_eq!(
+            bulk.failed.len(),
+            1,
+            "the refused id must be reported, got {bulk:?}"
+        );
+        assert_eq!(bulk.failed[0].id, student_id);
+        assert_eq!(bulk.failed[0].reason, "not_found");
+        let still: i64 =
+            sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM students WHERE id = $1")
+                .bind(student_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+                .0;
+        assert_eq!(still, 1, "bulk delete must leave the student row");
+        assert_eq!(count_membership(&pool, student_id, class_owner).await, 1);
+        assert_eq!(count_membership(&pool, student_id, class_other).await, 1);
+
+        cleanup(&pool, &[owner, other]).await;
+    }
+
     // ── get_student_classes / list_all_students / can_manage_student ───────
 
     /// Owner-scoping on `get_student_classes` is silent (empty vec for a

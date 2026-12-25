@@ -207,8 +207,13 @@ pub async fn bulk_set_student_active(
     Ok(StudentBulkResult { succeeded, failed })
 }
 
-/// Bulk-delete students (owner-scoped, single transaction).
-/// class_students CASCADE by FK. Missing / not-owned → `failed` with reason `not_found`.
+/// Bulk-delete students in one transaction.
+///
+/// Same rule as [`super::remove_student`]: only the student's `owner_id`, or an
+/// admin (`me == None`), may delete the row. A teacher who merely owns a class
+/// the student sits in gets `not_found` and no writes. They unlink that class
+/// via [`super::remove_student_from_class`] instead.
+/// `class_students` CASCADE by FK.
 pub async fn bulk_delete_students(
     pool: &Option<PgPool>,
     ids: Vec<i64>,
@@ -234,16 +239,10 @@ pub async fn bulk_delete_students(
 
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
 
-    // $1 = ids, $2 = me
+    // $1 = ids, $2 = me. Class ownership is not enough (see remove_student).
     let deleted: Vec<(i64,)> = sqlx::query_as(
         "DELETE FROM students \
-         WHERE id = ANY($1) AND ($2::bigint IS NULL \
-           OR owner_id = $2 \
-           OR EXISTS ( \
-             SELECT 1 FROM class_students cs \
-             INNER JOIN classes c ON cs.class_id = c.id \
-             WHERE cs.student_id = students.id AND c.owner_id = $2 \
-           )) \
+         WHERE id = ANY($1) AND ($2::bigint IS NULL OR owner_id = $2) \
          RETURNING id",
     )
     .bind(&ids)
