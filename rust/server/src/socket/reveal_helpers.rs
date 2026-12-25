@@ -550,7 +550,9 @@ pub async fn perform_reveal_and_broadcast(
                     if responses.is_empty() {
                         None
                     } else {
-                        Some(responses)
+                        let mut ranked: Vec<_> = responses.into_iter().collect();
+                        ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                        Some(ranked.into_iter().take(50).collect())
                     }
                 } else {
                     None
@@ -629,11 +631,7 @@ pub async fn perform_reveal_and_broadcast(
                     has_prior_round,
                 )
             };
-            let round_recap_opt = if round_recap.is_empty() {
-                None
-            } else {
-                Some(round_recap.clone())
-            };
+            let round_recap_opt = (!round_recap.is_empty()).then_some(round_recap);
 
             game.last_show_result_data.clear();
 
@@ -689,8 +687,6 @@ pub async fn perform_reveal_and_broadcast(
                         None
                     };
 
-                    // STEP 2: Set round recap (game-wide, same for all players)
-                    show_result_data.round_recap = round_recap_opt.clone();
                     show_result_data.text_responses = text_responses.clone();
 
                     game.last_show_result_data
@@ -707,7 +703,7 @@ pub async fn perform_reveal_and_broadcast(
                 }
             }
             // Stash the round recap for the lifecycle loop to emit via SHOW_ROUND_RECAP phase
-            game.temp_round_recap = round_recap_opt.clone();
+            game.temp_round_recap = round_recap_opt;
         }
         emit_plugin_lifecycle(&io_handle, &game_id, "onResult", "SHOW_RESULT");
 
@@ -1223,5 +1219,80 @@ mod tests {
             !recap.is_empty(),
             "temp_round_recap must contain at least one award (total != 0)"
         );
+        let player = serde_json::to_value(&game.last_show_result_data["player-socket"]).unwrap();
+        assert!(player.get("roundRecap").is_none(), "{player}");
+        let (_, manager) = game.last_manager_status.as_ref().unwrap();
+        assert!(!manager["roundRecap"].as_array().unwrap().is_empty());
+        let (_, display) = game.display_join_status();
+        assert_eq!(display["roundRecap"], manager["roundRecap"]);
+    }
+
+    #[tokio::test]
+    async fn players_receive_only_the_fifty_most_common_public_text_responses() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+
+        for kind in ["word-cloud", "brainstorm"] {
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+            let player_socket_id = sockets[0].id.to_string();
+            let quiz = serde_json::json!({
+                "subject": "S",
+                "questions": [{"question": "Share an idea", "type": kind, "cooldown": 5, "time": 20}]
+            });
+            let mut game = game_with_quiz(&quiz.to_string());
+            game.players[0].id.clone_from(&player_socket_id);
+            game.engine.players[0].id.clone_from(&player_socket_id);
+            game.manager_socket_id = sockets[1].id.to_string();
+            sockets[2].join("display:game-rh".to_string());
+            for index in 2..=52 {
+                game.add_player(
+                    format!("socket-{index}"),
+                    format!("client-{index}"),
+                    format!("Player {index}"),
+                    None,
+                )
+                .unwrap();
+            }
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            for index in 1..=52 {
+                let answer = if index >= 51 {
+                    "popular".to_string()
+                } else {
+                    format!("word-{index:02}")
+                };
+                game.engine
+                    .record_answer(&format!("client-{index}"), None, None, Some(answer))
+                    .unwrap();
+            }
+
+            let game_ref = std::sync::Arc::new(std::sync::Mutex::new(game));
+            perform_reveal_and_broadcast(game_ref.clone(), "game-rh".to_string(), io, false).await;
+
+            for (index, client) in clients.iter().enumerate() {
+                let (_, status) = client
+                    .poll_events()
+                    .await
+                    .into_iter()
+                    .find(|(event, _)| event == constants::game::STATUS)
+                    .unwrap();
+                let responses = status["data"]["textResponses"].as_object().unwrap();
+                if index == 0 {
+                    assert_eq!(status["name"], "SHOW_RESULT");
+                    assert_eq!(responses.len(), 50, "{kind}");
+                    assert_eq!(responses["popular"], 2);
+                    let game = game_ref.lock().unwrap();
+                    assert_eq!(
+                        status["data"],
+                        serde_json::to_value(&game.last_show_result_data[&player_socket_id])
+                            .unwrap()
+                    );
+                } else {
+                    assert_eq!(status["name"], "SHOW_RESPONSES");
+                    assert_eq!(responses.len(), 51, "{kind}");
+                }
+            }
+            server.abort();
+        }
     }
 }

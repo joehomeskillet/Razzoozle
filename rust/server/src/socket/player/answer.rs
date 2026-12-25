@@ -284,52 +284,30 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                         // #6: Handle InvalidAnswerShape error from engine
                         match record_result {
                             Ok(_) => {
-                                let game_id = game_id.to_string();
+                                let mut game = game_ref.lock().unwrap();
 
-                                // Emit game:playerAnswer (count) to all in room
-                                if low_latency {
-                                    // Low-latency mode: coalesce via pending flag
-                                    let should_spawn = {
+                                // Coalesce the room-wide answer count without delaying WAIT or the ACK.
+                                if game.engine.phase == GamePhase::SelectAnswer
+                                    && game.engine.current_question_index == open_question
+                                    && !game.answer_count_push_pending
+                                {
+                                    game.answer_count_push_pending = true;
+                                    let game_ref = game_ref.clone();
+                                    let io_handle = io_handle.clone();
+                                    let game_id = game_id.to_owned();
+                                    let due = tokio::time::Instant::now()
+                                        + Duration::from_millis(SCOREBOARD_THROTTLE_MS);
+                                    tokio::spawn(async move {
+                                        tokio::time::sleep_until(due).await;
                                         let mut game = game_ref.lock().unwrap();
-                                        let should_spawn = !game.answer_count_push_pending;
-                                        if should_spawn {
-                                            game.answer_count_push_pending = true;
-                                        }
-                                        should_spawn
-                                    };
-
-                                    if should_spawn {
-                                        let game_ref = game_ref.clone();
-                                        let io_handle = io_handle.clone();
-                                        let game_id = game_id.clone();
-
-                                        tokio::spawn(async move {
-                                            tokio::time::sleep(Duration::from_millis(SCOREBOARD_THROTTLE_MS)).await;
-
-                                            // Re-lock and reset pending flag
-                                            let should_emit = {
-                                                let mut game = game_ref.lock().unwrap();
-                                                game.answer_count_push_pending = false;
-                                                // Only emit if still in SelectAnswer phase (not revealed yet)
-                                                game.engine.phase == GamePhase::SelectAnswer
-                                            };
-
-                                            if should_emit {
-                                                let answer_count = {
-                                                    let game = game_ref.lock().unwrap();
-                                                    game.completed_player_count() as i32
-                                                };
-                                                io_handle.to(game_id).emit(constants::game::PLAYER_ANSWER, &answer_count).ok();
+                                        game.answer_count_push_pending = false;
+                                        if game.engine.phase == GamePhase::SelectAnswer {
+                                            let count = game.completed_player_count() as i32;
+                                            if count > 0 {
+                                                io_handle.to(game_id).emit(constants::game::PLAYER_ANSWER, &count).ok();
                                             }
-                                        });
-                                    }
-                                } else {
-                                    // Non-LL mode: emit immediately (existing behavior)
-                                    let answer_count = {
-                                        let game = game_ref.lock().unwrap();
-                                        game.completed_player_count() as i32
-                                    };
-                                    io_handle.to(game_id).emit(constants::game::PLAYER_ANSWER, &answer_count).ok();
+                                        }
+                                    });
                                 }
 
                                 // Emit WAIT status to the answering player's OWN socket only —
@@ -341,7 +319,6 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 // for other players, the answer buttons themselves) as soon as
                                 // ONE player answered — which is exactly why the host got
                                 // stuck on "0/1" and "all answered" never fired.
-                                let game = game_ref.lock().unwrap();
                                 send_answer_wait(&socket, &game, open_question);
 
                                 // Emit player:answerAck for low-latency mode
@@ -406,6 +383,103 @@ mod tests {
     use serde_json::json;
     use std::sync::Arc;
     use tokio::sync::RwLock;
+
+    #[tokio::test]
+    async fn normal_mode_coalesces_answer_counts_without_delaying_player_wait() {
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let registry = Arc::new(RwLock::new(registry));
+        let mut tokens = Vec::new();
+        for (index, socket) in sockets.iter().enumerate() {
+            let client_id = format!("client-{index}");
+            let player = game_ref
+                .lock()
+                .unwrap()
+                .add_player(
+                    socket.id.to_string(),
+                    client_id.clone(),
+                    format!("Player {index}"),
+                    None,
+                )
+                .unwrap();
+            tokens.push(player.player_token.unwrap());
+            socket.join(game_id.clone());
+            register_selected_answer(
+                socket,
+                HandlerCtx {
+                    registry: registry.clone(),
+                    io: io.clone(),
+                    client_id,
+                    db_pool: None,
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+        }
+        {
+            let mut game = game_ref.lock().unwrap();
+            assert!(!game.low_latency);
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            game.deadline_instant = Some(tokio::time::Instant::now() + Duration::from_secs(20));
+        }
+
+        tokio::time::pause();
+        // Keep the paused clock from auto-advancing while HTTP IO is pending.
+        let hold_clock = tokio::spawn(async {
+            let watchdog = std::time::Instant::now() + Duration::from_secs(2);
+            while std::time::Instant::now() < watchdog {
+                tokio::task::yield_now().await;
+            }
+        });
+        let answer = |index: usize| {
+            json!({"gameId": game_id, "data": {"answerKey": 0, "playerToken": tokens[index]}})
+        };
+        let first = async {
+            clients[0]
+                .emit(constants::player::SELECTED_ANSWER, answer(0))
+                .await;
+            clients[0].poll_events().await
+        };
+        let second = async {
+            clients[1]
+                .emit(constants::player::SELECTED_ANSWER, answer(1))
+                .await;
+            clients[1].poll_events().await
+        };
+        let (first, second) = tokio::join!(first, second);
+        for events in [first, second] {
+            assert_eq!(events.len(), 1, "{events:?}");
+            assert_eq!(events[0].0, constants::game::STATUS);
+            assert_eq!(events[0].1["name"], "WAIT");
+        }
+        assert_eq!(game_ref.lock().unwrap().completed_player_count(), 2);
+        tokio::time::advance(Duration::from_millis(SCOREBOARD_THROTTLE_MS + 1)).await;
+        for client in clients {
+            assert_eq!(
+                client.poll_events().await,
+                [(constants::game::PLAYER_ANSWER.to_owned(), json!(2))]
+            );
+        }
+        hold_clock.abort();
+        server.abort();
+    }
 
     #[tokio::test]
     async fn answer_wait_cannot_overwrite_the_result_or_next_question() {
