@@ -75,19 +75,6 @@ export default function MultiSelectGrid({
             isBoolean ? "min-h-20" : "min-h-14 md:min-h-16",
             renderOrder.length === 3 && index === 2 && "col-span-2",
           )
-          const tileContent = (
-            <>
-              <Markdown>{answer || ""}</Markdown>
-              {isPicked && (!isSolo || !feedback) && (
-                <Check
-                  aria-hidden="true"
-                  className="ml-2 inline-block size-5 align-middle"
-                  strokeWidth={3}
-                />
-              )}
-            </>
-          )
-
           if (isSolo) {
             return (
               <motion.div
@@ -118,7 +105,7 @@ export default function MultiSelectGrid({
                   disabled={disabled}
                   onClick={handleToggle(key)}
                 >
-                  {tileContent}
+                  <Markdown>{answer || ""}</Markdown>
                 </AnswerButton>
               </motion.div>
             )
@@ -141,7 +128,14 @@ export default function MultiSelectGrid({
               disabled={disabled}
               onClick={handleToggle(key)}
             >
-              {tileContent}
+              <Markdown>{answer || ""}</Markdown>
+              {isPicked && (
+                <Check
+                  aria-hidden="true"
+                  className="ml-2 inline-block size-5 align-middle"
+                  strokeWidth={3}
+                />
+              )}
             </AnswerButton>
           )
         })}

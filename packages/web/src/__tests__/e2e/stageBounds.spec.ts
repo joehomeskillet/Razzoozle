@@ -598,9 +598,11 @@ for (const viewport of PLAYER_VIEWPORTS) {
       await openStage(page, viewport, { status: "HOVER", data: "confidence-active" })
       await page.mouse.move(0, 0)
       await expect(option).toBeEnabled()
+      const activeFill = await option.evaluate((element) => getComputedStyle(element).backgroundColor)
+      expect(activeFill).not.toBe(fill)
       await hoverInPlace(option)
       await expect(option).not.toHaveCSS("box-shadow", "none")
-      await expect(option).toHaveCSS("background-color", fill)
+      await expect(option).toHaveCSS("background-color", activeFill)
       await expect(page.getByTestId("confidence-option-high")).toHaveAttribute("aria-checked", "true")
     })
   })
@@ -1540,6 +1542,91 @@ test("reduced motion drops the backdrop blur and its layers while the page is op
 })
 
 const checkAnswerUrl = `${FIXTURE_URL}api/quizz/quiz-1/check-answer`
+
+for (const viewport of PLAYER_VIEWPORTS) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  test(`NB22 solo multi-select keeps the check out of the answer text at ${size}`, async ({ page }) => {
+    await openBoard(page, viewport, "solo", {
+      type: "multiple-select",
+      question: "Welches Land passt?",
+      answers: ["Die Schweiz liegt in Europa", "Kanada", "Japan", "Kenia"],
+    })
+    await page.route(checkAnswerUrl, route => route.fulfill({ json: { correct: true, points: 100 } }))
+    const tile = page.getByTestId("solo-multiple-select-tile-0").getByRole("button")
+    await expect(tile).toBeEnabled()
+    await page.evaluate(() => document.fonts.ready)
+    const before = await box(tile)
+    await tile.click()
+    await expect(tile).toHaveAttribute("aria-pressed", "true")
+    await expect.soft(tile.locator(":scope > svg.lucide-check")).toBeVisible({ timeout: 1000 })
+    const selected = await box(tile)
+    const selectedFill = await tile.evaluate(el => getComputedStyle(el).backgroundColor)
+    await page.getByTestId("solo-multiple-select-submit").click()
+    await expect(tile).toBeDisabled()
+    await expect(tile).not.toHaveCSS("background-color", selectedFill)
+    expect(selected.height).toBe(before.height)
+    expect((await box(tile)).height).toBe(selected.height)
+    await expect(tile.locator(":scope > svg.lucide-check")).toBeVisible()
+  })
+
+  test(`NB22 live text answer has room for the focus outline at ${size}`, async ({ page }) => {
+    await openBoard(page, viewport, "live", { type: "type-answer", question: "Wie heisst die Hauptstadt?" })
+    const input = page.getByTestId("type-answer-input")
+    await input.focus()
+    await expect(input).toBeFocused()
+    const { outline, clipped } = await input.evaluate((el) => {
+      const style = getComputedStyle(el)
+      const outline = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+      const top = el.getBoundingClientRect().top - outline
+      let clipped = top < 0
+      for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+        if (getComputedStyle(parent).overflowY !== "visible") {
+          clipped ||= top < parent.getBoundingClientRect().top + parent.clientTop
+        }
+      }
+      return { outline, clipped }
+    })
+    expect(outline).toBeGreaterThan(0)
+    expect(clipped).toBe(false)
+  })
+
+  for (const { control, ...question } of [
+    { type: "confidence", control: "confidence-option-medium" },
+    { type: "type-answer", control: "type-answer-input" },
+    { type: "mathematik", control: "mathematik-input" },
+    { type: "matching", control: "slot-select-0", matchItems: [{ label: "Schweiz", options: ["Bern", "Rom"] }] },
+    { type: "sequencing", control: "sequencing-item-0", shuffledItems: [{ id: "1", label: "Eins" }, { id: "2", label: "Zwei" }] },
+    { type: "sentence-builder", control: "sentence-chunk-0", shuffledChunks: ["Das", "passt"] },
+  ]) {
+    test(`NB22 live locked ${question.type} is opaque and readable at ${size}`, async ({ page }) => {
+      await openBoard(page, viewport, "live", { question: "Welche Antwort passt?", ...question })
+      const field = page.getByTestId(control)
+      await expect(field).toBeEnabled()
+      const activeFill = await field.evaluate(el => getComputedStyle(el).backgroundColor)
+
+      if (question.type === "confidence") {
+        await page.getByTestId("confidence-option-high").click()
+      } else if (question.type === "matching") {
+        await field.selectOption("0")
+        await page.getByTestId("slot-submit").click()
+      } else if (question.type === "sequencing" || question.type === "sentence-builder") {
+        // A reconnect can show the locked word bank without the local draft.
+        await receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, { gameId: "game-1", alreadyAnswered: true })
+      } else {
+        await field.fill(question.type === "mathematik" ? "42" : "Bern")
+        await page.getByTestId(`${question.type}-submit`).click()
+      }
+
+      await expect(field).toBeDisabled()
+      expect.soft(await field.evaluate(el => getComputedStyle(el).opacity)).toBe("1")
+      const fill = await field.evaluate(el => getComputedStyle(el).backgroundColor)
+      expect(fill).toMatch(/^rgb\(/)
+      expect(fill).not.toBe(activeFill)
+      expect(await textContrast(field)).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+}
 
 test.describe("solo review regressions", () => {
   test.beforeEach(async ({ page }) => {

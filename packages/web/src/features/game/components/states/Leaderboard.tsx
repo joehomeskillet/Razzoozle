@@ -372,7 +372,10 @@ const Leaderboard = ({
 
   return (
     <section className="relative mx-auto flex min-h-0 w-full max-w-7xl lg:max-w-[85vw] flex-1 flex-col items-center justify-start px-2">
-      <h2 className="mb-6 shrink-0 text-3xl md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)] font-bold text-[color:var(--game-fg)] drop-shadow-md">
+      <h2 className={clsx(
+        "shrink-0 text-3xl md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)] font-bold text-[color:var(--game-fg)] drop-shadow-md",
+        isDisplay ? "mt-3 mb-3" : "mb-6",
+      )}>
         {t("game:leaderboard.title")}
       </h2>
 
