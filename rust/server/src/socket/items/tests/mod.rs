@@ -12,6 +12,19 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::RwLock;
 
+thread_local! {
+    static BEFORE_WAIT: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs what a test stored in `BEFORE_WAIT`, on the skip handler's thread right before it
+/// sends WAIT. `#[tokio::test]` runs handlers on the test thread, so tests stay separate.
+pub(super) fn run_before_wait() {
+    if let Some(hook) = BEFORE_WAIT.take() {
+        hook();
+    }
+}
+
 struct PollingSocketClient {
     http: reqwest::Client,
     endpoint: String,

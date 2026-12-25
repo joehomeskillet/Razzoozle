@@ -257,6 +257,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
 
                 match outcome.item_id {
                     ItemTypeId::Skip => {
+                        #[cfg(test)]
+                        tests::run_before_wait();
                         // Enqueue WAIT before a reveal can acquire the game lock.
                         socket
                             .emit(

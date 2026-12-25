@@ -42,6 +42,7 @@ import {
   NAME_INPUT_ID,
   QUESTION_SECTION_ID,
   resolveInvalidTarget,
+  SETTINGS_SECTION_ID,
 } from "./submitValidation"
 
 // Types this page has inputs for. Everything else is hidden from the selector,
@@ -103,6 +104,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   const [fieldError, setFieldError] = useState<{
     message: string
     target: InvalidTarget
+    field: string
   } | null>(null)
   const attemptRef = useRef<SubmissionAttempt | null>(null)
   const awaiting = status === "awaiting"
@@ -157,7 +159,9 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     if (!prepared.ok) {
       const target = resolveInvalidTarget(prepared.path, prepared.message)
 
-      setFieldError({ message: prepared.message, target })
+      const field = String(prepared.path[1] ?? "")
+
+      setFieldError({ message: prepared.message, target, field })
       const scrollOptions: ScrollIntoViewOptions = {
         behavior: reducedMotion ? "auto" : "smooth",
         block: "center",
@@ -171,6 +175,13 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
         const nameInput = document.getElementById(NAME_INPUT_ID)
         nameInput?.scrollIntoView(scrollOptions)
         nameInput?.focus()
+      } else if (target === "settings") {
+        const input = document
+          .getElementById(SETTINGS_SECTION_ID)
+          ?.querySelector<HTMLElement>(`[name="${field}"]`)
+        // Focus first and without its own scrolling, which would cut the smooth one short.
+        input?.focus({ preventScroll: true })
+        input?.scrollIntoView(scrollOptions)
       } else {
         const sectionId =
           target === "answers" ? ANSWERS_SECTION_ID : QUESTION_SECTION_ID
@@ -371,9 +382,16 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
               </div>
             </RevealSection>
 
-            <RevealSection index={5} label={t("submit:form.section.settings")}>
+            <RevealSection
+              id={SETTINGS_SECTION_ID}
+              index={5}
+              label={t("submit:form.section.settings")}
+            >
               <div className="rounded-2xl bg-surface p-4 shadow-sm">
-                <QuestionEditorConfig section="details" />
+                <QuestionEditorConfig
+                  section="details"
+                  issue={fieldError?.target === "settings" ? fieldError : undefined}
+                />
               </div>
             </RevealSection>
 
