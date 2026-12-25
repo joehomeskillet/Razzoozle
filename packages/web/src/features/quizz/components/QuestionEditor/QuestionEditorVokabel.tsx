@@ -204,7 +204,7 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
                 type="button"
                 onClick={() => removeRow(index)}
                 disabled={rows.length <= 1}
-                className="flex size-11 shrink-0 items-center justify-center self-center rounded-lg bg-status-offline-bg text-status-offline-text enabled:hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                className="flex size-11 shrink-0 items-center justify-center self-center rounded-lg bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
                 aria-label={t("quizz:vokabel.removeRow", "Remove row")}
               >
                 <X className="size-4" />
@@ -233,7 +233,7 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
         type="button"
         onClick={createQuestions}
         disabled={!hasInput}
-        className="min-h-11 rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+        className="min-h-11 rounded-lg bg-surface-3 px-4 py-2 text-sm font-semibold text-ink transition-colors enabled:hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
       >
         {t("quizz:vokabel.createQuestions", "Create Questions")}
       </button>

@@ -63,7 +63,7 @@ const QuestionEditorMatching = () => {
               type="button"
               onClick={() => removeItem(i)}
               disabled={leftItems.length <= 1}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border border-line px-2 text-sm disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border border-line bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover px-2 text-sm disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
               aria-label={t("quizz:matching.removeItem", {
                 defaultValue: "Remove pair",
               })}
@@ -93,7 +93,7 @@ const QuestionEditorMatching = () => {
       <button
         type="button"
         onClick={addItem}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-dashed border-line text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-dashed border-line text-sm font-medium transition-colors enabled:hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         data-testid="matching-add-item"
       >
         <Plus className="h-4 w-4" />

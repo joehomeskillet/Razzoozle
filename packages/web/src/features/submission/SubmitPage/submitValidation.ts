@@ -1,15 +1,27 @@
 // Stable element ids so a validation failure can scroll+focus the offending
-// field. The name input is owned here; the question/answers fields live in
-// child editor components, so we anchor on their section containers.
+// field. The name input is owned here; the other fields live in child editor
+// components, so we anchor on their section containers.
 export const NAME_INPUT_ID = "submit-submitted-by"
 export const NAME_ERROR_ID = "submit-submitted-by-error"
 export const QUESTION_SECTION_ID = "submit-section-question"
 export const ANSWERS_SECTION_ID = "submit-section-answers"
+export const SETTINGS_SECTION_ID = "submit-section-settings"
 
 // Which on-page target a failing validator path maps to. The submission
 // validator parses `{ submittedBy, question }`, so issue paths start with
 // "submittedBy" (the name field) or "question" (the editor sub-fields).
-export type InvalidTarget = "name" | "question" | "answers"
+export type InvalidTarget = "name" | "question" | "answers" | "settings"
+
+// Inputs of the settings section. Their `name` is the field in the path.
+const SETTINGS_FIELDS = new Set<PropertyKey>([
+  "min",
+  "max",
+  "correct",
+  "step",
+  "unit",
+  "cooldown",
+  "time",
+])
 
 // questionValidator's superRefine emits answer-shape errors with path
 // ["question"] (no index) and a known i18n message key, so a path-only check
@@ -37,7 +49,7 @@ export const resolveInvalidTarget = (
 
   // path[0] === "question": answer-shape paths ("answers"/"acceptedAnswers"/
   // "solutions"/"chunks") AND the message-keyed superRefine answer errors → answers
-  // section. Everything else (question text, slider refine issues) → question.
+  // section. Slider numbers, unit and timings → settings. Everything else → question.
   if (
     path[1] === "answers" ||
     path[1] === "acceptedAnswers" ||
@@ -46,6 +58,10 @@ export const resolveInvalidTarget = (
     ANSWER_ERROR_MESSAGES.has(message)
   ) {
     return "answers"
+  }
+
+  if (path[1] !== undefined && SETTINGS_FIELDS.has(path[1])) {
+    return "settings"
   }
 
   return "question"

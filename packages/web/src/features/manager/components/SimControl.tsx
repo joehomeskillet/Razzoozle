@@ -1,9 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import Button from "@razzoozle/web/components/Button"
 import NumberInput from "@razzoozle/web/components/NumberInput"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
@@ -15,7 +13,7 @@ import { useTranslation } from "react-i18next"
 
 const SimControl = () => {
   const { gameId, status } = useManagerStore()
-  const { socket } = useSocket()
+  const { sendCommand } = useHostCommand()
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [count, setCount] = useState(5)
@@ -70,15 +68,16 @@ const SimControl = () => {
     }, []),
   )
 
-  const addBots = () => {
+  const addBots = async () => {
     if (!gameId || count < 1 || windowOpen) {
       return
     }
 
     setError(null)
-    socket.emit(EVENTS.MANAGER.ADD_BOTS, { gameId, count })
-    restoreFocusRef.current = true
-    setOpen(false)
+    if (await sendCommand(EVENTS.MANAGER.ADD_BOTS, { gameId, count })) {
+      restoreFocusRef.current = true
+      setOpen(false)
+    }
   }
 
   return (

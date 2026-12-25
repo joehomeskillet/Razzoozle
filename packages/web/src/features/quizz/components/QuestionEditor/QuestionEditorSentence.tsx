@@ -82,7 +82,7 @@ const QuestionEditorSentence = () => {
             type="button"
             onClick={handleAutoGenerate}
             disabled={!localSentence.trim()}
-            className="bg-primary hover:bg-primary/90 flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold text-white transition-colors disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+            className="bg-surface-3 enabled:hover:bg-surface-2 flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold text-ink transition-colors disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
           >
             {t("quizz:sentenceBuilder.autoGenerate", {
               defaultValue: "Auto-generate",
@@ -105,7 +105,7 @@ const QuestionEditorSentence = () => {
             aria-label={t("quizz:sentenceBuilder.addChunk", {
               defaultValue: "Add chunk",
             })}
-            className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-ink-medium transition-colors hover:bg-surface-5 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-ink-medium transition-colors enabled:hover:bg-surface-5 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
           >
             <Plus className="size-5" />
           </button>
@@ -121,7 +121,7 @@ const QuestionEditorSentence = () => {
                 aria-label={t("quizz:sentenceBuilder.moveUp", {
                   defaultValue: "Move up",
                 })}
-                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-ink-medium transition-colors hover:bg-surface-5 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-ink-medium transition-colors enabled:hover:bg-surface-5 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
               >
                 <ArrowUp className="size-4" />
               </button>
@@ -132,7 +132,7 @@ const QuestionEditorSentence = () => {
                 aria-label={t("quizz:sentenceBuilder.moveDown", {
                   defaultValue: "Move down",
                 })}
-                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-ink-medium transition-colors hover:bg-surface-5 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-ink-medium transition-colors enabled:hover:bg-surface-5 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
               >
                 <ArrowDown className="size-4" />
               </button>
@@ -152,7 +152,7 @@ const QuestionEditorSentence = () => {
                   index: i + 1,
                   defaultValue: "Remove chunk",
                 })}
-                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-ink-medium transition-colors hover:bg-surface-5 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-button-danger text-surface in-[.console-shell]:text-status-offline-text transition-colors enabled:hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
               >
                 <Minus className="size-5" />
               </button>

@@ -1,6 +1,7 @@
 //! Pacing and timing handlers: ADJUST_TIMER, PAUSE_GAME, RESUME_GAME
 
 use super::super::super::HandlerCtx;
+use super::super::{answer_host_command, Refusal};
 use crate::is_game_host;
 use crate::socket::auth;
 use crate::socket::lifecycle::{broadcast_open_question, build_select_answer_data};
@@ -10,7 +11,7 @@ use razzoozle_protocol::constants;
 use razzoozle_protocol::status::{
     GameStatus, ShowLeaderboardData, ShowStartData, Status, WaitData,
 };
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{AckSender, Data, SocketRef};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::{info, warn};
 
@@ -40,7 +41,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::ADJUST_TIMER, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
             let game_id_opt = payload.get("gameId").and_then(|v| v.as_str()).map(|s| s.to_string());
             let delta_seconds = payload
                 .get("deltaSeconds")
@@ -48,7 +49,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                 .unwrap_or(0);
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 let user = ctx.require_user().await;
 
                 // Resolve game: try gameId first, then fall back to manager_client_id (mirrors Node)
@@ -87,46 +88,47 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 let Some((game_ref, game_id)) = game_ref else {
-                    return;
+                    return Err(Refusal::GameNotFound);
                 };
 
-                {
-                    let game = game_ref.lock().unwrap();
-                    // Authorization check: allow if satellite-authenticated OR is game host
-                    let is_authorized = if auth::can_authorize_display_event(&ctx) {
-                        // Satellite displays can adjust timers
-                        true
+                let mut game = game_ref.lock().unwrap();
+                // Authorization check: allow if satellite-authenticated OR is game host
+                let is_authorized = if auth::can_authorize_display_event(&ctx) {
+                    // Satellite displays can adjust timers
+                    true
+                } else {
+                    // Regular managers: check per-game ownership and hostToken
+                    if game.manager_socket_id != socket.id.to_string() {
+                        warn!(
+                            "manager:adjustTimer denied: satellite_auth=false, socket.id={} not manager of gameId={}",
+                            socket.id.to_string(),
+                            game_id
+                        );
+                        false
+                    } else if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
+                        warn!(
+                            "manager:adjustTimer denied: satellite_auth=false, host-check failed for clientId={}, gameId={}",
+                            crate::http::logs::log_device_ref(&ctx.client_id), game_id
+                        );
+                        false
                     } else {
-                        // Regular managers: check per-game ownership and hostToken
-                        if game.manager_socket_id != socket.id.to_string() {
-                            warn!(
-                                "manager:adjustTimer denied: satellite_auth=false, socket.id={} not manager of gameId={}",
-                                socket.id.to_string(),
-                                game_id
-                            );
-                            false
-                        } else if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
-                            warn!(
-                                "manager:adjustTimer denied: satellite_auth=false, host-check failed for clientId={}, gameId={}",
-                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
-                            );
-                            false
-                        } else {
-                            true
-                        }
-                    };
-
-                    if !is_authorized {
-                        socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                            .ok();
-                        return;
+                        true
                     }
+                };
+
+                if !is_authorized {
+                    socket
+                        .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                        .ok();
+                    return Err(Refusal::Denied);
                 }
 
                 let delta_clamped = delta_seconds.clamp(-60, 60);
 
-                let mut game = game_ref.lock().unwrap();
+                if game.is_outdated_host_command(&payload) {
+                    info!("manager:adjustTimer ignored: outdated, gameId={}", game_id);
+                    return Err(Refusal::Outdated);
+                }
                 if game.paused || !game.answer_window_open() {
                     info!(
                         "manager:adjustTimer ignored: paused={}, phase={:?}, window_open={}, gameId={}",
@@ -135,7 +137,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                         game.answer_window_open(),
                         game_id
                     );
-                    return;
+                    return Err(Refusal::Outdated);
                 }
 
                 // Shifts BOTH the client-facing wall-clock deadline AND the
@@ -191,6 +193,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                     .emit(constants::game::COOLDOWN, &new_remaining_secs)
                     .ok();
                 broadcast_open_question(&ctx.io, &mut game, &game_id, select_data);
+                Ok(())
             });
         }
     });
@@ -204,11 +207,11 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::PAUSE_GAME, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
             let game_id_opt = payload.get("gameId").and_then(|v| v.as_str()).map(|s| s.to_string());
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 let user = ctx.require_user().await;
 
                 // Resolve game: try gameId first, then fall back to manager_client_id (mirrors Node)
@@ -247,39 +250,40 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 let Some((game_ref, game_id)) = game_ref else {
-                    return;
+                    return Err(Refusal::GameNotFound);
                 };
 
-                {
-                    let game = game_ref.lock().unwrap();
-                    if game.manager_socket_id != socket.id.to_string() {
-                        warn!(
-                            "manager:pauseGame unauthorized: socket.id={} not manager of gameId={}",
-                            socket.id.to_string(),
-                            game_id
-                        );
-                        socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                            .ok();
-                        return;
-                    }
-                    if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
-                        warn!(
-                            "manager:pauseGame host-check failed: clientId={}, gameId={}",
-                            crate::http::logs::log_device_ref(&ctx.client_id), game_id
-                        );
-                        socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                            .ok();
-                        return;
-                    }
+                let mut game = game_ref.lock().unwrap();
+                if game.manager_socket_id != socket.id.to_string() {
+                    warn!(
+                        "manager:pauseGame unauthorized: socket.id={} not manager of gameId={}",
+                        socket.id.to_string(),
+                        game_id
+                    );
+                    socket
+                        .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                        .ok();
+                    return Err(Refusal::Denied);
+                }
+                if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
+                    warn!(
+                        "manager:pauseGame host-check failed: clientId={}, gameId={}",
+                        crate::http::logs::log_device_ref(&ctx.client_id), game_id
+                    );
+                    socket
+                        .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                        .ok();
+                    return Err(Refusal::Denied);
                 }
 
-                let mut game = game_ref.lock().unwrap();
+                if game.is_outdated_host_command(&payload) {
+                    info!("manager:pauseGame ignored: outdated, gameId={}", game_id);
+                    return Err(Refusal::Outdated);
+                }
 
                 if game.paused {
                     info!("manager:pauseGame ignored: already paused, gameId={}", game_id);
-                    return;
+                    return Ok(());
                 }
 
                 // Only ShowLeaderboard can be paused safely (ShowStart lead/intro
@@ -291,7 +295,7 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                         "manager:pauseGame rejected: current status is not pausable (phase={:?}), gameId={}",
                         game.engine.phase, game_id
                     );
-                    return;
+                    return Err(Refusal::Outdated);
                 }
 
                 let status_to_save = match game.engine.phase {
@@ -328,7 +332,7 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                             serde_json::to_value(&leaderboard_data).unwrap_or(serde_json::json!({})),
                         )
                     }
-                    _ => return,
+                    _ => return Err(Refusal::Outdated),
                 };
 
                 game.paused = true;
@@ -345,6 +349,7 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                 // Under the lock that set `paused`: after a resume in between, PAUSED
                 // would cover the next question.
                 broadcast_status_locked(&ctx.io, &mut game, &game_id, &paused_status, &[]);
+                Ok(())
             });
         }
     });
@@ -362,11 +367,13 @@ static AFTER_RELEASE: std::sync::Mutex<Vec<ReleaseBarrier>> = std::sync::Mutex::
 /// The game lock of a handler. Lets a test move the round on the moment the lock is
 /// released, wherever that is, before the handler runs its next line.
 #[cfg(test)]
-pub(super) struct HoldAfterRelease<'a>(Option<std::sync::MutexGuard<'a, crate::state::Game>>);
+pub(in crate::socket) struct HoldAfterRelease<'a>(
+    Option<std::sync::MutexGuard<'a, crate::state::Game>>,
+);
 
 #[cfg(test)]
 impl<'a> HoldAfterRelease<'a> {
-    pub(super) fn new(game: std::sync::MutexGuard<'a, crate::state::Game>) -> Self {
+    pub(in crate::socket) fn new(game: std::sync::MutexGuard<'a, crate::state::Game>) -> Self {
         Self(Some(game))
     }
 }
@@ -412,11 +419,11 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::RESUME_GAME, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
             let game_id_opt = payload.get("gameId").and_then(|v| v.as_str()).map(|s| s.to_string());
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 let user = ctx.require_user().await;
 
                 // Resolve game: try gameId first, then fall back to manager_client_id (mirrors Node)
@@ -455,11 +462,14 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 let Some((game_ref, game_id)) = game_ref else {
-                    return;
+                    return Err(Refusal::GameNotFound);
                 };
 
-                {
+                let players: Vec<(String, String)> = {
                     let game = game_ref.lock().unwrap();
+                    #[cfg(test)]
+                    let game = HoldAfterRelease::new(game);
+                    let mut game = game;
                     if game.manager_socket_id != socket.id.to_string() {
                         warn!(
                             "manager:resumeGame unauthorized: socket.id={} not manager of gameId={}",
@@ -469,7 +479,7 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
-                        return;
+                        return Err(Refusal::Denied);
                     }
                     if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
                         warn!(
@@ -479,19 +489,17 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
-                        return;
+                        return Err(Refusal::Denied);
                     }
-                }
-
-                let players: Vec<(String, String)> = {
-                    let game = game_ref.lock().unwrap();
-                    #[cfg(test)]
-                    let game = HoldAfterRelease::new(game);
-                    let mut game = game;
 
                     if !game.paused {
                         info!("manager:resumeGame ignored: not paused, gameId={}", game_id);
-                        return;
+                        return Ok(());
+                    }
+
+                    if game.is_outdated_host_command(&payload) {
+                        info!("manager:resumeGame ignored: outdated, gameId={}", game_id);
+                        return Err(Refusal::Outdated);
                     }
 
                     // Only the leaderboard can be paused. The lifecycle opens the next
@@ -526,7 +534,7 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                 // devices have that instead.
                 for (socket_id, client_id) in players {
                     if game_ref.lock().unwrap().engine.phase != GamePhase::ShowLeaderboard {
-                        return;
+                        return Ok(());
                     }
                     let Ok(sid) = socket_id.parse() else {
                         continue;
@@ -541,6 +549,7 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                         &client_id,
                     );
                 }
+                Ok(())
             });
         }
     });
@@ -1108,6 +1117,51 @@ mod tests {
             game_ref,
             tasks: [lifecycle, server],
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn immediate_advance_after_select_answer_ends_the_countdown() {
+        let round = running_round().await;
+        let (released_tx, released) = tokio::sync::oneshot::channel();
+        let (go, go_rx) = std::sync::mpsc::channel();
+        AFTER_RELEASE
+            .lock()
+            .unwrap()
+            .push((round.game_id.clone(), released_tx, go_rx));
+        for phase in [
+            GamePhase::SelectAnswer,
+            GamePhase::ShowResult,
+            GamePhase::ShowLeaderboard,
+        ] {
+            wait_until(&round.game_ref, |game| game.engine.phase == phase).await;
+            assert!(crate::socket::lifecycle::request_abort(
+                &round.game_ref,
+                phase
+            ));
+        }
+
+        // Hold the lifecycle immediately after SELECT_ANSWER until the host has its ACK.
+        tokio::time::timeout(Duration::from_secs(5), released)
+            .await
+            .unwrap()
+            .unwrap();
+        let answer = super::super::tests::click(
+            &round.clients[0],
+            &round.game_ref,
+            constants::manager::ABORT_QUIZ,
+            "SELECT_ANSWER",
+            1,
+            serde_json::json!({}),
+        )
+        .await;
+        assert_eq!(answer, true);
+        go.send(()).unwrap();
+        tokio::time::timeout(
+            Duration::from_secs(3),
+            wait_until(&round.game_ref, shows(Status::ShowResponses)),
+        )
+        .await
+        .expect("the acknowledged click must end the question on the next tick");
     }
 
     /// The dwell ended during the pause, so the round moves on the moment resume

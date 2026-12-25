@@ -153,11 +153,13 @@ const AnswerQuestion = ({
   // answer per question. Seeded from the resume signal so a reconnected player
   // who already answered sees the locked/answered state immediately.
   const [submitted, setSubmitted] = useState(resumeAnswered)
+  // The server has confirmed the submission. Until then it can still be lost.
+  const [answerAccepted, setAnswerAccepted] = useState(false)
   // False from a connection loss until the server has sent the current state:
   // the host may have opened another question in the meantime.
   const [synced, setSynced] = useState(true)
-  const locked =
-    submitted || (audience === "player" && (!isConnected || !synced))
+  const offline = audience === "player" && (!isConnected || !synced)
+  const locked = submitted || offline
   // Which answer key the player tapped (for instant local highlight). -1 = none.
   const [selectedKey, setSelectedKey] = useState<number | null>(null)
   // Multiple-select: the set of option keys the player has toggled on. Reset to
@@ -166,7 +168,6 @@ const AnswerQuestion = ({
   // Keep the free-text draft until the question changes, including on rejection.
   const [textAnswer, setTextAnswer] = useState("")
   const [textError, setTextError] = useState<"errors:game.invalidAnswer" | "errors:game.answerTextTooLong">()
-  const [textAnswerAccepted, setTextAnswerAccepted] = useState(false)
   const textInputRef = useRef<HTMLInputElement>(null)
   const textErrorId = useId()
   // Mathematik: the numeric answer the player is entering. Reset per question.
@@ -569,7 +570,7 @@ const AnswerQuestion = ({
   }
 
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
-    if (message !== "errors:game.invalidAnswer" || !submitted || resumeAnswered || textAnswerAccepted) return
+    if (message !== "errors:game.invalidAnswer" || !submitted || resumeAnswered || answerAccepted) return
 
     setSubmitted(false)
     clearAckPending()
@@ -590,6 +591,7 @@ const AnswerQuestion = ({
     if (state.gameId !== gameId || (synced && !state.alreadyAnswered)) return
 
     setSubmitted(state.alreadyAnswered ?? false)
+    setAnswerAccepted(state.alreadyAnswered ?? false)
     setSynced(true)
     clearAckPending()
   })
@@ -625,7 +627,7 @@ const AnswerQuestion = ({
     const sentAt = pendingSentAtRef.current
 
     if (sentAt !== null) {
-      if (isFreeText && ack?.accepted === true) setTextAnswerAccepted(true)
+      if (ack?.accepted === true) setAnswerAccepted(true)
       const latency = monoNow() - sentAt
 
       if (Number.isFinite(latency) && latency >= 0) {
@@ -649,8 +651,9 @@ const AnswerQuestion = ({
     }
   }, [resumeAnswered])
 
-  // Free text uses the server's ack or the subsequent WAIT state as confirmation.
-  const showAnswerSaved = submitted && (!isFreeText || resumeAnswered || textAnswerAccepted)
+  // Only the server's ack or its state reply confirms an answer. Without low
+  // latency the subsequent WAIT state does, which replaces this screen.
+  const showAnswerSaved = submitted && (resumeAnswered || answerAccepted)
   const textField: TextAnswerFieldProps = {
     value: textAnswer,
     onChange: (value) => {
@@ -809,6 +812,8 @@ const AnswerQuestion = ({
           onChange={setSliderValue}
           onSubmit={submitSlider}
           disabled={locked}
+          submitted={showAnswerSaved}
+          sending={submitted && !offline}
           readOnly={!interactive}
           min={min ?? 0}
           max={max ?? 100}

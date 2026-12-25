@@ -78,7 +78,7 @@ export function QuestionEditorSlotOptions({
             type="button"
             onClick={() => removeOption(idx)}
             disabled={options.length <= 2}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-line bg-surface disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-line bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             aria-label={t(`quizz:${i18nPrefix}.removeOption`, { index: idx + 1 })}
           >
             <Minus className="h-4 w-4" />
@@ -89,7 +89,7 @@ export function QuestionEditorSlotOptions({
         type="button"
         onClick={addOption}
         disabled={options.length >= 12}
-        className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg border border-dashed border-line text-sm font-medium text-ink-muted disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+        className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg border border-dashed border-line text-sm font-medium text-ink-muted transition-colors enabled:hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         data-testid={`${testIdPrefix}-add-opt`}
       >
         <Plus className="h-4 w-4" />

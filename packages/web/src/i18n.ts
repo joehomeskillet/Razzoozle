@@ -26,6 +26,46 @@ const findLoader = (lang: string, ns: string) =>
     return match && match[1] === lang && match[2] === ns
   })?.[1]
 
+// Chrome 100 and iOS 16.0 keep a failed import() until reload, so calling it again
+// sends no request. The retry reads the startup file as a plain JSON asset instead.
+const retryUrls = import.meta.glob<string>(
+  "./locales/*/{common,errors,experience_hud,game,submit}.json",
+  { query: "?url&no-inline", import: "default", eager: true },
+)
+const RETRY_DELAY_MS = 300
+const LOCALE_FETCH_TIMEOUT_MS = 1_500
+
+const fetchLocale = async (url: string): Promise<ResourceKey> => {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), LOCALE_FETCH_TIMEOUT_MS)
+  try {
+    const response = await fetch(url, { signal: controller.signal })
+    if (!response.ok) {
+      throw new Error(`Locale request failed (${response.status})`)
+    }
+    return await response.json()
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+const readChunk = async (
+  lang: string,
+  ns: string,
+  loader: () => Promise<{ default: ResourceKey }>,
+): Promise<ResourceKey> => {
+  try {
+    return (await loader()).default
+  } catch (err) {
+    const url = retryUrls[`./locales/${lang}/${ns}.json`]
+    if (!url) {
+      throw err
+    }
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS))
+    return fetchLocale(url)
+  }
+}
+
 // Tiny i18next backend that resolves a single (language, namespace) to its
 // lazily-imported JSON chunk. Non-active languages never enter the eager bundle.
 const lazyBackend: BackendModule = {
@@ -37,8 +77,8 @@ const lazyBackend: BackendModule = {
       callback(new Error(`No locale chunk for ${language}/${namespace}`), false)
       return
     }
-    loader().then(
-      (mod) => callback(null, mod.default),
+    readChunk(language, namespace, loader).then(
+      (data) => callback(null, data),
       (err) => callback(err as Error, false),
     )
   },
@@ -71,17 +111,26 @@ const initialLang = detectInitialLang()
 
 // Load the shared namespaces before rendering. The router asks the backend
 // for the remaining ones when a route needs them.
-const initialResources: Resource = { [initialLang]: {} }
-await Promise.all(
-  Object.entries(loaders).map(async ([path, loader]) => {
-    const match = LOADER_RE.exec(path)
-    if (!match || match[1] !== initialLang || !INITIAL_NAMESPACES.includes(match[2])) {
-      return
-    }
-    const mod = await loader()
-    initialResources[initialLang][match[2]] = mod.default
-  }),
-)
+export async function loadInitialNamespaces(lang: string): Promise<Resource> {
+  const resources: Resource = { [lang]: {} }
+  await Promise.all(
+    INITIAL_NAMESPACES.map(async (ns) => {
+      const loader = findLoader(lang, ns)
+      if (!loader) {
+        return
+      }
+      try {
+        resources[lang][ns] = await readChunk(lang, ns, loader)
+      } catch (err) {
+        // A lost file must not stop the app before React renders.
+        console.warn(`Locale chunk ${lang}/${ns} failed to load`, err)
+      }
+    }),
+  )
+  return resources
+}
+
+const initialResources = await loadInitialNamespaces(initialLang)
 
 await i18n
   .use(lazyBackend)
@@ -92,7 +141,8 @@ await i18n
     fallbackLng: "en",
     supportedLngs: SUPPORTED as unknown as string[],
     defaultNS: "common",
-    ns: Object.keys(initialResources[initialLang]),
+    // All of them, also the failed ones: init then loads their English fallback.
+    ns: INITIAL_NAMESPACES,
     resources: initialResources,
     partialBundledLanguages: true,
     detection: {
@@ -100,12 +150,40 @@ await i18n
       caches: ["localStorage"],
     },
     interpolation: { escapeValue: false },
+    react: { bindI18nStore: "added" },
   })
 
 syncHtmlLang(i18n.resolvedLanguage ?? i18n.language)
 i18n.on("languageChanged", (lng) => {
   syncHtmlLang(lng)
 })
+
+if (typeof window !== "undefined") {
+  const missing = i18n.languages.flatMap((lang) =>
+    INITIAL_NAMESPACES.filter((ns) => !i18n.hasResourceBundle(lang, ns))
+      .map((ns) => ({ lang, ns })),
+  )
+  if (missing.length) {
+    // i18next skips previously failed reads even on reloadResources().
+    let recovery = Promise.resolve()
+    const recover = () => {
+      recovery = recovery.then(async () => {
+        await Promise.allSettled(missing.map(async ({ lang, ns }) => {
+          if (i18n.hasResourceBundle(lang, ns)) return
+          const data = await fetchLocale(retryUrls[`./locales/${lang}/${ns}.json`])
+          i18n.addResourceBundle(lang, ns, data)
+        }))
+        if (missing.every(({ lang, ns }) => i18n.hasResourceBundle(lang, ns))) {
+          window.removeEventListener("online", recover)
+          window.removeEventListener("focus", recover)
+        }
+      })
+    }
+    window.addEventListener("online", recover)
+    window.addEventListener("focus", recover)
+    recover()
+  }
+}
 
 export function loadRouteTranslations(pathname: string): Promise<void> | undefined {
   const [, section, child, tab] = pathname.split("/")
