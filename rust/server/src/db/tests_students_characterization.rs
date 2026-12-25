@@ -718,6 +718,119 @@ mod tests {
         cleanup(&pool, &[owner]).await;
     }
 
+    /// Removing a student from one of two classes drops only that membership.
+    /// The other class and the student row stay. Migration 015 already dropped
+    /// the orphan-delete trigger, so the last class would survive the same way.
+    #[tokio::test]
+    #[ignore]
+    async fn test_student_in_two_classes_survives_removal_from_one() {
+        let _lock = lock_db_isolation().await;
+        let (pool, opt, owner) = ready("test_n1_twoclass").await;
+        let class_a = create_class(&opt, "test_n1_twoclass_a", owner)
+            .await
+            .unwrap();
+        let class_b = create_class(&opt, "test_n1_twoclass_b", owner)
+            .await
+            .unwrap();
+        let student_id = create_student(
+            &opt,
+            "test_n1_twoclass_s",
+            "",
+            &[class_a, class_b],
+            owner,
+            Some(owner),
+            None,
+            "1234",
+        )
+        .await
+        .unwrap();
+
+        remove_student_from_class(&opt, student_id, class_a, Some(owner))
+            .await
+            .unwrap();
+
+        assert_eq!(count_membership(&pool, student_id, class_a).await, 0);
+        assert_eq!(
+            count_membership(&pool, student_id, class_b).await,
+            1,
+            "the other class membership must stay"
+        );
+        let survives: i64 =
+            sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM students WHERE id = $1")
+                .bind(student_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+                .0;
+        assert_eq!(
+            survives, 1,
+            "unlinking one class must not delete the student"
+        );
+
+        cleanup(&pool, &[owner]).await;
+    }
+
+    /// A teacher who only owns a class the student sits in must not delete the
+    /// student, and must not strip the owning teacher's class either.
+    #[tokio::test]
+    #[ignore]
+    async fn test_remove_student_foreign_teacher_cannot_delete() {
+        let _lock = lock_db_isolation().await;
+        let (pool, opt, owner) = ready("test_n1_foreign").await;
+        let other_name = format!("test_n1_foreign_b_{}", uuid::Uuid::new_v4());
+        let other = create_user(&pool, &other_name, "pass123", "user")
+            .await
+            .unwrap();
+        let class_owner = create_class(&opt, "test_n1_foreign_a", owner)
+            .await
+            .unwrap();
+        let class_other = create_class(&opt, "test_n1_foreign_b", other)
+            .await
+            .unwrap();
+        let student_id = create_student(
+            &opt,
+            "test_n1_foreign_s",
+            "",
+            &[class_owner],
+            owner,
+            Some(owner),
+            None,
+            "1234",
+        )
+        .await
+        .unwrap();
+        move_student_to_class(&opt, student_id, class_other, None)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            remove_student(&opt, student_id, Some(other)).await.unwrap(),
+            0,
+            "a class owner who does not own the student must not delete them"
+        );
+
+        let survives: i64 =
+            sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM students WHERE id = $1")
+                .bind(student_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+                .0;
+        assert_eq!(survives, 1, "the student row must still exist");
+        assert_eq!(
+            count_membership(&pool, student_id, class_owner).await,
+            1,
+            "the owning teacher's class must stay"
+        );
+        assert_eq!(
+            count_membership(&pool, student_id, class_other).await,
+            1,
+            "refusing the delete must not unlink the caller's class either"
+        );
+
+        cleanup(&pool, &[owner, other]).await;
+    }
+
     // ── get_student_classes / list_all_students / can_manage_student ───────
 
     /// Owner-scoping on `get_student_classes` is silent (empty vec for a

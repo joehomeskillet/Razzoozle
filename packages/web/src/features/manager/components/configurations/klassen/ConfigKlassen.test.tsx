@@ -215,6 +215,43 @@ describe("class management", () => {
     expect(propsOf(render(), ClassList).classes.map((c) => c.name)).toEqual(["5a"])
   })
 
+  it("removes a student from this class only", () => {
+    const render = mountClasses()
+    const class6a = { id: 2, name: "6a", createdAt: "2026-01-01", studentCount: 1 }
+    receive(EVENTS.CLASS.DATA, [class5a, class6a])
+    receive(EVENTS.CLASS.STUDENTS_DATA, { classId: 2, students: [student] })
+
+    const state = createState()
+    const renderList = (page = render()) =>
+      renderComponent(state, () => ClassList(propsOf(page, ClassList)))
+    propsOf(renderList(), ListRow, (row) => row.title === "5a").actions?.find(
+      (action) => action.label === "common:expand",
+    )?.onClick()
+    receive(EVENTS.CLASS.STUDENTS_DATA, { classId: 1, students: [student] })
+    const details = propsOf(renderList(), ListRow, (row) => row.title === "5a").details
+    propsOf(details, ListRow, (row) => row.title === student.displayName).actions?.find(
+      (action) => action.label === "manager:classes.deleteStudent",
+    )?.onClick()
+
+    const dialog = () => propsOf(render(), AlertDialog, (p) => p.title === "manager:classes.deleteStudentTitle")
+    expect(dialog().open).toBe(true)
+    mocks.socket.emit.mockClear()
+    dialog().onConfirm()
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.REMOVE_FROM_CLASS, {
+      studentId: student.id,
+      classId: class5a.id,
+    })
+
+    receive(EVENTS.CLASS.REMOVED_FROM_CLASS, {
+      studentId: student.id,
+      classId: class5a.id,
+      studentDeleted: false,
+    })
+    const classes = propsOf(render(), ClassList).classes
+    expect(classes.find((entry) => entry.id === class5a.id)?.students).toEqual([])
+    expect(classes.find((entry) => entry.id === class6a.id)?.students?.map((entry) => entry.id)).toEqual([student.id])
+  })
+
   it("opens a roster entry with the stored names and birthdate", () => {
     const render = mountClasses()
     const dialog = openStudent(render, student)()
