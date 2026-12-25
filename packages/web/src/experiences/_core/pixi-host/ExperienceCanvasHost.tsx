@@ -34,6 +34,11 @@ import {
   publishExperienceE2EProbe,
   wrapDisposeWithProbeClear,
 } from "./experienceE2EProbe"
+import {
+  detectInitialExperienceRenderQuality,
+  readExperienceHardwareHints,
+  type ExperienceHardwareHints,
+} from "./experienceRenderQuality"
 import type {
   ExperienceCanvasHostProps,
   ExperiencePixiHookValue,
@@ -57,15 +62,20 @@ export function useExperienceCanvasHost(): ExperiencePixiHookValue {
   return useContext(ExperienceCanvasHostContext)
 }
 
-/** Resolve quality: static wins; reduced-motion demotes high → low. */
+/** Resolve quality: static wins; omitted picks startup hardware tier; reduced-motion demotes to low. */
 export function resolveExperienceRenderQuality(
   quality: ExperienceRenderQuality | undefined,
   prefersReducedMotion: boolean,
+  hardwareHints?: ExperienceHardwareHints,
 ): ExperienceRenderQuality {
-  const requested = quality ?? "high"
-  if (requested === "static") return "static"
-  if (prefersReducedMotion && requested === "high") return "low"
-  return requested
+  if (quality !== undefined) {
+    if (quality === "static") return "static"
+    if (prefersReducedMotion && quality === "high") return "low"
+    return quality
+  }
+  const initial = detectInitialExperienceRenderQuality(hardwareHints)
+  if (prefersReducedMotion && initial !== "static") return "low"
+  return initial
 }
 
 function readPrefersReducedMotion(): boolean {
@@ -159,9 +169,12 @@ export function ExperienceCanvasHost<
     sync()
     return () => media?.removeEventListener?.("change", sync)
   }, [])
+  const [initialHardwareHints] = useState(readExperienceHardwareHints)
+
   const effectiveQuality = resolveExperienceRenderQuality(
     quality,
     prefersReducedMotion,
+    initialHardwareHints,
   )
   const useStatic = effectiveQuality === "static" || error !== null
   const e2eProbeEnabled = isExperienceE2EProbeEnabled(e2eProbeQueryParam)
@@ -415,6 +428,7 @@ export function ExperienceCanvasHost<
                 keeps the canvas pixel-aligned via the values it sets on
                 `canvas.style.{width,height}`.
               */}
+              {/* Pixi loses the WebGL context when the previous renderer is destroyed. */}
               <canvas
                 key={String(prefersReducedMotion)}
                 ref={canvasRef}

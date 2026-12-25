@@ -623,6 +623,23 @@ async fn expired_join_lock_fails_closed_and_retries_after_recovery() {
 }
 
 #[tokio::test]
+async fn timed_out_join_lock_discards_connection_before_retry() {
+    let (database, pool) = FakeDatabase::start(Reply::Rows, Reply::StallFirst).await;
+    assert!(matches!(
+        crate::db::get_join_locked(&pool).await,
+        Err(sqlx::Error::PoolTimedOut)
+    ));
+    assert_eq!(database.0.lock().unwrap().join_reads, 1);
+    assert_eq!(
+        pool.as_ref().unwrap().size(),
+        0,
+        "stalled connection still counts toward the pool limit"
+    );
+    assert!(!crate::db::get_join_locked(&pool).await.unwrap());
+    assert_eq!(database.0.lock().unwrap().join_reads, 2);
+}
+
+#[tokio::test]
 async fn stalled_join_lock_query_times_out_so_concurrent_logins_recover() {
     let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
     let mut registry = registry_with_quiz().await;
