@@ -475,7 +475,7 @@
   "satellite": {
     "title": "Satellite Display",
     "description": "Attach a Raspberry Pi or a beamer PC as a big screen. The satellite shows the host view (lobby, questions, results) on the big screen, while you drive the whole game from your phone. No laptop needed at the party.",
-    "howto": "On the projector, open the address of this page, but replace /party and everything after it with /display. Enter the code it shows here.",
+    "howto": "Open this address on the projector or scan the QR code. Enter the pairing code from the projector in the field below.",
     "codePlaceholder": "ABC123",
     "codeLabel": "Pairing code",
     "pair": "Pair",
