@@ -2,11 +2,12 @@ import Loader from "@razzoozle/web/components/Loader"
 import { EmptyState } from "@razzoozle/web/features/manager/components/console"
 import type { ManagedUser } from "./userManagementApi"
 import UserManagementRow from "./UserManagementRow"
-import { Users as UsersIcon } from "lucide-react"
+import { CircleAlert, Users as UsersIcon } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 interface UserManagementListProps {
   loading: boolean
+  onRetryLoad?: () => void
   hasAnyUsers: boolean
   filteredUsers: ManagedUser[]
   selection: { isSelected: (id: number) => boolean; toggle: (id: number) => void }
@@ -21,6 +22,7 @@ interface UserManagementListProps {
 
 export default function UserManagementList({
   loading,
+  onRetryLoad,
   hasAnyUsers,
   filteredUsers,
   selection,
@@ -39,6 +41,17 @@ export default function UserManagementList({
       <div className="flex flex-1 items-center justify-center">
         <Loader className="h-16" />
       </div>
+    )
+  }
+
+  if (!hasAnyUsers && onRetryLoad) {
+    return (
+      <EmptyState
+        className="bg-status-offline-bg"
+        icon={CircleAlert}
+        headline={t("manager:users.loadFailed")}
+        action={{ label: t("common:offlinePage.retry"), onClick: onRetryLoad }}
+      />
     )
   }
 

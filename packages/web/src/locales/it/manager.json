@@ -102,7 +102,7 @@
     "emptyHeadline": "Nessun risultato ancora",
     "open": "Apri il risultato di \"{{name}}\"",
     "paginationOf": " di ",
-    "searchPlaceholder": "Cerca risultati",
+    "searchPlaceholder": "Cerca risultati …",
     "dateFilter": "Filtra per data",
     "noResults": "Nessun risultato corrispondente",
     "noResultsHint": "Modifica la ricerca o il filtro data.",
@@ -372,7 +372,47 @@
     "answerColors": "Colori delle risposte",
     "contrastNote": "Il contrasto si adatta automaticamente per una buona leggibilità.",
     "showFooter": "Mostra piè di pagina",
+    "scrim": "Oscura lo sfondo ({{value}}%)",
+    "tokens": {
+      "teamsTiers": {
+        "title": "Squadre e livelli"
+      },
+      "statesMisc": {
+        "title": "Stati e altri colori"
+      },
+      "fields": {
+        "teamColors": {
+          "red": "Squadra rossa",
+          "blue": "Squadra blu",
+          "green": "Squadra verde",
+          "yellow": "Squadra gialla"
+        },
+        "tierColors": {
+          "bronze": "Bronzo",
+          "silver": "Argento",
+          "gold": "Oro",
+          "diamant": "Diamante"
+        },
+        "stateColors": {
+          "correct": "Corretto",
+          "wrong": "Errato"
+        },
+        "rankColors": {
+          "up": "Posizione guadagnata",
+          "down": "Posizione persa"
+        },
+        "timerUrgent": "Avviso del timer",
+        "streakColor": "Distintivo della serie",
+        "surfaceMuted": "Superficie attenuata",
+        "footerColors": {
+          "bg": "Sfondo del piè di pagina",
+          "text": "Testo del piè di pagina"
+        }
+      }
+    },
     "preview": {
+      "sampleQuestion": "Quale forma vedi?",
+      "sampleAnswer": "Risposta {{label}}",
       "openWindow": "Apri finestra di anteprima",
       "join": "Partecipa",
       "leaderboard": "Classifica",
@@ -490,7 +530,7 @@
     "delete": "Elimina",
     "deleteConfirm": "Vuoi davvero eliminare questo media?",
     "search": "Cerca media",
-    "searchPlaceholder": "Cerca media…",
+    "searchPlaceholder": "Cerca media …",
     "noResults": "Nessun media corrispondente",
     "tooLarge": "Il file è troppo grande",
     "uploadFailed": "Caricamento non riuscito",
@@ -559,7 +599,7 @@
     "tags": "Tag",
     "tagsPlaceholder": "es. geografia, facile",
     "search": "Cerca",
-    "searchPlaceholder": "Cerca nel catalogo",
+    "searchPlaceholder": "Cerca nel catalogo …",
     "noResults": "Nessuna domanda corrispondente",
     "count": "{{count}} domanda",
     "count_other": "{{count}} domande",
@@ -955,7 +995,7 @@
     "passwordLabel": "Password",
     "roleLabel": "Ruolo",
     "emptyHeadline": "Nessun utente ancora",
-    "empty": "Crea il primo account qui sopra.",
+    "empty": "Crea il tuo primo account.",
     "active": "Attivo",
     "disabledStatus": "Disabilitato",
     "disabled": "Utente disabilitato",
@@ -998,11 +1038,12 @@
     "statusAll": "Tutti gli stati",
     "cannot_copy_self": "Non puoi copiare il tuo account",
     "bulkFailed": "Azione collettiva non riuscita",
-    "searchPlaceholder": "Cerca per nome utente...",
+    "searchPlaceholder": "Cerca per nome utente …",
     "usernamePlaceholder": "es. max.mustermann",
     "passwordPlaceholder": "Almeno 6 caratteri"
   },
   "profile": {
+    "clearInputs": "Svuota i campi",
     "intro": "Il tuo profilo e le tue impostazioni personali.",
     "changePassword": {
       "title": "Cambia password",
@@ -1204,7 +1245,7 @@
     "draft": "Bozza",
     "open": "Da modello",
     "dialogTitle": "Scegli modello",
-    "searchPlaceholder": "Cerca modelli",
+    "searchPlaceholder": "Cerca modelli …",
     "allCategories": "Tutti",
     "questionCount_one": "{{count}} domanda",
     "questionCount_other": "{{count}} domande",
