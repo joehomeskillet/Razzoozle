@@ -67,6 +67,16 @@ const placeLive = (list: Hotspot[], live: Live) =>
 
 const fmt = (value: number) => value.toFixed(2)
 
+const FIELD_LABEL = {
+  x: "left",
+  y: "top",
+  w: "width",
+  h: "height",
+} as const
+
+/** Percent of a coordinate that is stored from 0 to 1. */
+const percentText = (fraction: number) => String(Math.round(fraction * 10000) / 100)
+
 /**
  * Map stored frame zones onto the picture. Zones that only cover the
  * letterbox have no place there; `dropped` lists their indexes.
@@ -185,7 +195,6 @@ const QuestionEditorDropPin = () => {
             index: 1,
             w: fmt(drawn.w),
             h: fmt(drawn.h),
-            defaultValue: "w {{w}} h {{h}}",
           }),
         )
       }
@@ -214,13 +223,11 @@ const QuestionEditorDropPin = () => {
             index: drag.index + 1,
             x: fmt(next.x),
             y: fmt(next.y),
-            defaultValue: "x {{x}} y {{y}}",
           })
         : t("dropPin.resized", {
             index: drag.index + 1,
             w: fmt(next.w),
             h: fmt(next.h),
-            defaultValue: "w {{w}} h {{h}}",
           }),
     )
   }
@@ -279,7 +286,6 @@ const QuestionEditorDropPin = () => {
         index: index + 1,
         x: fmt(zone.x),
         y: fmt(zone.y),
-        defaultValue: "x {{x}} y {{y}}",
       }),
     )
   }
@@ -298,21 +304,15 @@ const QuestionEditorDropPin = () => {
       y: fmt(zone.y),
       w: fmt(zone.w),
       h: fmt(zone.h),
-      defaultValue: "Zone {{index}}, x {{x}}, y {{y}}, width {{w}}, height {{h}}",
     })
 
   return (
     <div className="z-10 flex flex-col gap-4 rounded-xl bg-surface-3 p-4 shadow-sm">
       <p className="text-sm text-ink-medium">
-        {t("dropPin.editorHint", {
-          defaultValue:
-            "Draw a zone on the image. Move and resize it with the pointer, touch, or arrow keys.",
-        })}
+        {t("dropPin.editorHint")}
       </p>
       <p className="text-xs text-ink-medium">
-        {t("dropPin.keyboardHint", {
-          defaultValue: "Arrow keys keep a draft. Enter applies it, Escape discards it.",
-        })}
+        {t("dropPin.keyboardHint")}
       </p>
       <div className="sr-only" aria-live="polite">
         {announce}
@@ -404,7 +404,7 @@ const QuestionEditorDropPin = () => {
         </div>
       ) : (
         <p className="text-sm text-state-wrong">
-          {t("errors:quizz.dropPinMediaRequired", { defaultValue: "Image required" })}
+          {t("errors:quizz.dropPinMediaRequired")}
         </p>
       )}
       {space !== "image" && ready && (
@@ -414,20 +414,18 @@ const QuestionEditorDropPin = () => {
           onClick={() => (dropped.length > 0 ? setConfirmSwitch(true) : switchToImageSpace())}
           className="inline-flex min-h-11 items-center justify-center rounded-md border border-line px-3 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         >
-          {t("dropPin.useImageSpace", { defaultValue: "Switch to image coordinates" })}
+          {t("dropPin.useImageSpace")}
         </button>
       )}
       <AlertDialog
         open={confirmSwitch}
         onOpenChange={setConfirmSwitch}
-        title={t("dropPin.dropZonesTitle", { defaultValue: "Delete target zones?" })}
+        title={t("dropPin.dropZonesTitle")}
         description={[
-          t("dropPin.dropZonesDescription", {
-            defaultValue: "These zones lie beside the picture and will be deleted:",
-          }),
+          t("dropPin.dropZonesDescription"),
           ...dropped.map((index) => zoneLabel(persisted[index], index)),
         ].join("\n")}
-        confirmLabel={t("dropPin.dropZonesConfirm", { defaultValue: "Switch and delete" })}
+        confirmLabel={t("dropPin.dropZonesConfirm")}
         onConfirm={switchToImageSpace}
       />
       {zones.map((zone, index) => (
@@ -442,10 +440,25 @@ const QuestionEditorDropPin = () => {
               ? clampZone({ ...zone, [key]: 1, [side]: Math.max(zone[side], persisted[index]?.[side] ?? 0) })[key]
               : 1
             const invalid = rejected?.id === fieldId && raw !== undefined
+            const typed = raw === undefined ? Number.NaN : Number(raw)
+            const percentSource =
+              raw === undefined
+                ? zone[key]
+                : raw.trim() !== "" && Number.isFinite(typed)
+                  ? typed
+                  : null
+            const label = t(`dropPin.${FIELD_LABEL[key]}`)
             return (
               <div key={key} className="flex min-w-0 flex-col gap-1">
                 <label className="flex flex-col gap-1 text-xs font-medium text-ink-medium">
-                  {key}
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span>{label}</span>
+                    {percentSource !== null && (
+                      <span data-testid={`droppin-percent-${key}-${index}`}>
+                        {t("dropPin.percent", { value: percentText(percentSource) })}
+                      </span>
+                    )}
+                  </span>
                   <NumberInput
                     min={min}
                     max={max}
@@ -487,10 +500,9 @@ const QuestionEditorDropPin = () => {
                     className="text-xs text-state-wrong"
                   >
                     {t("dropPin.outOfRange", {
-                      field: key,
+                      field: label,
                       min: rejected.min,
                       max: rejected.max,
-                      defaultValue: "{{field}} was not applied. Allowed: {{min}} to {{max}}.",
                     })}
                   </p>
                 )}
@@ -502,7 +514,7 @@ const QuestionEditorDropPin = () => {
             onClick={() => apply((list) => list.filter((_, item) => item !== index))}
             disabled={zones.length <= 1}
             className="inline-flex min-h-11 items-center justify-center rounded border border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-40"
-            aria-label={t("dropPin.removeZone", { defaultValue: "Remove zone" })}
+            aria-label={t("dropPin.removeZone")}
           >
             <Minus className="h-4 w-4" />
           </button>
@@ -515,7 +527,7 @@ const QuestionEditorDropPin = () => {
         data-testid="droppin-add-zone"
       >
         <Plus className="h-4 w-4" />
-        {t("dropPin.addZone", { defaultValue: "Add zone" })}
+        {t("dropPin.addZone")}
       </button>
     </div>
   )
