@@ -13,9 +13,9 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![6165 bestandene Tests](https://img.shields.io/badge/tests-6165%20passed-3DBFA0)
+![6471 bestandene Tests](https://img.shields.io/badge/tests-6471%20passed-3DBFA0)
 
-**[▶ Live-Demo](https://rust.razzoozle.xyz)** · **[🌐 Showcase](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Dokumentation](docs/)** · **[Problem melden](https://github.com/joehomeskillet/Razzoozle/issues)** · *geforkt von [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
+**[🌐 Showcase](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Dokumentation](docs/)** · **[Problem melden](https://github.com/joehomeskillet/Razzoozle/issues)** · *geforkt von [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
 </div>
 
@@ -74,7 +74,7 @@ Verwende [docker-compose.yaml](docker-compose.yaml) für PostgreSQL (`postgres:1
 | 🏆 | **Gamification** — 14 Erfolge, Medaillen, Serien, Konfetti und Soundklingel, plus persönliche Pokalgalerie. |
 | 🥇 | **End-Game-Auszeichnungs-Recap** — eine animierte Superlative-Sequenz (schnellster Finger, größter Aufsteiger, längste Serie, Comeback-Kind…) mit Avatar und Namen jedes Gewinner, automatisch im Autoplay-Modus. |
 | 👥 | **Spiel- & Teammodi** — klassisches Präsentations-Quiz plus 3 visuelle Erlebnis-Modi (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), Teammodus (`red`/`blue`/`green`/`yellow`, Zuweisung `self` oder `auto` + Ausgleich), Scoring (`speed` vs. `accuracy`), Endbildschirme (`full`/`top3`/`private`) sowie optionaler Low-Latency-Modus (`lowLatencyMode`). |
-| 📱 | **Solo, Practice & Study** — jedes Quiz allein über `/quizz/:id/solo` (mit eigener Score-Historie) oder `/quizz/:id/practice` üben. Study (`/quizz/:id/study`) ist anders: Es zeigt die Lösungen, deshalb prüft der Server zuerst den Zugriff. Mit Datenbank öffnet die Study-Seite nur Quizze mit Sichtbarkeit `public` und erhält für alle anderen HTTP 403. Gespeicherte Quizze haben standardmässig `org`. |
+| 📱 | **Solo, Üben und Lernen** — spiele allein über `/quizz/:id/solo` (mit Punkteverlauf) oder `/quizz/:id/practice`. Solo zeigt nach einer falschen Antwort die Lösung, sofern der Zugriff erlaubt ist. Der Lernmodus (`/quizz/:id/study`) zeigt die Lösungen von Anfang an. Mit Datenbank können Gäste öffentliche Quizze im Lernmodus öffnen. Gespeicherte Quizze haben standardmässig `org`. |
 | 🏫 | **Klassenmodus für Schulen** — ein optionaler Lehrer-Modus: erstelle Klassen, verwalte Schülerlisten (Schüler hinzufügen, zwischen Klassen verschieben, entfernen), gib jedem Schüler eine eigene 4-Emoji-PIN und weise ein Quiz einer ganzen Klasse mit Fristablauf, Versuchslimit und datenschutzfreundlichem anonymen Ergebnis-Tracking zu. |
 | ✍️ | **Siebzehn Fragetypen** — `choice`, `boolean`, `slider`, `multiple-select`, `type-answer`, `sentence-builder`, `mathematik`, `wortarten`, `sequencing`, `fill-blank`, `matching`, `drop-pin` sowie 5 unbewertete Formate (`poll`, `word-cloud`, `brainstorm`, `confidence`, `micro-lesson`), auf Basis der klassischen farbigen Antwort-Kacheln. |
 | 📳 | **Mobile Haptik** — optionales Vibrations-Feedback auf Spieler-Handys für Countdown und Antworten, mit Rücksicht auf reduzierte Bewegung. |
@@ -85,7 +85,7 @@ Verwende [docker-compose.yaml](docker-compose.yaml) für PostgreSQL (`postgres:1
 | 📺 | **Beamer-Kiosk + Neustart-Wiederherstellung** — `/display`- & `/satellite`-Ansichten, Low-Latency-Modus, automatische Checkpoints für Spielstand und Ergebnis-Outbox, Reconnect-Grace (`10 s`) und MCP-Server für KI-Tool-Steuerung. |
 | 🎛️ | **Einheitliche Moderator-Konsole** — eine redesignete Moderator-UI mit zeilen-basiertem System, Multi-Select-Aktionen, Massenoperationen und konsistenten Kontrollen über alle `17` integrierten Management-Tabs. |
 
-Die lokalen Testsuiten verzeichneten **6165 bestandene Tests**: 229 in `@razzoozle/common`, 4546 in `@razzoozle/web` und 1390 im Standardlauf des Rust-Workspace. Nicht mitgezählt sind 5 übersprungene Tests und 1 Todo der Web-Suite sowie 128 ignorierte Rust-Tests. Die PostgreSQL-Integrationstests laufen separat unter `rust/gate.sh`.
+Für Release 3 sind **6471 bestandene Tests** dokumentiert (4795 Web, 229 Common und 1447 im Standardlauf des Rust-Workspace). Die PostgreSQL-Integrationstests laufen separat über `rust/gate.sh`.
 
 Zu den Schutzmassnahmen des Servers gehören eine Allowlist gegen Path-Traversal, Obergrenzen von 100 aktiven Spielen und 200 Spielern pro Spiel, Rate-Limits von 1200 Solo-Anfragen pro Minute und Schlüssel sowie 60 Spielerstellungen pro Stunde und Konto, Login- und PIN-Drosseln und vom Server ausgestellte Host-Tokens. Das Docker-Image enthält eine Liveness-Prüfung (`rust/Dockerfile`). Historisch lastgetestet auf **600 gleichzeitige Spieler**.
 

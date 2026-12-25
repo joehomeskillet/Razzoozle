@@ -13,9 +13,9 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![6165 tests réussis](https://img.shields.io/badge/tests-6165%20passed-3DBFA0)
+![6471 tests réussis](https://img.shields.io/badge/tests-6471%20passed-3DBFA0)
 
-**[▶ Démo en direct](https://rust.razzoozle.xyz)** · **[🌐 Galerie](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Documentation](docs/)** · **[Signaler un problème](https://github.com/joehomeskillet/Razzoozle/issues)** · *dérivé de [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
+**[🌐 Galerie](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Documentation](docs/)** · **[Signaler un problème](https://github.com/joehomeskillet/Razzoozle/issues)** · *dérivé de [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
 </div>
 
@@ -74,7 +74,7 @@ Ouvrez `/manager` via le proxy inverse. Il doit réécrire `/_rust/socket.io/` e
 | 🏆 | **Gamification** — 14 succès, médailles, séries, confettis et carillons sonores, plus une galerie de trophées personnelle. |
 | 🥇 | **Récapitulatif des prix de fin de partie** — une séquence de superlatifs animée (doigt le plus rapide, plus grand grimpeur, plus longue série, enfant qui revient…) montrant l'avatar et le nom de chaque gagnant, rythme automatique en lecture automatique. |
 | 👥 | **Modes de jeu et d’équipe** — quiz classique plus 3 modes visuels (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), mode équipe rouge / bleu / vert / jaune (`self` ou `auto` + équilibrage), score (`speed` vs `accuracy`), écrans de fin (`full`/`top3`/`private`) et mode faible latence (`lowLatencyMode`). |
-| 📱 | **Solo, pratique et étude** — entraînez-vous seul sur n’importe quel quiz via `/quizz/:id/solo` (historique des scores) ou `/quizz/:id/practice`. L’étude (`/quizz/:id/study`) est différente : elle affiche les solutions, le serveur vérifie donc d’abord l’accès. Avec une base de données, la page d’étude n’ouvre que les quiz de visibilité `public` et reçoit HTTP 403 pour tous les autres ; les quiz enregistrés sont `org` par défaut. |
+| 📱 | **Solo, pratique et étude** — jouez seul via `/quizz/:id/solo` (avec historique des scores) ou `/quizz/:id/practice`. En solo, la solution s’affiche après une mauvaise réponse si vous avez l’autorisation de la consulter. Le mode étude (`/quizz/:id/study`) affiche les solutions dès le départ. Avec une base de données, les visiteurs anonymes peuvent étudier les quiz publics. La visibilité par défaut des quiz enregistrés est `org`. |
 | 🏫 | **Mode classe pour les écoles** — un mode enseignant facultatif : créer des classes, gérer une liste d'élèves (ajouter des élèves, les déplacer entre les classes, supprimer), donner à chaque élève son propre code PIN à 4 emojis et attribuer un quiz à une classe entière avec date limite, limite de tentatives et suivi des résultats pseudonyme respectueux de la vie privée. |
 | ✍️ | **Dix-sept types de questions** — `choice`, `boolean`, `slider`, `multiple-select`, `type-answer`, `sentence-builder`, `mathematik`, `wortarten`, `sequencing`, `fill-blank`, `matching`, `drop-pin` et 5 formats non notés (`poll`, `word-cloud`, `brainstorm`, `confidence`, `micro-lesson`), en plus des tuiles de réponse de couleur classiques. |
 | 📳 | **Haptique mobile** — vibration optionnelle sur les téléphones des joueurs pour le compte à rebours et les réponses, avec prise en compte de la réduction des mouvements. |
@@ -85,7 +85,7 @@ Ouvrez `/manager` via le proxy inverse. Il doit réécrire `/_rust/socket.io/` e
 | 📺 | **Kiosque projecteur + reprise après redémarrage** — vues `/display` et `/satellite`, mode faible latence, points de contrôle automatiques de l’état des parties et de la file d’envoi des résultats, grâce de reconnexion (`10 s`) et serveur MCP pour le contrôle par des outils d’IA. |
 | 🎛️ | **Console animateur unifiée** — une interface animateur redessinée avec système basé sur les lignes, actions multi-sélection, opérations en masse et contrôles cohérents sur les `17` onglets de gestion intégrés. |
 
-Les suites de tests locales ont enregistré **6165 tests réussis** : 229 dans `@razzoozle/common`, 4546 dans `@razzoozle/web` et 1390 dans l’exécution par défaut du workspace Rust. Ce total exclut 5 tests ignorés et 1 test à écrire de la suite web, ainsi que 128 tests Rust ignorés. Les tests d’intégration PostgreSQL s’exécutent séparément sous `rust/gate.sh`.
+La version 3 totalise **6471 tests réussis** (4795 pour le web, 229 pour common et 1447 lors de l’exécution par défaut de l’espace de travail Rust). Les tests d’intégration PostgreSQL s’exécutent séparément avec `rust/gate.sh`.
 
 Les protections du serveur comprennent une liste d’autorisation contre la traversée de chemin, des plafonds de 100 parties actives et 200 joueurs par partie, des limites de 1200 requêtes solo par minute et par clé et de 60 créations de parties par heure et par compte, des limitations sur les connexions et les PIN, et des jetons d’hôte émis par le serveur. L’image Docker inclut une sonde de vivacité (`rust/Dockerfile`). Testé historiquement jusqu’à **600 joueurs simultanés**.
 

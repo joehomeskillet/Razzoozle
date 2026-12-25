@@ -15,7 +15,7 @@ Razzoozle authentifiziert Anfragen über drei Kanäle: HTTP-Manager-Anfragen (Au
 - Wird in Manager-Endpunkten aufgerufen (`assignments.rs` Zeilen `106–119`, delegiert aus `121–130` und `381–389`, wobei `authorize_manager_request` zusätzlich via `role_may_manage_assignments` auf `"admin"` | `"lehrkraft"` einschränkt)
 - Prüft `Authorization: Bearer <token>` (Vorrang), fällt auf `X-Manager-Token` zurück
 - Delegiert an `crate::db::users::session_user(pool, token)`
-  - Token-Abfrage: `tokens` Tabelle mit `token_hash`, prüft `expires_at > now()` und `u.active = true`
+  - Token-Abfrage in `sessions` über `token_hash`, prüft `expires_at > now()` und `u.active = true`
   - Rückgabe: `Option<AuthUser>` mit `user_id` und `role`
 - Zusätzliche Autorisierung auf Handler-Ebene (z.B. assignments-Results: nur Admin oder owner_id-Match)
 
@@ -82,7 +82,7 @@ POST `/api/login` mit Username und Password:
 
 1. **Throttle-Schlüssel-Ableitung**
    - Extrahiert `X-Forwarded-For` (erste IP) und `X-Real-IP` Header über `request_throttle_key` (`http/mod.rs` Zeilen `265–269`)
-   - Nutzt `crate::state::client_throttle_key(peer_ip, xff, real_ip)` (`rate_limit.rs` Zeilen `358–384`)
+   - Nutzt `crate::state::client_throttle_key(peer_ip, xff, real_ip)` (`state/rate_limit.rs`)
    - **Vertraute Proxys (Loopback oder Private-Range IPv4):** Prüft Header
    - **Untrusted Peer:** Ignoriert Header, bindet an direkte Peer-IP (verhindert Header-Spoofing)
    - Resultat: Pro-Client-Schlüssel (z.B. `"203.0.113.5"`)
@@ -91,25 +91,25 @@ POST `/api/login` mit Username und Password:
    - `RATE_LIMITER.is_auth_throttled_per_client(client_key)` — reiner Blick ohne Inkrementierung
    - Wenn über Limit (`>= 10` Fehler in 60 s): 401 mit generischer Fehlermeldung, keine Nutzeridenumeration
 
-3. **Passwort-Verifikation & Concurrency-Schutz** (`login.rs` Zeilen `68–125`, `db/users/mod.rs` Zeilen `15–32`)
-   - Semaphore `PASSWORD_SLOTS = 6` mit `100 ms` Timeout **vor** der Benutzer-Inspektion (`check_credentials`), liefert `503` bei Überlast ohne Benutzernamen zu verraten
+3. **Passwort-Verifikation & Concurrency-Schutz** (`http/login.rs`, `db/users/mod.rs`)
    - `db::users::find_user_for_login(pool, username)` sucht Benutzer
+   - `check_credentials` belegt vor der Auswertung des Kontos einen der 6 Plätze in `PASSWORD_SLOTS`. Bei Überlast nach `100 ms` antwortet der Handler mit `503`.
    - `db::users::verify_password(permit, hash, password)` prüft Passwort (Argon2id/PBKDF2-Verify unter Permit)
    - **Fehler bei User nicht gefunden ODER Passwort falsch OR inaktivem Konto:**
      - `RATE_LIMITER.record_auth_failure_per_client(client_key)` — nur bei tatsächlichem Fehler inkrementieren
      - Gleichzeitig 401 mit identischer Fehlermeldung
 
-4. **Rate-Limits** (`state/mod.rs` Zeilen `85–86`, `rate_limit.rs` Zeilen `106–134`)
+4. **Rate-Limits** (`state/mod.rs`, `state/rate_limit.rs`)
    - `AUTH_RATE_MAX_PER_CLIENT: i32 = 10` — blockiert nach 10 Fehlern pro Client-Key (`count >= 10`)
    - `SOLO_RATE_WINDOW_MS: u64 = 60_000` — Fenster von 60 Sekunden
    - Fenster-Reset: Automatisch bei Fenster-Ablauf
 
-5. **Session-Mint & Session-Cap** (`login.rs` Zeile `71`, `db/users/mod.rs` Zeilen `54`, `195–239`)
-   - `db::users::mint_session(pool, user_row.0, 7).await` erzeugt 256-Bit base64url Token und speichert den SHA-256-Hash (`hash_token`)
-   - Gültigkeitsdauer: 7 Tage; pro User werden maximal `MAX_SESSIONS_PER_USER = 10` neueste Sessions behalten (ältere Überschuss-Zeilen werden gelöscht)
-   - Token ist ein zufälliger String (Hashing: siehe DB-Layer)
+5. **Session-Mint & Session-Cap** (`http/login.rs`, `db/users/mod.rs`)
+   - `db::users::open_session` erstellt und begrenzt Sitzungen in einer Transaktion. `mint_session` erzeugt ein zufälliges 256-Bit-Token in Base64url und speichert dessen SHA-256-Hash.
+   - Sitzungen gelten 7 Tage. Pro Benutzer bleiben höchstens 30 Sitzungen. Gültige Sitzungen, die ein Spiel leiten, haben Vorrang, danach folgen die neue Sitzung und die übrigen nach letzter Nutzung.
+   - Wenn alle Plätze durch gültige Sitzungen belegt sind, die ein Spiel leiten, antwortet der Login mit `409`.
 
-### Trusted-Proxy-Logik (`rate_limit.rs` Zeilen `344–384`)
+### Trusted-Proxy-Logik (`state/rate_limit.rs`)
 
 ```rust
 fn is_trusted_proxy(ip: IpAddr) -> bool {
@@ -220,14 +220,14 @@ const REDACT_KEYS: &[&str] = &[
 
 ## Unverschlüsselte Metadaten & Assignments
 
-### Assignment-Zugriff ohne Auth (`http/mod.rs` Zeile `328–331`, `http/assignments.rs` Zeilen `313–362`)
+### Assignment-Zugriff ohne Auth (`http/mod.rs`, `http/assignments.rs`)
 
 `GET /api/assignment/:id` (Singular; ohne `/v1` oder Plural):
 
 - **Keine Auth-Prüfung** (nur `safe_asset_id(&id)` Validierung)
 - Gibt Assignment-Metadaten zurück: `id`, `quizzId`, `createdAt`, `deadline`, `maxAttempts`, `requireIdentifier`, `showCorrectAnswers`
 - **Schreib-/Ergebnis-Routen dagegen geschützt:** `POST /api/assignment` und `GET /api/assignment/:id/results` verlangen `authorize_manager_request` (nur Rollen `admin` und `lehrkraft`; `lehrkraft` sieht via `can_view_assignment_results` nur eigene `owner_id`-Einträge)
-- **PIN-Validierung (`POST /api/assignment/:id/validate-pin`, `assignments.rs` Zeilen `214–311`):** prüft Emoji-PIN, zählt Fehlversuche über `check_pin_rate` (`assignment:{id}:{student_id}`), erzwingt `maxAttempts` atomar via DB-Advisory-Lock und erstellt ein `120`-Minuten-`studentToken`
+- **PIN-Validierung (`POST /api/assignment/:id/validate-pin`, `http/assignments.rs`):** begrenzt zuerst die Anzahl plausibler Anfragen je Client über `check_pin_client_rate`. Danach prüft der Handler die Emoji-PIN und zählt Fehler je Assignment und Schüler über `check_pin_rate`. Bei Erfolg erzwingt er `maxAttempts` atomar via DB-Advisory-Lock und erstellt ein `studentToken` für 120 Minuten.
 
 **Bekannte Grenzen (`GET /api/assignment/:id`):**
 - Assignment-ID (`id`) ist eine 48-Bit-Kennung (hex-String)
@@ -235,26 +235,29 @@ const REDACT_KEYS: &[&str] = &[
 
 ## Häufige Raten-Limits & Ressourcen-Caps
 
-Alle konfigurierten Rate-Limits und Caps (`rust/server/src/state/mod.rs`, `state/rate_limit.rs`, `media_ai/throttle.rs`, `socket/ai_ratelimit.rs`, `http/client_events.rs`, `db/users/mod.rs`):
+Häufige Rate-Limits und Caps im Rust-Server (`rust/server/src/`):
 
 | Limit / Cap | Wert | Schlüssel / Scope | Fenster | Quelle |
 |---|---|---|---|---|
-| Solo / Practice / Study APIs (`GET /api/quizz/:id/solo`, `/study`, `POST .../check-answer`, `.../solo-score`, `.../practice-score`) | `1200` Requests | `request_throttle_key` (Peer-IP bzw. Trusted-Proxy-IP) | `60 s` | `state/mod.rs:84–86`, `http/solo.rs` |
-| Login Throttle (`POST /api/login`) | `10` Fehlversuche (`count >= 10`) | `client_throttle_key` | `60 s` | `state/mod.rs:85`, `http/login.rs` |
+| Solo / Practice / Study APIs (`GET /api/quizz/:id/solo`, `/study`, `POST .../check-answer`, `.../solo-score`, `.../practice-score`) | `1200` Requests | `request_throttle_key` (Client-IP aus direkter Verbindung oder vertrauenswürdigem Proxy-Header) | `60 s` | `state/mod.rs`, `http/solo.rs` |
+| Login Throttle (`POST /api/login`) | `10` Fehlversuche (`count >= 10`) | `client_throttle_key` | `60 s` | `state/mod.rs`, `http/login.rs` |
 | Login Parallelität (`PASSWORD_SLOTS`) | `6` gleichzeitige Hash-Prüfungen (`100 ms` Timeout → `503`) | global | — | `db/users/mod.rs:15–31` |
-| Submissions (`manager:submitQuestion`, `manager:enhancePrompt`, `manager:submitUploadImage`) | `3` pro Client (`SUBMISSION_RATE_MAX_PER_CLIENT`) | `clientId` | `60 s` | `state/mod.rs:89–90`, `public.rs`, `media_ai/handlers.rs` |
-| Submissions + Bild-KI Global (`generateImage`, `editImage`, `enhancePrompt`, `submitQuestion`, `submitUploadImage`) | `60` gesamt (`SUBMISSION_GLOBAL_MAX`) | global | `60 s` | `state/mod.rs:91–92`, `public.rs`, `media_ai/handlers.rs` |
-| PIN-Fehlversuchszähler (`check_pin_rate`) | `PIN_RATE_MAX_PER_CLIENT = 3`. Nur `failed=true` erhöht den Zähler. Die Funktion liefert bei `count > 3` `false`, erstmals beim Zählen des 4. Fehlers. | `assignment:{id}:{student_id}`, `klassen:{game_id}:{client_ip}` oder `display-pin:{source}`, vom Aufrufer gewählt | `60 s` | `state/mod.rs:93–94`, `rate_limit.rs:193–228` |
-| PIN-Prüfung bei Assignments | Der Handler prüft den 4. Versuch noch. Scheitert er, erhält die nächste Anfrage mit demselben Schlüssel `429` bis zum Ablauf des Fensters. | `assignment:{id}:{student_id}` | `60 s` | `http/assignments.rs:213–253` |
-| PIN-Prüfung bei Klassen-Live-Join und Display-Pairing | Klassen-Live-Join meldet bei Sperre ungültige Zugangsdaten. Display-Pairing meldet `errors:game.serverBusy`. Eine übereinstimmende Spiel-ID mit gültiger PIN darf beim Display-Pairing die Sperre passieren. | `klassen:{game_id}:{client_ip}` bzw. `display-pin:{source}` | `60 s` | `class_login.rs:84–105`, `display.rs:575–610` |
-| PIN-Versuche Klassen Live-Join (`check_klassen_pin_rate`) | `5` Fehlversuche (`count >= 5`) | `{game_id}:{client_ip}` | `5 min` | `state/mod.rs:98–99`, `rate_limit.rs:230–260`, `class_login.rs:87` |
-| PIN-Versuche Klassen pro Schüler (`check_student_pin_rate`) | `5` Fehlversuche (`count >= 5`) | `klassen:{game_id}:{student_id}` | `5 min` | `state/mod.rs:98–99`, `rate_limit.rs:262–292`, `class_login.rs:127` |
-| Game-Erstellung & Template-Klon (`game:create`, `POST /api/templates/create-from`) | `60` pro Schlüssel (`GAME_CREATE_RATE_MAX_PER_USER`) | `user:{user_id}` / `template-create:{user_id}` | `1 h` | `state/mod.rs:101–102`, `socket/game.rs:86`, `http/templates.rs:498` |
-| Bild-KI (`media_ai/throttle.rs`) | `30 s` Cooldown, `5` pro `clientId` (1h GC), `10 / h` | `clientId` | `30 s` / `1 h` | `media_ai/throttle.rs:17–21` |
-| Text-KI (`ai_ratelimit.rs`, `constants.ts`) | `4 s` Cooldown, max `20` (1h GC) | `clientId` | `4 s` / `1 h` | `socket/ai_ratelimit.rs`, `constants.ts` |
+| Submissions (`manager:submitQuestion`, `manager:enhancePrompt`, `manager:submitUploadImage`) | `3` pro Client (`SUBMISSION_RATE_MAX_PER_CLIENT`) | `clientId` | `60 s` | `state/mod.rs`, `socket/manager/public.rs`, `media_ai/handlers.rs` |
+| Submissions + Bild-KI Global (`generateImage`, `editImage`, `enhancePrompt`, `submitQuestion`, `submitUploadImage`) | `60` gesamt (`SUBMISSION_GLOBAL_MAX`) | global | `60 s` | `state/mod.rs`, `socket/manager/public.rs`, `media_ai/handlers.rs` |
+| Assignment-PIN-Prüfungen pro Client (`check_pin_client_rate`) | `600` Anfragen mit plausiblen IDs, unabhängig vom Ergebnis. Bei ausgeschöpftem Budget antwortet der Handler mit `429`. | `request_throttle_key` | `60 s` | `state/mod.rs`, `state/rate_limit.rs`, `http/assignments.rs` |
+| PIN-Fehlversuchszähler (`check_pin_rate`) | `PIN_RATE_MAX_PER_CLIENT = 3`. Nur `failed=true` erhöht den Zähler. Der vierte Fehler löst die Sperre aus. | `assignment:{id}:{student_id}`, `klassen:{game_id}:{client_ip}` oder `display-pin:{source}` | `60 s` | `state/mod.rs`, `state/rate_limit.rs` |
+| Assignment-PIN-Fehlversuche je Assignment und Schüler | Der Handler prüft den vierten Versuch noch. Scheitert er, erhält die nächste Anfrage mit demselben Schlüssel `429` bis zum Ablauf des Fensters. | `assignment:{id}:{student_id}` | `60 s` | `http/assignments.rs` |
+| PIN-Fehlversuche bei Klassen-Live-Join und Display-Pairing | Klassen-Live-Join meldet bei Sperre ungültige Zugangsdaten. Display-Pairing meldet `errors:game.serverBusy`. Eine übereinstimmende Spiel-ID mit gültiger PIN darf beim Display-Pairing die Sperre passieren. | `klassen:{game_id}:{client_ip}` bzw. `display-pin:{source}` | `60 s` | `socket/player/login/class_login.rs`, `socket/display.rs` |
+| PIN-Versuche Klassen Live-Join (`check_klassen_pin_rate`) | `5` Fehlversuche (`count >= 5`) | `{game_id}:{client_ip}` | `5 min` | `state/mod.rs`, `state/rate_limit.rs`, `socket/player/login/class_login.rs` |
+| PIN-Versuche Klassen pro Schüler (`check_student_pin_rate`) | `5` Fehlversuche (`count >= 5`) | `klassen:{game_id}:{student_id}` | `5 min` | `state/mod.rs`, `state/rate_limit.rs`, `socket/player/login/class_login.rs` |
+| Game-Erstellung & Template-Klon (`game:create`, `POST /api/templates/create-from`) | `60` pro Schlüssel (`GAME_CREATE_RATE_MAX_PER_USER`) | `user:{user_id}` / `template-create:{user_id}` | `1 h` | `state/mod.rs`, `socket/game.rs`, `http/templates.rs` |
+| Bild-KI | `30 s` Cooldown, `5` pro `clientId` (1h GC), `10 / h` | `clientId` | `30 s` / `1 h` | `media_ai/throttle.rs` |
+| Text-KI | `4 s` Cooldown, max `20` (1h GC) | `clientId` | `4 s` / `1 h` | `socket/ai_ratelimit.rs`, `rust/protocol/src/constants.rs` |
 | Client Telemetry (`POST /api/v1/client-events`) | `20` Events (`10.000` LRU-Buckets) | `clientId` | `60 s` | `http/client_events.rs:202–204` |
 | Aktive Spiele / Spieler pro Spiel | `100` Spiele (`MAX_ACTIVE_GAMES`), `200` Spieler (`MAX_PLAYERS_PER_GAME`) | Server / pro Spiel | — | `state/mod.rs:25–26` |
-| Sessions pro Benutzer (`MAX_SESSIONS_PER_USER`) | max `10` jüngste Sessions | pro `user_id` | — | `db/users/mod.rs:54,221–230` |
+| Sitzungen pro Benutzer (`MAX_SESSIONS_PER_USER`) | maximal `30`, mit Vorrang für gültige Sitzungen, die ein Spiel leiten | pro `user_id` | — | `db/users/mod.rs` |
+
+Die beiden Tabellen für `check_pin_client_rate` und `check_pin_rate` halten jeweils höchstens 10.000 Schlüssel. Wenn kein Platz frei gemacht werden kann, lehnen sie einen neuen Schlüssel ab.
 
 ## Bekannte Grenzen & Sicherheitskompromisse
 
@@ -334,19 +337,19 @@ WebSocket-Connect
 ## Referenzen
 
 - `rust/server/src/auth/mod.rs`: Zentrale Manager-Token-Auflösung (`ensure_manager_user`, `ensure_admin`)
-- `rust/server/src/db/users/mod.rs`: `PASSWORD_SLOTS` (`15–31`), `mint_session()` (`195–239`), `session_user()` (`241–252`)
+- `rust/server/src/db/users/mod.rs`: `PASSWORD_SLOTS`, `open_session`, `mint_session` und `session_user`
 - `rust/server/src/socket/mod.rs`: `HandlerCtx::require_user()` Cache-Logik (`18–98`)
 - `rust/server/src/socket/auth.rs`: `is_satellite_authenticated()` (`SATELLITE_TOKEN`)
 - `rust/server/src/main.rs`: `is_game_host()` mit Legacy-Fallback (`63–97`), Tests (`464–532`)
 - `rust/server/src/http/login.rs`: Login-Handler mit Throttle & Semaphore (`30–130`)
 - `rust/server/src/state/mod.rs`: Rate-Limit- und Cap-Konstanten (`25–102`)
-- `rust/server/src/state/rate_limit.rs`: Rate-Limiter (`check_pin_rate` `193–228`, `is_trusted_proxy` & `client_throttle_key` `344–384`)
+- `rust/server/src/state/rate_limit.rs`: `check_pin_client_rate`, `check_pin_rate`, `is_trusted_proxy` und `client_throttle_key`
 - `rust/server/src/http/security_headers.rs`: Security-Header-Middleware (`1–49`)
 - `rust/server/src/http/logs.rs`: Logging, `REDACT_KEYS` & `authorize_log_download` (`82–120`, `202–269`)
 - `rust/server/src/http/mod.rs`: Dev-route auth `authorize_dev_request` (`155–182`) für `/metrics`
 - `rust/server/src/http/observability.rs`: `authorize_observability` (`487–536`) für `/api/v1/observability/{events,schema}`
 - `rust/server/src/http/client_events.rs`: Telemetry-Validation & Rate-Limiter (`199–345`)
-- `rust/server/src/http/assignments.rs`: Assignment-Endpunkte (`GET /api/assignment/:id` `313–358`, `POST .../validate-pin` `214–311`, `POST /api/assignment` & `.../results`)
+- `rust/server/src/http/assignments.rs`: `handle_get_assignment`, `handle_validate_pin`, `handle_create_assignment` und `handle_get_assignment_results`
 - ADR-009: `docs/adr/009-centralized-auth-session-management.md`
 - Issues: #552 (Baseline), #705/#706 (Login Throttle), #815 (Assignment Capability-URLs)
 
