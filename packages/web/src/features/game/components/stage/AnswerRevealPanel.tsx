@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
@@ -11,6 +12,10 @@ export interface AnswerRevealPanelProps {
   tokenPos?: { token: string; pos: string }[];
   className?: string;
 }
+
+/** The server sends the stored label; the author's own labels have no translation. */
+export const posLabel = (pos: string, t: TFunction): string =>
+  t(`quizz:wortarten.pos.${pos}`, pos)
 
 export function AnswerRevealPanel({
   title,
@@ -71,7 +76,7 @@ export function AnswerRevealPanel({
             <div key={idx} className="flex flex-wrap items-center gap-2 wrap-anywhere">
               <span className="font-semibold">{pair.token}</span>
               <span className="opacity-50">·</span>
-              <span className={isPresenter ? "opacity-70" : "text-sm opacity-70"}>{pair.pos}</span>
+              <span className={isPresenter ? "opacity-70" : "text-sm opacity-70"}>{posLabel(pair.pos, t)}</span>
             </div>
           ))}
         </div>

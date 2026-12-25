@@ -26,14 +26,15 @@ vi.mock("@razzoozle/web/features/theme/store", () => ({ useThemeStore: () => ({ 
 vi.mock("@razzoozle/web/components/LanguageSwitcher", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/components/Loader", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/submission/QuestionMarksField", () => ({ default: () => null }))
+const editor = vi.hoisted(() => ({
+  currentQuestion: {
+    id: "draft", question: "What is 2+2?", type: "choice",
+    answers: ["3", "4"], solutions: [1], cooldown: 5, time: 20,
+  },
+}))
 vi.mock("@razzoozle/web/features/quizz/contexts/quizz-editor-context", () => ({
   QuizzEditorProvider: ({ children }: { children: ReactNode }) => children,
-  useQuizzEditor: () => ({
-    currentQuestion: {
-      id: "draft", question: "What is 2+2?", type: "choice",
-      answers: ["3", "4"], solutions: [1], cooldown: 5, time: 20,
-    },
-  }),
+  useQuizzEditor: () => editor,
 }))
 vi.mock("./RevealSection", () => ({
   default: ({ index, children }: { index: number; children: ReactNode }) =>
@@ -95,4 +96,24 @@ it("unlocks the rendered form, retries the same submission and ignores older rep
   await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: fresh.id })
   expect(sentBodies()).toHaveLength(3)
   expect([...elements(root)].some((node) => node.tagName === "INPUT")).toBe(false)
+})
+
+it("does not offer to resend the old version once the form was changed", async () => {
+  vi.useFakeTimers()
+  const root = await mount(<SubmitPage />)
+  Object.assign(window, { setTimeout, clearTimeout })
+  const allButtons = () => [...elements(root)].filter((node) => node.tagName === "BUTTON")
+  const type = (value: string) => act(async () =>
+    props([...elements(root)].find((node) => node.tagName === "INPUT")!).onChange({ target: { value } }),
+  )
+
+  await type("Anna")
+  await act(async () => props(allButtons()[0]).onClick())
+  await act(async () => { vi.advanceTimersByTime(SUBMISSION_ACK_MS) })
+  expect(allButtons()).toHaveLength(2)
+
+  await type("Anna B.")
+  expect(allButtons()).toHaveLength(1)
+  await act(async () => props(allButtons()[0]).onClick())
+  expect(sent(EVENTS.MANAGER.SUBMIT_QUESTION).at(-1)).toMatchObject({ submittedBy: "Anna B." })
 })

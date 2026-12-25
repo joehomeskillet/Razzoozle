@@ -118,7 +118,7 @@ const WinnerStickerButton = ({
         type="button"
         onClick={onCreate}
         disabled={isExporting}
-        className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--color-primary)] px-5 py-2.5 text-base font-bold text-white shadow-lg focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/60 focus-visible:outline-none disabled:opacity-60"
+        className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--color-primary)] px-5 py-2.5 text-base font-bold text-primary-contrast-text shadow-lg focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/60 focus-visible:outline-none disabled:opacity-60"
       >
         <Sparkles className="size-5" aria-hidden />
         {isExporting
@@ -445,7 +445,7 @@ const SharePage = ({ id }: Props) => {
 
           <a
             href="/"
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[var(--color-primary)] px-5 py-2.5 text-center text-base font-bold text-white shadow-lg focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/60 focus-visible:outline-none"
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[var(--color-primary)] px-5 py-2.5 text-center text-base font-bold text-primary-contrast-text shadow-lg focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/60 focus-visible:outline-none"
           >
             {t("results:share.playSelf")}
           </a>

@@ -735,6 +735,15 @@ describe("labels", () => {
     ])
   })
 
+  it("lists the stored entry although its label assignment was refused", () => {
+    const clientRef = addWithLabel()
+    expect(clientRef).toBeTruthy()
+    const before = emitted(CATALOG.LIST).length
+    fire(LABEL.ERROR, { message: "errors:label.assignFailed" })
+    cancel()
+    expect(emitted(CATALOG.LIST).length).toBeGreaterThan(before)
+  })
+
   it("updates the stored entry when the connection drops during label assignment", () => {
     const clientRef = addWithLabel()
     setConnected(false, () => manager.setSearch("x"))

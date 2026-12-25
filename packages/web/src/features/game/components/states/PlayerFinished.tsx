@@ -306,7 +306,8 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
                       "relative flex flex-col items-center gap-1 rounded-2xl px-2 py-2",
                       isNew
                         ? `bg-gradient-to-br ring-2 ${TIER_GRADIENT[tier]} ${TIER_RING[tier]}`
-                        : "bg-[color:var(--color-field-ink)]/5 ring-1 ring-[var(--border-hairline)]",
+                        : // Not ink/5: Chrome 100 and iOS 16.0 paint it solid.
+                          "bg-field-cream ring-1 ring-[var(--border-hairline)]",
                     )}
                   >
                     <AchievementMedal id={id} tier={tier} size="sm" />
@@ -386,7 +387,7 @@ const ShareStickerButton = ({
         type="button"
         onClick={onShare}
         disabled={isExporting}
-        className="bg-primary focus-visible:ring-primary/60 inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-theme)] px-5 py-2.5 text-base font-bold text-white shadow-lg drop-shadow-lg focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60"
+        className="bg-primary focus-visible:ring-primary/60 inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-theme)] px-5 py-2.5 text-base font-bold text-primary-contrast-text shadow-lg drop-shadow-lg focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60"
       >
         <Share2 className="size-5" aria-hidden />
         {isExporting
@@ -534,7 +535,7 @@ const PlayerFinished = ({ data, showStandings = true }: Props) => {
             "focus-visible:ring-primary/60 inline-flex min-h-11 items-center justify-center rounded-[var(--radius-theme)] px-5 py-2.5 text-base font-bold focus-visible:ring-2 focus-visible:outline-none",
             isTopThree !== null && playerRecap
               ? "border border-[var(--border-hairline)] bg-white text-[color:var(--color-field-ink)] shadow-md hover:bg-field-cream"
-              : "bg-primary text-white shadow-lg drop-shadow-lg",
+              : "bg-primary text-primary-contrast-text shadow-lg drop-shadow-lg",
           )}
           variants={reveal.item()}
           transition={reveal.spring}

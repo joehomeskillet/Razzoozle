@@ -105,6 +105,8 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     target: InvalidTarget
   } | null>(null)
   const attemptRef = useRef<SubmissionAttempt | null>(null)
+  // The form as it was sent: a changed form must not resend the old version.
+  const sentFormRef = useRef({ submittedBy, category, currentQuestion })
   const awaiting = status === "awaiting"
 
   const isSlider = currentQuestion.type === "slider"
@@ -189,6 +191,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     }
 
     setFieldError(null)
+    sentFormRef.current = { submittedBy, category, currentQuestion }
     send(prepared.body)
   }
 
@@ -220,7 +223,12 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
       {t(fieldError.message)}
     </p>
   )
-  const retry = status === "retry" ? attemptRef.current : null
+  const sentForm = sentFormRef.current
+  const unchanged =
+    sentForm.submittedBy === submittedBy &&
+    sentForm.category === category &&
+    sentForm.currentQuestion === currentQuestion
+  const retry = status === "retry" && unchanged ? attemptRef.current : null
 
   if (status === "success") {
     return (

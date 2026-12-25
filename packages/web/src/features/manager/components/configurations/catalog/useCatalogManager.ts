@@ -333,7 +333,9 @@ export const useCatalogManager = () => {
       retryAddRef.current = undefined
 
       settleSave()
-    }, [settleSave]),
+      // The entry itself is stored, whether or not the dialog saves again.
+      requestCatalog()
+    }, [requestCatalog, settleSave]),
   )
 
   const filteredEntries = useMemo(() => {
