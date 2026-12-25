@@ -25,6 +25,7 @@
     "gameEnded": "The game has ended",
     "gameFull": "This game is full",
     "invalidAnswer": "Invalid answer",
+    "answerTextTooLong": "Your answer is too long. Shorten it to {{limit}} bytes or fewer.",
     "kickedByManager": "You have been kicked by the manager",
     "managerAlreadyConnected": "Manager already connected",
     "managerDisconnected": "Manager disconnected",
