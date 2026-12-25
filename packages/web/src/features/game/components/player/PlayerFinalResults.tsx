@@ -1,6 +1,7 @@
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { rankKeyFor } from "@razzoozle/web/features/game/utils/rank"
 import clsx from "clsx"
 import { Trophy, Award } from "lucide-react"
 import { motion } from "motion/react"
@@ -54,10 +55,7 @@ export default function PlayerFinalResults({
             {t("finalResults.yourRank")}
           </p>
           <p className="text-2xl font-bold">
-            {t("rank." + projection.playerRank, {
-              rank: projection.playerRank,
-              defaultValue: `#${projection.playerRank}`,
-            })}
+            {t(rankKeyFor(projection.playerRank), { rank: projection.playerRank })}
           </p>
         </motion.div>
       )}
@@ -106,7 +104,7 @@ export default function PlayerFinalResults({
                 </p>
               </div>
 
-              <p className="shrink-0 text-sm font-bold">#{player.rank}</p>
+              <p className="shrink-0 text-sm font-bold">{player.rank}.</p>
             </motion.div>
           ))}
         </motion.div>

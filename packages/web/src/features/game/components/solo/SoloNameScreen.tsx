@@ -95,7 +95,7 @@ const NameScreen = ({ subject, hint, invalidName, onStart }: NameScreenProps) =>
               autoComplete="off"
               aria-invalid={errorKey !== null}
               aria-describedby={errorKey ? "name-error" : undefined}
-              className="w-full rounded-[var(--radius-theme)] border border-hairline bg-surface px-4 py-3 text-center text-2xl font-bold text-field-ink placeholder:text-field-ink/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              className="w-full rounded-[var(--radius-theme)] border border-hairline bg-surface px-4 py-3 text-center text-2xl font-bold text-field-ink placeholder:text-ink-subtle supports-[color:color-mix(in_oklab,black,white)]:placeholder:text-field-ink/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             />
             {errorKey && (
               <p id="name-error" className="text-sm font-medium text-status-offline-text">

@@ -23,7 +23,13 @@ const listen = (event: string, callback: Handler) => {
   }
 }
 
-export const io = { emit: vi.fn(), on: listen, connected: true }
+export const io = {
+  emit: vi.fn(),
+  on: listen,
+  connected: true,
+  sendBuffer: [],
+  timeout: (): unknown => io,
+}
 /** Drops the connection. The test brings it back with setConnected(true). */
 export const reconnect = vi.fn(() => {
   io.connected = false

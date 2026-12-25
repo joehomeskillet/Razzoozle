@@ -241,7 +241,7 @@ const ConfigProfile = () => {
               value={currentPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="mt-1 min-h-11 sm:min-h-0"
+              className="mt-1 min-h-11 w-full sm:min-h-0 sm:w-72"
             />
           </div>
 
@@ -260,7 +260,7 @@ const ConfigProfile = () => {
               value={newPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="mt-1 min-h-11 sm:min-h-0"
+              className="mt-1 min-h-11 w-full sm:min-h-0 sm:w-72"
             />
           </div>
 
@@ -279,7 +279,7 @@ const ConfigProfile = () => {
               value={confirmPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="mt-1 min-h-11 sm:min-h-0"
+              className="mt-1 min-h-11 w-full sm:min-h-0 sm:w-72"
             />
           </div>
         </div>

@@ -1,7 +1,7 @@
 import { EVENTS } from '@razzoozle/common/constants'
 import { STATUS } from '@razzoozle/common/types/game/status'
 import Button from '@razzoozle/web/components/Button'
-import { useSocket } from '@razzoozle/web/features/game/contexts/socket-context'
+import { useHostCommand } from '@razzoozle/web/features/game/hooks/useHostCommand'
 import { useManagerStore } from '@razzoozle/web/features/game/stores/manager'
 import { Plus, Minus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next'
  * SELECT_ANSWER the adjust call is a no-op, so the panel stays unmounted.
  */
 export default function GameControlPanel() {
-  const { socket } = useSocket()
+  const { sendCommand } = useHostCommand()
   const { gameId, status } = useManagerStore()
   const { t } = useTranslation()
 
@@ -27,7 +27,7 @@ export default function GameControlPanel() {
           variant="secondary"
           size="sm"
           className="min-h-11 px-3"
-          onClick={() => socket.emit(EVENTS.MANAGER.ADJUST_TIMER, { gameId: gameId ?? undefined, deltaSeconds: -10 })}
+          onClick={() => sendCommand(EVENTS.MANAGER.ADJUST_TIMER, { gameId: gameId ?? undefined, deltaSeconds: -10 })}
           title={t('game:controls.subtractTime')}
           aria-label={t('game:controls.subtractTime')}
         >
@@ -38,7 +38,7 @@ export default function GameControlPanel() {
           variant="secondary"
           size="sm"
           className="min-h-11 px-3"
-          onClick={() => socket.emit(EVENTS.MANAGER.ADJUST_TIMER, { gameId: gameId ?? undefined, deltaSeconds: 10 })}
+          onClick={() => sendCommand(EVENTS.MANAGER.ADJUST_TIMER, { gameId: gameId ?? undefined, deltaSeconds: 10 })}
           title={t('game:controls.addTime')}
           aria-label={t('game:controls.addTime')}
         >

@@ -7,7 +7,7 @@ import { resolve } from "node:path"
 import { fileURLToPath } from "url"
 import { defineConfig, type Manifest } from "vite"
 import { VitePWA } from "vite-plugin-pwa"
-import { brand, fields, radius, surfaces } from "../../design.tokens.json"
+import { brand, fields, surfaces } from "../../design.tokens.json"
 import { version } from "../../package.json"
 import de from "./src/locales/de/common.json"
 import en from "./src/locales/en/common.json"
@@ -41,13 +41,14 @@ const offlineCopy = {
   it: it.offlinePage,
   zh: zh.offlinePage,
 }
+const entryField = "#f2efff"
 const offlineHtml = readFileSync(new URL("./public/offline.html", import.meta.url), "utf8")
+  .replace("<!-- OFFLINE_LOGO -->", readFileSync(new URL("./src/assets/logo.svg", import.meta.url), "utf8"))
   .replace("/* OFFLINE_TOKENS */", `
-    --color-field-cream: ${fields.cream.$value};
+    --color-field-cream: ${entryField};
     --color-field-ink: ${fields.ink.$value};
     --color-primary: ${brand.primary.$value};
-    --surface: ${surfaces.surface.$value};
-    --radius-theme: ${radius.theme.$value};`)
+    --surface: ${surfaces.surface.$value};`)
   .replace("/* OFFLINE_COPY */ {}", () => JSON.stringify(offlineCopy).replaceAll("<", "\\u003c"))
 let manifestPath: string
 
@@ -98,6 +99,46 @@ export default defineConfig({
         this.emitFile({ type: "asset", fileName: "offline.html", source: offlineHtml })
       },
     },
+    {
+      name: "list-game-files",
+      apply: "build",
+      transformIndexHtml: {
+        order: "post",
+        handler(_html, { bundle = {} }) {
+          const staticFiles = (...modules: string[]) => {
+            const files = new Set<string>()
+            const add = (file: string) => {
+              const chunk = bundle[file]
+              if (files.has(file) || chunk?.type !== "chunk") return
+              files.add(file)
+              chunk.viteMetadata?.importedCss.forEach((css) => files.add(css))
+              chunk.imports.forEach(add)
+            }
+            for (const chunk of Object.values(bundle)) {
+              if (chunk.type !== "chunk") continue
+              const module = chunk.facadeModuleId?.split("?")[0]
+              if (modules.some((name) => module?.endsWith(name))) add(chunk.fileName)
+            }
+            return files
+          }
+          const loaded = staticFiles(
+            "/index.html",
+            "/src/pages/(auth)/layout.tsx",
+            "/src/pages/(auth)/index.tsx",
+          )
+          const files = [...staticFiles("/src/pages/party/$gameId.tsx")]
+            .filter((file) => !loaded.has(file))
+            .map((file) => `/${file}`)
+          // The name step fetches these files, see src/pages/(auth)/index.tsx.
+          return [{
+            tag: "script",
+            attrs: { type: "application/json", id: "game-files" },
+            children: JSON.stringify(files),
+            injectTo: "body",
+          }]
+        },
+      },
+    },
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: false, // manual register via virtual:pwa-register in main.tsx
@@ -107,17 +148,18 @@ export default defineConfig({
         name: "Razzoozle Quiz",
         short_name: "Razzoozle",
         description: "Live quiz",
-        theme_color: "#7c3aed",
-        background_color: "#F4F1EA",
+        theme_color: brand.primary.$value,
+        background_color: entryField,
         display: "standalone",
         orientation: "portrait",
         start_url: "/",
         scope: "/",
+        // Existing installs cache unversioned icons first for up to seven days.
         icons: [
-          { src: "/pwa-192.png", sizes: "192x192", type: "image/png" },
-          { src: "/pwa-512.png", sizes: "512x512", type: "image/png" },
+          { src: "/pwa-192.png?v=doppelblick", sizes: "192x192", type: "image/png" },
+          { src: "/pwa-512.png?v=doppelblick", sizes: "512x512", type: "image/png" },
           {
-            src: "/pwa-maskable-512.png",
+            src: "/pwa-maskable-512.png?v=doppelblick",
             sizes: "512x512",
             type: "image/png",
             purpose: "maskable",
@@ -207,20 +249,46 @@ export default defineConfig({
         // The file name alone cannot tell whether Rolldown absorbed a vendor
         // module into a shared chunk. Record packages from the rendered modules.
         const packagePattern = /\/node_modules\/(pixi\.js|zod|@hello-pangea\/dnd)\//u
-        const packagesByChunk: Record<string, string[]> = {}
+        const packages: Record<string, string[]> = {}
+        const chunkOf = new Map<string, string>()
         for (const chunk of Object.values(bundle)) {
           if (chunk.type !== "chunk") continue
-          const packages = new Set<string>()
+          const names = new Set<string>()
           for (const [id, { renderedLength }] of Object.entries(chunk.modules)) {
+            chunkOf.set(id, chunk.fileName)
             const name = packagePattern.exec(id)?.[1]
-            if (renderedLength > 0 && name) packages.add(name)
+            if (renderedLength > 0 && name) names.add(name)
           }
-          if (packages.size) packagesByChunk[chunk.fileName] = [...packages].sort()
+          if (names.size) packages[chunk.fileName] = [...names].sort()
+        }
+
+        // The modules of one chunk that statically import from another chunk, or a
+        // recorded package from the same chunk, so that the bundle budget can name
+        // the import to change.
+        const importers: Record<string, Record<string, string[]>> = {}
+        const importedModules = (id: string, seen = new Set<string>()): string[] =>
+          (this.getModuleInfo(id)?.importedIds ?? []).flatMap((imported) => {
+            if (seen.has(imported)) return []
+            seen.add(imported)
+            // A barrel file without code of its own is in no chunk.
+            return chunkOf.has(imported) ? [imported] : importedModules(imported, seen)
+          })
+        const root = fileURLToPath(new URL("../../", import.meta.url))
+        for (const [id, file] of chunkOf) {
+          const targets = new Set(importedModules(id).map((imported) => {
+            const target = chunkOf.get(imported)
+            return target === file ? packagePattern.exec(imported)?.[1] : target
+          }))
+          for (const target of targets) {
+            if (!target || target === packagePattern.exec(id)?.[1]) continue
+            const modules = ((importers[file] ??= {})[target] ??= [])
+            modules.push(id.replace(root, "").replace(/^.*\/node_modules\//u, "node_modules/"))
+          }
         }
         this.emitFile({
           type: "asset",
           fileName: ".vite/join-vendors.json",
-          source: JSON.stringify(packagesByChunk),
+          source: JSON.stringify({ packages, importers }),
         })
       },
     },
@@ -323,6 +391,7 @@ export default defineConfig({
                 if (
                   id.includes("/experiences/_core/") ||
                   id.includes("/experiences/shared/") ||
+                  id.includes("/features/game/audience") ||
                   id.includes("/features/theme/store") ||
                   id.includes("/features/game/stores/sound") ||
                   id.includes("/features/game/stores/haptics") ||

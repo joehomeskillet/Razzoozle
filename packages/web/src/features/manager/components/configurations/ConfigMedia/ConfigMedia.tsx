@@ -2,6 +2,8 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { MediaMeta } from "@razzoozle/common/types/media"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
+import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
+import BulkNamePreview from "@razzoozle/web/components/manager/BulkNamePreview"
 import FilterGroup from "@razzoozle/web/components/manager/FilterGroup"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
@@ -24,7 +26,6 @@ import {
   SearchX,
   Trash2,
   UploadCloud,
-  X,
 } from "lucide-react"
 import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -216,24 +217,9 @@ const ConfigMedia = () => {
     setScope(next)
   }
 
-  // Compute bulk delete warning: check if any selected item has usage
-  const bulkDeleteWarning = useMemo(() => {
-    const selectedItems = Array.from(selected).map(
-      (id) => items.find((item) => item.id === id),
-    ).filter((item): item is MediaMeta => item !== undefined)
-
-    const itemsWithUsage = selectedItems.filter((item) => (item.usage?.length ?? 0) > 0)
-    if (itemsWithUsage.length === 0) return null
-
-    const totalUsageCount = itemsWithUsage.reduce(
-      (sum, item) => sum + (item.usage?.length ?? 0),
-      0,
-    )
-
-    return t("manager:media.usage.deleteWarning", {
-      count: totalUsageCount,
-    })
-  }, [selected, items, t])
+  // Include selected items hidden by the local filters in both preview and warning.
+  const selectedItems = bulkDeleteOpen ? items.filter((item) => selected.has(item.id)) : []
+  const totalUsageCount = selectedItems.reduce((sum, item) => sum + (item.usage?.length ?? 0), 0)
 
   const clearFilters = () => {
     setSearch("")
@@ -332,38 +318,26 @@ const ConfigMedia = () => {
             />
           </FilterGroup>
         )}
-
-        {selectionActive && (
-          <div
-            role="toolbar"
-            aria-label={t("manager:media.bulk.selected", { count: selected.size })}
-            className="flex flex-wrap items-center gap-2 rounded-lg bg-[var(--surface-2)] px-3 py-2 outline-2 -outline-offset-2 outline-[var(--border-hairline)]"
-          >
-            <span className="text-sm font-semibold text-[var(--ink-muted)]">
-              {t("manager:media.bulk.selected", { count: selected.size })}
-            </span>
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              className="ml-auto rounded-lg"
-              onClick={() => setBulkDeleteOpen(true)}
-            >
-              <Trash2 className="size-4" aria-hidden />
-              {t("manager:media.bulk.delete")}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={clearSelection}
-              aria-label={t("common:cancel")}
-            >
-              <X className="size-4" aria-hidden />
-            </Button>
-          </div>
-        )}
       </div>
+
+      {selectionActive && (
+        <BulkActionToolbar
+          count={selected.size}
+          label={t("manager:media.bulk.selected", { count: selected.size })}
+          onClear={clearSelection}
+        >
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            disabled={queue.busy}
+            onClick={() => setBulkDeleteOpen(true)}
+          >
+            <Trash2 className="size-4" aria-hidden />
+            {t("manager:bulk.deleteSelected")}
+          </Button>
+        </BulkActionToolbar>
+      )}
 
       {listUnavailable && loadError ? (
         <EmptyState
@@ -380,7 +354,7 @@ const ConfigMedia = () => {
           {t("common:loading")}
         </p>
       ) : items.length === 0 ? (
-        <div className="flex min-h-0 flex-1 flex-col justify-center">
+        <div className="flex flex-1 flex-col justify-center">
           <EmptyState
             icon={Images}
             headline={t("manager:media.emptyHeadline")}
@@ -395,9 +369,9 @@ const ConfigMedia = () => {
         <EmptyState
           icon={SearchX}
           headline={t("manager:media.noResults")}
-          hint={t("manager:media.search")}
+          hint={t("manager:media.noResultsHint")}
           action={{
-            label: t("manager:media.filters.all"),
+            label: t("manager:classes.resetFilters"),
             onClick: clearFilters,
           }}
         />
@@ -405,7 +379,7 @@ const ConfigMedia = () => {
         <div
           ref={listMotion("media", filtered.length)}
           className={clsx(
-            "grid auto-rows-min grid-cols-4 gap-2 rounded-[var(--radius-theme)] p-0.5 transition-colors sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8",
+            "grid auto-rows-min grid-cols-2 gap-2 rounded-[var(--radius-theme)] p-0.5 transition-colors sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8",
             dragActive &&
               "outline-2 -outline-offset-2 outline-dashed outline-[var(--color-primary)]",
           )}
@@ -431,11 +405,17 @@ const ConfigMedia = () => {
         onOpenChange={setBulkDeleteOpen}
         title={t("manager:media.bulk.delete")}
         description={
-          bulkDeleteWarning
-            ? `${t("manager:media.bulk.deleteConfirm", { count: selected.size })}\n\n${bulkDeleteWarning}`
-            : t("manager:media.bulk.deleteConfirm", { count: selected.size })
+          <BulkNamePreview items={selectedItems} getName={(item) => item.filename}>
+            {t("manager:media.bulk.deleteConfirm", { count: selected.size })}
+            {totalUsageCount > 0 && (
+              <span className="mt-2 block">
+                {t("manager:media.usage.deleteWarning", { count: totalUsageCount })}
+              </span>
+            )}
+          </BulkNamePreview>
         }
-        confirmLabel={t("common:delete")}
+        confirmLabel={t("manager:bulk.deleteSelected")}
+        confirmDisabled={queue.busy || !selectionActive}
         onConfirm={handleBulkDelete}
       />
 

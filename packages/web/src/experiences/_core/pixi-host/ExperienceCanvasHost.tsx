@@ -22,6 +22,11 @@ import {
 } from "react"
 import type { Ticker } from "pixi.js"
 
+import {
+  isChunkFailure,
+  reloadWhenReachable,
+} from "@razzoozle/web/utils/chunkRecovery"
+
 import { ExperienceCanvasErrorBoundary } from "./ExperienceCanvasErrorBoundary"
 import {
   clearExperienceE2EProbe,
@@ -222,6 +227,7 @@ export function ExperienceCanvasHost<
     setApp(null)
     setIsReady(false)
     let cancelled = false
+    let stopReload: (() => void) | undefined
 
     void (async () => {
       try {
@@ -266,11 +272,16 @@ export function ExperienceCanvasHost<
             : new Error(formatUnknownAttachError(caught))
         setError(nextError)
         onErrorRef.current?.(nextError)
+        // The fallback carries the game until the renderer can load.
+        if (isChunkFailure(caught)) {
+          stopReload = reloadWhenReachable()
+        }
       }
     })()
 
     return () => {
       cancelled = true
+      stopReload?.()
       disposeCurrent(canvas)
       // Avoid setState-after-unmount; next mount starts from idle defaults.
     }

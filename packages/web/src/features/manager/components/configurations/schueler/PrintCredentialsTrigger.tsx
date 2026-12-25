@@ -8,6 +8,7 @@ import type { SchuelerStudent, StudentClassRef } from "./useSchuelerManager"
 interface PrintCredentialsTriggerProps {
   students: SchuelerStudent[]
   classes: StudentClassRef[]
+  selectedIds?: Set<number>
 }
 
 /**
@@ -17,7 +18,7 @@ interface PrintCredentialsTriggerProps {
  * Example (in ConfigSchueler):
  * <PrintCredentialsTrigger students={allStudents} classes={classes} />
  */
-const PrintCredentialsTrigger = ({ students, classes }: PrintCredentialsTriggerProps) => {
+const PrintCredentialsTrigger = ({ students, classes, selectedIds }: PrintCredentialsTriggerProps) => {
   const { t } = useTranslation()
   const [isPrintDialogOpen, setIsPrintDialogOpen] = useState(false)
 
@@ -25,7 +26,7 @@ const PrintCredentialsTrigger = ({ students, classes }: PrintCredentialsTriggerP
     <>
       <Button
         variant="secondary"
-        size="lg"
+        size="md"
         className="rounded-[var(--radius-theme)]"
         onClick={() => setIsPrintDialogOpen(true)}
         data-testid="print-credentials-button"
@@ -39,6 +40,7 @@ const PrintCredentialsTrigger = ({ students, classes }: PrintCredentialsTriggerP
         onOpenChange={setIsPrintDialogOpen}
         students={students}
         classes={classes}
+        selectedIds={selectedIds}
       />
     </>
   )

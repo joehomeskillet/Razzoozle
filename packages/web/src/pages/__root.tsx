@@ -49,6 +49,8 @@ export const ThemedBackdrop = () => {
   const { theme, loaded } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
+  if (pathname === "/" || pathname === "/manager" || pathname === "/manager/") return null
+
   const still = /^\/manager\/(config|quizz|template)(?:\/|$)/.test(pathname)
 
   if (!loaded && isLightPlayPath(pathname)) return null

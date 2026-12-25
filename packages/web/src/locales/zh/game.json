@@ -209,7 +209,8 @@
     "byHost": {
       "title": "老师已经结束了游戏。",
       "hint": "你可以把设备收起来了。"
-    }
+    },
+    "resumeHere": "在这里继续"
   },
   "recap": {
     "title": "你的战绩",
@@ -244,6 +245,7 @@
       "badgeAriaNew": "{{name}}，新，{{count}}×"
     },
     "sticker": {
+      "attribution": "使用 Razzoozle 进行游戏",
       "create": "生成贴纸",
       "creating": "正在生成贴纸 …",
       "shared": "贴纸已分享。",
@@ -767,6 +769,11 @@
   },
   "sliderAnswerLabel": "答案",
   "join": {
+    "prompt": "输入游戏 PIN 码",
+    "play": "加入游戏",
+    "checking": "正在验证 PIN 码…",
+    "incomplete": "请输入屏幕上的全部六位数字。",
+    "unknown": "未找到 PIN 码。请核对全部 6 位数字。",
     "identifier": "标识符（可选）",
     "identifierHint": "可选用于追踪作业分配"
   },
