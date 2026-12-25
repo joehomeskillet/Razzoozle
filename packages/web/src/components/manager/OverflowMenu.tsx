@@ -130,7 +130,14 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
           role="menu"
           popover="auto"
           onToggle={(event) => {
-            if (event.newState === "closed") setOpen(false)
+            if (event.newState !== "closed") return
+
+            const focused = document.activeElement
+            if (focused === document.body || event.currentTarget.contains(focused)) {
+              handleClose()
+            } else {
+              setOpen(false)
+            }
           }}
           className="console-scroll fixed inset-auto m-0 min-w-40 max-w-full overflow-y-auto rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]"
         >
