@@ -252,7 +252,7 @@ docker run -d \
   --name razzoozle-db \
   -e POSTGRES_PASSWORD=postgres \
   -e POSTGRES_DB=razzoozle \
-  -p 5432:5432 \
+  -p 127.0.0.1:5432:5432 \
   postgres:16.4-alpine
 ```
 
@@ -260,10 +260,10 @@ docker run -d \
 
 ```bash
 # Set DATABASE_URL to local database
-export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/razzoozle
+export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/razzoozle
 
-# Run migrations from source
-cargo run --bin razzoozle-server -- migrate
+# Run migrations from the repository root
+cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
 
 # Verify
 psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true;"

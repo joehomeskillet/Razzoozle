@@ -33,7 +33,7 @@ Razzoozle is a self-hosted, real-time **quiz game** for classrooms, events and g
 
 ### Option 1: Local development
 
-Requires Node 22+, pnpm 11+, and Rust (per `rust/rust-toolchain.toml`).
+Requires Node.js 22.13 or later, pnpm 11.5.1, and Rust (per `rust/rust-toolchain.toml`).
 
 ```bash
 git clone https://github.com/joehomeskillet/Razzoozle.git

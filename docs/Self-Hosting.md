@@ -34,7 +34,9 @@ quiz.example.com {
 ```
 
 ## Without Docker
-When running from the repository root with the built frontend, set `WEB_DIST` to `./packages/web/dist`. Set `DATABASE_URL` for the standalone process. Complete the migration checks below before running `migrate`. For an empty users table, set `BOOTSTRAP_ADMIN_USER` and either `BOOTSTRAP_ADMIN_PASSWORD` or `BOOTSTRAP_ADMIN_PASSWORD_FILE` before starting `serve`. Point the [reverse proxy](#reverse-proxy-tls--public-hostname) at the standalone bind port (`3020` by default) and apply the same Socket.IO rewrite. For a copyable deployment, use [docker-compose.yaml](../docker-compose.yaml).
+When running from the repository root with the built frontend, set `WEB_DIST` to `./packages/web/dist`. Set `CONFIG_PATH` to the absolute path of the persistent data directory, with write access for the server. When moving from Compose, use the directory containing the restored contents of the `/config` volume, including `state/`, so the server can load the existing checkpoint.
+
+Set `DATABASE_URL` for the standalone process. Complete the migration checks below before running `migrate`. For an empty users table, set `BOOTSTRAP_ADMIN_USER` and either `BOOTSTRAP_ADMIN_PASSWORD` or `BOOTSTRAP_ADMIN_PASSWORD_FILE` before starting `serve`. Point the [reverse proxy](#reverse-proxy-tls--public-hostname) at the standalone bind port (`3020` by default) and apply the same Socket.IO rewrite. For a copyable deployment, use [docker-compose.yaml](../docker-compose.yaml).
 
 ## Migrations
 Before running `razzoozle-server migrate` against an existing database, back it up and [verify the applied versions against `_sqlx_migrations`](operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases) even if the ledger already exists. A missing entry for migration 014 can restore a removed class membership. [docker-compose.yaml](../docker-compose.yaml) runs the embedded migrator before starting `app`.

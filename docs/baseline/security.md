@@ -123,7 +123,7 @@ fn is_trusted_proxy(ip: IpAddr) -> bool {
 
 **Vertraute Proxys:** 127.0.0.1, ::1, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
 
-**Sicherheits-Implikation:** Der Vertrauensbereich umfasst das gesamte private Netz (Docker-Bridge, Kubernetes, Datencenter-Netzwerk). Wenn der Server auf einem offenen Netz erreichbar ist oder eine private IP von außen geroutet wird, können Angreifer die Throttle umgehen. Mitigation: Firewall muss Server auf Loopback/Private-Range beschränken.
+**Sicherheits-Implikation:** Bei direktem Zugriff von privaten IPv4-Adressen vertraut der Server den Forwarding-Headern und verwendet sie zur Drosselung. Die Firewall muss den Backend-Port auf lokale Administration über Loopback und die explizit zugelassenen IP-Adressen der Reverse-Proxys beschränken. Die Proxys müssen eingehende Forwarding-Header durch verifizierte Werte ersetzen.
 
 ## Sicherheits-Header
 
@@ -263,7 +263,7 @@ Alle konfigurierten Rate-Limits und Caps (`rust/server/src/state/mod.rs`, `state
 - **Annahme:** Loopback oder Private-Range = vertraut
 - **Realität:** Gesamtes privates Netz ist Vertrauensbereich
 - **Konsequenz:** Wenn der Server in einem offenen Netzwerk erreichbar ist oder Private-IPs geroutet werden, kann ein Angreifer X-Forwarded-For/X-Real-IP spoofing nutzen, um Throttle zu umgehen
-- **Mitigation:** Firewall-Regeln müssen sicherstellen, dass nur Loopback/vertraute Proxys den Server erreichen
+- **Mitigation:** Firewall-Regeln müssen den Backend-Port auf lokale Administration über Loopback und die explizit zugelassenen IP-Adressen der Reverse-Proxys beschränken.
 
 ### 2. Socket-Cache-Reauthentifizierung (30 Sekunden)
 

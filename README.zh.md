@@ -33,20 +33,16 @@ Razzoozle 是一个自托管、实时的**测验游戏平台**，适用于教室
 
 ### 选项 1：本地开发
 
-需要 Node 22+、pnpm 11+ 和 Rust（按 `rust/rust-toolchain.toml`）。
+需要 Node.js 22.13 或更高版本、pnpm 11.5.1 和 Rust（版本见 `rust/rust-toolchain.toml`）。
 
 ```bash
 git clone https://github.com/joehomeskillet/Razzoozle.git
 cd Razzoozle
 pnpm install
-pnpm dev
+pnpm --filter @razzoozle/web run dev
 ```
 
-在第二个终端启动 Rust 服务端（监听 `:3020`；`http://localhost:3000` 上的 Vite 会将 `/api`、`/socket.io` 和 `/_rust` 代理到 `localhost:3020`）：
-
-```bash
-CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
-```
+在第二个终端，按[首次在本地开始实时对局的指南](CONTRIBUTING.md#first-local-live-game)准备 PostgreSQL、运行迁移，并在启动 Rust 服务时创建首个管理员账户。
 
 打开 `http://localhost:3000`（Web 客户端，支持热重载；前端构建目标为 `chrome100` 和 `ios16.0` 以兼容旧手机）。
 

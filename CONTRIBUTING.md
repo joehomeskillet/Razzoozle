@@ -11,7 +11,7 @@ pnpm --filter @razzoozle/web run dev                    # Vite on :3000
 
 ### First local live game
 
-In a second terminal at the repository root, use a running local PostgreSQL instance with an empty development database and a role that can create tables in it. Set `DATABASE_URL` to that database's connection URL and run the embedded migrations:
+In a second terminal at the repository root, use a running local PostgreSQL instance with an empty development database and a role that can create tables in the target schema. Migration 008 also creates the `pgcrypto` extension. Grant the role `CREATE` on the development database or have a database administrator install `pgcrypto` in that database first. Set `DATABASE_URL` to the database's connection URL and run the embedded migrations:
 
 ```bash
 export DATABASE_URL='postgresql://<user>:<password>@127.0.0.1:5432/<database>'

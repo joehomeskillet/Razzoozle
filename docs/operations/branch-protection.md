@@ -63,12 +63,13 @@ weil Orchestrator keinen PR öffnet.
 
 **Datei:** `.gitea/workflows/tokens-sync.yml`
 
-**Trigger:** Push zu `main` oder `workflow_dispatch`
+**Trigger:** `push` und `pull_request` mit Pfadfiltern sowie `workflow_dispatch`. Der Commit- und Push-Schritt läuft nur bei einem `push` auf `main`.
 
 **Aktion:** (Zeilen 45–55)
 ```bash
 git add \
   packages/common/src/theme-tokens.generated.ts \
+  packages/web/src/tokens.generated.css \
   build/css/tokens.css \
   docs/design/LIVING_DESIGN_SYSTEM.md
 git diff-index --quiet HEAD || \
@@ -247,7 +248,7 @@ Falls diese Regeln aktiviert werden:
 
 ### Nach Aktivierung prüfen
 
-Beim nächsten regulären Lauf von `.gitea/workflows/tokens-sync.yml` prüfen, ob der Workflow erfolgreich abschliesst. Der Workflow pusht auf `main`.
+Beim nächsten pfadpassenden `push` auf `main` mit generierten Änderungen im Log von `.gitea/workflows/tokens-sync.yml` prüfen, dass der Schritt `Commit Auto-Fixed Tokens & Specs if Changed` ausgeführt wurde und `git push origin main` den erzeugten Commit übertragen hat. Den Commit auf dem Remote-Branch `main` bestätigen. Ein übersprungener Schritt oder `Everything up-to-date` liefert keinen Nachweis für die Push-Berechtigung.
 
 ### Im Fehlerfall Escalation
 
@@ -329,8 +330,7 @@ e0ee6cc78..9095c4310 -> protection-probe                                     # F
 - **#780 (GitHub):** `rust` Job `if: ${{ false }}` — **Vorbedingung NICHT erfüllt** (weiterhin deaktiviert).
 - **#781 (Gitea):** `lint-typecheck` `continue-on-error: true` — **Vorbedingung NICHT erfüllt** (weiterhin aktiv).
 
-Da die Soft-Fails noch bestehen, bleibt **Regel 3 nicht aktiviert**. Beim nächsten `tokens-sync`-Lauf
-(manuell oder per `workflow_dispatch`) kann der Livetest der ff-Push-Logik stattfinden.
+Da die Soft-Fails noch bestehen, bleibt **Regel 3 nicht aktiviert**. Den Fast-Forward-Push gemäss [Prüfung nach Aktivierung](#nach-aktivierung-prüfen) bei einem regulären `push`-Lauf auf `main` prüfen.
 
 ---
 
@@ -347,7 +347,7 @@ Da die Soft-Fails noch bestehen, bleibt **Regel 3 nicht aktiviert**. Beim nächs
 **Geplante Regeln (aktiviert):**
 - ✅ Prevent force pushes (beide Plattformen) — **LIVE**
 - ✅ Prevent deletions (beide Plattformen) — **LIVE**
-- ⚠️ Require status checks (Optional; nächster Livetest bei tokens-sync; Vorbedingung noch nicht erfüllt)
+- ⚠️ Require status checks (optional, Vorbedingung noch nicht erfüllt)
 
 **Nicht aktiviert:**
 - ❌ Require pull request reviews (blockiert Orchestrator)

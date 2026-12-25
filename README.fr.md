@@ -33,20 +33,16 @@ Razzoozle est une plateforme de quiz en temps réel auto-hébergée pour salles 
 
 ### Option 1 : Développement local
 
-Nécessite Node 22+, pnpm 11+ et Rust (selon `rust/rust-toolchain.toml`).
+Nécessite Node.js 22.13 ou ultérieur, pnpm 11.5.1 et Rust (selon `rust/rust-toolchain.toml`).
 
 ```bash
 git clone https://github.com/joehomeskillet/Razzoozle.git
 cd Razzoozle
 pnpm install
-pnpm dev
+pnpm --filter @razzoozle/web run dev
 ```
 
-Dans un second terminal, démarrez le serveur Rust sur `:3020` (Vite sur `http://localhost:3000` proxifie `/api`, `/socket.io` et `/_rust` vers `localhost:3020`) :
-
-```bash
-CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
-```
+Dans un second terminal, suivez le [guide de la première partie locale](CONTRIBUTING.md#first-local-live-game) pour préparer PostgreSQL, exécuter les migrations et démarrer le serveur Rust avec le premier compte administrateur.
 
 Ouvrez `http://localhost:3000` (client web avec rechargement à chaud ; le bundle cible `chrome100` et `ios16.0` pour les smartphones anciens).
 
