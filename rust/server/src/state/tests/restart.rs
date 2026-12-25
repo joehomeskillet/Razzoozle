@@ -74,10 +74,17 @@ impl Restarted {
             game.engine
                 .record_answer("ada", Some(1), None, None)
                 .unwrap();
-            game.deadline_instant = open.then(|| {
-                tokio::time::Instant::now()
-                    + Duration::from_secs((QUESTION_SECS - answered_secs) as u64)
-            });
+            let left_secs = if open {
+                QUESTION_SECS - answered_secs
+            } else {
+                0
+            };
+            game.deadline_ms = now + left_secs * 1000;
+            game.deadline_instant =
+                Some(tokio::time::Instant::now() + Duration::from_secs(left_secs as u64));
+            if !open {
+                game.close_answer_window();
+            }
             tokens
         };
         let (registry, plan) = restart(&Arc::new(tokio::sync::RwLock::new(registry))).await;
@@ -91,6 +98,27 @@ impl Restarted {
         }
     }
 
+    /// Boot again from the snapshot after a change to it.
+    async fn boot_from(&mut self, change: impl FnOnce(&mut serde_json::Value)) {
+        let file = snapshot::snapshot_file();
+        let mut stored: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        change(&mut stored["games"][0]);
+        std::fs::write(&file, stored.to_string()).unwrap();
+        (self.registry, self.plan) = boot().await;
+    }
+
+    /// Boot from the snapshot as the previous release wrote it.
+    async fn boot_from_older_release(&mut self) {
+        self.boot_from(|game| {
+            let game = game.as_object_mut().unwrap();
+            game.remove("answerWindow").expect("a current snapshot");
+            game.remove("windowParticipants")
+                .expect("a current snapshot");
+        })
+        .await;
+    }
+
     async fn game(&self) -> Arc<Mutex<Game>> {
         let registry = self.registry.read().await;
         registry.get_game_by_id(&self.game_id).unwrap()
@@ -98,19 +126,30 @@ impl Restarted {
 
     /// Both devices reconnect, then the lifecycle continues.
     async fn resume(&self) -> Resumed {
+        self.resume_with(&[0, 1]).await
+    }
+
+    async fn reconnect(&self, clients: &[PollingSocketClient], index: usize) {
+        clients[index]
+            .emit(
+                constants::player::RECONNECT,
+                serde_json::json!({ "gameId": self.game_id, "playerToken": self.tokens[index] }),
+            )
+            .await;
+        socket_events_until(&clients[index], constants::game::TOTAL_PLAYERS).await;
+    }
+
+    /// Only the `devices` are back before the lifecycle continues.
+    async fn resume_with(&self, devices: &[usize]) -> Resumed {
         let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
         for (index, name) in ["ada", "ben"].into_iter().enumerate() {
             crate::socket::player::register(
                 &sockets[index],
                 finale_test_context(&self.registry, &io, name),
             );
-            clients[index]
-                .emit(
-                    constants::player::RECONNECT,
-                    serde_json::json!({ "gameId": self.game_id, "playerToken": self.tokens[index] }),
-                )
-                .await;
-            socket_events_until(&clients[index], constants::game::TOTAL_PLAYERS).await;
+        }
+        for index in devices {
+            self.reconnect(&clients, *index).await;
         }
         let lifecycle = tokio::spawn(resume_game_lifecycle(
             io,
@@ -266,30 +305,74 @@ async fn a_restart_after_the_time_was_up_goes_to_the_result() {
     assert!(!game.engine.result_for("ben").unwrap().answered);
 }
 
+/// Whoever was there when the time was up counts for the team, even if the device
+/// only comes back after the result.
+#[tokio::test]
+async fn a_late_reconnect_does_not_cost_the_team_its_growth() {
+    for older_release in [false, true] {
+        let mut restarted = Restarted::after(12, false, ExperienceMode::FlowerBattle).await;
+        if older_release {
+            restarted.boot_from_older_release().await;
+        } else {
+            // A second restart during the wait still knows who was there.
+            (restarted.registry, restarted.plan) = restart(&restarted.registry).await;
+        }
+        let resumed = restarted.resume_with(&[]).await;
+        let game_ref = restarted.game().await;
+        wait_until(&game_ref, "wait for the devices", |game| {
+            game.cooldown_abort.is_some()
+        })
+        .await;
+        request_abort(&game_ref, GamePhase::SelectAnswer);
+        wait_until(&game_ref, "the round tick", |game| {
+            game.flower_battle_sun_points.contains_key("red")
+        })
+        .await;
+        restarted.reconnect(&resumed.clients, 0).await;
+
+        let game = game_ref.lock().unwrap();
+        assert!(game.engine.players[0].connected && !game.engine.players[1].connected);
+        assert!(game.engine.result_for("ada").unwrap().points > 0);
+        let growth = &game.flower_battle_effects.growth_stage;
+        assert!(growth.get("red").is_some_and(|stage| *stage > 0));
+        assert!(growth.get("blue").is_none_or(|stage| *stage == 0));
+    }
+}
+
+/// The update itself is a restart: the previous release saved the answers and the
+/// deadline, but no answer window.
+#[tokio::test]
+async fn a_snapshot_of_the_previous_release_keeps_the_confirmed_answer() {
+    let mut restarted = Restarted::after(12, true, ExperienceMode::Classic).await;
+    restarted.boot_from_older_release().await;
+    let resumed = restarted.resume().await;
+    let left = time_left_for_ben(&resumed).await;
+    assert!((16_000..=18_000).contains(&left), "{left} ms left");
+    ben_answers_and_both_score(&restarted, &resumed).await;
+}
+
 /// Snapshots from before photos had a limit hold larger ones.
 #[tokio::test]
 async fn oversized_avatars_of_an_old_snapshot_reach_no_device() {
     let mut restarted = Restarted::after(12, true, ExperienceMode::Classic).await;
     let photo = format!("data:image/jpeg;base64,{}", "A".repeat(AVATAR_MAX_CHARS));
     let small = "dicebear:adventurer:ben";
-    let file = snapshot::snapshot_file();
-    let mut stored: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    let game = &mut stored["games"][0];
-    game["players"][0]["avatar"] = serde_json::json!(photo);
-    game["players"][1]["avatar"] = serde_json::json!(small);
-    let leaderboard = serde_json::json!({
-        "name": "SHOW_LEADERBOARD",
-        "data": {
-            "oldLeaderboard": game["players"],
-            "leaderboard": game["players"],
-            "roundRecap": [{ "key": "fastest_finger", "winnerName": "Ada", "winnerAvatar": photo }],
-        },
-    });
-    game["lastManagerStatus"] = leaderboard.clone();
-    game["lastDisplayStatus"] = leaderboard;
-    std::fs::write(&file, stored.to_string()).unwrap();
-    (restarted.registry, restarted.plan) = boot().await;
+    restarted
+        .boot_from(|game| {
+            game["players"][0]["avatar"] = serde_json::json!(photo);
+            game["players"][1]["avatar"] = serde_json::json!(small);
+            let leaderboard = serde_json::json!({
+                "name": "SHOW_LEADERBOARD",
+                "data": {
+                    "oldLeaderboard": game["players"],
+                    "leaderboard": game["players"],
+                    "roundRecap": [{ "key": "fastest_finger", "winnerName": "Ada", "winnerAvatar": photo }],
+                },
+            });
+            game["lastManagerStatus"] = leaderboard.clone();
+            game["lastDisplayStatus"] = leaderboard;
+        })
+        .await;
 
     let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
     crate::socket::player::register(

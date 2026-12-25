@@ -357,15 +357,16 @@ type ReleaseBarrier = (
     tokio::sync::oneshot::Receiver<()>,
 );
 #[cfg(test)]
-static AFTER_RELEASE: std::sync::Mutex<Option<ReleaseBarrier>> = std::sync::Mutex::new(None);
+static AFTER_RELEASE: std::sync::Mutex<Vec<ReleaseBarrier>> = std::sync::Mutex::new(Vec::new());
 
-/// Lets a test move the round on before the resume handler continues.
+/// Lets a test move the round on before the handler continues.
 #[cfg(test)]
-async fn hold_after_release(game_id: &str) {
-    let barrier = AFTER_RELEASE
-        .lock()
-        .unwrap()
-        .take_if(|(held, _, _)| held == game_id);
+pub(super) async fn hold_after_release(game_id: &str) {
+    let barrier = {
+        let mut barriers = AFTER_RELEASE.lock().unwrap();
+        let held = barriers.iter().position(|(held, _, _)| held == game_id);
+        held.map(|index| barriers.swap_remove(index))
+    };
     if let Some((_, released, go)) = barrier {
         released.send(()).ok();
         let _ = tokio::time::timeout(std::time::Duration::from_secs(10), go).await;
@@ -956,19 +957,81 @@ mod tests {
         server.abort();
     }
 
-    /// The dwell ended during the pause, so the round moves on the moment resume
-    /// releases it. The handler is held there until the next question is announced.
-    #[tokio::test]
-    async fn resume_leaves_the_next_question_on_screen() {
-        async fn wait_until(game_ref: &Arc<Mutex<Game>>, reached: impl Fn(&Game) -> bool) {
-            tokio::time::timeout(Duration::from_secs(10), async {
-                while !reached(&game_ref.lock().unwrap()) {
-                    tokio::time::sleep(Duration::from_millis(5)).await;
-                }
-            })
-            .await
-            .expect("the round moves on");
+    async fn wait_until(game_ref: &Arc<Mutex<Game>>, reached: impl Fn(&Game) -> bool) {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !reached(&game_ref.lock().unwrap()) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the round moves on");
+    }
+
+    fn shows(status: Status) -> impl Fn(&Game) -> bool {
+        move |game| {
+            let shown = game.last_manager_status.as_ref();
+            shown.is_some_and(|(name, _)| *name == status)
         }
+    }
+
+    /// The host and Ada in a running round, up to the first open question.
+    struct RunningRound {
+        clients: Vec<PollingSocketClient>,
+        game_id: String,
+        game_ref: Arc<Mutex<Game>>,
+        tasks: [tokio::task::JoinHandle<()>; 2],
+    }
+
+    impl Drop for RunningRound {
+        fn drop(&mut self) {
+            self.tasks.iter().for_each(|task| task.abort());
+        }
+    }
+
+    impl RunningRound {
+        /// Holds the handler of `command` once it releases the game, until the next
+        /// question is announced. Returns when that question is open.
+        async fn next_question_overtakes(&self, command: &str, payload: serde_json::Value) {
+            let (released_tx, released) = tokio::sync::oneshot::channel();
+            let (go, go_rx) = tokio::sync::oneshot::channel();
+            let barrier = (self.game_id.clone(), released_tx, go_rx);
+            AFTER_RELEASE.lock().unwrap().push(barrier);
+            self.clients[0].emit(command, payload).await;
+            tokio::time::timeout(Duration::from_secs(5), released)
+                .await
+                .expect("the handler releases the game")
+                .unwrap();
+            if self.game_ref.lock().unwrap().engine.phase == GamePhase::ShowResult {
+                crate::socket::lifecycle::request_abort(&self.game_ref, GamePhase::ShowResult);
+                wait_until(&self.game_ref, shows(Status::ShowLeaderboard)).await;
+                crate::socket::lifecycle::request_abort(&self.game_ref, GamePhase::ShowLeaderboard);
+            }
+            wait_until(&self.game_ref, shows(Status::ShowPrepared)).await;
+            go.send(()).unwrap();
+            wait_until(&self.game_ref, shows(Status::SelectAnswer)).await;
+        }
+
+        /// Everything the client got up to the second open question.
+        async fn statuses(&self, client: usize) -> Vec<(String, serde_json::Value)> {
+            let mut statuses = Vec::new();
+            let is_open = |(name, _): &&(String, serde_json::Value)| name == "SELECT_ANSWER";
+            while statuses.iter().filter(is_open).count() < 2 {
+                let events = self.clients[client].poll_events();
+                let batch = tokio::time::timeout(Duration::from_secs(5), events);
+                for (event, payload) in batch.await.expect("the second question") {
+                    if event == constants::game::STATUS {
+                        let name = payload["name"].as_str().unwrap().to_string();
+                        statuses.push((name, payload["data"].clone()));
+                    } else if event == constants::player::SUCCESS_RECONNECT {
+                        statuses.push((event, payload));
+                    }
+                }
+            }
+            statuses
+        }
+    }
+
+    async fn running_round() -> RunningRound {
         let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
         let quiz = QuizFixture::load().expect("fixture quiz loads");
         let mut registry = GameRegistry::new(&None, quiz.clone()).await;
@@ -994,8 +1057,7 @@ mod tests {
         sockets[0].join(game_id.clone()).unwrap();
         sockets[1].join(game_id.clone()).unwrap();
         let registry = Arc::new(RwLock::new(registry));
-        register_pause_game(&sockets[0], host_ctx(registry.clone(), io.clone()));
-        register_resume_game(&sockets[0], host_ctx(registry.clone(), io.clone()));
+        super::super::register(&sockets[0], host_ctx(registry.clone(), io.clone()));
         let lifecycle = tokio::spawn(crate::socket::lifecycle::resume_game_lifecycle(
             io,
             registry,
@@ -1005,59 +1067,76 @@ mod tests {
                 finish_now: false,
             },
         ));
-        for phase in [GamePhase::SelectAnswer, GamePhase::ShowResult] {
-            wait_until(&game_ref, |game| game.engine.phase == phase).await;
-            crate::socket::lifecycle::request_abort(&game_ref, phase);
+        wait_until(&game_ref, shows(Status::SelectAnswer)).await;
+        RunningRound {
+            clients,
+            game_id,
+            game_ref,
+            tasks: [lifecycle, server],
         }
-        let shows = |status| {
-            move |game: &Game| {
-                let shown = game.last_manager_status.as_ref();
-                shown.is_some_and(|(name, _)| *name == status)
-            }
-        };
-        wait_until(&game_ref, shows(Status::ShowLeaderboard)).await;
-        let command = serde_json::json!({"gameId": game_id});
-        clients[0]
+    }
+
+    /// The dwell ended during the pause, so the round moves on the moment resume
+    /// releases it.
+    #[tokio::test]
+    async fn resume_leaves_the_next_question_on_screen() {
+        let round = running_round().await;
+        for phase in [GamePhase::SelectAnswer, GamePhase::ShowResult] {
+            wait_until(&round.game_ref, |game| game.engine.phase == phase).await;
+            crate::socket::lifecycle::request_abort(&round.game_ref, phase);
+        }
+        wait_until(&round.game_ref, shows(Status::ShowLeaderboard)).await;
+        let command = serde_json::json!({"gameId": round.game_id});
+        round.clients[0]
             .emit(constants::manager::PAUSE_GAME, command.clone())
             .await;
-        wait_until(&game_ref, shows(Status::Paused)).await;
-        crate::socket::lifecycle::request_abort(&game_ref, GamePhase::ShowLeaderboard);
-
-        let (released_tx, released) = tokio::sync::oneshot::channel();
-        let (go, go_rx) = tokio::sync::oneshot::channel();
-        *AFTER_RELEASE.lock().unwrap() = Some((game_id, released_tx, go_rx));
-        clients[0]
-            .emit(constants::manager::RESUME_GAME, command)
+        wait_until(&round.game_ref, shows(Status::Paused)).await;
+        crate::socket::lifecycle::request_abort(&round.game_ref, GamePhase::ShowLeaderboard);
+        round
+            .next_question_overtakes(constants::manager::RESUME_GAME, command)
             .await;
-        tokio::time::timeout(Duration::from_secs(5), released)
-            .await
-            .expect("resume releases the round")
-            .unwrap();
-        wait_until(&game_ref, shows(Status::ShowPrepared)).await;
-        go.send(()).unwrap();
-        // Up to the open question: nothing the handler sent may be in between.
-        wait_until(&game_ref, shows(Status::SelectAnswer)).await;
 
-        for (client, is_host) in clients.iter().zip([true, false]) {
-            let mut names = Vec::new();
-            while names.iter().filter(|name| *name == "SELECT_ANSWER").count() < 2 {
-                let batch = tokio::time::timeout(Duration::from_secs(5), client.poll_events());
-                for (event, payload) in batch.await.expect("the second question") {
-                    if event == constants::game::STATUS {
-                        names.push(payload["name"].as_str().unwrap().to_string());
-                    } else if event == constants::player::SUCCESS_RECONNECT {
-                        names.push(event);
-                    }
-                }
-            }
-            let paused = names.iter().position(|name| name == "PAUSED").unwrap();
-            let after_pause: Vec<_> = names[paused + 1..].iter().map(String::as_str).collect();
+        for (client, is_host) in [(0, true), (1, false)] {
+            let statuses = round.statuses(client).await;
+            let names: Vec<_> = statuses.iter().map(|(name, _)| name.as_str()).collect();
+            let paused = names.iter().position(|name| *name == "PAUSED").unwrap();
             let question = ["SHOW_PREPARED", "SHOW_QUESTION", "SELECT_ANSWER"];
             let standings: &[&str] = if is_host { &["SHOW_LEADERBOARD"] } else { &[] };
-            assert_eq!(after_pause, [standings, &question].concat());
+            assert_eq!(names[paused + 1..], [standings, &question].concat());
         }
-        lifecycle.abort();
-        server.abort();
+    }
+
+    /// The host turns auto mode on while the result is up, and the round moves on
+    /// at the same moment.
+    #[tokio::test]
+    async fn auto_mode_leaves_the_next_question_on_screen() {
+        let round = running_round().await;
+        crate::socket::lifecycle::request_abort(&round.game_ref, GamePhase::SelectAnswer);
+        wait_until(&round.game_ref, shows(Status::ShowResponses)).await;
+        round
+            .next_question_overtakes(
+                constants::manager::SET_AUTO,
+                serde_json::json!({"gameId": round.game_id, "auto": true}),
+            )
+            .await;
+
+        let statuses = round.statuses(1).await;
+        let names: Vec<_> = statuses.iter().map(|(name, _)| name.as_str()).collect();
+        let result = names
+            .iter()
+            .position(|name| *name == "SHOW_RESULT")
+            .unwrap();
+        assert_eq!(
+            names[result..],
+            [
+                "SHOW_RESULT",
+                "SHOW_RESULT",
+                "SHOW_PREPARED",
+                "SHOW_QUESTION",
+                "SELECT_ANSWER"
+            ]
+        );
+        assert_eq!(statuses[result + 1].1["autoAdvanceMs"], 6000);
     }
 
     #[tokio::test]

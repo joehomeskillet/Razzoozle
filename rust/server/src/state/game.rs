@@ -226,6 +226,9 @@ pub struct Game {
     // Set on restore until the question a restart interrupted is open again. Its
     // confirmed answers are in the engine.
     pub interrupted_question: Option<AnswerWindow>,
+    // Client IDs connected when the answer window closed. After a restart before
+    // the reveal they still count for FlowerBattle growth, reconnected or not.
+    pub window_participants: HashSet<String>,
     // Wakes lifecycle dwell pause-loops on resume (separate from cooldown_abort).
     pub pause_resume: Arc<tokio::sync::Notify>,
     // Per-player SHOW_RESULT payloads cached at reveal time — used by setAuto to
@@ -415,6 +418,7 @@ impl Game {
             deadline_instant: None,
             question_start_at_server_ms: 0,
             interrupted_question: None,
+            window_participants: HashSet::new(),
             pause_resume: Arc::new(tokio::sync::Notify::new()),
             last_show_result_data: HashMap::new(),
             answer_count_push_pending: false,
@@ -846,6 +850,25 @@ impl Game {
             elapsed_ms: self.engine.response_time_at(get_now_ms() as i64),
             remaining_ms: remaining.as_millis() as i64,
         })
+    }
+
+    /// Players connected when the answer window closed, or now while it is open.
+    pub fn window_participants(&self) -> HashSet<String> {
+        if self.deadline_instant.is_none() {
+            return self.window_participants.clone();
+        }
+        self.players
+            .iter()
+            .filter(|player| player.connected)
+            .map(|player| player.client_id.clone())
+            .collect()
+    }
+
+    /// Time is up: no more answers, even though the phase stays SelectAnswer until
+    /// the reveal (a FlowerBattle target vote holds it for 12 s).
+    pub fn close_answer_window(&mut self) {
+        self.window_participants = self.window_participants();
+        self.deadline_instant = None;
     }
 
     /// `manager:adjustTimer`: shifts BOTH clock representations of the current

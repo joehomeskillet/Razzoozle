@@ -369,7 +369,7 @@ async fn run_lifecycle_from(
 
     loop {
         // A restart found the time already up: no new answers, straight to the
-        // reveal. FlowerBattle only grows for connected players, so wait for them.
+        // reveal. Give the devices time to come back and see it.
         let time_was_up = game_ref.lock().unwrap().engine.phase == GamePhase::SelectAnswer;
         if time_was_up {
             let abort = game_ref.lock().unwrap().arm_abort();
@@ -410,9 +410,7 @@ async fn run_lifecycle_from(
         )
         .await;
 
-        // Time is up: no more answers, even though the phase stays SelectAnswer
-        // until the reveal (a FlowerBattle target vote holds it for 12 s).
-        game_ref.lock().unwrap().deadline_instant = None;
+        game_ref.lock().unwrap().close_answer_window();
 
         {
             let bm = game_ref.lock().unwrap().bot_manager.clone();
@@ -424,6 +422,10 @@ async fn run_lifecycle_from(
         // FlowerBattle: evaluate open power-up/target votes BEFORE reveal
         // (L-04: after vote-loop wait, before reveal). Non-FLB is a no-op.
         flower_battle_tick::resolve_votes_before_reveal(&io, &game_ref, &game_id).await;
+        if !time_was_up {
+            // Without a restart, whoever is connected at the reveal counts.
+            game_ref.lock().unwrap().window_participants.clear();
+        }
 
         // Reveal now — safe to call regardless of WHY the wait ended (timeout,
         // skip, revealAnswer, all-answered): engine.reveal() is phase-guarded,
