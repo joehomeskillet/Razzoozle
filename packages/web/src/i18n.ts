@@ -78,8 +78,14 @@ await Promise.all(
     if (!match || match[1] !== initialLang || !INITIAL_NAMESPACES.includes(match[2])) {
       return
     }
-    const mod = await loader()
-    initialResources[initialLang][match[2]] = mod.default
+    try {
+      const mod = await loader()
+      initialResources[initialLang][match[2]] = mod.default
+    } catch (err) {
+      // A lost chunk must not stop the app before React renders. Browsers keep a
+      // failed import() until reload, so a retry would not fetch it again.
+      console.warn(`Locale chunk ${initialLang}/${match[2]} failed to load`, err)
+    }
   }),
 )
 
@@ -92,7 +98,8 @@ await i18n
     fallbackLng: "en",
     supportedLngs: SUPPORTED as unknown as string[],
     defaultNS: "common",
-    ns: Object.keys(initialResources[initialLang]),
+    // All of them, also the failed ones: init then loads their English fallback.
+    ns: INITIAL_NAMESPACES,
     resources: initialResources,
     partialBundledLanguages: true,
     detection: {
