@@ -647,7 +647,7 @@
       "color": "Hintergrundfarbe",
       "mode": {
         "animated": "Animiert",
-        "wallpaper": "Hintergrundbild"
+        "none": "Kein Hintergrund"
       },
       "title": "Animierter Hintergrund",
       "toggle": "Animation umschalten",
@@ -1058,7 +1058,8 @@
     "roleAll": "Alle Rollen",
     "statusAll": "Alle Status",
     "usernamePlaceholder": "z.B. max.mustermann",
-    "passwordPlaceholder": "Mindestens 6 Zeichen"
+    "passwordPlaceholder": "Mindestens 6 Zeichen",
+    "passwordTooShort": "Passwort muss mindestens 6 Zeichen lang sein"
   },
   "profile": {
     "clearInputs": "Eingaben leeren",

@@ -446,7 +446,7 @@
       "color": "Color de fondo",
       "mode": {
         "animated": "Animado",
-        "wallpaper": "Imagen de fondo"
+        "none": "Sin fondo"
       },
       "title": "Fondo animado",
       "toggle": "Activar o desactivar la animación",
@@ -1058,7 +1058,8 @@
     "bulkFailed": "Acción masiva fallida",
     "searchPlaceholder": "Buscar por nombre de usuario …",
     "usernamePlaceholder": "p. ej. max.mustermann",
-    "passwordPlaceholder": "Al menos 6 caracteres"
+    "passwordPlaceholder": "Al menos 6 caracteres",
+    "passwordTooShort": "La contraseña debe tener al menos 6 caracteres"
   },
   "profile": {
     "clearInputs": "Borrar lo introducido",

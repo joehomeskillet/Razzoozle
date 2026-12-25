@@ -647,7 +647,7 @@
       "color": "背景颜色",
       "mode": {
         "animated": "动画",
-        "wallpaper": "壁纸"
+        "none": "无背景"
       },
       "title": "动画背景",
       "toggle": "切换动画",
@@ -1058,7 +1058,8 @@
     "bulkFailed": "批量操作失败",
     "searchPlaceholder": "按用户名搜索 …",
     "usernamePlaceholder": "例如 max.mustermann",
-    "passwordPlaceholder": "至少 6 个字符"
+    "passwordPlaceholder": "至少 6 个字符",
+    "passwordTooShort": "密码至少需要 6 个字符"
   },
   "profile": {
     "clearInputs": "清空输入",

@@ -160,10 +160,15 @@ vi.mock(
     default: () => <div data-testid="animation-controls-stub" />,
   }),
 )
+const animatedBgPropsSpy = vi.fn<(props: Record<string, unknown>) => void>()
+
 vi.mock(
   "@razzoozle/web/features/manager/components/configurations/AnimatedBackgroundControls",
   () => ({
-    default: () => <div data-testid="animated-background-stub" />,
+    default: (props: Record<string, unknown>) => {
+      animatedBgPropsSpy(props)
+      return <div data-testid="animated-background-stub" />
+    },
   }),
 )
 vi.mock(
@@ -303,5 +308,22 @@ describe("ConfigTheme — ActionFooterCompact (WP-b-6)", () => {
     expect(lastAlertDialogProps?.open).toBe(false)
     expect(lastAlertDialogProps?.title).toBe("manager:theme.templates.delete")
     expect(lastAlertDialogProps?.confirmLabel).toBe("common:delete")
+  })
+
+  it("does not render the ineffective Backgrounds scrim card or scrim slider", () => {
+    const html = renderTheme()
+
+    expect(html).not.toContain('id="theme-scrim"')
+    expect(html).not.toContain("manager:theme.backgrounds")
+  })
+
+  it("does not pass wallpaper upload controls to AnimatedBackgroundControls", () => {
+    animatedBgPropsSpy.mockClear()
+    renderTheme()
+
+    expect(animatedBgPropsSpy).toHaveBeenCalledTimes(1)
+    const props = animatedBgPropsSpy.mock.calls[0]?.[0]
+    expect(props).toBeDefined()
+    expect(props?.renderWallpaperUpload).toBeUndefined()
   })
 })

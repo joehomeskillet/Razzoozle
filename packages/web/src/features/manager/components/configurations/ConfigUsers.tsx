@@ -1,3 +1,4 @@
+import { hasMinPasswordLength } from "@razzoozle/common/validators/auth"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
@@ -119,6 +120,10 @@ const ConfigUsers = () => {
       toast.error(t("manager:users.invalidInput"))
       return
     }
+    if (!hasMinPasswordLength(password)) {
+      toast.error(t("manager:users.passwordTooShort"))
+      return
+    }
 
     setCreating(true)
     try {
@@ -165,12 +170,17 @@ const ConfigUsers = () => {
       toast.error(t("manager:users.passwordRequired"))
       return
     }
+    if (!hasMinPasswordLength(resetNewPassword)) {
+      toast.error(t("manager:users.passwordTooShort"))
+      return
+    }
 
     setResettingPassword(true)
     try {
       const response = await resetUserPasswordApi(targetUser.id, resetNewPassword)
       if (!response.ok) {
-        throw new Error(`status ${response.status}`)
+        toast.error((await parseErrorMessage(response)) ?? t("manager:users.resetFailed"))
+        return
       }
 
       toast.success(t("manager:users.passwordReset"))
