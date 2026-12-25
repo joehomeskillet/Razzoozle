@@ -63,6 +63,10 @@ export interface MessageGameId {
   // E-11rev (WP #878/#879): host override after a soft START_WARNING — re-emitting
   // START_GAME with `confirmed: true` skips the soft start gate.
   confirmed?: boolean
+  // The screen (status name) and question the host clicked on. The server drops
+  // a command that arrives after the game has moved on.
+  screen?: string
+  questionIndex?: number
 }
 
 export interface SocketAuthPayload {

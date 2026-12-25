@@ -8,7 +8,7 @@ use crate::state::Game;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{AckSender, Data, SocketRef};
 use std::collections::HashSet;
 use std::sync::Arc;
 use tracing::warn;
@@ -22,7 +22,8 @@ fn register_kick_player(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::KICK_PLAYER, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
+            ack.send(&true).ok();
             let game_id_opt = payload.get("gameId").and_then(|v| v.as_str()).map(|s| s.to_string());
             let player_id_opt = payload.get("playerId").and_then(|v| v.as_str()).map(|s| s.to_string());
             let ctx = ctx.clone();
@@ -133,7 +134,8 @@ fn register_add_bots(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::ADD_BOTS, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
+            ack.send(&true).ok();
             let ctx = ctx.clone();
 
             tokio::spawn(async move {

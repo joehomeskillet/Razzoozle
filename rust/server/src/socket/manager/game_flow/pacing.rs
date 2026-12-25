@@ -13,7 +13,7 @@ use razzoozle_protocol::constants;
 use razzoozle_protocol::status::{
     GameStatus, ShowLeaderboardData, ShowRoundRecapData, ShowStartData, Status, WaitData,
 };
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{AckSender, Data, SocketRef};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::{info, warn};
 
@@ -43,7 +43,8 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::ADJUST_TIMER, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
+            ack.send(&true).ok();
             let game_id_opt = payload.get("gameId").and_then(|v| v.as_str()).map(|s| s.to_string());
             let delta_seconds = payload
                 .get("deltaSeconds")
@@ -130,6 +131,10 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                 let delta_clamped = delta_seconds.clamp(-60, 60);
 
                 let mut game = game_ref.lock().unwrap();
+                if game.is_outdated_host_command(&payload) {
+                    info!("manager:adjustTimer ignored: outdated, gameId={}", game_id);
+                    return;
+                }
                 if game.paused || !game.answer_window_open() {
                     info!(
                         "manager:adjustTimer ignored: paused={}, phase={:?}, window_open={}, gameId={}",
@@ -243,7 +248,8 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::PAUSE_GAME, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
+            ack.send(&true).ok();
             let game_id_opt = payload.get("gameId").and_then(|v| v.as_str()).map(|s| s.to_string());
             let ctx = ctx.clone();
 
@@ -315,6 +321,11 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                 }
 
                 let mut game = game_ref.lock().unwrap();
+
+                if game.is_outdated_host_command(&payload) {
+                    info!("manager:pauseGame ignored: outdated, gameId={}", game_id);
+                    return;
+                }
 
                 if game.paused {
                     info!("manager:pauseGame ignored: already paused, gameId={}", game_id);
@@ -395,7 +406,8 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::RESUME_GAME, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
+            ack.send(&true).ok();
             let game_id_opt = payload.get("gameId").and_then(|v| v.as_str()).map(|s| s.to_string());
             let ctx = ctx.clone();
 

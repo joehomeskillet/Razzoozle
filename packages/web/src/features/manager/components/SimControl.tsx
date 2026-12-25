@@ -44,13 +44,13 @@ const SimControl = () => {
     }, []),
   )
 
-  const addBots = () => {
+  const addBots = async () => {
     if (!gameId || count < 1 || windowOpen) {
       return
     }
 
     setError(null)
-    if (sendCommand(EVENTS.MANAGER.ADD_BOTS, { gameId, count })) {
+    if (await sendCommand(EVENTS.MANAGER.ADD_BOTS, { gameId, count })) {
       setOpen(false)
     }
   }

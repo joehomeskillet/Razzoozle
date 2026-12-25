@@ -98,8 +98,8 @@ const ExperienceStartWarning = ({ gameId }: ExperienceStartWarningProps) => {
     setWarning(payload)
   })
 
-  const handleConfirm = () => {
-    const sent = sendCommand(EVENTS.MANAGER.START_GAME, {
+  const handleConfirm = async () => {
+    const sent = await sendCommand(EVENTS.MANAGER.START_GAME, {
       gameId: gameId ?? undefined,
       confirmed: true,
     })
@@ -109,7 +109,7 @@ const ExperienceStartWarning = ({ gameId }: ExperienceStartWarningProps) => {
   return (
     <ExperienceStartWarningView
       warning={warning}
-      onConfirm={handleConfirm}
+      onConfirm={() => void handleConfirm()}
       onDismiss={() => setWarning(null)}
     />
   )

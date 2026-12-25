@@ -38,13 +38,13 @@ interface Props {
 const RoundRecap = ({ data: { roundRecap }, controls = true }: Props) => {
   const { sendCommand } = useHostCommand()
   const { gameId } = useManagerStore()
-  // RecapSequence completes once per mount. An unsent advance starts it again,
-  // otherwise the host would have no way off this screen after an outage.
+  // RecapSequence completes once per mount. An advance the server did not confirm
+  // starts it again, otherwise the host would have no way off this screen.
   const [attempt, setAttempt] = useState(0)
 
-  const handleComplete = useCallback(() => {
+  const handleComplete = useCallback(async () => {
     if (!gameId) return
-    if (!sendCommand(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId })) {
+    if (!(await sendCommand(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId }))) {
       setAttempt((count) => count + 1)
     }
   }, [sendCommand, gameId])

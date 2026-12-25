@@ -23,7 +23,17 @@ const frames = vi.hoisted(() => {
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
-const connection = vi.hoisted(() => ({ isConnected: true, socket: { emit: vi.fn() } }))
+const connection = vi.hoisted(() => ({
+  isConnected: true,
+  socket: {
+    emit: vi.fn((_event: string, _payload: unknown, ack: (error: null, done: boolean) => void) =>
+      ack(null, true),
+    ),
+    connected: true,
+    sendBuffer: [],
+    timeout: (): unknown => connection.socket,
+  },
+}))
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => ({ ...connection }),
   useEvent: vi.fn(),
@@ -160,7 +170,7 @@ const hostButton = (name: string, node: DomElement = container): ButtonProps | u
 }
 
 it("sends no host command while offline and lets a lost click be repeated", async () => {
-  const onNext = vi.fn(() => connection.isConnected)
+  const onNext = vi.fn(async () => connection.isConnected)
   const showHost = (isConnected: boolean) => {
     connection.isConnected = isConnected
 
@@ -173,18 +183,18 @@ it("sends no host command while offline and lets a lost click be repeated", asyn
   const nextBlocked = () => next().className.includes("pointer-events-none")
 
   await showHost(false)
-  act(() => auto().onClick())
+  await act(async () => auto().onClick())
   expect(connection.socket.emit).not.toHaveBeenCalled()
   expect(auto()["aria-pressed"]).toBe(false)
-  act(() => next().onClick())
+  await act(async () => next().onClick())
   expect(onNext).toHaveBeenCalledOnce()
   expect(nextBlocked()).toBe(false)
 
   await showHost(true)
-  act(() => auto().onClick())
+  await act(async () => auto().onClick())
   expect(connection.socket.emit).toHaveBeenCalledOnce()
   expect(auto()["aria-pressed"]).toBe(true)
-  act(() => next().onClick())
+  await act(async () => next().onClick())
   expect(nextBlocked()).toBe(true)
 
   // That click was lost with the connection; the button must not stay blocked.

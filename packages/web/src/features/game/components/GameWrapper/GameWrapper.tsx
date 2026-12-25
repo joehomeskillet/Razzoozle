@@ -62,7 +62,8 @@ type Props = PropsWithChildren & {
    */
   hidePlayerTopbar?: boolean
   /** Returns false when the command was not sent. */
-  onNext?: () => boolean | undefined
+  // Resolves to false when the advance was not confirmed and may be repeated.
+  onNext?: () => Promise<boolean> | undefined
   onBack?: () => void
   /** Extra phase action, rendered next to the exit button. */
   toolbarAction?: ReactNode
@@ -133,9 +134,9 @@ const GameWrapper = ({
     presenting && (manager === true || statusName !== STATUS.FINISHED)
   useWakeLock(keepScreenAwake)
 
-  const toggleAuto = () => {
+  const toggleAuto = async () => {
     const nextAuto = !autoOn
-    const sent = sendCommand(EVENTS.MANAGER.SET_AUTO, {
+    const sent = await sendCommand(EVENTS.MANAGER.SET_AUTO, {
       gameId: gameId ?? undefined,
       auto: nextAuto,
     })
@@ -187,8 +188,8 @@ const GameWrapper = ({
   }, [statusName])
 
   const handleNext = () => {
-    if (onNext?.() === false) {
-      return
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current)
     }
 
     setIsDisabled(true)
@@ -199,6 +200,9 @@ const GameWrapper = ({
       setIsDisabled(false)
       timeoutRef.current = null
     }, 5000)
+    void onNext?.()?.then((sent) => {
+      if (!sent) setIsDisabled(false)
+    })
   }
 
   const audience = audienceFromWrapperProps(manager, controls)

@@ -15,7 +15,7 @@ use crate::socket::status_emit;
 use crate::state::Game;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{AckSender, Data, SocketRef};
 use socketioxide::SocketIo;
 use std::sync::{Arc, Mutex};
 use tracing::{info, warn};
@@ -32,7 +32,8 @@ fn register_reveal_answer(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::REVEAL_ANSWER, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
+            ack.send(&true).ok();
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
@@ -75,6 +76,11 @@ fn register_reveal_answer(socket: &SocketRef, ctx: HandlerCtx) {
                             }
                         }
 
+                        if game_ref.lock().unwrap().is_outdated_host_command(&payload) {
+                            info!("manager:revealAnswer ignored: outdated, gameId={}", game_id);
+                            return;
+                        }
+
                         lifecycle::request_abort(&game_ref, GamePhase::SelectAnswer);
                     }
                 }
@@ -89,7 +95,8 @@ fn register_show_leaderboard(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::SHOW_LEADERBOARD, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
+            ack.send(&true).ok();
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
@@ -119,6 +126,11 @@ fn register_show_leaderboard(socket: &SocketRef, ctx: HandlerCtx) {
                                 socket.emit(constants::manager::UNAUTHORIZED, &serde_json::json!([])).ok();
                                 return;
                             }
+                        }
+
+                        if game_ref.lock().unwrap().is_outdated_host_command(&payload) {
+                            info!("manager:showLeaderboard ignored: outdated, gameId={}", game_id);
+                            return;
                         }
 
                         // Diagnostic (#9): capture the ACTUAL engine phase at click

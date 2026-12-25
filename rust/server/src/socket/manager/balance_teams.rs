@@ -8,7 +8,7 @@ use crate::is_game_host;
 use crate::state::TEAMS;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{AckSender, Data, SocketRef};
 use tracing::warn;
 
 /// Count of connected players currently on each TEAMS slot (unassigned ignored).
@@ -137,7 +137,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::BALANCE_TEAMS, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
+            ack.send(&true).ok();
             let ctx = ctx.clone();
 
             tokio::spawn(async move {

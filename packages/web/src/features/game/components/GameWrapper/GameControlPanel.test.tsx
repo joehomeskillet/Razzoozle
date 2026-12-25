@@ -10,6 +10,12 @@ import {
 import type { Status } from "@razzoozle/web/features/game/utils/createStatus"
 
 const emit = vi.hoisted(() => vi.fn())
+const socket = vi.hoisted(() => ({
+  emit,
+  connected: true,
+  sendBuffer: [],
+  timeout: (): unknown => socket,
+}))
 
 const labels: Record<string, string> = {
   "game:controls.revealAnswer": "Auflösen",
@@ -26,7 +32,7 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({ socket: { emit }, isConnected: true }),
+  useSocket: () => ({ socket, isConnected: true }),
 }))
 
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
@@ -225,17 +231,21 @@ describe("GameControlPanel", () => {
     expect(emit).toHaveBeenNthCalledWith(1, EVENTS.MANAGER.ADJUST_TIMER, {
       gameId: "gk04-game",
       deltaSeconds: -10,
-    })
+      screen: STATUS.SELECT_ANSWER,
+    }, expect.any(Function))
     expect(emit).toHaveBeenNthCalledWith(2, EVENTS.MANAGER.ADJUST_TIMER, {
       gameId: "gk04-game",
       deltaSeconds: 10,
-    })
+      screen: STATUS.SELECT_ANSWER,
+    }, expect.any(Function))
     expect(emit).not.toHaveBeenCalledWith(
       EVENTS.MANAGER.SKIP_QUESTION,
+      expect.anything(),
       expect.anything(),
     )
     expect(emit).not.toHaveBeenCalledWith(
       EVENTS.MANAGER.REVEAL_ANSWER,
+      expect.anything(),
       expect.anything(),
     )
 

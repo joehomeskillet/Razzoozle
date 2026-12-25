@@ -466,6 +466,26 @@ impl Game {
         }
     }
 
+    /// True when a host command belongs to a screen this game has already left.
+    /// The host names the status and question it clicked on, so a click that was
+    /// delayed on the way cannot act on a later phase or round. A command that
+    /// names neither is not restricted.
+    pub fn is_outdated_host_command(&self, payload: &serde_json::Value) -> bool {
+        let screen_left = match (
+            payload.get("screen").and_then(|v| v.as_str()),
+            &self.last_manager_status,
+        ) {
+            (Some(screen), Some((status, _))) => screen != Self::status_wire_name(status),
+            _ => false,
+        };
+        let question_left = payload
+            .get("questionIndex")
+            .and_then(|v| v.as_u64())
+            .is_some_and(|index| index != self.engine.current_question_index as u64);
+
+        screen_left || question_left
+    }
+
     /// Wire-format status name (e.g. `"SHOW_QUESTION"`) for reconnect payloads.
     pub fn status_wire_name(status: &Status) -> String {
         serde_json::to_value(status)

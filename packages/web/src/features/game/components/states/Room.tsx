@@ -101,7 +101,7 @@ const Room = ({ data, controls = true }: Props) => {
       return
     }
 
-    sendCommand(EVENTS.MANAGER.KICK_PLAYER, {
+    void sendCommand(EVENTS.MANAGER.KICK_PLAYER, {
       gameId,
       playerId,
     })
@@ -111,7 +111,7 @@ const Room = ({ data, controls = true }: Props) => {
     if (!gameId) {
       return
     }
-    sendCommand(EVENTS.MANAGER.BALANCE_TEAMS, { gameId })
+    void sendCommand(EVENTS.MANAGER.BALANCE_TEAMS, { gameId })
   }
 
   const teamsUnbalanced = isTeamsUnbalanced(playerList)

@@ -5,7 +5,6 @@ import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useBackConfirmation } from "@razzoozle/web/features/game/hooks/useBackConfirmation"
 import Podium from "@razzoozle/web/features/game/components/states/Podium"
@@ -90,13 +89,12 @@ const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
 const ManagerGamePage = () => {
   const navigate = useNavigate()
   const { gameId: gameIdParam } = useParams({ from: "/party/manager/$gameId" })
-  const { socket } = useSocket()
-  const { sendCommand } = useHostCommand()
+  const { sendCommand, sendNow } = useHostCommand()
   const { gameId, reset, terminalView } = useManagerStore()
   const { setQuestionStates } = useQuestionStore()
   const { t } = useTranslation()
   const [confirmExit, setConfirmExit] = useState(false)
-  // Set once the host ends the game, so the server's GAME.RESET echo of our own
+  // Set while the host ends the game, so the server's GAME.RESET echo of our own
   // MANAGER.LEAVE is not reported as an error while the route is still leaving.
   const hasLeftRef = useRef(false)
 
@@ -120,11 +118,21 @@ const ManagerGamePage = () => {
   const backConfirmation = useBackConfirmation(Boolean(status))
 
   // The only place that tells the server the host is gone for good. Merely
-  // leaving the route must not park or end the running game. Not a command to a
-  // phase: sent offline, it may and should still arrive after the reconnect.
-  const performExit = () => {
+  // leaving the route must not park or end the running game. The route is only
+  // left once the server has confirmed, so a lost exit is not taken for done.
+  const performExit = async () => {
+    if (hasLeftRef.current) {
+      return true
+    }
+
     hasLeftRef.current = true
-    socket.emit(EVENTS.MANAGER.LEAVE, { gameId: gameIdParam })
+
+    if (!(await sendNow(EVENTS.MANAGER.LEAVE, { gameId: gameIdParam }))) {
+      hasLeftRef.current = false
+      handleExitDialogChange(false)
+
+      return false
+    }
 
     if (backConfirmation.status === "blocked") {
       backConfirmation.proceed()
@@ -134,12 +142,19 @@ const ManagerGamePage = () => {
 
     reset()
     setQuestionStates(null)
+
+    return true
   }
 
   const handleExitDialogChange = (open: boolean) => {
     setConfirmExit(open)
 
-    if (!open && backConfirmation.status === "blocked") {
+    // While the exit is on its way, the held browser Back stays open for it.
+    if (
+      !open &&
+      !hasLeftRef.current &&
+      backConfirmation.status === "blocked"
+    ) {
       backConfirmation.reset()
     }
   }
@@ -150,9 +165,7 @@ const ManagerGamePage = () => {
     }
 
     if (status.name === STATUS.FINISHED) {
-      performExit()
-
-      return
+      return performExit()
     }
 
     if (!gameId) {
@@ -171,7 +184,7 @@ const ManagerGamePage = () => {
     if (!gameId) {
       return
     }
-    sendCommand(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId })
+    void sendCommand(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId })
   }
 
   if (!status) {
@@ -313,7 +326,7 @@ const ManagerGamePage = () => {
                   {t("common:cancel", { defaultValue: "Abbrechen" })}
                 </AlertDialog.Cancel>
                 <AlertDialog.Action
-                  onClick={performExit}
+                  onClick={() => void performExit()}
                   className="focus-visible:ring-primary/60 min-h-11 rounded-[var(--radius-theme)] bg-red-600 px-4 py-2 text-base font-semibold text-white hover:bg-red-700 focus-visible:ring-2 focus-visible:outline-none"
                 >
                   {t("manager:exit.confirm", { defaultValue: "Beenden" })}

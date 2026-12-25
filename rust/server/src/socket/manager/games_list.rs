@@ -7,7 +7,7 @@ use crate::state::socket_role;
 use crate::state::GameRegistry;
 use razzoozle_protocol::constants;
 use serde_json::json;
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{AckSender, Data, SocketRef};
 use socketioxide::SocketIo;
 use tokio::sync::RwLock;
 use tracing::{info, warn};
@@ -130,7 +130,7 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::END_GAME, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
@@ -146,6 +146,7 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
+                        ack.send(&false).ok();
                         return;
                     }
                 };
@@ -157,7 +158,9 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
                         let game = game_ref.lock().unwrap();
                         is_game_host(&game, &payload, &ctx.client_id, Some(&user))
                     } else {
-                        false
+                        // Already ended, for example by an attempt whose answer was lost.
+                        ack.send(&true).ok();
+                        return;
                     }
                 };
 
@@ -166,10 +169,12 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
                         "END_GAME denied: not game host (game={}, client_id={})",
                         game_id, ctx.client_id
                     );
+                    ack.send(&false).ok();
                     return;
                 }
 
                 remove_game_and_reset(&ctx.registry, &ctx.io, &game_id).await;
+                ack.send(&true).ok();
             });
         }
     });
@@ -179,7 +184,9 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::LEAVE, {
         let ctx = ctx.clone();
 
-        move |_socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        // The ack only says that the server is done with the request. A denied host
+        // has nothing to end here and must still be able to go.
+        move |_socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
@@ -193,6 +200,7 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
                     Some(user) => user,
                     None => {
                         warn!("LEAVE denied: not authenticated (game={})", game_id);
+                        ack.send(&true).ok();
                         return;
                     }
                 };
@@ -217,6 +225,7 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
                         "LEAVE denied: not game host (game={}, client_id={})",
                         game_id, ctx.client_id
                     );
+                    ack.send(&true).ok();
                     return;
                 }
 
@@ -235,6 +244,7 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
                         registry.mark_game_as_empty(game_id);
                     }
                 }
+                ack.send(&true).ok();
             });
         }
     });
@@ -279,6 +289,63 @@ mod tests {
         assert_eq!(leave_action(GamePhase::ShowRoundRecap), LeaveAction::Park);
         assert_eq!(leave_action(GamePhase::ShowLeaderboard), LeaveAction::Park);
         assert_eq!(leave_action(GamePhase::ShowStart), LeaveAction::Park);
+    }
+
+    /// The host only leaves the screen, or reads "ended", once this answer is there.
+    #[tokio::test]
+    async fn ending_and_leaving_a_game_is_confirmed_after_it_happened() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::state::{GameRegistry, QuizFixture};
+
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(1).await;
+        let _server = crate::socket::test_support::AbortOnDrop(server);
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("quiz".into(), quiz);
+        let mut create = |owner| {
+            registry
+                .create_game(
+                    format!("socket-{owner}"),
+                    Some("quiz".into()),
+                    format!("client-{owner}"),
+                    Some(owner),
+                    false,
+                    serde_json::json!({ "enabled": false }),
+                    None,
+                )
+                .unwrap()
+                .0
+        };
+        let (ended, left, foreign) = (create(7), create(7), create(9));
+        let registry = std::sync::Arc::new(RwLock::new(registry));
+        let ctx = HandlerCtx {
+            registry: registry.clone(),
+            io,
+            client_id: "host-client".into(),
+            db_pool: None,
+            session_token: Some(crate::socket::p1_test_session(7, "user")),
+            satellite_token: None,
+            user_cache: std::sync::Arc::new(RwLock::new(None)),
+        };
+        register_end_game(&sockets[0], ctx.clone());
+        register_leave(&sockets[0], ctx);
+
+        for (event, game_id, answer, still_there) in [
+            (constants::manager::END_GAME, &ended, "431[true]", false),
+            // The answer to the first attempt was lost, the host tries again.
+            (constants::manager::END_GAME, &ended, "431[true]", false),
+            (constants::manager::END_GAME, &foreign, "431[false]", true),
+            (constants::manager::LEAVE, &left, "431[true]", false),
+        ] {
+            clients[0]
+                .emit_with_ack(event, Some(serde_json::json!({ "gameId": game_id })))
+                .await;
+            assert!(clients[0].poll_packets().await.contains(answer), "{event}");
+            assert_eq!(
+                registry.read().await.get_game_by_id(game_id).is_some(),
+                still_there
+            );
+        }
     }
 
     #[tokio::test]

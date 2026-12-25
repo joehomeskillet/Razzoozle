@@ -17,7 +17,7 @@ use crate::socket::status_emit::broadcast_status;
 use razzoozle_engine::state::{GameError, GamePhase};
 use razzoozle_protocol::constants;
 use razzoozle_protocol::status::GameStatus;
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{AckSender, Data, SocketRef};
 use std::time::Duration;
 use tracing::{info, warn};
 
@@ -49,7 +49,8 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::START_GAME, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
+            ack.send(&true).ok();
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
@@ -366,7 +367,8 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::SET_AUTO, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
+            ack.send(&true).ok();
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
@@ -541,7 +543,8 @@ fn register_next_question(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::NEXT_QUESTION, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
+            ack.send(&true).ok();
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
@@ -613,6 +616,11 @@ fn register_next_question(socket: &SocketRef, ctx: HandlerCtx) {
                         }
                     }
 
+                    if game_ref.lock().unwrap().is_outdated_host_command(&payload) {
+                        info!("manager:nextQuestion ignored: outdated, gameId={}", game_id);
+                        return;
+                    }
+
                     if game_ref.lock().unwrap().paused {
                         info!("manager:nextQuestion ignored: game is paused, gameId={}", game_id);
                         return;
@@ -647,7 +655,8 @@ fn register_skip_question(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::SKIP_QUESTION, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
+            ack.send(&true).ok();
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
@@ -726,6 +735,11 @@ fn register_skip_question(socket: &SocketRef, ctx: HandlerCtx) {
                         }
                     }
 
+                    if game_ref.lock().unwrap().is_outdated_host_command(&payload) {
+                        info!("manager:skipQuestion ignored: outdated, gameId={}", game_id);
+                        return;
+                    }
+
                     let fired = lifecycle::request_abort(&game_ref, GamePhase::SelectAnswer);
                     info!(
                         "manager:skipQuestion abort {} for gameId={}",
@@ -749,7 +763,8 @@ fn register_abort_quiz(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::ABORT_QUIZ, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
+            ack.send(&true).ok();
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
@@ -821,6 +836,11 @@ fn register_abort_quiz(socket: &SocketRef, ctx: HandlerCtx) {
                         }
                     }
 
+                    if game_ref.lock().unwrap().is_outdated_host_command(&payload) {
+                        info!("manager:abortQuiz ignored: outdated, gameId={}", game_id);
+                        return;
+                    }
+
                     let fired = lifecycle::request_abort(&game_ref, GamePhase::SelectAnswer);
                     info!(
                         "manager:abortQuiz abort {} for gameId={}",
@@ -884,6 +904,106 @@ mod tests {
             },
         );
         Arc::new(Mutex::new(game))
+    }
+
+    /// A click delayed in the network arrives when the game shows something else.
+    #[tokio::test]
+    async fn delayed_host_commands_never_reach_a_later_screen_or_question() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::state::GameRegistry;
+        use tokio::sync::RwLock;
+
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(1).await;
+        let _server = crate::socket::test_support::AbortOnDrop(server);
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                sockets[0].id.to_string(),
+                Some("quiz".into()),
+                "host-client".into(),
+                Some(7),
+                false,
+                serde_json::json!({ "enabled": false }),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let ctx = HandlerCtx {
+            registry: Arc::new(RwLock::new(registry)),
+            io,
+            client_id: "host-client".into(),
+            db_pool: None,
+            session_token: Some(crate::socket::p1_test_session(7, "user")),
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        };
+        register(&sockets[0], ctx.clone());
+        super::super::game_state::register(&sockets[0], ctx);
+
+        for (event, phase, screen) in [
+            (
+                constants::manager::ABORT_QUIZ,
+                GamePhase::SelectAnswer,
+                "SELECT_ANSWER",
+            ),
+            (
+                constants::manager::SKIP_QUESTION,
+                GamePhase::SelectAnswer,
+                "SELECT_ANSWER",
+            ),
+            (
+                constants::manager::REVEAL_ANSWER,
+                GamePhase::SelectAnswer,
+                "SELECT_ANSWER",
+            ),
+            (
+                constants::manager::SHOW_LEADERBOARD,
+                GamePhase::ShowRoundRecap,
+                "SHOW_ROUND_RECAP",
+            ),
+            (
+                constants::manager::NEXT_QUESTION,
+                GamePhase::ShowLeaderboard,
+                "SHOW_LEADERBOARD",
+            ),
+        ] {
+            let advanced = {
+                let mut game = game_ref.lock().unwrap();
+                game.engine.phase = phase;
+                game.engine.current_question_index = 1;
+                game.last_manager_status = Some((
+                    serde_json::from_value(serde_json::json!(screen)).unwrap(),
+                    serde_json::json!({}),
+                ));
+                game.arm_abort()
+            };
+            let command = |screen: &str, question_index: usize| {
+                serde_json::json!({
+                    "gameId": game_id,
+                    "screen": screen,
+                    "questionIndex": question_index,
+                })
+            };
+
+            clients[0].emit(event, command(screen, 0)).await;
+            clients[0].emit(event, command("SHOW_RESPONSES", 1)).await;
+            tokio::time::timeout(Duration::from_millis(150), advanced.notified())
+                .await
+                .expect_err(event);
+
+            clients[0]
+                .emit_with_ack(event, Some(command(screen, 1)))
+                .await;
+            tokio::time::timeout(Duration::from_secs(2), advanced.notified())
+                .await
+                .expect(event);
+            assert!(
+                clients[0].poll_packets().await.contains("431[true]"),
+                "{event}"
+            );
+        }
     }
 
     #[test]

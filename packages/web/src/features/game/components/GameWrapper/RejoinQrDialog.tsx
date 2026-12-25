@@ -32,10 +32,10 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
   const isPaused = statusName === STATUS.PAUSED
   const canPause = statusName === STATUS.SHOW_LEADERBOARD
   const pauseGame = () => {
-    sendCommand(EVENTS.MANAGER.PAUSE_GAME, { gameId: gameId ?? undefined })
+    void sendCommand(EVENTS.MANAGER.PAUSE_GAME, { gameId: gameId ?? undefined })
   }
   const resumeGame = () => {
-    sendCommand(EVENTS.MANAGER.RESUME_GAME, { gameId: gameId ?? undefined })
+    void sendCommand(EVENTS.MANAGER.RESUME_GAME, { gameId: gameId ?? undefined })
   }
 
   return (
