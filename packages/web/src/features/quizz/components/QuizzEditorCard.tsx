@@ -5,7 +5,16 @@ import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import { type QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import QuestionPreview from "@razzoozle/web/features/quizz/components/QuestionPreview"
 import clsx from "clsx"
-import { Check, Copy, GripVertical, Music, Trash2, Video } from "lucide-react"
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Copy,
+  GripVertical,
+  Music,
+  Trash2,
+  Video,
+} from "lucide-react"
 import { useState, type KeyboardEvent, type MouseEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { twMerge } from "tailwind-merge"
@@ -34,16 +43,21 @@ const SlideMedia = ({ media }: { media?: QuestionMedia }) => {
 
 // Always visible with a 44px target: touch devices have no hover (design.md D8).
 const actionClass =
-  "flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-lg text-[var(--ink-subtle)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+  "flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-lg text-ink-subtle transition-colors hover:bg-surface-3 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+const moveActionClass = `${actionClass} disabled:pointer-events-none disabled:opacity-40`
 
 /** DOM id of a slide's select button, used to move the focus there. */
 export const slideElementId = (questionId: string) => `slide-${questionId}`
+
+export const slideMoveElementId = (questionId: string, step: -1 | 1) =>
+  `${slideElementId(questionId)}-move-${step}`
 
 interface Props {
   question: QuestionWithId
   index: number
   isActive: boolean
   canDelete: boolean
+  canMoveDown: boolean
   /** True when this card is part of the multi-select set. */
   selected?: boolean
   /**
@@ -55,6 +69,7 @@ interface Props {
   onToggleSelect: () => void
   onDuplicate: () => void
   onDelete: () => void
+  onMove: (_step: -1 | 1) => void
   /** Wires the library's pointer, touch and keyboard sensors to the handle. */
   dragHandleProps?: DraggableProvidedDragHandleProps | null
   /** Background image asset ref (from the quiz's theme). */
@@ -68,11 +83,13 @@ const QuizzEditorCard = ({
   index,
   isActive,
   canDelete,
+  canMoveDown,
   selected = false,
   onClick,
   onToggleSelect,
   onDuplicate,
   onDelete,
+  onMove,
   dragHandleProps,
   backgroundImage,
   backgroundGradient,
@@ -145,7 +162,7 @@ const QuizzEditorCard = ({
         <QuestionPreview question={question} />
       </div>
 
-      <div className="flex border-t border-[var(--line)]">
+      <div className="flex flex-wrap border-t border-[var(--line)]">
         <button
           type="button"
           {...dragHandleProps}
@@ -207,6 +224,31 @@ const QuizzEditorCard = ({
             onConfirm={onDelete}
           />
         )}
+
+        <div className="flex basis-full">
+          <button
+            id={slideMoveElementId(question.id, -1)}
+            type="button"
+            disabled={index === 0}
+            onClick={() => onMove(-1)}
+            aria-label={t("quizz:sequencing.moveUp")}
+            aria-describedby={slideElementId(question.id)}
+            className={moveActionClass}
+          >
+            <ArrowUp className="size-4" aria-hidden />
+          </button>
+          <button
+            id={slideMoveElementId(question.id, 1)}
+            type="button"
+            disabled={!canMoveDown}
+            onClick={() => onMove(1)}
+            aria-label={t("quizz:sequencing.moveDown")}
+            aria-describedby={slideElementId(question.id)}
+            className={moveActionClass}
+          >
+            <ArrowDown className="size-4" aria-hidden />
+          </button>
+        </div>
       </div>
     </div>
   )
