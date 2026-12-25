@@ -247,13 +247,13 @@ async function resolvePyramidSceneAssets(
 }
 
 /** Read the canvas's CSS pixel size for the renderer init/resize path. */
-function readCanvasSize(canvas: HTMLCanvasElement): {
+function readCanvasSize(box: HTMLElement): {
   width: number
   height: number
 } {
   return {
-    width: Math.max(1, canvas.clientWidth || 1),
-    height: Math.max(1, canvas.clientHeight || 1),
+    width: Math.max(1, box.clientWidth || 1),
+    height: Math.max(1, box.clientHeight || 1),
   }
 }
 
@@ -281,7 +281,9 @@ export async function attachPyramidPixiApplication(
     environment.devicePixelRatio || 1,
     options.maxDpr ?? (options.quality === "low" ? 2 : 3),
   )
-  const { width, height } = readCanvasSize(canvas)
+  // Pixi autoDensity pins the canvas size inline. Only its host follows layout.
+  const box = canvas.parentElement ?? canvas
+  const { width, height } = readCanvasSize(box)
 
   const app = await createApplication({
     canvas,
@@ -369,7 +371,7 @@ export async function attachPyramidPixiApplication(
 
     const resize = (): void => {
       if (cleanupRunning || cleanupComplete || !scene) return
-      const size = readCanvasSize(canvas)
+      const size = readCanvasSize(box)
       app.renderer.resize(size.width, size.height)
       scene.updateLayout(size.width, size.height)
       if (prefersReducedMotion && environment.document.visibilityState !== "hidden") {
@@ -378,7 +380,7 @@ export async function attachPyramidPixiApplication(
     }
 
     resizeObserver = new environment.ResizeObserver(() => resize())
-    resizeObserver.observe(canvas)
+    resizeObserver.observe(box)
     observingCanvas = true
 
     environment.document.addEventListener(

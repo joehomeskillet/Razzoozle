@@ -1,0 +1,323 @@
+// Browser checks for solo, practice, study and public results. No server.
+// From packages/web run playwright test --config src/__tests__/e2e/playwright.config.ts soloPagesBounds
+// Set SOLO_SHOTS_DIR to keep screenshots.
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { expect, test, type Locator, type Page } from "@playwright/test"
+import tailwindcss from "@tailwindcss/vite"
+import { build } from "vite"
+import game from "../../locales/de/game.json" with { type: "json" }
+import common from "../../locales/de/common.json" with { type: "json" }
+
+const SRC = fileURLToPath(new URL("../../", import.meta.url))
+const ENTRY = "solo-pages-fixture"
+const SOCKET = "solo-pages-socket"
+const subject = "Winterlandschaften und Berufsbildungszusammenarbeit"
+const fixture = { js: "", css: "" }
+const choice = { type: "choice", question: "Wie heisst die Hauptstadt von Frankreich?", answers: ["Paris", "Rom", "Bern", "Wien"], time: 60, cooldown: 1 }
+const study = [
+  { ...choice, solutions: [0] },
+  { type: "matching", question: "Ordne die Hauptstädte zu.", leftItems: [{ label: "Frankreich", options: ["Rom", "Paris"], correctIndex: 1 }] },
+  { type: "fill-blank", question: "Der Himmel ist …", slots: [{ options: ["grün", "blau"], correctIndex: 1 }] },
+  { type: "wortarten", question: "Bestimme die Wortarten.", tokens: ["Der", "Ball", "rollt"], disabledTokens: [0], solutions: [0, 1, 2], posSet: ["Artikel", "Nomen", "Verb"] },
+  { type: "sequencing", question: "Was kommt zuerst?", items: [{ id: "b", label: "Ende" }, { id: "a", label: "Anfang" }], correctOrder: ["a", "b"] },
+  { type: "drop-pin", question: "Wo ist der Kreis?", media: { type: "image", url: "/circle.svg" }, hotspots: [{ x: 0.25, y: 0.25, w: 0.5, h: 0.5 }], hotspotSpace: "image" },
+  { type: "poll", question: "Welche Stadt gefällt dir besser?", answers: ["Paris", "Rom"] },
+]
+
+test.use({ contextOptions: { reducedMotion: "reduce" }, locale: "de-CH" })
+
+test.beforeAll(async () => {
+  test.setTimeout(180_000)
+  const bundle = await build({
+    root: join(SRC, ".."),
+    configFile: false,
+    envDir: false,
+    logLevel: "error",
+    define: { __APP_VERSION__: JSON.stringify("test") },
+    resolve: {
+      alias: {
+        "@razzoozle/web/features/game/contexts/socket-context": SOCKET,
+        "@razzoozle/web": SRC.slice(0, -1),
+        "@razzoozle/common": join(SRC, "../../common/src"),
+      },
+    },
+    plugins: [
+      tailwindcss(),
+      {
+        name: ENTRY,
+        enforce: "pre",
+        resolveId(id) {
+          if (id === ENTRY || id === SOCKET) return `\0${id}`
+        },
+        load(id) {
+          if (id === `\0${SOCKET}`) return `
+            import { useEffect } from "react"
+            import { EVENTS } from "@razzoozle/common/constants"
+            const noop = () => {}
+            export const socketClient = { connected: true, emit: noop, on: noop, off: noop }
+            export const useSocket = () => ({ socket: socketClient, isConnected: true, connect: noop })
+            export const useClockSync = noop
+            export const getClientId = () => "local"
+            export function useEvent(event, handler) {
+              useEffect(() => {
+                if (event === EVENTS.RESULTS.SHARED_DATA && window.shared) handler(window.shared)
+                if (event === EVENTS.GAME.START_COOLDOWN) window.countdown = handler
+              }, [event, handler])
+            }
+          `
+          if (id !== `\0${ENTRY}`) return
+          return `
+            import "@fontsource-variable/rubik/wght.css"
+            import "@razzoozle/web/index.css"
+            import { createElement as h } from "react"
+            import { createRoot } from "react-dom/client"
+            import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
+            import { Route as Study } from "@razzoozle/web/pages/quizz/$id/study"
+            import { Route as Practice } from "@razzoozle/web/pages/quizz/$id/practice"
+            import { Route as Solo } from "@razzoozle/web/pages/quizz/$id/solo"
+            import { Route as Assignment } from "@razzoozle/web/pages/quizz/$id/assignment.$assignmentId"
+            import { Route as Shared } from "@razzoozle/web/pages/r/$id"
+            import Background from "@razzoozle/web/components/Background"
+            import AnimatedErrorPage from "@razzoozle/web/components/AnimatedErrorPage"
+            import Start from "@razzoozle/web/features/game/components/states/Start"
+            import Podium from "@razzoozle/web/features/game/components/states/Podium"
+            import FinishedScreen from "@razzoozle/web/features/game/components/solo/SoloFinishedScreen"
+            import { useThemeStore } from "@razzoozle/web/features/theme/store"
+            import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
+
+            window.renderPage = async ({ path, subject }) => {
+              await i18n.changeLanguage("de")
+              await loadRouteTranslations(path)
+              const players = ["Lena", "Anna", "Lukas"].map((username, i) => ({ username, points: 900 - i * 100, rank: i + 1 }))
+              if (path === "/r/shared") window.shared = { id: "shared", subject, players, date: "2026-12-25" }
+              if (path === "/brand") useThemeStore.setState(({ theme }) => ({ theme: { ...theme, appTitle: subject } }))
+              const stage = (component, data) => h("div", {
+                className: "flex min-h-dvh flex-col px-4", style: { "--game-fg": "var(--color-field-ink)" },
+              }, h(component, { data }))
+              const screens = {
+                "/brand": h(Background, { field: "cream", scrollable: true }),
+                "/404": h(AnimatedErrorPage, { variant: "notFound" }),
+                "/start": stage(Start, { subject, time: 5 }),
+                "/podium": stage(Podium, { subject, top: players }),
+                "/finished": h(FinishedScreen, {
+                  subject, totalPoints: 900, playerName: "Lena", onReplay: () => {},
+                  leaderboard: players.map(p => ({ playerName: p.username, score: p.points, answeredAt: "2026-12-25" })),
+                }),
+              }
+              const root = createRootRoute()
+              const route = (value, path) => value.update({ id: path, path, getParentRoute: () => root })
+              const routeTree = root.addChildren([
+                createRoute({ getParentRoute: () => root, path: "/", component: () => screens[path] ?? h(Background, { field: "cream" }) }),
+                route(Study, "/quizz/$id/study"), route(Practice, "/quizz/$id/practice"),
+                route(Solo, "/quizz/$id/solo"), route(Shared, "/r/$id"),
+                route(Assignment, "/quizz/$id/assignment/$assignmentId"),
+              ])
+              const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [screens[path] ? "/" : path] }) })
+              createRoot(document.getElementById("root")).render(h(RouterProvider, { router }))
+            }
+          `
+        },
+      },
+    ],
+    build: {
+      write: false, assetsInlineLimit: Infinity, target: "esnext",
+      rolldownOptions: { input: ENTRY, output: { codeSplitting: false } },
+    },
+  })
+  if (!("output" in bundle)) throw new Error("Expected one bundle")
+  for (const file of bundle.output) {
+    if (file.type === "chunk") fixture.js += file.code
+    else if (file.fileName.endsWith(".css")) fixture.css += String(file.source)
+  }
+})
+
+async function open(page: Page, path: string) {
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url())
+    if (url.pathname === "/") return route.fulfill({
+      contentType: "text/html",
+      body: '<!doctype html><html lang="de"><meta name="viewport" content="width=device-width"><body class="font-display touch-none overscroll-none"><div id="root"></div></body></html>',
+    })
+    if (url.pathname === "/circle.svg") return route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><circle cx="100" cy="100" r="50"/></svg>',
+    })
+    if (url.pathname === "/api/quizz/demo/study") return route.fulfill({ json: { subject, questions: study } })
+    if (url.pathname === "/api/assignment/example") return route.fulfill({ json: { id: "example", quizzId: "missing" } })
+    if (url.pathname === "/api/quizz/demo/solo") return route.fulfill({ json: { subject, questions: [choice, choice] } })
+    if (url.pathname.endsWith("/check-answer")) return route.fulfill({ json: { correct: true, points: 100 } })
+    return route.fulfill({ status: 404, json: {} })
+  })
+  await page.goto("https://solo-fixture.invalid/")
+  await page.addStyleTag({ content: fixture.css })
+  await page.addScriptTag({ type: "module", content: fixture.js })
+  await page.waitForFunction(() => "renderPage" in window)
+  await page.evaluate(args => (window as unknown as { renderPage: (args: unknown) => Promise<void> }).renderPage(args), { path, subject })
+}
+
+async function shoot(page: Page, name: string) {
+  const dir = process.env.SOLO_SHOTS_DIR
+  if (dir) await page.screenshot({
+    path: join(dir, `${name}-${page.viewportSize()!.width}.jpg`),
+    scale: "css", quality: 88, animations: "disabled", fullPage: true,
+  })
+}
+
+async function checkTitle(page: Page) {
+  const title = page.getByRole("heading", { name: subject })
+  await expect(title).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await expect(title.locator("..")).toHaveCSS("opacity", "1")
+  const bounds = await title.evaluate(el => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const { left, right } = range.getBoundingClientRect()
+    const box = el.getBoundingClientRect()
+    return { left: left - Math.max(box.left, 0), right: Math.min(box.right, innerWidth) - right, overflow: el.scrollWidth - el.clientWidth }
+  })
+  expect(bounds.left).toBeGreaterThanOrEqual(-1)
+  expect(bounds.right).toBeGreaterThanOrEqual(-1)
+  expect(bounds.overflow).toBe(0)
+}
+
+async function checkMargins(card: Locator) {
+  const rect = await card.boundingBox()
+  expect(rect!.x).toBeGreaterThanOrEqual(16)
+  expect(rect!.x + rect!.width).toBeLessThanOrEqual(card.page().viewportSize()!.width - 16)
+}
+
+async function checkVisible(locator: Locator) {
+  await expect(locator).toBeVisible()
+  expect(await locator.evaluate(el => {
+    const { left, right, top, bottom } = el.getBoundingClientRect()
+    return [top + 1, bottom - 1].every(y => el.contains(document.elementFromPoint((left + right) / 2, y)))
+      && el.scrollHeight <= el.clientHeight + 1
+  })).toBe(true)
+}
+
+for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], [440, 956, 3], [820, 1180, 1], [1366, 768, 1], [1920, 1080, 1]]) {
+  test.describe(`${width}x${height}`, () => {
+    test.use({ viewport: { width, height }, deviceScaleFactor })
+    test("study answers, navigation and card outline", async ({ page }) => {
+      await open(page, "/quizz/demo/study")
+      await checkTitle(page)
+      const home = page.getByRole("button", { name: common.home })
+      const rect = await home.boundingBox()
+      expect(rect!.x + rect!.width).toBeLessThanOrEqual(width - 16)
+      const card = page.getByTestId("study-question").locator("..")
+      expect(await card.evaluate(el => {
+        const probe = document.createElement("span")
+        probe.style.color = "var(--border-hairline)"
+        el.append(probe)
+        const matches = getComputedStyle(probe).color === getComputedStyle(el).borderColor
+        probe.remove()
+        return matches
+      })).toBe(true)
+      for (const q of study) {
+        await expect(page.getByTestId("study-question")).toHaveText(q.question)
+        if (q.type === "drop-pin") {
+          await expect(page.getByTestId("drop-pin-reveal-zone-0")).toBeVisible()
+          await expect(card.locator("img")).toHaveCount(1)
+        }
+        if (q.type === "poll") await expect(page.getByTestId("study-correct")).toHaveCount(0)
+        else await expect(page.getByTestId("study-correct")).toBeVisible()
+        await shoot(page, "study-" + q.type)
+        if (q !== study.at(-1)) await page.getByTestId("study-next").click()
+      }
+    })
+
+    if (width === 820 || width === 1920) return
+    for (const path of ["/start", "/brand", "/podium", "/finished", "/r/shared", "/quizz/demo/solo"]) {
+      test(`long title on ${path}`, async ({ page }) => {
+        await open(page, path)
+        await checkTitle(page)
+        if (path === "/podium") await expect(page.getByText("Lena", { exact: true }).locator("..")).toHaveCSS("opacity", "1")
+        if (path.endsWith("/solo")) await checkMargins(page.locator("h1").locator(".."))
+        if (path === "/finished") {
+          const actions = page.getByTestId("solo-finished-restart").locator("..").locator("button, a")
+          await expect(actions).toHaveCount(3)
+          const radii = await actions.evaluateAll(els => els.map(el => getComputedStyle(el).borderRadius))
+          expect(new Set(radii).size).toBe(1)
+          const rows = page.getByTestId("solo-finished-leaderboard").locator("ol li")
+          await expect(rows).toHaveCount(3)
+          for (const row of await rows.all()) {
+            await expect(row).toHaveCSS("opacity", "1")
+            const ratio = await row.evaluate(el => {
+              const style = getComputedStyle(el.firstElementChild!)
+              const luminance = (rgb: string) => rgb.match(/\d+/g)!.map(Number).reduce((sum, channel, i) => {
+                const c = channel / 255
+                return sum + [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+              }, 0)
+              return (luminance(style.backgroundColor) + 0.05) / (luminance(style.color) + 0.05)
+            })
+            expect(Math.max(ratio, 1 / ratio)).toBeGreaterThanOrEqual(4.5)
+            await expect(row.locator("span").last()).toHaveCSS("font-family", await row.evaluate(el => getComputedStyle(el).fontFamily))
+          }
+        }
+        await shoot(page, path.split("/").pop()!)
+        if (path === "/finished") {
+          const scroller = page.getByTestId("solo-finished-leaderboard").locator("..")
+          await scroller.evaluate(el => el.scrollTo(0, el.scrollHeight))
+          await checkVisible(page.getByRole("link", { name: common.exit }))
+          await shoot(page, "finished-actions")
+        }
+        if (path === "/start") {
+          await page.evaluate(() => (window as unknown as { countdown: () => void }).countdown())
+          await expect(page.getByText("5", { exact: true })).toBeVisible()
+          await shoot(page, "countdown")
+        }
+      })
+    }
+
+    test("practice starts above the fold and advances from the footer", async ({ page }) => {
+      await open(page, "/quizz/demo/practice")
+      await checkTitle(page)
+      const start = page.getByRole("button", { name: game.startGame })
+      await checkVisible(page.getByText(game.practice.banner))
+      await checkVisible(start)
+      await shoot(page, "practice")
+      await page.getByRole("textbox").fill("Lena")
+      await start.click()
+      await page.getByTestId("solo-choice-tile-0").click()
+      const next = page.getByRole("button", { name: game.solo.next, exact: true })
+      await checkVisible(next)
+      await checkVisible(page.getByTestId("question-text"))
+      await checkVisible(page.getByTestId("practice-banner"))
+      expect(await page.getByTestId("practice-banner").evaluate(el => el.clientHeight >= parseFloat(getComputedStyle(el).lineHeight))).toBe(true)
+      const footer = page.getByText("Lena", { exact: true }).locator("..")
+      await expect(footer.getByRole("button", { name: game.solo.next, exact: true })).toBeVisible()
+      await shoot(page, "practice-result")
+      await next.click()
+      await expect(page.getByText("2 / 2")).toBeVisible()
+    })
+
+    test("404 card has margins on both sides", async ({ page }) => {
+      await open(page, "/404")
+      const card = page.locator("section[aria-labelledby]").locator("..")
+      await expect(card).toBeVisible()
+      await checkMargins(card)
+      await shoot(page, "404")
+    })
+
+    if (width === 375 || width === 390) {
+      for (const [key, path] of Object.entries({
+        solo: "/quizz/missing/solo", study: "/quizz/missing/study", practice: "/quizz/missing/practice",
+        assignment: "/quizz/missing/assignment/example", shared: "/r/missing",
+      })) {
+        test(`missing ${key} offers a working home button`, async ({ page }) => {
+          await open(page, path)
+          const alert = page.getByRole("alert")
+          await expect(alert).toBeVisible({ timeout: 12_000 })
+          if (key === "shared") await checkMargins(alert.locator(".."))
+          await expect(alert).toHaveCSS("opacity", "1")
+          const home = page.getByRole("button", { name: common.home })
+          await checkVisible(home)
+          await shoot(page, "error-" + key)
+          await home.click()
+          await expect(alert).toHaveCount(0)
+        })
+      }
+    }
+  })
+}

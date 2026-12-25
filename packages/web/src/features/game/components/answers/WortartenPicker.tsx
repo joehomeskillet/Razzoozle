@@ -543,8 +543,8 @@ export default function WortartenPicker({
           onClick={onSubmit}
           disabled={submitDisabled}
           className={clsx(
-            "mx-auto rounded-[var(--radius-theme)] bg-[var(--color-primary)] px-8 py-3 text-xl font-bold text-primary-contrast-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-50 lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
-            !isSolo && PRESS_FEEDBACK,
+            "mx-auto rounded-[var(--radius-theme)] bg-[var(--color-primary)] px-8 py-3 text-xl font-bold text-primary-contrast-text transition duration-150 enabled:hover:bg-primary-hover not-supports-[color:color-mix(in_srgb,black,white)]:enabled:hover:text-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50 lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
+            !isSolo && "motion-safe:enabled:active:scale-[0.97] motion-reduce:transition-none",
           )}
         >
           {isSolo && disabled

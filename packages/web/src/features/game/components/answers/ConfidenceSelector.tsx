@@ -67,10 +67,10 @@ export function ConfidenceSelector({
               disabled={disabled}
               onClick={() => !disabled && onChange(item.id)}
               className={clsx(
-                "inline-flex min-h-11 items-center rounded-lg border px-4 py-2 text-sm font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+                "inline-flex min-h-11 items-center rounded-lg border px-4 py-2 text-sm font-bold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                 isSelected
-                  ? `${item.tone} ring-2 ring-[var(--color-primary)] ring-offset-1`
-                  : "border-[var(--border-hairline)] bg-[var(--surface-1)] text-[var(--ink-medium)] hover:bg-[var(--surface-3)]",
+                  ? `${item.tone} ring-2 ring-[var(--color-primary)] ring-offset-1 enabled:hover:border-current`
+                  : "border-[var(--border-hairline)] bg-[var(--surface-1)] text-field-ink enabled:hover:bg-field-cream",
                 disabled && "cursor-not-allowed opacity-60",
               )}
               data-testid={`${testIdPrefix}confidence-option-${item.id}`}

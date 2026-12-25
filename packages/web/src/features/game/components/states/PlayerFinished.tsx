@@ -13,7 +13,7 @@ import {
   TIER_TEXT,
   type AchievementTier,
 } from "@razzoozle/web/features/game/utils/achievements"
-import { rankKeyFor } from "@razzoozle/web/features/game/utils/rank"
+import { competitionRanks, rankKeyFor } from "@razzoozle/web/features/game/utils/rank"
 import { safeHex } from "@razzoozle/web/features/game/utils/color"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
 import clsx from "clsx"
@@ -73,6 +73,7 @@ const TopThreeLeaderboard = ({
   }
 
   const displayPlayers = topThree ? topPlayers.slice(0, 3) : topPlayers
+  const ranks = competitionRanks(displayPlayers)
 
   return (
     <motion.section
@@ -96,7 +97,7 @@ const TopThreeLeaderboard = ({
         animate="visible"
       >
         {displayPlayers.map((player, idx) => {
-          const rank = idx + 1
+          const rank = ranks[idx]
           return (
             <motion.div
               key={player.id}
@@ -146,6 +147,9 @@ const MyRecapCard = ({ myRecap }: { myRecap: PlayerRecap["myRecap"] }) => {
     },
     { label: t("game:recap.myCard.correct"), value: `${myRecap.correct}` },
     { label: t("game:recap.myCard.wrong"), value: `${myRecap.wrong}` },
+    ...(myRecap.missed === undefined
+      ? []
+      : [{ label: t("game:recap.myCard.missed"), value: `${myRecap.missed}` }]),
     { label: t("game:recap.myCard.fastest"), value: fastest },
     {
       label: t("game:recap.myCard.peakStreak"),

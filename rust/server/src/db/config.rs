@@ -1,11 +1,13 @@
 use crate::config::{resolve_secret, SecretError};
 use crate::socket::manager::plugins::is_generic_safe_id;
 use crate::socket::manager::theme::decode_base64;
-use sqlx::postgres::PgPoolOptions;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::PgPool;
 use std::fs;
 use std::path::Path;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
+use tokio::sync::Mutex;
 
 /// How long a request waits for a connection. A login needs two reads and the
 /// client gives up after 8 s.
@@ -47,7 +49,7 @@ async fn connect_pool(url: &str) -> Result<PgPool, sqlx::Error> {
     let deadline = Instant::now() + STARTUP_TIMEOUT;
     loop {
         let pool = PgPoolOptions::new()
-            .max_connections(10)
+            .max_connections(25)
             .acquire_timeout(ACQUIRE_TIMEOUT)
             .connect(url)
             .await;
@@ -363,17 +365,41 @@ pub async fn get_game_config(
     ))
 }
 
+struct CachedJoinLock {
+    // Pool clones share these options. A replacement pool must read its own lock.
+    pool: Weak<PgConnectOptions>,
+    expires: tokio::time::Instant,
+    locked: bool,
+}
+
+static JOIN_LOCK: Mutex<Option<CachedJoinLock>> = Mutex::const_new(None);
+const JOIN_LOCK_TTL: Duration = Duration::from_secs(2);
+
 /// Whether the lobby is closed for new players. Unlike `get_game_config` this
 /// reports a failed read, so a database error cannot pass as an open lobby.
 pub async fn get_join_locked(pool: &Option<PgPool>) -> Result<bool, sqlx::Error> {
     let Some(pool) = pool else {
         return Ok(false);
     };
+    // Keep the mutex across the read so simultaneous logins share one query.
+    let mut cache = JOIN_LOCK.lock().await;
+    let key = Arc::downgrade(&pool.connect_options());
+    if let Some(entry) = cache.as_ref() {
+        if entry.pool.ptr_eq(&key) && tokio::time::Instant::now() < entry.expires {
+            return Ok(entry.locked);
+        }
+    }
     let row: Option<Option<bool>> =
         sqlx::query_scalar("SELECT join_locked FROM games_config WHERE id = 1")
             .fetch_optional(pool)
             .await?;
-    Ok(row.flatten().unwrap_or(false))
+    let locked = row.flatten().unwrap_or(false);
+    *cache = Some(CachedJoinLock {
+        pool: key,
+        expires: tokio::time::Instant::now() + JOIN_LOCK_TTL,
+        locked,
+    });
+    Ok(locked)
 }
 
 /// Update game config with a partial patch. Deep-merges into existing row.
@@ -551,11 +577,11 @@ pub async fn update_game_config(
         query = query.bind(fbpt);
     }
 
-    query
-        .execute(pool)
-        .await
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    query.execute(pool).await.map_err(|e| e.to_string())?;
+    if join_locked.is_some() {
+        *JOIN_LOCK.lock().await = None;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

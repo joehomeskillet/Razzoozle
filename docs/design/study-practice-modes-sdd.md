@@ -41,8 +41,8 @@ Both leverage the existing Solo infrastructure (`/api/quizz/:id/solo`, REST chec
 |---|---|---|
 | SR1.1 | Load quiz questions via `/api/quizz/:id/study` (new endpoint) | Endpoint returns `{subject, questions}` matching Solo schema |
 | SR1.2 | Display current question + media (images, video) in a centered card layout | Question visible, media renders correctly |
-| SR1.3 | Show the **correct answer(s)** for the current question | All answer options visible; correct one(s) highlighted/marked |
-| SR1.4 | Display explanation text field (`explanation` from question JSON) | Explanation renders below answers; if missing, show "No explanation available" |
+| SR1.3 | Show the **correct answer(s)** for scored questions with a solution | Mark correct options with a check and an accessible label. Show structured solutions in the corresponding question display. |
+| SR1.4 | Display optional explanation text (`explanation` from question JSON) | Show the explanation once below the answers when supplied. Omit it when missing or blank. |
 | SR1.5 | Provide **Previous / Next** buttons; disable when at boundaries | Buttons work; First Q disables Prev, Last Q disables Next |
 | SR1.6 | Optional: **Jump-to-question** UI (pagination or list modal) | User can navigate to any question index directly |
 | SR1.7 | Show progress indicator (e.g. "Question 3 of 15") | Progress updates as user navigates |

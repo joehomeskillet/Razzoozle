@@ -172,9 +172,10 @@ const DisplayControl = () => {
         aria-label={t("manager:satellite.title")}
         // Paired keeps a green status fill (AA: green-800 on green-100) so the
         // host can see the beamer is bound at a glance; otherwise it reads as a
-        // plain secondary control in the cluster.
-        className={clsx("min-h-11", {
-          "border-[var(--status-online-bg)] bg-status-online-bg text-status-online-text hover:opacity-90 active:opacity-80":
+        // plain secondary control in the cluster. The status fill takes
+        // precedence over the secondary button's hover and pressed fills.
+        className={clsx("min-h-11 duration-150", {
+          "border-status-online-bg bg-status-online-bg! text-status-online-text hover:border-status-online-text":
             paired,
         })}
       >

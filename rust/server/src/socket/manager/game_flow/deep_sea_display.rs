@@ -29,17 +29,18 @@ fn project_players(
     last_correct: &HashMap<String, bool>,
 ) -> Vec<DeepSeaPlayerState> {
     let leader_points = standings.first().map(|p| p.points).unwrap_or(0);
+    let ranks = razzoozle_engine::scoring::competition_ranks(standings.iter().map(|p| p.points));
     standings
         .iter()
-        .enumerate()
-        .map(|(idx, p)| DeepSeaPlayerState {
+        .zip(ranks)
+        .map(|(p, rank)| DeepSeaPlayerState {
             player_id: display_player_id(scope, &p.client_id),
             name: p.username.clone(),
             // The trench never draws this field. Omitting it keeps uploaded
             // photos off the beamer, live and on reconnect.
             avatar: None,
             team_id: p.team_id.clone(),
-            rank: (idx as i32) + 1,
+            rank,
             score: p.points,
             streak: p.streak,
             answered: answered.contains(&p.client_id),

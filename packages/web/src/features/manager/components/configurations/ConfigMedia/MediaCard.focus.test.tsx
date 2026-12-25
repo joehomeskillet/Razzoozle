@@ -10,10 +10,6 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-vi.mock("motion/react", () => ({
-  useReducedMotion: () => true,
-}))
-
 const media = (id: string, filename: string): MediaMeta => ({
   id,
   filename,

@@ -328,14 +328,14 @@ export const DeepSeaPresenterHud = ({
         {showBottomHud ? (
           <div
             data-testid="deep-sea-bottom-hud"
-            className="pointer-events-none absolute z-20 grid grid-cols-3 items-end gap-2 sm:gap-3"
+            className="pointer-events-none absolute z-20 grid grid-cols-2 items-end gap-2 sm:grid-cols-3 sm:gap-3"
             style={{
               right: "var(--experience-safe-right, 0.75rem)",
               bottom: "var(--experience-safe-bottom-pad, 0.75rem)",
               left: "var(--experience-safe-left, 0.75rem)",
             }}
           >
-            <div className="pointer-events-auto flex items-end">
+            <div className="pointer-events-auto col-span-2 flex items-end sm:col-span-1">
               {phaseIndicator ? <PhaseIndicator {...phaseIndicator} /> : null}
             </div>
             <div

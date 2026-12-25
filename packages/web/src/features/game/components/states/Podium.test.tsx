@@ -126,6 +126,23 @@ describe("Podium standings toggle", () => {
     useManagerStore.setState({ terminalView: null })
   })
 
+  it("shows shared places and skips the next place in the presenter standings", async () => {
+    useManagerStore.setState({ terminalView: "recap_leaderboard" })
+    setupDom()
+    try {
+      await renderDom(
+        <Podium data={{ ...base, top: [basePlayer("Alice", 300), basePlayer("Bob", 300), basePlayer("Cleo", 100)] }} />,
+      )
+      const rowsAt = (rank: number) =>
+        findAll((props) => props["data-testid"] === `final-standings-row-${rank}`)
+      expect(rowsAt(1)).toHaveLength(2)
+      expect(rowsAt(2)).toHaveLength(0)
+      expect(rowsAt(3)).toHaveLength(1)
+    } finally {
+      await cleanup()
+    }
+  })
+
   it("plays one winner cue via Web Audio and stops it on the standings", async () => {
     motionPref.reduced = true
     try {

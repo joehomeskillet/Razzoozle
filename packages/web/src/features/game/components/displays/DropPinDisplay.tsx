@@ -1,6 +1,6 @@
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
-import { DropPinReveal } from "@razzoozle/web/features/game/components/stage/DropPinReveal"
+import { dropPinAnswer, DropPinReveal } from "@razzoozle/web/features/game/components/stage/DropPinReveal"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
@@ -48,7 +48,7 @@ export function DropPinDisplay({
       </p>
       {correctAnswer && (
         <span className="text-answer-text inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--state-correct)] px-3 py-2 text-lg font-bold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]">
-          {correctAnswer}
+          {dropPinAnswer(correctAnswer, t)}
         </span>
       )}
     </motion.div>
