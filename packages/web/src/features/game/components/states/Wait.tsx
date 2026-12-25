@@ -208,7 +208,7 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
               animate="visible"
               exit="hidden"
               transition={reveal.spring}
-              className="mt-3 w-full max-w-md rounded-theme border border-hairline bg-surface p-4 shadow-flat sm:mt-8"
+              className="mt-3 w-full max-w-md rounded-theme border border-hairline bg-surface p-4 shadow-[var(--shadow-flat)] sm:mt-8"
             >
               <AvatarPicker />
             </motion.div>

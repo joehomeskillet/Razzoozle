@@ -48,7 +48,7 @@ const SoloFooterControls = ({
           <span
             className={
               "absolute top-0.5 left-0.5 size-4 rounded-full motion-safe:transition-transform " +
-              (autoAdvance ? "translate-x-4 bg-primary-contrast-text" : "translate-x-0 bg-white")
+              (autoAdvance ? "translate-x-4 bg-primary-contrast-text" : "bg-white")
             }
           />
         </span>
