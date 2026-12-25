@@ -157,8 +157,13 @@ vi.mock("@tanstack/react-router", () => ({
 
 const mockedEmit = vi.fn()
 const socketListeners = new Map<string, (payload: unknown) => void>()
+let setConnected: (isConnected: boolean) => void
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({ socket: { emit: mockedEmit } }),
+  useSocket: () => {
+    const [isConnected, setIsConnected] = React.useState(true)
+    setConnected = setIsConnected
+    return { socket: { emit: mockedEmit }, isConnected }
+  },
   useEvent: (event: string, listener: (payload: unknown) => void) => {
     socketListeners.set(event, listener)
   },
@@ -418,7 +423,8 @@ it("reports why the server refused to open the game and allows another try", asy
     expect(creates()[1]).toEqual(creates()[0])
 
     // The answer to a request is lost together with the connection.
-    await React.act(async () => socketListeners.get("disconnect")?.(undefined))
+    await React.act(async () => setConnected(false))
+    await React.act(async () => setConnected(true))
     await clickOn(container, "quizz-start-btn")
     expect(creates()).toHaveLength(3)
   } finally {

@@ -102,7 +102,7 @@ test.beforeAll(async () => {
           }
           // Same props as pages/quizz/$id/solo.tsx, pages/display/play.tsx (beamer)
           // and pages/party (host, player).
-          const stage = ({ status, data, manager, beamer }) => {
+          const stage = ({ status, data, manager, beamer, practice }) => {
             if (status === "PARTY") {
               const rootRoute = createRootRoute()
               const router = createRouter({
@@ -124,6 +124,12 @@ test.beforeAll(async () => {
                   phaseKey: 0,
                   variant: "solo",
                 },
+                // Same notice as pages/quizz/$id/practice.tsx.
+                practice && createElement(
+                  "div",
+                  { className: "bg-amber-50 px-3 py-2 text-center text-sm text-amber-900" },
+                  i18n.t("game:practice.banner"),
+                ),
                 createElement(SoloAnswers, { quizzId: "quiz-1", question: data }),
               )
             }
@@ -189,6 +195,8 @@ interface Stage {
   manager?: boolean
   /** Paired display: full bleed, without the presenter toolbar. */
   beamer?: boolean
+  /** Practice run: the notice above the solo board takes part in the layout. */
+  practice?: boolean
   players?: unknown[]
 }
 
@@ -611,11 +619,311 @@ const openBoard = (
   viewport: Viewport,
   mode: (typeof MODES)[number],
   question: object,
+  practice = false,
 ) =>
   openStage(page, viewport, {
+    practice,
     status: mode === "solo" ? "SOLO" : "SELECT_ANSWER",
     data: { time: 30, totalPlayer: 3, ...question },
   })
+
+const fixtureImage = (width: number, height: number) => ({
+  type: "image",
+  url: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="navy"/></svg>`)}`,
+})
+
+// One silent PCM sample so Chromium renders the native audio controls.
+const silentAudio = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="
+
+const checkAnswerUrl = `${FIXTURE_URL}api/quizz/quiz-1/check-answer`
+
+test.describe("solo review regressions", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route(checkAnswerUrl, (route) => route.fulfill({ json: { correct: false, points: 0 } }))
+  })
+
+  for (const viewport of [{ width: 667, height: 375 }, { width: 844, height: 390 }]) {
+    const size = `${viewport.width}x${viewport.height}`
+
+    for (const type of ["multiple-select", "type-answer", "sequencing"]) {
+      test(`${type} accepts a pointer answer and submits at ${size}`, async ({ page }) => {
+        await openBoard(page, viewport, "solo", {
+          question: "Welche Antwort passt?",
+          type,
+          answers: ["Bern", "Basel", "Luzern", "Zürich"],
+          shuffledItems: ["3", "1", "4", "2"].map((label) => ({ id: label, label })),
+        })
+        const submit = page.getByTestId(`solo-${type}-submit`)
+        await expect(submit).toBeAttached()
+        const scrollAreaHeight = await submit.evaluate((el) => {
+          let parent = el.parentElement
+          while (parent && getComputedStyle(parent).overflowY !== "auto") parent = parent.parentElement
+          return parent?.clientHeight
+        })
+        console.log(`${size} ${type}: scroll area height=${scrollAreaHeight}px`)
+        if (type === "multiple-select") {
+          await page.getByTestId("solo-multiple-select-tile-0").click({ timeout: 4000 })
+        } else if (type === "type-answer") {
+          const input = page.getByTestId("solo-type-answer-input")
+          await input.click({ timeout: 4000 })
+          await input.fill("Bern")
+        } else {
+          for (const label of ["1", "2", "3", "4"]) {
+            await page.getByRole("button", { name: `${label} hinzufügen` }).click({ timeout: 4000 })
+          }
+        }
+
+        const request = page.waitForRequest(checkAnswerUrl)
+        await submit.click({ timeout: 4000 })
+        const payload = type === "multiple-select" ? { answerIds: [0] }
+          : type === "type-answer" ? { answerText: "Bern" }
+            : { answerText: JSON.stringify(["1", "2", "3", "4"]) }
+        expect((await request).postDataJSON()).toEqual({ questionIndex: 0, ...payload })
+      })
+    }
+  }
+
+  for (const { width, height, type, media, minHeight } of [
+    { width: 375, height: 667, type: "multiple-select", media: "image", minHeight: 96 },
+    { width: 375, height: 667, type: "matching", media: "image", minHeight: 96 },
+    { width: 375, height: 553, type: "matching", media: "image", minHeight: 96 },
+    { width: 1280, height: 720, type: "choice", media: "image", minHeight: 240 },
+    { width: 375, height: 667, type: "multiple-select", media: "video", minHeight: 128 },
+    { width: 375, height: 553, type: "multiple-select", media: "video", minHeight: 96 },
+    { width: 1280, height: 720, type: "multiple-select", media: "video", minHeight: 240 },
+    { width: 1366, height: 650, type: "choice", media: "video", minHeight: 176 },
+    { width: 375, height: 667, type: "multiple-select", media: "audio", minHeight: 54 },
+    { width: 1280, height: 720, type: "multiple-select", media: "audio", minHeight: 54 },
+  ]) {
+    test(`question ${media} and heading fit with ${type} at ${width}x${height}`, async ({ page }) => {
+      const answers = ["Bern", "Basel", "Luzern", "Zürich"]
+      await openBoard(page, { width, height }, "solo", {
+        question: "Welche dieser Städte  \nliegen direkt an der Aare?",
+        type,
+        media: media === "image" ? fixtureImage(800, 600) : { type: media, url: media === "audio" ? silentAudio : "" },
+        answers: type === "multiple-select" ? answers.map((answer) => `${answer} ${"liegt in Europa ".repeat(8)}`) : answers,
+        leftItems: ["Schweiz", "Frankreich", "Italien"].map((label) => ({ label, options: answers })),
+      })
+      const heading = page.getByTestId("question-text")
+      const player = heading.locator("..").locator(media === "image" ? "img" : media)
+      const action = page.getByTestId(type === "choice" ? "solo-choice-tile-0"
+        : type === "matching" ? "solo-slot-submit" : "solo-multiple-select-submit")
+      await expect(player).toBeVisible()
+      if (media === "image") {
+        await expect.poll(() => player.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(800)
+      }
+      const mediaBounds = await player.evaluate((el) => {
+        const frame = el.getBoundingClientRect()
+        const question = el.parentElement!.parentElement!.getBoundingClientRect()
+        return {
+          height: Math.round(frame.height),
+          visibleHeight: Math.max(0, Math.round(Math.min(frame.bottom, question.bottom) - Math.max(frame.top, question.top))),
+        }
+      })
+      const headingBounds = await heading.evaluate((el) => ({
+        height: el.clientHeight,
+        contentHeight: el.scrollHeight,
+        lineHeight: Number.parseFloat(getComputedStyle(el).lineHeight),
+      }))
+      const offset = await scrollOffset(action)
+      console.log(`${width}x${height} ${media}/${type}: media=${mediaBounds.visibleHeight}/${mediaBounds.height}px, heading=${headingBounds.height}/${headingBounds.contentHeight}px, scroll=${offset}`)
+      expect(mediaBounds.height).toBeGreaterThanOrEqual(minHeight)
+      expect(mediaBounds.visibleHeight).toBe(mediaBounds.height)
+      expect(headingBounds.contentHeight).toBeGreaterThan(headingBounds.lineHeight)
+      expect(headingBounds.height).toBe(headingBounds.contentHeight)
+      for (const part of [player, heading, page.getByRole("timer"), action]) {
+        expect(await hiddenEdges(part)).toEqual([])
+        expect(await scrollOffset(part)).toBe(0)
+      }
+    })
+  }
+
+  const twoLines = "Welche dieser Städte liegen direkt an der Aare?"
+  const threeLines = "Welche dieser vier Schweizer Städte liegen direkt an der Aare und haben eine alte Holzbrücke?"
+  const shortScreen = { width: 375, height: 553 }
+  const mediaCases = [
+    ...[twoLines, threeLines].flatMap((question) =>
+      (["image", "video"] as const).map((media) => ({ viewport: shortScreen, question, media, practice: false }))),
+    { viewport: shortScreen, question: threeLines, media: "video", practice: true },
+    ...[
+      ...PLAYER_VIEWPORTS,
+      { width: 667, height: 375 },
+      { width: 1024, height: 600 },
+      { width: 1366, height: 650 },
+      { width: 1280, height: 720 },
+    ].map((viewport) => ({ viewport, question: threeLines, media: "image", practice: false })),
+    ...[shortScreen, { width: 1024, height: 600 }, { width: 1366, height: 650 }].map((viewport) =>
+      ({ viewport, question: threeLines, media: "text only", practice: false })),
+  ]
+  for (const { viewport, question, media, practice } of mediaCases) {
+    for (const type of ["multiple-select", "type-answer", "sequencing", "matching", "slider"]) {
+      const lines = question === twoLines ? "two-line" : "three-line"
+      const size = `${viewport.width}x${viewport.height}`
+
+      test(`${type} with ${media} and a ${lines} question is answerable at ${size}${practice ? " in practice" : ""}`, async ({ page }) => {
+        const labels = ["1", "2", "3", "4"]
+        await openBoard(page, viewport, "solo", {
+          question,
+          type,
+          media: media === "image" ? fixtureImage(800, 600) : media === "video" ? { type: media, url: "" } : undefined,
+          answers: ["Bern", "Basel", "Luzern", "Zürich"],
+          shuffledItems: labels.map((label) => ({ id: label, label })),
+          leftItems: ["Schweiz", "Italien"].map((label) => ({ label, options: ["Bern", "Rom"] })),
+          min: 0,
+          max: 100,
+        }, practice)
+        const submit = page.getByTestId(type === "matching" ? "solo-slot-submit" : `solo-${type}-submit`)
+        const control = {
+          "multiple-select": page.getByTestId("solo-multiple-select-tile-0"),
+          "type-answer": page.getByTestId("solo-type-answer-input"),
+          sequencing: page.getByTestId("solo-sequencing-bank-1"),
+          matching: page.getByRole("combobox").first(),
+          slider: page.getByTestId("solo-slider-input"),
+        }[type]!
+        await expect(submit).toBeVisible()
+        // Answers pass underneath the locked button, so it must not be see-through.
+        expect(await submit.evaluate((el) => getComputedStyle(el).opacity)).toBe(type === "sequencing" ? "0.5" : "1")
+        await shoot(page, `z1/${type}-${media}-${lines}-${size}${practice ? "-practice" : ""}`)
+        const atStart = await hiddenEdges(submit)
+        if (viewport.width < 640 && viewport.height >= 640) {
+          const heading = page.getByTestId("question-text")
+          expect(await heading.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
+        }
+        await control.evaluate((el) => el.scrollIntoView({ block: "center" }))
+        const hidden = { start: atStart, control: await hiddenEdges(control), submit: await hiddenEdges(submit) }
+        console.log(`${size} ${media}/${type} ${lines}: control h=${Math.round((await box(control)).height)}, hidden=${JSON.stringify(hidden)}`)
+        expect(hidden).toMatchObject({ control: [], submit: [] })
+        // Landscape phones and the practice notice on a short phone leave no room for
+        // the action row at first sight; everywhere else it shows without scrolling.
+        if (viewport.height > 375 && !practice) expect(atStart).toEqual([])
+
+        if (type === "multiple-select") await control.click({ timeout: 4000 })
+        if (type === "type-answer") {
+          await control.click({ timeout: 4000 })
+          await control.fill("Bern")
+        }
+        if (type === "sequencing") {
+          for (const label of labels) {
+            await page.getByRole("button", { name: `${label} hinzufügen` }).click({ timeout: 4000 })
+          }
+        }
+        if (type === "matching") {
+          for (const slot of await page.getByRole("combobox").all()) await slot.selectOption({ label: "Bern" })
+        }
+        if (type === "slider") await control.click({ position: { x: 4, y: 4 }, timeout: 4000 })
+
+        const request = page.waitForRequest(checkAnswerUrl)
+        await submit.click({ timeout: 4000 })
+        const payload = (await request).postDataJSON()
+        if (type === "slider") expect(payload.answerId).toBeLessThan(10)
+        else {
+          expect(payload).toEqual({
+            questionIndex: 0,
+            ...{
+              "multiple-select": { answerIds: [0] },
+              "type-answer": { answerText: "Bern" },
+              sequencing: { answerText: JSON.stringify(labels) },
+              matching: { answerText: JSON.stringify([0, 0]) },
+            }[type],
+          })
+        }
+      })
+    }
+  }
+
+  test("a long question keeps three lines beside a tall word-type board at 375x667", async ({ page }) => {
+    await openBoard(page, PHONE, "solo", {
+      question: threeLines,
+      type: "wortarten",
+      sentence: "Der alte Hund schläft heute draussen.",
+      tokens: ["Der", "alte", "Hund", "schläft", "heute", "draussen"],
+      posSet: ["Artikel", "Adjektiv", "Nomen", "Verb", "Adverb"],
+    })
+    const heading = page.getByTestId("question-text")
+    const submit = page.getByTestId("solo-wortarten-submit")
+    await expect(submit).toBeVisible()
+    const { visible, lineHeight, height } = await heading.evaluate((el) => {
+      const text = el.getBoundingClientRect()
+      const area = el.parentElement!.getBoundingClientRect()
+      return {
+        visible: Math.min(text.bottom, area.bottom) - Math.max(text.top, area.top),
+        lineHeight: Number.parseFloat(getComputedStyle(el).lineHeight),
+        height: text.height,
+      }
+    })
+    console.log(`375x667 wortarten: question ${Math.round(visible)}/${Math.round(height)}px`)
+    expect(height).toBeGreaterThan(lineHeight * 2)
+    expect(visible).toBeGreaterThanOrEqual(Math.min(height, lineHeight * 3))
+    expect(await hiddenEdges(submit)).toEqual([])
+    const last = page.getByTestId("solo-wortarten-token-5")
+    await last.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    expect(await hiddenEdges(last)).toEqual([])
+    expect(await hiddenEdges(submit)).toEqual([])
+    await last.click({ timeout: 4000 })
+    await expect(page.getByRole("dialog")).toBeVisible()
+  })
+
+  test("a very long question leaves submit in view at 375x553", async ({ page }) => {
+    await openBoard(page, shortScreen, "solo", {
+      question: "Welche Aussage passt zur Hauptstadt? ".repeat(30),
+      type: "multiple-select",
+      answers: ["Bern", "Basel", "Luzern", "Zürich"],
+    })
+    const submit = page.getByTestId("solo-multiple-select-submit")
+    await expect(submit).toBeVisible()
+    expect(await scrollOffset(submit)).toBe(0)
+    expect(await hiddenEdges(submit)).toEqual([])
+  })
+
+  for (const viewport of [PHONE, { width: 667, height: 375 }]) {
+    test(`drop-pin takes a pin and submits above its extra controls at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      await openBoard(page, viewport, "solo", { question: threeLines, type: "drop-pin", media: fixtureImage(1600, 900) })
+      const frame = page.getByTestId("solo-hotspot-image")
+      const submit = page.getByTestId("solo-hotspot-submit")
+      await expect.poll(() => frame.locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1600)
+      await submit.evaluate((el) => el.scrollIntoView({ block: "nearest" }))
+      await frame.evaluate((el) => el.scrollIntoView({ block: "start" }))
+      await shoot(page, `z1/drop-pin-${viewport.width}x${viewport.height}`)
+      const image = await box(frame)
+      console.log(`${viewport.width}x${viewport.height} drop-pin: image ${Math.round(image.width)}x${Math.round(image.height)}, submit y=${Math.round((await box(submit)).y)}`)
+      expect(image.width / image.height).toBeCloseTo(16 / 9, 1)
+      expect(await hiddenEdges(frame)).toEqual([])
+      expect(await hiddenEdges(submit)).toEqual([])
+      await frame.click({ timeout: 4000 })
+      await page.getByTestId("solo-hotspot-moveRight").click({ timeout: 4000 })
+      const request = page.waitForRequest(checkAnswerUrl)
+      await submit.click({ timeout: 4000 })
+      expect(JSON.parse((await request).postDataJSON().answerText).x).toBeCloseTo(0.55, 1)
+    })
+  }
+
+  test("drop-pin exposes the entire image above submit at 1280x720", async ({ page }) => {
+    const viewport = { width: 1280, height: 720 }
+    await openBoard(page, viewport, "solo", {
+      question: "Wo liegt Bern?",
+      type: "drop-pin",
+      media: fixtureImage(1600, 900),
+    })
+    const frame = page.getByTestId("solo-hotspot-image")
+    const submit = page.getByTestId("solo-hotspot-submit")
+    await expect.poll(() => frame.locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1600)
+    const image = await box(frame)
+    const button = await box(submit)
+    expect(await hiddenEdges(submit)).toEqual([])
+    console.log(`1280x720 drop-pin: image y=${Math.round(image.y)} h=${Math.round(image.height)}, submit y=${Math.round(button.y)} h=${Math.round(button.height)}`)
+    expect(image.bottom).toBeLessThanOrEqual(button.y)
+    expect(image.width / image.height).toBeCloseTo(16 / 9, 1)
+    expect(await hiddenEdges(frame)).toEqual([])
+    expect(await scrollOffset(submit)).toBe(0)
+    await frame.click({ position: { x: image.width / 2, y: image.height * 0.95 }, timeout: 4000 })
+    await expect(page.getByTestId("solo-hotspot-pin")).toBeVisible()
+    const request = page.waitForRequest(checkAnswerUrl)
+    await submit.click({ timeout: 4000 })
+    const pin = JSON.parse((await request).postDataJSON().answerText)
+    expect(pin.x).toBeCloseTo(0.5, 1)
+    expect(pin.y).toBeCloseTo(0.95, 1)
+  })
+})
 
 /** Total scroll offset of the page and every scroll container around the board. */
 const scrollOffset = (inner: Locator) =>
@@ -626,22 +934,6 @@ const scrollOffset = (inner: Locator) =>
     }
     return offset
   })
-
-/**
- * The live board has to fit without scrolling. SoloAnswers gives the question the
- * whole content area and puts the board below it, so solo is measured at the end.
- */
-const scrollToBoard = async (mode: (typeof MODES)[number], inner: Locator) => {
-  if (mode === "live") {
-    expect(await scrollOffset(inner)).toBe(0)
-    return
-  }
-  await inner.evaluate((el) => {
-    for (let node = el.parentElement; node; node = node.parentElement) {
-      node.scrollTop = node.scrollHeight
-    }
-  })
-}
 
 /**
  * Submit fully visible above the name bar, 12px below the board and as tall as it
@@ -678,6 +970,95 @@ for (const mode of MODES) {
   for (const viewport of PLAYER_VIEWPORTS) {
     const size = `${viewport.width}x${viewport.height}`
 
+    if (mode === "solo") {
+      const answers = ["Bern", "Basel", "Zurich", "Luzern"]
+      const pairs = ["Schweiz", "Frankreich", "Italien"].map((label) => ({ label, options: answers }))
+      const boards = [
+        { type: "choice", answers, controls: "solo-choice-tile-" },
+        { type: "multiple-select", answers, controls: "solo-multiple-select-tile-", submit: "solo-multiple-select-submit" },
+        { type: "type-answer", controls: "solo-type-answer-input", submit: "solo-type-answer-submit" },
+        {
+          type: "sequencing",
+          shuffledItems: ["3", "1", "4", "2"].map((label) => ({ id: label, label })),
+          controls: "solo-sequencing-bank-",
+          submit: "solo-sequencing-submit",
+        },
+        { type: "matching", leftItems: pairs, controls: "solo-slot-board", submit: "solo-slot-submit" },
+        { type: "slider", min: 0, max: 100, controls: "solo-slider-input", submit: "solo-slider-submit" },
+        { type: "boolean", answers: ["Ja", "Nein"], controls: "solo-choice-tile-" },
+        { type: "poll", answers, controls: "solo-choice-tile-" },
+        { type: "sentence-builder", shuffledChunks: ["Die", "Hauptstadt", "ist", "Bern"], controls: "solo-sentence-builder-bank-", submit: "solo-sentence-builder-submit" },
+        { type: "mathematik", controls: "mathematik-input", submit: "mathematik-submit" },
+        { type: "wortarten", tokens: ["Die", "Hauptstadt", "ist", "Bern"], controls: "solo-wortarten-token-", submit: "solo-wortarten-submit" },
+        { type: "fill-blank", segments: ["Die Hauptstadt ist", "."], slots: [{ options: answers }], controls: "solo-slot-board", submit: "solo-slot-submit" },
+        {
+          type: "drop-pin",
+          media: { type: "image", url: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" },
+          controls: "solo-hotspot-image",
+          submit: "solo-hotspot-submit",
+        },
+        { type: "word-cloud", controls: "word-cloud-input", submit: "word-cloud-submit" },
+        { type: "brainstorm", controls: "brainstorm-input", submit: "brainstorm-submit" },
+        { type: "confidence", controls: "confidence-option-" },
+        { type: "micro-lesson", answers: ["Bern liegt an der Aare."], controls: "microlesson-slide-s1", submit: "microlesson-next" },
+      ]
+
+      for (const { controls, submit, ...question } of boards) {
+        test(`solo ${question.type} is reachable at scroll zero on ${size}`, async ({ page }) => {
+          await openBoard(page, viewport, mode, { question: "Welche Antwort passt?", ...question })
+          const nameBar = page.getByText("Lena", { exact: true }).locator("..")
+          const fields = page.locator(`[data-testid^="${controls}"]`)
+          const action = submit ? page.getByTestId(submit) : fields.last()
+          const heading = page.getByTestId("question-text")
+          const timer = page.getByRole("timer")
+          await expect(action).toBeVisible()
+          const top = (await box(fields.first())).y
+          const bottom = (await box(action)).bottom
+          const limit = (await box(nameBar)).y
+          const offset = await scrollOffset(action)
+          console.log(`${size} ${question.type}: controls top=${Math.round(top)}, action bottom=${Math.round(bottom)}, footer top=${Math.round(limit)}, scroll=${offset}`)
+          expect(offset).toBe(0)
+          expect(bottom).toBeLessThanOrEqual(limit)
+          for (const part of [heading, timer, fields, action]) {
+            expect(await hiddenEdges(part)).toEqual([])
+          }
+        })
+      }
+
+      test(`only long solo question and answer content scrolls on ${size}`, async ({ page }) => {
+        await openBoard(page, viewport, mode, {
+          question: "Welche Aussage passt zur Hauptstadt? ".repeat(30),
+          type: "multiple-select",
+          answers: answers.map((answer) => `${answer} ${"liegt in Europa ".repeat(16)}`),
+        })
+        const heading = page.getByTestId("question-text")
+        const timer = page.getByRole("timer")
+        const submit = page.getByTestId("solo-multiple-select-submit")
+        const nameBar = page.getByText("Lena", { exact: true }).locator("..")
+        await expect(submit).toBeVisible()
+        const footerTop = (await box(nameBar)).y
+        const timerTop = (await box(timer)).y
+        expect(await scrollOffset(heading)).toBe(0)
+        expect(await scrollOffset(submit)).toBe(0)
+        expect(await hiddenEdges(submit)).toEqual([])
+
+        await heading.locator("..").hover()
+        await page.mouse.wheel(0, 160)
+        await expect.poll(() => scrollOffset(heading)).toBeGreaterThan(0)
+        expect(await scrollOffset(submit)).toBe(0)
+        expect(await hiddenEdges(submit)).toEqual([])
+
+        const board = await box(page.getByTestId("solo-multiple-select-tile-0").locator("../.."))
+        await page.mouse.move(viewport.width / 2, board.y + 12)
+        await page.mouse.wheel(0, 160)
+        await expect.poll(() => scrollOffset(submit)).toBeGreaterThan(0)
+        expect(await scrollOffset(timer)).toBe(0)
+        expect((await box(timer)).y).toBe(timerTop)
+        expect((await box(nameBar)).y).toBe(footerTop)
+        expect(await hiddenEdges(submit)).toEqual([])
+      })
+    }
+
     test(`sequencing with four items fits a ${size} phone (${mode})`, async ({ page }) => {
       await openBoard(page, viewport, mode, {
         question: "Ordne die Zahlen der Grösse nach.",
@@ -698,7 +1079,7 @@ for (const mode of MODES) {
       }
 
       await expect(submit).toBeVisible()
-      await scrollToBoard(mode, submit)
+      expect(await scrollOffset(submit)).toBe(0)
       await shoot(page, `ag03/reihenfolge-${mode}-${size}`)
       await expectTouchTargets()
       await expectReachableSubmit(page, submit, bank, 52)
@@ -707,7 +1088,7 @@ for (const mode of MODES) {
         await page.getByRole("button", { name: `${label} hinzufügen` }).click()
       }
       await expect(submit).toBeEnabled()
-      await scrollToBoard(mode, submit)
+      expect(await scrollOffset(submit)).toBe(0)
       await shoot(page, `ag03/reihenfolge-gelegt-${mode}-${size}`)
       await expectTouchTargets()
       await expectReachableSubmit(page, submit, bank, 52)
@@ -725,11 +1106,14 @@ for (const mode of MODES) {
       const board = page.getByTestId(`${prefix}slot-board`)
       const slots = board.getByRole("combobox")
       await expect(slots).toHaveCount(3)
+      expect(await scrollOffset(submit)).toBe(0)
+      expect(await hiddenEdges(slots)).toEqual([])
+      expect(await hiddenEdges(submit)).toEqual([])
       for (const [i, option] of options.entries()) {
         await slots.nth(i).selectOption({ label: option })
       }
       await expect(submit).toBeEnabled()
-      await scrollToBoard(mode, submit)
+      expect(await scrollOffset(submit)).toBe(0)
       await shoot(page, `ag03/zuordnen-${mode}-${size}`)
 
       expect(await hiddenEdges(slots)).toEqual([])

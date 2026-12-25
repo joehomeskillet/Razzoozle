@@ -36,7 +36,7 @@ const AuthLayout = () => {
   }
 
   return (
-    <Background plain={isManagerAuth} field={field}>
+    <Background plain={isManagerAuth} field={field} scrollable={!isManagerAuth}>
       <div className="absolute top-4 right-4">
         <LanguageSwitcher />
       </div>

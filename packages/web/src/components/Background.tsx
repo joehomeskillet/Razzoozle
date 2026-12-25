@@ -12,23 +12,27 @@ const Background = ({
   children,
   field = "ink",
   align = "center",
+  scrollable = false,
 }: PropsWithChildren<{
   plain?: boolean
   field?: "cream" | "ink"
   align?: "center" | "top"
+  scrollable?: boolean
 }>) => {
   const { theme } = useThemeStore()
   const appTitle = theme.appTitle?.trim()
   const isCream = field === "cream"
 
   return (
-    // h-dvh + overflow-hidden keeps this root locked to the viewport so the
-    // body (touch-none) never scrolls. Center pages (landing etc.) stay
-    // vertically centered via justify-center-safe and fit without overflow.
+    // h-dvh keeps scrolling inside this root or its children because the
+    // body uses touch-none. justify-center-safe keeps overflowing content
+    // reachable from the top.
     // /trophies (align="top") supplies its own internal scroll container as
     // a direct flex child after the logo (flex min-h-0 flex-1 overflow-y-auto).
     <section
-      className={`relative flex h-dvh flex-col items-center overflow-hidden ${
+      className={`relative flex h-dvh flex-col items-center ${
+        scrollable ? "touch-pan-y overflow-x-hidden overflow-y-auto px-4 py-6 *:shrink-0" : "overflow-hidden"
+      } ${
         align === "top" ? "pt-8" : "justify-center-safe"
       }`}
       style={isCream ? { color: "var(--color-field-ink)" } : undefined}
@@ -76,7 +80,9 @@ const Background = ({
           href="https://github.com/joehomeskillet/Razzoozle"
           target="_blank"
           rel="noopener noreferrer"
-          className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 text-sm font-semibold text-[color:var(--color-primary)] transition hover:brightness-125"
+          className={`z-10 flex items-center gap-1.5 text-sm font-semibold text-primary transition hover:brightness-125 ${
+            scrollable ? "mt-4" : "absolute bottom-4 left-1/2 -translate-x-1/2"
+          }`}
         >
           <GithubIcon size={14} />
           {/* oxlint-disable-next-line no-undef */}
