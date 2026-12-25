@@ -547,7 +547,10 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
             let ctx = ctx.clone();
             let rate_key = rate_key.clone();
             ops.spawn(async move {
-                if !RATE_LIMITER.check_pin_rate(&rate_key, false) {
+                let expected_game_id = payload.get("gameId");
+                if expected_game_id.and_then(|id| id.as_str()).is_none()
+                    && !RATE_LIMITER.check_pin_rate(&rate_key, false)
+                {
                     emit_pair_error(&socket, "errors:game.serverBusy");
                     return;
                 }
@@ -560,14 +563,13 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                 let game = game_ref.as_ref().map(|game| game.lock().unwrap());
                 // Manual PIN entry has no game ID yet. A link or reconnect must match its expected game.
                 let game = game.as_ref().filter(|game| {
-                    payload
-                        .get("gameId")
-                        .is_none_or(|id| id.as_str() == Some(game.game_id.as_str()))
+                    expected_game_id.is_none_or(|id| id.as_str() == Some(game.game_id.as_str()))
                 });
 
                 // Order checks and failure accounting across sockets that share an IP.
                 let mut pairing = PAIRING_REGISTRY.lock().unwrap();
-                if !RATE_LIMITER.check_pin_rate(&rate_key, false) {
+                let verified_reconnect = expected_game_id.is_some() && game.is_some();
+                if !verified_reconnect && !RATE_LIMITER.check_pin_rate(&rate_key, false) {
                     emit_pair_error(&socket, "errors:game.serverBusy");
                     return;
                 }
@@ -870,11 +872,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pin_failures_share_a_peer_budget_while_successful_displays_do_not_spend_it() {
+    async fn shared_pin_budget_limits_manual_entry_without_blocking_known_game_reconnects() {
         let max = crate::state::PIN_RATE_MAX_PER_CLIENT as usize;
         let fixture = DisplayFixture::new(max + 4, true).await;
         for index in 1..=max + 1 {
-            fixture.join_by_pin(index).await;
+            let client = &fixture.clients[index];
+            client
+                .emit(constants::display::PIN_JOIN, json!({ "pin": fixture.pin }))
+                .await;
+            wait_for(client, constants::display::PAIR_SUCCESS).await;
         }
         let unpaired = max + 2;
         for _ in 0..=max {
@@ -890,22 +896,36 @@ mod tests {
                 Some(&json!("errors:game.notFound"))
             );
         }
-        fixture.clients[unpaired + 1]
+        let reconnect = &fixture.clients[unpaired + 1];
+        for request in [
+            json!({ "pin": fixture.pin }),
+            json!({ "pin": fixture.pin, "gameId": "different-game" }),
+            json!({ "pin": "000000", "gameId": fixture.game_id }),
+        ] {
+            reconnect.emit(constants::display::PIN_JOIN, request).await;
+            let events = wait_for(reconnect, constants::display::PAIR_ERROR).await;
+            assert_eq!(
+                payload(&events, constants::display::PAIR_ERROR),
+                Some(&json!("errors:game.serverBusy"))
+            );
+        }
+        assert!(fixture.sockets[unpaired + 1].rooms().unwrap().is_empty());
+
+        reconnect
             .emit(
                 constants::display::PIN_JOIN,
                 json!({ "pin": fixture.pin, "gameId": fixture.game_id }),
             )
             .await;
-        let events = wait_for(
-            &fixture.clients[unpaired + 1],
-            constants::display::PAIR_ERROR,
-        )
-        .await;
-        assert_eq!(
-            payload(&events, constants::display::PAIR_ERROR),
-            Some(&json!("errors:game.serverBusy"))
-        );
-        assert!(fixture.sockets[unpaired + 1].rooms().unwrap().is_empty());
+        for _ in 0..10 {
+            let events = reconnect.poll_events().await;
+            assert_eq!(payload(&events, constants::display::PAIR_ERROR), None);
+            if let Some(result) = payload(&events, constants::display::PAIR_SUCCESS) {
+                assert_eq!(result["gameId"], fixture.game_id);
+                return;
+            }
+        }
+        panic!("reconnect did not pair");
     }
 
     #[tokio::test]
@@ -954,6 +974,86 @@ mod tests {
             .await;
         wait_for(display, constants::display::PAIR_SUCCESS).await;
         wait_for(&fixture.clients[1], constants::display::PAIR_SUCCESS).await;
+    }
+
+    #[tokio::test]
+    #[ignore] // Requires the migrated test database from rust/gate.sh.
+    async fn code_pairing_authorizes_the_owner_session_from_a_second_socket() {
+        use crate::db::users::{create_user, mint_session};
+
+        let db_url = std::env::var("DATABASE_URL").expect("test database URL");
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&db_url)
+            .await
+            .expect("reachable test database");
+        let fixture = DisplayFixture::new(4, false).await;
+        let suffix = uuid::Uuid::new_v4();
+        let owner_id = create_user(&pool, &format!("display_owner_{suffix}"), "test", "user")
+            .await
+            .expect("create owner");
+        let other_id = create_user(&pool, &format!("display_other_{suffix}"), "test", "user")
+            .await
+            .expect("create other teacher");
+        fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&fixture.game_id)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .owner_user_id = Some(owner_id);
+
+        // Install the pairing handlers with the DB sessions supplied by the handshake.
+        for (index, user_id) in [(1, owner_id), (2, other_id)] {
+            let socket = &fixture.sockets[index];
+            register(
+                socket,
+                HandlerCtx {
+                    registry: fixture.registry.clone(),
+                    io: fixture.io.clone(),
+                    client_id: socket.id.to_string(),
+                    db_pool: Some(pool.clone()),
+                    session_token: Some(mint_session(&pool, user_id, 1).await.unwrap()),
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+        }
+
+        let display = &fixture.clients[3];
+        display.emit(constants::display::REGISTER, json!({})).await;
+        let events = wait_for(display, constants::display::REGISTERED).await;
+        let code = &payload(&events, constants::display::REGISTERED).unwrap()["code"];
+        let request = json!({ "gameId": fixture.game_id, "code": code, "managerPassword": "" });
+
+        let other = &fixture.clients[2];
+        other.emit(constants::display::PAIR, request.clone()).await;
+        let denied = wait_for(other, constants::display::PAIR_ERROR).await;
+        assert_eq!(
+            payload(&denied, constants::display::PAIR_ERROR),
+            Some(&json!("errors:display.notManager"))
+        );
+        assert!(fixture.sockets[3].rooms().unwrap().is_empty());
+
+        let owner_second_socket = &fixture.clients[1];
+        owner_second_socket
+            .emit(constants::display::PAIR, request)
+            .await;
+        wait_for(display, constants::display::PAIR_SUCCESS).await;
+        let paired = wait_for(owner_second_socket, constants::display::PAIR_SUCCESS).await;
+        assert_eq!(
+            payload(&paired, constants::display::PAIR_SUCCESS),
+            Some(&json!({ "gameId": fixture.game_id }))
+        );
+
+        sqlx::query("DELETE FROM users WHERE id IN ($1, $2)")
+            .bind(owner_id)
+            .bind(other_id)
+            .execute(&pool)
+            .await
+            .expect("clean up test users and sessions");
     }
 
     #[tokio::test]
