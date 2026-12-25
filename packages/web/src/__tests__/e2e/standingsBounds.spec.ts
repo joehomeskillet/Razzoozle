@@ -405,15 +405,23 @@ for (const viewport of [{ width: 1280, height: 720 }, laptop]) {
     await expectVisible(table.getByTestId("team-leaderboard").getByRole("heading"))
     await expect(table).toHaveCSS("overflow-y", "auto")
     await expect(table).toHaveCSS("scrollbar-width", "thin")
+    // The scroll handle must stand out from the cream stage, not match its tint.
+    expect(await table.evaluate(el => {
+      const ctx = document.createElement("canvas").getContext("2d")!
+      ctx.fillStyle = getComputedStyle(el).scrollbarColor.replace(/ (?:rgba\(0, 0, 0, 0\)|transparent)$/, "")
+      ctx.fillRect(0, 0, 1, 1)
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+      return (r * 2 + g * 5 + b) / 8
+    })).toBeLessThan(170)
     await table.evaluate(el => el.scrollTo(0, el.scrollHeight))
     await expectVisible(table.getByTestId("leaderboard-row-Spielerin 16"))
   })
 }
 
-test("four teams move beside the projector ranking when fewer than five rows fit below", async ({ page }) => {
+for (const count of [2, 3, 4]) test(`${count} teams move beside the projector ranking when fewer than five rows fit below`, async ({ page }) => {
   const oldLeaderboard = players(16)
   const leaderboard = [{ ...oldLeaderboard[0], achievements: ["first_correct"] }, ...oldLeaderboard.slice(1)]
-  await openStage(page, { width: 1280, height: 720 }, { leaderboard, oldLeaderboard, teamStandings: teams }, {
+  await openStage(page, { width: 1280, height: 720 }, { leaderboard, oldLeaderboard, teamStandings: teams.slice(0, count) }, {
     status: "SHOW_LEADERBOARD", beamer: true,
   })
   const table = page.getByTestId("leaderboard-table")

@@ -403,7 +403,7 @@ const Leaderboard = ({
       >
         <div className={clsx("flex flex-col items-center gap-2", teamsBesideRows && "lg:flex-row lg:items-start")}>
           {teamStandings && teamStandings.length > 0 && (
-            <div className={clsx("flow-root w-full max-w-4xl", isDisplay && teamCount >= 4 && "lg:w-80 lg:shrink-0")}>
+            <div className={clsx("flow-root w-full max-w-4xl", teamsBesideRows && "lg:w-80 lg:shrink-0")}>
               <TeamLeaderboard standings={teamStandings} />
             </div>
           )}

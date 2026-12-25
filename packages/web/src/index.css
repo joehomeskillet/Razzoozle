@@ -893,6 +893,10 @@ button:not(:disabled, [aria-disabled="true"]),
   background-clip: content-box;
 }
 @supports (color: color-mix(in srgb, red, blue)) {
+  /* Current browsers prefer this over the ::-webkit rules: keep it visible on the stage. */
+  .nav-scroll {
+    scrollbar-color: color-mix(in srgb, var(--color-primary), white 25%) transparent;
+  }
   .console-scroll::-webkit-scrollbar-thumb,
   .nav-scroll::-webkit-scrollbar-thumb {
     background-color: color-mix(in srgb, var(--color-primary), white 60%);
