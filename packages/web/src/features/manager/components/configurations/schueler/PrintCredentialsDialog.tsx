@@ -5,8 +5,7 @@ import Radio from "@razzoozle/web/components/Radio"
 import { useTranslation } from "react-i18next"
 import { useCallback, useEffect, useId, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
-import { useSchuelerManager } from "./useSchuelerManager"
-import { useClassManager } from "../klassen/useClassManager"
+import type { SchuelerStudent, StudentClassRef } from "./useSchuelerManager"
 import * as Select from "@radix-ui/react-select"
 import { Check, ChevronDown } from "lucide-react"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
@@ -25,13 +24,18 @@ type PrintPinsData = { classId: number; pins: PrintPinEntry[] }
 interface PrintCredentialsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  students: SchuelerStudent[]
+  classes: StudentClassRef[]
 }
 
-const PrintCredentialsDialog = ({ open, onOpenChange }: PrintCredentialsDialogProps) => {
+const PrintCredentialsDialog = ({
+  open,
+  onOpenChange,
+  students,
+  classes,
+}: PrintCredentialsDialogProps) => {
   const { t } = useTranslation()
-  const { students } = useSchuelerManager()
-  const { classes } = useClassManager()
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
   const classSelectId = useId()
 
   const [selectedClassId, setSelectedClassId] = useState<string>("")
@@ -40,6 +44,7 @@ const PrintCredentialsDialog = ({ open, onOpenChange }: PrintCredentialsDialogPr
   const [isPrinting, setIsPrinting] = useState(false)
   // Local pin store for print dialog only — unicast PINS_DATA, not global STUDENT_PIN_DATA
   const [printPinData, setPrintPinData] = useState<PrintPinsData | null>(null)
+  const [isLoadingPins, setIsLoadingPins] = useState(false)
 
   // Classes with students
   const classesWithStudents = useMemo(() => {
@@ -56,17 +61,31 @@ const PrintCredentialsDialog = ({ open, onOpenChange }: PrintCredentialsDialogPr
   useEvent(
     EVENTS.CLASS.PINS_DATA,
     useCallback((data: PrintPinsData) => {
-      if (open && data.classId === classId) setPrintPinData(data)
+      if (open && data.classId === classId) {
+        setPrintPinData(data)
+        setIsLoadingPins(false)
+      }
     }, [open, classId]),
   )
 
-  // Single batch request on class selection (no per-student STUDENT_PIN loop)
+  useEvent(
+    EVENTS.CLASS.ERROR,
+    useCallback(() => {
+      setIsLoadingPins(false)
+    }, []),
+  )
+
+  // Single batch request on class selection (no per-student STUDENT_PIN loop).
+  // isConnected drops on disconnect (resets loading) and re-requests on reconnect.
   useEffect(() => {
     setPrintPinData(null)
-    if (open && classId !== undefined) socket.emit(EVENTS.CLASS.GET_PINS, { classId })
-  }, [open, classId, socket])
-
-  const isLoadingPins = open && classId !== undefined && printPinData?.classId !== classId
+    if (!open || classId === undefined || !isConnected) {
+      setIsLoadingPins(false)
+      return
+    }
+    setIsLoadingPins(true)
+    socket.emit(EVENTS.CLASS.GET_PINS, { classId })
+  }, [open, classId, isConnected, socket])
 
   const pinMap = useMemo(() => {
     const pins = printPinData?.classId === classId ? printPinData?.pins : undefined
@@ -208,7 +227,12 @@ const PrintCredentialsDialog = ({ open, onOpenChange }: PrintCredentialsDialogPr
           <Button
             variant="primary"
             onClick={handlePrint}
-            disabled={filteredStudents.length === 0 || isPrinting || isLoadingPins}
+            disabled={
+              filteredStudents.length === 0 ||
+              isPrinting ||
+              isLoadingPins ||
+              printPinData?.classId !== classId
+            }
           >
             {t("manager:schueler.printCredentials")}
           </Button>

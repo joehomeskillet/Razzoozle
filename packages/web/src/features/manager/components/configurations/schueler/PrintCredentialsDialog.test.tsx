@@ -1,9 +1,19 @@
+import { EVENTS } from "@razzoozle/common/constants"
+import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import common from "@razzoozle/web/locales/en/common.json"
+import manager from "@razzoozle/web/locales/en/manager.json"
 import { createInstance } from "i18next"
-import { renderToStaticMarkup } from "react-dom/server"
 import type { ReactNode } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import manager from "@razzoozle/web/locales/en/manager.json"
+import {
+  mount,
+  reply,
+  resetHarness,
+  sent,
+  setConnected,
+} from "../testHarness"
 import PrintCredentialsDialog from "./PrintCredentialsDialog"
 import PrintSheets from "./PrintSheets"
 import PrintSummary from "./PrintSummary"
@@ -17,60 +27,236 @@ const { students, classroom } = vi.hoisted(() => {
   return { students, classroom }
 })
 
-vi.mock("./useSchuelerManager", () => ({
-  useSchuelerManager: () => ({ students }),
-}))
-vi.mock("../klassen/useClassManager", () => ({
-  useClassManager: () => ({ classes: [classroom] }),
-}))
-vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({ socket: { emit: vi.fn() } }),
-  useEvent: vi.fn(),
-}))
+vi.mock(
+  "@razzoozle/web/features/game/contexts/socket-context",
+  async () => (await import("../testHarness")).socketContext,
+)
 vi.mock("react-dom", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-dom")>()),
   createPortal: (children: ReactNode) => children,
 }))
+vi.mock("qr-code-styling", () => ({
+  default: class {
+    append() {}
+  },
+}))
+vi.mock("lucide-react", () => {
+  const Icon = () => null
+  return { Check: Icon, ChevronDown: Icon, X: Icon }
+})
+vi.mock("@radix-ui/react-dialog", () => ({
+  Root: ({ open, children }: { open?: boolean; children: ReactNode }) =>
+    open ? <>{children}</> : null,
+  Portal: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Overlay: () => null,
+  Content: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  Title: ({ children, ...props }: { children: ReactNode }) => (
+    <h2 {...props}>{children}</h2>
+  ),
+  Close: ({ children }: { children: ReactNode }) => <>{children}</>,
+}))
+vi.mock("@radix-ui/react-select", () => ({
+  Root: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Trigger: ({ children }: { children: ReactNode }) => <button>{children}</button>,
+  Value: () => null,
+  Portal: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Content: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Viewport: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Item: ({ children }: { children: ReactNode }) => <>{children}</>,
+  ItemText: ({ children }: { children: ReactNode }) => <>{children}</>,
+  ItemIndicator: ({ children }: { children: ReactNode }) => <>{children}</>,
+}))
+vi.mock(
+  "@razzoozle/web/experiences/shared/test-utils/dom-shim",
+  async (importOriginal) => {
+    const actual = await importOriginal<
+      typeof import("@razzoozle/web/experiences/shared/test-utils/dom-shim")
+    >()
+    const patchElement = (el: DomElement): DomElement => {
+      const origAppend = el.appendChild
+      return Object.assign(el, {
+        appendChild(child: unknown) {
+          if (child && typeof child === "object" && "children" in child) {
+            patchElement(child as DomElement)
+          }
+          return origAppend(child)
+        },
+        insertBefore(child: unknown, refChild: unknown) {
+          if (child && typeof child === "object" && "children" in child) {
+            patchElement(child as DomElement)
+          }
+          const idx = refChild ? el.children.indexOf(refChild) : -1
+          if (idx >= 0) {
+            el.children.splice(idx, 0, child)
+            if (child && typeof child === "object" && "parentNode" in child) {
+              ;(child as DomElement).parentNode = el
+            }
+            return child
+          }
+          return origAppend(child)
+        },
+        replaceChildren(...nodes: unknown[]) {
+          el.children.length = 0
+          for (const n of nodes) origAppend(n)
+        },
+      })
+    }
+    return {
+      ...actual,
+      createDomDocument: () => {
+        const doc = actual.createDomDocument()
+        patchElement(doc.body)
+        const origCreate = doc.createElement
+        doc.createElement = (tag: string) => patchElement(origCreate(tag))
+        Object.assign(doc.defaultView, {
+          location: { origin: "https://example.test" },
+        })
+        return doc
+      },
+    }
+  },
+)
 
 const i18n = createInstance()
-await i18n.init({ lng: "en", resources: { en: { manager } }, interpolation: { escapeValue: false } })
+await i18n.init({
+  lng: "en",
+  resources: { en: { manager, common } },
+  interpolation: { escapeValue: false },
+})
 const render = (node: ReactNode) =>
   renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
 const pins = new Map([[1, { studentId: 1, pin: "🐱🕷️✈️🐶", labels: [] }]])
 
-beforeEach(() => {
-  vi.stubGlobal("document", { body: {} })
-  vi.stubGlobal("window", { location: { origin: "https://example.test" } })
-})
+const collectText = (node: unknown): string => {
+  if (!node || typeof node !== "object") return ""
+  const obj = node as {
+    nodeType?: number
+    nodeValue?: string
+    textContent?: string
+    children?: unknown[]
+  }
+  if (obj.nodeType === 3) return obj.nodeValue ?? ""
+  const own = typeof obj.textContent === "string" ? obj.textContent : ""
+  const childrenText = (obj.children ?? []).map(collectText).join(" ")
+  return [own, childrenText].filter(Boolean).join(" ")
+}
 
-afterEach(() => vi.unstubAllGlobals())
+const findButtonByText = (
+  node: unknown,
+  label: string,
+): DomElement | undefined => {
+  if (!node || typeof node !== "object") return undefined
+  const el = node as DomElement
+  if (el.tagName === "BUTTON" && collectText(el).includes(label)) return el
+  for (const child of el.children ?? []) {
+    const hit = findButtonByText(child, label)
+    if (hit) return hit
+  }
+  return undefined
+}
+
+const isButtonDisabled = (button: DomElement | undefined): boolean =>
+  Boolean(button?.hasAttribute("disabled") || (button as { disabled?: boolean } | undefined)?.disabled)
 
 describe("printed credentials", () => {
-  it("defaults to the first class and only prepares sheets for active students", () => {
-    const html = render(<PrintCredentialsDialog open onOpenChange={vi.fn()} />)
-    expect(html).toContain("Ada Example")
-    expect(html).not.toContain("Lin Example")
+  describe("static rendering", () => {
+    beforeEach(() => {
+      vi.stubGlobal("document", { body: {} })
+      vi.stubGlobal("window", { location: { origin: "https://example.test" } })
+    })
+
+    afterEach(() => vi.unstubAllGlobals())
+
+    it("defaults to the first class and only prepares sheets for active students", () => {
+      const html = render(
+        <PrintCredentialsDialog
+          open
+          onOpenChange={vi.fn()}
+          students={students}
+          classes={[classroom]}
+        />,
+      )
+      expect(html).toContain("Ada Example")
+      expect(html).not.toContain("Lin Example")
+    })
+
+    it.each([true, false])("prints four intact emoji from a batch PIN with Segmenter available: %s", (segmenter) => {
+      if (!segmenter) vi.stubGlobal("Intl", Object.create(Intl, { Segmenter: { value: undefined } }))
+      const html = render(
+        <PrintSheets students={students.slice(0, 1)} pins={pins} className="Print class" loginUrl="https://example.test" />,
+      )
+      for (const emoji of ["🐱", "🕷️", "✈️", "🐶"]) {
+        expect(html).toContain(`>${emoji}</span>`)
+      }
+      expect(html).toContain("Sign in with your PIN:")
+      expect(html).toContain("Confidential — do not share.")
+      expect(html).toContain("Login QR code: https://example.test")
+      expect(html).toContain("Print class")
+      expect(html).not.toContain(classroom.name)
+    })
+
+    it("prints the real status and a translated heading in the teacher summary", () => {
+      const html = render(<PrintSummary students={students} pins={pins} className={classroom.name} />)
+      expect(html).toContain("Student login codes")
+      expect(html).toContain(">Active</td>")
+      expect(html).toContain(">Deactivated</td>")
+    })
   })
 
-  it.each([true, false])("prints four intact emoji from a batch PIN with Segmenter available: %s", (segmenter) => {
-    if (!segmenter) vi.stubGlobal("Intl", Object.create(Intl, { Segmenter: { value: undefined } }))
-    const html = render(
-      <PrintSheets students={students.slice(0, 1)} pins={pins} className="Print class" loginUrl="https://example.test" />,
-    )
-    for (const emoji of ["🐱", "🕷️", "✈️", "🐶"]) {
-      expect(html).toContain(`>${emoji}</span>`)
-    }
-    expect(html).toContain("Sign in with your PIN:")
-    expect(html).toContain("Confidential — do not share.")
-    expect(html).toContain("Login QR code: https://example.test")
-    expect(html).toContain("Print class")
-    expect(html).not.toContain(classroom.name)
-  })
+  describe("loading lifecycle on error and disconnect/reconnect", () => {
+    afterEach(resetHarness)
 
-  it("prints the real status and a translated heading in the teacher summary", () => {
-    const html = render(<PrintSummary students={students} pins={pins} className={classroom.name} />)
-    expect(html).toContain("Student login codes")
-    expect(html).toContain(">Active</td>")
-    expect(html).toContain(">Deactivated</td>")
+    it("resets the loading state on CLASS.ERROR", async () => {
+      const container = await mount(
+        <I18nextProvider i18n={i18n}>
+          <PrintCredentialsDialog
+            open
+            onOpenChange={vi.fn()}
+            students={students}
+            classes={[classroom]}
+          />
+        </I18nextProvider>,
+      )
+
+      expect(sent(EVENTS.CLASS.GET_PINS)).toEqual([{ classId: 1 }])
+      expect(collectText(container)).toContain("Loading...")
+      expect(isButtonDisabled(findButtonByText(container, "Print credentials"))).toBe(true)
+
+      await reply(EVENTS.CLASS.ERROR, "errors:class.studentPinFailed")
+
+      expect(collectText(container)).not.toContain("Loading...")
+      expect(isButtonDisabled(findButtonByText(container, "Print credentials"))).toBe(true)
+    })
+
+    it("resets the loading state on disconnect and reloads pins on reconnect", async () => {
+      const container = await mount(
+        <I18nextProvider i18n={i18n}>
+          <PrintCredentialsDialog
+            open
+            onOpenChange={vi.fn()}
+            students={students}
+            classes={[classroom]}
+          />
+        </I18nextProvider>,
+      )
+
+      expect(sent(EVENTS.CLASS.GET_PINS)).toEqual([{ classId: 1 }])
+      expect(collectText(container)).toContain("Loading...")
+
+      await setConnected(false)
+      expect(collectText(container)).not.toContain("Loading...")
+      expect(isButtonDisabled(findButtonByText(container, "Print credentials"))).toBe(true)
+
+      await setConnected(true)
+      expect(sent(EVENTS.CLASS.GET_PINS)).toEqual([{ classId: 1 }, { classId: 1 }])
+      expect(collectText(container)).toContain("Loading...")
+
+      await reply(EVENTS.CLASS.PINS_DATA, {
+        classId: 1,
+        pins: [{ studentId: 1, pin: "🐱🕷️✈️🐶", active: true }],
+      })
+      expect(collectText(container)).not.toContain("Loading...")
+      expect(isButtonDisabled(findButtonByText(container, "Print credentials"))).toBe(false)
+    })
   })
 })

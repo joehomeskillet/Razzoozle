@@ -42,6 +42,21 @@ export interface PinView {
   // the client — only present once the parallel Rust WP lands it on the
   // wire. Structurally optional so this hook compiles cleanly either way.
   symbols?: string[]
+  studentName?: string
+}
+
+/** Compose display name from firstName/lastName with displayName fallback. */
+export const getComposedStudentName = (student: {
+  displayName: string
+  firstName?: string | null
+  lastName?: string | null
+}): string => {
+  if (student.firstName) {
+    return student.lastName
+      ? `${student.firstName} ${student.lastName}`
+      : student.firstName
+  }
+  return student.displayName
 }
 
 // ADDENDUM (birthdate) — widened locally so we never need `as`/`any` casts;
@@ -86,6 +101,7 @@ export const useSchuelerManager = (
   // (new student flow), STUDENT_PIN_DATA (clicking "PIN" on a row) and kept
   // in sync by PIN_REGENERATED. A single source of truth for the dialog.
   const [pinView, setPinView] = useState<PinView | null>(null)
+  const requestedPinStudentIdRef = useRef<number | null>(null)
 
   const [pendingDeleteStudent, setPendingDeleteStudent] = useState<{
     id: number
@@ -214,6 +230,7 @@ export const useSchuelerManager = (
         },
         ...prev,
       ])
+      requestedPinStudentIdRef.current = data.id
       setPinView({
         studentId: data.id,
         pin: data.pin,
@@ -374,6 +391,9 @@ export const useSchuelerManager = (
       labels: string[]
       symbols?: string[]
     }) => {
+      if (requestedPinStudentIdRef.current !== data.studentId) {
+        return
+      }
       setPinView(data)
     },
   )
@@ -386,9 +406,12 @@ export const useSchuelerManager = (
       labels: string[]
       symbols?: string[]
     }) => {
-      setPinView(data)
       setPendingRegenPin(null)
       toast.success(t("manager:schueler.regenerated"))
+      if (requestedPinStudentIdRef.current !== data.studentId) {
+        return
+      }
+      setPinView(data)
     },
   )
 
@@ -442,6 +465,7 @@ export const useSchuelerManager = (
 
   const handleShowPin = useCallback(
     (studentId: number): void => {
+      requestedPinStudentIdRef.current = studentId
       socket.emit(EVENTS.CLASS.STUDENT_PIN, { studentId })
     },
     [socket],
@@ -449,6 +473,8 @@ export const useSchuelerManager = (
 
   const handleRegenPin = useCallback((): void => {
     if (pendingRegenPin) {
+      // The regenerated PIN is the one the dialog must show next.
+      requestedPinStudentIdRef.current = pendingRegenPin.studentId
       socket.emit(EVENTS.CLASS.REGEN_PIN, { studentId: pendingRegenPin.studentId })
     }
   }, [socket, pendingRegenPin])
@@ -526,10 +552,24 @@ export const useSchuelerManager = (
   )
 
   const clearPinView = useCallback(() => {
+    requestedPinStudentIdRef.current = null
     setPinView(null)
   }, [])
 
+  // Name shown in the PIN dialog, derived from the list (STUDENT_CREATED adds
+  // the new student there before its PIN is shown).
+  const resolvedPinView = useMemo<PinView | null>(() => {
+    if (!pinView) return null
+    const student = students.find((s) => s.id === pinView.studentId)
+    if (!student) return pinView
+    return {
+      ...pinView,
+      studentName: getComposedStudentName(student),
+    }
+  }, [pinView, students])
+
   return {
+    allStudents: students,
     students: filteredStudents,
     filteredStudents,
     hasStudents: students.length > 0,
@@ -538,7 +578,7 @@ export const useSchuelerManager = (
     statusFilter,
     setStatusFilter,
     classes: sortedClasses,
-    pinView,
+    pinView: resolvedPinView,
     clearPinView,
     pendingDeleteStudent,
     setPendingDeleteStudent,
