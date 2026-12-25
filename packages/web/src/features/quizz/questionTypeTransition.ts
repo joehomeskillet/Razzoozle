@@ -1,5 +1,30 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question, QuestionType } from "@razzoozle/common/types/game"
+import quizzDe from "@razzoozle/web/locales/de/quizz.json"
+import quizzEn from "@razzoozle/web/locales/en/quizz.json"
+import quizzEs from "@razzoozle/web/locales/es/quizz.json"
+import quizzFr from "@razzoozle/web/locales/fr/quizz.json"
+import quizzIt from "@razzoozle/web/locales/it/quizz.json"
+import quizzZh from "@razzoozle/web/locales/zh/quizz.json"
+
+const normalizeBooleanLabel = (text: string) => text.trim().toLowerCase()
+
+const BOOLEAN_LOCALE_LABELS = [
+  quizzDe.boolean,
+  quizzEn.boolean,
+  quizzEs.boolean,
+  quizzFr.boolean,
+  quizzIt.boolean,
+  quizzZh.boolean,
+]
+
+const BOOLEAN_TRUE_LABELS = new Set(
+  BOOLEAN_LOCALE_LABELS.map((entry) => normalizeBooleanLabel(entry.true)),
+)
+
+const BOOLEAN_FALSE_LABELS = new Set(
+  BOOLEAN_LOCALE_LABELS.map((entry) => normalizeBooleanLabel(entry.false)),
+)
 
 export type QuestionTypeKey = QuestionType | "vokabelliste"
 
@@ -138,11 +163,42 @@ function keptSolutions(current: CurrentQuestion, answerCount: number): number[] 
   return [...new Set(current.solutions)].filter((solution) => solution >= 0 && solution < answerCount)
 }
 
+function matchBooleanLabel(
+  text: string | undefined,
+  labels: readonly [string, string],
+): 0 | 1 | undefined {
+  const normalized = text ? normalizeBooleanLabel(text) : ""
+  if (!normalized) return undefined
+  if (normalized === normalizeBooleanLabel(labels[0]) || BOOLEAN_TRUE_LABELS.has(normalized)) {
+    return 0
+  }
+  if (normalized === normalizeBooleanLabel(labels[1]) || BOOLEAN_FALSE_LABELS.has(normalized)) {
+    return 1
+  }
+  return undefined
+}
+
 /**
  * Choice and true/false have exactly one correct answer. Saving drops blank
  * answers, so a marked answer with text goes before a marked blank one.
+ * For true/false, match marked answer text against boolean labels first; fall
+ * back to the previous index only if that answer had no text, else first.
  */
-function singleSolution(current: CurrentQuestion, answers: string[]): number[] {
+function singleSolution(
+  current: CurrentQuestion,
+  answers: string[],
+  booleanLabels?: readonly [string, string],
+): number[] {
+  if (booleanLabels) {
+    if (current.type === "wortarten") return [0]
+    const currentAnswers = current.answers ?? []
+    for (const index of keptSolutions(current, currentAnswers.length)) {
+      const matched = matchBooleanLabel(currentAnswers[index], booleanLabels)
+      if (matched !== undefined) return [matched]
+    }
+    const fallback = keptSolutions(current, booleanLabels.length)[0]
+    return [fallback !== undefined && !currentAnswers[fallback]?.trim() ? fallback : 0]
+  }
   const kept = keptSolutions(current, answers.length)
   return [kept.find((solution) => answers[solution].trim() !== "") ?? kept[0] ?? 0]
 }
@@ -159,7 +215,7 @@ function specificFields(
       return {
         type: "boolean",
         answers: [...labels],
-        solutions: singleSolution(current, labels),
+        solutions: singleSolution(current, labels, labels),
       }
     case "slider": {
       const min = numberOr(current.min, 0)

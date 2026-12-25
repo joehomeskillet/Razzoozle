@@ -1,4 +1,5 @@
 import { EVENTS, MEDIA_UPLOAD_MAX_BYTES } from "@razzoozle/common/constants"
+import type { QuestionMedia } from "@razzoozle/common/types/game"
 import {
   useEvent,
   useSocket,
@@ -18,7 +19,12 @@ interface PendingOp {
   questionId: string
   /** Prefix used to find the authenticated upload in the media list. */
   uploadId?: string
+  /** Media present on the question when the request started. */
+  media: QuestionMedia | undefined
 }
+
+const sameMedia = (a: QuestionMedia | undefined, b: QuestionMedia | undefined) =>
+  a === b || (a !== undefined && b !== undefined && a.type === b.type && a.url === b.url)
 
 export const useMediaGeneration = () => {
   const { questions, updateQuestionById, currentQuestion, isManager } =
@@ -40,7 +46,12 @@ export const useMediaGeneration = () => {
       return null
     }
 
-    const op = { kind, questionId, uploadId }
+    const op: PendingOp = {
+      kind,
+      questionId,
+      uploadId,
+      media: questionMedia ? { ...questionMedia } : undefined,
+    }
     pendingRef.current = op
     setPending(op)
 
@@ -72,8 +83,15 @@ export const useMediaGeneration = () => {
 
     finish()
 
-    if (!questions.some((q) => q.id === op.questionId)) {
+    const target = questions.find((q) => q.id === op.questionId)
+    if (!target) {
       toast.error(t("quizz:question.media.targetGone"))
+
+      return
+    }
+
+    if (!sameMedia(op.media, target.media)) {
+      toast.error(t("quizz:question.media.targetChanged"))
 
       return
     }

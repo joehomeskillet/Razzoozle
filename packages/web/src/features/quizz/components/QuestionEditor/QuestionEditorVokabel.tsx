@@ -1,4 +1,5 @@
 import type { Question } from "@razzoozle/common/types/game"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import type { VokabelDraft } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { useState } from "react"
@@ -58,6 +59,7 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
     useQuizzEditor()
   const { t } = useTranslation("quizz")
   const [incompleteRow, setIncompleteRow] = useState<number | null>(null)
+  const [confirmReplace, setConfirmReplace] = useState(false)
   const draft = currentQuestion.vokabel ?? EMPTY_DRAFT
   const { rows, direction } = draft
 
@@ -90,6 +92,11 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
     setRows(newRows)
   }
 
+  const applyReplacement = (plan: { id: string; questions: Question[] }) => {
+    const firstId = replaceQuestionWithMany(plan.id, plan.questions)
+    if (firstId) onReplaced(plan.id, firstId)
+  }
+
   const createQuestions = () => {
     const plan = planVokabelReplacement(
       currentQuestion.id,
@@ -102,8 +109,23 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
       setIncompleteRow(plan.incompleteRow)
       return
     }
-    const firstId = replaceQuestionWithMany(plan.id, plan.questions)
-    if (firstId) onReplaced(plan.id, firstId)
+    if (currentQuestion.question.trim() !== "") {
+      setConfirmReplace(true)
+      return
+    }
+    applyReplacement(plan)
+  }
+
+  const confirmCreateQuestions = () => {
+    setConfirmReplace(false)
+    const plan = planVokabelReplacement(
+      currentQuestion.id,
+      rows,
+      direction,
+      currentQuestion,
+    )
+    if (!plan || "incompleteRow" in plan) return
+    applyReplacement(plan)
   }
 
   const hasInput = rows.some(
@@ -206,6 +228,18 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
       >
         {t("quizz:vokabel.createQuestions", "Create Questions")}
       </button>
+
+      <AlertDialog
+        open={confirmReplace}
+        onOpenChange={setConfirmReplace}
+        title={t("quizz:vokabel.replaceConfirmTitle", "Discard question text?")}
+        description={t(
+          "quizz:vokabel.replaceConfirmDescription",
+          "Creating individual questions will replace this slide and discard your typed question text.",
+        )}
+        confirmLabel={t("quizz:vokabel.replaceConfirmButton", "Create anyway")}
+        onConfirm={confirmCreateQuestions}
+      />
     </div>
   )
 }
