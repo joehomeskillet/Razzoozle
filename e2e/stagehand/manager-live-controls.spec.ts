@@ -17,6 +17,7 @@
  */
 import { Stagehand } from '@browserbasehq/stagehand';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
+import { expect } from '@playwright/test';
 import { z } from 'zod';
 import { BASE_URL, newStagehand } from './config';
 import { seededQuizIds } from './seed-quiz-id';
@@ -111,41 +112,49 @@ async function clickControlByAria(page: Page, ...labels: string[]) {
   console.log(`Clicked control: "${clicked}"`);
 }
 
-/**
- * End of the answer window on the page's own clock, in seconds: the countdown
- * alone falls all the time, its sum with the clock changes only with the deadline.
- */
-async function shownDeadline(page: Page): Promise<number> {
-  const deadline = await page.evaluate(() => {
-    const shown = document.querySelector('[role="timer"]')?.textContent?.trim() ?? '';
-    return /^\d+$/.test(shown) ? Number(shown) + performance.now() / 1000 : null;
+type DeadlineWindow = Window & { r7Deadlines: number[] };
+
+/** Read the player's SELECT_ANSWER packets before the browser rounds the timer. */
+async function captureDeadlines(page: Page) {
+  await page.addInitScript(() => {
+    const deadlines: number[] = [];
+    (window as DeadlineWindow).r7Deadlines = deadlines;
+    const record = (data: string) => {
+      for (const packet of data.split('\x1e')) {
+        if (!packet.startsWith('42["game:status",')) continue;
+        const [, status] = JSON.parse(packet.slice(2));
+        const deadline = status.data?.answerDeadlineAtServerMs;
+        if (status.name === 'SELECT_ANSWER' && Number.isSafeInteger(deadline) &&
+            deadline !== deadlines.at(-1)) {
+          deadlines.push(deadline);
+        }
+      }
+    };
+
+    window.WebSocket = class extends WebSocket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        if (this.url.includes('/socket.io/')) {
+          this.addEventListener('message', ({ data }) => {
+            if (typeof data === 'string') record(data);
+          });
+        }
+      }
+    };
+    window.XMLHttpRequest = class extends XMLHttpRequest {
+      constructor() {
+        super();
+        this.addEventListener('load', () => {
+          if (this.responseURL.includes('/socket.io/') && typeof this.response === 'string') {
+            record(this.response);
+          }
+        });
+      }
+    };
   });
-  if (deadline === null) throw new Error('No countdown on the answer screen');
-  return deadline;
 }
 
-/**
- * Two readings of the same deadline differ by up to a second of rounding plus
- * the delay of a tick.
- */
-const DEADLINE_TOLERANCE_S = 2;
-
-/** Wait until the shown deadline has moved by `seconds` and stays there. */
-async function expectDeadlineShift(page: Page, before: number, seconds: number) {
-  const giveUpAt = Date.now() + 5_000;
-  let shift = 0;
-  do {
-    await page.waitForTimeout(250);
-    shift = (await shownDeadline(page)) - before;
-  } while (Math.abs(shift - seconds) > DEADLINE_TOLERANCE_S && Date.now() < giveUpAt);
-  // A second reading: the next server tick must not take the time back.
-  await page.waitForTimeout(1_500);
-  shift = (await shownDeadline(page)) - before;
-  if (Math.abs(shift - seconds) > DEADLINE_TOLERANCE_S) {
-    throw new Error(`R7: expected the deadline to move by ${seconds} s, it moved by ${shift.toFixed(1)} s`);
-  }
-  console.log(`R7 adjustTimer OK (deadline moved by ${shift.toFixed(1)} s)`);
-}
+const readDeadlines = (page: Page) => page.evaluate(() => (window as DeadlineWindow).r7Deadlines);
 
 async function resolveQuizId(page: Page): Promise<string> {
   if (!page.url().startsWith(BASE_URL)) await page.goto(BASE_URL);
@@ -214,6 +223,7 @@ async function run() {
     );
     console.log(`PIN ${pin}`);
 
+    await captureDeadlines(player);
     await joinPlayer(player, pin, 'Ctrl-P1');
     await waitForTestId(manager, 'next-btn');
     await manager.locator(testIdSel('next-btn')).click();
@@ -227,7 +237,9 @@ async function run() {
     console.log('Q1 visible — testing live controls');
 
     // R7 first: +10s while answer window is open (before skip/reveal closes it).
-    const deadlineBefore = await shownDeadline(player);
+    const deadlines = await readDeadlines(player);
+    const deadlineBefore = deadlines.at(-1);
+    if (deadlineBefore === undefined) throw new Error('R7: missing initial server deadline');
     await clickControlByAria(
       manager,
       'Add 10 seconds',
@@ -236,7 +248,10 @@ async function run() {
       'Añadir 10 segundos',
       'Aggiungi 10 secondi',
     );
-    await expectDeadlineShift(player, deadlineBefore, 10);
+    await expect.poll(async () => (await readDeadlines(player))[deadlines.length], {
+      message: 'R7: server must extend the player deadline by exactly 10000 ms',
+    }).toBe(deadlineBefore + 10_000);
+    console.log('R7 adjustTimer OK (server deadline moved by 10000 ms)');
     if (!(await isTestIdVisible(manager, 'game-control-panel'))) {
       throw new Error('game-control-panel disappeared after +10s');
     }
