@@ -255,6 +255,8 @@ async fn open_question(
         );
         // Before SELECT_ANSWER, so the item buttons are there when answering opens.
         emit_pyramid_player_statuses(io, game_id, &game);
+        #[cfg(test)]
+        tests::before_open_status(deadline_ms);
         broadcast_open_question(io, &mut game, game_id, select_data);
         question
     };
@@ -351,7 +353,16 @@ async fn run_lifecycle_from(
     loop {
         // A restart found the time already up: no new answers, straight to the
         // reveal. Give the devices time to come back and see it.
-        let time_was_up = game_ref.lock().unwrap().engine.phase == GamePhase::SelectAnswer;
+        let (time_was_up, restored) = {
+            let mut game = game_ref.lock().unwrap();
+            let time_was_up = game.engine.phase == GamePhase::SelectAnswer;
+            let restored = time_was_up || game.interrupted_question.is_some();
+            // Only a reopened question inherits pending players from the snapshot.
+            if !restored {
+                game.window_participants = None;
+            }
+            (time_was_up, restored)
+        };
         if time_was_up {
             let abort = game_ref.lock().unwrap().arm_abort();
             let _ = tokio::time::timeout(RECONNECT_GRACE, abort.notified()).await;
@@ -367,6 +378,7 @@ async fn run_lifecycle_from(
         let abort = { game_ref.lock().unwrap().arm_abort() };
         let seconds = { game_ref.lock().unwrap().engine.current_question().time };
         let game_ref_cooldown = game_ref.clone();
+        let reconnect_until = tokio::time::Instant::now() + RECONNECT_GRACE;
         let io_tick = io.clone();
         let gid_tick = game_id.clone();
         run_cooldown_with_deadline(
@@ -386,7 +398,17 @@ async fn run_lifecycle_from(
                 // would desync from the tick interval and the loop would spin/hang.
                 // `deadline_ms` stays wall-clock — it's only for the client-facing
                 // `answer_deadline_at_server_ms` payload field.
-                game_ref_cooldown.lock().unwrap().remaining_answer_secs()
+                let mut game = game_ref_cooldown.lock().unwrap();
+                // Recheck once even if a missing device never sends another event.
+                if game.window_participants.is_some()
+                    && game.selected_modes.experience_mode
+                        == Some(razzoozle_protocol::game::ExperienceMode::PyramidClimb)
+                    && tokio::time::Instant::now() >= reconnect_until
+                {
+                    game.window_participants = None;
+                    super::items::maybe_advance_pyramid(&game);
+                }
+                game.remaining_answer_secs()
             },
         )
         .await;
@@ -403,7 +425,8 @@ async fn run_lifecycle_from(
         // FlowerBattle: evaluate open power-up/target votes BEFORE reveal
         // (L-04: after vote-loop wait, before reveal). Non-FLB is a no-op.
         flower_battle_tick::resolve_votes_before_reveal(&io, &game_ref, &game_id).await;
-        if !time_was_up {
+        // For either kind of restart, growth uses the roster at window close.
+        if !restored {
             // Without a restart, whoever is connected at the reveal counts.
             game_ref.lock().unwrap().window_participants = None;
         }
