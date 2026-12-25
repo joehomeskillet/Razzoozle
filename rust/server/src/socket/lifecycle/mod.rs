@@ -359,18 +359,21 @@ async fn run_lifecycle_from(
                     .ok();
             },
             move || {
-                // Drive the tick loop off tokio's clock (`Game::remaining_answer_ms`),
+                // Drive the tick loop off tokio's clock (`Game::remaining_answer_secs`),
                 // NOT wall-clock `SystemTime`/`deadline_ms`: under `tokio::time::pause()`
                 // (the whole test suite) `SystemTime::now()` never advances even as
                 // virtual time does, so a wall-clock remaining-time computation here
                 // would desync from the tick interval and the loop would spin/hang.
                 // `deadline_ms` stays wall-clock — it's only for the client-facing
                 // `answer_deadline_at_server_ms` payload field.
-                let remaining_ms = game_ref_cooldown.lock().unwrap().remaining_answer_ms();
-                (remaining_ms / 1000) as i32
+                game_ref_cooldown.lock().unwrap().remaining_answer_secs()
             },
         )
         .await;
+
+        // Time is up: no more answers, even though the phase stays SelectAnswer
+        // until the reveal (a FlowerBattle target vote holds it for 12 s).
+        game_ref.lock().unwrap().deadline_instant = None;
 
         {
             let bm = game_ref.lock().unwrap().bot_manager.clone();
@@ -378,19 +381,6 @@ async fn run_lifecycle_from(
                 bm.cancel_pending(None).await;
             }
         }
-
-        // FIX #9 (last-question showLeaderboard race): arm the RESULT-dwell abort
-        // BEFORE the reveal flips the phase to ShowResult. `engine.reveal()` sets
-        // ShowResult early, then `perform_reveal_and_broadcast` keeps broadcasting
-        // SHOW_RESULT/SHOW_RESPONSES to every socket. A manager:showLeaderboard
-        // firing anywhere in that window calls `request_abort(ShowResult)` — which
-        // now matches the phase — and its `signal_abort()` must land on THIS Notify.
-        // Arming AFTER the reveal (the old order) left `cooldown_abort` pointing at
-        // the already-resolved SELECT_ANSWER Notify (no waiter), so the `notify_one`
-        // was swallowed and the fresh dwell Notify never got it — the (manual-mode,
-        // 3600s) result dwell then hung forever on the last question. Notify buffers
-        // one permit, so a click landing before the dwell awaits still wakes it.
-        let abort_result = { game_ref.lock().unwrap().arm_abort() };
 
         // FlowerBattle: evaluate open power-up/target votes BEFORE reveal
         // (L-04: after vote-loop wait, before reveal). Non-FLB is a no-op.
@@ -404,7 +394,20 @@ async fn run_lifecycle_from(
         // resolution instead of projecting the pre-growth ShowResult state.
         let result_resolution_window = begin_result_resolution_window(&game_id);
         info!("Question cooldown resolved: gameId={}, revealing", game_id);
-        perform_reveal_and_broadcast(game_ref.clone(), game_id.clone(), io.clone(), true).await;
+        // FIX #9 (last-question showLeaderboard race): the RESULT-dwell abort is
+        // armed under the same lock that flips the phase to ShowResult. The
+        // broadcast of SHOW_RESULT/SHOW_RESPONSES follows. A manager:showLeaderboard
+        // firing anywhere in that window calls `request_abort(ShowResult)` — which
+        // now matches the phase — and its `signal_abort()` must land on THIS Notify.
+        // Arming AFTER the reveal left `cooldown_abort` pointing at the
+        // already-resolved SELECT_ANSWER Notify (no waiter), so the `notify_one`
+        // was swallowed and the fresh dwell Notify never got it — the (manual-mode,
+        // 3600s) result dwell then hung forever on the last question. Notify buffers
+        // one permit, so a click landing before the dwell awaits still wakes it.
+        // Arming BEFORE it is wrong too: skip, revealAnswer and a last answer
+        // still see SelectAnswer then, and their permit would end the result at once.
+        let abort_result =
+            perform_reveal_and_broadcast(game_ref.clone(), game_id.clone(), io.clone(), true).await;
 
         // Touch activity on reveal (phase transition)
         {
@@ -444,7 +447,7 @@ async fn run_lifecycle_from(
         result_resolution_window.complete();
 
         // RESULT dwell: host betrachtet die Result-Screens (SHOW_RESULT/SHOW_RESPONSES)
-        // before the leaderboard. The abort Notify was armed BEFORE the reveal
+        // before the leaderboard. The abort Notify was armed WITH the reveal
         // above, so no showLeaderboard signal can be lost in the reveal window.
         dwell_auto_or_manual(&game_ref, 3600, RESULT_DWELL_SECS, abort_result).await;
 

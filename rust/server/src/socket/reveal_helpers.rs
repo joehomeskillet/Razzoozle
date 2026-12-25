@@ -443,18 +443,19 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
 ///
 /// What happens AFTER the reveal (result dwell -> leaderboard -> next
 /// question or FINISHED) is owned by `socket::lifecycle::run_game_lifecycle`
-/// — this function does not schedule anything further.
+/// — this function does not schedule anything further. It returns the abort
+/// handle for that result dwell, armed under the same lock as the phase change.
 pub async fn perform_reveal_and_broadcast(
     game_ref: Arc<Mutex<Game>>,
     game_id: String,
     io_handle: SocketIo,
     is_auto_advance: bool,
-) {
+) -> Arc<tokio::sync::Notify> {
     // Call reveal on engine
-    let reveal_result = {
+    let (reveal_result, abort_result) = {
         let mut game = game_ref.lock().unwrap();
         let scoring_mode = game.engine.scoring_mode;
-        game.engine.reveal(scoring_mode).ok()
+        (game.engine.reveal(scoring_mode).ok(), game.arm_abort())
     };
 
     if let Some(_results) = reveal_result {
@@ -719,6 +720,7 @@ pub async fn perform_reveal_and_broadcast(
         };
         send_status_to_manager(&io_handle, &game_ref, &game_id, &manager_status);
     }
+    abort_result
 }
 
 #[cfg(test)]
