@@ -113,6 +113,7 @@ test.beforeAll(async () => {
           import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
           import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
           import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
+          import { setLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatencyPref"
           import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
           const noop = () => {}
@@ -236,6 +237,7 @@ test.beforeAll(async () => {
             await i18n.changeLanguage(locale)
             if (options.theme) applyTheme(options.theme)
             if (options.manager) await loadRouteTranslations("/party/manager")
+            if (options.lowLatency) setLowLatencyPref(true)
             if (status === "DISPLAY_REGISTER") await loadRouteTranslations("/display/")
             useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", players })
             if (options.manager) useManagerStore.getState().setStatus(status, options.data)
@@ -273,6 +275,7 @@ interface Stage {
   status: "SELECT_ANSWER" | "SHOW_QUESTION" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT" | "PARTY" | "DISPLAY_REGISTER" | "HOVER" | "STUDY"
   data: unknown
   manager?: boolean
+  lowLatency?: boolean
   /** Paired display: full bleed, without the presenter toolbar. */
   beamer?: boolean
   /** Practice run: the notice above the solo board takes part in the layout. */
@@ -2033,6 +2036,25 @@ const pictureQuestion = {
 }
 const phoneSize = `${PHONE.width}x${PHONE.height}`
 
+for (const status of ["SELECT_ANSWER", "SHOW_ROOM"] as const) {
+  test(`the presenter popovers fit on a ${phoneSize} phone in ${status}`, async ({ page }) => {
+    await openStage(page, PHONE, {
+      status, manager: true, lowLatency: true, data: status === "SELECT_ANSWER" ? pictureQuestion : lobby.data,
+    })
+    await expect(page.getByTestId("presenter-toolbar")).toBeVisible()
+    await receive(page, EVENTS.METRICS.HEALTH, { rtt: { p50: 25, p95: 40, count: 10 } })
+    for (const id of ["display-control-popover", "display-status-popover", "low-latency-health-popover"]) {
+      const trigger = page.locator(`button[aria-controls="${id}"]`)
+      const popover = page.locator(`#${id}`)
+      await trigger.click()
+      await expect(popover).toBeVisible()
+      expect.soft(await hiddenEdges(popover), id).toEqual([])
+      await trigger.press("Escape")
+      await expect(popover).toBeHidden()
+    }
+  })
+}
+
 test.describe("answer phase without overlaps", () => {
   for (const viewport of [STAGE_VIEWPORTS[0]!, { width: 1366, height: 650 }, STAGE_VIEWPORTS[2]!]) {
     const size = `${viewport.width}x${viewport.height}`
@@ -2086,9 +2108,14 @@ test.describe("answer phase without overlaps", () => {
     const size = `${viewport.width}x${viewport.height}`
 
     test(`player picture is centred and every tile is in view at ${size}`, async ({ page }) => {
-      await openBoard(page, viewport, "live", {
-        ...choiceQuestion, question: twoLines, media: fixtureImage(1600, 1600),
-        serverSeq: 1, answerDeadlineAtServerMs: Date.now() + 60_000,
+      await openStage(page, viewport, { status: "PARTY", data: null })
+      await expect(page.getByTestId("waiting-room")).toBeVisible()
+      await receive(page, EVENTS.GAME.STATUS, {
+        name: "SELECT_ANSWER",
+        data: {
+          ...choiceQuestion, question: twoLines, media: fixtureImage(1600, 1600),
+          serverSeq: 1, answerDeadlineAtServerMs: Date.now() + 60_000,
+        },
       })
       const picture = page.getByRole("img", { name: twoLines })
       const tiles = page.locator('[data-testid^="answer-btn-"]')
@@ -2103,8 +2130,12 @@ test.describe("answer phase without overlaps", () => {
       for (const part of [page.getByTestId("question-text"), picture, tiles]) expect(await hiddenEdges(part)).toEqual([])
       // The confirmation must not push the picture aside.
       await tiles.first().click()
+      await expect(page.getByRole("status").filter({ hasText: deGame.sending })).toBeVisible()
       await expect(page.getByTestId("answer-submitted")).toHaveCount(0)
-      await receive(page, EVENTS.PLAYER.ANSWER_ACK, { accepted: true })
+      const [answer] = await sent(page, EVENTS.PLAYER.SELECTED_ANSWER) as { data: { clientMessageId: string } }[]
+      await receive(page, EVENTS.PLAYER.ANSWER_ACK, {
+        accepted: true, reason: "ok", serverReceivedAtMs: 1, clientMessageId: answer!.data.clientMessageId,
+      })
       await expect(page.getByTestId("answer-submitted")).toBeVisible()
       expect((await box(picture)).width).toBeCloseTo(width, 0)
     })
@@ -2136,23 +2167,25 @@ test.describe("answer phase without overlaps", () => {
     expect(await hiddenEdges(submit)).toEqual([])
   })
 
-  for (const viewport of PLAYER_VIEWPORTS.slice(0, 2)) {
+  for (const viewport of PLAYER_VIEWPORTS) {
     const size = `${viewport.width}x${viewport.height}`
 
-    test(`live lesson names the question once and shows its action at ${size}`, async ({ page }) => {
-      await openBoard(page, viewport, "live", {
-        question: twoLines, type: "micro-lesson", answers: ["Bern und Aarau liegen an der Aare."],
+    for (const mode of MODES) {
+      test(`${mode} lesson names the question once and shows its action at ${size}`, async ({ page }) => {
+        await openBoard(page, viewport, mode, {
+          question: twoLines, type: "micro-lesson", answers: ["Bern und Aarau liegen an der Aare."],
+        })
+        await expect(page.getByText(twoLines, { exact: true })).toHaveCount(1)
+        const next = page.getByTestId("microlesson-next")
+        await expect(next).toBeVisible()
+        await shoot(page, `lektion-${mode}-${size}`)
+        expect(await scrollOffset(next)).toBe(0)
+        expect(await hiddenEdges(next)).toEqual([])
+        const slide = page.getByTestId("microlesson-slide-s1")
+        expect(await slide.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
+        expect((await box(slide)).height).toBeLessThan(120)
       })
-      const next = page.getByTestId("microlesson-next")
-      await expect(next).toBeVisible()
-      await shoot(page, `lektion-player-${size}`)
-      expect(await scrollOffset(next)).toBe(0)
-      expect(await hiddenEdges(next)).toEqual([])
-      await expect(page.getByText(twoLines, { exact: true })).toHaveCount(1)
-      const slide = page.getByTestId("microlesson-slide-s1")
-      expect(await slide.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
-      expect((await box(slide)).height).toBeLessThan(120)
-    })
+    }
   }
 
   test(`the live action row reads as a bar at ${phoneSize}`, async ({ page }) => {

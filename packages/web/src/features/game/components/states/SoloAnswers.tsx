@@ -679,7 +679,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           <MicroLessonViewer
             className="mb-2"
             slides={[
-              { id: "s1", title: question.question, content: question.answers?.join("\n") ?? "", type: "text" },
+              { id: "s1", title: "", content: question.answers?.join("\n") ?? "", type: "text" },
             ]}
             onComplete={() => {
               handleAnswer(0)()

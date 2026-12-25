@@ -51,17 +51,6 @@ type Props = PropsWithChildren & {
   // scenes (Flower/Pixi) survive Question → Result → next Question. When omitted,
   // falls back to statusName (classic remount / re-animation behavior).
   contentTransitionKey?: string
-  /**
-   * Optional player chrome rendered in the topbar region, outside the
-   * scrollable and animated game-content subtree.
-   */
-  playerTopbarReplacement?: ReactNode
-  /**
-   * WP-946-C3: hide the player top chrome (question progress + AV toggles)
-   * on Flower Battle gameplay. The compact FlowerBattlePlayerStatus HUD
-   * replaces it; classic/join/waiting keep the default top bar.
-   */
-  hidePlayerTopbar?: boolean
   /** Returns false when the command was not sent. */
   // Resolves to true once the server has confirmed the advance. Until then the
   // host may repeat it.
@@ -96,8 +85,6 @@ const GameWrapper = ({
   children,
   statusName,
   contentTransitionKey,
-  playerTopbarReplacement,
-  hidePlayerTopbar = false,
   onNext,
   onBack,
   toolbarAction,
@@ -342,35 +329,25 @@ const GameWrapper = ({
                 </div>
               )}
 
-              {/* Player topbar region stays outside the scrollable, animated
-                  content shell. Flower Battle supplies its compact HUD here;
-                  classic/join/waiting retain the default player chrome. */}
-              {!manager &&
-                (playerTopbarReplacement !== undefined ? (
-                  <div
-                    data-testid="player-topbar-replacement"
-                    className="w-full shrink-0 px-4 pt-[max(0.5rem,env(safe-area-inset-top))]"
-                  >
-                    {playerTopbarReplacement}
+              {/* Keep the player topbar outside the scrollable, animated content. */}
+              {!manager && (
+                <div
+                  data-testid="game-topbar"
+                  className="border-line bg-surface flex w-full items-center justify-between gap-2 border-b px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]"
+                >
+                  <div className="flex shrink-0 justify-start">
+                    {questionStates && (
+                      <div className="flex items-center gap-1 text-sm font-semibold text-[color:var(--game-fg)]">
+                        <span>{t("game:questionPrefix")}</span>
+                        <span>{`${questionStates.current} / ${questionStates.total}`}</span>
+                      </div>
+                    )}
                   </div>
-                ) : !hidePlayerTopbar ? (
-                  <div
-                    data-testid="game-topbar"
-                    className="border-line bg-surface flex w-full items-center justify-between gap-2 border-b px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]"
-                  >
-                    <div className="flex shrink-0 justify-start">
-                      {questionStates && (
-                        <div className="flex items-center gap-1 text-sm font-semibold text-[color:var(--game-fg)]">
-                          <span>{t("game:questionPrefix")}</span>
-                          <span>{`${questionStates.current} / ${questionStates.total}`}</span>
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <AvToggles />
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <AvToggles />
                   </div>
-                ) : null)}
+                </div>
+              )}
 
               {/* Presenter-Toolbar (flow): classic cream presenter only */}
               {showFlowToolbar && controls && (
@@ -461,7 +438,7 @@ const GameWrapper = ({
                   <div
                     className={clsx(
                       // Phones and tablets: keep the primary action on the first row.
-                      "flex flex-1 flex-wrap items-center justify-center gap-2 p-0 max-xl:order-last max-xl:flex-none max-xl:basis-full max-sm:gap-0.5",
+                      "flex flex-1 flex-wrap items-center justify-center gap-2 p-0 max-xl:order-last max-xl:flex-none max-xl:basis-full max-sm:relative max-sm:gap-0.5",
                     )}
                   >
                     <AvToggles />
@@ -671,7 +648,7 @@ const GameWrapper = ({
 
                   <div
                     className={clsx(
-                      "pointer-events-auto flex max-w-full flex-1 flex-wrap items-center justify-center gap-2 p-0 max-xl:order-last max-xl:flex-none max-xl:basis-full max-sm:gap-0.5",
+                      "pointer-events-auto flex max-w-full flex-1 flex-wrap items-center justify-center gap-2 p-0 max-xl:order-last max-xl:flex-none max-xl:basis-full max-sm:relative max-sm:gap-0.5",
                     )}
                   >
                     <AvToggles />
@@ -750,7 +727,7 @@ const GameWrapper = ({
                   isContentFullBleed
                     ? "relative w-full overflow-hidden"
                     : manager
-                      ? "justify-center-safe overflow-y-auto px-4 pt-2 pb-4"
+                      ? "justify-start overflow-y-auto px-4 pt-2 pb-4 supports-[justify-content:safe_center]:justify-center-safe"
                       // justify-center on the scrollport clips the top of a
                       // long grid. Short player screens center via my-auto
                       // on the content shell below.
@@ -812,7 +789,7 @@ const GameWrapper = ({
                         ? "grow"
                         : clsx("my-auto justify-center", stickyActionCount > 0 ? "pb-0" : "pb-4"),
                     isContentFullBleed && "h-full",
-                    manager && !isContentFullBleed && "justify-center-safe",
+                    manager && !isContentFullBleed && "justify-start supports-[justify-content:safe_center]:justify-center-safe",
                   )}
                 >
                   <StickyActionsContext.Provider value={registerStickyAction}>
