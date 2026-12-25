@@ -6,6 +6,7 @@
 // case, same pattern as features/theme/apply.test.ts.
 
 import type { SoloQuestion } from "@razzoozle/common/types/game"
+import { getSoloSubmitErrorContent } from "@razzoozle/web/features/game/components/solo/soloSubmitError"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { SOLO_SCORE_TIMEOUT_MS, useSoloStore } from "./solo"
 
@@ -99,6 +100,37 @@ describe("useSoloStore.finishGame", () => {
       status: 403,
     })
     expect(useSoloStore.getState().leaderboard).toEqual([])
+  })
+
+  it("keeps a 504 retryable when the body says upstream request deadline exceeded", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("upstream request deadline exceeded", { status: 504 }),
+      ),
+    )
+
+    useSoloStore.setState({
+      quizzId: "quizz-1",
+      playerName: "Alex",
+      totalPoints: 40,
+      answers: [],
+    })
+
+    await useSoloStore.getState().finishGame("quizz-1")
+
+    const submitError = useSoloStore.getState().submitError
+    expect(submitError).toEqual({
+      kind: "rejected",
+      reason: "deadline",
+      status: 504,
+    })
+    if (submitError?.kind !== "rejected") throw new Error("expected a rejected score")
+    expect(getSoloSubmitErrorContent(submitError)).toEqual({
+      titleKey: "errors:game.submitRejectedTitle",
+      messageKey: "errors:game.submitRejectedOther",
+      canRetry: true,
+    })
   })
 
   it("sets a rejected submitError with reason attemptLimit when the server responds 403 with an attempt-limit message", async () => {
