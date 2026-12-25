@@ -153,6 +153,15 @@ describe("FlowerBattleDisplay", () => {
     expect(html).toContain(">0/3<")
   })
 
+  it("starts the answer counter at the count from the snapshot after a reload", () => {
+    const envelope = flowerBattleEnvelope()
+    envelope.payload.data.state.answeredCount = 2
+
+    const html = renderToStaticMarkup(<FlowerBattleDisplay data={envelope} />)
+
+    expect(html).toContain(">2/3<")
+  })
+
   it("threads phaseDurationMs into the presenter HUD countdown timer", () => {
     const html = renderToStaticMarkup(<FlowerBattleDisplay data={flowerBattleEnvelope()} />)
 

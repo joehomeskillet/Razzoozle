@@ -37,6 +37,7 @@ pub fn build_flower_battle_payload_from_game(game: &Game) -> ExperiencePayload {
             // lands with schedule/resolution logic in WP-SEASON-1/2/3/5. Until
             // then this always passes through the engine default (mode `off`).
             season: project_season(&game.season_state),
+            answered_count: Some(game.completed_player_count() as i32),
         },
     })
 }
@@ -112,6 +113,7 @@ pub fn build_flower_battle_payload(game_id: &str, players: &[Player]) -> Experie
             },
             powerups: vec![],
             season: FlowerBattleSeasonState::default(),
+            answered_count: None,
         },
     })
 }
@@ -492,6 +494,7 @@ mod tests {
             "activeWeather",
             "announcedWeather",
             "roundsRemaining",
+            "answeredCount",
         ];
 
         let payload = ExperiencePayload::FlowerBattle(FlowerBattlePayload {
@@ -520,6 +523,7 @@ mod tests {
                     expires_at: 1_700_000_000_000,
                 }],
                 season: FlowerBattleSeasonState::default(),
+                answered_count: Some(1),
             },
         });
 
@@ -609,5 +613,35 @@ mod tests {
     fn round_for_question_zero_total_guards_division_by_zero() {
         assert_eq!(round_for_question(0, 0), FlowerBattlePhase::Round1);
         assert_eq!(round_for_question(5, 0), FlowerBattlePhase::Round1);
+    }
+
+    /// A display that reloads mid-question only has this snapshot until the
+    /// next answer arrives.
+    #[test]
+    fn payload_carries_the_live_answer_count() {
+        let mut game = Game::new(
+            "game".into(),
+            "ABCD".into(),
+            "mgr".into(),
+            "quiz".into(),
+            crate::state::QuizFixture::load().unwrap(),
+        );
+        for name in ["a", "b", "c"] {
+            game.add_player(format!("s-{name}"), name.into(), name.into(), None)
+                .unwrap();
+        }
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+
+        for (expected, client_id) in ["a", "b"].into_iter().enumerate() {
+            let value = serde_json::to_value(build_flower_battle_payload_from_game(&game)).unwrap();
+            assert_eq!(value["data"]["state"]["answeredCount"], expected);
+            game.engine
+                .record_answer(client_id, Some(0), None, None)
+                .unwrap();
+        }
+        let value = serde_json::to_value(build_flower_battle_payload_from_game(&game)).unwrap();
+        assert_eq!(value["data"]["state"]["answeredCount"], 2);
     }
 }

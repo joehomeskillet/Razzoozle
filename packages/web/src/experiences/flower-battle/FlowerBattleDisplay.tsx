@@ -36,7 +36,7 @@ export function FlowerBattleDisplay({ data, onSceneReady, onFinaleShown }: Flowe
   const { countdown, answerCounter } = usePresenterProgress(
     data,
     teams.reduce((total, team) => total + team.members.length, 0),
-    0,
+    state?.answeredCount ?? 0,
   )
   const showProgress = data.phase === "question" && state?.phase !== "start" && state?.phase !== "greeting"
   const seed = state?.background.seed ?? 0

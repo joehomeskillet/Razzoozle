@@ -511,6 +511,11 @@ pub struct FlowerBattleState {
     /// Season/Weather forecast (WP-SEASON-0..7). Always present; `mode: off`
     /// means the season system is inactive for this game.
     pub season: FlowerBattleSeasonState,
+    /// Players done with the current question, as in `game:playerAnswer`.
+    /// Seeds the counter of a display that joins mid-question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub answered_count: Option<i32>,
 }
 
 /// FlowerBattle payload body inside [`ExperiencePayload`].
@@ -1005,11 +1010,13 @@ mod tests {
                     expires_at: 1_700_000_000_500,
                 }],
                 season: FlowerBattleSeasonState::default(),
+                answered_count: Some(3),
             },
         });
         let v = serde_json::to_value(&p).unwrap();
         assert_eq!(v["mode"], "flowerBattle");
         assert_eq!(v["data"]["state"]["phase"], "round1");
+        assert_eq!(v["data"]["state"]["answeredCount"], 3);
         assert_eq!(v["data"]["state"]["background"]["seed"], "sess-seed-1");
         // Hard literal: recipeVersion must wire as 1 (never free).
         assert_eq!(v["data"]["state"]["background"]["recipeVersion"], 1);
@@ -1157,11 +1164,13 @@ mod tests {
                 },
                 powerups: vec![],
                 season: FlowerBattleSeasonState::default(),
+                answered_count: None,
             },
         });
         let v = serde_json::to_value(&flower).unwrap();
         assert_eq!(v["mode"], "flowerBattle");
         assert!(v.get("data").is_some());
+        assert!(v["data"]["state"].get("answeredCount").is_none());
         assert!(v.get("value").is_none());
     }
 
