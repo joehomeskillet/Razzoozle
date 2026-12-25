@@ -49,9 +49,21 @@ const QuizzDialogs = ({
     remainingSubjects > 0
       ? `${listedSubjects.join(", ")} ${t("manager:bulk.andNMore", { count: remainingSubjects })}`
       : listedSubjects.join(", ")
-  const bulkDeleteDescription = subjectPreview
-    ? `${subjectPreview}\n\n${t("manager:quizz.bulkDeleteConfirm", { count: selectionCount })}`
-    : t("manager:quizz.bulkDeleteConfirm", { count: selectionCount })
+  const confirmText = t("manager:quizz.bulkDeleteConfirm", {
+    count: selectionCount,
+  })
+  // Five allowed titles (255 characters) wrap onto many lines. Cap the preview
+  // so the dialog actions stay on screen; AlertDialog itself has no max height.
+  const bulkDeleteDescription = subjectPreview ? (
+    <>
+      <span className="block max-h-40 overflow-y-auto break-words">
+        {subjectPreview}
+      </span>
+      <span className="mt-4 block">{confirmText}</span>
+    </>
+  ) : (
+    confirmText
+  )
 
   return (
     <>

@@ -31,7 +31,7 @@ import {
   listItemMotion,
 } from "@razzoozle/web/features/manager/components/console/listMotion"
 import { useTranslation } from "react-i18next"
-import { useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { EVENTS } from "@razzoozle/common/constants"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
@@ -39,18 +39,60 @@ import { useConfig } from "@razzoozle/web/features/manager/contexts/config-conte
 import type { useQuizzManager } from "./useQuizzManager"
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
 
-// Below sm (Tailwind 640px, which covers the D13 cutoff of 600px) the row
-// shows one menu. From sm up it shows the other. OverflowMenu itself is unchanged.
-const responsiveOverflow = (wide: ListRowAction[], narrow: ListRowAction[]) => (
-  <>
-    <div className="shrink-0 max-sm:hidden">
-      <OverflowMenu actions={wide} />
+// sm is 40rem (640px) and covers the D13 cutoff of 600px. One menu follows
+// that query. Two CSS-hidden menus drop the focused instance when zoom
+// crosses sm, and the hidden one can stay open.
+const NARROW_LIST_QUERY = "(width < 40rem)"
+
+const narrowListMatches = () =>
+  typeof globalThis.matchMedia === "function" &&
+  globalThis.matchMedia(NARROW_LIST_QUERY).matches
+
+const useNarrowList = () => {
+  const [narrow, setNarrow] = useState(narrowListMatches)
+
+  useEffect(() => {
+    if (typeof globalThis.matchMedia !== "function") return
+    const media = globalThis.matchMedia(NARROW_LIST_QUERY)
+    const onChange = () => setNarrow(media.matches)
+    media.addEventListener("change", onChange)
+    return () => media.removeEventListener("change", onChange)
+  }, [])
+
+  return narrow
+}
+
+const FocusRestore = ({
+  compact,
+  children,
+}: {
+  compact: boolean
+  children: ReactNode
+}) => {
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const restoreFocus = useRef(false)
+  const previous = useRef(compact)
+
+  if (previous.current !== compact) {
+    const active = globalThis.document?.activeElement
+    if (active && wrapRef.current?.contains(active)) {
+      restoreFocus.current = true
+    }
+    previous.current = compact
+  }
+
+  useEffect(() => {
+    if (!restoreFocus.current) return
+    restoreFocus.current = false
+    wrapRef.current?.querySelector<HTMLButtonElement>("button")?.focus()
+  }, [compact])
+
+  return (
+    <div ref={wrapRef} className="shrink-0">
+      {children}
     </div>
-    <div className="shrink-0 sm:hidden">
-      <OverflowMenu actions={narrow} />
-    </div>
-  </>
-)
+  )
+}
 
 type QuizzListProps = Pick<
   ReturnType<typeof useQuizzManager>,
@@ -91,6 +133,7 @@ const QuizzList = ({
   const { socket } = useSocket()
   const { klassenEnabled } = useConfig()
   const reducedMotion = useReducedMotion()
+  const narrow = useNarrowList()
   const [assigningLabelTo, setAssigningLabelTo] = useState<string | null>(null)
 
   const handleLabelAssign = (quizzId: string, labelIds: number[]) => {
@@ -166,8 +209,8 @@ const QuizzList = ({
     }
   }
 
-  // Wide: edit, export and restore stay inline. Below sm, export joins the
-  // overflow menu so at most two actions remain visible.
+  // Wide: edit, export and restore stay inline. Below sm, export and restore
+  // join the overflow menu so at most two controls remain (edit + menu).
   const buildArchivedActions = (
     q: QuizzMeta,
   ): {
@@ -180,6 +223,12 @@ const QuizzList = ({
       icon: Download,
       label: t("manager:quizz.export", { name: q.subject }),
       onClick: () => handleExport(q.id),
+    }
+    const restore: ListRowAction = {
+      key: "restore",
+      icon: ArchiveRestore,
+      label: t("manager:quizz.unarchive"),
+      onClick: () => handleArchived(q.id, false),
     }
     const deleteAction: ListRowAction = {
       key: "delete",
@@ -202,15 +251,10 @@ const QuizzList = ({
           },
         },
         { ...exportAction, className: "max-sm:hidden" },
-        {
-          key: "restore",
-          icon: ArchiveRestore,
-          label: t("manager:quizz.unarchive"),
-          onClick: () => handleArchived(q.id, false),
-        },
+        { ...restore, className: "max-sm:hidden" },
       ],
       overflowWide: [deleteAction],
-      overflowNarrow: [exportAction, deleteAction],
+      overflowNarrow: [exportAction, restore, deleteAction],
     }
   }
 
@@ -266,7 +310,14 @@ const QuizzList = ({
               title={q.subject}
               meta={questionCountMeta(q.questionCount)}
               actions={visible}
-              overflow={responsiveOverflow(overflowWide, overflowNarrow)}
+              overflow={
+                <FocusRestore compact={narrow}>
+                  <OverflowMenu
+                    key={narrow ? "narrow" : "wide"}
+                    actions={narrow ? overflowNarrow : overflowWide}
+                  />
+                </FocusRestore>
+              }
               footer={
                 klassenEnabled &&
                 (assignedLabels.length > 0 || availableLabels.length > 0) ? (
@@ -390,7 +441,14 @@ const QuizzList = ({
                     title={q.subject}
                     meta={archivedMeta}
                     actions={visible}
-                    overflow={responsiveOverflow(overflowWide, overflowNarrow)}
+                    overflow={
+                <FocusRestore compact={narrow}>
+                  <OverflowMenu
+                    key={narrow ? "narrow" : "wide"}
+                    actions={narrow ? overflowNarrow : overflowWide}
+                  />
+                </FocusRestore>
+              }
                   />
                 </motion.div>
               )
