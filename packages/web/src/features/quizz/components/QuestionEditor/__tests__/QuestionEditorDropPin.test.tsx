@@ -21,7 +21,7 @@ vi.mock(
     ).i18nMock,
 )
 // The DOM shim has no layout, so a portrait picture in a wide frame is given.
-// Pointer and touch input is covered by e2e/drop-pin-editor.spec.ts.
+// Real touch input is covered by e2e/drop-pin-editor.spec.ts.
 vi.mock(
   "@razzoozle/web/features/game/components/answers/imageContain",
   async (importOriginal) => ({
@@ -143,6 +143,82 @@ describe("drop-pin keyboard draft", () => {
     press("ArrowRight")
     press("Enter")
     expect(editor.currentQuestion.hotspots).toEqual([{ ...zone, x: 0.21 }])
+  })
+})
+
+describe("drop-pin pointer drag", () => {
+  // The picture covers 400 to 600 by 0 to 500, the zone 440 to 480 by 100 to 200.
+  const part = (id: string) => find((p) => p["data-testid"] === `drop-pin-${id}`)
+  const event = (clientX: number, clientY: number) => ({
+    clientX,
+    clientY,
+    pointerId: 1,
+    preventDefault: () => {},
+    stopPropagation: () => {},
+  })
+  const down = (id: string, x: number, y: number) =>
+    perform(() => part(id).onPointerDown(event(x, y)))
+  const move = (x: number, y: number) =>
+    perform(() => part("canvas").onPointerMove(event(x, y)))
+  const up = (x: number, y: number) =>
+    perform(() => part("canvas").onPointerUp(event(x, y)))
+  const press = (key: string) =>
+    perform(() => part("zone-0").onKeyDown({ key, preventDefault: () => {} }))
+
+  it("stores only the drag and keeps the keyboard draft open for Escape", () => {
+    mountEditor(<QuestionEditorDropPin />, [question({ hotspots: [zone] })])
+
+    press("ArrowRight")
+    down("zone-0-resize-s", 460, 200)
+    move(460, 250)
+    up(460, 250)
+    expect(editor.currentQuestion.hotspots).toEqual([{ ...zone, h: 0.3 }])
+    expect(field("x").value).toBe(0.21)
+
+    press("Escape")
+    expect(field("x").value).toBe(0.2)
+    expect(field("h").value).toBe(0.3)
+    expect(editor.currentQuestion.hotspots).toEqual([{ ...zone, h: 0.3 }])
+  })
+
+  it("does not store a draft of the placeholder with a drag", () => {
+    mountEditor(<QuestionEditorDropPin />, [question({})])
+
+    press("ArrowRight")
+    down("zone-0-resize-s", 475, 250)
+    move(475, 300)
+    up(475, 300)
+    expect(editor.currentQuestion.hotspots).toEqual([
+      { x: 0.25, y: 0.25, w: 0.25, h: 0.35 },
+    ])
+  })
+
+  it.each([
+    ["zone-0-move", 460, 150],
+    ["zone-0-resize-e", 480, 150],
+  ])("drops a drag of %s that ends beside the picture", (id, x, y) => {
+    mountEditor(<QuestionEditorDropPin />, [question({ hotspots: [zone] })])
+
+    down(id, x, y)
+    move(x + 20, y)
+    expect(field(id.endsWith("move") ? "x" : "w").value).toBe(0.3)
+    move(700, y)
+    expect([field("x").value, field("w").value]).toEqual([0.2, 0.2])
+    up(700, y)
+    expect(editor.currentQuestion.hotspots).toEqual([zone])
+
+    // Also when the last move was still on the picture.
+    down(id, x, y)
+    move(x + 20, y)
+    up(700, y)
+    expect(editor.currentQuestion.hotspots).toEqual([zone])
+
+    // Back on the picture the drag counts again.
+    down(id, x, y)
+    move(700, y)
+    move(x + 20, y)
+    up(x + 20, y)
+    expect(editor.currentQuestion.hotspots).not.toEqual([zone])
   })
 })
 

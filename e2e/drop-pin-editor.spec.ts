@@ -54,10 +54,10 @@ const touchDrag = async (
   await send(end)
 }
 
-const openNarrow = async (page: Page) => {
-  await open(page, "?w=0.05")
+const openNarrow = async (page: Page, query = "") => {
+  await open(page, `?w=0.05${query}`)
   const picture = (await zoneBox(page)).width / 0.05
-  await open(page, `?w=${22 / picture}`)
+  await open(page, `?w=${22 / picture}${query}`)
   expect((await zoneBox(page)).width).toBeCloseTo(22, 0)
 }
 
@@ -98,6 +98,99 @@ for (const [grip, dx, dy, edges] of [
     if (dy) expect(after.h).toBeGreaterThan(before.h + 0.02)
   })
 }
+
+// Legacy coordinates cover the whole frame, so this zone touches the frame edge.
+test("a finger moves a 22px wide zone at the left frame edge", async ({ page }) => {
+  await openNarrow(page, "&space=frame&x=0")
+  const before = (await saved(page)).hotspots[0]
+  const box = await zoneBox(page)
+
+  await touchDrag(page, box.cx, box.cy, 40, 20)
+
+  const after = (await saved(page)).hotspots[0]
+  expect(after.w).toBeCloseTo(before.w, 3)
+  expect(after.x).toBeGreaterThan(before.x + 0.05)
+  expect(after.y).toBeGreaterThan(before.y + 0.02)
+})
+
+for (const [grip, dx, dy] of [
+  ["w", 12, 0],
+  ["sw", 0, 20],
+  ["nw", 0, -20],
+  ["e", 30, 0],
+] as const) {
+  test(`a finger reaches the whole ${grip} grip at the left frame edge`, async ({ page }) => {
+    await openNarrow(page, "&space=frame&x=0")
+    const before = (await saved(page)).hotspots[0]
+    const grips = await zoneBox(page, `drop-pin-zone-0-resize-${grip}`)
+    expect([Math.round(grips.width), Math.round(grips.height)]).toEqual([24, 24])
+    const testId = `drop-pin-zone-0-resize-${grip}`
+    for (const [x, y] of [
+      [grips.x + 2, grips.y + 2],
+      [grips.x + 22, grips.y + 22],
+    ]) {
+      const hit = await page.evaluate(
+        ([px, py]) =>
+          document.elementFromPoint(px, py)?.closest("[data-testid]")?.getAttribute("data-testid"),
+        [x, y],
+      )
+      expect(hit).toBe(testId)
+    }
+
+    await touchDrag(page, grips.cx, grips.cy, dx, dy)
+
+    const after = (await saved(page)).hotspots[0]
+    if (grip === "w") {
+      expect(after.x).toBeGreaterThan(before.x + 0.01)
+      expect(after.x + after.w).toBeCloseTo(before.w, 3)
+    } else if (grip === "e") {
+      expect(after.x).toBe(before.x)
+      expect(after.w).toBeGreaterThan(before.w + 0.03)
+    } else {
+      expect(after.w).toBeCloseTo(before.w, 3)
+      expect(after.h).toBeGreaterThan(before.h + 0.02)
+    }
+  })
+}
+
+for (const [what, from] of [
+  ["a zone", "drop-pin-zone-0-move"],
+  ["a grip", "drop-pin-zone-0-resize-s"],
+] as const) {
+  test(`dragging ${what} off the picture stores nothing`, async ({ page }) => {
+    await open(page, "?w=0.3")
+    const before = await saved(page)
+    const start = await zoneBox(page)
+    const target = await zoneBox(page, from)
+    const canvas = await zoneBox(page, "drop-pin-canvas")
+
+    await touchDrag(page, target.cx, target.cy, 0, canvas.y + canvas.height + 10 - target.cy)
+
+    expect(await saved(page)).toEqual(before)
+    expect((await zoneBox(page)).y).toBeCloseTo(start.y, 1)
+    expect((await zoneBox(page)).height).toBeCloseTo(start.height, 1)
+  })
+}
+
+test("a grip drag leaves the keyboard draft open for Escape", async ({ page }) => {
+  await open(page, "?w=0.3")
+  const before = (await saved(page)).hotspots[0]
+  const start = await zoneBox(page)
+
+  await page.getByTestId("drop-pin-zone-0").focus()
+  await page.keyboard.press("ArrowRight")
+  const grip = await zoneBox(page, "drop-pin-zone-0-resize-s")
+  await touchDrag(page, grip.cx, grip.cy, 0, 20)
+
+  const after = (await saved(page)).hotspots[0]
+  expect(after.h).toBeGreaterThan(before.h + 0.02)
+  expect(after).toEqual({ ...before, h: after.h })
+  expect((await zoneBox(page)).x).toBeGreaterThan(start.x)
+
+  await page.keyboard.press("Escape")
+  expect((await zoneBox(page)).x).toBeCloseTo(start.x, 1)
+  expect((await saved(page)).hotspots[0]).toEqual(after)
+})
 
 test("a cancelled touch gesture stores nothing", async ({ page }) => {
   await openNarrow(page)

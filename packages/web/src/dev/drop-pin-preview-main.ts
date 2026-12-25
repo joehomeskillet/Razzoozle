@@ -1,7 +1,7 @@
 /**
  * Dev-only preview of the drop-pin question editor with a portrait picture.
  * Open via Vite: /drop-pin-preview.html?w=0.05 — `w` is the width of the stored
- * zone, without it no zone is stored. `space=frame` loads a legacy question,
+ * zone, without it no zone is stored, `x` its left edge. `space=frame` loads a legacy question,
  * `margin=1` adds a second zone in the margin left of the picture.
  * The JSON below the editor is the question as a save would send it. Used by
  * e2e/drop-pin-editor.spec.ts.
@@ -23,7 +23,7 @@ import { projectQuestionForSave } from "../features/quizz/questionTypeTransition
 const params = new URLSearchParams(location.search)
 const width = Number(params.get("w"))
 const hotspots = [
-  { x: 0.4, y: 0.3, w: width, h: 0.4 },
+  { x: Number(params.get("x") ?? 0.4), y: 0.3, w: width, h: 0.4 },
   ...(params.has("margin") ? [{ x: 0.02, y: 0.3, w: 0.1, h: 0.4 }] : []),
 ]
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  dragEndsInside,
   moveZone,
   nextCoordinateText,
   nudgeZone,
@@ -56,12 +57,11 @@ describe("dropPinGeometry", () => {
   })
 
   it.each([
-    ["narrow", { left: 100, top: 100, width: 22, height: 80 }],
-    ["tiny", { left: 100, top: 100, width: 3, height: 3 }],
-    ["wide", { left: 100, top: 100, width: 300, height: 200 }],
-    ["wide at the frame corner", { left: 0, top: 0, width: 300, height: 200 }],
+    ["narrow", { width: 22, height: 80 }],
+    ["tiny", { width: 3, height: 3 }],
+    ["wide", { width: 300, height: 200 }],
   ])("gives every grip of a %s zone 24px of its own", (_name, box) => {
-    const { move, ...grips } = zoneTargets(box, { width: 1000, height: 1000 })
+    const { move, ...grips } = zoneTargets(box)
     const overlap = (a: typeof move, b: typeof move) =>
       a.left < b.left + b.width &&
       b.left < a.left + a.width &&
@@ -75,12 +75,24 @@ describe("dropPinGeometry", () => {
       expect([grip.width, grip.height]).toEqual([24, 24])
       expect(overlap(grip, centre)).toBe(false)
       expect(list.slice(index + 1).some((other) => overlap(grip, other))).toBe(false)
-      if (box.left === 0) {
-        expect(grip.left).toBeGreaterThanOrEqual(0)
-        expect(grip.top).toBeGreaterThanOrEqual(0)
-      }
     }
     expect(Math.min(move.width, move.height)).toBeGreaterThanOrEqual(24)
+  })
+
+  it("counts a drag only when it ends on the picture", () => {
+    const picture = { left: 100, top: 50, width: 200, height: 100 }
+    const start = { x: 150, y: 100 }
+    expect(dragEndsInside({ x: 300, y: 150 }, start, picture)).toBe(true)
+    expect(dragEndsInside({ x: 301, y: 100 }, start, picture)).toBe(false)
+    expect(dragEndsInside({ x: 150, y: 49 }, start, picture)).toBe(false)
+  })
+
+  it("lets a grip beside the picture resize along its own side", () => {
+    const picture = { left: 100, top: 50, width: 200, height: 100 }
+    const grip = { x: 85, y: 100 }
+    expect(dragEndsInside({ x: 83, y: 130 }, grip, picture)).toBe(true)
+    expect(dragEndsInside({ x: 60, y: 130 }, grip, picture)).toBe(false)
+    expect(dragEndsInside({ x: 85, y: 151 }, grip, picture)).toBe(false)
   })
 
   it("holds arrow keys as a draft until enter and drops them on escape", () => {

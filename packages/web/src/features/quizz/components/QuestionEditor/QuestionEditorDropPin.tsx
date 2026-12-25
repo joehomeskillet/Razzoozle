@@ -17,11 +17,11 @@ import {
   DISPLAY_ZONE,
   MIN_ZONE,
   clampZone,
-  moveZone,
+  dragEndsInside,
+  dragZone,
   nextCoordinateText,
   pinKeyAction,
   reducePinKey,
-  resizeZone,
   sameZone,
   zoneFromPoints,
   zoneTargets,
@@ -50,17 +50,20 @@ type Drag =
       mode: "move" | "resize"
       index: number
       handle: ResizeHandle | "move"
-      origin: Hotspot
       clientX: number
       clientY: number
     }
   | { mode: "draw"; start: { x: number; y: number } }
 
-/** Zone under the pointer: an existing one, or a new one without an index. */
-type Live = { index: number | null; zone: Hotspot }
+/** What the pointer does right now: draw a new zone, or drag an existing one. */
+type Live =
+  | { drawn: Hotspot }
+  | { index: number; handle: ResizeHandle | "move"; dx: number; dy: number }
 
-const placeLive = (list: Hotspot[], { index, zone }: Live) =>
-  index === null ? zonesAfterDraw(list, zone) : zonesAfterEdit(list, index, () => zone)
+const placeLive = (list: Hotspot[], live: Live) =>
+  "drawn" in live
+    ? zonesAfterDraw(list, live.drawn)
+    : zonesAfterEdit(list, live.index, (zone) => dragZone(zone, live.handle, live.dx, live.dy))
 
 const fmt = (value: number) => value.toFixed(2)
 
@@ -157,13 +160,25 @@ const QuestionEditorDropPin = () => {
     )
   }
 
+  const endsInside = (event: { clientX: number; clientY: number }) => {
+    if (drag?.mode === "draw") return pointFromEvent(event) !== null
+    const rect = frameRef.current?.getBoundingClientRect()
+    if (!drag || !rect) return false
+    const area = space === "image" ? content : { x: 0, y: 0, ...frame }
+    return dragEndsInside(
+      { x: event.clientX, y: event.clientY },
+      { x: drag.clientX, y: drag.clientY },
+      { left: rect.left + area.x, top: rect.top + area.y, width: area.width, height: area.height },
+    )
+  }
+
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!drag) return
     if (drag.mode === "draw") {
       const point = pointFromEvent(event)
-      if (!point) return
-      const drawn = zoneFromPoints(drag.start, point)
-      setLive(drawn && { index: null, zone: drawn })
+      const drawn = point && zoneFromPoints(drag.start, point)
+      setLive(drawn && { drawn })
+      if (!drawn) setAnnounce("")
       if (drawn) {
         setAnnounce(
           t("dropPin.resized", {
@@ -176,15 +191,23 @@ const QuestionEditorDropPin = () => {
       }
       return
     }
+    if (!endsInside(event)) {
+      // Show the stored place again: letting go here changes nothing.
+      setLive(null)
+      setAnnounce("")
+      return
+    }
     // A grip can lie beside the picture, so measure the way in pixels.
     const area = space === "image" ? content : frame
-    const dx = (event.clientX - drag.clientX) / area.width
-    const dy = (event.clientY - drag.clientY) / area.height
-    const next =
-      drag.mode === "move"
-        ? moveZone(drag.origin, dx, dy)
-        : resizeZone(drag.origin, drag.handle as ResizeHandle, dx, dy)
-    setLive({ index: drag.index, zone: next })
+    // The way, not the zone: a keyboard draft must not reach the stored zone.
+    const moved: Live = {
+      index: drag.index,
+      handle: drag.handle,
+      dx: (event.clientX - drag.clientX) / area.width,
+      dy: (event.clientY - drag.clientY) / area.height,
+    }
+    const next = placeLive(keptDraft ?? persisted, moved)[drag.index]
+    setLive(moved)
     setAnnounce(
       drag.mode === "move"
         ? t("dropPin.moved", {
@@ -202,8 +225,8 @@ const QuestionEditorDropPin = () => {
     )
   }
 
-  const onPointerUp = () => {
-    if (live) apply((list) => placeLive(list, live))
+  const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    if (live && endsInside(event)) apply((list) => placeLive(list, live))
     setLive(null)
     setDrag(null)
   }
@@ -219,8 +242,6 @@ const QuestionEditorDropPin = () => {
     index: number,
     handle: ResizeHandle | "move",
   ) => {
-    const origin = zones[index]
-    if (!origin) return
     event.stopPropagation()
     event.preventDefault()
     frameRef.current?.setPointerCapture(event.pointerId)
@@ -229,7 +250,6 @@ const QuestionEditorDropPin = () => {
       mode: handle === "move" ? "move" : "resize",
       index,
       handle,
-      origin,
       clientX: event.clientX,
       clientY: event.clientY,
     })
@@ -298,86 +318,89 @@ const QuestionEditorDropPin = () => {
         {announce}
       </div>
       {mediaUrl ? (
-        <div
-          ref={frameRef}
-          data-testid="drop-pin-canvas"
-          className="relative aspect-video w-full touch-none overflow-hidden rounded-lg border border-line bg-surface-2"
-          // Zones and grips handle their own targets; anywhere else draws.
-          onPointerDown={(event) => {
-            const point = pointFromEvent(event)
-            if (!point) return
-            frameRef.current?.setPointerCapture(event.pointerId)
-            setDrag({ mode: "draw", start: point })
-          }}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerCancel}
-        >
-          <img
-            src={mediaUrl}
-            alt=""
-            className="pointer-events-none h-full w-full object-contain"
-            draggable={false}
-            onLoad={measure}
-          />
-          {ready &&
-            zones.map((zone, index) => {
-              const box = pinBoxToFrame(space, content, frame, zone)
-              const targets = zoneTargets(box, frame)
-              const active = selected === index
-              return (
-                <div
-                  key={index}
-                  data-testid={`drop-pin-zone-${index}`}
-                  tabIndex={0}
-                  role="group"
-                  aria-label={zoneLabel(zone, index)}
-                  className={clsx(
-                    "absolute cursor-move border-2 border-primary",
-                    active
-                      ? "z-10 bg-primary/30 ring-2 ring-primary ring-offset-2"
-                      : "bg-primary/15",
-                    // Dashed: not stored (placeholder or keyboard draft).
-                    !live && !sameZone(zone, persisted[index]) && "border-dashed",
-                  )}
-                  style={{
-                    left: box.left,
-                    top: box.top,
-                    width: box.width,
-                    height: box.height,
-                  }}
-                  onFocus={() => setSelected(index)}
-                  onKeyDown={onKeyDown(index)}
-                >
-                  {/* Covers the border, so the targets count from the outer corner. */}
-                  <div className="absolute" style={{ inset: -2 }}>
-                    <div
-                      data-testid={`drop-pin-zone-${index}-move`}
-                      className="absolute z-1"
-                      style={targets.move}
-                      onPointerDown={(event) => startDrag(event, index, "move")}
-                    />
-                    {HANDLES.map((handle) => (
+        // Room for the grips of a zone at the picture edge.
+        <div className="p-5">
+          <div
+            ref={frameRef}
+            data-testid="drop-pin-canvas"
+            className="relative aspect-video w-full touch-none rounded-lg border border-line bg-surface-2"
+            // Zones and grips handle their own targets; anywhere else draws.
+            onPointerDown={(event) => {
+              const point = pointFromEvent(event)
+              if (!point) return
+              frameRef.current?.setPointerCapture(event.pointerId)
+              setDrag({ mode: "draw", start: point })
+            }}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerCancel}
+          >
+            <img
+              src={mediaUrl}
+              alt=""
+              className="pointer-events-none h-full w-full rounded-lg object-contain"
+              draggable={false}
+              onLoad={measure}
+            />
+            {ready &&
+              zones.map((zone, index) => {
+                const box = pinBoxToFrame(space, content, frame, zone)
+                const targets = zoneTargets(box)
+                const active = selected === index
+                return (
+                  <div
+                    key={index}
+                    data-testid={`drop-pin-zone-${index}`}
+                    tabIndex={0}
+                    role="group"
+                    aria-label={zoneLabel(zone, index)}
+                    className={clsx(
+                      "absolute cursor-move border-2 border-primary",
+                      active
+                        ? "z-10 bg-primary/30 ring-2 ring-primary ring-offset-2"
+                        : "bg-primary/15",
+                      // Dashed: not stored (placeholder or keyboard draft).
+                      !live && !sameZone(zone, persisted[index]) && "border-dashed",
+                    )}
+                    style={{
+                      left: box.left,
+                      top: box.top,
+                      width: box.width,
+                      height: box.height,
+                    }}
+                    onFocus={() => setSelected(index)}
+                    onKeyDown={onKeyDown(index)}
+                  >
+                    {/* Covers the border, so the targets count from the outer corner. */}
+                    <div className="absolute" style={{ inset: -2 }}>
                       <div
-                        key={handle}
-                        data-testid={`drop-pin-zone-${index}-resize-${handle}`}
-                        className={clsx(
-                          "absolute flex items-center justify-center",
-                          // Grips of other zones stay below every move target.
-                          active && "z-10",
-                          handleCursor[handle],
-                        )}
-                        style={targets[handle]}
-                        onPointerDown={(event) => startDrag(event, index, handle)}
-                      >
-                        <span className="size-3 rounded-full border-2 border-primary bg-surface-2" />
-                      </div>
-                    ))}
+                        data-testid={`drop-pin-zone-${index}-move`}
+                        className="absolute z-1"
+                        style={targets.move}
+                        onPointerDown={(event) => startDrag(event, index, "move")}
+                      />
+                      {HANDLES.map((handle) => (
+                        <div
+                          key={handle}
+                          data-testid={`drop-pin-zone-${index}-resize-${handle}`}
+                          className={clsx(
+                            "absolute flex items-center justify-center",
+                            // Grips of other zones stay below every move target.
+                            active && "z-10",
+                            handleCursor[handle],
+                          )}
+                          style={targets[handle]}
+                          onPointerDown={(event) => startDrag(event, index, handle)}
+                        >
+                          <span className="size-3 rounded-full border-2 border-primary bg-surface-2" />
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )
-            })}
-          {drag && <LiveReadout drag={drag} zones={zones} />}
+                )
+              })}
+            {drag && <LiveReadout drag={drag} zones={zones} />}
+          </div>
         </div>
       ) : (
         <p className="text-sm text-state-wrong">

@@ -350,7 +350,7 @@ const ALLOWED_BY_TYPE: Record<string, readonly TypeField[]> = {
   "type-answer": ["acceptedAnswers", "matchMode"],
   "sentence-builder": ["chunks"],
   sequencing: ["items", "correctOrder"],
-  mathematik: ["correct", "tolerance", "decimals"],
+  mathematik: ["correct", "tolerance", "decimals", "unit"],
   wortarten: ["sentence", "tokens", "posSet", "disabledTokens", "solutions"],
   "fill-blank": ["segments", "slots"],
   matching: ["leftItems"],

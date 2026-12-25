@@ -334,6 +334,22 @@ it("opens a stored micro-lesson without answers, takes a line and saves it", asy
   })
 })
 
+it("keeps the unit of a stored mathematics question after a title change", async () => {
+  await mount("/manager/quizz/quiz-1")
+  const stored: Question = {
+    type: "mathematik", question: "How long is the line?",
+    correct: 3.14, tolerance: 0.01, decimals: 2, unit: "cm", time: 20, cooldown: 5,
+  }
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [stored], updatedAt: "v1" }))
+  act(() => editor.setSubject("Renamed"))
+  act(pressSave)
+
+  expect(io.toast.error).not.toHaveBeenCalled()
+  expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.UPDATE, {
+    id: "quiz-1", subject: "Renamed", questions: [stored], expectedUpdatedAt: "v1",
+  })
+})
+
 it("replaces the new URL, retains edits made during the save, and then updates the same quiz", async () => {
   await mount("/manager/config/quiz", "/manager/quizz/")
   act(() => {

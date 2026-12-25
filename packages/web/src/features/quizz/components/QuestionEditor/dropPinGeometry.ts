@@ -129,26 +129,26 @@ export const TOUCH_TARGET = 24
 type Box = { left: number; top: number; width: number; height: number }
 
 /** Offsets of the near, middle and far targets along one side of the zone. */
-function targetOffsets(start: number, size: number, limit: number) {
+function targetOffsets(size: number) {
   const half = TOUCH_TARGET / 2
   const middle = size / 2 - half
-  // Centred on the edge, moved inwards where the frame would cut the target off,
-  // and moved outwards where a small zone has no room for the middle target.
-  const near = Math.min(middle, Math.max(half, TOUCH_TARGET - start))
-  const far = Math.min(middle, Math.max(half, TOUCH_TARGET - (limit - start - size)))
-  return { near: near - TOUCH_TARGET, middle, far: size - far }
+  // Centred on the edge, or further out where a small zone has no room for the
+  // middle target.
+  const inside = Math.min(middle, half)
+  return { near: inside - TOUCH_TARGET, middle, far: size - inside }
 }
 
 /**
  * Touch targets of a zone in pixels, relative to its top left corner.
  * The eight grips never overlap each other or the centre of the move target.
+ * They reach up to 1.5 targets beyond the zone, so the canvas must not clip them.
  */
-export function zoneTargets(
-  box: Box,
-  frame: { width: number; height: number },
-): Record<ResizeHandle | "move", Box> {
-  const x = targetOffsets(box.left, box.width, frame.width)
-  const y = targetOffsets(box.top, box.height, frame.height)
+export function zoneTargets(box: {
+  width: number
+  height: number
+}): Record<ResizeHandle | "move", Box> {
+  const x = targetOffsets(box.width)
+  const y = targetOffsets(box.height)
   const grip = (left: number, top: number): Box => ({
     left,
     top,
@@ -171,6 +171,35 @@ export function zoneTargets(
     sw: grip(x.near, y.far),
     w: grip(x.near, y.middle),
   }
+}
+
+/** A pointer drag of a grip, or of the zone itself. */
+export function dragZone(
+  zone: Hotspot,
+  handle: ResizeHandle | "move",
+  dx: number,
+  dy: number,
+): Hotspot {
+  return handle === "move" ? moveZone(zone, dx, dy) : resizeZone(zone, handle, dx, dy)
+}
+
+/**
+ * Whether a drag may be stored at this point. Beside the picture it is dropped,
+ * see docs/design/drop-pin-direct-manipulation.md A5. A grip can itself lie
+ * beside the picture; on that side the picture counts one target further out.
+ */
+export function dragEndsInside(
+  point: { x: number; y: number },
+  start: { x: number; y: number },
+  picture: Box,
+): boolean {
+  const within = (value: number, from: number, low: number, high: number) =>
+    value >= (from < low ? from - TOUCH_TARGET : low) &&
+    value <= (from > high ? from + TOUCH_TARGET : high)
+  return (
+    within(point.x, start.x, picture.left, picture.left + picture.width) &&
+    within(point.y, start.y, picture.top, picture.top + picture.height)
+  )
 }
 
 export type PinEdit = { saved: Hotspot[]; draft: Hotspot[] | null }
