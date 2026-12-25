@@ -94,7 +94,7 @@
     "moreActions": "Plus d'options",
     "intro": "Crée, modifie et organise des quiz.",
     "readError": "Impossible de lire le fichier",
-    "importTooLarge": "Le fichier est trop volumineux (max. {{limit}} Mo). Choisis un fichier plus petit.",
+    "importTooLarge": "Le fichier est trop volumineux (max. {{limit, number}} Mo). Choisis un fichier plus petit.",
     "imported": "Quizz importé",
     "csv": {
       "title": "Vérifier l’import CSV",

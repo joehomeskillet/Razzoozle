@@ -1,4 +1,5 @@
-import { EVENTS, MEDIA_UPLOAD_MAX_BYTES } from "@razzoozle/common/constants"
+import { EVENTS, WS_MAX_HTTP_BUFFER_BYTES } from "@razzoozle/common/constants"
+import type { Quizz, QuizzWithId } from "@razzoozle/common/types/game"
 import { act, type ChangeEvent } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -33,6 +34,22 @@ class CountedFileReader extends FakeFileReader {
     super()
     readerOpened()
   }
+}
+
+/** The file that the real export writes for a quiz. */
+const exportFile = async (quizz: QuizzWithId) => {
+  const { downloadQuizzJson } = await vi.importActual<
+    typeof import("./downloadQuizzJson")
+  >("./downloadQuizzJson")
+  const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:quiz")
+  vi.stubGlobal("document", {
+    createElement: () => ({ click: vi.fn(), remove: vi.fn() }),
+    body: { appendChild: vi.fn() },
+  })
+  downloadQuizzJson(quizz)
+  const blob = createObjectURL.mock.calls[0][0] as Blob
+  createObjectURL.mockRestore()
+  return new File([blob], "quiz.json", { type: blob.type })
 }
 
 const importFile = async (
@@ -289,8 +306,8 @@ describe("quiz actions wait for the server", () => {
   })
 
   it.each([
-    ["quiz.json", "application/json", 12 * 1024 * 1024],
-    ["quiz.csv", "text/csv", 1024 * 1024],
+    ["quiz.json", "application/json", 32 * 1024 * 1024],
+    ["quiz.csv", "text/csv", 256 * 1024],
   ])("refuses an oversized %s unread and imports a small file next", async (name, type, limit) => {
     const manager = await mountHook(useQuizzManager)
     const input = await importFile(manager, new File([" ".repeat(limit + 1)], name, { type }))
@@ -310,14 +327,33 @@ describe("quiz actions wait for the server", () => {
     expect(toast.error).toHaveBeenCalledOnce()
   })
 
-  it("still reads an export as large as one 8 MB image in a data URL", async () => {
-    const manager = await mountHook(useQuizzManager)
-    const image = `data:image/png;base64,${"A".repeat(Math.ceil(MEDIA_UPLOAD_MAX_BYTES / 3) * 4)}`
-    await importFile(manager, new File([JSON.stringify({ image }, null, 2)], "quiz.json"))
+  it("imports the export of the largest quiz that one socket frame can save", async () => {
+    // Twelve one-character options: the tracked question whose export grows most.
+    const question: Quizz["questions"][number] = {
+      question: "Fill",
+      type: "fill-blank",
+      cooldown: 5,
+      time: 20,
+      segments: ["Hello ", "!"],
+      slots: [{ options: "123456789abc".split(""), correctIndex: 0 }],
+    }
+    const frame = (quizz: Quizz) => `42${JSON.stringify([EVENTS.QUIZZ.SAVE, quizz])}`
+    const room = WS_MAX_HTTP_BUFFER_BYTES - frame({ subject: "Gross", questions: [] }).length
+    const count = Math.floor(room / (JSON.stringify(question).length + 1))
+    const quizz: Quizz = { subject: "Gross", questions: Array(count).fill(question) }
+    const file = await exportFile({ id: "a", ...quizz })
+    expect(file.size).toBeGreaterThan(2.5 * WS_MAX_HTTP_BUFFER_BYTES)
 
-    expect(readerOpened).toHaveBeenCalledOnce()
-    expect(toast.error).not.toHaveBeenCalledWith("manager:quizz.importTooLarge")
-  })
+    const manager = await mountHook(useQuizzManager)
+    await importFile(manager, file)
+    await vi.waitFor(() => expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(1), 30_000)
+
+    // Compared as text: a diff of 60000 questions would stall the runner.
+    const [saved] = sent(EVENTS.QUIZZ.SAVE) as Quizz[]
+    expect(saved.questions).toHaveLength(count)
+    expect(JSON.stringify(saved) === JSON.stringify(quizz)).toBe(true)
+    expect(toast.error).not.toHaveBeenCalled()
+  }, 60_000)
 
   it("previews a CSV and saves it only after the confirmation", async () => {
     const manager = await mountHook(useQuizzManager)

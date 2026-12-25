@@ -94,7 +94,7 @@
     "moreActions": "Más opciones",
     "intro": "Crea, edita y organiza cuestionarios.",
     "readError": "No se pudo leer el archivo",
-    "importTooLarge": "El archivo es demasiado grande (máx. {{limit}} MB). Elige un archivo más pequeño.",
+    "importTooLarge": "El archivo es demasiado grande (máx. {{limit, number}} MB). Elige un archivo más pequeño.",
     "imported": "Cuestionario importado",
     "csv": {
       "title": "Revisar importación CSV",

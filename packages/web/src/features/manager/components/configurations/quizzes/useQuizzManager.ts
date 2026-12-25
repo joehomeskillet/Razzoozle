@@ -14,11 +14,12 @@ import { prepareCsvImport, type CsvImportPreview } from "./importQuizzFile"
 import type { SortKey } from "./types"
 
 // Checked before the file is read, because parsing blocks the main thread.
-// JSON: a saved quiz fits one socket frame (WS_MAX_HTTP_BUFFER_BYTES, 10.9 MB);
-// the rest is room for the export's indentation.
-// CSV: every row runs through the validator, and there is no CSV quiz export.
-const MAX_JSON_IMPORT_MB = 12
-const MAX_CSV_IMPORT_MB = 1
+// JSON: a saved quiz fits one socket frame (WS_MAX_HTTP_BUFFER_BYTES, 10.9 MB).
+// The export's indentation multiplied our tracked questions by up to 2.65.
+// CSV: a short row grows about twelvefold as a quiz question. 1 MB of them
+// would exceed the frame and block an old phone for seconds.
+const MAX_JSON_IMPORT_MB = 32
+const MAX_CSV_IMPORT_MB = 0.25
 
 export const useQuizzManager = () => {
   const { quizz } = useConfig()
