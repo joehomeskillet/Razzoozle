@@ -5,7 +5,7 @@
  * `resultToast`. On wider screens it slides in at the top.
  *
  * Flat-light card surface matching the cream field: white background, soft
- * shadow + hairline border, accent-driven left border + leading wash, ink text.
+ * shadow + hairline border, accent-driven left border, ink text.
  * Reduced motion uses an opacity-only fade. The count-up reuses AnimatedPoints,
  * which already self-handles reduced motion.
  *
@@ -15,10 +15,7 @@
  * and clip the slide-in / re-scope z-[60]).
  */
 import AnimatedPoints from "@razzoozle/web/features/game/components/AnimatedPoints"
-import {
-  accentWashStyle,
-  rewardCardClass,
-} from "@razzoozle/web/features/game/components/RewardRow"
+import { rewardCardClass } from "@razzoozle/web/features/game/components/RewardRow"
 import { DURATION, useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { Check, Trophy, X } from "lucide-react"
@@ -70,13 +67,6 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
             className={`${rewardCardClass("toast")} max-sm:h-11`}
             style={{ borderLeft: `4px solid ${accent}` }}
           >
-            {/* Leading accent wash */}
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-y-0 left-0 w-16"
-              style={accentWashStyle(accent)}
-            />
-
             {/* Icon circle */}
             <span
               className="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full sm:size-11"
@@ -110,15 +100,15 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
 
             {/* Text column */}
             <span className="relative z-10 flex min-w-0 items-baseline gap-2 sm:flex-col sm:items-stretch sm:gap-0">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-[color:var(--color-field-ink)]/60">
+              <span className="text-sm font-bold whitespace-nowrap text-field-ink">
                 {label}
               </span>
               {(correct || partial) && (
                 <span
                   aria-hidden
-                  className="text-xl font-black tabular-nums text-[var(--color-accent)] sm:text-3xl"
+                  className="text-xl font-black tabular-nums slashed-zero text-field-ink sm:text-3xl"
                 >
-                  +<AnimatedPoints to={points} className="tabular-nums" />
+                  +<AnimatedPoints to={points} className="tabular-nums slashed-zero" />
                 </span>
               )}
             </span>

@@ -19,6 +19,8 @@ interface FinishedScreenProps {
   studyAction?: React.ReactNode
   // True while the score of this run is unsent: it has to be settled first.
   replayDisabled?: boolean
+  // State of the score POST that brings the leaderboard. Absent once it landed.
+  leaderboardStatus?: "loading" | "failed"
   // Optional answer trail from the solo store — powers the personal recap
   // card below. Undefined/empty just skips the card (no data, no crash).
   answers?: SoloQuestionResult[]
@@ -111,6 +113,7 @@ const FinishedScreen = ({
   onReplay,
   studyAction,
   replayDisabled = false,
+  leaderboardStatus,
   answers,
 }: FinishedScreenProps) => {
   const { t } = useTranslation()
@@ -118,7 +121,7 @@ const FinishedScreen = ({
 
   return (
     <section className="relative flex h-dvh min-h-0 flex-col" style={{ "--game-fg": "var(--color-field-ink)" } as React.CSSProperties}>
-      <div className="relative z-10 flex flex-1 touch-pan-y touch-pinch-zoom flex-col items-center gap-6 overflow-y-auto px-4 py-10 *:shrink-0">
+      <div className="relative z-10 flex flex-1 touch-pan-y touch-pinch-zoom flex-col items-center gap-4 overflow-y-auto px-4 py-5 *:shrink-0 sm:gap-6 sm:py-10">
         <motion.div
           initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
           animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1 }}
@@ -129,7 +132,7 @@ const FinishedScreen = ({
           }
           className="max-w-full text-center"
         >
-          <h1 className="max-w-full text-4xl font-bold wrap-anywhere hyphens-auto text-field-ink">
+          <h1 className="max-w-full text-xl leading-7 font-bold wrap-anywhere hyphens-auto text-field-ink sm:text-4xl sm:leading-10">
             {subject}
           </h1>
           <p className="mt-2 text-2xl font-bold text-[color:var(--color-field-ink)]/80">
@@ -146,13 +149,16 @@ const FinishedScreen = ({
           </div>
         </motion.div>
 
-        <div data-testid="solo-finished-leaderboard">
-          <SoloLeaderboard
-            leaderboard={leaderboard}
-            playerName={playerName}
-            totalPoints={totalPoints}
-          />
-        </div>
+        {(leaderboard.length > 0 || leaderboardStatus !== "failed") && (
+          <div data-testid="solo-finished-leaderboard">
+            <SoloLeaderboard
+              leaderboard={leaderboard}
+              playerName={playerName}
+              totalPoints={totalPoints}
+              loading={leaderboardStatus === "loading"}
+            />
+          </div>
+        )}
 
         {answers && answers.length > 0 && <SoloRecapCard answers={answers} />}
 
@@ -181,7 +187,7 @@ const FinishedScreen = ({
             href="/"
             className="flex items-center justify-center rounded-[var(--radius-theme)] border border-hairline bg-surface px-10 py-3 text-xl font-bold text-field-ink transition-colors duration-150 hover:bg-field-cream"
           >
-            {t("common:exit")}
+            {t("common:home")}
           </a>
         </div>
       </div>

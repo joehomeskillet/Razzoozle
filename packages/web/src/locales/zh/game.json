@@ -201,7 +201,8 @@
     "next": "下一题",
     "autoNext": "自动继续",
     "autoNextTitle": "自动前进到下一题",
-    "finish": "完成",
+    "finish": "查看结果",
+    "finishAssignment": "完成任务",
     "rank": "第 {{rank}} 名",
     "replay": "再玩一次",
     "trophies": "我的奖杯",
@@ -745,7 +746,7 @@
     "wrapperAria": "Emoji PIN 输入",
     "slotAria": "PIN 第 {{slot}} 位，共 4 位：{{emoji}}",
     "pickerLabel": "Emoji 选择",
-    "searchPlaceholder": "按名称搜索 …",
+    "searchPlaceholder": "搜索表情…",
     "loading": "加载中 …",
     "noResults": "未找到 emoji"
   },
@@ -755,7 +756,7 @@
     "rosterLabel": "班级名单",
     "alreadyJoined": "已加入",
     "selectStudent": "选择 {{name}}",
-    "empty": "未找到学生。请询问你的老师。",
+    "empty": "班级名单为空。请问老师。",
     "noMatch": "没有匹配的名字。请检查拼写或清除搜索内容。"
   },
   "reveal": {
@@ -785,7 +786,7 @@
     "incomplete": "请输入屏幕上的全部六位数字。",
     "unknown": "未找到 PIN 码。请核对全部 6 位数字。",
     "identifier": "标识符（可选）",
-    "identifierHint": "可选用于追踪作业分配"
+    "identifierHint": "收到识别码才需要填写。"
   },
   "sequencing": {
     "correctOrder": "正确顺序",
@@ -844,7 +845,7 @@
     "empty": "没有题目"
   },
   "practice": {
-    "banner": "练习模式 — 成绩不计入排行",
+    "banner": "练习，不排名",
     "finished": "练习完成",
     "notRanked": "不计排名 — 仅练习"
   },

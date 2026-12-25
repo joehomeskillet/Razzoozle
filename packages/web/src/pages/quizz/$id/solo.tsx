@@ -287,6 +287,12 @@ const SoloPlayPage = () => {
           playerName={playerName}
           answers={answers}
           replayDisabled={isSubmittingScore}
+          leaderboardStatus={
+            submitError ? "failed"
+              // The first paint comes before the effect above sends the score.
+              : isSubmittingScore || !finishedRef.current ? "loading"
+              : undefined
+          }
           onReplay={() => {
             if (isSubmittingScore) return
             // Network, 408, 429 and 5xx can still be sent. Ask before dropping them.

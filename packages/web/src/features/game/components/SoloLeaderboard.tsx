@@ -14,6 +14,8 @@ interface Props {
   leaderboard: SoloScoreEntry[]
   playerName: string
   totalPoints: number
+  /** The score is still on its way, so an empty list says nothing yet. */
+  loading?: boolean
 }
 
 // Format date to a readable locale string (just date portion).
@@ -36,7 +38,7 @@ const MEDAL_COLORS = [
   "bg-tier-bronze text-white", // 3rd
 ]
 
-const SoloLeaderboard = ({ leaderboard, playerName, totalPoints }: Props) => {
+const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false }: Props) => {
   const { t } = useTranslation()
   const reveal = useReveal()
 
@@ -62,7 +64,9 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints }: Props) => {
       </div>
 
       {sorted.length === 0 ? (
-        <p className="text-center text-[color:var(--game-fg)]/70">{t("game:solo.noScores", "—")}</p>
+        <p role={loading ? "status" : undefined} className="text-center text-[color:var(--game-fg)]/70">
+          {loading ? t("common:loading") : t("game:solo.noScores", "—")}
+        </p>
       ) : (
         <motion.ol
           className="flex flex-col gap-2"

@@ -382,6 +382,7 @@ const AssignmentPlayPage = () => {
             nextQuestion={nextQuestion}
             currentIndex={currentIndex}
             questions={questions}
+            assignment
           />
         }
       >

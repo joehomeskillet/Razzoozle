@@ -38,6 +38,10 @@ vi.mock(
   }),
 )
 
+it("leaves the type label to the selector", () => {
+  expect(renderToStaticMarkup(<SubmitPage />)).not.toContain("quizz:question.config.questionType")
+})
+
 it("offers only the types with inputs", () => {
   renderToStaticMarkup(<SubmitPage />)
 

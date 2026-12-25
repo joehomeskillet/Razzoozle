@@ -24,8 +24,8 @@ const longQuestion = "Welche dieser Städte ist seit dem Mittelalter fast ohne U
 const study = [
   { ...choice, solutions: [0] },
   { type: "matching", question: "Ordne die Hauptstädte zu.", leftItems: [{ label: "Frankreich", options: ["Rom", "Paris"], correctIndex: 1 }] },
-  { type: "fill-blank", question: "Der Himmel ist …", slots: [{ options: ["grün", "blau"], correctIndex: 1 }] },
-  { type: "wortarten", question: "Bestimme die Wortarten.", tokens: ["Der", "Ball", "rollt"], disabledTokens: [0], solutions: [0, 1, 2], posSet: ["Artikel", "Nomen", "Verb"] },
+  { type: "fill-blank", question: "Ergänze den Satz.", segments: ["Der Himmel ist ", " und klar."], slots: [{ options: ["grün", "blau"], correctIndex: 1 }] },
+  { type: "wortarten", question: "Bestimme die Wortarten.", sentence: "Der Ball rollt.", tokens: ["Der", "Ball", "rollt"], disabledTokens: [0], solutions: [0, 1, 2], posSet: ["Artikel", "Nomen", "Verb"] },
   { type: "sequencing", question: "Was kommt zuerst?", items: [{ id: "b", label: "Ende" }, { id: "a", label: "Anfang" }], correctOrder: ["a", "b"] },
   { type: "drop-pin", question: "Wo ist der Kreis?", media: { type: "image", url: "/circle.svg" }, hotspots: [{ x: 0.25, y: 0.25, w: 0.5, h: 0.5 }], hotspotSpace: "image" },
   { type: "poll", question: "Welche Stadt gefällt dir besser?", answers: ["Paris", "Rom"] },
@@ -410,6 +410,8 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           await expect(page.getByTestId("drop-pin-reveal-zone-0")).toBeVisible()
           await expect(card.locator("img")).toHaveCount(1)
         }
+        if (q.type === "fill-blank") await expect(page.getByTestId("study-correct")).toContainText(/Der Himmel ist\s+blau\s+und klar\./)
+        if (q.type === "wortarten") await expect(card).toContainText("Der Ball rollt.")
         if (q.type === "poll") await expect(page.getByTestId("study-correct")).toHaveCount(0)
         else await expect(page.getByTestId("study-correct")).toBeVisible()
         await shoot(page, "study-" + q.type)
@@ -425,6 +427,11 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         if (path === "/podium") await expect(page.getByText("Lena", { exact: true }).locator("..")).toHaveCSS("opacity", "1")
         if (path.endsWith("/solo")) await checkMargins(page.locator("h1").locator(".."))
         if (path === "/finished") {
+          // A long title wraps, so its lines need their own height at every size.
+          expect(await page.getByRole("heading", { name: subject }).evaluate(el => {
+            const { fontSize, lineHeight } = getComputedStyle(el)
+            return parseFloat(lineHeight) / parseFloat(fontSize)
+          })).toBeGreaterThanOrEqual(1.1)
           const actions = page.getByTestId("solo-finished-restart").locator("..").locator("button, a")
           await expect(actions).toHaveCount(3)
           const radii = await actions.evaluateAll(els => els.map(el => getComputedStyle(el).borderRadius))
@@ -449,7 +456,7 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         if (path === "/finished") {
           const scroller = page.getByTestId("solo-finished-leaderboard").locator("..")
           await scroller.evaluate(el => el.scrollTo(0, el.scrollHeight))
-          await checkVisible(page.getByRole("link", { name: common.exit }))
+          await checkVisible(page.getByRole("link", { name: common.home }))
           await shoot(page, "finished-actions")
         }
         if (path === "/start") {
@@ -504,6 +511,8 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         await expect(message).toBeVisible()
         const notice = page.getByText(errors.connection.lost).locator("..")
         await expect(notice).toBeVisible()
+        await expect(page.getByTestId("solo-finished-score")).toContainText("100")
+        await expect(page.getByTestId("solo-finished-leaderboard")).toHaveCount(0)
         await shoot(page, "score-unsent-offline")
         const noticeBounds = (await notice.boundingBox())!
         expect((await message.boundingBox())!.y).toBeGreaterThanOrEqual(noticeBounds.y + noticeBounds.height)
@@ -592,7 +601,10 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         })
       }
 
-      for (const [badge, path] of [[game.badge.solo, "/quizz/long/solo"], [game.badge.assignment, "/quizz/long/assignment/long"]] as const) {
+      for (const [badge, path, finish] of [
+        [game.badge.solo, "/quizz/long/solo", game.solo.finish],
+        [game.badge.assignment, "/quizz/long/assignment/long", game.solo.finishAssignment],
+      ] as const) {
         test(`the points on ${path} clear the header and a long question`, async ({ page }) => {
           await page.emulateMedia({ reducedMotion: "no-preference" })
           await open(page, path)
@@ -629,6 +641,7 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           ))
           const toast = page.getByTestId("solo-score-toast")
           await expect(toast).toContainText("+100")
+          await checkVisible(page.getByRole("button", { name: finish, exact: true }))
           await shoot(page, "points-" + path.split("/")[3])
           const card = (await toast.boundingBox())!
           expect((await page.getByTestId("question-text").boundingBox())!.y).toBeGreaterThanOrEqual(card.y + card.height)

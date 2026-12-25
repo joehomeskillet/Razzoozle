@@ -471,6 +471,8 @@ for (const viewport of PHONES) {
     await option.click()
     const name = page.getByText(LONG_NAME, { exact: true })
     await expect(name).toBeVisible()
+    await expect(page.locator("#emoji-pin-1")).toBeFocused()
+    await expect(page.getByRole("combobox", { name: frGame.emojiPin.pickerLabel })).toHaveCount(0)
     expect(await overflow(name)).toBeLessThanOrEqual(0)
     const submit = page.getByTestId("class-join-submit")
     await expect(submit).toHaveText(frGame.classJoin.submit)
@@ -606,6 +608,8 @@ test("class join and emoji PIN use stage colours, not console tokens", async ({ 
 test("an empty class keeps its own message", async ({ page }) => {
   await openJoin(page, { klassen: true, roster: [] })
   await expect(page.getByRole("status")).toHaveText(deGame.nameSelect.empty)
+  await expect(page.locator("#student-search")).toHaveCount(0)
+  await expect(page.getByTestId("class-join-submit")).toHaveCount(0)
   await shoot(page, "klasse-leer-375x667")
 })
 

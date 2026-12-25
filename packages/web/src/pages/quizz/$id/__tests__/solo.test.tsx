@@ -87,10 +87,11 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/components/solo/SoloFinishedScreen", () => ({
-  default: ({ subject, totalPoints, replayDisabled, onReplay }: {
+  default: ({ subject, totalPoints, replayDisabled, leaderboardStatus, onReplay }: {
     subject: string
     totalPoints: number
     replayDisabled?: boolean
+    leaderboardStatus?: string
     onReplay?: () => void
   }) => (
     <div
@@ -98,6 +99,7 @@ vi.mock("@razzoozle/web/features/game/components/solo/SoloFinishedScreen", () =>
       data-subject={subject}
       data-points={totalPoints}
       data-replay={replayDisabled ? "locked" : "open"}
+      data-leaderboard={leaderboardStatus ?? "landed"}
     >
       {onReplay && (
         <button type="button" data-testid="solo-finished-restart" onClick={onReplay}>
@@ -403,6 +405,34 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
     await flushAct(() => {
       root.unmount()
     })
+  })
+
+  it("tells a leaderboard on its way from a failed and from a landed one", async () => {
+    type El = ReturnType<ReturnType<typeof createDomDocument>["createElement"]>
+    const domDocument = (globalThis as unknown as { document: ReturnType<typeof createDomDocument> })
+      .document
+    const container = domDocument.createElement("div")
+    const root = createRoot(container as unknown as HTMLElement)
+    const status = (node: El): string | null =>
+      node.getAttribute?.("data-leaderboard") ??
+      ((node.children ?? []) as El[]).reduce<string | null>((found, child) => found ?? status(child), null)
+    const shown: (string | null)[] = []
+    const show = async () => {
+      await flushAct(() => root.render(<SoloPlayPage />))
+      shown.push(status(container))
+    }
+    mockStore.resumePendingScore.mockReturnValue(true)
+    // The score is not sent before the first paint.
+    expect(renderToStaticMarkup(<SoloPlayPage />)).toContain('data-leaderboard="loading"')
+    mockStore.isSubmittingScore = true
+    await show()
+    mockStore.isSubmittingScore = false
+    mockStore.submitError = { kind: "network" }
+    await show()
+    mockStore.submitError = null
+    await show()
+    expect(shown).toEqual(["loading", "failed", "landed"])
+    await flushAct(() => root.unmount())
   })
 
   it("asks for a new name before it sends a score with a refused one", async () => {

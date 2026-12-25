@@ -22,7 +22,7 @@ function propsOf(node: DomElement) {
   return Reflect.get(node, key)
 }
 
-it("navigates joined names, returns to search and selects the keyboard row after hover", () => {
+it("navigates joined names, leaves with Escape and selects the keyboard row after hover", () => {
   const doc = createDomDocument()
   const createElement = doc.createElement
   Object.assign(doc, {
@@ -90,7 +90,8 @@ it("navigates joined names, returns to search and selects the keyboard row after
     expect(activeId()).toBe(last.getAttribute("id"))
     press("Enter")
     expect(onChange.mock.calls).toEqual([[30]])
-    expect(doc.activeElement).toBe(search)
+    // The next step gets the focus, see Username.
+    expect(doc.activeElement).not.toBe(search)
     expect(descendants(container)).not.toContain(list)
   } finally {
     act(() => root.unmount())

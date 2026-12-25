@@ -207,7 +207,8 @@
     "next": "Weiter",
     "autoNext": "Auto-Weiter",
     "autoNextTitle": "Automatisch zur nächsten Frage",
-    "finish": "Beenden",
+    "finish": "Zum Ergebnis",
+    "finishAssignment": "Auftrag abschliessen",
     "rank": "Platz {{rank}}",
     "replay": "Nochmal spielen",
     "trophies": "Meine Trophäen",
@@ -755,7 +756,7 @@
     "wrapperAria": "Emoji-PIN-Eingabe",
     "slotAria": "PIN-Feld {{slot}} von 4: {{emoji}}",
     "pickerLabel": "Emoji-Auswahl",
-    "searchPlaceholder": "Nach Namen suchen …",
+    "searchPlaceholder": "Emoji suchen …",
     "loading": "Lädt …",
     "noResults": "Kein Emoji gefunden"
   },
@@ -765,7 +766,7 @@
     "rosterLabel": "Klassenliste",
     "alreadyJoined": "Beigetreten",
     "selectStudent": "{{name}} auswählen",
-    "empty": "Keine Schülerin oder Schüler gefunden. Frag deine Lehrkraft.",
+    "empty": "Die Klassenliste ist leer. Frag deine Lehrperson.",
     "noMatch": "Kein Name passt. Prüfe die Schreibweise oder lösche die Suche."
   },
   "reveal": {
@@ -795,7 +796,7 @@
     "incomplete": "Gib alle sechs Ziffern vom Beamer ein.",
     "unknown": "PIN nicht gefunden. Prüfe alle 6 Ziffern.",
     "identifier": "Kennung (optional)",
-    "identifierHint": "Optional zur Verfolgung der Zuordnung"
+    "identifierHint": "Nur ausfüllen, wenn du eine Kennung bekommen hast."
   },
   "fillBlank": {
     "slotCorrect": "Korrekt",
@@ -845,7 +846,7 @@
     "empty": "Keine Fragen"
   },
   "practice": {
-    "banner": "Übungsrunde — Punkte zählen nicht",
+    "banner": "Üben ohne Rangliste",
     "finished": "Übung beendet",
     "notRanked": "Nicht gewertet — nur Übung"
   },
