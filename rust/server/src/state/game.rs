@@ -549,7 +549,7 @@ impl Game {
     /// A child-chosen DiceBear id is short and has no photo in it.
     /// `dicebear:<style>:<seed>`, at most 256 characters. Data-URLs and any
     /// other value stay off the projector.
-    fn projector_avatar(avatar: Option<&str>) -> Option<String> {
+    pub(crate) fn projector_avatar(avatar: Option<&str>) -> Option<String> {
         let avatar = avatar?;
         if avatar.chars().count() > 256 {
             return None;
