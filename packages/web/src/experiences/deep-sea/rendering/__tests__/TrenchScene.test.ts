@@ -440,6 +440,56 @@ describe("createTrenchScene", () => {
     scene.destroy()
   })
 
+  it("gives each of 25 names its own line on a display", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE, display: true })
+    const names = () => fishLayer(scene).children
+      .map((fish) => ({ fish, name: fish.getChildByLabel("fishNameLabel") as Text }))
+      .filter(({ name }) => name.visible)
+      .map(({ fish, name }) => ({ y: fish.y + name.y, x: name.x, fontSize: name.style.fontSize }))
+    const players = Array.from({ length: 25 }, (_, i) =>
+      player({ playerId: String(i), rank: i + 1, name: "Alexandrine Wüthrich" }),
+    )
+    scene.updateSnapshot({ players, background: BACKGROUND })
+    fishLayer(scene).onRender!({} as never)
+    const shown = names()
+    expect(shown).toHaveLength(25)
+    const ys = shown.map(({ y }) => y).sort((a, b) => a - b)
+    for (const [i, y] of ys.slice(1).entries()) expect(y - ys[i]!).toBeGreaterThanOrEqual(30)
+    for (const { x, fontSize } of shown) {
+      expect(fontSize).toBeGreaterThanOrEqual(0.022 * 1080)
+      expect(x).toBeGreaterThan(50)
+    }
+
+    // Twice as many fish: the better ranks keep their names.
+    scene.updateSnapshot({
+      players: Array.from({ length: 50 }, (_, i) =>
+        player({ playerId: String(i), rank: i + 1, progress: 0.3, name: "Alexandrine Wüthrich" })),
+      background: BACKGROUND,
+    })
+    const kept = names().map(({ y }) => y).sort((a, b) => a - b)
+    expect(kept.length).toBeGreaterThan(3)
+    expect(kept.length).toBeLessThan(12)
+    for (const [i, y] of kept.slice(1).entries()) expect(y - kept[i]!).toBeGreaterThanOrEqual(30)
+    scene.destroy()
+  })
+
+  it("puts a name behind its fish where the display ends", () => {
+    const { app } = fakeApp(1440, 1080)
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE, display: true, reducedMotion: true })
+    const nameX = (progress: number) => {
+      scene.updateSnapshot({
+        players: [player({ progress, name: "Alexandrine Wüthrich-Montgomery" })],
+        background: BACKGROUND,
+      })
+      fishLayer(scene).onRender!({} as never)
+      return fishLayer(scene).getChildByLabel("fishNameLabel", true)!.x
+    }
+    expect(nameX(0.5)).toBeGreaterThan(0)
+    expect(nameX(1)).toBeLessThan(0)
+    scene.destroy()
+  })
+
   it("snaps position to the target immediately under reducedMotion (no eased glide)", () => {
     const { app } = fakeApp()
     const scene = createTrenchScene(app, {

@@ -15,14 +15,16 @@ export function laneSeed(playerId: string): number {
 /** Allow room above the first fish for its label, the standings and the host toolbar. */
 export const LANE_BAND_MIN = 0.26
 export const LANE_BAND_MAX = 0.82
+/** A display has no toolbar and puts the name beside the fish: 25 lanes hold one each. */
+export const DISPLAY_LANE_BAND_MIN = 0.14
 
 /** Stable lanes until the roster changes. Stagger the crowded starting line only. */
-export function fishLanes(ids: Set<string>) {
+export function fishLanes(ids: Set<string>, bandMin = LANE_BAND_MIN) {
   const columns = Math.min(3, Math.ceil(ids.size / 8))
   return new Map([...ids].sort().map((id, index) => {
     const y = ids.size === 1
       ? 0.5
-      : LANE_BAND_MIN + (index / (ids.size - 1)) * (LANE_BAND_MAX - LANE_BAND_MIN)
+      : bandMin + (index / (ids.size - 1)) * (LANE_BAND_MAX - bandMin)
     return [id, { y, startOffset: (index % columns) * 240 }]
   }))
 }

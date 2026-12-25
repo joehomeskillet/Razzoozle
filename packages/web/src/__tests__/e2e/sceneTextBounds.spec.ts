@@ -1,0 +1,342 @@
+// Serverless, like standingsBounds.spec.ts. Text that Pixi draws has no DOM box,
+// so the checks read the live scene. Set STAGE_SHOTS_DIR to keep the images.
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { expect, test, type Page } from "@playwright/test"
+import tailwindcss from "@tailwindcss/vite"
+import { build } from "vite"
+
+const src = fileURLToPath(new URL("../../", import.meta.url))
+const entry = "scene-text-fixture"
+const socket = "scene-text-socket"
+const url = "https://scene.invalid/"
+const fixture = { js: "", css: "" }
+
+test.beforeAll(async () => {
+  test.setTimeout(240_000)
+  const bundle = await build({
+    root: join(src, ".."),
+    configFile: false,
+    envDir: false,
+    logLevel: "error",
+    resolve: {
+      alias: {
+        "@razzoozle/web/features/game/contexts/socket-context": socket,
+        "@razzoozle/web": src.replace(/\/$/, ""),
+        "@razzoozle/common": join(src, "../../common/src"),
+      },
+    },
+    plugins: [
+      tailwindcss(),
+      {
+        name: entry,
+        enforce: "pre",
+        resolveId(id) {
+          if (id === entry || id === socket) return "\0" + id
+        },
+        load(id) {
+          if (id === "\0" + socket) return `
+            const noop = () => {}
+            export const socketClient = { connected: true, emit: noop, on: noop, off: noop }
+            export const getClientId = () => "client"
+            export const useSocket = () => ({ socket: socketClient, isConnected: true, clientId: "client" })
+            export const useEvent = noop
+            export const useClockSync = noop
+          `
+          if (id !== "\0" + entry) return
+          return `
+            import "@fontsource-variable/rubik/wght.css"
+            import "@razzoozle/web/index.css"
+            import { createElement as h } from "react"
+            import { createRoot } from "react-dom/client"
+            import { Application } from "pixi.js"
+            import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
+            import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
+            import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+            import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
+
+            const init = Application.prototype.init
+            Application.prototype.init = function (options) {
+              window.pixiApp = this
+              return init.call(this, options)
+            }
+            let root
+            // The same props as pages/display/play.tsx and pages/party/manager/$gameId.tsx.
+            window.renderScene = async ({ data, beamer, lang }) => {
+              await i18n.changeLanguage(lang)
+              await loadRouteTranslations("/party/manager/game-1")
+              useManagerStore.setState({ gameId: "game-1", inviteCode: "123456" })
+              root ??= createRoot(document.getElementById("root"))
+              const content = h(ExperienceDisplay, { data })
+              const props = { statusName: "SELECT_ANSWER", manager: true, contentTransitionKey: data.mode }
+              root.render(beamer
+                ? h("div", { className: "display-kiosk cream-field relative h-dvh w-dvw overflow-hidden" },
+                    h("div", { className: "display-stage h-full w-full" },
+                      h(GameWrapper, { ...props, presenterLayout: "experience-immersive", managerKioskFullBleed: true, controls: false }, content)))
+                : h("div", { className: "flex h-dvh w-full" },
+                    h(GameWrapper, { ...props, fullBleedCanvas: data.mode === "flowerBattle", onNext: () => {}, onBack: () => {} }, content)))
+            }
+          `
+        },
+      },
+    ],
+    build: {
+      write: false,
+      assetsInlineLimit: Infinity,
+      target: "esnext",
+      rolldownOptions: { input: entry, output: { codeSplitting: false } },
+    },
+  })
+  if (!("output" in bundle)) throw new Error("Expected one bundle")
+  for (const file of bundle.output) {
+    if (file.type === "chunk") fixture.js += file.code
+    else if (file.fileName.endsWith(".css")) fixture.css += String(file.source)
+  }
+})
+
+const LONG = "Alexandrine Wüthrich-Montgomery"
+const names = [LONG, "DZ-Harald Zimmermann", "WWWWWWWWWWWWWWWWWWWW", "Mia", "Jérôme-Maximilian B."]
+type Fish = { progress: number }
+const envelope = { phase: "question", answered: 4, total: 12, revision: 1, phaseDurationMs: 20_000 }
+const deepSea = (fish: Fish[]) => ({
+  ...envelope,
+  mode: "deepSeaEscape",
+  payload: {
+    mode: "deepSea",
+    data: {
+      background: { seed: "7", recipeVersion: 1 },
+      players: fish.map(({ progress }, i) => ({
+        playerId: `p${i}`, name: names[i] ?? `DZ-Spielerin ${i + 1}`, rank: i + 1,
+        score: 12_400 - i * 310, streak: 0, answered: i % 2 === 0, progress,
+      })),
+    },
+  },
+})
+const teamIds = ["red", "blue", "green", "yellow"]
+const pyramid = (steps: number[]) => ({
+  ...envelope,
+  mode: "pyramidClimb",
+  payload: {
+    mode: "pyramid",
+    data: {
+      stepCount: 12,
+      background: { seed: "7", recipeVersion: 1 },
+      teamSteps: steps.map((step, i) => ({
+        teamId: teamIds[i], name: teamIds[i], rank: i + 1, score: 4000 - i, step,
+        delta: 0, answeredCount: 2, memberCount: 5,
+      })),
+    },
+  },
+})
+/** Unknown team ids keep their name, the longest a garden can show. */
+const garden = (teams: string[]) => ({
+  ...envelope,
+  mode: "flowerBattle",
+  payload: {
+    mode: "flowerBattle",
+    data: {
+      state: {
+        phase: "round1", powerups: [], background: { seed: "7", recipeVersion: 1 },
+        teams: teams.map((name, i) => ({
+          name, members: ["a", "b"], hp: 100, shield: 0, effects: [], growthStage: 10 - i, sunPoints: 2,
+        })),
+      },
+    },
+  },
+})
+
+const sizes = [
+  { width: 1280, height: 720 },
+  { width: 1366, height: 768 },
+  { width: 1920, height: 1080 },
+  { width: 3840, height: 2160 },
+]
+
+async function show(page: Page, data: object, { beamer = true, lang = "de" } = {}) {
+  if (page.url() !== url) {
+    await page.route("**/*", route => route.request().url() === url
+      ? route.fulfill({ contentType: "text/html", body: '<!DOCTYPE html><div id="root"></div>' })
+      : route.fulfill({ status: 404 }))
+    await page.goto(url)
+    await page.addStyleTag({ content: fixture.css })
+    await page.addScriptTag({ type: "module", content: fixture.js })
+    await page.waitForFunction(() => "renderScene" in window)
+  }
+  await page.evaluate(options =>
+    (window as unknown as { renderScene: (opts: unknown) => Promise<void> }).renderScene(options),
+  { data, beamer, lang })
+  await page.locator('[data-ready="true"] canvas').waitFor({ timeout: 60_000 })
+  // Rubik, the camera and the last glide.
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForTimeout(1500)
+}
+
+type SceneText = {
+  label: string, text: string, fontSize: number, resolution: number
+  left: number, right: number, top: number, bottom: number
+}
+
+/** Every text and fish on screen in CSS px; a number of the standings counts as one text. */
+function readScene(page: Page): Promise<{ texts: SceneText[], fish: SceneText[] }> {
+  return page.evaluate(() => {
+    type Node = {
+      label: string, text?: string, visible: boolean, children: Node[], resolution: number
+      style?: { fontSize: number }, worldTransform: { d: number }
+      getBounds: () => { minX: number, maxX: number, minY: number, maxY: number }
+    }
+    const { stage } = (window as unknown as { pixiApp: { stage: Node } }).pixiApp
+    const texts: SceneText[] = []
+    const fish: SceneText[] = []
+    const add = (found: SceneText[], node: Node, first: Node, text: string) => {
+      const { minX, maxX, minY, maxY } = node.getBounds()
+      if (maxX < 0 || minX > innerWidth) return
+      found.push({
+        label: node.label, text, fontSize: (first.style?.fontSize ?? 0) * first.worldTransform.d,
+        resolution: first.resolution / first.worldTransform.d,
+        left: minX, right: maxX, top: minY, bottom: maxY,
+      })
+    }
+    const visit = (node: Node) => {
+      if (!node.visible) return
+      if (node.text !== undefined) add(texts, node, node, node.text)
+      else if (/^hud-(value|score|overflow)/.test(node.label)) {
+        const digits = node.children.filter(({ label }) => label !== "hud-zero-slash")
+        add(texts, node, digits[0], digits.map(({ text }) => text).join(""))
+      } else if (node.label === "fishSprite") add(fish, node, node, "")
+      else node.children.forEach(visit)
+    }
+    visit(stage)
+    return { texts, fish }
+  })
+}
+
+async function shoot(page: Page, name: string) {
+  const dir = process.env.STAGE_SHOTS_DIR
+  if (dir) await page.screenshot({ path: join(dir, `${name}-${page.viewportSize()!.width}.png`) })
+}
+
+const crossing = (a: SceneText, b: SceneText) =>
+  Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+
+async function expectReadable(page: Page) {
+  const { width, height } = page.viewportSize()!
+  const { texts, fish } = await readScene(page)
+  expect(texts.length).toBeGreaterThan(3)
+  expect(texts.filter(t => t.fontSize < 0.022 * height)).toEqual([])
+  expect(texts.filter(t => t.left < 0 || t.top < 0 || t.right > width || t.bottom > height)).toEqual([])
+  // Drawn at the size shown, not stretched.
+  expect(texts.filter(t => t.resolution < 1)).toEqual([])
+  expect(texts.flatMap((a, i) => texts.slice(i + 1).filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
+  expect(texts.flatMap(a => fish.filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
+  return texts
+}
+
+const field = (count: number, progress: (i: number) => number) =>
+  deepSea(Array.from({ length: count }, (_, i) => ({ progress: progress(i) })))
+const scenes = {
+  "sea-start": field(20, () => 0),
+  "sea-equal": field(20, () => 0.25),
+  "sea-mixed": field(20, i => 0.25 - i * 0.004),
+  "sea-finish": { ...field(20, i => 1 - i * 0.004), phase: "resolution" },
+  "pyramid-top": pyramid([12, 12, 12, 12]),
+  "pyramid-mixed": pyramid([9, 7, 5, 3]),
+  garden: garden(teamIds),
+  "garden-long": garden([LONG, LONG + "1", "Mia", "blue"]),
+}
+
+for (const size of [...sizes, { width: 1600, height: 1200 }]) {
+  test(`a display shows large, separate names at ${size.width}x${size.height}`, async ({ page }) => {
+    test.setTimeout(240_000)
+    await page.setViewportSize(size)
+    for (const [name, data] of Object.entries(scenes)) {
+      await show(page, data)
+      await shoot(page, name)
+      const texts = await expectReadable(page)
+      if (name === "sea-start") {
+        expect(texts.filter(t => t.label === "fishNameLabel")).toHaveLength(20)
+      }
+      if (name.startsWith("sea")) {
+        expect(texts.filter(t => t.label === "fishNameLabel").map(t => t.text)).toEqual(
+          expect.arrayContaining(names))
+        // The longest name the server accepts has 20 letters.
+        if (size.width / size.height > 1.7) {
+          expect(texts.find(t => t.label.startsWith("hud-name-DZ-Harald"))!.text).toBe("DZ-Harald Zimmermann")
+        }
+      }
+    }
+  })
+}
+
+test("Spanish and Italian team names fit side by side on the top step", async ({ page }) => {
+  await page.setViewportSize(sizes[2])
+  for (const lang of ["es", "it", "fr"]) {
+    await show(page, scenes["pyramid-top"], { lang })
+    await expectReadable(page)
+  }
+})
+
+test("40 fish leave out names instead of stacking them", async ({ page }) => {
+  await page.setViewportSize(sizes[2])
+  for (const progress of [0, 0.25]) {
+    await show(page, field(40, () => progress))
+    await shoot(page, `sea-40-${progress}`)
+    const { texts } = await readScene(page)
+    const shown = texts.filter(t => t.label === "fishNameLabel")
+    expect(shown.map(t => t.text)).toContain(LONG)
+    expect(shown.length).toBeGreaterThan(5)
+    expect(shown.flatMap((a, i) => shown.slice(i + 1).filter(b => crossing(a, b)))).toEqual([])
+  }
+})
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`names follow the window with motion ${reducedMotion}`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.emulateMedia({ reducedMotion })
+    for (const name of ["sea-finish", "pyramid-top", "garden"] as const) {
+      await page.setViewportSize(sizes[0])
+      await show(page, scenes[name])
+      for (const size of [sizes[3], { width: 1600, height: 1200 }, sizes[1]]) {
+        await page.setViewportSize(size)
+        await page.waitForTimeout(800)
+        await expectReadable(page)
+      }
+    }
+  })
+}
+
+test("a running scene draws text only when it changes", async ({ page }) => {
+  await page.setViewportSize(sizes[2])
+  await page.addInitScript(() => {
+    const counter = Object.assign(window, { drawn: 0 })
+    const context2d = CanvasRenderingContext2D.prototype as { fillText: (...args: never[]) => void }
+    context2d.fillText = new Proxy(context2d.fillText, {
+      apply(target, context, args) {
+        counter.drawn += 1
+        return Reflect.apply(target, context, args)
+      },
+    })
+  })
+  await show(page, scenes["sea-equal"])
+  const drawn = () => page.evaluate(() => (window as unknown as { drawn: number }).drawn)
+  const before = await drawn()
+  expect(before).toBeGreaterThan(20)
+  await page.waitForTimeout(1500)
+  expect(await drawn()).toBe(before)
+})
+
+test("the host console keeps its sizes", async ({ page }) => {
+  test.setTimeout(120_000)
+  for (const [size, standings] of [[sizes[2], 27], [sizes[3], 36]] as const) {
+    await page.setViewportSize(size)
+    for (const [name, label, fontSize] of [
+      ["sea-start", "fishNameLabel", size.height / 60],
+      ["pyramid-top", "climber-label", size.height / 54],
+      ["garden", "hud-name-Rot", standings],
+    ] as const) {
+      await show(page, scenes[name], { beamer: false })
+      await shoot(page, `host-${name}`)
+      const { texts } = await readScene(page)
+      expect(texts.find(t => t.label === label)!.fontSize).toBeCloseTo(fontSize, 0)
+    }
+  }
+})

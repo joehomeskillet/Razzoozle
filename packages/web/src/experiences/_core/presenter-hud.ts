@@ -18,6 +18,7 @@
 import { Container, Graphics, Matrix, Text } from "pixi.js"
 
 import { ensureReadableColor } from "./color/contrast"
+import { displayFontSize, isDisplayStage } from "./display-text"
 import { computeVisibleLogicalRect } from "./viewport"
 
 /** Base HUD entry — common shape across all scenes. */
@@ -142,6 +143,9 @@ export class PresenterHud {
   /** Width available to the chip row, in chip units. */
   private rowWidth = 0
   private overlayBottom: number
+  private display = false
+  /** Texture pixels per chip unit; undefined leaves it to the renderer. */
+  private textResolution?: number
   private fontFamily = FONT_FAMILY
   private fontSample = ""
 
@@ -161,11 +165,12 @@ export class PresenterHud {
     this.textContainer.label = "presenter-hud-text"
     this.root.addChild(this.graphics, this.textContainer)
     // Hosts refit the scene root and HTML overlays independently of the HUD.
-    this.root.onRender = ({ canvas }) => {
+    this.root.onRender = ({ canvas, resolution }) => {
       if (
         typeof HTMLCanvasElement !== "undefined" &&
         canvas instanceof HTMLCanvasElement
       ) {
+        this.display = isDisplayStage(canvas)
         const stage =
           canvas.closest('[data-audience][data-presenter-layout="experience-immersive"]')
           ?? canvas.closest('[data-testid="deep-sea-display"], [data-testid="flower-battle-display"]')
@@ -182,7 +187,7 @@ export class PresenterHud {
           }
         }
       }
-      if (this.placeRoot()) this.draw()
+      if (this.placeRoot(resolution)) this.draw()
     }
   }
 
@@ -250,9 +255,9 @@ export class PresenterHud {
    * the screen, and below 1920x1080 it shrinks. The HUD root undoes a
    * down-scale so chip units never drop below one CSS px.
    *
-   * @returns true when the available row width changed and chips need a redraw.
+   * @returns true when the row width or text resolution changed and chips need a redraw.
    */
-  private placeRoot(): boolean {
+  private placeRoot(rendererResolution?: number): boolean {
     const parent = this.root.parent
     if (!parent) return false
     const { width, height } = this.config
@@ -275,8 +280,15 @@ export class PresenterHud {
       logical: { width, height },
     })
     // Grow with the projector, limited by width so a tall tablet keeps two columns.
-    const growth = Math.min(1.5, visible.height * scale / 720, visible.width * scale / 1280)
-    const hudScale = Math.max(1, growth, scale) / scale
+    // Only a display follows a 4K projector, where the host sits right at the screen.
+    const screenWidth = visible.width * scale
+    const screenHeight = visible.height * scale
+    const share = Math.min(screenHeight / 720, screenWidth / 1280)
+    const growth = this.display
+      ? Math.max(share, displayFontSize(screenWidth, screenHeight) / FONT_SIZE)
+      : Math.min(1.5, share)
+    const chipScale = Math.max(1, growth, scale)
+    const hudScale = chipScale / scale
     this.root.scale.set(hudScale)
     this.root.position.set(
       visible.x + SAFE_LEFT / scale,
@@ -284,8 +296,14 @@ export class PresenterHud {
     )
 
     const rowWidth = (visible.width - (2 * SAFE_LEFT) / scale) / hudScale
-    const changed = Math.abs(rowWidth - this.rowWidth) > 0.5
-    if (changed) this.rowWidth = rowWidth
+    const textResolution = this.display && rendererResolution
+      ? Math.ceil(chipScale * rendererResolution)
+      : this.textResolution
+    const changed = Math.abs(rowWidth - this.rowWidth) > 0.5 || textResolution !== this.textResolution
+    if (changed) {
+      this.rowWidth = rowWidth
+      this.textResolution = textResolution
+    }
     return changed
   }
 
@@ -369,6 +387,7 @@ export class PresenterHud {
     value.node.x = right - value.width
     value.node.y = y + (CHIP_HEIGHT - value.height) / 2
     let rightColumnWidth = value.width
+    let nameLine: number | undefined
 
     // Secondary line (Deep-Sea only), one step behind the primary (#1380).
     if (entry.score !== undefined && entry.progress !== undefined) {
@@ -381,7 +400,9 @@ export class PresenterHud {
       value.node.y = y + CHIP_LINE_INSET
       detail.node.x = right - detail.width
       detail.node.y = y + CHIP_HEIGHT - CHIP_LINE_INSET - detail.height
-      rightColumnWidth = Math.max(rightColumnWidth, detail.width)
+      // On a display the name has the first line to itself: 20 letters fit.
+      if (this.display) nameLine = y + CHIP_LINE_INSET
+      else rightColumnWidth = Math.max(rightColumnWidth, detail.width)
     }
 
     const name = this.createText(entry.label, this.textColor, "600")
@@ -389,7 +410,7 @@ export class PresenterHud {
     this.textContainer.addChild(name)
     fitText(name, w - 3 * CHIP_PADDING - rightColumnWidth)
     name.x = x + CHIP_PADDING
-    name.y = y + (CHIP_HEIGHT - name.height) / 2
+    name.y = nameLine ?? y + (CHIP_HEIGHT - name.height) / 2
   }
 
   /** Rubik's tabular digits all share the advance of its zero. */
@@ -441,6 +462,7 @@ export class PresenterHud {
     // Pixi v8: Text takes a single options object, not (string, style).
     return new Text({
       text: content,
+      resolution: this.textResolution,
       style: {
         fontSize: FONT_SIZE,
         fontWeight,

@@ -31,7 +31,9 @@ import type { TextStyleOptions, Texture } from "pixi.js"
 import type { DeepSeaPalette } from "./deepSeaPalette"
 import { laneSeed } from "./fishLane"
 import { createSeededRandom } from "../../_core/random"
+import { displayFontSize, sharpenText } from "../../_core/display-text"
 import { FALLBACK_FONT, FONT_FAMILY } from "../../_core/presenter-hud"
+import { TRENCH_LOGICAL_HEIGHT, TRENCH_LOGICAL_WIDTH } from "./trenchLayers"
 
 // ─────────────────────────────────────────────────────────────────────────
 // Reaction FX — boost glide/hop, shake/sink, label bump.
@@ -176,6 +178,11 @@ export class FishReactionController {
     return this.glideFromX + (this.glideToX - this.glideFromX) * eased
   }
 
+  /** Where the glide ends. */
+  targetX(): number {
+    return this.glideToX
+  }
+
   /** Current shake X offset — 0 when idle/reducedMotion/settled. */
   shakeOffsetX(): number {
     if (!this.shakeActive) return 0
@@ -284,10 +291,13 @@ const FISH_LABEL_PILL_PAD_Y = 4
 const FISH_LABEL_STAGGER_OFFSET_Y = 30
 /** Maximale Pill-Breite — Prinzip 4 (safe-zones: nichts überdeckt den Fisch). */
 const FISH_LABEL_MAX_PILL_WIDTH = 120
-// Rough glyph-width estimate for the pill (avoids depending on canvas text
+// Rough glyph-width estimate for the pill, in em (avoids depending on canvas text
 // metrics, which are not reliably available under the Node test env). 
-const FISH_LABEL_CHAR_WIDTH = 10.5
+const FISH_LABEL_CHAR_WIDTH = 10.5 / 18
 const FISH_LABEL_PILL_MIN_WIDTH = 32
+/** On a display the name stands beside the fish, in its own lane. */
+const DISPLAY_NAME_HEIGHT = 30
+const DISPLAY_NAME_GAP = 10
 
 const half = { w: FISH_BODY_WIDTH / 2, h: FISH_BODY_HEIGHT / 2 }
 
@@ -306,6 +316,9 @@ interface FishEnsembleParts {
   answeredCheckmark: Graphics
   tailPhase: number
   body: Container
+  /** Display only: from the centre of the fish to its name. */
+  nameReach?: number
+  pillWidth: number
   labelKey?: string
   lastStripeRank: number
   bodyColor: number
@@ -642,6 +655,8 @@ export interface FishSlot {
   lastAnswered: boolean | undefined
   lastStreakActive: boolean
   lastRank: number
+  /** Display only: a better rank needs the room of this name. */
+  nameCrowded?: boolean
 }
 
 
@@ -666,6 +681,7 @@ export function createFishSlot(
   initialTargetX: number,
   laneY: number,
   fishTexture?: Texture,
+  display = false,
 ): FishSlot {
   const swayPhase = ((laneSeed(playerId) % 1000) / 1000) * Math.PI * 2
   const ensemble = fishTexture && !reducedMotion ? buildFishSpriteFromTexture(fishTexture, palette) : buildFishEnsemble(palette)
@@ -694,6 +710,15 @@ export function createFishSlot(
     if (part === ensemble.namePill) break
     if (part !== ensemble.aura) body.addChild(part)
   }
+  let nameReach: number | undefined
+  if (display) {
+    nameReach = Math.max(half.w + FISH_TAIL_LENGTH, (ensemble.sprite?.width ?? 0) / 2) + DISPLAY_NAME_GAP
+    ensemble.nameLabel.style.fontSize = displayFontSize(TRENCH_LOGICAL_WIDTH, TRENCH_LOGICAL_HEIGHT)
+    ensemble.nameLabel.anchor.set(0, 0.5)
+    // Behind the tail: above the fish it would reach into the next lane.
+    ensemble.answeredCheckmark.position.set(-nameReach, 0)
+    sharpenText(ensemble.nameLabel)
+  }
   // Over the aura (index 0), under the name pill.
   ensemble.root.addChildAt(body, 1)
   ensembleParts.set(slot, {
@@ -703,6 +728,8 @@ export function createFishSlot(
     namePill: ensemble.namePill,
     answeredCheckmark: ensemble.answeredCheckmark,
     tailPhase,
+    nameReach,
+    pillWidth: 0,
     lastStripeRank: -1,
     bodyColor: palette.fishBody,
     inkColor: palette.ink,
@@ -711,6 +738,46 @@ export function createFishSlot(
   })
 
   return slot
+}
+
+function showsFishName(slot: FishSlot): boolean {
+  return !slot.nameCrowded && slot.lastRank > 0 &&
+    (slot.lastProgress === 0 || slot.lastRank <= LABEL_VISIBILITY_RANK_THRESHOLD)
+}
+
+/** Canvas metrics where there are any (browser), else an estimate from the glyph count. */
+function fishNamePillWidth(label: Text): number {
+  let width = 0
+  try {
+    width = Math.round(label.width)
+  } catch {
+    // Node has no canvas.
+  }
+  return (width || label.text.length * label.style.fontSize * FISH_LABEL_CHAR_WIDTH) + FISH_LABEL_PILL_PAD_X * 2
+}
+
+/** Display: the name goes ahead of the fish, or behind it where the screen ends. */
+export function placeFishName(slot: FishSlot, rightEdge: number): void {
+  const parts = ensembleParts.get(slot)
+  if (parts?.nameReach === undefined) return
+  const { nameReach, pillWidth, namePill } = parts
+  const x = slot.reaction.glideX() + nameReach + pillWidth > rightEdge
+    ? -nameReach - ANSWERED_CHECKMARK_SIZE - pillWidth
+    : nameReach
+  namePill.x = x
+  slot.nameLabel.x = x + FISH_LABEL_PILL_PAD_X
+}
+
+/** Display with more fish than lanes for a name: the better rank keeps its name. */
+export function thinOutFishNames(slots: FishSlot[]): void {
+  const shown: { left: number; right: number; y: number }[] = []
+  for (const slot of slots.sort((a, b) => a.lastRank - b.lastRank)) {
+    const left = slot.reaction.targetX() + (ensembleParts.get(slot)?.nameReach ?? 0)
+    const right = left + fishNamePillWidth(slot.nameLabel)
+    slot.nameCrowded = shown.some((other) =>
+      Math.abs(other.y - slot.laneY) < DISPLAY_NAME_HEIGHT && left < other.right && other.left < right)
+    if (showsFishName(slot)) shown.push({ left, right, y: slot.laneY })
+  }
 }
 
 /** Applies the reaction controller's current eased state to the ensemble. */
@@ -725,7 +792,9 @@ export function syncFishTransform(slot: FishSlot): void {
   )
   const bumpOffset = slot.reaction.bumpOffset()
   const labelBaseY = computeLabelBaseY(slot.playerId)
-  slot.nameLabel.position.y = labelBaseY - bumpOffset
+  const beside = parts?.nameReach !== undefined
+  // Beside the fish the name stays in its lane while the fish hops or sinks.
+  slot.nameLabel.position.y = beside ? slot.laneY - slot.root.y : labelBaseY - bumpOffset
   const auraScale = slot.reaction.auraPulseScale()
   slot.aura.scale.set(auraScale, auraScale)
 
@@ -740,53 +809,37 @@ export function syncFishTransform(slot: FishSlot): void {
   // Label-Sichtbarkeit nach Ranking: Top-N zeigen Namen, dahinter Ruhe.
   // Verhindert Überlappungen bei hoher Dichte und keine Flackerei (Ranking stabil).
   // Prinzip 3: Schwelle ist Konstante.
-  const shouldShowLabel = slot.lastRank > 0 &&
-    (slot.lastProgress === 0 || slot.lastRank <= LABEL_VISIBILITY_RANK_THRESHOLD)
+  const shouldShowLabel = showsFishName(slot)
 
-  // Dynamische Pill-Breite aus Textmetriken, begrenzt durch Prinzip 4 (safe-zones)
   parts.answeredCheckmark.visible = slot.lastAnswered === true
-  parts.namePill.y = -bumpOffset
+  parts.namePill.y = beside ? slot.nameLabel.position.y : -bumpOffset
   const labelKey = shouldShowLabel ? slot.nameLabel.style.styleKey + slot.nameLabel.text : ""
   if (parts.labelKey === labelKey) return
   parts.labelKey = labelKey
+  // Dynamische Pill-Breite aus Textmetriken, begrenzt durch Prinzip 4 (safe-zones)
   let pillWidth = FISH_LABEL_PILL_MIN_WIDTH
-  if (shouldShowLabel && slot.nameLabel.text && slot.nameLabel.text.length > 0) {
-    // Nutze Textmetriken wenn verfügbar (Canvas/Browser), sonst Fallback auf glyph estimate
-    try {
-      const textWidth = slot.nameLabel.width
-      if (textWidth > 0) {
-        pillWidth = Math.min(
-          FISH_LABEL_MAX_PILL_WIDTH,
-          Math.round(textWidth) + FISH_LABEL_PILL_PAD_X * 2,
-        )
-      } else {
-        // Fallback wenn width = 0
-        throw new Error("width is 0, use estimate")
-      }
-    } catch {
-      // Node/Test-Fallback: glyph estimate mit CHAR_WIDTH (wenn Canvas nicht verfügbar)
-      pillWidth = Math.min(
-        FISH_LABEL_MAX_PILL_WIDTH,
-        slot.nameLabel.text.length * FISH_LABEL_CHAR_WIDTH + FISH_LABEL_PILL_PAD_X * 2,
-      )
-    }
+  if (shouldShowLabel && slot.nameLabel.text) {
+    pillWidth = fishNamePillWidth(slot.nameLabel)
+    if (!beside) pillWidth = Math.min(FISH_LABEL_MAX_PILL_WIDTH, pillWidth)
   }
+  parts.pillWidth = pillWidth
   // Der Text muss mit der Pill verschwinden. Nur die Fläche zu unterdrücken
   // liess die Namen weiterhin stehen — bloss ohne Hintergrund, also schlechter
   // lesbar als vorher statt ruhiger.
   slot.nameLabel.visible = shouldShowLabel
 
-  const pillHeight = 18 + FISH_LABEL_PILL_PAD_Y * 2
+  const pillHeight = beside ? DISPLAY_NAME_HEIGHT : 18 + FISH_LABEL_PILL_PAD_Y * 2
   parts.namePill.clear()
   if (shouldShowLabel) {
     parts.namePill.roundRect(
-      -pillWidth / 2,
-      labelBaseY - pillHeight + 4,
+      beside ? 0 : -pillWidth / 2,
+      beside ? -pillHeight / 2 : labelBaseY - pillHeight + 4,
       pillWidth,
       pillHeight,
       pillHeight / 2,
     )
-    parts.namePill.fill({ color: parts.inkColor, alpha: 0.42 })
+    // Beside the fish the name can stand on bright coral.
+    parts.namePill.fill({ color: parts.inkColor, alpha: beside ? 0.75 : 0.42 })
   }
 
   // Answered checkmark — static visibility only (no motion / reducedMotion path).

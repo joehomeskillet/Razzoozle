@@ -56,6 +56,22 @@ describe("ClimberView", () => {
     view.destroy()
   })
 
+  it("enlarges the name on a display and lifts what stands above it", () => {
+    const build = (display: boolean) =>
+      new ClimberView({ teamTint: TEAM_RED, teamName: "Rot", teamSymbol: "▲", ink: INK, display })
+    const host = build(false)
+    const beamer = build(true)
+    const fontSize = (view: ClimberView) =>
+      Number((findByLabel(view.root, "climber-label") as Text).style.fontSize)
+    expect(fontSize(host)).toBe(20)
+    expect(fontSize(beamer)).toBeGreaterThanOrEqual(0.022 * 1080)
+    for (const label of ["climber-symbol", "climber-marker"]) {
+      expect(findByLabel(beamer.root, label)!.y).toBeLessThan(findByLabel(host.root, label)!.y)
+    }
+    host.destroy()
+    beamer.destroy()
+  })
+
   it("draws the figure as team-tinted head + body shapes, sheets or not (pyrpol-6)", () => {
     const sheet = new Texture({ source: Texture.WHITE.source })
     const withSheets = new ClimberView({
