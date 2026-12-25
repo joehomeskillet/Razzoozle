@@ -32,7 +32,7 @@ use razzoozle_protocol::experience::{
     GameResultPlayerProjection, TerminalViewKind,
 };
 use razzoozle_protocol::game::{EndScreen, ExperienceMode};
-use razzoozle_protocol::status::{FinishedData, GameStatus, Status};
+use razzoozle_protocol::status::{FinishedData, GameStatus, RoundRecapAward, Status};
 use socketioxide::{extract::SocketRef, SocketIo};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -519,6 +519,21 @@ fn status_must_exclude_display_room(experience_mode: Option<ExperienceMode>) -> 
     experience_mode.is_some_and(|m| m != ExperienceMode::Classic)
 }
 
+/// Same DiceBear rule as the podium, applied to every award the projector shows.
+fn projector_round_recap(awards: Option<&[RoundRecapAward]>) -> Option<Vec<RoundRecapAward>> {
+    let awards = awards?;
+    Some(
+        awards
+            .iter()
+            .cloned()
+            .map(|mut award| {
+                award.winner_avatar = Game::projector_avatar(award.winner_avatar.as_deref());
+                award
+            })
+            .collect(),
+    )
+}
+
 fn project_classic_round_status(
     game: &Game,
     status: &GameStatus,
@@ -536,6 +551,7 @@ fn project_classic_round_status(
             ) {
                 data.text_responses = None;
             }
+            data.round_recap = projector_round_recap(data.round_recap.as_deref());
             Some((Status::ShowResponses, serde_json::json!(data)))
         }
         GameStatus::ShowLeaderboard(data) => {
@@ -556,7 +572,7 @@ fn project_classic_round_status(
                             "username": player.username,
                             "points": player.points,
                             "streak": player.streak,
-                            "avatar": player.avatar,
+                            "avatar": Game::projector_avatar(player.avatar.as_deref()),
                             "achievements": player.achievements,
                         })
                     })
@@ -567,7 +583,7 @@ fn project_classic_round_status(
                 "leaderboard": rows(&data.leaderboard),
                 "teamStandings": data.team_standings,
                 "autoAdvanceMs": data.auto_advance_ms,
-                "roundRecap": data.round_recap,
+                "roundRecap": projector_round_recap(data.round_recap.as_deref()),
             });
             Some((Status::ShowLeaderboard, projection))
         }
@@ -1173,9 +1189,9 @@ pub(crate) mod tests {
     use razzoozle_protocol::experience::PowerupOffer;
     use razzoozle_protocol::player::Player;
     use razzoozle_protocol::status::{
-        FinishedData, PausedData, SelectAnswerData, ShowLeaderboardData, ShowPreparedData,
-        ShowQuestionData, ShowResponsesData, ShowResultData, ShowRoomData, ShowRoundRecapData,
-        ShowStartData, TeamStanding, WaitData,
+        FinishedData, PausedData, RoundRecapAward, RoundRecapKey, SelectAnswerData,
+        ShowLeaderboardData, ShowPreparedData, ShowQuestionData, ShowResponsesData, ShowResultData,
+        ShowRoomData, ShowRoundRecapData, ShowStartData, TeamStanding, WaitData,
     };
     use std::time::Duration;
 
@@ -1550,6 +1566,139 @@ pub(crate) mod tests {
             }
         }
         server.abort();
+    }
+
+    fn classic_quiz_game() -> Game {
+        use razzoozle_protocol::quizz::Quizz;
+        Game::new(
+            "g-k4-avatar".into(),
+            "INV".into(),
+            "mgr".into(),
+            "quiz".into(),
+            Quizz {
+                subject: "t".into(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            },
+        )
+    }
+
+    fn player_with_avatar(username: &str, points: i32, avatar: Option<&str>) -> Player {
+        Player {
+            avatar: avatar.map(str::to_string),
+            ..final_result_player(username, points, None)
+        }
+    }
+
+    fn recap_award(name: &str, avatar: Option<&str>) -> RoundRecapAward {
+        RoundRecapAward {
+            key: RoundRecapKey::FastestFinger,
+            winner_name: name.into(),
+            winner_avatar: avatar.map(str::to_string),
+            value: Some(12),
+        }
+    }
+
+    /// Live projection and the snapshot a display receives when it reconnects.
+    fn project_and_replay(status: &GameStatus) -> (serde_json::Value, serde_json::Value) {
+        let (_layer, io) = SocketIo::builder().build_layer();
+        io.ns("/", |_: SocketRef| {});
+        let mut game = classic_quiz_game();
+        send_locked_status_to_manager(&io, &mut game, "g-k4-avatar", status);
+        let manager = game.last_manager_status.clone().unwrap().1;
+        let replay = classic_display_snapshot(&game);
+        (manager, replay)
+    }
+
+    fn assert_projector_avatar(row: &serde_json::Value, key: &str, expected: Option<&str>) {
+        match expected {
+            Some(avatar) => assert_eq!(row[key], avatar, "{row}"),
+            None => assert!(row.get(key).is_none() || row[key].is_null(), "{row}"),
+        }
+    }
+
+    #[test]
+    fn display_leaderboard_keeps_dicebear_avatars_and_drops_data_urls() {
+        let kept = "dicebear:people:ada-seed";
+        let at_limit = format!("dicebear:bottts:{}", "s".repeat(240));
+        let over_limit = format!("dicebear:bottts:{}", "s".repeat(241));
+        assert_eq!(at_limit.chars().count(), 256);
+        assert_eq!(over_limit.chars().count(), 257);
+        let data_url = "data:image/png;base64,AAAA";
+        let photo = "https://cdn.example/photo.png";
+        let rows = vec![
+            player_with_avatar("Ada", 40, Some(kept)),
+            player_with_avatar("Bea", 90, Some(data_url)),
+            player_with_avatar("Cal", 70, Some(photo)),
+            player_with_avatar("Dee", 20, Some(&at_limit)),
+            player_with_avatar("Eve", 10, Some(&over_limit)),
+            player_with_avatar("Fay", 30, Some("dicebear:bottts")),
+        ];
+        let awards = vec![
+            recap_award("Ada", Some(kept)),
+            recap_award("Bea", Some(data_url)),
+            recap_award("Cal", Some(photo)),
+            recap_award("Dee", Some(&at_limit)),
+            recap_award("Eve", Some(&over_limit)),
+            recap_award("Fay", Some("dicebear:bottts")),
+        ];
+        let status = GameStatus::ShowLeaderboard(ShowLeaderboardData {
+            old_leaderboard: rows.clone(),
+            leaderboard: rows,
+            team_standings: None,
+            auto_advance_ms: None,
+            round_recap: Some(awards),
+        });
+
+        let (manager, replay) = project_and_replay(&status);
+        assert_eq!(replay["name"], "SHOW_LEADERBOARD");
+        let expected = [Some(kept), None, None, Some(at_limit.as_str()), None, None];
+        for board in ["oldLeaderboard", "leaderboard"] {
+            let shown = replay["data"][board].as_array().unwrap();
+            for (row, avatar) in shown.iter().zip(expected) {
+                assert_projector_avatar(row, "avatar", avatar);
+            }
+        }
+        let recap = replay["data"]["roundRecap"].as_array().unwrap();
+        for (award, avatar) in recap.iter().zip(expected) {
+            assert_projector_avatar(award, "winnerAvatar", avatar);
+        }
+        let wire = replay.to_string();
+        assert!(!wire.contains("data:image"), "{wire}");
+        assert!(!wire.contains("https://"), "{wire}");
+        assert!(!wire.contains(&over_limit), "{wire}");
+        assert!(!wire.contains("client-Ada"), "{wire}");
+        let host = manager.to_string();
+        assert!(host.contains(data_url), "{host}");
+        assert!(host.contains("client-Ada"), "{host}");
+    }
+
+    #[test]
+    fn display_responses_round_recap_keeps_dicebear_and_drops_data_urls() {
+        let kept = "dicebear:people:ada-seed";
+        let data_url = "data:image/png;base64,BBBB";
+        let GameStatus::ShowResponses(mut responses) = sample_show_responses() else {
+            unreachable!();
+        };
+        responses.round_recap = Some(vec![
+            recap_award("Ada", Some(kept)),
+            recap_award("Bea", Some(data_url)),
+            recap_award("Cal", Some("https://cdn.example/cal.png")),
+        ]);
+        let status = GameStatus::ShowResponses(responses);
+
+        let (manager, replay) = project_and_replay(&status);
+        assert_eq!(replay["name"], "SHOW_RESPONSES");
+        assert_eq!(replay["data"]["question"], "SECRET_Q");
+        let recap = replay["data"]["roundRecap"].as_array().unwrap();
+        assert_projector_avatar(&recap[0], "winnerAvatar", Some(kept));
+        assert_projector_avatar(&recap[1], "winnerAvatar", None);
+        assert_projector_avatar(&recap[2], "winnerAvatar", None);
+        let wire = replay.to_string();
+        assert!(!wire.contains("data:image"), "{wire}");
+        assert!(!wire.contains("https://"), "{wire}");
+        assert!(manager.to_string().contains(data_url));
     }
 
     #[tokio::test]
