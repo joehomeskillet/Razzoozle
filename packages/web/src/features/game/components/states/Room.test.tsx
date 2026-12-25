@@ -87,6 +87,14 @@ describe("Room lobby layout and waiting state (AG-02)", () => {
     expect(html).not.toContain('class="pupil"')
   })
 
+  it.each([null, "/theme/razzoozle-logo.svg"])(
+    "uses the bundled wordmark for the default name and logo %s",
+    (logo) => {
+      useThemeStore.getState().setTheme({ ...DEFAULT_THEME, appTitle: "  rAzZoOzLe  ", logo })
+      expect(renderRoom().split('class="pupil"')).toHaveLength(3)
+    },
+  )
+
   it("shows waiting headline and count 0 when no players have joined", () => {
     const html = renderRoom()
 

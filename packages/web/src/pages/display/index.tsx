@@ -1,4 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import { getCustomAppTitle } from "@razzoozle/common/types/theme"
 import Loader from "@razzoozle/web/components/Loader"
 import { Brand } from "@razzoozle/web/components/Background"
 import {
@@ -51,10 +52,9 @@ const DisplayRegisterPage = () => {
     })
   }, [])
 
-  // WP-15 — label this display for the manager status card. The app title is a
-  // friendly default ("Razzoozle"); the server clamps/sanitises it anyway.
+  // Label this display for the manager status card.
   const displayName =
-    appTitle?.trim() ||
+    getCustomAppTitle(appTitle) ??
     t("display:defaultName", { defaultValue: "Beamer" })
 
   // Register as a display as soon as the socket is connected. The server replies

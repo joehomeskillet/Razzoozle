@@ -3,6 +3,7 @@ import {
   EVENTS,
 } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
+import { getCustomAppTitle } from "@razzoozle/common/types/theme"
 import Loader from "@razzoozle/web/components/Loader"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
@@ -87,7 +88,7 @@ function SatelliteManagerPage() {
     }
 
     const name =
-      appTitle?.trim() || t("display:defaultName", { defaultValue: "Beamer" })
+      getCustomAppTitle(appTitle) ?? t("display:defaultName", { defaultValue: "Beamer" })
     const ping = () => {
       socket.emit(EVENTS.DISPLAY.PING, { gameId: pairedGameId, name })
     }

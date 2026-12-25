@@ -24,6 +24,7 @@
  * webfont/oklch concern).
  */
 
+import { getCustomAppTitle, getCustomLogo } from "@razzoozle/common/types/theme"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import logoMark from "@razzoozle/web/assets/logo-mark.svg"
 import {
@@ -202,9 +203,10 @@ const TrophySticker = ({
 
   // Branding: appTitle text, fall back to "Razzoozle". Logo is rendered same-origin
   // (spec §4.6); a missing/broken logo falls back to the appTitle/Razzoozle text.
-  const appTitle = theme.appTitle?.trim() || "Razzoozle"
+  const title = getCustomAppTitle(theme.appTitle)
+  const customLogo = getCustomLogo(theme.logo)
   const [failed, setFailed] = useState<string>()
-  const logo = theme.logo || (!theme.appTitle?.trim() && logoMark)
+  const logo = customLogo || (!title && logoMark)
 
   // Optional achievements row — max 3 shown, resolved to per-tier hex.
   const shownAchievements = (achievements ?? [])
@@ -273,7 +275,7 @@ const TrophySticker = ({
             />
           ) : null}
           <span
-            hidden={Boolean(theme.logo && failed !== theme.logo && !theme.appTitle?.trim())}
+            hidden={Boolean(customLogo && failed !== customLogo && !title)}
             style={{
               fontSize: "22px",
               fontWeight: 800,
@@ -281,7 +283,7 @@ const TrophySticker = ({
               color: textColor,
             }}
           >
-            {appTitle}
+            {title ?? "Razzoozle"}
           </span>
         </div>
 

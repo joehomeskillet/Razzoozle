@@ -128,6 +128,17 @@ export const isFlowerBattleGameplay = (
 
 const RECONNECT_RETRY_MS = 8000
 const OPENED_IN_OTHER_TAB = "errors:game.openedInOtherTab"
+const reconnectStorageKey = (gameId: string) => `player_reconnect:${gameId}`
+
+const loadReconnectSocketIds = (gameId: string): string[] => {
+  try {
+    const ids: unknown = JSON.parse(window.sessionStorage.getItem(reconnectStorageKey(gameId)) ?? "[]")
+    if (Array.isArray(ids) && ids.every((id) => typeof id === "string")) return ids
+  } catch {
+    // Reconnect still works within the current mount when storage is unavailable.
+  }
+  return []
+}
 
 const PlayerGamePage = () => {
   const navigate = useNavigate()
@@ -176,9 +187,10 @@ const PlayerGamePage = () => {
   useClockSync()
 
   const lastServerSeqRef = useRef<number | undefined>(undefined)
-  const confirmedConnectionRef = useRef<{ gameId: string; socketId: string } | undefined>(
+  const reconnectSocketsRef = useRef<{ gameId: string; ids: string[] } | undefined>(
     undefined,
   )
+  const reconcileAfterTabReset = useRef(false)
 
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -224,6 +236,15 @@ const PlayerGamePage = () => {
     reconnectTimeoutRef.current = undefined
   }
 
+  const rememberReconnectSockets = (ids: string[]) => {
+    reconnectSocketsRef.current = { gameId: gameIdParam, ids }
+    try {
+      window.sessionStorage.setItem(reconnectStorageKey(gameIdParam), JSON.stringify(ids))
+    } catch {
+      // The ref is still available for reconnects before a reload.
+    }
+  }
+
   const requestReconnect = (automatic = true) => {
     if (!gameIdParam) {
       return
@@ -231,17 +252,20 @@ const PlayerGamePage = () => {
 
     clearReconnectTimeout()
     setGameId(gameIdParam)
-    const confirmedConnection = confirmedConnectionRef.current
+    const known = reconnectSocketsRef.current
+    const ids = known?.gameId === gameIdParam ? known.ids : loadReconnectSocketIds(gameIdParam)
+    const [previousSocketId, ...reconnectSocketIds] = ids
     const request = {
       gameId: gameIdParam,
       automatic,
-      previousSocketId: confirmedConnection?.gameId === gameIdParam
-        ? confirmedConnection.socketId
-        : undefined,
+      previousSocketId,
+      ...(reconnectSocketIds.length ? { reconnectSocketIds } : {}),
       playerToken:
         localStorage.getItem(`player_token:${gameIdParam}`) ?? undefined,
       lastServerSeq: lastServerSeqRef.current,
     }
+    // The server can switch to this socket before the reply reaches the tab.
+    if (socket.id && !ids.includes(socket.id)) rememberReconnectSockets([...ids, socket.id])
     socket.emit(EVENTS.PLAYER.RECONNECT, request)
 
     // A slow answer does not mean the game is gone — the server says so itself
@@ -291,7 +315,7 @@ const PlayerGamePage = () => {
     const { pendingAnswers, takePendingAnswer } = useAnswerStore.getState()
 
     for (const { message, socketId } of pendingAnswers) {
-      if (message.gameId !== gameIdParam || socketId === socket.id) {
+      if (message.gameId !== gameIdParam || (!reconcileAfterTabReset.current && socketId === socket.id)) {
         continue
       }
 
@@ -355,7 +379,7 @@ const PlayerGamePage = () => {
       }
 
       if (socket.id) {
-        confirmedConnectionRef.current = { gameId: gameIdParam, socketId: socket.id }
+        rememberReconnectSockets([socket.id])
       }
       clearReconnectTimeout()
       setEndedMessage((message) => message === OPENED_IN_OTHER_TAB ? null : message)
@@ -407,6 +431,7 @@ const PlayerGamePage = () => {
         takePendingAnswer(arrived?.message.data.clientMessageId)
       }
       settleLostAnswers(currentQuestion.current - 1, reconnectStatus.name === STATUS.SELECT_ANSWER)
+      reconcileAfterTabReset.current = false
 
       const itemCounts = pyramidPlayerStatus?.itemCounts
       if (pyramidPlayerStatus?.gameId === gameIdParam && itemCounts) {
@@ -514,7 +539,8 @@ const PlayerGamePage = () => {
 
     reset()
     setQuestionStates(null)
-    useAnswerStore.getState().clearPendingAnswers()
+    reconcileAfterTabReset.current = message === OPENED_IN_OTHER_TAB
+    if (!reconcileAfterTabReset.current) useAnswerStore.getState().clearPendingAnswers()
 
     if (message === "errors:game.managerDisconnected" || message === OPENED_IN_OTHER_TAB) {
       setEndedMessage(message)

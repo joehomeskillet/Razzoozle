@@ -656,7 +656,7 @@
       "intensity": "强度",
       "speed": "速度",
       "slot": {
-        "auth": "开始 / 加入",
+        "auth": "奖杯、单人游戏和结果",
         "managerGame": "主持人屏幕",
         "playerGame": "玩家手机"
       }

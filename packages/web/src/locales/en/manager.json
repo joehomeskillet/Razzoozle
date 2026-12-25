@@ -656,7 +656,7 @@
       "intensity": "Intensity",
       "speed": "Speed",
       "slot": {
-        "auth": "Start / join",
+        "auth": "Trophies, solo and results",
         "managerGame": "Host screen",
         "playerGame": "Player phone"
       }

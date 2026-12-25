@@ -1,4 +1,4 @@
-import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
+import { DEFAULT_THEME, getCustomAppTitle, type Theme } from "@razzoozle/common/types/theme"
 import { THEME_TOKENS } from "@razzoozle/common/theme-tokens"
 import { hexToRgb, relativeLuminance } from "@razzoozle/web/features/manager/components/console/contrast"
 import type { RazzoozleGlobal } from "@razzoozle/web/features/manager/plugins/host"
@@ -77,7 +77,7 @@ export const applyTheme = (theme: Theme) => {
   }
 
   if (typeof document !== "undefined") {
-    document.title = t.appTitle?.trim() || "Razzoozle"
+    document.title = getCustomAppTitle(t.appTitle) ?? "Razzoozle"
 
     // The app renders a single flat style. Keep a stable, constant
     // data-theme-style="flat" on <html> so a skeleton's theme.css can still

@@ -831,10 +831,13 @@ test.describe("DP10 console lists", () => {
         await expect(boxes).toHaveCount(6)
         await page.setViewportSize(laptop)
         await capture(page, "media")
-        const details = page.getByRole("article").first().getByRole("button", { name: "Details" })
-        await expect(details.locator("..")).toHaveCSS("opacity", "0")
-        await boxes.first().hover()
-        await expect(details.locator("..")).toHaveCSS("opacity", "1")
+        const card = page.getByRole("article").first()
+        for (const name of ["Details", "Delete"]) {
+          const action = card.getByRole("button", { name, exact: true })
+          await expect(action).toBeVisible()
+          await expect(action).toHaveCSS("opacity", "1")
+          await expect(action.locator("..")).toHaveCSS("opacity", "1")
+        }
         await boxes.first().click()
         await boxes.last().click({ modifiers: ["Shift"] })
       } else {
@@ -1097,6 +1100,7 @@ test.describe("DP17 console settings", () => {
     await capture(page, "design-tokens", [tablet], () => scrollTo(teams))
     await capture(page, "brand", [tablet, desktop, wide], () => scrollTo(scrim))
     await expect(teams).toHaveText("Teams und Stufen")
+    await expect(page.getByText("Trophäen, Solo und Ergebnisse", { exact: true })).toBeVisible()
     await expect(scrim).toHaveText(/Hintergrund abdunkeln \(\d+ %\)/)
     await expect(page.getByText("Team Rot", { exact: true })).toBeVisible()
   })

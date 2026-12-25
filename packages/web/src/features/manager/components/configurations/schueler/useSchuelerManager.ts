@@ -101,18 +101,16 @@ type PendingCreate = {
   dismissed?: boolean
 }
 
-// Match replies using the values echoed by the server.
+// Class membership is loaded separately on the server and can be missing from a reply.
 const studentIdentityKey = (
   firstName?: string | null,
   lastName?: string | null,
   birthdate?: string | null,
-  classIds?: readonly number[],
 ): string =>
   [
     firstName?.trim() ?? "",
     lastName?.trim() ?? "",
     birthdate ?? "",
-    [...(classIds ?? [])].sort((a, b) => a - b).join(","),
   ].join("\0")
 
 export const useSchuelerManager = (
@@ -313,7 +311,6 @@ export const useSchuelerManager = (
         data.firstName,
         data.lastName,
         data.birthdate,
-        data.classes.map((cls) => cls.id),
       )
       const matched = pendingCreate.current?.key === key ? resetCreate() : null
       // A create sent before the latest pin query, or before a create that is
@@ -586,7 +583,6 @@ export const useSchuelerManager = (
           payload.firstName,
           payload.lastName,
           payload.birthdate,
-          payload.classIds,
         ),
         generation: requestGeneration.current,
         order: ++createOrder.current,

@@ -489,6 +489,13 @@ function installAnswerDom(): DomNode {
   vi.stubGlobal("document", doc)
   vi.stubGlobal("window", doc.defaultView)
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} })
+  const session = new Map<string, string>()
+  Object.assign(doc.defaultView, {
+    sessionStorage: {
+      getItem: (key: string) => session.get(key) ?? null,
+      setItem: (key: string, value: string) => session.set(key, value),
+    },
+  })
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   const container = doc.createElement("div")
   doc.body.appendChild(container)
@@ -872,7 +879,7 @@ it("keeps the tiles locked when the server says the answer came too late", () =>
   expect(answerStatus(container)).toBe("")
 })
 
-it("lets the player answer again after another tab had the game", () => {
+it("reconciles an unconfirmed answer when taking the game back on the same socket", () => {
   const container = renderPage()
   act(() => byTestId(container, "answer-btn-1").click())
   receive(EVENTS.GAME.RESET, "errors:game.openedInOtherTab")
@@ -880,9 +887,42 @@ it("lets the player answer again after another tab had the game", () => {
   expect(socketEmit).toHaveBeenCalledWith(EVENTS.PLAYER.RECONNECT, expect.objectContaining({ automatic: false }))
   receive(...stateReply(false))
 
+  expect(sentAnswers()).toEqual([lostAnswer, lostAnswer])
+  receive(...verdict("ok"))
+  expect(answerStatus(container)).toBe("game:hud.answerSaved")
+})
+
+it("sends the last confirmed socket on a fresh page mount", () => {
+  const container = renderPage()
+  receive(...stateReply(false))
+  act(() => activeRoot?.unmount())
+  usePlayerStore.getState().reset()
+  connection.socket.id = "socket-2"
+
+  activeRoot = createRoot(container as unknown as HTMLElement)
+  act(() => activeRoot?.render(<PlayerPage />))
+  expect(socketEmit).toHaveBeenLastCalledWith(
+    EVENTS.PLAYER.RECONNECT,
+    expect.objectContaining({ automatic: true, previousSocketId: "socket-1" }),
+  )
+  receive(...stateReply(false))
   expect(byTestId(container, "answer-btn-1").disabled).toBe(false)
-  expect(answerStatus(container)).toBe("")
-  expect(sentAnswers()).toHaveLength(1)
+})
+
+it("includes an unconfirmed reconnect socket after a second drop", () => {
+  renderPage()
+  receive(...stateReply(false))
+  connection.socket.id = "socket-2"
+  receive("connect", undefined)
+  connection.socket.id = "socket-3"
+  receive("connect", undefined)
+
+  expect(socketEmit).toHaveBeenLastCalledWith(
+    EVENTS.PLAYER.RECONNECT,
+    expect.objectContaining({
+      automatic: true, previousSocketId: "socket-1", reconnectSocketIds: ["socket-2"],
+    }),
+  )
 })
 
 it("resumes after RESET followed by a successful reconnect in the same tab", () => {

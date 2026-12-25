@@ -161,8 +161,7 @@ function receive(event: string, data: unknown) {
   handler(data)
 }
 
-function mountClasses() {
-  const state = createState()
+function mountClasses(state = createState()) {
   const render = () => renderComponent(state, ConfigKlassen)
   render()
   receive(EVENTS.CLASS.DATA, [class5a])
@@ -258,9 +257,26 @@ describe("class management", () => {
     // No reply at all: unlock and reconnect.
     submitDialog(dialog(), "common:create")
     expect(submit().disabled).toBe(true)
-    vi.advanceTimersByTime(8_000)
+    vi.advanceTimersByTime(9_999)
+    expect(mocks.reconnect).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
     expect(mocks.reconnect).toHaveBeenCalledTimes(1)
     expect(submit().disabled).toBe(false)
+  })
+
+  it.each([false, true])("reconnects on tab exit only if the create is unanswered (answered: %s)", (answered) => {
+    const state = createState()
+    const render = mountClasses(state)
+    propsOf(render(), ActionFooterCompact).actions.find((action) => action.key === "classes-create")?.onClick?.()
+    const dialog = () => propsOf(render(), DialogPanel, (p) => p.titleId === "create-class-dialog-title")
+    propsOf(dialog().children, Input).onChange?.({ target: { value: "6a" } } as never)
+    submitDialog(dialog(), "common:create")
+    render()
+    if (answered) receive(EVENTS.CLASS.CREATE_SUCCESS, { id: 2, name: "6a" })
+
+    for (const effect of state.effects) effect?.cleanup?.()
+    vi.advanceTimersByTime(10_000)
+    expect(mocks.reconnect).toHaveBeenCalledTimes(answered ? 0 : 1)
   })
 
   it("keeps the next student form open when a cancelled create is answered", () => {

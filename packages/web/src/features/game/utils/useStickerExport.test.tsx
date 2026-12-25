@@ -32,6 +32,8 @@ it("exports the default mark or school logo and honours the attribution switch",
   const standard = render()
   expect(standard).toContain('src="/logo-mark.svg"')
   expect(standard).toContain("game:recap.sticker.attribution")
+  theme = { ...DEFAULT_THEME, appTitle: " rAzZoOzLe " }
+  expect(render()).toBe(standard)
   theme = { ...DEFAULT_THEME, logo: "/media/school.svg", showBranding: false }
   const school = render()
   expect(school).toContain('src="/media/school.svg"')

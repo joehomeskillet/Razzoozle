@@ -384,6 +384,8 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                 let game_id_opt = payload.get("gameId").and_then(|v| v.as_str());
                 let player_token_opt = payload.get("playerToken").and_then(|v| v.as_str());
                 let previous_socket_id = payload.get("previousSocketId").and_then(|v| v.as_str());
+                let reconnect_socket_ids =
+                    payload.get("reconnectSocketIds").and_then(|v| v.as_array());
 
                 if let Some(game_id) = game_id_opt {
                     let game_id = game_id.to_string();
@@ -428,13 +430,18 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                             }
 
                             // A dropped connection can still be alive until the server's
-                            // heartbeat expires. The same tab can name its last socket.
+                            // heartbeat expires. The tab names its confirmed socket and
+                            // sockets it tried since, whose replies it may have missed.
                             let old_socket = pos_opt
                                 .filter(|&pos| game.players[pos].id != socket_id)
                                 .and_then(|pos| game.players[pos].id.parse().ok())
                                 .and_then(|sid| io_handle.get_socket(sid));
                             let same_tab = pos_opt.is_some_and(|pos| {
-                                previous_socket_id == Some(game.players[pos].id.as_str())
+                                let current = game.players[pos].id.as_str();
+                                previous_socket_id == Some(current)
+                                    || reconnect_socket_ids.is_some_and(|ids| {
+                                        ids.iter().any(|id| id.as_str() == Some(current))
+                                    })
                             });
                             if old_socket.is_some()
                                 && !same_tab
@@ -480,6 +487,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                 (
                                     old_socket_id,
                                     old_socket,
+                                    same_tab,
                                     manager_socket_id,
                                     player_client_id,
                                     is_return,
@@ -490,6 +498,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                         if let Some((
                             old_socket_id,
                             old_socket,
+                            same_tab,
                             manager_socket_id,
                             player_client_id,
                             is_return,
@@ -507,7 +516,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                             // also needs to know that it no longer has the player.
                             if let Some(old_socket) = old_socket {
                                 old_socket.leave(game_id.clone());
-                                if previous_socket_id != Some(old_socket_id.as_str()) {
+                                if !same_tab {
                                     old_socket
                                         .emit(constants::game::RESET, "errors:game.openedInOtherTab")
                                         .ok();
@@ -715,7 +724,18 @@ mod tests {
 
     #[tokio::test]
     async fn automatic_reconnect_replaces_a_still_connected_socket_in_the_same_tab() {
-        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        assert_same_tab_reconnect(false).await;
+    }
+
+    #[tokio::test]
+    async fn automatic_reconnect_replaces_a_socket_whose_reply_was_lost() {
+        assert_same_tab_reconnect(true).await;
+    }
+
+    async fn assert_same_tab_reconnect(lost_reply: bool) {
+        let final_client = if lost_reply { 2 } else { 1 };
+        let (clients, io, sockets, server) =
+            PollingSocketClient::connect_many(final_client + 1).await;
         let quiz = QuizFixture::load().expect("fixture quiz loads");
         let mut registry = GameRegistry::new(&None, quiz.clone()).await;
         registry.quizzes.insert("test-quiz".into(), quiz);
@@ -741,35 +761,48 @@ mod tests {
             .unwrap();
         registry.index_player_socket(old_socket_id.clone(), game_id.clone());
         sockets[0].join(game_id.clone()).unwrap();
-        register_reconnect(
-            &sockets[1],
-            HandlerCtx {
-                registry: Arc::new(RwLock::new(registry)),
-                io: io.clone(),
-                client_id: "client-a".into(),
-                db_pool: None,
-                session_token: None,
-                satellite_token: None,
-                user_cache: Arc::new(RwLock::new(None)),
-            },
-        );
+        let ctx = HandlerCtx {
+            registry: Arc::new(RwLock::new(registry)),
+            io: io.clone(),
+            client_id: "client-a".into(),
+            db_pool: None,
+            session_token: None,
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        };
+        for socket in &sockets[1..] {
+            register_reconnect(socket, ctx.clone());
+        }
 
-        clients[1]
-            .emit(
-                constants::player::RECONNECT,
-                serde_json::json!({
-                    "gameId": game_id,
-                    "playerToken": token,
-                    "automatic": true,
-                    "previousSocketId": old_socket_id,
-                }),
-            )
+        let mut request = serde_json::json!({
+            "gameId": game_id,
+            "playerToken": token,
+            "automatic": true,
+            "previousSocketId": old_socket_id,
+        });
+        if lost_reply {
+            clients[1]
+                .emit(constants::player::RECONNECT, request.clone())
+                .await;
+            let intermediate_socket_id = sockets[1].id.to_string();
+            // Wait for the server to switch sockets without reading the intermediate reply.
+            tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                while game_ref.lock().unwrap().players[0].id != intermediate_socket_id {
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await
+            .expect("server switches to the intermediate socket");
+            request["reconnectSocketIds"] = serde_json::json!([intermediate_socket_id]);
+        }
+        clients[final_client]
+            .emit(constants::player::RECONNECT, request)
             .await;
         let mut events = Vec::new();
         while !events.iter().any(|(event, _)| {
             event == constants::game::RESET || event == constants::game::TOTAL_PLAYERS
         }) {
-            events.extend(clients[1].poll_events().await);
+            events.extend(clients[final_client].poll_events().await);
         }
         assert!(
             events
@@ -780,14 +813,20 @@ mod tests {
         assert!(!events.iter().any(|(event, _)| event == constants::game::RESET));
         assert_eq!(
             game_ref.lock().unwrap().players[0].id,
-            sockets[1].id.to_string()
+            sockets[final_client].id.to_string()
         );
 
         io.to(game_id).emit("test:room", &true).unwrap();
-        sockets[0].emit("test:done", &true).unwrap();
+        let previous_client = final_client - 1;
+        sockets[previous_client].emit("test:done", &true).unwrap();
         let mut events = Vec::new();
         while !events.iter().any(|(event, _)| event == "test:done") {
-            events.extend(clients[0].poll_events().await);
+            events.extend(clients[previous_client].poll_events().await);
+        }
+        if lost_reply {
+            events.retain(|(event, _)| {
+                event == constants::game::RESET || event == "test:room" || event == "test:done"
+            });
         }
         assert_eq!(events, [("test:done".to_owned(), serde_json::json!(true))]);
         server.abort();
