@@ -18,10 +18,10 @@ Razzoozle uses **SQLx embedded database migrations** as the standard migration s
 
 | Component | Status | Used When |
 |-----------|--------|-----------|
-| **Rust Embedded Migrator** | Standard | All new deployments, server startup |
-| **Bash Script** (`scripts/migrate-apply.sh`) | Deprecated | Fallback/emergency only, not automated |
+| **Rust Embedded Migrator** | Standard | Deployment migration job |
+| **Bash Script** (`scripts/migrate-apply.sh`) | Deprecated | Legacy reference only |
 
-The bash-based migration script is kept in the repository for emergency/offline scenarios but is not part of standard operations.
+Do not run `scripts/migrate-apply.sh` against an existing database. It replays every migration from 001 and does not record entries in `_sqlx_migrations`. Migration 014 can restore stale class memberships from `students.class_id`. If the script stops after 014 and before 015, the orphan cleanup trigger remains active and can delete a student when their last class membership is removed.
 
 ---
 
@@ -47,8 +47,7 @@ ls db/migrations/ | wc -l
 
 ### Apply path for pending migrations
 
-1. **Standard (embedded SQLx migrator):** run `razzoozle-server migrate` against the target `DATABASE_URL` before starting or rolling the server container. On an existing database, first [verify the ledger against every migration already applied](#pre-sqlx-baseline-initialization-for-existing-databases). Complete or repair the baseline if any applied version is missing. Repeat this check before a retry. `migrate` does not detect bash-applied history.
-2. **Emergency (deprecated bash):** `scripts/migrate-apply.sh` against the target `DATABASE_URL`.
+Run `razzoozle-server migrate` against the target `DATABASE_URL` before starting or rolling the server container. On an existing database, first [verify the ledger against every migration already applied](#pre-sqlx-baseline-initialization-for-existing-databases). Complete or repair the baseline if any applied version is missing. Repeat this check before a retry. `migrate` does not detect bash-applied history.
 
 ---
 
@@ -373,6 +372,6 @@ An empty database has no applied migrations. Skip the baseline and run `razzoozl
 - **ADR 006**: `docs/adr/006-embedded-migration-architecture.md` — Detailed rationale for embedded vs. bash migrations
 - **Migration Source**: `db/migrations/` — All 27 SQL migration files
 - **Migration Runner**: `rust/server/src/migrate.rs` — Embedded migrator implementation, pre-sqlx detection, ledger semantics
-- **Deprecated Script**: `scripts/migrate-apply.sh` — Legacy bash-based migrator (fallback/emergency only)
+- **Deprecated Script**: `scripts/migrate-apply.sh` — Legacy bash-based migrator kept for reference
 - **PostgreSQL Backup**: [pg_dump documentation](https://www.postgresql.org/docs/current/app-pgdump.html)
 - **PostgreSQL Restore**: [pg_restore documentation](https://www.postgresql.org/docs/current/app-pgrestore.html)
