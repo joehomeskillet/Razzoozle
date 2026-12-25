@@ -456,7 +456,7 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
     mounted.unmount()
   })
 
-  it("emits exactly one SUBMIT_POWERUP_TARGET_VOTE with { gameId, targetTeamId, playerToken, clientMessageId }", () => {
+  it("emits exactly one SUBMIT_POWERUP_TARGET_VOTE with the offer id", () => {
     const mounted = mountHook()
 
     act(() => mounted.hook().selectTeam("red"))
@@ -470,6 +470,7 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
       targetTeamId: "red",
       playerToken: "tok-abc",
       clientMessageId: expect.any(String),
+      offerId: "offer-1",
     })
     mounted.unmount()
   })

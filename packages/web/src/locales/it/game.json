@@ -206,8 +206,8 @@
   },
   "ended": {
     "byHost": {
-      "title": "L'host ha terminato la partita",
-      "hint": "Grazie per aver giocato."
+      "title": "L'insegnante ha terminato la partita.",
+      "hint": "Puoi mettere via il dispositivo."
     }
   },
   "recap": {

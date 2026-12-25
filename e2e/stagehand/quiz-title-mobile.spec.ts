@@ -14,10 +14,8 @@
  * actions collapse into an overflow trigger (aria-haspopup="menu" ->
  * role="menu" containing >=1 role="menuitem").
  */
-import { newStagehand } from './config';
+import { BASE_URL, newStagehand } from './config';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
-
-const BASE_URL = 'https://rust.razzoozle.xyz';
 
 // E2E_PW has no fallback — a missing env var must fail loudly at login time,
 // not silently attempt a bogus 'notset' credential.

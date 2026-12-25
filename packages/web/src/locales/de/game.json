@@ -211,8 +211,8 @@
   },
   "ended": {
     "byHost": {
-      "title": "Der Host hat das Spiel beendet",
-      "hint": "Danke fürs Mitspielen."
+      "title": "Die Lehrperson hat das Spiel beendet.",
+      "hint": "Du kannst das Gerät weglegen."
     }
   },
   "recap": {

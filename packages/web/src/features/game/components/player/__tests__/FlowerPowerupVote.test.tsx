@@ -443,7 +443,7 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
     vi.clearAllMocks()
   })
 
-  it("emits exactly one SUBMIT_POWERUP_VOTE with { gameId, optionIndex, playerToken, clientMessageId }", () => {
+  it("emits exactly one SUBMIT_POWERUP_VOTE with the offer id", () => {
     const mounted = mountVote()
 
     act(() => mounted.cards().onSelect("sunbeam"))
@@ -457,6 +457,7 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
       optionIndex: 1,
       playerToken: "tok-abc",
       clientMessageId: expect.any(String),
+      offerId: "offer-1",
     })
     expect(mounted.cards()).toMatchObject({ pending: true, locked: false })
 

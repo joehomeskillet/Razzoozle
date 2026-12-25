@@ -47,12 +47,15 @@ interface MediaInfoDialogProps {
   item: MediaMeta
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  /** Controlled use has no Dialog.Trigger, so the caller returns focus. */
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 const MediaInfoDialog = ({
   item,
   open: controlledOpen,
   onOpenChange: onControlledOpenChange,
+  onCloseAutoFocus,
 }: MediaInfoDialogProps) => {
   const { t } = useTranslation()
   const { socket } = useSocket()
@@ -132,6 +135,7 @@ const MediaInfoDialog = ({
         <Dialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
         <Dialog.Content
           aria-describedby={undefined}
+          onCloseAutoFocus={onCloseAutoFocus}
           // Portaled out of .console-shell: re-pin the console tokens here.
           className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! z-50 w-full max-w-md rounded-[var(--radius-theme)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]"
         >

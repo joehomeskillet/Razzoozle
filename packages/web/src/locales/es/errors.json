@@ -276,6 +276,7 @@
   },
   "catalog": {
     "notFound": "Pregunta del catálogo no encontrada.",
+    "loadFailed": "No se pudo cargar el catálogo. Inténtalo de nuevo más tarde.",
     "saveFailed": "No se pudo guardar la pregunta en el catálogo.",
     "deleteFailed": "No se pudo eliminar la pregunta.",
     "invalid": "La pregunta está incompleta."

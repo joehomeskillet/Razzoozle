@@ -1,4 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import { STATUS } from "@razzoozle/common/types/game/status"
 import RejoinQrDialog from "@razzoozle/web/features/game/components/GameWrapper/RejoinQrDialog"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import {
@@ -91,7 +92,7 @@ it("does not kick the player once Escape has cancelled the question", () => {
   expect(emitted(EVENTS.MANAGER.KICK_PLAYER)).toEqual([{ gameId: "game-1", playerId: "p1" }])
 })
 
-it("pauses the game only from the open rejoin dialog", () => {
-  render(<RejoinQrDialog inviteCode="123456" statusName={undefined} />)
-  expect(button("game:pause.pauseGame").disabled).toBe(true)
+it("resumes the game only from the open rejoin dialog", () => {
+  render(<RejoinQrDialog inviteCode="123456" statusName={STATUS.PAUSED} />)
+  expect(button("game:pause.resumeGame").disabled).toBe(true)
 })

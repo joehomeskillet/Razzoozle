@@ -211,8 +211,8 @@
   },
   "ended": {
     "byHost": {
-      "title": "El anfitrión terminó el juego",
-      "hint": "Gracias por jugar."
+      "title": "Tu docente ha terminado el juego.",
+      "hint": "Ya puedes guardar el dispositivo."
     }
   },
   "recap": {
