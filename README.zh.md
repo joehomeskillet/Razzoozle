@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![6513 项测试通过](https://img.shields.io/badge/tests-6513%20passed-3DBFA0)
+![6944 项测试通过](https://img.shields.io/badge/tests-6944%20passed-3DBFA0)
 
 **[▶ 在线演示](https://rust.razzoozle.xyz)** · **[🌐 展示](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 文档](docs/)** · **[报告问题](https://github.com/joehomeskillet/Razzoozle/issues)** · *衍生自 [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -85,7 +85,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 | 📺 | **投影仪展示 + 重启恢复** —— `/display` 和 `/satellite` 投影仪视图、低延迟模式、游戏状态与结果发送队列的自动检查点、重连宽限（`10 s`），以及用于 AI 工具控制的 MCP 服务器。 |
 | 🎛️ | **统一主持人控制台** —— 重新设计的主持人 UI，采用行基系统、多选操作、批量操作和涵盖全部 `17` 个内置管理标签的一致控制。 |
 
-第 4 版共有 **6513 项测试通过**（Web 4828 项、Common 234 项、Rust 工作区默认运行 1451 项）。PostgreSQL 集成测试通过 `rust/gate.sh` 单独运行。
+第 8 版共有 **6944 项测试通过**（Web 5172 项、Common 246 项、Rust 工作区默认运行 1526 项）。另有 1503 项布局检查和 143 项端到端测试在 Chromium 中运行。PostgreSQL 集成测试通过 `rust/gate.sh` 单独运行。
 
 服务器防护措施包括路径遍历白名单、最多 100 个进行中的游戏和每局 200 名玩家的上限、每个限流键每分钟 1200 次单人请求和每个账户每小时创建 60 场游戏的速率限制、登录与 PIN 限流，以及由服务器签发的主持人令牌。Docker 镜像包含存活检查（`rust/Dockerfile`）。历史负载测试达到 **600 名并发玩家**。
 
