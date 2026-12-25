@@ -207,9 +207,10 @@ export function PyramidItemButtons({
 
   // B4/B3: Team candidates for the picker — `name` carries the wire-stable
   // teamId (matches `targetTeamId` on the wire), not the localised display
-  // name. The server already leaves out the own team.
+  // name. The server already leaves out the own team. An older server can omit
+  // the field; push-down is then disabled instead of crashing the question.
   const teamCandidates: FlowerTeamView[] =
-    pyramidPlayerStatus.targetTeamIds.map((teamId) => ({
+    (pyramidPlayerStatus.targetTeamIds ?? []).map((teamId) => ({
       name: teamId,
       effects: [],
       previousAttackerTeamId: undefined,

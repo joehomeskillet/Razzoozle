@@ -691,7 +691,7 @@ const GameWrapper = ({
                       // justify-center on the scrollport clips the top of a
                       // long grid. Short player screens center via my-auto
                       // on the content shell below.
-                      : "overflow-y-auto px-4 pt-2 pb-4",
+                      : "overflow-y-auto px-4 pt-2",
                   // FB-HUD5 (WP-G): the toolbar is `absolute inset-x-0 top-0`
                   // AND the canvas now extends full-bleed behind it
                   // (FlowerBattleDisplay's root is `absolute inset-0`, no
@@ -704,8 +704,11 @@ const GameWrapper = ({
                   // A/B/C below), so the canvas reads through.
                   // The rejoin QR now lives inline in the top host-icon row (no
                   // longer a fixed bottom-left badge), so the old manager-only
-                  // pb-24 pad that cleared it is gone — manager and player share
-                  // the same small bottom pad.
+                  // pb-24 pad that cleared it is gone. Manager keeps pb-4 on
+                  // this scrollport. The player pad sits on the inner shell:
+                  // Chromium offsets sticky bottom-0 by the scrollport's
+                  // padding-bottom, which left answer-actions 16px above the
+                  // name bar with tappable cards in the gap (GK-09).
                   !isConnected && "pointer-events-none opacity-60 select-none",
                 )}
               >
@@ -727,9 +730,12 @@ const GameWrapper = ({
                       "flex w-full flex-col",
                       // my-auto centers a short player screen and collapses
                       // when the content is taller, so the scroller starts
-                      // at the top. Manager keeps the flex-1 height chain.
+                      // at the top. pb-4 is the player bottom pad (see the
+                      // scrollport comment): it must not live on the scroller
+                      // or sticky answer-actions float above the name bar.
+                      // Manager keeps the flex-1 height chain and its own pad.
                       !manager && !isContentFullBleed
-                        ? "my-auto justify-center"
+                        ? "my-auto justify-center pb-4"
                         : "min-h-0 flex-1",
                       isContentFullBleed && "h-full",
                       manager && !isContentFullBleed && "justify-center",

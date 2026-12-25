@@ -272,7 +272,17 @@ describe("GameWrapper route-level height chain (WP-958D)", () => {
     expect(contentClass).toMatch(/(^|\s)overflow-y-auto(\s|$)/)
     // justify-center on this scrollport clips the top of a long grid.
     expect(contentClass).not.toMatch(/(^|\s)justify-center(\s|$)/)
-    expect(html).toContain("my-auto")
+    // Chromium sticks `bottom-0` to the scrollport's padding edge. pb-4
+    // here would leave a 16px gap above the name bar.
+    expect(contentClass).not.toMatch(/(^|\s)pb-4(\s|$)/)
+
+    const shellTag =
+      /<div\b[^>]*data-content-transition-key="[^"]*"[^>]*>/.exec(html)
+    expect(shellTag).not.toBeNull()
+    const shellClass = /class="([^"]*)"/.exec(shellTag![0])
+    expect(shellClass).not.toBeNull()
+    expect(shellClass![1]).toMatch(/(^|\s)my-auto(\s|$)/)
+    expect(shellClass![1]).toMatch(/(^|\s)pb-4(\s|$)/)
 
     const scrollAt = html.indexOf('aria-disabled="false"')
     const footerAt = html.indexOf('data-testid="player-footer"')
@@ -596,6 +606,11 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
       expect(contentShellClass).toContain("px-4")
       expect(contentShellClass).toContain("pt-2")
       expect(contentShellClass).toContain("pb-4")
+      const shellTag =
+        /<div\b[^>]*data-content-transition-key="[^"]*"[^>]*>/.exec(html)
+      expect(shellTag).not.toBeNull()
+      const shellClass = /class="([^"]*)"/.exec(shellTag![0])?.[1] ?? ""
+      expect(shellClass).not.toMatch(/(^|\s)pb-4(\s|$)/)
     },
   )
 
