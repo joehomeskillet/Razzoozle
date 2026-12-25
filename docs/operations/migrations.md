@@ -10,7 +10,7 @@ Razzoozle uses **SQLx embedded database migrations** as the standard migration s
 
 - Migration SQL files are embedded in the Rust server binary at compile time via SQLx macros
 - A migration ledger (`_sqlx_migrations` table) tracks applied migrations
-- The migrator skips a version only when `_sqlx_migrations` already stores that version with the same SHA-384 checksum as the embedded SQL. A missing ledger is not that record: `razzoozle-server migrate` then applies every file
+- The migrator skips recorded versions with the embedded SHA-384 checksum. The one supported legacy checksum is handled by the [025 upgrade](#upgrade-from-the-original-migration-025). With no ledger, `razzoozle-server migrate` applies every file
 - **Parallel-safe** — SQLx uses PostgreSQL advisory locks to prevent concurrent conflicts
 - **Deterministic** — all migrations run in order, no skipping or manual intervention needed
 
@@ -27,7 +27,7 @@ Do not run `scripts/migrate-apply.sh` against an existing database. It replays e
 
 ## Migration Count
 
-The database schema consists of **27 sequential migrations** (`001` through `027`):
+The database schema consists of **28 sequential migrations** (`001` through `028`):
 
 | Migration | Description |
 |-----------|-------------|
@@ -38,16 +38,29 @@ The database schema consists of **27 sequential migrations** (`001` through `027
 | `025_organizations.sql` | Multi-tenant organizations and class/org memberships |
 | `026_quiz_visibility.sql` | Quiz visibility enum and column |
 | `027_solo_sessions_token_hash.sql` | Hashed solo-session tokens and consumption timestamp |
+| `028_repair_legacy_organizations.sql` | Reconciles installations that applied the original 025 |
 
 **Verify locally**:
 ```bash
 ls db/migrations/ | wc -l
-# Expected output: 27
+# Expected output: 28
 ```
 
 ### Apply path for pending migrations
 
 Run `razzoozle-server migrate` against the target `DATABASE_URL` before starting or rolling the server container. On an existing database, first [verify the ledger against every migration already applied](#pre-sqlx-baseline-initialization-for-existing-databases). Complete or repair the baseline if any applied version is missing. Repeat this check before a retry. `migrate` does not detect bash-applied history.
+
+### Upgrade from the original migration 025
+
+The original `025_organizations.sql` from `origin/main` attempted to insert `students.id` into a column referencing `users.id`. It could succeed on empty databases or when every student ID involved matched a user ID. Those matches could grant unrelated users a membership or leave a class owner with the student role. On a foreign-key error SQLx rolled back 025, leaving the ledger at 024.
+
+After checking the ledger and backing up the database, run `razzoozle-server migrate` with the new binary:
+
+- **At 024**: The binary applies the corrected 025, preserving the roster in `class_students`, then applies the remaining migrations.
+- **At 025, 026 or 027 with the original checksum**: The binary checks migrations 001–024 and proceeds under the SQLx advisory lock. Migration 028 verifies the organization and membership foreign keys and adds the organization foreign keys the original 025 could skip when another schema used the same constraint names. It removes student-role memberships created by the original SQLx transaction and restores the teacher role for matching class owners. SQLx uses the same transaction timestamp for those inserts and the 025 ledger entry. Migration 028 records the corrected 025 checksum in the same transaction as the repair.
+- **With an unknown checksum, or if schema verification fails**: Investigate the ledger or schema reported by `migrate` before retrying. A failed 028 rolls back its changes to the memberships, schema and 025 checksum. Migration 027 may already have committed.
+
+The original 025 checksum is `e597226cdd65c8c9798dd133e90171386018534770b5a9c1939d5acbc62b45af81ab6feb9f5ca8710dc34df0f8247292`. Preserve the original SQLx `installed_on` timestamp and checksum until the repair completes. Migration 028 aborts if `_legacy_default` is missing or its `created_at` does not match `installed_on`. This can happen when the Bash script applied 025 and a ledger row was added later. Reconcile that history and the affected memberships before applying a baseline.
 
 ---
 
@@ -67,11 +80,11 @@ A database without `_sqlx_migrations` is `PreSqlx` only when `has_verified_legac
 
 If every listed object is present, `/readyz` returns HTTP 200 even when some other object is missing. `game_results` is not in the list, so a database without that table still passes this check.
 
-An empty database has none of the listed objects, so `/readyz` returns HTTP 503. Run `razzoozle-server migrate` on an empty database before starting the server. Do not use that command to catch up a database that already has schema or rows and has no ledger. `execute_migrate` calls `sqlx::migrate!().run()`, which creates an empty ledger and applies every file whose version is not recorded. Migration `014_class_students_junction.sql` then backfills `class_students` from `students.class_id` (`WHERE class_id IS NOT NULL`) and can restore a membership that was removed from the junction while the legacy column still holds the old class id.
+An empty database has none of the listed objects, so `/readyz` returns HTTP 503. Run `razzoozle-server migrate` on an empty database before starting the server. Baseline an existing database without a ledger before using this command. SQLx creates an empty ledger when none exists and applies every unrecorded version. Migration `014_class_students_junction.sql` then backfills `class_students` from `students.class_id` (`WHERE class_id IS NOT NULL`) and can restore a membership that was removed from the junction while the legacy column still holds the old class id.
 
 ### Ledger Semantics
 
-The readiness probe recognizes four database states. The expected count comes from the migrations embedded in the server binary (27 in this release).
+The readiness probe compares the ledger with the versions and checksums embedded in the server binary.
 
 1. **`_sqlx_migrations` table does NOT exist AND any listed required object is absent** (`Uninitialized`)
    - Status: ✗ Not acceptable
@@ -83,15 +96,14 @@ The readiness probe recognizes four database states. The expected count comes fr
    - Readiness check (`/readyz`): ✓ GREEN (with warning in logs)
    - Action: Baseline the applied versions with their SQLx checksums, then run `razzoozle-server migrate`. Do not run `migrate` while the ledger is still missing
 
-3. **`_sqlx_migrations` table EXISTS and has exactly 27 successful entries** (`success = true`)
+3. **The ledger contains every embedded version with `success = true` and its expected checksum**
    - Status: ✓ Acceptable
-   - Readiness check (`/readyz`): ✓ GREEN. The probe checks the count of successful rows
-   - Action: Verify versions and checksums before invoking the migrator. With every embedded version recorded successfully and matching its checksum, the migrator has no pending work
+   - Readiness check (`/readyz`): ✓ GREEN (HTTP 200)
 
-4. **`_sqlx_migrations` table EXISTS but the successful entry count differs from 27**
+4. **The ledger is missing versions or contains a failed row, unexpected version or checksum mismatch**
    - Status: ✗ Not acceptable
-   - Readiness check (`/readyz`): ✗ RED (HTTP 503). For example, 27 total rows with one failed row count as 26 successful migrations
-   - Action: Reconcile the ledger with the applied versions and resolve failed entries before running `razzoozle-server migrate` for genuinely pending migrations
+   - Readiness check (`/readyz`): ✗ RED (HTTP 503). The server log identifies the ledger problem. The original 025 checksum is reported as requiring repair
+   - Action: Verify the ledger and run `razzoozle-server migrate` for pending migrations or the supported 025 repair
 
 **Implementation reference**: `rust/server/src/migrate.rs`
 
@@ -177,7 +189,7 @@ After migrations complete, verify the ledger table:
 ```bash
 # Connect to the database and count successful migrations, as /readyz does
 psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true;"
-# Expected output: 27
+# Expected output: 28
 
 # View all applied migrations with timestamps
 psql $DATABASE_URL -c "SELECT installed_on, version, description, success FROM _sqlx_migrations ORDER BY installed_on;"
@@ -185,7 +197,7 @@ psql $DATABASE_URL -c "SELECT installed_on, version, description, success FROM _
 
 ### Idempotency
 
-Before each run on an existing database, verify that the ledger records every already-applied migration with `success = true` and the checksum from the target binary's revision. The migrator checks the ledger and skips all recorded migrations with matching checksums.
+Before each run on an existing database, verify that the ledger records every already-applied migration with `success = true` and the checksum from the target binary's revision. The migrator skips recorded versions with matching checksums. For the original 025 checksum, follow the [025 upgrade procedure](#upgrade-from-the-original-migration-025).
 
 ---
 
@@ -285,7 +297,7 @@ cargo run --bin razzoozle-server -- migrate
 
 # Verify
 psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true;"
-# Expected: 27
+# Expected: 28
 
 # View detailed migration history
 psql $DATABASE_URL << EOF
@@ -370,7 +382,7 @@ An empty database has no applied migrations. Skip the baseline and run `razzoozl
 ## References
 
 - **ADR 006**: `docs/adr/006-embedded-migration-architecture.md` — Detailed rationale for embedded vs. bash migrations
-- **Migration Source**: `db/migrations/` — All 27 SQL migration files
+- **Migration Source**: `db/migrations/` — All 28 SQL migration files
 - **Migration Runner**: `rust/server/src/migrate.rs` — Embedded migrator implementation, pre-sqlx detection, ledger semantics
 - **Deprecated Script**: `scripts/migrate-apply.sh` — Legacy bash-based migrator kept for reference
 - **PostgreSQL Backup**: [pg_dump documentation](https://www.postgresql.org/docs/current/app-pgdump.html)
