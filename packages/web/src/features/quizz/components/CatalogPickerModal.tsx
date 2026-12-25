@@ -105,15 +105,16 @@ const CatalogPickerModal = ({
           className="min-h-11 w-full rounded-xl bg-white"
         />
 
-        {entries.length === 0 ? (
-          <p className="rounded-xl bg-white p-4 text-sm text-gray-500 outline-2 -outline-offset-2 outline-gray-200">
-            {t(loadFailed ? CATALOG_LOAD_FAILED : "manager:catalog.empty")}
+        {loadFailed && (
+          <p role="alert" className="rounded-xl bg-status-offline-bg p-4 text-sm text-status-offline-text">
+            {t(CATALOG_LOAD_FAILED)}
           </p>
-        ) : filteredEntries.length === 0 ? (
+        )}
+        {filteredEntries.length === 0 ? (!loadFailed && (
           <p className="rounded-xl bg-white p-4 text-sm text-gray-500 outline-2 -outline-offset-2 outline-gray-200">
-            {t("manager:catalog.noResults")}
+            {t(entries.length === 0 ? "manager:catalog.empty" : "manager:catalog.noResults")}
           </p>
-        ) : (
+        )) : (
           <div className="space-y-3">
             {filteredEntries.map((entry) => {
               const { icon: TypeIcon, labelKey } =

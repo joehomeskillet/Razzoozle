@@ -749,6 +749,7 @@ async fn empty_grace_keeps_lobby_and_finished_while_humans_are_connected() {
         );
 
         // Once the last human disconnects, the grace timer runs from that disconnect.
+        expire_empty_mark(&mut registry, &game_id);
         registry.mark_player_disconnected("player-socket", false);
         registry.cleanup_empty_games(&io);
         assert!(

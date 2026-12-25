@@ -534,8 +534,10 @@ mod tests {
 
         assert!(opened);
         let vote = &game.flower_battle_votes["red"];
+        let selected = selected_by_red(&events);
+        assert_eq!(selected["offerId"].as_str(), Some(vote.offer_id.as_str()));
         assert_eq!(
-            selected_by_red(&events)["targetVote"],
+            selected["targetVote"],
             json!({
                 "deadlineAtServerMs": vote.deadline_ms,
                 "candidates": [{ "teamId": "blue", "shielded": true, "selectable": true }]
