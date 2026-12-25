@@ -29,7 +29,7 @@ fn is_js_whitespace(c: char) -> bool {
     )
 }
 
-pub(super) fn is_blank(s: &str) -> bool {
+pub(crate) fn is_blank(s: &str) -> bool {
     s.chars().all(is_js_whitespace)
 }
 

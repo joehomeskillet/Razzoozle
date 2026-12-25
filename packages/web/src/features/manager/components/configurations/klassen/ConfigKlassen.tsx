@@ -313,6 +313,7 @@ const ConfigKlassen = () => {
           setPendingDeleteStudent({
             studentId: student.id,
             studentName: student.displayName,
+            classId: student.classId,
           })
         }
         onFetchStudents={handleFetchStudents}

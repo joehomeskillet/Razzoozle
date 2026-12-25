@@ -298,6 +298,7 @@ fn build_reconnect_payload(
     let player_info = PlayerReconnectInfo {
         username: scored.username.clone(),
         points: scored.points,
+        avatar: player.avatar.clone(),
     };
 
     let (status_name, status_data) = game.player_reconnect_status();
@@ -560,6 +561,32 @@ mod tests {
     use razzoozle_protocol::game::ExperienceMode;
     use razzoozle_protocol::status::{FinishedData, GameStatus, TeamStanding};
     use tokio::sync::RwLock;
+
+    #[test]
+    fn lobby_reconnect_carries_the_players_avatar() {
+        let quiz = QuizFixture::load().unwrap();
+        let mut game = crate::state::Game::new(
+            "game".into(),
+            "1234".into(),
+            "manager".into(),
+            "quiz".into(),
+            quiz,
+        );
+        let avatar = "dicebear:micah:Ada";
+        game.add_player(
+            "socket-a".into(),
+            "client-a".into(),
+            "Ada".into(),
+            Some(avatar.into()),
+        )
+        .unwrap();
+
+        let (payload, _) =
+            build_reconnect_payload(&mut game, "game", "client-a", "socket-a").unwrap();
+        let wire = serde_json::to_value(payload).unwrap();
+        assert_eq!(wire["status"]["data"]["text"], "game:waitingForPlayers");
+        assert_eq!(wire["player"]["avatar"], avatar);
+    }
 
     /// Everything that changes between the state migration and the reconnect
     /// payload must be in that payload: an older one would overwrite newer live

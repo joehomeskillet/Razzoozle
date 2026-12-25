@@ -473,6 +473,17 @@ pub async fn handle_create_from_template(
     let user = crate::auth::ensure_manager_user(&headers, &state.db_pool)
         .await
         .ok_or_else(|| (StatusCode::UNAUTHORIZED, String::new()))?;
+    // Same blank check as the editor save (`validation::is_blank`), before any write.
+    if body
+        .subject
+        .as_deref()
+        .is_some_and(crate::socket::validation::is_blank)
+    {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "errors:quizz.subjectEmpty".to_string(),
+        ));
+    }
     if !RATE_LIMITER.check_game_create_rate(&format!("template-create:{}", user.user_id)) {
         return Err((StatusCode::TOO_MANY_REQUESTS, String::new()));
     }
@@ -763,6 +774,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn create_from_template_checks_the_session_before_a_blank_subject() {
+        let state = make_test_app_state().await;
+        // U+FEFF is blank for the editor check. Without a session the response is 401.
+        let blank = handle_create_from_template(
+            empty_headers(),
+            State(state.clone()),
+            axum::Json(CreateFromTemplateBody {
+                template_id: "tpl-boolean-mathematik".to_string(),
+                subject: Some(" \u{FEFF} ".to_string()),
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(blank.0, StatusCode::UNAUTHORIZED);
+
+        let titled = handle_create_from_template(
+            empty_headers(),
+            State(state),
+            axum::Json(CreateFromTemplateBody {
+                template_id: "tpl-boolean-mathematik".to_string(),
+                subject: Some("  Geographie".to_string()),
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(titled.0, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
     #[ignore = "requires R1 disposable PostgreSQL"]
     async fn r1_template_route_persists_for_authenticated_owner() {
         use crate::db::{self, users};
@@ -783,6 +823,20 @@ mod tests {
         headers.insert("x-manager-token", session.parse().unwrap());
         let mut state = make_test_app_state().await;
         state.db_pool = Some(pool.clone());
+
+        // U+FEFF is blank for the editor check and is not removed by `str::trim`.
+        let blank = handle_create_from_template(
+            headers.clone(),
+            State(state.clone()),
+            axum::Json(CreateFromTemplateBody {
+                template_id: "tpl-boolean-mathematik".into(),
+                subject: Some(" \u{FEFF} ".into()),
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(blank.0, StatusCode::BAD_REQUEST);
+        assert_eq!(blank.1, "errors:quizz.subjectEmpty");
 
         for _ in 0..10 {
             let axum::Json(created) = handle_create_from_template(

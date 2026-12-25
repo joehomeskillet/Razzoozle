@@ -925,6 +925,32 @@ test.describe("solo review regressions", () => {
     await expect(page.getByRole("dialog")).toBeVisible()
   })
 
+  test("a short question with two line breaks keeps three lines beside a tall word-type board at 375x667", async ({ page }) => {
+    await openBoard(page, PHONE, "solo", {
+      question: "Zeile eins  \nZeile zwei  \nZeile drei",
+      type: "wortarten",
+      sentence: "Der alte Hund schläft heute draussen.",
+      tokens: ["Der", "alte", "Hund", "schläft", "heute", "draussen"],
+      posSet: ["Artikel", "Adjektiv", "Nomen", "Verb", "Adverb"],
+    })
+    const heading = page.getByTestId("question-text")
+    const submit = page.getByTestId("solo-wortarten-submit")
+    await expect(submit).toBeVisible()
+    const { visible, lineHeight, height } = await heading.evaluate((el) => {
+      const text = el.getBoundingClientRect()
+      const area = el.parentElement!.getBoundingClientRect()
+      return {
+        visible: Math.min(text.bottom, area.bottom) - Math.max(text.top, area.top),
+        lineHeight: Number.parseFloat(getComputedStyle(el).lineHeight),
+        height: text.height,
+      }
+    })
+    console.log(`375x667 wortarten (short + breaks): question ${Math.round(visible)}/${Math.round(height)}px`)
+    expect(height).toBeGreaterThan(lineHeight * 2)
+    expect(visible).toBeGreaterThanOrEqual(Math.min(height, lineHeight * 3))
+    expect(await hiddenEdges(submit)).toEqual([])
+  })
+
   test("a very long question leaves submit in view at 375x553", async ({ page }) => {
     await openBoard(page, shortScreen, "solo", {
       question: "Welche Aussage passt zur Hauptstadt? ".repeat(30),

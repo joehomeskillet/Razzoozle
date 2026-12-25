@@ -8,8 +8,9 @@
 //! class:bulkRemoveStudent — bulk unenroll from a class
 //! class:getPins — batch PIN fetch for one class (unicast to requester)
 //!
-//! All ops are owner-scoped (student.owner_id or membership in an owned class),
-//! max 200 IDs, deduped. Failed / unauthorized IDs always report reason `"not_found"`.
+//! Active, assign, and remove are owner-scoped (student.owner_id or membership
+//! in an owned class). Bulk delete matches `remove_student`: student owner or
+//! admin only. Max 200 IDs, deduped. Unauthorized IDs report `"not_found"`.
 
 use super::super::HandlerCtx;
 use crate::db;
