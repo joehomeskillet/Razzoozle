@@ -48,6 +48,7 @@ const Room = ({ data, controls = true }: Props) => {
   // Single shared kick dialog — the targeted player (null = closed). Mounting one
   // dialog subtree instead of one per roster card keeps a ~200-player lobby light.
   const [kickTarget, setKickTarget] = useState<Player | null>(null)
+  const kickTriggerRef = useRef<HTMLButtonElement | null>(null)
   const qrContentRef = useRef<HTMLDivElement>(null)
   const { t } = useTranslation()
   const { theme } = useThemeStore()
@@ -307,7 +308,10 @@ const Room = ({ data, controls = true }: Props) => {
                     <button
                       type="button"
                       data-testid={`kick-btn-${player.id}`}
-                      onClick={() => setKickTarget(player)}
+                      onClick={(e) => {
+                        kickTriggerRef.current = e.currentTarget
+                        setKickTarget(player)
+                      }}
                       aria-label={t("manager:kickPlayer.aria", { name: player.username })}
                       className="pointer-events-auto flex cursor-pointer flex-col items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-accent)]"
                     >
@@ -334,7 +338,17 @@ const Room = ({ data, controls = true }: Props) => {
       >
         <AlertDialog.Portal>
           <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
-          <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-white p-6 text-black">
+          <AlertDialog.Content
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              const trigger = kickTriggerRef.current
+              kickTriggerRef.current = null
+              if (trigger?.isConnected) {
+                trigger.focus({ preventScroll: true })
+              }
+            }}
+            className="fixed top-1/2 left-1/2 z-50 w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-white p-6 text-black"
+          >
             <AlertDialog.Title className="text-xl font-bold">
               {t("manager:kickPlayer.title")}
             </AlertDialog.Title>

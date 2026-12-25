@@ -94,6 +94,7 @@ const ManagerGamePage = () => {
   const { setQuestionStates } = useQuestionStore()
   const { t } = useTranslation()
   const [confirmExit, setConfirmExit] = useState(false)
+  const exitOpenerRef = useRef<HTMLElement | null>(null)
   // Set once the host ends the game, so the server's GAME.RESET echo of our own
   // MANAGER.LEAVE is not reported as an error while the route is still leaving.
   const hasLeftRef = useRef(false)
@@ -293,7 +294,23 @@ const ManagerGamePage = () => {
         >
           <AlertDialog.Portal>
             <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
-            <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-white p-6 shadow-xl">
+            <AlertDialog.Content
+              onOpenAutoFocus={() => {
+                exitOpenerRef.current =
+                  document.activeElement instanceof HTMLElement
+                    ? document.activeElement
+                    : null
+              }}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault()
+                const opener = exitOpenerRef.current
+                exitOpenerRef.current = null
+                if (opener?.isConnected && opener !== document.body) {
+                  opener.focus({ preventScroll: true })
+                }
+              }}
+              className="fixed top-1/2 left-1/2 z-50 w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-white p-6 shadow-xl"
+            >
               <AlertDialog.Title className="text-xl font-bold text-gray-900">
                 {t("manager:exit.title", {
                   defaultValue: "Spiel wirklich beenden?",

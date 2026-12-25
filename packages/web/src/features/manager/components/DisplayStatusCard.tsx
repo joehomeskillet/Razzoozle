@@ -37,8 +37,22 @@ const DisplayStatusCard = () => {
   // online/stale badge re-evaluate every second without a server round-trip.
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
   const panelRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   useOnClickOutside({ ref: panelRef, handler: () => setOpen(false) })
+
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      e.preventDefault()
+      e.stopPropagation()
+      setOpen(false)
+      triggerRef.current?.focus()
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [open])
 
   useEvent(EVENTS.DISPLAY.STATUS, ({ displays: next }) => {
     setNow(Math.floor(Date.now() / 1000))
@@ -73,15 +87,9 @@ const DisplayStatusCard = () => {
     <div
       className="relative"
       ref={panelRef}
-      onKeyDown={(e) => {
-        // Escape closes the disclosure. Bound on the wrapper so it fires while
-        // focus is still on the trigger button (the panel never takes focus).
-        if (e.key === "Escape" && open) {
-          setOpen(false)
-        }
-      }}
     >
       <Button
+        ref={triggerRef}
         variant="secondary"
         size="sm"
         onClick={() => setOpen((v) => !v)}

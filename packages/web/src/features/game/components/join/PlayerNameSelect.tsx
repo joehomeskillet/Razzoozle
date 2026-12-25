@@ -52,10 +52,15 @@ const PlayerNameSelect = ({
   // Handle row click to select
   const handleRowClick = (studentId: number, alreadyJoined: boolean) => {
     if (!disabled && !alreadyJoined) {
+      const returnToSearch =
+        typeof document !== "undefined" &&
+        typeof listContainerRef.current?.contains === "function" &&
+        listContainerRef.current.contains(document.activeElement)
       onChange(studentId)
       setSearch("")
       setHighlightedIndex(null)
       setCollapsed(true)
+      if (returnToSearch) searchInputRef.current?.focus()
     }
   }
 
@@ -104,6 +109,13 @@ const PlayerNameSelect = ({
 
   // Handle keyboard nav from search input
   const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape" && !collapsed && value !== null) {
+      e.preventDefault()
+      setCollapsed(true)
+      setHighlightedIndex(null)
+      return
+    }
+
     if (collapsed && (e.key === "Enter" || e.key === "ArrowDown")) {
       e.preventDefault()
       setCollapsed(false)
