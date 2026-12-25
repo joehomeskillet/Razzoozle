@@ -115,6 +115,13 @@ fn test_validate_avatar() {
         GameRegistry::validate_avatar(&large_svg).is_err(),
         "Large SVG should be rejected"
     );
+
+    // Photos go to every player too, so they have the same limit.
+    let large_photo = format!("data:image/jpeg;base64,{}", "A".repeat(66000));
+    assert_eq!(
+        GameRegistry::validate_avatar(&large_photo),
+        Err("errors:avatar.tooLarge")
+    );
 }
 
 #[test]

@@ -204,15 +204,8 @@ pub(super) fn register_set_avatar(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                // SVG data-URIs are stored verbatim (no transcode) but are
-                // still capped by AVATAR_SVG_MAX_CHARS (Node's resolveAvatar
-                // svg branch: length > AVATAR_SVG_MAX_CHARS -> avatar.tooLarge).
-                if avatar.starts_with("data:image/svg+xml")
-                    && avatar.len() > crate::state::AVATAR_SVG_MAX_CHARS
-                {
-                    socket
-                        .emit(constants::game::ERROR_MESSAGE, "errors:avatar.tooLarge")
-                        .ok();
+                if let Err(error) = crate::state::GameRegistry::validate_avatar(&avatar) {
+                    socket.emit(constants::game::ERROR_MESSAGE, error).ok();
                     return;
                 }
 
@@ -653,6 +646,78 @@ mod tests {
             }
         }
         assert_eq!(skips, [("live", 3.into()), ("reconnect", 3.into())]);
+
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn set_avatar_rejects_every_data_uri_over_the_limit() {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let socket_id = socket.id.to_string();
+        game_ref
+            .lock()
+            .unwrap()
+            .add_player(socket_id.clone(), "client-a".into(), "Ada".into(), None)
+            .unwrap();
+        registry.index_player_socket(socket_id, game_id.clone());
+        socket.join(game_id).unwrap();
+        register_set_avatar(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io,
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+
+        let limit = crate::state::AVATAR_MAX_CHARS;
+        for prefix in ["data:image/svg+xml;utf8,", "data:image/jpeg;base64,"] {
+            for (length, accepted) in [(limit, true), (limit + 1, false)] {
+                let avatar = format!("{prefix}{}", "A".repeat(length - prefix.len()));
+                client
+                    .emit(
+                        constants::player::SET_AVATAR,
+                        serde_json::json!({ "avatar": avatar }),
+                    )
+                    .await;
+                let (event, payload) = client
+                    .poll_events()
+                    .await
+                    .into_iter()
+                    .find(|(event, _)| {
+                        event == constants::game::ERROR_MESSAGE
+                            || event == constants::player::UPDATE_LEADERBOARD
+                    })
+                    .expect("the player gets an answer");
+                if accepted {
+                    assert_eq!(event, constants::player::UPDATE_LEADERBOARD, "{prefix}");
+                } else {
+                    assert_eq!(event, constants::game::ERROR_MESSAGE, "{prefix}");
+                    assert_eq!(payload, "errors:avatar.tooLarge");
+                }
+                let stored = game_ref.lock().unwrap().players[0].avatar.clone();
+                assert_eq!(stored.unwrap().len(), limit, "{prefix}");
+            }
+        }
 
         server.abort();
     }

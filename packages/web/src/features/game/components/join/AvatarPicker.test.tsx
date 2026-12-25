@@ -188,4 +188,58 @@ describe("AvatarPicker (AG-03)", () => {
       hookHarness.clear()
     }
   })
+
+  it("scales a chosen photo to 192 px and sends it as a small JPEG", async () => {
+    mockSocketEmit.mockClear()
+    mockToastSuccess.mockClear()
+    hookHarness.clear()
+    hookHarness.active = true
+
+    const small = "data:image/jpeg;base64,AAAA"
+    const context = { fillStyle: "", fillRect: vi.fn(), drawImage: vi.fn() }
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: () => context,
+      toDataURL: vi.fn(() => small),
+    }
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal("document", { createElement: () => canvas })
+    vi.stubGlobal("URL", { createObjectURL: () => "blob:photo", revokeObjectURL })
+    vi.stubGlobal(
+      "Image",
+      class {
+        src = ""
+        naturalWidth = 4000
+        naturalHeight = 3000
+        decode = () => Promise.resolve()
+      },
+    )
+
+    try {
+      const fileInput = findElement(
+        AvatarPicker(),
+        (el) => el.type === "input" && el.props.type === "file",
+      )
+      const onChange = fileInput!.props.onChange as (
+        e: ChangeEvent<HTMLInputElement>,
+      ) => void
+      onChange({
+        target: { files: [{ size: 3_000_000 } as File], value: "photo.jpg" },
+      } as unknown as ChangeEvent<HTMLInputElement>)
+      await vi.waitFor(() => expect(mockToastSuccess).toHaveBeenCalled())
+
+      expect([canvas.width, canvas.height]).toEqual([192, 144])
+      expect(context.drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 192, 144)
+      expect(canvas.toDataURL).toHaveBeenCalledWith("image/jpeg", expect.any(Number))
+      expect(mockSocketEmit).toHaveBeenCalledExactlyOnceWith("player:setAvatar", {
+        avatar: small,
+      })
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:photo")
+    } finally {
+      vi.unstubAllGlobals()
+      hookHarness.active = false
+      hookHarness.clear()
+    }
+  })
 })
