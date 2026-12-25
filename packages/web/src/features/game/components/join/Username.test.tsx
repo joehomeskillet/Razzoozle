@@ -14,6 +14,8 @@ const REQUIRED = gameDe.usernameRequired
 const TOO_SHORT = errorsDe.auth.usernameTooShort
 const DUPLICATE = errorsDe.game.duplicateName
 const GENERAL = gameDe.joinTimeout
+const CLASS_GENERIC = gameDe.classJoin.error
+const PIN = "🐱🐶🐭🐹"
 
 const socketHarness = vi.hoisted(() => {
   const handlers = new Map<string, Set<(message: string) => void>>()
@@ -418,6 +420,78 @@ function expectFieldError(message: string) {
   expect(error?.getAttribute("id")).toBe("username-error")
 }
 
+function selectClassName() {
+  const option = findNode(container as DomNode, (node) => node.getAttribute("role") === "option")
+  if (!option) throw new Error("roster option missing")
+  act(() => {
+    reactHandler(option, "onClick")({})
+  })
+}
+
+function pasteClassPin() {
+  const group = findNode(container as DomNode, (node) => node.getAttribute("role") === "group")
+  if (!group) throw new Error("pin group missing")
+  act(() => {
+    reactHandler(group, "onPaste")({
+      preventDefault() {},
+      clipboardData: { getData: () => PIN },
+    })
+  })
+}
+
+function pinSlots(): DomNode[] {
+  const slots: DomNode[] = []
+  walk(container as DomNode, (node) => {
+    const id = node.getAttribute("id")
+    if (id?.startsWith("emoji-pin-") && id !== "emoji-pin-error") slots.push(node)
+  })
+  return slots
+}
+
+function classErrorNode(): DomNode | null {
+  return findNode(container as DomNode, (node) => node.getAttribute("id") === "emoji-pin-error")
+}
+
+function mountClassJoin() {
+  // The PIN field asks for the emoji catalog. A settled fetch updates state
+  // after the harness removes window. Leave the request pending.
+  vi.stubGlobal("fetch", () => new Promise(() => {}))
+  usePlayerStore.getState().join("game-1", {
+    klassen: true,
+    roster: [{ studentId: 1, displayName: "Mia", alreadyJoined: false }],
+  })
+  mount(<Username />)
+  selectClassName()
+  pasteClassPin()
+}
+
+function fireClassError(message: string) {
+  act(() => {
+    socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, message)
+  })
+}
+
+function expectAttemptKept() {
+  expect(pinSlots().map((slot) => slot.textContent).join("")).toBe(PIN)
+  const selected = findNode(
+    container as DomNode,
+    (node) => node.getAttribute("role") === "option" && node.getAttribute("aria-selected") === "true",
+  )
+  expect(selected?.textContent).toContain("Mia")
+  expect(container?.textContent).toContain("Beitreten als Mia")
+}
+
+function expectLinkedClassError(message: string) {
+  const error = classErrorNode()
+  expect(error?.textContent).toBe(message)
+  expect(error?.getAttribute("role")).toBe("alert")
+  const slot = pinSlots()[0]
+  expect(slot?.getAttribute("aria-describedby")).toBe("emoji-pin-error")
+  expect(slot?.getAttribute("aria-invalid")).toBe("true")
+  expectAttemptKept()
+  expect(toastError).not.toHaveBeenCalled()
+}
+
 describe("Username", () => {
   it("shows usernameRequired when the field is empty", () => {
     mount(<Username />)
@@ -492,14 +566,42 @@ describe("PlayerAuthPage error messages", () => {
     expect(toastError.mock.calls).toEqual([[DUPLICATE]])
   })
 
-  it("keeps the toast with the cause in class mode", () => {
-    usePlayerStore.getState().join("game-1", {
-      klassen: true,
-      roster: [{ studentId: 1, displayName: "Mia", alreadyJoined: false }],
-    })
-    mount(<PlayerAuthPage />)
-    fireError("errors:game.duplicateName")
-    expect(container?.textContent).toContain(gameDe.classJoin.error)
-    expect(toastError.mock.calls).toEqual([[DUPLICATE]])
+  it("keeps the class attempt and hides credential oracles", () => {
+    mountClassJoin()
+    fireClassError("errors:game.invalidCredentials")
+    expectLinkedClassError(CLASS_GENERIC)
+    expect(container?.textContent).not.toContain(errorsDe.game.invalidCredentials)
+
+    fireClassError("errors:game.alreadyJoined")
+    expectLinkedClassError(CLASS_GENERIC)
+    expect(container?.textContent).not.toContain(errorsDe.game.alreadyJoined)
+
+    fireClassError("errors:game.duplicateName")
+    expectLinkedClassError(CLASS_GENERIC)
+    expect(container?.textContent).not.toContain(DUPLICATE)
+  })
+
+  it.each([
+    ["errors:game.locked", errorsDe.game.locked],
+    ["errors:game.gameFull", errorsDe.game.gameFull],
+    ["errors:game.gameEnded", errorsDe.game.gameEnded],
+    ["errors:game.notFound", errorsDe.game.notFound],
+    ["errors:game.expired", errorsDe.game.expired],
+  ] as const)("names %s with its own text", (key, copy) => {
+    mountClassJoin()
+    fireClassError(key)
+    expectLinkedClassError(copy)
+    expect(container?.textContent).not.toContain(CLASS_GENERIC)
+  })
+
+  it("uses the general join message for an unknown key and plain text", () => {
+    mountClassJoin()
+    fireClassError("errors:game.notARealKey")
+    expectLinkedClassError(GENERAL)
+    expect(classErrorNode()?.textContent).not.toBe(CLASS_GENERIC)
+
+    fireClassError("plain server text")
+    expectLinkedClassError(GENERAL)
+    expect(container?.textContent).not.toContain("plain server text")
   })
 })

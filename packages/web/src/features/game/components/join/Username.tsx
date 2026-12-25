@@ -15,14 +15,20 @@ import PlayerNameSelect from "./PlayerNameSelect"
 
 import { useNavigate } from "@tanstack/react-router"
 import { type KeyboardEvent, useEffect, useRef, useState } from "react"
-import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 const USERNAME_MIN_LENGTH = 4
 const USERNAME_MAX_LENGTH = 20
 // Non-key server payloads. Not game:usernameRequired — that copy means the field was empty.
 const GENERAL_JOIN_ERROR_KEY = "game:joinTimeout"
+const CLASS_JOIN_ERROR_KEY = "game:classJoin.error"
 const ERRORS_KEY = /^errors:[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*$/
+// These confirm or deny that a name is on the class list. Game state stays specific.
+const CLASS_CREDENTIAL_KEYS = new Set([
+  "errors:game.invalidCredentials",
+  "errors:game.alreadyJoined",
+  "errors:game.duplicateName",
+])
 
 // ponytail: SoloNameScreen has its own fieldErrorKey. A shared module would be a new file outside this fix.
 function fieldErrorKey(value: string): string | null {
@@ -34,6 +40,15 @@ function fieldErrorKey(value: string): string | null {
 
 function serverErrorKey(message: string): string {
   return ERRORS_KEY.test(message) ? message : GENERAL_JOIN_ERROR_KEY
+}
+
+function classServerErrorKey(
+  message: string,
+  keyExists: (key: string) => boolean,
+): string {
+  if (CLASS_CREDENTIAL_KEYS.has(message)) return CLASS_JOIN_ERROR_KEY
+  if (ERRORS_KEY.test(message) && keyExists(message)) return message
+  return GENERAL_JOIN_ERROR_KEY
 }
 
 const Username = () => {
@@ -56,7 +71,7 @@ const Username = () => {
   const [emojiPin, setEmojiPin] = useState<string[]>(["", "", "", ""])
   const [klassError, setKlassError] = useState("")
 
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
 
   // Apply SUCCESS_ROOM stash from Room → Username swap (event is not replayed).
   useEffect(() => {
@@ -185,19 +200,12 @@ const Username = () => {
 
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message: string) => {
     if (klassen) {
-      // For class mode, show the non-specific error message
-      // A7: Keep name and PIN prefilled on retry
-      setKlassError(
-        t("game:classJoin.error", {
-          defaultValue: "Name oder PIN stimmen nicht — versuch es nochmal",
-        })
-      )
-      // The general text above hides the cause, so the toast still names it.
-      toast.error(t(message))
-    } else {
-      setErrorKey(serverErrorKey(message))
-      inputRef.current?.focus()
+      // Name and PIN stay filled for the next attempt.
+      setKlassError(t(classServerErrorKey(message, (key) => i18n.exists(key))))
+      return
     }
+    setErrorKey(serverErrorKey(message))
+    inputRef.current?.focus()
   })
 
   useEvent(EVENTS.GAME.SUCCESS_JOIN, (payload) => {
@@ -254,15 +262,11 @@ const Username = () => {
             </div>
           )}
 
-          {/* Error message - aria live for screen readers */}
-          {klassError && (
-            <div
-              role="alert"
-              aria-live="polite"
-              className="mt-2 rounded-lg bg-red-50 p-3 text-sm font-medium text-[var(--state-wrong)]"
-            >
+          {/* Before a name is chosen there is no PIN field to describe. */}
+          {klassError && selectedStudentId === null && (
+            <p role="alert" className="mt-2 text-sm font-semibold text-state-wrong">
               {klassError}
-            </div>
+            </p>
           )}
 
           {/* Submit button */}
