@@ -1216,7 +1216,7 @@ for (const viewport of [PHONE, STAGE_VIEWPORTS[0]]) {
     const dialog = page.getByRole("alertdialog")
     const close = dialog.getByRole("button", { name: deCommon.close, exact: true })
     await expect(close).toBeFocused()
-    const code = dialog.locator("svg[viewBox^='0 0 380']")
+    const code = dialog.locator("svg[viewBox^='0 0 656']")
     await expect(code).toBeVisible()
     await shoot(page, `ag02/qr-dialog-${size}`)
 
