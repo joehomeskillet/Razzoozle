@@ -168,7 +168,7 @@ Los humanos revisan y fusionan cada commit. La IA aumenta la velocidad y la cali
 
 ## Configuración y documentación
 
-Los datos en tiempo de ejecución viven en el volumen `config`, inicializado en el primer arranque. La configuración del juego está en `config/game.json`; los cuestionarios se crean en el editor del moderador o como `config/quizz/*.json`. Consulta **[docs/](docs/)**: [Auto-hospedaje](docs/Self-Hosting.md) · [Configuración](docs/Configuration.md) · [Temas](docs/Theming.md) · [Modo de baja latencia](docs/LOW-LATENCY-MODE.md).
+Los datos en tiempo de ejecución viven en el volumen `config`, inicializado en el primer arranque. La configuración del juego se modifica en la interfaz del moderador. El servidor Rust la guarda en la tabla `games_config` de PostgreSQL. Los cuestionarios se crean en el editor del moderador o como `config/quizz/*.json`. Consulta **[docs/](docs/)**: [Auto-hospedaje](docs/Self-Hosting.md) · [Configuración](docs/Configuration.md) · [Temas](docs/Theming.md) · [Modo de baja latencia](docs/LOW-LATENCY-MODE.md).
 
 ---
 

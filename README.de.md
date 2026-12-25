@@ -168,7 +168,7 @@ Menschen überprüfen und mergen jeden Commit. KI verstärkt Geschwindigkeit und
 
 ## Konfiguration & Dokumentation
 
-Laufzeit-Daten leben im `config`-Volume, seeded beim ersten Boot. Spieleinstellungen sind in `config/game.json`; Quizze werden im Moderator-Editor oder als `config/quizz/*.json` verfasst. Siehe **[docs/](docs/)**: [Self-Hosting](docs/Self-Hosting.md) · [Konfiguration](docs/Configuration.md) · [Theming](docs/Theming.md) · [Low-Latency-Modus](docs/LOW-LATENCY-MODE.md).
+Laufzeit-Daten leben im `config`-Volume, seeded beim ersten Boot. Spieleinstellungen werden in der Manager-Oberfläche bearbeitet. Der Rust-Server speichert sie in der PostgreSQL-Tabelle `games_config`. Quizze werden im Moderator-Editor oder als `config/quizz/*.json` verfasst. Siehe **[docs/](docs/)**: [Self-Hosting](docs/Self-Hosting.md) · [Konfiguration](docs/Configuration.md) · [Theming](docs/Theming.md) · [Low-Latency-Modus](docs/LOW-LATENCY-MODE.md).
 
 ---
 

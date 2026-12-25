@@ -127,7 +127,7 @@ The **client uses these only to draw the countdown** against the real deadline
 
 The server accepts answers only while the answer window is open and strictly
 before its deadline. At or after the deadline, the player answer handler emits
-`errors:game.invalidAnswer` (`rust/server/src/state/game.rs:689-694`,
+`errors:game.invalidAnswer` (`rust/server/src/state/game.rs:790-795`,
 `rust/server/src/socket/player/answer.rs:242-255`).
 
 All new fields are additive and optional in `StatusDataMap["SELECT_ANSWER"]`, so

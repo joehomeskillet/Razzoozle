@@ -41,4 +41,4 @@ Before running `razzoozle-server migrate` against an existing database, back it 
 
 ## Useful environment variables
 - `COMFYUI_URL` — ComfyUI endpoint for local AI image generation (default `http://127.0.0.1:8188`).
-- `CONFIG_PATH` — config volume root (default `./config`, `/config` in Docker).
+- `CONFIG_PATH` — config volume root (default `{cwd}/../../config`, `/config` in Docker).
