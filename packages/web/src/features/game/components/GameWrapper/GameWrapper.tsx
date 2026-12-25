@@ -392,10 +392,15 @@ const GameWrapper = ({
                         />
                       </span>
                       <span className="hidden sm:inline">
-                        {t("game:controls.autoMode")}{" "}
-                        {autoOn
-                          ? t("game:controls.autoOn")
-                          : t("game:controls.autoOff")}
+                        {t("game:controls.autoMode")}
+                        {/* The switch and aria-pressed carry the state. The
+                            word only fits beside a paired display from 2xl. */}
+                        <span className="hidden 2xl:inline">
+                          {" "}
+                          {autoOn
+                            ? t("game:controls.autoOn")
+                            : t("game:controls.autoOff")}
+                        </span>
                       </span>
                     </Button>
                   </div>
@@ -598,10 +603,15 @@ const GameWrapper = ({
                         />
                       </span>
                       <span className="hidden sm:inline">
-                        {t("game:controls.autoMode")}{" "}
-                        {autoOn
-                          ? t("game:controls.autoOn")
-                          : t("game:controls.autoOff")}
+                        {t("game:controls.autoMode")}
+                        {/* The switch and aria-pressed carry the state. The
+                            word only fits beside a paired display from 2xl. */}
+                        <span className="hidden 2xl:inline">
+                          {" "}
+                          {autoOn
+                            ? t("game:controls.autoOn")
+                            : t("game:controls.autoOff")}
+                        </span>
                       </span>
                     </Button>
                   </div>

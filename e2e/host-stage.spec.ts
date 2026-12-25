@@ -46,6 +46,7 @@ const questions = [
 ]
 
 const players = ["Fuchs", "Marder", "Eule", "Dachs", "Hase", "Otter"]
+// The first name is the only valid one; the others catch a returning duplicate.
 const answerWindowActions = /^(Auflösen|Frage überspringen|Überspringen)$/
 const timerActions = /^10 Sekunden (dazugeben|wegnehmen)$/
 const check = { timeout: 1_500 }
@@ -260,9 +261,10 @@ test("the classic host stage keeps the lobby, answer shapes and reveal readable"
   }
 })
 
-async function checkAbsoluteToolbars(page: Page) {
-  // No live route enables the interactive overlay. Mount the production wrapper
-  // with its immersive prop and load its stylesheet entirely in the browser test.
+async function checkWrapperToolbars(page: Page) {
+  // No live route enables the interactive overlay, and a paired display widens
+  // the bar. Mount the production wrapper in each layout and load its stylesheet
+  // entirely in the browser test.
   const web = fileURLToPath(new URL("../packages/web", import.meta.url))
   const requireWeb = createRequire(resolve(web, "package.json"))
   const load = (name: string) => import(pathToFileURL(requireWeb.resolve(name)).href)
@@ -293,20 +295,35 @@ async function checkAbsoluteToolbars(page: Page) {
           import { createElement } from "react"
           import { createRoot } from "react-dom/client"
           import "@fontsource-variable/rubik/wght.css"
-          import "@razzoozle/web/i18n"
+          import i18n from "@razzoozle/web/i18n"
           import "@razzoozle/web/index.css"
+          import Button from "@razzoozle/web/components/Button"
           import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
+          import { socketClient } from "@razzoozle/web/features/game/contexts/socket-context"
           import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
           import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
-          useManagerStore.setState({ gameId: "toolbar-fixture", inviteCode: "123456" })
+          const [, variant, phase, language] = location.pathname.split("/")
+          useManagerStore.setState({
+            gameId: "toolbar-fixture", inviteCode: "123456",
+            status: { name: phase, data: {} },
+          })
           useQuestionStore.getState().setQuestionStates({ current: 1, total: 2 })
-          const overlay = location.pathname === "/overlay"
-          createRoot(document.getElementById("root")).render(createElement(GameWrapper, {
-            statusName: "SELECT_ANSWER", manager: true,
-            onNext: () => {}, onBack: () => {},
-            presenterLayout: overlay ? "experience-immersive" : "normal",
-            fullBleedCanvas: !overlay,
-          }))
+          // A paired display widens the bar: longer label plus the count.
+          window.pairDisplay = () => {
+            const payload = { displays: [{ socketId: "display", name: "Beamer", lastPingAt: Math.floor(Date.now() / 1000) }] }
+            socketClient.listeners("display:status").forEach((listener) => listener(payload))
+          }
+          void i18n.changeLanguage(language).then(() =>
+            createRoot(document.getElementById("root")).render(createElement(GameWrapper, {
+              statusName: phase, manager: true,
+              onNext: () => {}, onBack: () => {},
+              toolbarAction: phase === "FINISHED"
+                ? createElement(Button, { variant: "secondary", size: "sm", className: "min-h-11" }, "Gesamtrangliste")
+                : undefined,
+              presenterLayout: variant === "overlay" ? "experience-immersive" : "normal",
+              fullBleedCanvas: variant === "canvas",
+            })),
+          )
         ` : undefined,
       },
     ],
@@ -325,7 +342,7 @@ async function checkAbsoluteToolbars(page: Page) {
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url())
     if (url.origin !== origin) return route.abort()
-    if (url.pathname === "/flow" || url.pathname === "/overlay") {
+    if (/^\/(classic|canvas|overlay)\//.test(url.pathname)) {
       return route.fulfill({
         contentType: "text/html",
         body: `<!doctype html><link rel="stylesheet" href="/${stylesheet.fileName}"><body class="font-display"><div id="root"></div><script type="module" src="/${script.fileName}"></script></body>`,
@@ -339,26 +356,34 @@ async function checkAbsoluteToolbars(page: Page) {
       body: file.type === "chunk" ? file.code : Buffer.from(file.source),
     })
   })
-  for (const variant of ["flow", "overlay"]) {
-    await page.goto(`${origin}/${variant}`)
-    await expect.poll(async () => {
-      const errors = await page.pageErrors()
-      if (errors.length) throw errors[0]
-      return page.locator("#root > *").count()
-    }).toBeGreaterThan(0)
-    await page.evaluate(async () => { await document.fonts.ready })
-    const toolbar = page.getByTestId("presenter-toolbar")
-      .and(page.locator(`[data-toolbar-variant="${variant}"]`))
-    await expect(toolbar).toHaveCSS("position", "absolute")
-    await expect(toolbar.getByText("1 / 2", { exact: true })).toBeVisible()
-    await expect(toolbar.getByRole("button", { name: "Wieder rein", exact: true })).toBeVisible()
-    await atBothViewports(page, `Absolute ${variant} toolbar`, () => checkToolbar(toolbar))
+  // Spanish has the longest toolbar labels of the six locales.
+  for (const language of ["de", "es"]) {
+    for (const variant of ["classic", "canvas", "overlay"]) {
+      for (const phase of ["SHOW_ROOM", "SELECT_ANSWER", "SHOW_RESPONSES", "SHOW_LEADERBOARD", "FINISHED"]) {
+        await page.goto(`${origin}/${variant}/${phase}/${language}`)
+        await expect.poll(async () => {
+          const errors = await page.pageErrors()
+          if (errors.length) throw errors[0]
+          return page.locator("#root > *").count()
+        }).toBeGreaterThan(0)
+        await page.evaluate(async () => { await document.fonts.ready })
+        const toolbar = page.getByTestId("presenter-toolbar")
+          .and(page.locator(`[data-toolbar-variant="${variant === "overlay" ? "overlay" : "flow"}"]`))
+        await expect(toolbar).toHaveCSS("position", variant === "classic" ? "static" : "absolute")
+        await expect(toolbar.getByText("1 / 2", { exact: true })).toBeVisible()
+        await expect(toolbar.getByTestId("game-control-panel"))
+          .toHaveCount(phase === "SELECT_ANSWER" ? 1 : 0)
+        if (phase !== "FINISHED") {
+          await page.evaluate(() => (window as unknown as { pairDisplay(): void }).pairDisplay())
+          await expect(toolbar.getByRole("button", { name: / \(1\)$/ })).toHaveText("1")
+        }
+        await atBothViewports(page, `${variant} toolbar, ${phase}, ${language}`, () => checkToolbar(toolbar))
+      }
+    }
   }
 }
 
-test.describe("GK-04/GK-12 pending toolbar layout at 1366×768 and 1280×800", () => {
-  test.fixme(true, "Populated flow and overlay toolbars wrap at both viewports. Enable after the GK-04 owner decision and integration of GK-12.")
-
+test.describe("GK-12 toolbar layout at 1366×768 and 1280×800", () => {
   test("the classic flow toolbar occupies one row through the game phases", async ({
     page: host,
     browser,
@@ -431,14 +456,12 @@ test.describe("GK-04/GK-12 pending toolbar layout at 1366×768 and 1280×800", (
     }
   })
 
-  test("GameWrapper keeps absolute flow and immersive overlay toolbars on one row", async ({ page }) => {
-    await checkAbsoluteToolbars(page)
+  test("GameWrapper keeps every toolbar layout on one row beside a paired display", async ({ page }) => {
+    await checkWrapperToolbars(page)
   })
 })
 
-test.describe("GK-04 pending owner decision", () => {
-  test.fixme(true, "GK-04 requires the owner's decision on reveal, timer and display controls.")
-
+test.describe("GK-04 host controls", () => {
   test("the answer window has one reveal action and timer buttons only while open", async ({
     page: host,
     browser,
@@ -464,13 +487,13 @@ test.describe("GK-04 pending owner decision", () => {
     }
   })
 
-  test("the display button names no count and shows no digit without a paired display", async ({
+  test("the display button names the count but shows no digit without a paired display", async ({
     page: host,
   }) => {
     const game = await openLiveGame(host, { questions })
     try {
       await atBothViewports(host, "GK-04 unpaired displays", async () => {
-        const displays = host.getByRole("button", { name: "Verbundene Displays", exact: true })
+        const displays = host.getByRole("button", { name: "Verbundene Displays (0)", exact: true })
         await expect(displays).toBeVisible()
         await expect(displays).not.toHaveText(/\d/)
       })

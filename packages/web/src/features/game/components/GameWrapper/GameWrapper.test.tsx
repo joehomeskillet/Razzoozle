@@ -582,6 +582,29 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
     expect(html).toContain('data-testid="next-btn"')
   })
 
+  it.each(["normal", "experience-immersive"] as const)(
+    "keeps the auto state off the label below 2xl so the %s toolbar fits one row",
+    (presenterLayout) => {
+      const html = renderToStaticMarkup(
+        <GameWrapper
+          statusName={STATUS.SELECT_ANSWER}
+          manager
+          presenterLayout={presenterLayout}
+        >
+          <div>question</div>
+        </GameWrapper>,
+      )
+
+      const autoButton = /<button[^>]*title="game:controls\.autoTitle".*?<\/button>/.exec(
+        html,
+      )?.[0]
+      expect(autoButton).toContain('aria-pressed="false"')
+      expect(autoButton).toContain(
+        'game:controls.autoMode<span class="hidden 2xl:inline"> game:controls.autoOff</span>',
+      )
+    },
+  )
+
   it.each([true, false])(
     "keeps the default manager chrome and scroll shell when controls=$controls",
     (controls) => {
