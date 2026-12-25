@@ -94,6 +94,7 @@ test.beforeAll(async () => {
           import { ConfidenceSelector } from "@razzoozle/web/features/game/components/answers/ConfidenceSelector"
           import { WordCloudDisplay } from "@razzoozle/web/features/game/components/answers/WordCloudDisplay"
           import Answers from "@razzoozle/web/features/game/components/states/Answers"
+          import Question from "@razzoozle/web/features/game/components/states/Question"
           import Responses from "@razzoozle/web/features/game/components/states/Responses"
           import Room from "@razzoozle/web/features/game/components/states/Room"
           import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
@@ -145,6 +146,7 @@ test.beforeAll(async () => {
           const screens = {
             FINISHED: FinalePresenter,
             SELECT_ANSWER: Answers,
+            SHOW_QUESTION: Question,
             SHOW_RESPONSES: Responses,
             SHOW_ROOM: Room,
             WAIT: Wait,
@@ -248,7 +250,7 @@ test.beforeAll(async () => {
 })
 
 interface Stage {
-  status: "SELECT_ANSWER" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT" | "PARTY" | "DISPLAY_REGISTER" | "HOVER" | "STUDY"
+  status: "SELECT_ANSWER" | "SHOW_QUESTION" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT" | "PARTY" | "DISPLAY_REGISTER" | "HOVER" | "STUDY"
   data: unknown
   manager?: boolean
   /** Paired display: full bleed, without the presenter toolbar. */
@@ -284,6 +286,11 @@ async function openStage(
     }
     return route.fulfill({ status: 404 })
   })
+  // QuestionMedia tells the answering phone from the host by the route.
+  if (stage.status === "SOLO" || !(stage.manager || stage.beamer)) {
+    const path = stage.status === "SOLO" ? "/quizz/quiz-1/solo" : "/party/game-1"
+    await page.addInitScript((url) => history.replaceState(null, "", url), path)
+  }
   await page.goto(FIXTURE_URL)
   await page.addStyleTag({ content: fixture.css })
   await page.addScriptTag({ type: "module", content: fixture.js })
@@ -1117,6 +1124,148 @@ async function expectMediaLoaded(player: Locator, media: string) {
 
 const twoLines = "Welche dieser Städte liegen direkt an der Aare?"
 const threeLines = "Welche dieser vier Schweizer Städte liegen direkt an der Aare und haben eine alte Holzbrücke?"
+
+const LAPTOP_PREVIEW_VIEWPORTS = [
+  { width: 1366, height: 650 },
+  { width: 1280, height: 720 },
+  { width: 1024, height: 768 },
+]
+
+for (const { role, path, viewports } of [
+  { role: "player", path: "/party/game-1", viewports: [...PLAYER_VIEWPORTS, ...LAPTOP_PREVIEW_VIEWPORTS] },
+  { role: "manager", path: "/party/manager/game-1", viewports: [...STAGE_VIEWPORTS, ...LAPTOP_PREVIEW_VIEWPORTS] },
+  { role: "beamer", path: "/display/play", viewports: [...STAGE_VIEWPORTS, ...LAPTOP_PREVIEW_VIEWPORTS, { width: 800, height: 768 }, { width: 3840, height: 2160 }] },
+]) {
+  for (const viewport of viewports) {
+    const phone = PLAYER_VIEWPORTS.includes(viewport)
+    const size = `${viewport.width}x${viewport.height}`
+    test.describe(`question preview for ${role} at ${size}`, () => {
+      test.use({ deviceScaleFactor: phone ? viewport === PHONE ? 2 : 3 : 1 })
+
+      const questions = phone ? [threeLines] : [choiceQuestion.question, "Welche dieser vier Schweizer Städte  \nliegen direkt an der Aare?"]
+      for (const [index, question] of questions.entries()) {
+        const shape = phone ? "long" : index === 0 ? "single-line" : "two-line"
+        test(`keeps the ${shape} question, image and timer visible while loading`, async ({ page }) => {
+          const url = "https://slow-media.invalid/preview.svg"
+          let release = () => {}
+          const imagePending = new Promise<void>((resolve) => { release = resolve })
+          await page.route(url, async (route) => {
+            await imagePending
+            await route.fulfill({
+              contentType: "image/svg+xml",
+              body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="100%" height="100%" fill="navy"/></svg>',
+            })
+          })
+          if (role !== "player") await page.addInitScript((url) => history.replaceState(null, "", url), path)
+          await openStage(page, viewport, {
+            status: "SHOW_QUESTION",
+            manager: role === "manager",
+            beamer: role === "beamer",
+            data: { question, cooldown: 5, media: { type: "image", url } },
+          })
+          const heading = page.getByTestId("question-text")
+          const image = heading.locator("..").locator("img")
+          const timer = page.getByRole("timer")
+          await expect(image).toBeVisible()
+          await expect(image).toHaveJSProperty("naturalWidth", 0)
+          await page.evaluate(() => document.fonts.ready)
+          const parts = [heading, image, timer]
+          const before = await Promise.all(parts.map(box))
+          const hiddenBefore = (await Promise.all(parts.map(hiddenEdges))).flat()
+          release()
+
+          await expectMediaLoaded(image, "image")
+          expect(hiddenBefore).toEqual([])
+          expect((await Promise.all(parts.map(hiddenEdges))).flat()).toEqual([])
+          expect(await Promise.all(parts.map(box))).toEqual(before)
+          if (role !== "player") {
+            const heightRatio = viewport.width >= 1024 ? 0.42 : 0.28
+            expect(before[1]!.height).toBeCloseTo(viewport.height * heightRatio, 0)
+          }
+        })
+      }
+    })
+  }
+}
+
+// Chrome 100 drops every rule with :has(), which came with Chrome 105.
+test("the solo image keeps its place without :has() at 375x667", async ({ page }) => {
+  const css = fixture.css
+  fixture.css = css.replaceAll(":has(", ":unknown-has(")
+  try {
+    await openBoard(page, PHONE, "solo", { ...choiceQuestion, question: threeLines, media: mediaFixtures.image })
+  } finally {
+    fixture.css = css
+  }
+  const player = page.getByTestId("question-text").locator("..").locator("img")
+  await expectMediaLoaded(player, "image")
+  expect((await box(player)).height).toBeGreaterThanOrEqual(96)
+  expect(await hiddenEdges(player)).toEqual([])
+})
+
+for (const viewport of [PHONE, { width: 375, height: 553 }, { width: 667, height: 375 }, { width: 844, height: 390 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  for (const mode of MODES) {
+    test(`a slow image does not move the ${mode} answers at ${size}`, async ({ page }) => {
+      const slowUrl = "https://slow-media.invalid/q.svg"
+      let release = () => {}
+      const held = new Promise<void>((resolve) => { release = resolve })
+      await page.route(slowUrl, async (route) => {
+        await held
+        await route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"/>',
+        })
+      })
+      await openBoard(page, viewport, mode, { ...choiceQuestion, question: threeLines, media: { type: "image", url: slowUrl } })
+      const answers = page.getByRole("button", { name: /Basel|Bern|Genf|Lugano/ })
+      const image = page.getByRole("img", { name: threeLines })
+      await expect(answers).toHaveCount(4)
+      const before = await box(answers.first())
+      release()
+      await expectMediaLoaded(image, "image")
+      expect((await box(answers.first())).y).toBe(before.y)
+    })
+  }
+
+  for (const media of ["image", "video"]) {
+    test(`live ${media} leaves room for the answers at ${size}`, async ({ page }) => {
+      await openBoard(page, viewport, "live", { ...choiceQuestion, question: threeLines, media: mediaFixtures[media] })
+      const player = page.getByTestId("question-text").locator("..").locator(media === "image" ? "img" : media)
+      await expectMediaLoaded(player, media)
+      const answers = page.getByRole("button", { name: /Basel|Bern|Genf|Lugano/ })
+      await expect(answers).toHaveCount(4)
+      await shoot(page, `s10/live-${media}-${size}`)
+      for (const part of [player, page.getByTestId("question-text"), page.getByRole("timer"), answers]) {
+        expect(await hiddenEdges(part)).toEqual([])
+        expect(await scrollOffset(part.first())).toBe(0)
+      }
+      for (const answer of await answers.all()) {
+        expect((await box(answer)).height).toBeGreaterThanOrEqual(44)
+        // A trial click checks that the tile takes a tap where it is now.
+        await answer.click({ trial: true, timeout: 4000 })
+      }
+      expect(await scrollOffset(answers.first())).toBe(0)
+      await answers.last().click()
+      await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(1)
+    })
+  }
+}
+
+test("reduced motion drops the backdrop blur and its layers while the page is open", async ({ page }) => {
+  await openStage(page, PHONE, { status: "WAIT", data: { text: "game:waitingForPlayers" } })
+  const styles = () => page.evaluate(() =>
+    ["cb-blob", "cb-ico", "cb-brand-bubble", "cb-brand-sparkle"].map((name) => {
+      const el = document.body.appendChild(Object.assign(document.createElement("i"), { className: name }))
+      const { display, willChange } = getComputedStyle(el)
+      el.remove()
+      return display === "none" ? "none" : willChange
+    }))
+  expect(await styles()).toEqual(["none", "auto", "auto", "auto"])
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  expect(await styles()).toEqual(["transform", "transform", "transform", "transform, opacity"])
+})
 
 const checkAnswerUrl = `${FIXTURE_URL}api/quizz/quiz-1/check-answer`
 

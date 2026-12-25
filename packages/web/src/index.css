@@ -445,7 +445,10 @@ body {
 /* A running Pixi scene (ExperienceCanvasHost sets the attribute) covers the backdrop:
    give it the GPU. No :has() here, Chrome 100 does not know it. */
 body[data-scene-running] .cream-backdrop * { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .cb-blob, .cb-ico, .cb-brand-bubble, .cb-brand-sparkle, .animate-loader { animation: none !important; will-change: auto; } }
+@media (prefers-reduced-motion: reduce) {
+  .cb-blob { display: none; }
+  .cb-ico, .cb-brand-bubble, .cb-brand-sparkle, .animate-loader { animation: none !important; will-change: auto; }
+}
 
 button:not(:disabled, [aria-disabled="true"]),
 [role="button"]:not(:disabled, [aria-disabled="true"]) {
@@ -700,6 +703,23 @@ button:not(:disabled, [aria-disabled="true"]),
 
 @utility grid-rows-stage-media {
   grid-template-rows: min-content minmax(min-content, 1fr);
+}
+
+/* Live player stage on low screens (QuestionStage.tsx). The HUD wraps at its limit,
+   so the "saved" pill does not take the width of the media or the question.
+   Portrait: media | HUD. Landscape: question | HUD, then media | answers. */
+@utility grid-cols-stage-media-low {
+  grid-template-columns: minmax(0, 1fr) fit-content(15rem);
+}
+
+@utility grid-cols-stage-media-landscape {
+  grid-template-columns: max(9rem, 32vh) minmax(0, 1fr) fit-content(15rem);
+}
+
+/* Width of the question media on an answering phone: it follows the viewport
+   height, which leaves room for the answers (QuestionMedia.tsx). */
+@utility max-w-stage-media {
+  max-width: max(12rem, 32vh);
 }
 
 .lobby-bob { animation: lobby-bob 4.5s ease-in-out infinite; }

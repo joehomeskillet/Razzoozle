@@ -15,7 +15,7 @@ import type { ButtonHTMLAttributes, PropsWithChildren } from "react"
  */
 export const ShapeIcon = ({
   colorIndex,
-  className = "size-4 drop-shadow-sm sm:size-5 md:size-6 lg:size-9",
+  className = "size-4 sm:size-5 md:size-6 lg:size-9",
 }: {
   colorIndex: number
   className?: string
@@ -78,7 +78,7 @@ const AnswerButton = ({
     // Tiles without a tap handler are the stage reveal: they share the
     // viewport with the chart, so their padding follows the window height.
     interactive
-      ? "lg:py-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
+      ? "[@media(height<40rem)]:sm:max-lg:py-3 lg:py-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
       : "lg:py-[clamp(0.75rem,2vh,2.5rem)]",
     // Reveal (correct defined) overrides the answer-tile color with the
     // design state tokens: correct -> green, wrong -> red. Ink label
@@ -106,7 +106,7 @@ const AnswerButton = ({
           {colorIndex !== undefined && <ShapeIcon colorIndex={colorIndex} />}
         </span>
       )}
-      <p className="w-full flex-1 text-sm break-words drop-shadow-md md:text-lg lg:text-[clamp(1.25rem,2.8vh,2.5rem)]">
+      <p className="w-full flex-1 text-sm break-words text-answer-text md:text-lg lg:text-[clamp(1.25rem,2.8vh,2.5rem)]">
         {children}
       </p>
       {correct !== undefined && (
