@@ -88,6 +88,7 @@ test.beforeAll(async () => {
             import Background from "@razzoozle/web/components/Background"
             import AnimatedErrorPage from "@razzoozle/web/components/AnimatedErrorPage"
             import Start from "@razzoozle/web/features/game/components/states/Start"
+            import Leaderboard from "@razzoozle/web/features/game/components/states/Leaderboard"
             import Podium from "@razzoozle/web/features/game/components/states/Podium"
             import Room from "@razzoozle/web/features/game/components/states/Room"
             import Wait from "@razzoozle/web/features/game/components/states/Wait"
@@ -113,11 +114,19 @@ test.beforeAll(async () => {
               const stage = (component, data, props) => h("div", {
                 className: "flex min-h-dvh flex-col px-4", style: { "--game-fg": "var(--color-field-ink)" },
               }, h(component, { data, ...props }))
+              const fullRanking = Array.from({ length: 16 }, (_, index) => ({
+                id: String(index), username: "Rang " + (index + 1), points: 1600 - index * 100, streak: 0,
+              }))
+              const rankingStage = (component, data) => h("div", { className: "h-dvh overflow-hidden" },
+                h("div", { className: "flex h-full flex-col px-4 pt-20 pb-4", style: { "--game-fg": "var(--color-field-ink)" } },
+                  h(component, { data })))
               const screens = {
                 "/brand": h(Background, { field: "cream", scrollable: true }),
                 "/404": h(AnimatedErrorPage, { variant: "notFound" }),
                 "/start": stage(Start, { subject, time: 5 }),
                 "/podium": stage(Podium, { subject, top: players }, { stickers: Boolean(colorPrimary) }),
+                "/leaderboard": rankingStage(Leaderboard, { oldLeaderboard: fullRanking, leaderboard: fullRanking }),
+                "/podium-ranking": rankingStage(Podium, { subject, top: fullRanking, endScreen: "full" }),
                 "/wait": stage(Wait, { text: "game:waitingForPlayers" }),
                 "/host-wait": stage(Room, { text: "game:waitingForPlayers", inviteCode: "123456" }),
                 "/finished": h(FinishedScreen, {
@@ -217,6 +226,38 @@ async function checkVisible(locator: Locator) {
     return [top + 1, bottom - 1].every(y => el.contains(document.elementFromPoint((left + right) / 2, y)))
       && el.scrollHeight <= el.clientHeight + 1
   })).toBe(true)
+}
+
+for (const [path, podiumPlaces] of [["/leaderboard", 0], ["/podium-ranking", 3]] as const) {
+  for (const viewport of [{ width: 1600, height: 900 }, { width: 1920, height: 1080 }]) {
+    test(`${path} shows only whole ranking rows at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      await open(page, path)
+      await expect(page.getByText("Rang 4", { exact: true })).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      const rows = page.locator("[data-ranking-row]")
+      await expect(rows).toHaveCount(16 - podiumPlaces)
+      await expect(async () => {
+        const { visible, lastBottom, listBottom } = await rows.evaluateAll(elements => {
+          const open = elements.filter(el => getComputedStyle(el).visibility === "visible")
+          return {
+            visible: open.length,
+            lastBottom: open.at(-1)?.getBoundingClientRect().bottom ?? Infinity,
+            listBottom: elements[0].parentElement!.parentElement!.getBoundingClientRect().bottom,
+          }
+        })
+        expect(visible).toBeGreaterThan(0)
+        expect(lastBottom).toBeLessThanOrEqual(listBottom)
+        expect(lastBottom).toBeLessThan(viewport.height)
+        const remaining = 16 - podiumPlaces - visible
+        if (remaining > 0) {
+          const hint = page.getByText(remaining === 1 ? "und 1 weitere Person" : `und ${remaining} weitere`, { exact: true })
+          await checkVisible(hint)
+          expect((await hint.boundingBox())!.y).toBeGreaterThan(lastBottom)
+        }
+      }).toPass({ timeout: 3000 })
+    })
+  }
 }
 
 async function checkControlContrast(control: Locator, state: string) {
@@ -424,6 +465,28 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
     })
 
     if (width === 375 || width === 390 || width === 440) {
+      test("solo keeps answer geometry and dims unpicked tiles without transparency", async ({ page }) => {
+        await open(page, "/quizz/demo/solo")
+        await page.getByRole("textbox").fill("Lena")
+        await page.getByRole("button", { name: game.startGame }).click()
+        const question = page.getByTestId("question-text")
+        const picked = page.getByTestId("solo-choice-tile-0").getByRole("button")
+        const other = page.getByTestId("solo-choice-tile-1").getByRole("button")
+        await expect(picked).toBeEnabled()
+        await page.evaluate(() => document.fonts.ready)
+        const questionBefore = await question.boundingBox()
+        const answerBefore = await other.boundingBox()
+        const answerColor = await other.evaluate(el => getComputedStyle(el).backgroundColor)
+        await picked.click()
+        await expect(page.getByTestId("solo-score-toast")).toContainText("+100")
+        await expect(page.getByRole("button", { name: game.solo.next, exact: true })).toBeVisible()
+        expect((await question.boundingBox())!.y).toBeCloseTo(questionBefore!.y, 0)
+        expect((await other.boundingBox())!.y).toBeCloseTo(answerBefore!.y, 0)
+        await expect(other).toHaveCSS("opacity", "1")
+        await expect(other).not.toHaveCSS("background-color", answerColor)
+        expect(await other.evaluate(el => getComputedStyle(el).backgroundColor)).toMatch(/^rgb\(/)
+      })
+
       for (const [badge, path] of [[game.badge.solo, "/quizz/long/solo"], [game.badge.assignment, "/quizz/long/assignment/long"]] as const) {
         test(`the points on ${path} clear the header and a long question`, async ({ page }) => {
           await page.emulateMedia({ reducedMotion: "no-preference" })

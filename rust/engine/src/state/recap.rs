@@ -8,13 +8,46 @@ use razzoozle_protocol::results_display::{
     HardestQuestion, ManagerRecap, MyRecap, PlayerRecap, RecapHighlight, Superlative,
     SuperlativeKey,
 };
-use std::collections::HashMap;
+use std::{cmp::Ordering, collections::HashMap};
 
 /// One awarded superlative plus the client_id of the player who won it (empty
 /// for hardest_question, which is quiz-level, not player-attributable).
 type AwardedSuperlative = (String, Superlative);
 
 impl GameState {
+    fn unique_award(
+        &self,
+        key: SuperlativeKey,
+        better: Ordering,
+        metric: impl Fn(&str, &RecapStat) -> Option<i64>,
+    ) -> Option<AwardedSuperlative> {
+        let mut best = None;
+        let mut tied = false;
+        for (cid, stat) in &self.recap_stats {
+            let Some(value) = metric(cid, stat) else {
+                continue;
+            };
+            match best {
+                Some((_, _, previous)) if value == previous => tied = true,
+                Some((_, _, previous)) if value.cmp(&previous) != better => {}
+                _ => {
+                    best = Some((cid, stat, value));
+                    tied = false;
+                }
+            }
+        }
+        let (cid, stat, value) = best.filter(|_| !tied)?;
+        Some((
+            cid.clone(),
+            Superlative {
+                key,
+                winner_name: stat.username.clone(),
+                winner_avatar: None,
+                value: value as f64,
+            },
+        ))
+    }
+
     /// Compute shared final ranks + the ordered list of (client_id, Superlative) awards + the
     /// hardest-question detail. Shared by build_manager_recap (which only
     /// needs the Superlative list) and build_player_recap (which additionally
@@ -32,190 +65,47 @@ impl GameState {
 
         let mut awards: Vec<AwardedSuperlative> = Vec::new();
 
-        // fastest_finger: min fastest_ms (must have answered)
-        let mut fastest_winner: Option<(&String, &RecapStat)> = None;
-        let mut fastest_time = i64::MAX;
-        for (cid, stat) in self.recap_stats.iter() {
-            if let Some(ms) = stat.fastest_ms {
-                if ms < fastest_time {
-                    fastest_time = ms;
-                    fastest_winner = Some((cid, stat));
+        awards.extend(self.unique_award(
+            SuperlativeKey::FastestFinger,
+            Ordering::Less,
+            |_, stat| stat.fastest_ms,
+        ));
+
+        let count_awards: [(SuperlativeKey, fn(&RecapStat) -> i64); 6] = [
+            (SuperlativeKey::MostCorrect, |stat| i64::from(stat.correct)),
+            (SuperlativeKey::MostWrong, |stat| i64::from(stat.wrong)),
+            (SuperlativeKey::LongestStreak, |stat| {
+                i64::from(stat.peak_streak)
+            }),
+            (SuperlativeKey::BiggestClimber, |stat| {
+                i64::from(stat.best_climb)
+            }),
+            (SuperlativeKey::LuckyGuesser, |stat| {
+                if stat.lucky_guess {
+                    i64::from(stat.correct)
+                } else {
+                    0
                 }
-            }
-        }
-        if let Some((cid, stat)) = fastest_winner {
-            awards.push((
-                cid.clone(),
-                Superlative {
-                    key: SuperlativeKey::FastestFinger,
-                    winner_name: stat.username.clone(),
-                    winner_avatar: None,
-                    value: stat.fastest_ms.unwrap_or(0) as f64,
-                },
-            ));
+            }),
+            (SuperlativeKey::MostAchievements, |stat| {
+                stat.achievement_ids.len() as i64
+            }),
+        ];
+        for (key, count) in count_awards {
+            awards.extend(self.unique_award(key, Ordering::Greater, |_, stat| {
+                let value = count(stat);
+                (value > 0).then_some(value)
+            }));
         }
 
-        // most_correct: max correct (floor > 0)
-        let mut most_correct_winner: Option<(&String, &RecapStat)> = None;
-        let mut most_correct_count = 0;
-        for (cid, stat) in self.recap_stats.iter() {
-            if stat.correct > most_correct_count {
-                most_correct_count = stat.correct;
-                most_correct_winner = Some((cid, stat));
-            }
-        }
-        if most_correct_count > 0 {
-            if let Some((cid, stat)) = most_correct_winner {
-                awards.push((
-                    cid.clone(),
-                    Superlative {
-                        key: SuperlativeKey::MostCorrect,
-                        winner_name: stat.username.clone(),
-                        winner_avatar: None,
-                        value: stat.correct as f64,
-                    },
-                ));
-            }
-        }
-
-        // most_wrong: max wrong (floor > 0)
-        let mut most_wrong_winner: Option<(&String, &RecapStat)> = None;
-        let mut most_wrong_count = 0;
-        for (cid, stat) in self.recap_stats.iter() {
-            if stat.wrong > most_wrong_count {
-                most_wrong_count = stat.wrong;
-                most_wrong_winner = Some((cid, stat));
-            }
-        }
-        if most_wrong_count > 0 {
-            if let Some((cid, stat)) = most_wrong_winner {
-                awards.push((
-                    cid.clone(),
-                    Superlative {
-                        key: SuperlativeKey::MostWrong,
-                        winner_name: stat.username.clone(),
-                        winner_avatar: None,
-                        value: stat.wrong as f64,
-                    },
-                ));
-            }
-        }
-
-        // longest_streak: max peak_streak (floor > 0)
-        let mut longest_streak_winner: Option<(&String, &RecapStat)> = None;
-        let mut longest_streak = 0;
-        for (cid, stat) in self.recap_stats.iter() {
-            if stat.peak_streak > longest_streak {
-                longest_streak = stat.peak_streak;
-                longest_streak_winner = Some((cid, stat));
-            }
-        }
-        if longest_streak > 0 {
-            if let Some((cid, stat)) = longest_streak_winner {
-                awards.push((
-                    cid.clone(),
-                    Superlative {
-                        key: SuperlativeKey::LongestStreak,
-                        winner_name: stat.username.clone(),
-                        winner_avatar: None,
-                        value: longest_streak as f64,
-                    },
-                ));
-            }
-        }
-
-        // biggest_climber: max best_climb (floor > 0)
-        let mut biggest_climber_winner: Option<(&String, &RecapStat)> = None;
-        let mut biggest_climb = 0;
-        for (cid, stat) in self.recap_stats.iter() {
-            if stat.best_climb > biggest_climb {
-                biggest_climb = stat.best_climb;
-                biggest_climber_winner = Some((cid, stat));
-            }
-        }
-        if biggest_climb > 0 {
-            if let Some((cid, stat)) = biggest_climber_winner {
-                awards.push((
-                    cid.clone(),
-                    Superlative {
-                        key: SuperlativeKey::BiggestClimber,
-                        winner_name: stat.username.clone(),
-                        winner_avatar: None,
-                        value: biggest_climb as f64,
-                    },
-                ));
-            }
-        }
-
-        // lucky_guesser: max correct where lucky_guess is true (floor > 0)
-        let mut lucky_guesser_winner: Option<(&String, &RecapStat)> = None;
-        let mut lucky_guesser_count = 0;
-        for (cid, stat) in self.recap_stats.iter() {
-            if stat.lucky_guess && stat.correct > lucky_guesser_count {
-                lucky_guesser_count = stat.correct;
-                lucky_guesser_winner = Some((cid, stat));
-            }
-        }
-        if lucky_guesser_count > 0 {
-            if let Some((cid, stat)) = lucky_guesser_winner {
-                awards.push((
-                    cid.clone(),
-                    Superlative {
-                        key: SuperlativeKey::LuckyGuesser,
-                        winner_name: stat.username.clone(),
-                        winner_avatar: None,
-                        value: lucky_guesser_count as f64,
-                    },
-                ));
-            }
-        }
-
-        // most_achievements: max achievement_ids.len() (floor > 0)
-        let mut most_achievements_winner: Option<(&String, &RecapStat)> = None;
-        let mut most_achievements_count = 0;
-        for (cid, stat) in self.recap_stats.iter() {
-            if stat.achievement_ids.len() > most_achievements_count {
-                most_achievements_count = stat.achievement_ids.len();
-                most_achievements_winner = Some((cid, stat));
-            }
-        }
-        if most_achievements_count > 0 {
-            if let Some((cid, stat)) = most_achievements_winner {
-                awards.push((
-                    cid.clone(),
-                    Superlative {
-                        key: SuperlativeKey::MostAchievements,
-                        winner_name: stat.username.clone(),
-                        winner_avatar: None,
-                        value: most_achievements_count as f64,
-                    },
-                ));
-            }
-        }
-
-        // comeback_kid: argmax of (worst_rank_ever - final_rank), humans-only (floor > 0)
-        let mut comeback_winner: Option<(&String, &RecapStat, i32)> = None;
-        let mut best_comeback = 0;
-        for (cid, stat) in self.recap_stats.iter() {
-            if let Some(final_rank) = final_ranks.get(cid) {
-                let climb = stat.worst_rank_ever - final_rank;
-                if climb > 0 && climb > best_comeback {
-                    best_comeback = climb;
-                    comeback_winner = Some((cid, stat, climb));
-                }
-            }
-        }
-        if let Some((cid, stat, climb)) = comeback_winner {
-            awards.push((
-                cid.clone(),
-                Superlative {
-                    key: SuperlativeKey::ComebackKid,
-                    winner_name: stat.username.clone(),
-                    winner_avatar: None,
-                    value: climb as f64,
-                },
-            ));
-        }
+        awards.extend(self.unique_award(
+            SuperlativeKey::ComebackKid,
+            Ordering::Greater,
+            |cid, stat| {
+                let climb = stat.worst_rank_ever - final_ranks.get(cid)?;
+                (climb > 0).then_some(i64::from(climb))
+            },
+        ));
 
         // hardest_question: min correct% over question_stats (floor: total > 0)
         // Quiz-level, not player-attributable — tagged with an empty client_id

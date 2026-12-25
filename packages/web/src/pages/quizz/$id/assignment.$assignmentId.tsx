@@ -373,17 +373,16 @@ const AssignmentPlayPage = () => {
         totalPoints={totalPoints}
         phaseKey={`${currentIndex}-${phase === "question" ? "question" : "answers"}`}
         variant="assignment"
-        resultToast={toastVisible}
+        reserveToastSpace={phase !== "question"}
         footerAction={
-          phase === "result" ? (
-            <SoloFooterControls
-              autoAdvance={autoAdvance}
-              toggleAutoAdvance={toggleAutoAdvance}
-              nextQuestion={nextQuestion}
-              currentIndex={currentIndex}
-              questions={questions}
-            />
-          ) : undefined
+          <SoloFooterControls
+            visible={phase === "result"}
+            autoAdvance={autoAdvance}
+            toggleAutoAdvance={toggleAutoAdvance}
+            nextQuestion={nextQuestion}
+            currentIndex={currentIndex}
+            questions={questions}
+          />
         }
       >
         {phase === "question" && (

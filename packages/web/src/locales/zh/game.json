@@ -12,7 +12,8 @@
   "leaderboard": {
     "title": "排行榜",
     "top3": "前三名",
-    "place": "第 {{rank}} 名"
+    "place": "第 {{rank}} 名",
+    "andMore_other": "另有 {{count}} 人"
   },
   "pinLabel": "PIN 码",
   "playersJoined": "已加入玩家： ",
@@ -261,6 +262,8 @@
         "3": "季军"
       }
     },
+    "hardestQuestionNumber": "第 {{number}} 题",
+    "hardestQuestionCorrect": "{{percent}}% 的回答正确",
     "superlative": {
       "fastest_finger": "最快手指",
       "most_correct": "最多正确",

@@ -7,6 +7,7 @@ import Button from "@razzoozle/web/components/Button"
 // ---------------------------------------------------------------------------
 
 interface SoloFooterControlsProps {
+  visible?: boolean
   autoAdvance: boolean
   toggleAutoAdvance: () => void
   nextQuestion: () => void
@@ -15,6 +16,7 @@ interface SoloFooterControlsProps {
 }
 
 const SoloFooterControls = ({
+  visible = true,
   autoAdvance,
   toggleAutoAdvance,
   nextQuestion,
@@ -25,7 +27,7 @@ const SoloFooterControls = ({
   const reduced = useReducedMotion() ?? false
 
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div className={`flex items-center justify-between gap-3${visible ? "" : " invisible"}`}>
       <button
         type="button"
         aria-pressed={autoAdvance}
@@ -58,7 +60,7 @@ const SoloFooterControls = ({
       </button>
       <motion.div
         className="shrink-0"
-        animate={reduced ? undefined : { scale: [1, 1.05, 1] }}
+        animate={reduced || !visible ? undefined : { scale: [1, 1.05, 1] }}
         transition={
           reduced
             ? undefined

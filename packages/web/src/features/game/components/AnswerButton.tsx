@@ -59,6 +59,8 @@ type Props = PropsWithChildren &
     colorIndex?: number
     label?: string
     correct?: boolean
+    muted?: boolean
+    reserveFeedback?: boolean
   }
 
 const AnswerButton = ({
@@ -67,6 +69,8 @@ const AnswerButton = ({
   colorIndex,
   children,
   correct,
+  muted,
+  reserveFeedback,
   ...otherProps
 }: Props) => {
   const interactive = otherProps.onClick !== undefined
@@ -82,7 +86,9 @@ const AnswerButton = ({
     // design state tokens: correct -> green, wrong -> red. Ink label
     // (--answer-text) per design.md guardrail #5 (white fails on green/red).
     correct === undefined
-      ? colorIndex !== undefined && answerColor(colorIndex)
+      ? muted
+        ? "bg-surface-3 text-answer-text"
+        : colorIndex !== undefined && answerColor(colorIndex)
       : correct
         ? "bg-[var(--state-correct)] text-answer-text"
         : "bg-[var(--state-wrong)] text-answer-text",
@@ -107,8 +113,11 @@ const AnswerButton = ({
       <p className="min-w-0 flex-1 text-sm wrap-anywhere hyphens-auto text-answer-text md:text-lg lg:text-[clamp(1.25rem,2.8vh,2.5rem)]">
         {children}
       </p>
-      {correct !== undefined && (
-        <CorrectIcon className="size-4 shrink-0 stroke-6 md:size-6 lg:size-10" />
+      {(correct !== undefined || reserveFeedback) && (
+        <CorrectIcon
+          aria-hidden="true"
+          className={clsx("size-4 shrink-0 stroke-6 md:size-6 lg:size-10", correct === undefined && "invisible")}
+        />
       )}
     </>
   )

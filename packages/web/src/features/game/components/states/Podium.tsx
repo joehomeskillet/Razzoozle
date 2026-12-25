@@ -19,6 +19,7 @@ import { FinalStandings } from "@razzoozle/web/features/game/components/display/
 import RecapSequence from "@razzoozle/web/features/game/components/RecapSequence"
 import TeamLeaderboard from "@razzoozle/web/features/game/components/TeamLeaderboard"
 import TrophySticker from "@razzoozle/web/features/game/components/TrophySticker"
+import { useWholeRankingRows } from "@razzoozle/web/features/game/hooks/useWholeRankingRows"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { ACHIEVEMENT_META } from "@razzoozle/web/features/game/utils/achievements"
@@ -542,8 +543,12 @@ const Podium = ({
   const accentText = useAccentTextClass()
 
   const topThree = top.slice(0, 3)
-  const rankingList = top.slice(3)
-  const showRankingList = endScreen === "full" && rankingList.length > 0
+  const rankingList = useMemo(
+    () => endScreen === "full" ? allPlayers.slice(3) : [],
+    [allPlayers, endScreen],
+  )
+  const { viewport, visibleRows, remaining } = useWholeRankingRows(rankingList)
+  const showRankingList = rankingList.length > 0
   const showSpotlight =
     !showStandings && apparition === 3 && top.length >= 3 && !reveal.reduced && !revisited
   const spotlight = useRef<HTMLDivElement>(null)
@@ -873,34 +878,43 @@ const Podium = ({
                   transition={
                     reveal.reduced ? reveal.spring : { delay: 1, duration: 0.5 }
                   }
-                  className="mt-6 w-full px-4 lg:mt-0 lg:max-h-full lg:max-w-sm lg:self-center lg:overflow-y-auto"
+                  className="mt-6 flex w-full flex-col px-4 lg:mt-0 lg:min-h-0 lg:max-w-sm"
                 >
-                  <h3 className="mb-4 text-center text-lg font-semibold text-[color:var(--game-fg)]">
+                  <h3 className="mb-4 shrink-0 text-center text-lg font-semibold text-[color:var(--game-fg)]">
                     {t("game:podium.ranking")}
                   </h3>
-                  <div className="mx-auto max-w-md space-y-2">
-                    {rankingList.map((player, idx) => (
-                      <div
-                        key={player.username}
-                        className="flex items-center gap-3 rounded-lg border border-[color:var(--color-accent)]/30 bg-[color:var(--color-accent)]/10 px-4 py-2"
-                      >
-                        <span className="min-w-8 font-semibold text-[color:var(--color-accent)]">
-                          #{ranks[idx + 3]}
-                        </span>
-                        <Avatar
-                          src={player.avatar}
-                          name={player.username}
-                          size={32}
-                        />
-                        <span className="flex-1 font-medium text-[color:var(--game-fg)]">
-                          {player.username}
-                        </span>
-                        <span className="text-sm font-semibold text-[color:var(--game-fg)]">
-                          {player.points}
-                        </span>
-                      </div>
-                    ))}
+                  <div ref={viewport} className="mx-auto w-full max-w-md lg:min-h-0 lg:flex-1 lg:overflow-hidden">
+                    <div className="relative flex flex-col gap-2">
+                      {rankingList.map((player, idx) => (
+                        <div
+                          key={player.username}
+                          data-ranking-row
+                          className={clsx(
+                            "flex items-center gap-3 rounded-lg border border-[color:var(--color-accent)]/30 bg-[color:var(--color-accent)]/10 px-4 py-2",
+                            idx >= visibleRows && "lg:invisible",
+                          )}
+                        >
+                          <span className="min-w-8 font-semibold text-[color:var(--color-accent)]">
+                            #{ranks[idx + 3]}
+                          </span>
+                          <Avatar
+                            src={player.avatar}
+                            name={player.username}
+                            size={32}
+                          />
+                          <span className="min-w-0 flex-1 font-medium text-[color:var(--game-fg)] lg:truncate" title={player.username}>
+                            {player.username}
+                          </span>
+                          <span className="text-sm font-semibold text-[color:var(--game-fg)]">
+                            {player.points}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
+                  <p className="hidden min-h-7 shrink-0 pt-1 text-center text-base font-medium text-field-ink lg:block">
+                    {remaining > 0 && t("game:leaderboard.andMore", { count: remaining })}
+                  </p>
                 </motion.div>
               )}
             </div>

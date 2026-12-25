@@ -600,6 +600,37 @@ mod tests {
     }
 
     #[test]
+    fn tied_superlatives_do_not_single_out_a_player() {
+        use razzoozle_protocol::results_display::SuperlativeKey;
+
+        let mut state = GameState::new(
+            fixture_quizz(),
+            vec![make_player("player1", "Alice"), make_player("player2", "Bob")],
+        );
+        state.start().unwrap();
+        state.show_question(0).unwrap();
+        advance_round(&mut state, 1, 1, 100, 100);
+
+        let recap = state.build_manager_recap();
+        assert!(!recap.superlatives.iter().any(|award| matches!(
+            award.key,
+            SuperlativeKey::FastestFinger
+                | SuperlativeKey::MostCorrect
+                | SuperlativeKey::LongestStreak
+        )));
+        for id in ["player1", "player2"] {
+            let highlight = state.build_player_recap(id).unwrap().highlight;
+            assert!(highlight.is_none_or(|award| !matches!(
+                award.key,
+                SuperlativeKey::FastestFinger
+                    | SuperlativeKey::MostCorrect
+                    | SuperlativeKey::LongestStreak
+            )));
+        }
+        assert_eq!(recap.hardest_question.unwrap().correct_pct, 100.0);
+    }
+
+    #[test]
     fn wp_n3_default_config_zero_bonus_points() {
         let quiz = fixture_quizz();
         let mut state = GameState::new(quiz, vec![make_player("p1", "Alice")]);
