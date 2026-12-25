@@ -3,15 +3,21 @@ import { Printer } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import Button from "@razzoozle/web/components/Button"
 import PrintCredentialsDialog from "./PrintCredentialsDialog"
+import type { SchuelerStudent, StudentClassRef } from "./useSchuelerManager"
+
+interface PrintCredentialsTriggerProps {
+  students: SchuelerStudent[]
+  classes: StudentClassRef[]
+}
 
 /**
  * PrintCredentialsTrigger — standalone toolbar button + dialog for credential printing.
  * Use in ConfigSchueler ActionFooter after F2 merge.
  *
  * Example (in ConfigSchueler):
- * <PrintCredentialsTrigger />
+ * <PrintCredentialsTrigger students={allStudents} classes={classes} />
  */
-const PrintCredentialsTrigger = () => {
+const PrintCredentialsTrigger = ({ students, classes }: PrintCredentialsTriggerProps) => {
   const { t } = useTranslation()
   const [isPrintDialogOpen, setIsPrintDialogOpen] = useState(false)
 
@@ -28,7 +34,12 @@ const PrintCredentialsTrigger = () => {
         <span>{t("manager:schueler.printCredentials")}</span>
       </Button>
 
-      <PrintCredentialsDialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen} />
+      <PrintCredentialsDialog
+        open={isPrintDialogOpen}
+        onOpenChange={setIsPrintDialogOpen}
+        students={students}
+        classes={classes}
+      />
     </>
   )
 }
