@@ -12,5 +12,9 @@ rust/target
 config
 postgres-data
 scratchpad
-.env
-.env.postgres
+**/.secrets
+**/.env
+**/.env.*
+.smoke-secrets-*
+.smoke-env-*
+artifacts
