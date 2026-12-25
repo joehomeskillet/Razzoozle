@@ -304,7 +304,12 @@ pub fn validate_question(q: &Value) -> Result<(), &'static str> {
             let filled = question
                 .answers
                 .as_ref()
-                .map(|answers| answers.iter().filter(|line| !line.trim().is_empty()).count())
+                .map(|answers| {
+                    answers
+                        .iter()
+                        .filter(|line| !line.trim().is_empty())
+                        .count()
+                })
                 .unwrap_or(0);
             if filled < 1 {
                 return Err("errors:quizz.microLessonEmpty");
@@ -703,10 +708,7 @@ mod tests {
             "cooldown": 5,
             "time": 60
         });
-        assert_eq!(
-            validate_question(&q),
-            Err("errors:quizz.microLessonEmpty")
-        );
+        assert_eq!(validate_question(&q), Err("errors:quizz.microLessonEmpty"));
     }
 
     fn slider(min: f64, max: f64, correct: f64, step: f64) -> Value {
