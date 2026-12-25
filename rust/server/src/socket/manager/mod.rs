@@ -470,24 +470,11 @@ mod aw2_list_scope_tests {
     use socketioxide::extract::SocketRef;
     use sqlx::PgPool;
     use std::sync::Arc;
-    use tokio::sync::{OnceCell, RwLock};
+    use tokio::sync::RwLock;
     use uuid::Uuid;
 
-    static MIGRATED: OnceCell<()> = OnceCell::const_new();
-
     async fn pool() -> PgPool {
-        let url = std::env::var("DATABASE_URL")
-            .or_else(|_| std::env::var("TEST_DATABASE_URL"))
-            .expect("DATABASE_URL or TEST_DATABASE_URL is required");
-        MIGRATED
-            .get_or_init(|| async {
-                std::env::set_var("DATABASE_URL", &url);
-                assert_eq!(crate::migrate::execute_migrate().await, 0);
-            })
-            .await;
-        PgPool::connect(&url)
-            .await
-            .expect("connect to disposable test database")
+        crate::migrate::tests::disposable_test_pool().await
     }
 
     async fn create_user_with_role(pool: &PgPool, prefix: &str, role: &str) -> i64 {
@@ -750,15 +737,27 @@ mod aw2_list_scope_tests {
             row_ids(&admin_own_rows)
         );
 
-        // Admin rights unchanged: update on teacher_own succeeded, yet refresh keeps "own" filter.
+        // Admin rights unchanged: update on teacher_own succeeded, yet refresh keeps "own" filter
+        // and retains existing own entries.
         assert!(admin_update_events
             .iter()
             .any(|(event, _)| event == catalog_events::ADD_SUCCESS));
+        assert!(find_row(&admin_update_rows, &admin_own).is_some());
+        assert!(find_row(&admin_update_rows, &admin_global).is_some());
         assert!(find_row(&admin_update_rows, &teacher_own).is_none());
+        assert!(find_row(&admin_update_rows, &teacher_global).is_none());
+
         assert!(find_row(&admin_add_rows, &admin_added_id).is_some());
+        assert!(find_row(&admin_add_rows, &admin_own).is_some());
+        assert!(find_row(&admin_add_rows, &admin_global).is_some());
         assert!(find_row(&admin_add_rows, &teacher_own).is_none());
+        assert!(find_row(&admin_add_rows, &teacher_global).is_none());
+
+        assert!(find_row(&admin_del_rows, &admin_own).is_some());
+        assert!(find_row(&admin_del_rows, &admin_global).is_some());
         assert!(find_row(&admin_del_rows, &admin_added_id).is_none());
         assert!(find_row(&admin_del_rows, &teacher_own).is_none());
+        assert!(find_row(&admin_del_rows, &teacher_global).is_none());
 
         // Admin "global": global entries of both owners, all editable by admin.
         assert!(find_row(&admin_global_rows, &admin_global).is_some());
@@ -813,6 +812,11 @@ mod aw2_list_scope_tests {
             last_event(&teacher_del_events, catalog_events::ERROR),
             "errors:catalog.notFound"
         );
+        let teacher_del_rows = last_event(&teacher_del_events, catalog_events::DATA);
+        assert!(find_row(teacher_del_rows, &teacher_own).is_some());
+        assert!(find_row(teacher_del_rows, &teacher_global).is_some());
+        assert!(find_row(teacher_del_rows, &admin_global).is_some());
+        assert!(find_row(teacher_del_rows, &admin_own).is_none());
     }
 
     #[tokio::test]
@@ -829,6 +833,7 @@ mod aw2_list_scope_tests {
         let mut ids = Vec::new();
         for (name, owner, is_global) in [
             ("admin-own", admin, false),
+            ("admin-own-ephemeral", admin, false),
             ("admin-global", admin, true),
             ("teacher-own", teacher, false),
             ("teacher-global", teacher, true),
@@ -861,7 +866,9 @@ mod aw2_list_scope_tests {
             }
             ids.push(id);
         }
-        let [admin_own, admin_global, teacher_own, teacher_global] = ids.as_slice() else {
+        let [admin_own, admin_own_ephemeral, admin_global, teacher_own, teacher_global] =
+            ids.as_slice()
+        else {
             unreachable!()
         };
 
@@ -881,7 +888,7 @@ mod aw2_list_scope_tests {
         let admin_own_events = collect_until(&admin_client, media_events::DATA).await;
         let admin_own_rows = last_event(&admin_own_events, media_events::DATA).clone();
 
-        // Staying in "own", a refused delete refreshes with "own" only.
+        // Staying in "own", a refused delete and an own delete keep remaining own items visible.
         admin_client
             .emit(
                 media_events::DELETE,
@@ -890,6 +897,12 @@ mod aw2_list_scope_tests {
             .await;
         let admin_refresh_events = collect_until(&admin_client, media_events::DATA).await;
         let admin_refresh_rows = last_event(&admin_refresh_events, media_events::DATA).clone();
+
+        admin_client
+            .emit(media_events::DELETE, json!({ "id": admin_own_ephemeral }))
+            .await;
+        let admin_own_del_events = collect_until(&admin_client, media_events::DATA).await;
+        let admin_own_del_rows = last_event(&admin_own_del_events, media_events::DATA).clone();
 
         admin_client
             .emit(media_events::LIST, json!({ "scope": "global" }))
@@ -955,6 +968,7 @@ mod aw2_list_scope_tests {
 
         // Admin "own": only admin's own media.
         assert!(find_row(&admin_own_rows, admin_own).is_some());
+        assert!(find_row(&admin_own_rows, admin_own_ephemeral).is_some());
         assert!(find_row(&admin_own_rows, admin_global).is_some());
         assert!(
             find_row(&admin_own_rows, teacher_own).is_none(),
@@ -966,8 +980,17 @@ mod aw2_list_scope_tests {
             "admin 'own' leaked teacher's global media: {:?}",
             row_ids(&admin_own_rows)
         );
+        assert!(find_row(&admin_refresh_rows, admin_own).is_some());
+        assert!(find_row(&admin_refresh_rows, admin_own_ephemeral).is_some());
+        assert!(find_row(&admin_refresh_rows, admin_global).is_some());
         assert!(find_row(&admin_refresh_rows, teacher_own).is_none());
         assert!(find_row(&admin_refresh_rows, teacher_global).is_none());
+
+        assert!(find_row(&admin_own_del_rows, admin_own).is_some());
+        assert!(find_row(&admin_own_del_rows, admin_global).is_some());
+        assert!(find_row(&admin_own_del_rows, admin_own_ephemeral).is_none());
+        assert!(find_row(&admin_own_del_rows, teacher_own).is_none());
+        assert!(find_row(&admin_own_del_rows, teacher_global).is_none());
 
         // Admin "global": global media of both owners.
         assert!(find_row(&admin_global_rows, admin_global).is_some());
@@ -1006,6 +1029,15 @@ mod aw2_list_scope_tests {
             last_event(&teacher_del_events, media_events::ERROR),
             "errors:media.notFound"
         );
+        let teacher_del_rows = last_event(&teacher_del_events, media_events::DATA);
+        assert!(find_row(teacher_del_rows, teacher_own).is_some());
+        assert!(find_row(teacher_del_rows, teacher_global).is_some());
+        assert!(find_row(teacher_del_rows, admin_global).is_some());
+        assert!(find_row(teacher_del_rows, admin_own).is_none());
+
+        assert!(find_row(&admin_del_rows, admin_own).is_some());
+        assert!(find_row(&admin_del_rows, admin_global).is_some());
+        assert!(find_row(&admin_del_rows, teacher_global).is_some());
         assert!(find_row(&admin_del_rows, teacher_own).is_none());
     }
 

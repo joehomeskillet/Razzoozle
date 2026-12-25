@@ -1095,12 +1095,7 @@ mod tests {
         use axum::http::Request;
         use tower::ServiceExt;
 
-        let url = std::env::var("DATABASE_URL")
-            .or_else(|_| std::env::var("TEST_DATABASE_URL"))
-            .expect("DATABASE_URL or TEST_DATABASE_URL is required");
-        std::env::set_var("DATABASE_URL", &url);
-        assert_eq!(crate::migrate::execute_migrate().await, 0);
-        let pool = sqlx::PgPool::connect(&url).await.unwrap();
+        let pool = crate::migrate::tests::disposable_test_pool().await;
 
         let admin = users::create_user(
             &pool,
