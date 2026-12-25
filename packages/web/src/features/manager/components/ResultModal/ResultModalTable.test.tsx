@@ -1,0 +1,154 @@
+// Renders the real ResultModalTable through ResultModalProvider.
+// Vitest runs in node, so markup comes from the server renderer.
+
+import type { GameResult } from "@razzoozle/common/types/game"
+import { ResultModalProvider } from "@razzoozle/web/features/manager/contexts/result-modal-context"
+import ResultModalTable from "@razzoozle/web/features/manager/components/ResultModal/ResultModalTable"
+import managerDe from "@razzoozle/web/locales/de/manager.json"
+import { createInstance } from "i18next"
+import { renderToStaticMarkup } from "react-dom/server"
+import { I18nextProvider } from "react-i18next"
+import { describe, expect, it } from "vitest"
+
+type ScoreRow = {
+  name: string
+  points: number
+}
+
+const makeResult = (rows: readonly ScoreRow[]): GameResult => ({
+  id: "result-gk05",
+  subject: "Probe",
+  date: "2026-12-24T00:00:00.000Z",
+  players: rows.map((row, index) => ({
+    username: row.name,
+    points: row.points,
+    rank: index + 1,
+  })),
+  questions: [
+    {
+      question: "Welche Reihenfolge?",
+      type: "choice",
+      answers: ["A", "B"],
+      solutions: [0],
+      cooldown: 3,
+      time: 5,
+      playerAnswers: rows.map((row) => ({
+        playerName: row.name,
+        answerId: 0,
+      })),
+    },
+  ],
+})
+
+const renderTable = async (result: GameResult) => {
+  const i18n = createInstance()
+
+  await i18n.init({
+    lng: "de",
+    fallbackLng: false,
+    ns: ["manager"],
+    resources: { de: { manager: managerDe } },
+  })
+
+  return renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <ResultModalProvider result={result} onClose={() => {}}>
+        <ResultModalTable />
+      </ResultModalProvider>
+    </I18nextProvider>,
+  )
+}
+
+const bodyRows = (markup: string): string[] => {
+  const bodyStart = markup.indexOf("<tbody")
+  const body = bodyStart >= 0 ? markup.slice(bodyStart) : markup
+
+  return body
+    .split("<tr")
+    .slice(1)
+    .map((row) =>
+      row
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+}
+
+const trailingPoints = (row: string): string => {
+  const match = /(\d+)$/.exec(row)
+
+  if (!match?.[1]) {
+    throw new Error(`no points in row: ${row}`)
+  }
+
+  return match[1]
+}
+
+const playerLabel = (row: string): string => {
+  const match = /Spieler \d+/.exec(row)
+
+  if (!match) {
+    throw new Error(`no player in row: ${row}`)
+  }
+
+  return match[0]
+}
+
+describe("ResultModalTable", () => {
+  it("labels the column Gesamtpunkte and sorts totals descending", async () => {
+    // Engine order, not score order. 898 stands before 1796.
+    const rows: ScoreRow[] = [
+      { name: "Ada", points: 898 },
+      { name: "Bea", points: 3213 },
+      { name: "Cleo", points: 1796 },
+      { name: "Dora", points: 2858 },
+    ]
+    const result = makeResult(rows)
+    const question = result.questions[0]
+
+    if (!question) {
+      throw new Error("fixture missing question")
+    }
+
+    const answerNames = question.playerAnswers.map((pa) => pa.playerName)
+    const playerNames = result.players.map((player) => player.username)
+    const playerPoints = result.players.map((player) => player.points)
+
+    const markup = await renderTable(result)
+    const rendered = bodyRows(markup)
+
+    expect(markup).toContain("Gesamtpunkte")
+    expect(markup).not.toContain(">Punkte<")
+    expect(rendered.map(trailingPoints)).toEqual([
+      "3213",
+      "2858",
+      "1796",
+      "898",
+    ])
+    expect(question.playerAnswers.map((pa) => pa.playerName)).toEqual(
+      answerNames,
+    )
+    expect(result.players.map((player) => player.username)).toEqual(playerNames)
+    expect(result.players.map((player) => player.points)).toEqual(playerPoints)
+  })
+
+  it("keeps the original order when two totals tie", async () => {
+    // Bea (index 1) and Dina (index 3) share 500. Bea stays ahead of Dina.
+    const result = makeResult([
+      { name: "Ann", points: 100 },
+      { name: "Bea", points: 500 },
+      { name: "Cara", points: 900 },
+      { name: "Dina", points: 500 },
+    ])
+
+    const rendered = bodyRows(await renderTable(result))
+
+    expect(rendered.map(playerLabel)).toEqual([
+      "Spieler 3",
+      "Spieler 2",
+      "Spieler 4",
+      "Spieler 1",
+    ])
+    expect(rendered.map(trailingPoints)).toEqual(["900", "500", "500", "100"])
+  })
+})

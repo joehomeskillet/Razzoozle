@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
+import { renderToStaticMarkup } from "react-dom/server"
 import type { QuestionTypeDisplay, ResponsesDisplayProps } from "./questionTypeDisplays"
 import {
   QUESTION_TYPE_DISPLAYS,
@@ -81,5 +82,46 @@ describe("questionTypeDisplays", () => {
       answers: ["a"],
     }
     expect(props.question).toBe("test")
+  })
+
+  const matchingBase: ResponsesDisplayProps = {
+    question: "Zuordnen",
+    responses: {},
+    solutions: [],
+    answers: [],
+  }
+
+  function renderMatching(props: Partial<ResponsesDisplayProps>): string {
+    const display = QUESTION_TYPE_DISPLAYS.matching
+    if (!display) {
+      throw new Error("matching display is not registered")
+    }
+    return renderToStaticMarkup(<>{display({ ...matchingBase, ...props })}</>)
+  }
+
+  it("matching display shows left → right pairs from correctAnswer", () => {
+    const html = renderMatching({
+      correctMatches: ["Welpe", "Fohlen", "Küken"],
+      correctAnswer: "Hund → Welpe · Pferd → Fohlen · Huhn → Küken",
+    })
+
+    expect(html).toContain("game:matching.correctMatches")
+    expect(html).toContain("Hund → Welpe")
+    expect(html).toContain("Pferd → Fohlen")
+    expect(html).toContain("Huhn → Küken")
+    expect(html).not.toContain(">Welpe<")
+  })
+
+  it("matching display falls back to correctMatches when the pair count differs", () => {
+    const html = renderMatching({
+      correctMatches: ["Welpe · klein", "Fohlen"],
+      correctAnswer: "Hund → Welpe · klein · Pferd → Fohlen",
+    })
+
+    expect(html).toContain("Welpe · klein")
+    expect(html).toContain(">Fohlen<")
+    expect(html).not.toContain("Hund → Welpe")
+    expect(html).not.toContain("Pferd → Fohlen")
+    expect(html).not.toContain(">klein<")
   })
 })
