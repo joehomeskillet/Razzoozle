@@ -332,7 +332,7 @@ describe("RejoinQrDialog", () => {
     [STATUS.SHOW_QUESTION, STATUS.PAUSED, "Spiel pausieren", "Spiel fortsetzen"],
     [STATUS.PAUSED, STATUS.SHOW_QUESTION, "Spiel fortsetzen", "Spiel pausieren"],
   ] as const)("only sends one command for a double click from %s", async (screen, next, first, second) => {
-    const render = (statusName: typeof screen | typeof next) => {
+    const render = (statusName: typeof screen) => {
       useManagerStore.getState().setStatus(statusName, { question: "Q", cooldown: 15 })
       root?.render(<div><RejoinQrDialog inviteCode="123456" statusName={statusName} /></div>)
     }

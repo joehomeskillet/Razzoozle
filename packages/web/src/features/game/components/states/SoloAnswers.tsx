@@ -60,9 +60,9 @@ interface Props {
 }
 
 /** The fields, pin or order that a saved answer carries as JSON. */
-function parseEntry<T>(text: string | undefined): T | null {
+function parseEntry(text: string | undefined): unknown {
   try {
-    return text ? (JSON.parse(text) as T) : null
+    return text ? JSON.parse(text) : null
   } catch {
     return null
   }
@@ -149,17 +149,17 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     Array<string | null>
   >(() =>
     question.type === "wortarten"
-      ? parseEntry<string[]>(restored?.answerText) ?? new Array(question.tokens?.length ?? 0).fill(null)
+      ? (parseEntry(restored?.answerText) as string[] | null) ?? new Array(question.tokens?.length ?? 0).fill(null)
       : [],
   )
   const [slotSelections, setSlotSelections] = useState<SlotSelections>(() => {
     const slots = question.type === "fill-blank" ? question.slots
       : question.type === "matching" ? question.leftItems : undefined
     if (!slots) return []
-    return parseEntry<SlotSelections>(restored?.answerText) ?? new Array(slots.length).fill(null)
+    return (parseEntry(restored?.answerText) as SlotSelections | null) ?? new Array(slots.length).fill(null)
   })
   const [pinPoint, setPinPoint] = useState<PinPoint | null>(() =>
-    question.type === "drop-pin" ? parseEntry<PinPoint>(restored?.answerText) : null,
+    question.type === "drop-pin" ? (parseEntry(restored?.answerText) as PinPoint | null) : null,
   )
   const [openTokenIndex, setOpenTokenIndex] = useState<number | null>(null)
   const [submitted, setSubmitted] = useState(false)
@@ -264,7 +264,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
 
   // Sequencing: bank and placed items (in tap order)
   const [placedSequencingItems, setPlacedSequencingItems] = useState<SequencingItem[]>(() => {
-    const ids = isSequencing ? parseEntry<string[]>(restored?.answerText) ?? [] : []
+    const ids = isSequencing ? (parseEntry(restored?.answerText) as string[] | null) ?? [] : []
     return ids.flatMap((id) => question.shuffledItems?.find((item) => item.id === id) ?? [])
   })
   const [bankSequencingItems, setBankSequencingItems] = useState<SequencingItem[]>(() =>

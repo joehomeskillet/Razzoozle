@@ -31,5 +31,5 @@ it("keeps strikethrough, explicit links and every character of bare addresses", 
 it("sends entities, block syntax and unsafe links through the restricted parser", () => {
   expect(render("Salt &amp; pepper")).toBe('<span class="">Salt &amp; pepper</span>')
   expect(render("1. A choice")).toBe('<span class="">\nA choice\n</span>')
-  expect(render("[text](javascript:alert%281%29)")).not.toContain("javascript:")
+  expect(render("[text](javascript:alert%281%29)")).not.toMatch(/javascript/iu)
 })
