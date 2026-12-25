@@ -21,8 +21,8 @@ fn emit_denied(socket: &SocketRef, reason_key: &str) {
 /// Registers `player:selectConfidence` — pyramid confidence wager during
 /// answer lock-in (gate: `GamePhase::SelectAnswer` only).
 ///
-/// The player UI mounts on SELECT_ANSWER after the regular answer is locked
-/// (see `PyramidConfidenceSelector` + `Answers.tsx`). Votes are stored until
+/// The player UI mounts on the party route after the regular answer is locked.
+/// Votes are stored until
 /// the result dwell ends; resolution is applied once via
 /// [`crate::socket::manager::game_flow::pyramid_confidence::resolve_pyramid_confidence`]
 /// so the stake lands before the climb re-projects (scene-quality §7.2).
@@ -89,7 +89,7 @@ async fn handle_select_confidence(
         return;
     }
 
-    // Wager is cast before reveal (client mounts on SELECT_ANSWER).
+    // Wager is cast before reveal (the client usually shows WAIT).
     // ShowResult is post-reveal — votes there would race resolve and be dropped.
     if game.engine.phase != GamePhase::SelectAnswer {
         tracing::warn!(

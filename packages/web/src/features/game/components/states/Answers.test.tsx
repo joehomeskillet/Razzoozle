@@ -1,6 +1,5 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, it, vi } from "vitest"
 import { useAnswerStore } from "../../stores/answer"
 import { usePlayerStore } from "../../stores/player"
@@ -442,40 +441,6 @@ function installAnswerDom(): DomNode {
   return container
 }
 
-function sequencingCards(html: string): Array<{ position: number; label: string; state: "correct" | "wrong" }> {
-  const marker = 'class="tabular-nums opacity-70">'
-  const cards: Array<{ position: number; label: string; state: "correct" | "wrong" }> = []
-  let from = 0
-  while (from < html.length) {
-    const at = html.indexOf(marker, from)
-    if (at < 0) break
-    const innerOpen = html.lastIndexOf("<span", at)
-    const outerOpen = innerOpen > 0 ? html.lastIndexOf("<span", innerOpen - 1) : -1
-    const outerTagEnd = outerOpen >= 0 ? html.indexOf(">", outerOpen) : -1
-    if (innerOpen < 0 || outerOpen < 0 || outerTagEnd < 0 || outerTagEnd >= innerOpen) {
-      throw new Error("sequencing card is missing its own wrapper")
-    }
-    const outerTag = html.slice(outerOpen, outerTagEnd)
-    const correct = outerTag.includes("bg-[var(--state-correct)]")
-    const wrong = outerTag.includes("bg-[var(--state-wrong)]")
-    if (correct === wrong) {
-      throw new Error("sequencing card is missing its own state class")
-    }
-    const after = html.slice(at + marker.length)
-    const numberEnd = after.indexOf("</span>")
-    const labelEnd = after.indexOf("<", numberEnd + "</span>".length)
-    const position = Number(after.slice(0, numberEnd).replace(".", ""))
-    const label = after.slice(numberEnd + "</span>".length, labelEnd)
-    cards.push({
-      position,
-      label,
-      state: correct ? "correct" : "wrong",
-    })
-    from = at + marker.length
-  }
-  return cards
-}
-
 function submitSequencing(container: DomNode, placedLabels: string[]) {
   const player = usePlayerStore.getState()
   player.setGameId("game-1")
@@ -524,34 +489,6 @@ afterEach(() => {
   useAnswerStore.getState().setSubmittedChunks(undefined)
 })
 
-it("shows the Pyramid confidence wager for a player who reconnects after answering", () => {
-  vi.stubGlobal("localStorage", { getItem: () => "test-token" })
-  const player = usePlayerStore.getState()
-  player.setGameId("game-1")
-  player.setPlayer({ username: "Ada" })
-  player.receivePyramidExperienceTransition({
-    mode: "pyramidClimb",
-    phase: "question",
-    revision: 1,
-    payload: {
-      mode: "pyramid",
-      data: {
-        stepCount: 9,
-        background: { seed: "1", recipeVersion: 1 },
-        teamSteps: [
-          { teamId: "blue", name: "Blue", rank: 1, score: 10, step: 1, delta: 1, answeredCount: 1, memberCount: 1 },
-        ],
-      },
-    },
-  })
-  useAnswerStore.getState().setAlreadyAnswered("game-1", true)
-
-  const markup = renderToStaticMarkup(
-    <Answers data={{ question: "Which answer?", answers: ["A", "B"], time: 20, totalPlayer: 1 }} />,
-  )
-  expect(markup).toContain('data-testid="pyramid-confidence-selector"')
-})
-
 it.each([
   {
     title: "marks every sequencing card correct when the submitted order matches",
@@ -577,11 +514,7 @@ it.each([
   const sent = socketEmit.mock.calls.at(-1)?.[1] as { data?: { answerText?: string } } | undefined
   expect(sent?.data?.answerText).toBe(JSON.stringify(ids))
 
-  act(() => activeRoot?.unmount())
-  activeRoot = null
-  vi.unstubAllGlobals()
-
-  const html = renderToStaticMarkup(
+  act(() => activeRoot?.render(
     <Result
       audience="player"
       data={{
@@ -596,8 +529,13 @@ it.each([
         items: SEQUENCING_ITEMS,
       }}
     />,
-  )
-  const cards = sequencingCards(html)
-  expect(cards.map((card) => card.label)).toEqual(placed)
-  expect(cards.map((card) => card.state)).toEqual(states)
+  ))
+  const [order] = container.querySelectorAll('[aria-label="game:sequencing.yourOrder"]')
+  const cards = order.children[0].children
+  expect(cards.map((card) => card.textContent)).toEqual(placed.map((label, i) => `${i + 1}.${label}`))
+  for (const [index, card] of cards.entries()) {
+    const opposite = states[index] === "correct" ? "wrong" : "correct"
+    expect(card.className.split(" ")).toContain(`bg-[var(--state-${states[index]})]`)
+    expect(card.className.split(" ")).not.toContain(`bg-[var(--state-${opposite})]`)
+  }
 })

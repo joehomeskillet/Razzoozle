@@ -9,6 +9,7 @@ import PluginRenderSlot from "@razzoozle/web/features/game/components/PluginRend
 import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/FlowerPowerupVote"
 import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
 import PlayerFinalResults from "@razzoozle/web/features/game/components/player/PlayerFinalResults"
+import PyramidConfidenceSelector from "@razzoozle/web/features/game/components/player/PyramidConfidenceSelector"
 import type { FlowerBattleSeasonHudState } from "@razzoozle/web/experiences/flower-battle/flower-battle-scene.types"
 import type { TargetVoteSelection } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 import { TARGETED_POWERUP_IDS } from "@razzoozle/web/features/game/components/player/hooks/useTargetTeamVote"
@@ -104,6 +105,7 @@ export const PlayerGamePage = () => {
     reset,
     flowerBattlePlayerStatus,
     pyramidPlayerStatus,
+    pyramidTeamSteps,
     pyramidStepCount,
     deepSeaPlayerStatus,
     hydratePyramidPlayerStatus,
@@ -121,6 +123,7 @@ export const PlayerGamePage = () => {
   const { setQuestionStates, setDisplayOrder } = useQuestionStore()
   const setLowLatencyActive = useLowLatencyStore((s) => s.setActive)
   const setAlreadyAnswered = useAnswerStore((s) => s.setAlreadyAnswered)
+  const alreadyAnswered = useAnswerStore((s) => s.alreadyAnswered && s.gameId === gameIdParam)
   const { t } = useTranslation()
   // PyramidClimb teamSteps LWW (WP-pyr-p6-b2 / conf-1 confidence follow-up).
   usePyramidPlayerStatusSync()
@@ -398,6 +401,11 @@ export const PlayerGamePage = () => {
     status.name,
     flowerBattlePlayerStatus,
   )
+  const isPyramidClimb = pyramidPlayerStatus?.gameId === gameIdParam || Boolean(pyramidTeamSteps?.length)
+  const showPyramidConfidence = isPyramidClimb && (
+    (status.name === STATUS.WAIT && status.data?.text === "game:waitingForAnswers") ||
+    (status.name === STATUS.SELECT_ANSWER && alreadyAnswered)
+  )
 
   // Issue 1388: Server-side target window starts on POWERUP_SELECTED emit and
   // runs independently of client phase (targetVote.deadlineAtServerMs).
@@ -460,6 +468,7 @@ export const PlayerGamePage = () => {
             data={status.data as never}
           />
         )}
+        {showPyramidConfidence && <PyramidConfidenceSelector gameId={gameIdParam} />}
         {CurrentComponent && (
           <PluginRenderSlot status={status.name} data={status.data} />
         )}

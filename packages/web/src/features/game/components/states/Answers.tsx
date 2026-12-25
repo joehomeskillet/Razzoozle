@@ -2,6 +2,7 @@ import { EVENTS, MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { QuestionMediaType } from "@razzoozle/common/types/game"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
+import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { GameHud } from "@razzoozle/web/features/game/components/stage/GameHud"
 import { QuestionStage } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import { buildWortartenAnswer } from "@razzoozle/web/features/game/components/answers/buildWortartenAnswer"
@@ -12,7 +13,7 @@ import { SequencingBoard, type SequencingBoardValue } from "@razzoozle/web/featu
 import SentenceBuilderBoard from "@razzoozle/web/features/game/components/answers/SentenceBuilderBoard"
 import SliderInput from "@razzoozle/web/features/game/components/answers/SliderInput"
 import { sliderMidpoint } from "@razzoozle/web/features/game/utils/slider"
-import TypeAnswerInput from "@razzoozle/web/features/game/components/answers/TypeAnswerInput"
+import TypeAnswerInput, { type TextAnswerFieldProps } from "@razzoozle/web/features/game/components/answers/TypeAnswerInput"
 import WortartenPicker from "@razzoozle/web/features/game/components/answers/WortartenPicker"
 import { SlotDropdownBoard, type SlotSelections } from "@razzoozle/web/features/game/components/answers/SlotDropdownBoard"
 import { HotspotImage, type PinPoint } from "@razzoozle/web/features/game/components/answers/HotspotImage"
@@ -20,7 +21,6 @@ import { WordCloudDisplay } from "@razzoozle/web/features/game/components/answer
 import { BrainstormBoard } from "@razzoozle/web/features/game/components/answers/BrainstormBoard"
 import { ConfidenceSelector, type ConfidenceLevel } from "@razzoozle/web/features/game/components/answers/ConfidenceSelector"
 import { MicroLessonViewer } from "@razzoozle/web/features/game/components/answers/MicroLessonViewer"
-import PyramidConfidenceSelector from "@razzoozle/web/features/game/components/player/PyramidConfidenceSelector"
 
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
 import {
@@ -35,7 +35,7 @@ import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { hapticTap } from "@razzoozle/web/features/game/utils/haptics"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import useSound from "use-sound"
 import { v7 as uuid } from "uuid"
@@ -48,6 +48,8 @@ interface Props {
 // hint. We do NOT resend — a missing ack just means the network is slow; the
 // server is idempotent and will count the first arrival.
 const ACK_PENDING_HINT_MS = 800
+// Matches the UTF-8 byte limit in rust/server/src/socket/player/answer.rs.
+const MAX_ANSWER_TEXT_BYTES = 400
 
 const Answers = ({
   data,
@@ -81,7 +83,8 @@ const Answers = ({
   },
 }: Props) => {
   const { socket } = useSocket()
-  const { player, gameId, pyramidPlayerStatus, pyramidTeamSteps } = usePlayerStore()
+  const { player, gameId } = usePlayerStore()
+  const audience = useGameAudience()
   const muted = useSoundStore((s) => s.muted)
   const llActive = useLowLatencyStore((s) => s.active)
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
@@ -98,11 +101,6 @@ const Answers = ({
   const setSubmittedSlotIndices = useAnswerStore(
     (s) => s.setSubmittedSlotIndices,
   )
-  // PyramidClimb: show confidence wager UI on the answer screen (WP conf-1).
-  const isPyramidClimb =
-    pyramidPlayerStatus != null ||
-    (pyramidTeamSteps != null && pyramidTeamSteps.length > 0)
-
   // Low-latency mode is active for THIS question when the master flag is on and
   // the payload actually carried a server deadline to count down from.
   const hasServerDeadline = typeof answerDeadlineAtServerMs === "number"
@@ -120,6 +118,7 @@ const Answers = ({
   const isDropPin = type === "drop-pin" && !!media?.url
   const isWordCloud = type === "word-cloud"
   const isBrainstorm = type === "brainstorm"
+  const isFreeText = isTypeAnswer || isWordCloud || isBrainstorm
   const isConfidence = type === "confidence"
   const isMicroLesson = type === "micro-lesson"
   // choice / boolean / poll share the same tile grid; poll intentionally has no
@@ -148,8 +147,12 @@ const Answers = ({
   // Multiple-select: the set of option keys the player has toggled on. Reset to
   // [] per question via remount (same lifecycle as `selectedKey`/`submitted`).
   const [multiSelectedKeys, setMultiSelectedKeys] = useState<number[]>([])
-  // Type-answer: the free-text the player is entering. Reset likewise per question.
+  // Keep the free-text draft until the question changes, including on rejection.
   const [textAnswer, setTextAnswer] = useState("")
+  const [textError, setTextError] = useState<"errors:game.invalidAnswer" | "errors:game.answerTextTooLong">()
+  const [textAnswerAccepted, setTextAnswerAccepted] = useState(false)
+  const textInputRef = useRef<HTMLInputElement>(null)
+  const textErrorId = useId()
   // Mathematik: the numeric answer the player is entering. Reset per question.
   const [mathematikAnswer, setMathematikAnswer] = useState("")
   // Wortarten: the POS label string the player picked for each token (null =
@@ -378,9 +381,7 @@ const Answers = ({
     })
   }
 
-  // Type-answer: submit the trimmed free-text. Sends the sentinel answerKey: -1
-  // plus answerText. Reuses the same clientMessageId pattern slider uses so the
-  // server can dedup in low-latency mode (omitted in normal mode).
+  // Type-answer, brainstorm and word cloud use the same free-text wire format.
   const submitTextAnswer = () => {
     if (!player || !gameId || submitted) {
       return
@@ -391,9 +392,15 @@ const Answers = ({
     if (!trimmed) {
       return
     }
+    if (new TextEncoder().encode(trimmed).byteLength > MAX_ANSWER_TEXT_BYTES) {
+      setTextError("errors:game.answerTextTooLong")
+      textInputRef.current?.focus()
+      return
+    }
 
     const clientMessageId = lowLatency ? uuid() : undefined
 
+    setTextError(undefined)
     setSubmitted(true)
     sfxPop()
     hapticTap()
@@ -408,85 +415,7 @@ const Answers = ({
     })
     setSubmittedText(trimmed)
 
-    if (lowLatency) {
-      armAckPending(clientMessageId)
-    }
-  }
-
-  // Brainstorm: submit one free-text idea. Same wire shape as type-answer
-  // (answerKey: -1 + answerText) — record_answer has no per-type text
-  // requirement for "brainstorm", so this is accepted like any other
-  // free-text answer. The engine only records one answer per player per
-  // question, so — same as type-answer — this locks the board after the
-  // first idea.
-  const submitBrainstormIdea = (text: string) => {
-    if (!player || !gameId || submitted) {
-      return
-    }
-
-    const trimmed = text.trim()
-
-    if (!trimmed) {
-      return
-    }
-
-    const clientMessageId = lowLatency ? uuid() : undefined
-
-    setSubmitted(true)
-    sfxPop()
-    hapticTap()
-    socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, {
-      gameId,
-      data: {
-        answerKey: -1,
-        answerText: trimmed,
-        ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
-      },
-    })
-    setSubmittedText(trimmed)
-
-    if (lowLatency) {
-      armAckPending(clientMessageId)
-    }
-  }
-
-  // Word cloud: submit one free-text word. Same wire shape as type-answer
-  // (answerKey: -1 + answerText) — record_answer has no per-type text
-  // requirement for "word-cloud" (unscored collection format, same as
-  // "brainstorm"), so this is accepted like any other free-text answer. The
-  // engine only records one answer per player per question, so — same as
-  // type-answer — this locks the cloud after the first word.
-  const submitWordCloudWord = (text: string) => {
-    if (!player || !gameId || submitted) {
-      return
-    }
-
-    const trimmed = text.trim()
-
-    if (!trimmed) {
-      return
-    }
-
-    const clientMessageId = lowLatency ? uuid() : undefined
-
-    setSubmitted(true)
-    sfxPop()
-    hapticTap()
-    socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, {
-      gameId,
-      data: {
-        answerKey: -1,
-        answerText: trimmed,
-        ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
-      },
-    })
-    setSubmittedText(trimmed)
-
-    if (lowLatency) {
-      armAckPending(clientMessageId)
-    }
+    armAckPending(clientMessageId)
   }
 
 
@@ -743,6 +672,27 @@ const Answers = ({
     sfxPop()
   })
 
+  useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
+    if (message !== "errors:game.invalidAnswer" || !submitted || resumeAnswered || textAnswerAccepted) return
+
+    setSubmitted(false)
+    if (ackTimerRef.current) {
+      clearTimeout(ackTimerRef.current)
+      ackTimerRef.current = null
+    }
+    pendingMessageIdRef.current = null
+    pendingSentAtRef.current = null
+    setAckPending(false)
+    if (isFreeText) {
+      setSubmittedText(undefined)
+      setTextError(message)
+    }
+  })
+
+  useEffect(() => {
+    if (textError) textInputRef.current?.focus()
+  }, [textError])
+
   // Low-latency answer ack. When the ack for our in-flight answer arrives we
   // clear the "wird gesendet…" hint. Crash-guard every field — a malformed ack
   // must never throw. We do not act on rejection reasons beyond clearing the
@@ -770,6 +720,7 @@ const Answers = ({
     const sentAt = pendingSentAtRef.current
 
     if (sentAt !== null) {
+      if (isFreeText && ack?.accepted === true) setTextAnswerAccepted(true)
       const latency = monoNow() - sentAt
 
       if (Number.isFinite(latency) && latency >= 0) {
@@ -797,10 +748,25 @@ const Answers = ({
   // a tap, or a resumed already-answered state. Normal mode never disables.
   const choiceLocked = (lowLatency && submitted) || resumeAnswered
 
-  // True once the player's answer is locked in: multiple-choice in
-  // low-latency/resumed mode, or any submitted slider / multi-select /
-  // type-answer. Drives GameHud's `submitted` pill (game:hud.answerSaved).
-  const answerLockedIn = choiceLocked || submitted
+  // Free text uses the server's ack or the subsequent WAIT state as confirmation.
+  const showAnswerSaved = (choiceLocked || submitted) && (!isFreeText || resumeAnswered || textAnswerAccepted)
+  const textField: TextAnswerFieldProps = {
+    value: textAnswer,
+    onChange: (value) => {
+      setTextAnswer(value)
+      setTextError(undefined)
+    },
+    inputProps: {
+      ref: textInputRef,
+      "aria-invalid": textError ? true : undefined,
+      "aria-describedby": textError ? textErrorId : undefined,
+    },
+    error: textError && (
+      <p id={textErrorId} role="alert" className="mt-2 rounded-lg bg-state-wrong-soft p-2 text-sm font-semibold text-field-ink">
+        {t(textError, { limit: MAX_ANSWER_TEXT_BYTES })}
+      </p>
+    ),
+  }
 
   // Flower Battle player HUD (FlowerBattlePlayerStatus) is mounted on
   // /party/$gameId (see isFlowerBattleGameplay gating there), not here from
@@ -818,10 +784,10 @@ const Answers = ({
           // Kahoot-style circular countdown. `cooldown` is the remaining
           // seconds (driven by the normal-mode broadcast OR the low-latency
           // server-clock path above); `time` is the question's total time.
-          timer={<CircularTimer seconds={cooldown} total={time} size={72} />}
+          timer={<CircularTimer seconds={cooldown} total={time} size={audience === "player" ? 72 : "clamp(96px, 14vh, 180px)"} />}
           answered={totalAnswer}
           total={totalPlayer}
-          submitted={answerLockedIn}
+          submitted={showAnswerSaved}
           submittedTestId="answer-submitted"
         />
       }
@@ -842,8 +808,7 @@ const Answers = ({
 
       {isTypeAnswer ? (
         <TypeAnswerInput
-          value={textAnswer}
-          onChange={setTextAnswer}
+          {...textField}
           onSubmit={submitTextAnswer}
           disabled={submitted}
           testIdPrefix=""
@@ -960,13 +925,15 @@ const Answers = ({
       ) : isWordCloud ? (
         <WordCloudDisplay
           words={answers?.map((text) => ({ text, count: 1 })) ?? []}
-          onSubmitWord={submitWordCloudWord}
+          onSubmitWord={submitTextAnswer}
+          textField={textField}
           disabled={submitted}
         />
       ) : isBrainstorm ? (
         <BrainstormBoard
           ideas={answers?.map((text, i) => ({ id: String(i), text, upvotes: 1 })) ?? []}
-          onAddIdea={submitBrainstormIdea}
+          onAddIdea={submitTextAnswer}
+          textField={textField}
           disabled={submitted}
         />
       ) : isConfidence ? (
@@ -1001,14 +968,6 @@ const Answers = ({
           displayOrder={displayOrder}
         />
       ) : null}
-
-      {/* PyramidClimb confidence wager — after answer form (WP conf-1).
-          Shown only when the player has submitted an answer and pyramid mode is active. */}
-      {isPyramidClimb && answerLockedIn && gameId && (
-        <div className="mt-4">
-          <PyramidConfidenceSelector gameId={gameId} />
-        </div>
-      )}
 
     </QuestionStage>
   )

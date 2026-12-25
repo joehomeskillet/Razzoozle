@@ -20,6 +20,7 @@
     "gameEnded": "La partita è terminata",
     "gameFull": "Questa partita è piena",
     "invalidAnswer": "Risposta non valida",
+    "answerTextTooLong": "La tua risposta è troppo lunga. Accorciala a un massimo di {{limit}} byte.",
     "kickedByManager": "Sei stato espulso dal gestore",
     "managerAlreadyConnected": "Gestore già connesso",
     "managerDisconnected": "Gestore disconnesso",
