@@ -133,14 +133,18 @@ describe("the player's own word or idea", () => {
 })
 
 it("shows a lesson line by line, as in the live game", () => {
-  const question = ask("micro-lesson", { answers: ["Erstens", "Zweitens"] })
+  const question = ask("micro-lesson", { answers: ["Erstens", "Zweitens", "Drittens"] })
   useSoloStore.setState({ quizzId: "quiz", questions: [question], phase: "answering", answers: [] })
   render(<SoloAnswers quizzId="quiz" question={question} />)
   expect(hasText("Erstens")).toBe(true)
   expect(hasText("Zweitens")).toBe(false)
 
-  act(() => byTestId("microlesson-next").onClick())
+  act(() => byTestId("microlesson-next").onClick({ timeStamp: 50 }))
   expect(hasText("Zweitens")).toBe(true)
+  act(() => byTestId("microlesson-next").onClick({ timeStamp: 200 }))
+  expect(hasText("Zweitens")).toBe(true)
+  act(() => byTestId("microlesson-next").onClick({ timeStamp: 500 }))
+  expect(hasText("Drittens")).toBe(true)
 })
 
 describe("after a reload on the result screen", () => {

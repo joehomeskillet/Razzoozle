@@ -19,6 +19,7 @@
  */
 
 import type { MergedAchievement } from "@razzoozle/common/achievements"
+import { STREAK_CAP, STREAK_STEP } from "@razzoozle/common/constants"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
 import RewardRow from "@razzoozle/web/features/game/components/RewardRow"
@@ -133,7 +134,7 @@ const RewardStack = ({
         icon: <Flame className="size-6 text-orange-500" aria-hidden="true" />,
         title: t("game:streak.streakTitle"),
         value: t("game:streak.streakValue", {
-          percent: 10 * Math.min(streak - 1, 5),
+          percent: Math.round(STREAK_STEP * 100 * Math.min(streak - 1, STREAK_CAP)),
         }),
         accent: "var(--color-primary)",
         durationMs: 4000,

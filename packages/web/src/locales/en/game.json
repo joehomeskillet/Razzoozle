@@ -21,7 +21,7 @@
   "playersJoined": "Players Joined: ",
   "questionPrefix": "Question",
   "rejoin": "Rejoin",
-  "sending": "sending…",
+  "sending": "Sending…",
   "rank": {
     "1": "1st place",
     "2": "2nd place",
@@ -45,8 +45,12 @@
   "usernameLabel": "Nickname",
   "usernamePlaceholder": "Your name",
   "usernameRequired": "Please enter a name",
-  "waitingForAnswers": "Waiting for the players to answer",
+  "waitingForAnswers": "Waiting for everyone else",
   "waitingForPlayers": "Waiting for players",
+  "waitingRoom": {
+    "joined": "You’re in!",
+    "soon": "The game starts soon."
+  },
   "waitingToContinue": "Continuing shortly",
   "wrong": "Too bad",
   "slider": {
@@ -168,7 +172,7 @@
       "desc": "Five correct answers in a row."
     },
     "underdog": {
-      "name": "Underdog",
+      "name": "Comeback Kid",
       "desc": "Overtook someone with a 2000-point lead."
     },
     "perfect_round": {
@@ -176,11 +180,11 @@
       "desc": "Answered five questions in a row correctly."
     },
     "streak_10": {
-      "name": "Ten-Streak",
+      "name": "Ten in a Row",
       "desc": "Ten correct answers in a row — impressive."
     },
     "speedy_gonzales": {
-      "name": "Speedy Gonzales",
+      "name": "Lightning Fast",
       "desc": "Answered correctly in under 0.4 seconds."
     },
     "perfect_game": {
@@ -252,6 +256,7 @@
     "trophies": {
       "title": "Your trophies",
       "empty": "No trophies this round — but keep playing.",
+      "hideAll": "Hide trophies",
       "viewAll": "View all trophies",
       "badgeAria": "{{name}}, {{count}}×",
       "badgeAriaNew": "{{name}}, new, {{count}}×"

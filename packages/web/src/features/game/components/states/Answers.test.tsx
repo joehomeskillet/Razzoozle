@@ -590,8 +590,16 @@ it.each([undefined, "choice", "confidence", "micro-lesson"] as const)(
     const container = renderChoice({ type })
     const buttons = () => container.querySelectorAll("button")
 
-    for (let tap = 0; tap < 4; tap += 1) {
-      act(() => buttons().at(-1)?.click())
+    const clock = vi.spyOn(Date, "now")
+    const start = Date.now()
+    try {
+      for (let tap = 0; tap < 4; tap += 1) {
+        // Leave time to read the next slide before tapping again.
+        if (type === "micro-lesson") clock.mockReturnValue(start + tap * 500)
+        act(() => buttons().at(-1)?.click())
+      }
+    } finally {
+      clock.mockRestore()
     }
 
     expect(socketEmit.mock.calls.filter(([event]) => event === EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(1)

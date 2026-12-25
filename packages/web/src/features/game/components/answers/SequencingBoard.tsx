@@ -1,4 +1,5 @@
 import clsx from "clsx"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useStickyActions } from "@razzoozle/web/features/game/audience"
 import { ANSWERS_COLORS, ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
@@ -34,6 +35,10 @@ export function SequencingBoard({
   const isSolo = testIdPrefix === "solo-"
   const hasPortal = useHasActionRowPortal()
   useStickyActions(!hasPortal)
+  // Use the supplied shuffle. Sorting the IDs can reveal the authored order.
+  const [colors] = useState(() => new Map(
+    [...value.placed, ...value.bank].map((chip, index) => [chip.id, ANSWERS_COLORS[index % ANSWERS_COLORS.length]]),
+  ))
 
   const handleBankChipClick = (chip: SequencingItem) => {
     if (disabled) return
@@ -80,7 +85,7 @@ export function SequencingBoard({
             {feedback ? t("game:reveal.noAnswer") : t("game:sequencing.tapHint")}
           </p>
         ) : (
-          value.placed.map((chip, idx) => (
+          value.placed.map((chip) => (
             <button
               key={chip.id}
               type="button"
@@ -91,7 +96,7 @@ export function SequencingBoard({
                 "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] sm:px-4 sm:py-3 md:text-lg",
                 disabled
                   ? "cursor-not-allowed bg-surface-3 text-ink-muted"
-                  : [ANSWERS_COLORS[idx % ANSWERS_COLORS.length], PRESS_FEEDBACK],
+                  : [colors.get(chip.id), PRESS_FEEDBACK],
               )}
               aria-label={t("game:sequencing.removeItem", {
                 label: chip.label,
@@ -109,7 +114,7 @@ export function SequencingBoard({
         {...(isSolo && { "data-testid": "solo-sequencing-bank" })}
       >
         <p className="mb-1.5 text-sm font-semibold text-[color:var(--game-fg)] sm:mb-2">
-          {t("game:sequencing.itemBank")}
+          {t("game:sequencing.itemBank")} ({value.bank.length})
         </p>
         <div className="flex flex-wrap gap-2">
           {value.bank.map((chip, idx) => (
@@ -123,7 +128,7 @@ export function SequencingBoard({
                 "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] sm:px-4 sm:py-3 md:text-lg",
                 disabled
                   ? "cursor-not-allowed bg-surface-3 text-ink-muted"
-                  : [ANSWERS_COLORS[idx % ANSWERS_COLORS.length], PRESS_FEEDBACK],
+                  : [colors.get(chip.id), PRESS_FEEDBACK],
               )}
               aria-label={t("game:sequencing.addItem", {
                 label: chip.label,

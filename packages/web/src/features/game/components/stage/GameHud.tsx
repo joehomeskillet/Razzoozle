@@ -1,6 +1,10 @@
-import type { ReactNode } from "react"
+import { createContext, useContext, type ReactNode } from "react"
+import clsx from "clsx"
 import { useTranslation } from "react-i18next"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
+
+// The live clock is nested inside AnswersHud, the solo clock is a direct child.
+export const CompactTimerContext = createContext(false)
 
 export interface GameHudProps {
   timer?: ReactNode
@@ -28,50 +32,55 @@ export function GameHud({
   // Audience-aware layout: presenter/display uses horizontal large digits,
   // player uses compact row layout.
   const isCompact = audience === "player"
+  const compactTimer = useContext(CompactTimerContext)
+  const hasStatus = submitted || sending
   const labelClass = isCompact ? "text-sm text-field-ink/70" : "text-field-ink"
   const labelStyle = isCompact ? undefined : { fontSize: "clamp(1rem, 2.2vh, 1.75rem)" }
 
   return (
     <div
-      className={`mx-auto w-full max-w-7xl px-2 lg:max-w-[85vw] ${
+      className={clsx(
+        "mx-auto flex w-full max-w-7xl items-center justify-between px-2 font-bold lg:max-w-[85vw]",
         isCompact
-          ? "flex flex-wrap items-center justify-between gap-[var(--game-space-4)] text-lg font-bold text-[color:var(--game-fg)] md:text-xl"
-          : "flex items-center justify-between gap-[var(--game-space-6)] text-2xl font-bold text-[color:var(--game-fg)] md:text-3xl lg:text-[clamp(1.5rem,3vh,2.5rem)]"
-      }`}
+          ? "gap-2 text-lg text-field-ink md:text-xl"
+          : "gap-(--game-space-6) text-2xl text-field-ink md:text-3xl lg:text-[clamp(1.5rem,3vh,2.5rem)]",
+        compactTimer && "max-sm:[@media(height<42rem)]:px-0",
+      )}
     >
       {/* Timer slot */}
       {timer && (
-        <div className="flex flex-col items-center gap-[var(--game-space-2)]">
-          <span className={labelClass} style={labelStyle}>
+        <div className={clsx("flex shrink-0 flex-col items-center gap-2", hasStatus && "col-span-full")}>
+          <span className={clsx(labelClass, compactTimer && "max-sm:[@media(height<42rem)]:hidden")} style={labelStyle}>
             {t("game:hud.time")}
           </span>
-          <div>
+          <div className={compactTimer ? "max-sm:[@media(height<42rem)]:[&_[role=timer]]:max-w-12 max-sm:[@media(height<42rem)]:[&_[role=timer]]:max-h-12" : undefined}>
             {timer}
           </div>
         </div>
       )}
 
-      {/* Answered/Total counter — visually coupled */}
-      {typeof answered === "number" && typeof total === "number" && (
-        <div className="flex flex-col items-center rounded-lg bg-white px-4 py-2 text-[color:var(--color-field-ink)] border border-[var(--border-hairline)] shadow-sm">
-          <span className={labelClass} style={labelStyle}>
-            {t("game:hud.answers")}
-          </span>
-          <span className="tabular-nums">{answered}/{total}</span>
+      <div className={isCompact && hasStatus ? "col-span-full flex min-w-0 flex-1 flex-col items-center gap-1" : "contents"}>
+        {/* Keep the live region mounted. Only an acknowledgement confirms storage. */}
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid={submitted ? submittedTestId : undefined}
+          className={hasStatus
+            ? "max-w-full rounded-full border border-hairline bg-surface px-3 py-1 text-center text-base font-bold wrap-anywhere text-field-ink shadow-sm"
+            : "sr-only"}
+        >
+          {submitted ? t("game:hud.answerSaved") : sending ? t("game:sending") : ""}
         </div>
-      )}
-
-      {/* Answer status pill (appears after answer lock-in). Beside the timer and
-          the counter it does not fit on a phone, so it has its own line there. */}
-      <div
-        role="status"
-        aria-live="polite"
-        data-testid={submitted ? submittedTestId : undefined}
-        className={submitted || sending
-          ? "flex basis-full items-center justify-center rounded-full bg-white sm:basis-auto px-4 py-2 text-sm font-bold text-field-ink border border-hairline shadow-sm"
-          : "sr-only"}
-      >
-        {submitted ? t("game:hud.answerSaved") : sending ? t("game:sending") : ""}
+        {typeof answered === "number" && typeof total === "number" && (
+          <div className={isCompact
+            ? clsx("flex text-sm font-semibold text-field-ink/75", hasStatus ? "flex-wrap justify-center gap-x-1" : "flex-col items-end")
+            : "flex flex-col items-center rounded-lg border border-hairline bg-surface px-4 py-2 text-field-ink shadow-sm"}>
+            <span className={labelClass} style={labelStyle}>
+              {t("game:hud.answers")}
+            </span>
+            <span className="tabular-nums">{answered}/{total}</span>
+          </div>
+        )}
       </div>
     </div>
   )

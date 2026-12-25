@@ -44,8 +44,12 @@
   "usernameLabel": "昵称",
   "usernamePlaceholder": "你的名字",
   "usernameRequired": "请输入名字",
-  "waitingForAnswers": "等待玩家作答",
+  "waitingForAnswers": "等待其他同学作答",
   "waitingForPlayers": "等待玩家",
+  "waitingRoom": {
+    "joined": "你已加入！",
+    "soon": "游戏马上开始。"
+  },
   "waitingToContinue": "马上继续",
   "wrong": "很遗憾",
   "slider": {
@@ -162,7 +166,7 @@
       "desc": "连续答对五题。"
     },
     "underdog": {
-      "name": "黑马",
+      "name": "逆袭之星",
       "desc": "反超了领先 2000 分的对手。"
     },
     "perfect_round": {
@@ -170,7 +174,7 @@
       "desc": "连续答对五道题。"
     },
     "streak_10": {
-      "name": "十连击",
+      "name": "十连对",
       "desc": "连续答对十题 —— 令人惊叹。"
     },
     "speedy_gonzales": {
@@ -246,6 +250,7 @@
     "trophies": {
       "title": "你的奖杯",
       "empty": "本局没有奖杯 —— 继续加油。",
+      "hideAll": "收起奖杯",
       "viewAll": "查看全部奖杯",
       "badgeAria": "{{name}}，{{count}}×",
       "badgeAriaNew": "{{name}}，新，{{count}}×"

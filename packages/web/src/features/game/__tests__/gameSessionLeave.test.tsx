@@ -912,6 +912,14 @@ describe("player route", () => {
     expect(sent(EVENTS.PLAYER.RECONNECT)).toHaveLength(before + 2)
   })
 
+  it("shows the end screen when a previously joined game disappeared while offline", () => {
+    joinLobby()
+    receive(EVENTS.GAME.RESET, "errors:game.notFound")
+    expect(allText(container)).toContain("ended")
+    expect(h.navigate).not.toHaveBeenCalled()
+    expect(h.toastError).not.toHaveBeenCalled()
+  })
+
   it("offers no way back into a game the host has ended", () => {
     joinLobby()
     receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected")

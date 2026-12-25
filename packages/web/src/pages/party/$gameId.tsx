@@ -13,7 +13,7 @@ import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import PluginRenderSlot from "@razzoozle/web/features/game/components/PluginRenderSlot"
 import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/FlowerPowerupVote"
 import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
-import PlayerFinalResults from "@razzoozle/web/features/game/components/player/PlayerFinalResults"
+import PlayerFinalResults, { ownFinalResult } from "@razzoozle/web/features/game/components/player/PlayerFinalResults"
 import PyramidConfidenceSelector from "@razzoozle/web/features/game/components/player/PyramidConfidenceSelector"
 import { ExperienceCanvasErrorBoundary } from "@razzoozle/web/experiences/_core/pixi-host/ExperienceCanvasErrorBoundary"
 import type { FlowerBattleSeasonHudState } from "@razzoozle/web/experiences/flower-battle/flower-battle-scene.types"
@@ -549,12 +549,14 @@ const PlayerGamePage = () => {
       return
     }
 
+    const wasPlaying = usePlayerStore.getState().status != null
     reset()
     setQuestionStates(null)
     reconcileAfterTabReset.current = message === OPENED_IN_OTHER_TAB
     if (!reconcileAfterTabReset.current) useAnswerStore.getState().clearPendingAnswers()
 
-    if (message === "errors:game.managerDisconnected" || message === OPENED_IN_OTHER_TAB) {
+    if (message === "errors:game.managerDisconnected" || message === OPENED_IN_OTHER_TAB ||
+      (wasPlaying && message === "errors:game.notFound")) {
       setEndedMessage(message)
       return
     }
@@ -587,11 +589,23 @@ const PlayerGamePage = () => {
       ? GAME_STATE_COMPONENTS[status.name]
       : null
 
+  const isPyramidClimb = pyramidPlayerStatus?.gameId === gameIdParam || Boolean(pyramidTeamSteps?.length)
+  const votingWhileWaiting = isPyramidClimb && status?.name === STATUS.WAIT &&
+    status.data.text === "game:waitingForAnswers"
+  const showPyramidConfidence = votingWhileWaiting ||
+    (isPyramidClimb && status?.name === STATUS.SELECT_ANSWER && alreadyAnswered)
+
   let announcement = ""
   if (!endedMessage && status?.name === STATUS.WAIT) {
-    announcement = waitAnswer
-      ? `${t(waitAnswer)}. ${t(status.data.text)}`
-      : t(status.data.text)
+    if (status.data.text === "game:waitingForPlayers") {
+      announcement = `${t("game:waitingRoom.joined")} ${t("game:waitingRoom.soon")}`
+    } else if (votingWhileWaiting) {
+      announcement = waitAnswer ? t(waitAnswer) : ""
+    } else {
+      announcement = waitAnswer
+        ? `${t(waitAnswer)}. ${t(status.data.text)}`
+        : t(status.data.text)
+    }
   } else if (!endedMessage && status?.name === STATUS.PAUSED) {
     announcement = `${t("game:pause.paused")} — ${status.data.reason ?? t("game:pause.resumeHint")}`
   } else if (!endedMessage && status?.name === STATUS.SHOW_RESULT) {
@@ -695,11 +709,6 @@ const PlayerGamePage = () => {
     status.name,
     flowerBattlePlayerStatus,
   )
-  const isPyramidClimb = pyramidPlayerStatus?.gameId === gameIdParam || Boolean(pyramidTeamSteps?.length)
-  const showPyramidConfidence = isPyramidClimb && (
-    (status.name === STATUS.WAIT && status.data?.text === "game:waitingForAnswers") ||
-    (status.name === STATUS.SELECT_ANSWER && alreadyAnswered)
-  )
 
   // Issue 1388: Server-side target window starts on POWERUP_SELECTED emit and
   // runs independently of client phase (targetVote.deadlineAtServerMs).
@@ -716,12 +725,14 @@ const PlayerGamePage = () => {
     status.name === STATUS.FINISHED && experienceTransition?.mode !== "classic"
       ? experienceTransition?.resultsProjection
       : undefined
+  const ownRow = experienceFinalResults && ownFinalResult(experienceFinalResults, player?.username)
 
   return (
     <>
       {gameStatusRegion}
       <GameWrapper
         statusName={status.name}
+        hidePlayerPoints={Boolean(experienceFinalResults)}
         contentTransitionKey={flowerBattleGameplay ? "flowerBattle" : undefined}
       >
         {flowerBattleGameplay && flowerBattlePlayerStatus && (
@@ -760,15 +771,22 @@ const PlayerGamePage = () => {
         {experienceFinalResults && (
           <PlayerFinalResults
             projection={experienceFinalResults}
-            playerName={player?.username}
+            ownRow={ownRow}
             endScreen={
               (status.data as CommonStatusDataMap["FINISHED"]).endScreen
             }
           />
         )}
-        {/* The open decision comes before the waiting screen. */}
+        {votingWhileWaiting && waitAnswer && (
+          <p
+            className="text-center text-lg font-bold text-field-ink"
+            data-testid={waitAnswer === "game:hud.answerSaved" ? "answer-submitted" : undefined}
+          >
+            {t(waitAnswer)}
+          </p>
+        )}
         {showPyramidConfidence && <PyramidConfidenceSelector gameId={gameIdParam} />}
-        {CurrentComponent && (
+        {CurrentComponent && !votingWhileWaiting && (
           <CurrentComponent
             // A reconnect can go straight to the question or result of a later round.
             key={status.name === STATUS.SELECT_ANSWER
@@ -779,6 +797,7 @@ const PlayerGamePage = () => {
             {...(status.name === STATUS.FINISHED
               ? {
                   showStandings: !experienceFinalResults?.displayResults?.length,
+                  finalPoints: ownRow?.points,
                   showResultCard: !(
                     experienceFinalResults?.playerRank &&
                     experienceFinalResults.displayResults?.length

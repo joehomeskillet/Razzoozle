@@ -50,6 +50,7 @@ type PresenterLayout = "normal" | "experience-immersive"
 
 type Props = PropsWithChildren & {
   statusName: Status | undefined
+  hidePlayerPoints?: boolean
   // WP-958F-W: when set, pins the animated content subtree key so experience
   // scenes (Flower/Pixi) survive Question → Result → next Question. When omitted,
   // falls back to statusName (classic remount / re-animation behavior).
@@ -87,6 +88,7 @@ type Props = PropsWithChildren & {
 const GameWrapper = ({
   children,
   statusName,
+  hidePlayerPoints,
   contentTransitionKey,
   onNext,
   onBack,
@@ -274,6 +276,7 @@ const GameWrapper = ({
     statusName &&
     statusName !== STATUS.SHOW_ROOM &&
     statusName !== STATUS.SHOW_START &&
+    statusName !== STATUS.FINISHED &&
     (statusName !== STATUS.WAIT || inGameWait)
       ? `${questionStates.current} / ${questionStates.total}`
       : null
@@ -367,7 +370,10 @@ const GameWrapper = ({
                 <div
                   role="status"
                   aria-live="polite"
-                  className="fixed top-0 right-0 left-0 z-50 flex items-center justify-center gap-3 bg-[color:var(--color-field-ink)] px-4 py-2 text-center text-sm font-bold text-white"
+                  className={clsx(
+                    "flex shrink-0 items-center justify-center gap-3 bg-field-ink px-4 py-2 text-center text-sm font-bold text-white",
+                    manager && "fixed inset-x-0 top-0 z-50",
+                  )}
                 >
                   <Loader className="h-5" />
                   {t("common:reconnecting")}
@@ -855,9 +861,11 @@ const GameWrapper = ({
                   <p className="text-[var(--footer-text)]">
                     {player.username}
                   </p>
-                  <div className="rounded-lg border border-[var(--border-hairline)] bg-white px-3 py-1 text-lg text-[color:var(--game-fg)] tabular-nums">
-                    {player.points}
-                  </div>
+                  {!hidePlayerPoints && (
+                    <div className="rounded-lg border border-hairline bg-surface px-3 py-1 text-lg text-field-ink tabular-nums">
+                      {player.points}
+                    </div>
+                  )}
                 </div>
               )}
             </>
