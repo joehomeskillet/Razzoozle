@@ -1159,6 +1159,129 @@ mod tests {
         );
     }
 
+    /// Same throwaway rule as the state-test harness: local, non-default port,
+    /// database name testdb or rzz_*. Checked before any connection.
+    fn disposable_test_db(options: &sqlx::postgres::PgConnectOptions) -> bool {
+        matches!(options.get_host(), "127.0.0.1" | "localhost")
+            && options.get_socket().is_none()
+            && options.get_port() != 5432
+            && options
+                .get_database()
+                .is_some_and(|name| name == "testdb" || name.starts_with("rzz_"))
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL (testdb or rzz_*)"]
+    async fn p1_quiz_index_reads_visibility_rows() {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL must point at a test DB");
+        let options: sqlx::postgres::PgConnectOptions = url.parse().expect("valid test DB URL");
+        assert!(
+            disposable_test_db(&options),
+            "refusing to write fixture rows outside a local throwaway database"
+        );
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(2)
+            .connect_with(options)
+            .await
+            .expect("test DB reachable");
+
+        let suffix = uuid::Uuid::new_v4().simple().to_string();
+        let owner = crate::db::users::create_user(
+            &pool,
+            &format!("p1own{suffix}"),
+            "test-only",
+            "user",
+        )
+        .await
+        .unwrap();
+        let other = crate::db::users::create_user(
+            &pool,
+            &format!("p1oth{suffix}"),
+            "test-only",
+            "user",
+        )
+        .await
+        .unwrap();
+        let public_id = format!("p1pub{suffix}");
+        let own_id = format!("p1mine{suffix}");
+        let foreign_id = format!("p1them{suffix}");
+        for (id, owner_id, visibility) in [
+            (public_id.as_str(), other, "public"),
+            (own_id.as_str(), owner, "private"),
+            (foreign_id.as_str(), other, "private"),
+        ] {
+            sqlx::query(
+                "INSERT INTO quizzes (id, subject, questions, owner_id, visibility) \
+                 VALUES ($1, 'p1', '[]'::jsonb, $2, $3::quiz_visibility)",
+            )
+            .bind(id)
+            .bind(owner_id)
+            .bind(visibility)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        let quiz = Quizz {
+            subject: "P1".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes(
+            [
+                (public_id.clone(), quiz.clone()),
+                (own_id.clone(), quiz.clone()),
+                (foreign_id.clone(), quiz),
+            ]
+            .into(),
+        );
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: Some(pool.clone()),
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        };
+        let owner_token = crate::db::users::mint_session(&pool, owner, 1)
+            .await
+            .unwrap();
+        let mut owner_headers = HeaderMap::new();
+        owner_headers.insert(
+            "authorization",
+            format!("Bearer {owner_token}").parse().unwrap(),
+        );
+
+        let Json(anonymous) =
+            handle_get_quizzes(HeaderMap::new(), axum::extract::State(state.clone())).await;
+        let Json(owned) =
+            handle_get_quizzes(owner_headers, axum::extract::State(state.clone())).await;
+        let solo = handle_get_quiz_solo(
+            ConnectInfo(SocketAddr::from(([10, 91, 0, 1], 1))),
+            Path(foreign_id.clone()),
+            axum::extract::State(state),
+        )
+        .await;
+
+        sqlx::query("DELETE FROM quizzes WHERE id = ANY($1)")
+            .bind(vec![public_id.clone(), own_id.clone(), foreign_id.clone()])
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = ANY($1)")
+            .bind(vec![owner, other])
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert!(anonymous.contains(&public_id), "public row missing: {anonymous:?}");
+        assert!(!anonymous.contains(&own_id), "anonymous index listed a private quiz");
+        assert!(!anonymous.contains(&foreign_id), "anonymous index listed a foreign private quiz");
+        assert!(owned.contains(&public_id));
+        assert!(owned.contains(&own_id), "owner index omitted their private quiz: {owned:?}");
+        assert!(!owned.contains(&foreign_id), "owner index listed a foreign private quiz");
+        assert!(solo.is_ok(), "anonymous direct solo link must stay open");
+    }
+
     #[test]
     fn test_solo_question_wortarten_fields() {
         let question = SoloQuestion {

@@ -23,16 +23,19 @@ enum LeaveAction {
     EndNow,
 }
 
-/// Whether this manager may see the running game. Admins see every game;
-/// everyone else uses the same host check as end/leave (owner user id,
-/// admin bypass, legacy manager client id). The list event has no payload,
-/// so a client-supplied host token cannot widen the result.
+/// Whether this manager may see the running game.
+/// Games with `owner_user_id` use the same host check as end/leave.
+/// A restored game without that id is admin-only: the browser id is shared,
+/// so another teacher on the same browser must not receive the PIN.
+/// The list event has no payload, so a client host token cannot widen it.
 pub(crate) fn game_visible_to_manager(
     game: &crate::state::Game,
     client_id: &str,
     user: &crate::db::users::AuthUser,
 ) -> bool {
-    // Empty payload: listGames has no hostToken, so a client token cannot widen the list.
+    if game.owner_user_id.is_none() {
+        return user.role == "admin";
+    }
     is_game_host(game, &json!({}), client_id, Some(user))
 }
 
@@ -346,12 +349,21 @@ mod tests {
         let seen = pins(&teacher, "client-own");
         assert!(seen.contains(&pin_own));
         assert!(
-            seen.contains(&pin_legacy),
-            "legacy game with this manager client id stays visible"
+            !seen.contains(&pin_legacy),
+            "game without owner_user_id leaked via the browser id"
         );
         assert!(
             !seen.contains(&pin_other),
             "foreign running game pin leaked"
+        );
+        let same_browser = AuthUser {
+            user_id: 8,
+            role: "lehrkraft".into(),
+        };
+        let seen_other_teacher = pins(&same_browser, "client-own");
+        assert!(
+            seen_other_teacher.is_empty(),
+            "another teacher on the same browser saw pins: {seen_other_teacher:?}"
         );
 
         let admin = AuthUser {
@@ -362,5 +374,122 @@ mod tests {
         assert!(seen_admin.contains(&pin_own));
         assert!(seen_admin.contains(&pin_other));
         assert!(seen_admin.contains(&pin_legacy));
+    }
+
+    fn invite_pins(payload: &serde_json::Value) -> Vec<String> {
+        payload
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["inviteCode"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn p1_list_games_event_returns_only_owned_pins() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use razzoozle_protocol::constants::manager::{GAMES_DATA, LIST_GAMES};
+        use razzoozle_protocol::quizz::Quizz;
+        use std::collections::HashMap;
+
+        let registry = empty_registry().await;
+        let (pin_own, pin_other, pin_legacy) = {
+            let mut reg = registry.write().await;
+            let quiz = Quizz {
+                subject: "P1".into(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            };
+            reg.reload_quizzes(HashMap::from([("q".into(), quiz)]));
+            let low = serde_json::json!({ "enabled": false });
+            let (_, pin_own, _) = reg
+                .create_game(
+                    "sock-own".into(),
+                    Some("q".into()),
+                    "shared-browser".into(),
+                    Some(7),
+                    false,
+                    low.clone(),
+                    None,
+                )
+                .unwrap();
+            let (_, pin_other, _) = reg
+                .create_game(
+                    "sock-other".into(),
+                    Some("q".into()),
+                    "shared-browser".into(),
+                    Some(9),
+                    false,
+                    low.clone(),
+                    None,
+                )
+                .unwrap();
+            let (_, pin_legacy, _) = reg
+                .create_game(
+                    "sock-legacy".into(),
+                    Some("q".into()),
+                    "shared-browser".into(),
+                    None,
+                    false,
+                    low,
+                    None,
+                )
+                .unwrap();
+            (pin_own, pin_other, pin_legacy)
+        };
+
+        let (teacher, teacher_socket, teacher_ctx, teacher_server) =
+            connect_with_role(7, "lehrkraft", "shared-browser", registry.clone()).await;
+        let _teacher_server = AbortOnDrop(teacher_server);
+        super::register(&teacher_socket, teacher_ctx);
+        teacher.emit_without_payload(LIST_GAMES).await;
+        let teacher_pins = invite_pins(
+            &teacher
+                .poll_events()
+                .await
+                .into_iter()
+                .find(|(event, _)| event == GAMES_DATA)
+                .unwrap()
+                .1,
+        );
+        assert_eq!(teacher_pins, vec![pin_own.clone()]);
+
+        let (other, other_socket, other_ctx, other_server) =
+            connect_with_role(8, "lehrkraft", "shared-browser", registry.clone()).await;
+        let _other_server = AbortOnDrop(other_server);
+        super::register(&other_socket, other_ctx);
+        other.emit_without_payload(LIST_GAMES).await;
+        let other_pins = invite_pins(
+            &other
+                .poll_events()
+                .await
+                .into_iter()
+                .find(|(event, _)| event == GAMES_DATA)
+                .unwrap()
+                .1,
+        );
+        assert!(
+            other_pins.is_empty(),
+            "same browser, other teacher, pins: {other_pins:?}"
+        );
+
+        let (admin, admin_socket, admin_ctx, admin_server) =
+            connect_with_role(1, "admin", "shared-browser", registry).await;
+        let _admin_server = AbortOnDrop(admin_server);
+        super::register(&admin_socket, admin_ctx);
+        admin.emit_without_payload(LIST_GAMES).await;
+        let admin_pins = invite_pins(
+            &admin
+                .poll_events()
+                .await
+                .into_iter()
+                .find(|(event, _)| event == GAMES_DATA)
+                .unwrap()
+                .1,
+        );
+        assert!(admin_pins.contains(&pin_own));
+        assert!(admin_pins.contains(&pin_other));
+        assert!(admin_pins.contains(&pin_legacy));
     }
 }
