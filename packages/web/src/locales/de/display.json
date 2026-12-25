@@ -5,5 +5,6 @@
   "waitingForManager": "Warten auf die Kopplung durch die Leitung …",
   "waitingForGame": "Warten auf den Spielstart …",
   "defaultName": "Beamer",
-  "pairingLost": "Die Verbindung zum Spiel wurde getrennt. Kopple die Anzeige erneut."
+  "pairingLost": "Die Verbindung zum Spiel wurde getrennt. Kopple die Anzeige erneut.",
+  "pairAgain": "Erneut koppeln"
 }

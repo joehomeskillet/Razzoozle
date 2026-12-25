@@ -113,12 +113,12 @@ const DisplayRegisterPage = () => {
         onClick={toggleFullscreen}
         title={t("display:fullscreen", { defaultValue: "Vollbild" })}
         aria-label={t("display:fullscreen", { defaultValue: "Vollbild" })}
-        className="fixed top-[2vh] right-[2vh] z-50 rounded-md bg-field-ink/5 p-[1.4vh] text-field-ink ring-1 ring-hairline transition-colors duration-150 hover:bg-field-ink/10 not-supports-[color:color-mix(in_oklab,black,white)]:bg-surface-2 not-supports-[color:color-mix(in_oklab,black,white)]:hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
+        className="fixed top-[2vh] right-[2vh] z-50 flex min-h-11 min-w-11 items-center justify-center rounded-md bg-field-ink/5 p-[1.4vh] text-field-ink ring-1 ring-hairline transition-colors duration-150 hover:bg-field-ink/10 not-supports-[color:color-mix(in_oklab,black,white)]:bg-surface-2 not-supports-[color:color-mix(in_oklab,black,white)]:hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
       >
         <Maximize className="h-[3vh] w-[3vh]" />
       </button>
 
-      <h1 className="text-[6vh] leading-tight font-extrabold tracking-tight">
+      <h1 className="text-[6vh] leading-tight font-extrabold tracking-tight max-sm:px-14 max-sm:text-[min(6vh,9vw)]">
         {appTitle?.trim() ?? "Razzoozle"}
       </h1>
 
@@ -130,15 +130,16 @@ const DisplayRegisterPage = () => {
             })}
           </p>
 
-          <div className="rounded-3xl bg-white px-[6vw] py-[4vh] shadow-2xl">
-            <span className="font-mono text-[14vh] leading-none font-black tracking-[0.15em] text-black tabular-nums">
+          <div className="rounded-[var(--radius-theme)] bg-surface px-[6vw] py-[4vh] shadow-[var(--shadow-flat)]">
+            {/* Six of the widest letters must fit the width of the screen. */}
+            <span className="font-display text-[min(14vh,10vw)] leading-none font-black tracking-[0.15em] text-field-ink tabular-nums slashed-zero">
               {pairingCode}
             </span>
           </div>
 
           <div className="mt-[1vh] flex flex-col items-center gap-[1.5vh]">
-            <div className="rounded-2xl bg-white p-[1.4vh]">
-              <QRCode className="h-[16vh] w-[16vh]" size={320} value={joinUrl} />
+            <div className="w-[24vh] max-w-full rounded-2xl bg-white p-[1.4vh]">
+              <QRCode size={320} value={joinUrl} />
             </div>
             <p className="text-[1.8vh] font-semibold break-all text-[color:var(--color-field-ink)]/60">
               {joinUrl}

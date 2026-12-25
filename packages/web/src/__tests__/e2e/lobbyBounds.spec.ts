@@ -1,0 +1,463 @@
+// Real-browser geometry of everything before the first question: the lobby on the
+// host's device and on the beamer, avatar choice, display pairing and the host's
+// dialogs (G02, G03, G05, G06, G09). The real routes run in a memory router, so no
+// server is needed.
+// Run from packages/web: playwright test --config src/__tests__/e2e/playwright.config.ts lobbyBounds
+// Set LOBBY_SHOTS_DIR to keep the screenshots.
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+
+import { expect, test, type Locator, type Page } from "@playwright/test"
+import tailwindcss from "@tailwindcss/vite"
+import { build } from "vite"
+import { EVENTS } from "../../../../common/src/constants"
+import deCommon from "../../locales/de/common.json" with { type: "json" }
+import deDisplay from "../../locales/de/display.json" with { type: "json" }
+import deGame from "../../locales/de/game.json" with { type: "json" }
+import deManager from "../../locales/de/manager.json" with { type: "json" }
+
+const SRC = fileURLToPath(new URL("../../", import.meta.url))
+const FIXTURE_URL = "https://lobby-fixture.invalid/"
+const ENTRY = "lobby-bounds-fixture"
+const SOCKET = "lobby-bounds-socket"
+
+const fixture = { js: "", css: "" }
+
+test.use({ contextOptions: { reducedMotion: "reduce" } })
+
+test.beforeAll(async () => {
+  test.setTimeout(180_000)
+  const bundle = await build({
+    root: join(SRC, ".."),
+    configFile: false,
+    envDir: false,
+    logLevel: "error",
+    resolve: {
+      alias: {
+        "@razzoozle/web/features/game/contexts/socket-context": SOCKET,
+        "@razzoozle/web": SRC.replace(/\/$/, ""),
+        "@razzoozle/common": join(SRC, "../../common/src"),
+      },
+    },
+    plugins: [
+      tailwindcss(),
+      {
+        name: ENTRY,
+        enforce: "pre",
+        resolveId(id) {
+          if (id === ENTRY || id === SOCKET) return `\0${id}`
+        },
+        load(id) {
+          if (id === `\0${SOCKET}`) return `
+            import { useEffect } from "react"
+            const handlers = new Map()
+            const noop = () => {}
+            const socket = { id: "socket-0", connected: true, emit: noop, on: noop, off: noop }
+            export const socketClient = socket
+            export const getClientId = () => "client-0"
+            export const useSocket = () => ({ socket, isConnected: true, clientId: "client-0", connect: noop })
+            export function useEvent(event, callback) {
+              useEffect(() => {
+                const listeners = handlers.get(event) ?? new Set()
+                listeners.add(callback)
+                handlers.set(event, listeners)
+                return () => listeners.delete(callback)
+              }, [event, callback])
+            }
+            export const useClockSync = noop
+            window.receive = (event, payload) =>
+              [...(handlers.get(event) ?? [])].map((callback) => callback(payload)).length
+          `
+          if (id !== `\0${ENTRY}`) return
+          return `
+            import "@fontsource-variable/rubik/wght.css"
+            import "@razzoozle/web/index.css"
+            import { createElement } from "react"
+            import { createRoot } from "react-dom/client"
+            import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
+            import AlertDialog from "@razzoozle/web/components/AlertDialog"
+            import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
+            import Wait from "@razzoozle/web/features/game/components/states/Wait"
+            import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+            import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+            import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
+            import { Route as DisplayLayout } from "@razzoozle/web/pages/display/layout"
+            import { Route as DisplayIndex } from "@razzoozle/web/pages/display/index"
+            import { Route as DisplayPlay } from "@razzoozle/web/pages/display/play"
+            import { Route as ManagerGame } from "@razzoozle/web/pages/party/manager/$gameId"
+
+            const root = createRootRoute()
+            const display = DisplayLayout.update({ id: "/display", path: "/display", getParentRoute: () => root })
+            const routeTree = root.addChildren([
+              display.addChildren([
+                DisplayIndex.update({ id: "/", path: "/", getParentRoute: () => display }),
+                DisplayPlay.update({ id: "/play", path: "/play", getParentRoute: () => display }),
+              ]),
+              ManagerGame.update({
+                id: "/party/manager/$gameId", path: "/party/manager/$gameId", getParentRoute: () => root,
+              }),
+            ])
+            const components = {
+              wait: () => createElement(GameWrapper, { statusName: "WAIT" },
+                createElement(Wait, { data: { text: "game:waitingForPlayers" } })),
+              leave: () => createElement(AlertDialog, {
+                open: true, gameTheme: true, title: "Spiel verlassen?", description: "Du bist mitten im Spiel.",
+                onConfirm: () => {},
+              }),
+            }
+            window.renderPage = async ({ path, component, players = [], avatar }) => {
+              await i18n.changeLanguage("de")
+              await loadRouteTranslations("/party/manager")
+              await loadRouteTranslations("/display/")
+              useManagerStore.setState({
+                gameId: "game-1", inviteCode: "123456", players,
+                status: { name: "SHOW_ROOM", data: { text: "game:waitingForPlayers", inviteCode: "123456" } },
+              })
+              usePlayerStore.setState({ gameId: "game-1", player: { username: "Lena", points: 0, avatar } })
+              createRoot(document.getElementById("root")).render(component
+                ? components[component]()
+                : createElement(RouterProvider, {
+                    router: createRouter({ history: createMemoryHistory({ initialEntries: [path] }), routeTree }),
+                  }))
+              await document.fonts.ready
+            }
+          `
+        },
+      },
+    ],
+    build: {
+      write: false,
+      assetsInlineLimit: Infinity,
+      target: "esnext",
+      rolldownOptions: { input: ENTRY, output: { codeSplitting: false } },
+    },
+  })
+  if (!("output" in bundle)) throw new Error("Expected a single bundle")
+  for (const file of bundle.output) {
+    if (file.type === "chunk") fixture.js += file.code
+    else if (file.fileName.endsWith(".css")) fixture.css += String(file.source)
+  }
+})
+
+interface Viewport {
+  width: number
+  height: number
+}
+
+const HOST = "/party/manager/game-1"
+const BEAMER = "/display/play?gameId=game-1"
+const PHONE = { width: 375, height: 667 }
+const PHONES = [PHONE, { width: 390, height: 844 }, { width: 440, height: 956 }]
+const LAPTOP = { width: 1366, height: 768 }
+const FULL_HD = { width: 1920, height: 1080 }
+const sizeOf = ({ width, height }: Viewport) => `${width}x${height}`
+
+async function openPage(
+  page: Page,
+  viewport: Viewport,
+  options: { path?: string; component?: "wait" | "leave"; players?: unknown[]; avatar?: string },
+) {
+  await page.setViewportSize(viewport)
+  await page.route(`${FIXTURE_URL}**`, (route) =>
+    route.request().url() === FIXTURE_URL
+      ? route.fulfill({
+          contentType: "text/html",
+          body: '<!doctype html><html lang="de"><head><meta name="viewport" content="width=device-width"></head><body class="font-display"><div id="root"></div></body></html>',
+        })
+      : route.fulfill({ status: 404 }),
+  )
+  await page.goto(FIXTURE_URL)
+  await page.addStyleTag({ content: fixture.css })
+  await page.addScriptTag({ type: "module", content: fixture.js })
+  await page.waitForFunction(() => "renderPage" in window)
+  await page.evaluate(
+    (target) => (window as unknown as { renderPage: (_: unknown) => Promise<void> }).renderPage(target),
+    options,
+  )
+}
+
+const shoot = async (page: Page, name: string) => {
+  const dir = process.env.LOBBY_SHOTS_DIR
+  if (dir) await page.screenshot({ path: join(dir, `${name}.png`) })
+}
+
+const box = async (locator: Locator) => {
+  const rect = await locator.boundingBox()
+  if (!rect) throw new Error(`Not rendered: ${locator}`)
+  return { ...rect, right: rect.x + rect.width, bottom: rect.y + rect.height }
+}
+type Box = Awaited<ReturnType<typeof box>>
+
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom
+
+const names = [
+  "Maximiliane", "Jo", "Weihnachtswichtelina", "Béatrice", "Harald",
+  "Irène", "Basil", "Carlotta", "Kilian", "René",
+]
+const players = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({
+    id: `player-${i}`,
+    clientId: `client-${i}`,
+    username: names[i % names.length],
+    points: 0,
+    streak: 0,
+    connected: true,
+  }))
+
+const lobbyParts = (page: Page, count: number) => ({
+  pin: page.getByTestId("game-pin").locator("xpath=../.."),
+  counter: page.getByText(`${deGame.playersJoined}${count}`).locator(".."),
+  qr: page.getByRole("button", { name: deGame.enlargeQr }),
+  avatars: page.locator('[data-testid^="roster-card-"]'),
+})
+
+for (const viewport of [...PHONES, { width: 820, height: 1180 }]) {
+  test(`lobby players follow PIN and QR at ${sizeOf(viewport)}`, async ({ page }) => {
+    await openPage(page, viewport, { path: HOST, players: players(10) })
+    const { avatars, ...parts } = lobbyParts(page, 10)
+    await expect(avatars).toHaveCount(10)
+    await expect(parts.qr.locator("svg:not([aria-hidden])")).toBeVisible()
+    await shoot(page, `lobby-${sizeOf(viewport)}`)
+
+    // Unscrolled, a lobby taller than the screen starts below the toolbar.
+    const toolbar = await box(page.getByTestId("presenter-toolbar"))
+    expect((await box(page.getByAltText("Razzoozle"))).y).toBeGreaterThanOrEqual(toolbar.bottom)
+
+    // PIN and QR code come first: both are on screen before scrolling.
+    const label = parts.qr.getByText(deGame.enlargeQr, { exact: true })
+    expect((await box(label)).bottom).toBeLessThanOrEqual(viewport.height)
+
+    const taken = [await box(parts.pin), await box(parts.counter), await box(parts.qr)]
+    for (const avatar of await avatars.all()) {
+      const rect = await box(avatar)
+      const name = await avatar.getAttribute("data-username")
+      expect(taken.filter((other) => overlaps(rect, other)), name ?? "").toEqual([])
+      expect(rect.x).toBeGreaterThanOrEqual(0)
+      expect(rect.right).toBeLessThanOrEqual(viewport.width)
+      taken.push(rect)
+    }
+
+    await avatars.last().scrollIntoViewIfNeeded()
+    expect((await box(avatars.last())).bottom).toBeLessThanOrEqual(viewport.height)
+    await shoot(page, `lobby-ende-${sizeOf(viewport)}`)
+  })
+}
+
+for (const viewport of [{ width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
+  for (const [screen, path] of [["host", HOST], ["beamer", BEAMER]] as const) {
+    test(`${screen} lobby fills ${sizeOf(viewport)} without scrolling`, async ({ page }) => {
+      await openPage(page, viewport, { path, players: players(20) })
+      const { avatars, ...parts } = lobbyParts(page, 20)
+      await expect(avatars).toHaveCount(20)
+      const code = parts.qr.locator("svg:not([aria-hidden])")
+      await expect(code).toBeVisible()
+      await shoot(page, `lobby-${screen}-${sizeOf(viewport)}`)
+
+      const content = [await box(parts.pin), await box(parts.counter), await box(parts.qr)]
+      expect(content[2]!.bottom).toBeLessThanOrEqual(viewport.height)
+      const scroller = page.locator("[aria-disabled=false]")
+      expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+      for (const avatar of await avatars.all()) {
+        const rect = await box(avatar)
+        expect(content.filter((part) => overlaps(rect, part)), (await avatar.textContent()) ?? "").toEqual([])
+      }
+      if (viewport === FULL_HD) {
+        expect((await box(code)).width).toBeGreaterThanOrEqual(340)
+        const size = await page.getByText(deGame.joinInstruction).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+        expect(size).toBeGreaterThanOrEqual(32)
+      }
+    })
+  }
+}
+
+test("the empty host lobby fits a laptop without scrolling", async ({ page }) => {
+  await openPage(page, LAPTOP, { path: HOST })
+  await expect(page.getByRole("heading", { name: deGame.waitingForPlayers })).toBeVisible()
+  await shoot(page, "lobby-leer-1366x768")
+  const scroller = page.locator("[aria-disabled=false]")
+  expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+})
+
+for (const viewport of [PHONE, PHONES[1]!, LAPTOP]) {
+  test(`display panels stay on screen at ${sizeOf(viewport)}`, async ({ page }) => {
+    await openPage(page, viewport, { path: HOST, players: players(3) })
+    await page.getByRole("button", { name: deManager.satellite.title }).click()
+    const panel = page.locator("#display-control-popover")
+    const pair = panel.getByRole("button", { name: deManager.satellite.pair })
+    await expect(pair).toBeVisible()
+    await shoot(page, `koppeln-${sizeOf(viewport)}`)
+    const outer = await box(panel)
+    const button = await box(pair)
+    expect(button.height).toBeGreaterThanOrEqual(44)
+    expect(button.x).toBeGreaterThanOrEqual(outer.x)
+    expect(button.right).toBeLessThanOrEqual(outer.right)
+
+    await page.keyboard.press("Escape")
+    await page.getByRole("button", { name: deManager.display.status.title }).click()
+    const status = await box(page.locator("#display-status-popover"))
+    await shoot(page, `anzeigen-${sizeOf(viewport)}`)
+    for (const rect of [outer, status]) {
+      expect(rect.x).toBeGreaterThanOrEqual(0)
+      expect(rect.right).toBeLessThanOrEqual(viewport.width)
+      expect(rect.bottom).toBeLessThanOrEqual(viewport.height)
+    }
+  })
+}
+
+for (const viewport of [...PHONES, { width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
+  test(`pairing code fits the display at ${sizeOf(viewport)}`, async ({ page }) => {
+    await openPage(page, viewport, { path: "/display/" })
+    const fullscreen = page.getByRole("button", { name: deDisplay.fullscreen })
+    await expect(fullscreen).toBeVisible()
+    await page.evaluate(
+      ([event, data]) =>
+        (window as unknown as { receive: (_: string, __: unknown) => number }).receive(event, data),
+      [EVENTS.DISPLAY.REGISTERED, { code: "WWWWWW" }] as const,
+    )
+    const code = page.getByText("WWWWWW", { exact: true })
+    await expect(code).toBeVisible()
+    await expect(page.locator("svg[viewBox^='0 0 320']")).toBeVisible()
+    await shoot(page, `anzeige-code-${sizeOf(viewport)}`)
+
+    const card = await box(code.locator(".."))
+    const text = await box(code)
+    expect(card.x).toBeGreaterThanOrEqual(0)
+    expect(card.right).toBeLessThanOrEqual(viewport.width)
+    expect(text.x).toBeGreaterThanOrEqual(card.x)
+    expect(text.right).toBeLessThanOrEqual(card.right)
+
+    const title = page.getByRole("heading", { level: 1 })
+    const button = await box(fullscreen)
+    expect((await box(title)).y).toBeGreaterThanOrEqual(0)
+    expect(button.width).toBeGreaterThanOrEqual(44)
+    expect(button.height).toBeGreaterThanOrEqual(44)
+    const words = await title.evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      const { x, y, width, height, right, bottom } = range.getBoundingClientRect()
+      return { x, y, width, height, right, bottom }
+    })
+    expect(overlaps(words, button)).toBe(false)
+    expect((await box(page.getByText(deDisplay.waitingForManager))).bottom).toBeLessThanOrEqual(viewport.height)
+
+    const paint = await code.evaluate((el) => {
+      const probe = document.createElement("i")
+      probe.style.color = "var(--color-field-ink)"
+      el.append(probe)
+      const ink = getComputedStyle(probe).color
+      probe.remove()
+      const { color, fontFamily, fontVariantNumeric } = getComputedStyle(el)
+      return { matchesInk: color === ink, fontFamily, fontVariantNumeric }
+    })
+    expect(paint.matchesInk).toBe(true)
+    expect(paint.fontFamily).toContain("Rubik")
+    expect(paint.fontVariantNumeric).toBe("tabular-nums slashed-zero")
+  })
+}
+
+for (const viewport of [PHONES[1]!, LAPTOP]) {
+  test(`a lost pairing offers a button to pair again at ${sizeOf(viewport)}`, async ({ page }) => {
+    await openPage(page, viewport, { path: BEAMER })
+    await expect(page.getByTestId("game-pin")).toBeVisible()
+    await page.evaluate(
+      (event) => (window as unknown as { receive: (_: string) => number }).receive(event),
+      EVENTS.MANAGER.UNAUTHORIZED,
+    )
+    await expect(page.getByRole("alert")).toHaveText(deDisplay.pairingLost)
+    const again = page.getByRole("link", { name: deDisplay.pairAgain, exact: true })
+    await expect(again).toHaveAttribute("href", "/display")
+    await shoot(page, `anzeige-getrennt-${sizeOf(viewport)}`)
+    expect((await box(again)).height).toBeGreaterThanOrEqual(44)
+  })
+}
+
+const surface = (locator: Locator) =>
+  locator.evaluate((el) => {
+    const { backgroundColor, borderRadius, borderTopWidth, boxShadow, color } = getComputedStyle(el)
+    return { backgroundColor, borderRadius, borderTopWidth, boxShadow, color }
+  })
+
+for (const viewport of [PHONE, LAPTOP]) {
+  test(`host dialogs share scrim, card and buttons at ${sizeOf(viewport)}`, async ({ page }) => {
+    await openPage(page, viewport, { path: HOST, players: players(1) })
+    const dialog = page.getByRole("alertdialog")
+    const cancel = dialog.getByRole("button", { name: deCommon.cancel })
+    const open = {
+      qr: page.getByRole("button", { name: deGame.enlargeQr }),
+      entfernen: page.getByTestId("kick-btn-player-0"),
+      beenden: page.getByTestId("presenter-toolbar").getByRole("button").last(),
+    }
+    const seen: { scrim: string; card: object }[] = []
+    const buttons: object[] = []
+    for (const [name, trigger] of Object.entries(open)) {
+      await trigger.click()
+      await expect(dialog).toBeVisible()
+      await page.mouse.move(0, 0)
+      await page.waitForTimeout(200)
+      await shoot(page, `dialog-${name}-${sizeOf(viewport)}`)
+      seen.push({
+        scrim: (await surface(dialog.locator("xpath=preceding-sibling::*[1]"))).backgroundColor,
+        card: await surface(dialog),
+      })
+      if (name !== "qr") {
+        buttons.push([
+          await surface(cancel),
+          await surface(dialog.getByRole("button").last()),
+          await surface(dialog.getByRole("heading")),
+        ])
+      }
+      await page.keyboard.press("Escape")
+      await expect(dialog).toBeHidden()
+    }
+    expect(seen[0]!.scrim).toMatch(/\/ 0\.4\)|, 0\.4\)/)
+    expect(seen[1]).toEqual(seen[0])
+    expect(seen[2]).toEqual(seen[0])
+    expect(buttons[1]).toEqual(buttons[0])
+  })
+}
+
+test("a confirmation keeps its distance from the screen edges", async ({ page }) => {
+  await openPage(page, PHONE, { component: "leave" })
+  const dialog = page.getByRole("alertdialog")
+  await expect(dialog).toBeVisible()
+  await shoot(page, "dialog-verlassen-375x667")
+  const rect = await box(dialog)
+  expect(rect.x).toBeGreaterThanOrEqual(16)
+  expect(PHONE.width - rect.right).toBeGreaterThanOrEqual(16)
+})
+
+for (const viewport of PHONES) {
+  test(`avatar choice is one card without the waiting status at ${sizeOf(viewport)}`, async ({ page }) => {
+    await openPage(page, viewport, { component: "wait", avatar: "dicebear:fun:x" })
+    const preview = page.getByRole("button", { name: deGame.avatar.previewSelected })
+    const waiting = page.getByRole("heading", { name: deGame.waitingForPlayers })
+    await expect(preview).toBeVisible()
+    await shoot(page, `avatar-${sizeOf(viewport)}`)
+    await expect(waiting).toBeHidden()
+
+    // From the preview outwards, exactly one ancestor looks like a card.
+    const cards = await preview.evaluate((el) => {
+      const probe = document.createElement("i")
+      probe.style.borderRadius = "var(--radius-theme)"
+      document.body.append(probe)
+      const radius = getComputedStyle(probe).borderRadius
+      probe.remove()
+      const found: boolean[] = []
+      const room = el.closest("[data-testid=waiting-room]")
+      for (let node = el.parentElement; node && node !== room; node = node.parentElement) {
+        const style = getComputedStyle(node)
+        // Tailwind composes shadows from transparent layers: only a visible one counts.
+        const shadow = /rgba?\((?!0, 0, 0, 0\))/.test(style.boxShadow)
+        if (style.borderTopWidth !== "0px" || shadow) found.push(style.borderRadius === radius)
+      }
+      return found
+    })
+    expect(cards).toEqual([true])
+
+    await page.getByRole("button", { name: deGame.avatar.done }).click()
+    await expect(waiting).toBeVisible()
+    await expect(page.getByRole("button", { name: deGame.avatar.change })).toBeVisible()
+    await shoot(page, `warten-${sizeOf(viewport)}`)
+  })
+}

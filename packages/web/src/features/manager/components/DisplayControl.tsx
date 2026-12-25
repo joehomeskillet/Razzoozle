@@ -9,7 +9,7 @@ import QRCode from "@razzoozle/web/components/QRCode"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
 import clsx from "clsx"
-import { ExternalLink, Monitor, MonitorCheck } from "lucide-react"
+import { ExternalLink, MonitorCheck, ScreenShare } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -182,7 +182,7 @@ const DisplayControl = () => {
         {paired ? (
           <MonitorCheck className="size-5" aria-hidden />
         ) : (
-          <Monitor className="size-5" aria-hidden />
+          <ScreenShare className="size-5" aria-hidden />
         )}
         {/* The long paired label only fits beside the host controls from 2xl.
             Below that the green fill and the check carry the state. */}
@@ -201,7 +201,7 @@ const DisplayControl = () => {
           id="display-control-popover"
           role="dialog"
           aria-label={t("manager:satellite.title")}
-          className="absolute right-0 z-30 mt-2 animate-menu-in w-72 max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-8rem)] overflow-y-auto rounded-lg bg-surface p-3 text-left text-field-ink shadow-sm supports-[height:100dvh]:max-h-[calc(100dvh-8rem)]"
+          className="absolute right-0 z-30 mt-2 animate-menu-in w-72 max-w-[calc(100vw-1.5rem)] max-sm:fixed max-sm:inset-x-3 max-sm:w-auto max-h-[calc(100vh-8rem)] overflow-y-auto rounded-lg bg-surface p-3 text-left text-field-ink shadow-sm supports-[height:100dvh]:max-h-[calc(100dvh-8rem)]"
         >
           <p className="text-sm font-bold">{t("manager:satellite.title")}</p>
           <p className="mt-1 text-xs leading-snug">

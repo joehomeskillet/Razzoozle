@@ -326,33 +326,37 @@ const ManagerGamePage = () => {
                   opener.focus({ preventScroll: true })
                 }
               }}
-              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] bg-white p-6 shadow-xl"
+              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
             >
-              <AlertDialog.Title className="text-xl font-bold text-gray-900">
+              <AlertDialog.Title className="text-xl font-bold">
                 {t("manager:exit.title", {
                   defaultValue: "Spiel wirklich beenden?",
                 })}
               </AlertDialog.Title>
-              <AlertDialog.Description className="mt-2 text-base text-gray-600">
+              <AlertDialog.Description className="mt-2 text-field-ink/70">
                 {t("manager:exit.description", {
                   defaultValue:
                     "Alle Spieler werden benachrichtigt und das Spiel wird beendet.",
                 })}
               </AlertDialog.Description>
               <div className="mt-6 flex justify-end gap-3">
-                <AlertDialog.Cancel className="focus-visible:ring-primary/60 min-h-11 rounded-[var(--radius-theme)] px-4 py-2 text-base font-semibold text-gray-700 hover:bg-gray-100 focus-visible:ring-2 focus-visible:outline-none">
-                  {t("common:cancel", { defaultValue: "Abbrechen" })}
+                <AlertDialog.Cancel asChild>
+                  <Button type="button" variant="stage">
+                    {t("common:cancel", { defaultValue: "Abbrechen" })}
+                  </Button>
                 </AlertDialog.Cancel>
                 <AlertDialog.Action
+                  asChild
                   // The button keeps the focus during the fade-out: Enter must
                   // not end the game after Escape.
                   disabled={!exitOpen}
                   onClick={() => {
                     if (exitOpen) performExit()
                   }}
-                  className="focus-visible:ring-primary/60 min-h-11 rounded-[var(--radius-theme)] bg-red-600 px-4 py-2 text-base font-semibold text-white hover:bg-red-700 focus-visible:ring-2 focus-visible:outline-none"
                 >
-                  {t("manager:exit.confirm", { defaultValue: "Beenden" })}
+                  <Button type="button" variant="danger" className="disabled:bg-button-danger!">
+                    {t("manager:exit.confirm", { defaultValue: "Beenden" })}
+                  </Button>
                 </AlertDialog.Action>
               </div>
             </AlertDialog.Content>

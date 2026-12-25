@@ -633,6 +633,15 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 - Button (primary, accent, ghost — stage versions)
 - EmptyState (stage version, cream field)
 
+### Lobby
+
+- From `lg` the players float around PIN and QR code (`LOBBY_SLOTS`), below that they follow the QR code as a grid. No avatar covers PIN, counter or QR code.
+- From `lg` the QR code, the join text and the PIN grow with the window height. At 1366×768 the whole lobby fits without scrolling.
+
+### Dialogs of the Host
+
+- All of them use the surface card and scrim from §3·B, `text-field-ink`, and the shared `Button`: `stage` to cancel, `danger` to remove or end.
+
 ### Token Set (Stage Only)
 
 - Brand: `--color-primary`, `--color-secondary`, `--color-accent` (runtime-themeable, NOT console-pinned)

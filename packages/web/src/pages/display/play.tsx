@@ -311,11 +311,14 @@ const DisplayPlayPage = () => {
   if (pairingLost) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] px-[5vw] text-center">
+        <p role="alert" className="text-field-ink max-w-3xl text-[3vh] font-bold">
+          {t("display:pairingLost")}
+        </p>
         <a
           href="/display"
-          className="focus-visible:outline-primary bg-surface text-field-ink inline-flex min-h-11 max-w-3xl items-center justify-center rounded-lg px-4 py-2 text-center text-[3vh] font-bold shadow-sm hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="bg-brand-primary text-primary-contrast-text inline-flex min-h-11 items-center justify-center rounded-[var(--radius-theme)] px-5 py-3 text-[2.6vh] font-bold shadow-[var(--shadow-flat)] transition-colors duration-150 hover:bg-primary-hover not-supports-[color:color-mix(in_srgb,black,white)]:hover:text-surface focus-visible:outline-brand-primary focus-visible:outline-2 focus-visible:outline-offset-2"
         >
-          {t("display:pairingLost")}
+          {t("display:pairAgain")}
         </a>
       </div>
     )

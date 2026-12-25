@@ -23,12 +23,13 @@ import QRCode from "@razzoozle/web/components/QRCode"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+// Used from lg. Smaller screens list the players below the QR code.
 const LOBBY_SLOTS = [
-  { top: "24%", left: "8%" }, { top: "38%", left: "13%" }, { top: "54%", left: "7%" }, { top: "70%", left: "13%" }, { top: "86%", left: "9%" },
-  { top: "24%", left: "92%" }, { top: "38%", left: "87%" }, { top: "54%", left: "93%" }, { top: "70%", left: "87%" }, { top: "86%", left: "91%" },
+  { top: "24%", left: "8%" }, { top: "38%", left: "12%" }, { top: "54%", left: "7%" }, { top: "70%", left: "13%" }, { top: "86%", left: "9%" },
+  { top: "24%", left: "92%" }, { top: "38%", left: "88%" }, { top: "54%", left: "93%" }, { top: "70%", left: "87%" }, { top: "86%", left: "91%" },
   // Bottom row leaves the centre free: an avatar over the QR code breaks scanning.
-  { top: "88%", left: "25%" }, { top: "92%", left: "34%" }, { top: "90%", left: "66%" }, { top: "92%", left: "75%" },
-  { top: "24%", left: "30%" }, { top: "24%", left: "70%" }, { top: "30%", left: "22%" }, { top: "30%", left: "78%" }, { top: "70%", left: "22%" }, { top: "70%", left: "78%" },
+  { top: "88%", left: "20%" }, { top: "92%", left: "31%" }, { top: "90%", left: "69%" }, { top: "92%", left: "80%" },
+  { top: "18%", left: "30%" }, { top: "18%", left: "70%" }, { top: "18%", left: "19%" }, { top: "18%", left: "81%" }, { top: "70%", left: "22%" }, { top: "70%", left: "78%" },
 ] as const
 
 /**
@@ -162,7 +163,8 @@ const Room = ({ data, controls = true }: Props) => {
   const displayedTotalPlayers = totalPlayers ?? snapshotTotal ?? playerList.length
 
   return (
-    <section className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center px-2">
+    // min-h-0 and safe: a lobby taller than the screen starts at its top and scrolls.
+    <section className="relative mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col items-center justify-center-safe px-2">
       {/* Stage brand mark — no halo ring (owner directive): the starburst
           wordmark alone, ~3x the previous render size, marks the stage while
           PIN + QR below stay the dominant content. The floating backdrop
@@ -171,7 +173,7 @@ const Room = ({ data, controls = true }: Props) => {
         <img
           src={theme.logo}
           alt={theme.appTitle ?? "Razzoozle"}
-          className="mb-3 h-20 w-auto select-none md:h-24"
+          className="mb-3 h-20 w-auto select-none max-sm:mb-2 max-sm:h-10 md:h-24"
         />
       ) : theme.appTitle ? (
         <h1 className="mb-3 text-3xl font-extrabold text-[color:var(--color-field-ink)] md:text-4xl">{theme.appTitle}</h1>
@@ -179,20 +181,22 @@ const Room = ({ data, controls = true }: Props) => {
         <img
           src={defaultLogo}
           alt="Razzoozle"
-          className="mb-3 h-20 w-auto select-none md:h-24"
+          className="mb-3 h-20 w-auto select-none max-sm:mb-2 max-sm:h-10 md:h-24"
         />
       )}
       <div className="mb-4 flex flex-col items-center gap-3">
         <div className="flex flex-col gap-3 md:flex-row">
-          <div className="flex flex-col items-center justify-center rounded-xl bg-white px-6 py-4 shadow-sm md:flex-row">
+          <div className="flex flex-col items-center justify-center rounded-xl bg-white px-6 py-4 shadow-sm max-sm:py-3 md:flex-row">
             <div>
-              <p className="text-2xl font-bold">{t("game:joinInstruction")}</p>
-              <p className="max-w-64 text-lg font-extrabold break-words">
+              <p className="text-2xl font-bold lg:text-[clamp(1.5rem,min(3.5vh,2.2vw),2.75rem)]">
+                {t("game:joinInstruction")}
+              </p>
+              <p className="max-w-64 text-lg font-extrabold break-words lg:max-w-[11em] lg:text-[clamp(1.5rem,min(3.5vh,2.2vw),2.75rem)] lg:leading-tight">
                 {webUrl}
               </p>
             </div>
 
-            <div className="my-4 h-0.5 w-full bg-[var(--border-hairline)] md:mx-4 md:h-full md:w-0.5" />
+            <div className="my-4 h-0.5 w-full max-sm:my-2 bg-[var(--border-hairline)] md:mx-4 md:h-full md:w-0.5" />
 
             <div>
               <p className="text-2xl font-bold">{t("game:gamePinLabel")}</p>
@@ -213,7 +217,7 @@ const Room = ({ data, controls = true }: Props) => {
             {/* Single sparkle accent (star-brand.md: max one per main page
                 outside the backdrop) — decorative brand tie-in only. */}
             <Sparkle4 className="size-5 shrink-0 text-[color:var(--brand-star-sparkle)]" />
-            <span className="text-2xl font-bold text-[color:var(--color-field-ink)]">
+            <span className="text-2xl font-bold text-[color:var(--color-field-ink)] max-sm:text-xl">
               {t("game:playersJoined")}
               {displayedTotalPlayers}
             </span>
@@ -261,11 +265,13 @@ const Room = ({ data, controls = true }: Props) => {
               ref={qrTriggerRef}
               type="button"
               aria-label={t("game:enlargeQr")}
-              className="flex shrink-0 cursor-pointer flex-col items-center gap-1 rounded-xl bg-surface p-3 text-field-ink shadow-sm transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
+              className="flex w-50 shrink-0 cursor-pointer flex-col items-center gap-1 rounded-xl bg-surface p-3 text-field-ink shadow-sm transition-colors max-sm:p-2 duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary lg:w-[clamp(12.5rem,46vh_-_8rem,28rem)]"
             >
+              {/* The button sets the width, `size` is only its upper bound. On phones
+                  the label below must fit on the first screen. */}
               <QRCode
-                className="h-auto w-auto"
-                size={176}
+                className="max-sm:w-40!"
+                size={448}
                 value={buildJoinUrl(inviteCode, webUrl)}
               />
               <span className="flex items-center gap-2 text-sm font-semibold">
@@ -279,7 +285,7 @@ const Room = ({ data, controls = true }: Props) => {
             <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
             <AlertDialog.Content
               ref={qrContentRef}
-              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,28rem,calc(100dvh-5rem))] flex-col items-center gap-2 rounded-2xl bg-white p-6"
+              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,28rem,calc(100dvh-5rem))] flex-col items-center gap-2 rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
             >
               <AlertDialog.Title className="sr-only">
                 {t("game:joinInstruction")}
@@ -289,9 +295,9 @@ const Room = ({ data, controls = true }: Props) => {
                 <button
                   type="button"
                   aria-label={t("common:close")}
-                  className="-mt-3 -mr-3 flex size-11 shrink-0 items-center justify-center self-end rounded-full bg-white hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                  className="-mt-3 -mr-3 flex size-11 shrink-0 items-center justify-center self-end rounded-full bg-surface transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
                 >
-                  <X className="size-6 text-gray-700" aria-hidden />
+                  <X className="size-6" aria-hidden />
                 </button>
               </AlertDialog.Cancel>
               <QRCode size={380} value={buildJoinUrl(inviteCode, webUrl)} />
@@ -309,8 +315,9 @@ const Room = ({ data, controls = true }: Props) => {
         </h2>
       )}
 
-      {/* Joined players: round avatars floating around the screen, name below. */}
-      <div className="pointer-events-none fixed inset-0 z-0">
+      {/* Joined players: round avatars, name below. A grid under the QR code, from
+          lg floating around the screen. */}
+      <div className="pointer-events-none grid w-full grid-cols-3 gap-3 pb-4 sm:grid-cols-5 lg:fixed lg:inset-0 lg:z-0 lg:block lg:pb-0">
         <AnimatePresence initial={false}>
           {playerList.map((player) => {
             const place = placesRef.current.get(player.id) ?? 0
@@ -323,7 +330,7 @@ const Room = ({ data, controls = true }: Props) => {
                     <span className={`absolute -right-0.5 -bottom-0.5 size-4 rounded-full ${teamDot(player.teamId)} ring-2 ring-white`} aria-hidden />
                   )}
                 </span>
-                <span className="max-w-28 truncate text-lg font-bold text-[color:var(--color-field-ink)] drop-shadow-sm">
+                <span className="max-w-full truncate text-lg font-bold text-[color:var(--color-field-ink)] drop-shadow-sm lg:max-w-28">
                   {player.username}
                 </span>
               </>
@@ -331,7 +338,7 @@ const Room = ({ data, controls = true }: Props) => {
             return (
               <motion.div
                 key={player.id}
-                className="absolute"
+                className="min-w-0 max-lg:transform-none! lg:absolute"
                 style={{ top: pos.top, left: pos.left, x: "-50%", y: "-50%" }}
                 initial={{ opacity: 0, scale: 0.6 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -354,7 +361,7 @@ const Room = ({ data, controls = true }: Props) => {
                         setKickOpen(true)
                       }}
                       aria-label={t("manager:kickPlayer.aria", { name: player.username })}
-                      className="pointer-events-auto flex cursor-pointer flex-col items-center gap-1.5 rounded-lg transition-colors duration-150 hover:bg-status-offline-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent"
+                      className="pointer-events-auto flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-lg transition-colors duration-150 hover:bg-status-offline-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent"
                     >
                       {card}
                     </button>
@@ -387,24 +394,21 @@ const Room = ({ data, controls = true }: Props) => {
               const target = card?.isConnected ? card : qrTriggerRef.current
               target?.focus({ preventScroll: true })
             }}
-            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-2xl bg-white p-6 text-black"
+            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
           >
             <AlertDialog.Title className="text-xl font-bold">
               {t("manager:kickPlayer.title")}
             </AlertDialog.Title>
-            <AlertDialog.Description className="mt-2 text-gray-600">
+            <AlertDialog.Description className="mt-2 text-field-ink/70">
               {t("manager:kickPlayer.description", {
                 name: kickTarget?.username ?? "",
               })}
             </AlertDialog.Description>
             <div className="mt-6 flex justify-end gap-3">
               <AlertDialog.Cancel asChild>
-                <button
-                  type="button"
-                  className="min-h-11 rounded-md border border-hairline bg-surface px-4 py-2 font-bold text-ink shadow-[var(--shadow-flat)] transition-colors duration-150 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-subtle"
-                >
+                <Button type="button" variant="stage">
                   {t("common:cancel")}
-                </button>
+                </Button>
               </AlertDialog.Cancel>
               <AlertDialog.Action asChild>
                 <Button

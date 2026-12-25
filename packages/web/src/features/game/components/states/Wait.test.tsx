@@ -24,9 +24,19 @@ describe("Wait", () => {
     )
 
     const row = html.indexOf('data-testid="answer-actions"')
-    expect(row).toBeGreaterThan(html.indexOf("game:waitingForPlayers"))
-    expect(row).toBeGreaterThan(html.indexOf("game:teams.pick"))
+    expect(html).toContain("game:teams.pick")
+    expect(row).toBeGreaterThan(html.lastIndexOf("game:teams.pick"))
     expect(html.slice(row)).toContain(deGame.avatar.done)
+  })
+
+  it("keeps the waiting status out of the open avatar choice", () => {
+    const html = renderToStaticMarkup(
+      <Wait data={{ text: "game:waitingForPlayers" }} />,
+    )
+
+    expect(html).toContain(deGame.avatar.done)
+    expect(html).not.toContain("game:waitingForPlayers")
+    expect(html).not.toContain("animate-loader")
   })
 
   it("moves nothing but the CSS spinner", () => {
