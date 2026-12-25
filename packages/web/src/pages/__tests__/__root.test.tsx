@@ -34,7 +34,8 @@ vi.mock("@tanstack/react-router", () => ({
 
 vi.mock("@razzoozle/web/features/theme/store", () => ({
   useThemeStore: () => ({
-    theme: loaded ? { backgrounds: { animated: {}, animatedCss: undefined } } : null,
+    theme: { backgrounds: { animated: {}, animatedCss: undefined } },
+    loaded,
     setTheme: vi.fn(),
   }),
 }))
@@ -99,5 +100,4 @@ describe("ThemedBackdrop route wiring", () => {
     const html = renderToStaticMarkup(<ThemedBackdrop />)
     expect(html).toContain('data-testid="cream-backdrop-brand"')
     expect(html).toContain('data-density="phone"')
-  })
-})
+  })})

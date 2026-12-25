@@ -49,8 +49,9 @@ const SlideMedia = ({ media }: { media?: QuestionMedia }) => {
 }
 
 // Always visible with a 44px target: touch devices have no hover (design.md D8).
-const actionClass =
-  "flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-lg text-ink-subtle transition-colors hover:bg-surface-3 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+const actionBase =
+  "flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+const actionClass = `${actionBase} text-ink-subtle hover:bg-surface-3 hover:text-ink`
 const moveActionClass = `${actionClass} disabled:pointer-events-none disabled:opacity-40`
 
 // Follow the same 768px breakpoint as the sidebar's drag direction.
@@ -263,9 +264,9 @@ const QuizzEditorCard = ({
                 type="button"
                 aria-label={t("quizz:question.deleteQuestion")}
                 title={t("quizz:question.deleteQuestion")}
-                className={twMerge(
-                  actionClass,
-                  "hover:bg-state-wrong-soft hover:text-state-wrong",
+                className={clsx(
+                  actionBase,
+                  "bg-status-offline-bg text-status-offline-text hover:bg-danger-hover",
                 )}
               >
                 <Trash2 className="size-4" aria-hidden />

@@ -1,6 +1,7 @@
 /**
  * /quizz/:id/study — free-paced review with answers visible (no scoring).
  */
+import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
@@ -105,13 +106,14 @@ const StudyPage = () => {
           </p>
           <h1 className="text-lg font-bold">{subject}</h1>
         </div>
-        <button
+        <Button
           type="button"
-          className="min-h-11 rounded-lg border px-3 text-sm"
+          variant="stage"
+          className="px-3 text-sm duration-150"
           onClick={() => void navigate({ to: "/" as never })}
         >
           {t("common:home")}
-        </button>
+        </Button>
       </header>
 
       <p className="text-sm opacity-70" data-testid="study-progress">
@@ -166,24 +168,28 @@ const StudyPage = () => {
       </section>
 
       <footer className="mt-auto flex gap-2">
-        <button
+        <Button
           type="button"
+          variant="stage"
+          size="lg"
           disabled={index <= 0}
-          className="min-h-12 flex-1 rounded-xl border disabled:opacity-40"
+          className="flex-1 rounded-xl bg-surface duration-150 disabled:opacity-40 disabled:hover:bg-surface"
           onClick={() => setIndex((i) => Math.max(0, i - 1))}
           data-testid="study-prev"
         >
           {t("game:study.prev", { defaultValue: "Previous" })}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="primary"
+          size="lg"
           disabled={index >= questions.length - 1}
-          className="min-h-12 flex-1 rounded-xl bg-primary text-white disabled:opacity-40"
+          className="flex-1 rounded-xl disabled:opacity-40 disabled:hover:bg-brand-primary disabled:hover:text-primary-contrast-text"
           onClick={() => setIndex((i) => Math.min(questions.length - 1, i + 1))}
           data-testid="study-next"
         >
           {t("game:study.next", { defaultValue: "Next" })}
-        </button>
+        </Button>
       </footer>
     </div>
   )
