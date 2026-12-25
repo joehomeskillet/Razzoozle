@@ -276,8 +276,10 @@ async fn write_quiz(
     let subject = payload
         .get("subject")
         .and_then(Value::as_str)
-        .filter(|subject| !subject.is_empty())
         .ok_or("errors:quizz.invalidPayload")?;
+    if validation::is_blank(subject) {
+        return Err("errors:quizz.subjectEmpty");
+    }
     let mut questions = payload
         .get("questions")
         .filter(|questions| questions.is_array())
