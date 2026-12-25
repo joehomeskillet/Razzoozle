@@ -1,5 +1,12 @@
 import clsx from "clsx"
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react"
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Square,
+  SquareCheck,
+} from "lucide-react"
 import { useCallback, useId, useRef, useState, type KeyboardEvent } from "react"
 import { useTranslation } from "react-i18next"
 import {
@@ -60,6 +67,7 @@ export function HotspotImage({
   const hintId = useId()
   const [dragging, setDragging] = useState(false)
   const [fineSteps, setFineSteps] = useState(false)
+  const StepIcon = fineSteps ? SquareCheck : Square
   const { content, frame, ready, measure } = useObjectContainBox(boxRef, imageUrl)
 
   const place = useCallback(
@@ -211,22 +219,29 @@ export function HotspotImage({
           data-testid={`${testIdPrefix}hotspot-fineSteps`}
           className={clsx(
             CONTROL,
-            "px-4 text-sm font-semibold",
-            fineSteps
-              ? "bg-[var(--color-primary)] text-white"
-              : "bg-[var(--surface)] text-[color:var(--game-fg)]",
+            "gap-2 bg-[var(--surface)] px-4 text-sm font-semibold text-[color:var(--game-fg)]",
           )}
         >
+          <StepIcon className="size-5" aria-hidden />
           {t("game:dropPin.fineSteps", { defaultValue: "Small steps" })}
         </button>
       </div>
       <div className="sr-only" aria-live="polite">
         {value &&
-          t("game:dropPin.pinPosition", {
-            x: Math.round(value.x * 100),
-            y: Math.round(value.y * 100),
-            defaultValue: "Pin {{x}}% from the left, {{y}}% from the top",
-          })}
+          // The legacy frame is wider than a portrait picture, so name it.
+          t(
+            coordSpace === "frame"
+              ? "game:dropPin.pinPositionFrame"
+              : "game:dropPin.pinPosition",
+            {
+              x: Math.round(value.x * 100),
+              y: Math.round(value.y * 100),
+              defaultValue:
+                coordSpace === "frame"
+                  ? "Pin in the frame around the image: {{x}}% from the left, {{y}}% from the top"
+                  : "Pin in the image: {{x}}% from the left, {{y}}% from the top",
+            },
+          )}
       </div>
       <button
         type="button"

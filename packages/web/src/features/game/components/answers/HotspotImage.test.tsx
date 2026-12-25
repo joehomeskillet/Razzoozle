@@ -9,6 +9,7 @@ import {
 import { useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { HotspotImage, type PinPoint } from "./HotspotImage"
+import type { PinSpace } from "./imageContain"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -30,9 +31,10 @@ vi.mock("./imageContain", async (importOriginal) => ({
 let pin: PinPoint | null
 const submit = vi.fn()
 
-const Question = ({ start = null, disabled = false }: {
+const Question = ({ start = null, disabled = false, coordSpace = "image" }: {
   start?: PinPoint | null
   disabled?: boolean
+  coordSpace?: PinSpace
 }) => {
   const [value, setValue] = useState(start)
   pin = value
@@ -43,7 +45,7 @@ const Question = ({ start = null, disabled = false }: {
       onSubmit={submit}
       disabled={disabled}
       imageUrl="/media/karte.webp"
-      coordSpace="image"
+      coordSpace={coordSpace}
     />
   )
 }
@@ -91,6 +93,17 @@ describe("HotspotImage keyboard", () => {
     expect(pin).toEqual({ x: 0.46, y: 0.54 })
     expect(find((p) => p["aria-live"] === "polite").children).toBe(
       "game:dropPin.pinPosition 46/54",
+    )
+  })
+
+  it("names the frame when a legacy pin is measured against it", () => {
+    render(<Question start={{ x: 0.41, y: 0.5 }} coordSpace="frame" />)
+
+    press("ArrowLeft")
+    // 40% of the frame is the left edge of the portrait picture.
+    expect(byTestId("hotspot-pin").style).toEqual({ left: 400, top: 250 })
+    expect(find((p) => p["aria-live"] === "polite").children).toBe(
+      "game:dropPin.pinPositionFrame 40/50",
     )
   })
 
@@ -147,6 +160,21 @@ describe("HotspotImage switch access", () => {
 
     activate("hotspot-submit")
     expect(submit).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows small steps with a tick on a readable surface", () => {
+    render(<Question />)
+    const ticks = () =>
+      findAll((p) => String(p.className).includes("lucide-square-check"))
+    expect(ticks()).toHaveLength(0)
+
+    activate("hotspot-fineSteps")
+    expect(ticks()).toHaveLength(1)
+    // The theme may set a white primary colour, so it must not back the label.
+    const { className } = byTestId("hotspot-fineSteps")
+    expect(className).toContain("bg-[var(--surface)]")
+    expect(className).toContain("text-[color:var(--game-fg)]")
+    expect(className).not.toContain("text-white")
   })
 
   it("locks the buttons after submitting", () => {
