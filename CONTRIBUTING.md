@@ -6,14 +6,25 @@ Thanks for your interest. Razzoozle is a fork of [Ralex91/Razzia](https://github
 
 ```bash
 pnpm install
-pnpm dev                                              # @razzoozle/web (Vite on :3000)
+pnpm --filter @razzoozle/web run dev                    # Vite on :3000
 ```
 
-Start the Rust backend in a second terminal (Vite proxies `/api`, `/socket.io`, and `/_rust` to `http://localhost:3020`):
+### First local live game
+
+In a second terminal at the repository root, use a running local PostgreSQL instance with an empty development database and a role that can create tables in it. Set `DATABASE_URL` to that database's connection URL and run the embedded migrations:
+
+```bash
+export DATABASE_URL='postgresql://<user>:<password>@127.0.0.1:5432/<database>'
+cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
+```
+
+Replace the placeholders with your local database settings. In the same terminal, set `BOOTSTRAP_ADMIN_USER` and `BOOTSTRAP_ADMIN_PASSWORD` to your chosen admin credentials before starting `serve`. The server creates the first admin during startup when the users table is empty. `BOOTSTRAP_ADMIN_PASSWORD_FILE` can supply the password from a file instead. Use one password source.
 
 ```bash
 CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
 ```
+
+Vite proxies `/api`, `/socket.io`, and `/_rust` to `http://localhost:3020`. Sign in at `http://localhost:3000/manager`, create or import a quiz, and start a live game.
 
 It's a pnpm monorepo with a Rust workspace:
 - `@razzoozle/web` (React 19 + Vite + Tailwind v4, build target `chrome100` / `ios16.0`)
@@ -55,7 +66,7 @@ pnpm e2e               # End-to-end tests (Playwright)
 ### Testing
 
 - **Add or update tests for behavior changes.** Unit tests in `packages/*/src` and `rust/*/src`; integration tests in `e2e/`.
-- **UI & viewport tests:** Use Vitest for component unit tests, Playwright (`e2e/`) for flows, and test player portrait views at `375×667`, `390×844`, and `440×956` within the `chrome100` / `ios16.0` build target baseline (`packages/web/vite.config.ts`).
+- **UI & viewport tests:** Use Vitest for component unit tests and Playwright (`e2e/`) for browser flows. Test player portrait views at `375×667`, `390×844`, and `440×956`. The separate Vite build targets are `chrome100` for a 2018 Android reference phone and `ios16.0` for iPhone 8. Report physical-device runs separately.
 - **Rust unit/integration tests:** Run `cargo test --manifest-path rust/Cargo.toml --workspace -- --test-threads=1` (`--test-threads=1` avoids process-wide env-var races across unit tests).
 - **Rust DB tests:** Run `bash rust/gate.sh` from the repository root. For direct
   runs of ignored tests, set `TEST_DATABASE_URL` to a migrated disposable database.

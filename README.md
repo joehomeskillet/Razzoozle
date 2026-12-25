@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-6165+-3DBFA0)
+![6,165 passing tests](https://img.shields.io/badge/tests-6165%20passed-3DBFA0)
 
 **[▶ Live demo](https://rust.razzoozle.xyz)** · **[🌐 Showcase](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Docs](docs/)** · **[Report an issue](https://github.com/joehomeskillet/Razzoozle/issues)** · *forked from [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -39,16 +39,17 @@ Requires Node 22+, pnpm 11+, and Rust (per `rust/rust-toolchain.toml`).
 git clone https://github.com/joehomeskillet/Razzoozle.git
 cd Razzoozle
 pnpm install
-pnpm dev
+pnpm --filter @razzoozle/web run dev
 ```
 
-In a second terminal, start the Rust server on `:3020` (Vite on `http://localhost:3000` proxies `/api`, `/socket.io`, and `/_rust` to `localhost:3020`):
+For your first live game, [prepare an empty local PostgreSQL database and configure the first admin](CONTRIBUTING.md#first-local-live-game). In a second terminal, set `DATABASE_URL` to that database and run `migrate`. Set `BOOTSTRAP_ADMIN_USER` and `BOOTSTRAP_ADMIN_PASSWORD` before `serve` so the server creates the first admin on startup. Vite proxies `/api`, `/socket.io`, and `/_rust` to `localhost:3020`.
 
 ```bash
+cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
 CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
 ```
 
-Open `http://localhost:3000` (web client, hot reload enabled; web bundle targets `chrome100` and `ios16.0` for older smartphones).
+Open `http://localhost:3000/manager` and sign in with the bootstrap admin. Create or import a quiz, then start the live game from the manager.
 
 ### Option 2: Docker (recommended for production)
 
@@ -76,17 +77,25 @@ Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket
 | 📱 | **Solo, practice & study** — practise any quiz alone via `/quizz/:id/solo` (score history), `/quizz/:id/practice`, or `/quizz/:id/study`. |
 | 🏫 | **Class mode for schools** — an optional teacher mode: create classes, manage a student roster (add students, move them between classes, remove), give each student their own 4-emoji PIN, and assign a quiz to a whole class with a deadline, an attempt limit and privacy-first pseudonymous result tracking. |
 | ✍️ | **Seventeen question types** — `choice`, `boolean`, `slider`, `multiple-select`, `type-answer`, `sentence-builder`, `mathematik`, `wortarten`, `sequencing`, `fill-blank`, `matching`, `drop-pin`, plus 5 unscored formats (`poll`, `word-cloud`, `brainstorm`, `confidence`, `micro-lesson`), on top of the classic colored-tile answers. |
-| 📳 | **Mobile haptics & older phones** — builds target `chrome100` and `ios16.0` (verified on portrait viewports `375×667`, `390×844`, `440×956`), plus optional vibration feedback on player phones (countdown, answers), reduced-motion aware. |
+| 📳 | **Mobile haptics** — optional vibration feedback on player phones for the countdown and answers, with reduced-motion support. |
 | 🔗 | **Shareable results** — rich per-result link previews (Open Graph unfurl), a result page with "play it yourself / host your own" calls-to-action, and downloadable winner stickers. |
 | 🤝 | **Community questions** — a public submission page with a manager moderation queue, plus a reusable question catalog and a quiz archive. |
 | 🖼️ | **Local AI images** — generate question/theme imagery on-device via ComfyUI (Z-Image), or plug in cloud providers — keys stay server-side. |
 | 🌍 | **6 languages + PWA** — English, German, French, Spanish, Italian, Chinese (`9` namespaces each); installable, offline-aware. |
-| 📺 | **Beamer kiosk + restart recovery** — `/display` & `/satellite` projector views, low-latency mode, automatic game-state & outbox checkpointing (`registry-rust.json` v17 every 5 s and on shutdown with lifecycle resume + `solo-wire-key` persistence), reconnect grace (`10 s`), and an MCP server for AI-tool control. |
+| 📺 | **Beamer kiosk + restart recovery** — `/display` & `/satellite` projector views, low-latency mode, automatic game-state and result-outbox checkpoints, reconnect grace (`10 s`), and an MCP server for AI-tool control. |
 | 🎛️ | **Unified manager console** — a redesigned manager UI with a row-based system, multi-select actions, bulk operations, and consistent controls across all `17` built-in management tabs. |
 
-Backed by **6,165+ passing automated tests** (`@razzoozle/common` 229, `@razzoozle/web` 4,546 active, Rust workspace 1,390 active unit/integration tests plus DB integration tests under `rust/gate.sh`), path-traversal allowlisting, hardened unauthenticated surfaces (`MAX_ACTIVE_GAMES = 100`, `MAX_PLAYERS_PER_GAME = 200`, `1,200 req/min` solo rate cap, `60 games/h` per user, `10` failed logins/min + `PASSWORD_SLOTS = 6`, PIN brute-force throttles, server-minted `hostToken` closing IDOR), and health-gated Docker deploy (`rust/Dockerfile`). Historically load-tested to **600 concurrent players**.
+The local test suites recorded **6,165 passes**: 229 in `@razzoozle/common`, 4,546 in `@razzoozle/web`, and 1,390 in the default Rust workspace run. The total excludes the web suite's 5 skipped tests and 1 todo, plus 128 ignored Rust tests. PostgreSQL integration tests run separately under `rust/gate.sh`.
+
+Server safeguards include path-traversal allowlisting, caps of 100 active games and 200 players per game, rate limits of 1,200 solo requests per minute per throttle key and 60 game creations per hour per account, login and PIN throttles, and server-issued host tokens. The Docker image includes a liveness check (`rust/Dockerfile`). Historically load-tested to **600 concurrent players**.
 
 ---
+
+## Older phones
+
+- **Build targets:** Vite targets `chrome100` and `ios16.0`. The reference devices are a 2018 Android phone running Chrome 100 and an iPhone 8 running iOS 16.0.
+- **Layout coverage:** [Playwright](e2e/playwright.config.ts) runs Chromium. The [player viewport tests](e2e/live-answers.spec.ts) use portrait sizes of `375×667`, `390×844`, and `440×956` CSS pixels.
+- **Physical devices:** Runtime compatibility and performance on those two reference devices are unverified.
 
 ## Game Experience
 
@@ -132,7 +141,9 @@ Customize the entire look and feel in real time — colors, backgrounds, animati
 
 ## Rust server
 
-Razzoozle's backend is a **Rust server** (`axum` + `socketioxide`, memory-safe and low-footprint) covering all gameplay, manager, player and display flows and speaking Socket.IO to the React client. Accounts, classes, assignments, results, themes, media/plugins, and game configuration persist in **PostgreSQL** (`db/migrations/001`–`029`); quizzes (`config/quizz/*.json`), templates (`config/templates/*.json`), and crash-recovery checkpoints (`config/state/registry-rust.json` v17, `config/state/solo-wire-key`) live under `CONFIG_PATH`. On restart, in-flight games and countdown/reveal loops resume automatically (`resume_game_lifecycle`), and DB-stored media/plugins re-hydrate at boot.
+Razzoozle's backend is a **Rust server** (`axum` + `socketioxide`, memory-safe and low-footprint) covering all gameplay, manager, player and display flows and speaking Socket.IO to the React client. **PostgreSQL** stores manager-created quizzes, accounts, classes, assignments, results, themes, media/plugins, and game configuration (`db/migrations/001`–`029`). At startup, the server loads quiz JSON files from `quizz/` under `CONFIG_PATH` only if the database supplies no quizzes.
+
+The server resumes in-flight games from the last usable checkpoint under `CONFIG_PATH`. A hard stop can lose changes since the last successful checkpoint. If the snapshot is missing, unreadable, corrupt, or incompatible, no games are restored from it. See [Backup and restart recovery](docs/Self-Hosting.md#backup-and-restart-recovery).
 
 **→ Rust internals, build & tests: [`rust/README.md`](rust/README.md)**
 
@@ -159,7 +170,7 @@ Humans review and merge every commit. AI augments speed and quality, not replace
 
 ## Configuration & docs
 
-Runtime data lives in the `config` volume, seeded on first boot. Edit game settings in the manager UI. The Rust server stores them in PostgreSQL table `games_config`. Quizzes are authored in the manager editor or as `config/quizz/*.json`. See **[docs/](docs/)**: [Self-Hosting](docs/Self-Hosting.md) · [Configuration](docs/Configuration.md) · [Theming](docs/Theming.md) · [Low-latency mode](docs/LOW-LATENCY-MODE.md).
+Edit quizzes and game settings in the manager UI. The Rust server stores them in PostgreSQL (`quizzes` and `games_config`). Keep a backup of PostgreSQL and the `config` volume. See **[docs/](docs/)**: [Self-Hosting](docs/Self-Hosting.md) · [Configuration](docs/Configuration.md) · [Theming](docs/Theming.md) · [Low-latency mode](docs/LOW-LATENCY-MODE.md).
 
 ---
 

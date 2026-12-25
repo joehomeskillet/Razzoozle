@@ -136,7 +136,7 @@ Users can configure their own external AI provider keys in the application; thes
 
 **Default**: Unset (satellite authentication fail-closed / disabled)
 
-Validated in constant time via `subtle::ConstantTimeEq` against the Socket.IO handshake payload `satelliteToken`. The web client can supply it via URL `?token=` or Vite build-time env `VITE_SATELLITE_TOKEN`.
+Validated in constant time via `subtle::ConstantTimeEq` against the Socket.IO handshake payload `satelliteToken`. Leave it unset when you only need [PIN-paired displays](../Self-Hosting.md#beamer--kiosk).
 
 ### Game Manager Password (`games_config.manager_password`)
 
@@ -238,8 +238,11 @@ Only the exact value `"1"` enables the `manager:addBots` Socket.IO event (`error
 
 ## FRONTEND BUILD VARIABLES (VITE)
 
-- `VITE_SATELLITE_TOKEN`: Optional build-time fallback token sent by display/satellite sockets when no `?token=` URL parameter is supplied (`packages/web/src/pages/display/play.tsx`, `socket-context.tsx`).
 - `VITE_DEFAULT_BACKEND`: Optional client backend selector (defaults to `"rust"` in `packages/web/src/features/game/contexts/socket-context.tsx`).
+
+### Restricted kiosk builds
+
+Use `VITE_SATELLITE_TOKEN` only in a separate build served exclusively to authorized kiosks. Vite embeds the value in the browser bundle, so anyone who can download that bundle can read it. The matching `SATELLITE_TOKEN` permits presenter controls such as timer adjustment without a host login. Leave `VITE_SATELLITE_TOKEN` unset for all publicly served builds and keep the kiosk assets out of public distribution.
 
 ---
 

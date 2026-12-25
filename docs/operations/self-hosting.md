@@ -135,7 +135,9 @@ The server creates the admin on startup only when the users table is empty and b
 
 ### Game Data & Crash Recovery
 
-Place your quiz `.json` files under `quizz/` inside `dck09_config` (mounted at `/config`). Restart/crash-recovery checkpoints are written every 5 seconds and on graceful shutdown (`SIGINT`/`SIGTERM`) to `/config/state/registry-rust.json` (`SNAPSHOT_VERSION = 17`), alongside `/config/state/solo-wire-key` for stable solo sequencing item IDs.
+Back up PostgreSQL to preserve quizzes created in the manager. At startup, the server reads `/config/quizz/*.json` only if its database read returns no quizzes, including when the database is empty or unavailable to the quiz loader. Keep a separate backup of the `dck09_config` volume for file assets and recovery state.
+
+The server attempts to write recovery checkpoints every 5 seconds and on graceful shutdown (`SIGINT`/`SIGTERM`) to `/config/state/registry-rust.json` (`SNAPSHOT_VERSION = 17`). `/config/state/solo-wire-key` preserves stable solo sequencing item IDs. After a hard stop, changes since the last successful checkpoint may be lost. If the snapshot is missing, unreadable, corrupt, or incompatible, no games are restored from it.
 
 ### Theme and Styling
 
@@ -145,7 +147,7 @@ Customize appearance in the manager Design tab (persisted in PostgreSQL `games_c
 
 Store custom images, videos, and audio in `/config/media/`.
 
-> **Important:** Do NOT mount an existing production `config` directory into a fresh dev/test instance. A shared `config` directory carries production quizzes, `state/registry-rust.json` snapshots, and uploaded media that would be loaded instead of your local setup.
+> **Important:** Use a separate `config` volume for development and testing. A production volume can contain fallback quiz files, snapshots, and media assets.
 
 ## Stopping and Cleanup
 

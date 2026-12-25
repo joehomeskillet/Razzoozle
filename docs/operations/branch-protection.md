@@ -231,24 +231,23 @@ Falls diese Regeln aktiviert werden:
 
 ### Vor Aktivierung testen
 
-1. **Lokal:** 
+1. **Force-Push und Löschung:** Den Wegwerf-Branch `protection-probe` mit mindestens einem eigenen Test-Commit auf dem jeweiligen Remote anlegen. Darauf dieselben Schutzregeln und Ausnahmen wie für `main` konfigurieren. Die folgenden Befehle in einem Testklon gegen den Probe-Branch ausführen:
    ```bash
-   git push --force origin main  # Sollte abgelehnt werden
+   git fetch origin refs/heads/protection-probe
+   git push --force origin FETCH_HEAD~1:refs/heads/protection-probe
+   git push origin --delete protection-probe
    ```
-   Ergebnis muss sein: `rejected ... hook declined`.
+   Beide Pushes müssen wegen der Schutzregeln abgelehnt werden. Danach prüfen, dass `protection-probe` weiterhin auf den ursprünglichen Test-Commit zeigt.
 
-2. **Workflow-Test:**
+2. **Normaler Push:** Im Testklon von `protection-probe` aus einen weiteren Test-Commit anlegen und ohne Force-Option auf denselben Wegwerf-Branch pushen:
    ```bash
-   # Orchestrator macht normalen Merge und Push
-   git checkout main && git pull
-   git merge fix/test-branch
-   git push  # Sollte funktionieren
+   git push origin HEAD:refs/heads/protection-probe
    ```
-   Ergebnis muss sein: `Fast-forward [...]` erfolgreich.
+   Der Fast-Forward-Push muss erfolgreich sein.
 
-3. **Token-Sync-Test:**
-   - Manuell in `.gitea/workflows/tokens-sync.yml` Trigger auslösen.
-   - Workflow muss zum Abschluss kommen (Commit und Push erfolgreich).
+### Nach Aktivierung prüfen
+
+Beim nächsten regulären Lauf von `.gitea/workflows/tokens-sync.yml` prüfen, ob der Workflow erfolgreich abschliesst. Der Workflow pusht auf `main`.
 
 ### Im Fehlerfall Escalation
 

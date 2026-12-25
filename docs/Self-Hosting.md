@@ -34,14 +34,18 @@ quiz.example.com {
 ```
 
 ## Without Docker
-When running from the repository root with the built frontend, set `WEB_DIST` to `./packages/web/dist`. Set `DATABASE_URL` for the standalone process. Complete the migration checks below before running `migrate`, then start `serve`. Point the [reverse proxy](#reverse-proxy-tls--public-hostname) at the standalone bind port (`3020` by default) and apply the same Socket.IO rewrite. For a copyable deployment, use [docker-compose.yaml](../docker-compose.yaml).
+When running from the repository root with the built frontend, set `WEB_DIST` to `./packages/web/dist`. Set `DATABASE_URL` for the standalone process. Complete the migration checks below before running `migrate`. For an empty users table, set `BOOTSTRAP_ADMIN_USER` and either `BOOTSTRAP_ADMIN_PASSWORD` or `BOOTSTRAP_ADMIN_PASSWORD_FILE` before starting `serve`. Point the [reverse proxy](#reverse-proxy-tls--public-hostname) at the standalone bind port (`3020` by default) and apply the same Socket.IO rewrite. For a copyable deployment, use [docker-compose.yaml](../docker-compose.yaml).
 
 ## Migrations
 Before running `razzoozle-server migrate` against an existing database, back it up and [verify the applied versions against `_sqlx_migrations`](operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases) even if the ledger already exists. A missing entry for migration 014 can restore a removed class membership. [docker-compose.yaml](../docker-compose.yaml) runs the embedded migrator before starting `app`.
 
+## Backup and restart recovery
+
+Back up PostgreSQL for manager-created quizzes and other database records. Keep a separate backup of the `CONFIG_PATH` volume for file assets, the recovery snapshot, and the solo item wire key. The server attempts a checkpoint every 5 seconds and on graceful shutdown. A hard stop can lose changes since the last successful checkpoint. If the snapshot is missing, unreadable, corrupt, or incompatible, the server starts without restoring games from it. A usable snapshot can still contain individual game records that the server skips if they cannot be restored. See the [operations runbook](operations/self-hosting.md#game-data--crash-recovery).
+
 ## Beamer / kiosk
 - `/display` renders the host presentation fullscreen for a projector/TV (vh-scaled type), pairable from a manager phone via pairing code or via 6-digit game PIN on `/display/play`.
-- `/satellite/<gameId>#pin=<game PIN>` pairs a control-free kiosk view via `display:pinJoin`; `/satellite/<gameId>?satellite=true&token=<token>` (or `VITE_SATELLITE_TOKEN`) authenticates via configured satellite token.
+- `/satellite/<gameId>#pin=<game PIN>` pairs a control-free kiosk view via `display:pinJoin`. See the [restricted kiosk build configuration](operations/configuration.md#restricted-kiosk-builds) for displays that need presenter controls.
 
 ## Useful environment variables
 - `COMFYUI_URL` — ComfyUI endpoint for local AI image generation (default `http://127.0.0.1:8188`).

@@ -8,27 +8,33 @@ SPA behind a reverse proxy.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+
+- Three visual live modes (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`) alongside classic play. The all-types fixture now covers 17 question types, and all six locales include the `experience_hud` namespace.
+
+### Migration
+
+- Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
+
 ## [3.0.0] — 2026-07-23
 
 **Breaking: Rust-only deployment.** The Node.js backend and dual-stack Docker
 compose files have been removed; the Rust server with `axum` + `socketioxide` is
 now the sole backend. Deployment is simplified to a single Rust-based `docker
 build` workflow. 🔥 Manager console redesigned with unified row-system layout
-across built-in tabs (`17` tabs in `tabRules.ts`). Consistent game UI (presenter,
-player, display). Four live experience modes (`classic`, `pyramidClimb`,
-`deepSeaEscape`, `flowerBattle`) plus team/class/solo modes with server-enforced
-join and emoji PINs. Full i18n parity (`6` languages, `9` namespaces).
-Comprehensive e2e fixture covering all `17` question types (`e2e/fixtures/all-types-quiz.json`).
+across 9 tabs. Consistent game UI (presenter, player, display). Class mode
+with server-enforced join and emoji PINs. Full i18n parity (6 languages, 8
+namespaces). The e2e fixture covers 9 question types.
 
 ### Added
 
 - **Manager console redesign** — unified row-system (`ListRow` component) across
-  built-in config tabs (`play`, `quiz`, `catalog`, `classes`, `students`,
-  `media`, `results`, `submissions`, `profile`, `gamemode`, `ai`,
-  `achievements`, `running`, `users`, `design`, `labels`, `dev`). Multi-select
-  checkboxes now live *inside* the row (not in a separate header), with compact
-  checkmark/selection state. Shared `SelectAllControl` component replaces
-  duplicated select-all logic.
+  all 9 config tabs (users, quizzes, classes, students, results, themes,
+  settings, achievements, plugins). Multi-select checkboxes now live *inside*
+  the row, with compact checkmark/selection state. Shared `SelectAllControl`
+  component replaces duplicated select-all logic.
 - **Bulk actions & management** — unified toolbar for bulk delete, activate,
   deactivate, and assign operations across tabs (users, classes, students,
   results). Confirmation dialogs prevent accidental data loss. Localized bulk
@@ -45,10 +51,9 @@ Comprehensive e2e fixture covering all `17` question types (`e2e/fixtures/all-ty
 - **Achievement visibility contracts** — achievements and award badges now
   respect gameplay-context conditions (e.g., hidden until player meets reveal
   thresholds, only shown post-game recap).
-- **i18n completeness** — all 9 namespaces (`common`, `display`, `errors`,
-  `experience_hud`, `game`, `manager`, `quizz`, `results`, `submit`) present
-  across `de/en/es/fr/it/zh` with `pnpm i18n:check` and
-  `scripts/check-locales.sh` gates ensuring locale parity.
+- **i18n completeness** — all 8 namespaces (`common`, `display`, `errors`,
+  `game`, `manager`, `quizz`, `results`, `submit`) present across
+  `de/en/es/fr/it/zh`.
 - **Design tokens manifest** — centralized `design.tokens.json` for Figma sync
   and design system governance.
 
@@ -94,13 +99,9 @@ Comprehensive e2e fixture covering all `17` question types (`e2e/fixtures/all-ty
 
 ### Tests
 
-- **e2e all-types fixture & flow** — all 17 question types defined in
-  `e2e/fixtures/all-types-quiz.json` (`choice`, `boolean`, `slider`, `poll`,
-  `multiple-select`, `type-answer`, `sentence-builder`, `mathematik`, `wortarten`,
-  `sequencing`, `fill-blank`, `matching`, `drop-pin`, `word-cloud`,
-  `brainstorm`, `confidence`, `micro-lesson`), verified by
-  `scripts/check-question-types.sh`, `e2e/answer-flow.spec.ts`, and per-engine
-  unit suites.
+- **e2e all-types fixture & flow** — `e2e/fixtures/all-types-quiz.json` covers
+  `choice`, `boolean`, `slider`, `poll`, `multiple-select`, `type-answer`,
+  `sentence-builder`, `mathematik`, and `wortarten`.
 - **Manager checkbox regression suite** — checkbox-in-ListRow selection and
   SelectAllControl unit tests added to prevent future multi-select breakage.
 - **Podium and recap fixtures** — score-cap margin verification, single-winner
@@ -108,25 +109,17 @@ Comprehensive e2e fixture covering all `17` question types (`e2e/fixtures/all-ty
 
 ### i18n
 
-- Full locale key coverage: 6 languages × 9 namespaces. Added bulk-action
+- Full locale key coverage: 6 languages × 8 namespaces. Added bulk-action
   vocabulary (bulk.selectedOfTotal, bulk actions toast messages), game-UI keys
-  (countdown, recap, podium, achievement reveal), experience HUD keys, and
-  manager-console keys (class assignment, student status, results deletion). All
-  keys synchronized via `scripts/check-locales.sh` and `pnpm i18n:check`.
+  (countdown, recap, podium, achievement reveal), and manager-console keys
+  (class assignment, student status, results deletion).
 
 ### Migration
 
-- **Database schema updates (29 migrations)** — schema contract spans `001`–`029`
-  under `db/migrations/` (embedded at compile time via
-  `sqlx::migrate!("../../db/migrations/")`), covering core tables (`001`),
-  Node parity/recap/solo/blobs/users (`002–009`), class mode, roles, labels,
-  sessions, active flags, experience modes & FlowerBattle config (`010–024`),
-  organizations, quiz visibility, solo-session token hashes, legacy org repair,
-  and catalog add requests (`025–029`).
-
-  All migrations run via the embedded SQLx migrator (`razzoozle-server migrate`,
-  reading `DATABASE_URL`). Existing deployments must back up first and verify
-  `_sqlx_migrations` before running migrations.
+- **Database schema updates (22 migrations)** — the `v3.0.0` tag includes
+  `001`–`022` under `db/migrations/`, covering core tables (`001`), Node parity,
+  recap, solo results, blobs and users (`002–009`), and modes, classes, roles,
+  student PINs, labels, sessions and active flags (`010–022`).
 
 ### Rollback
 
