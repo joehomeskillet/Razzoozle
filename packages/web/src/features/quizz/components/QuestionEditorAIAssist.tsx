@@ -335,7 +335,8 @@ const QuestionEditorAIAssist = () => {
       <Button
         type="button"
         variant="secondary"
-        className="w-full"
+        size="sm"
+        className="min-h-11 w-full"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}

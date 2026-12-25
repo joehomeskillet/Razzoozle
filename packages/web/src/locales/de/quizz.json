@@ -185,6 +185,7 @@
     "removeRow": "Zeile entfernen",
     "addRow": "Zeile hinzufügen",
     "createQuestions": "Fragen erstellen",
+    "createFirst": "Mach aus der Wortliste zuerst Fragen: Trage Wortpaare ein und wähle «Fragen erstellen».",
     "incompleteRow": "Ergänze in Zeile {{row}} das Wort oder die Übersetzung.",
     "replaceConfirmTitle": "Fragetext verwerfen?",
     "replaceConfirmDescription": "Die Vokabelliste ersetzt diese Folie durch einzelne Fragen. Dein eingetippter Fragetext geht dabei verloren.",

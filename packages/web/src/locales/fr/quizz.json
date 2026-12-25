@@ -185,6 +185,7 @@
     "removeRow": "Supprimer la ligne",
     "addRow": "Ajouter une ligne",
     "createQuestions": "Créer des Questions",
+    "createFirst": "Transforme d’abord la liste de mots en questions : saisis des paires de mots et choisis « Créer des Questions ».",
     "incompleteRow": "Ajoute le mot ou la traduction qui manque à la ligne {{row}}.",
     "replaceConfirmTitle": "Ignorer le texte de la question ?",
     "replaceConfirmDescription": "La création de questions individuelles remplacera cette diapositive et le texte que tu as saisi pour la question sera perdu.",

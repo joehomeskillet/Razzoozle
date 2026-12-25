@@ -324,6 +324,11 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       } else if (!resumed && path[0] === "questions" && typeof path[1] === "number") {
         const index = path[1]
         const question = questions[index]
+        if ((question.type as string) === "vokabelliste") {
+          setCurrentIndex(index)
+          setIssue({ questionId: question.id, path: ["vokabel"], message: t("quizz:vokabel.createFirst") })
+          return
+        }
         const fieldPath = path.slice(2)
         if (!fieldPath.length) {
           const field = ({

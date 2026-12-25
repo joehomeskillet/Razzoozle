@@ -681,7 +681,7 @@
     "save": "Salva",
     "saved": "Impostazioni IA salvate",
     "generate": {
-      "title": "Genera con l'IA",
+      "title": "Crea domanda con IA",
       "topic": "Tema",
       "topicPlaceholder": "es. geografia della Svizzera",
       "fromTopic": "Domanda dal tema",

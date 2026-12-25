@@ -361,8 +361,13 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
       control ??= labelled(t("quizz:markAnswerCorrectLabel", { label: ANSWERS_LABELS[index] }))
     } else if (field === "cooldown" || field === "time") {
       control = frame.querySelectorAll<HTMLInputElement>("aside input[type=number]")[field === "time" ? 1 : 0]
+    } else if (field === "vokabel") {
+      const create = byTestId("vokabel-create")
+      control = create?.hasAttribute("disabled") ? labelled(t("quizz:vokabel.wordPlaceholder")) : create
+    } else if (field === "tolerance" || field === "decimals") {
+      control = byTestId(`mathe-${field}`)
     } else if (field === "min" || field === "max" || field === "correct" || field === "step" || field === "unit") {
-      control = Array.from(frame.querySelectorAll<HTMLLabelElement>("aside label"))
+      control = (field === "correct" ? byTestId("mathe-correct") : undefined) ?? Array.from(frame.querySelectorAll<HTMLLabelElement>("aside label"))
         .find((item) => item.querySelector("span")?.textContent === t(`quizz:slider.${field}`))
         ?.querySelector("input") ?? undefined
     } else if (field === "acceptedAnswers") {
@@ -399,7 +404,8 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     } else {
       control = labelled(t("quizz:question.inputLabel"))
     }
-    control ??= frame.querySelector<HTMLElement>("input") ?? undefined
+    // The upload input is hidden and cannot take the focus.
+    control ??= Array.from(frame.querySelectorAll<HTMLInputElement>("input")).find((item) => item.type !== "file")
     if (!control) return
     const descriptions = control.getAttribute("aria-describedby")?.split(/\s+/) ?? []
     // Reuse the field message only when it describes this save error.
@@ -442,8 +448,9 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     <div className="relative flex h-svh flex-col overflow-hidden">
       {/* Solid app surface — content sits here, never on the page background.
           .console-shell pins --accent-tint and related tokens for the Quiz
-          Editor's derived theme colors (active type selector, header band). */}
-      <div className="console-shell relative z-10 m-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface-2)] shadow-lg sm:m-3 2xl:mx-auto 2xl:w-full 2xl:max-w-[110rem]">
+          Editor's derived theme colors (active type selector, header band).
+          overflow-clip, not hidden: focusing a mistake must not scroll the header away. */}
+      <div className="console-shell relative z-10 m-2 flex min-h-0 flex-1 flex-col overflow-clip rounded-[var(--radius-theme)] bg-[var(--surface-2)] shadow-lg sm:m-3 2xl:mx-auto 2xl:w-full 2xl:max-w-[110rem]">
         <EditorFeedbackContext.Provider value={{ issue: activeIssue, setIssue, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate }}>
           <fieldset
             className={clsx("relative z-20 m-0 min-w-0 shrink-0 border-0 p-0", lockedStyle)}

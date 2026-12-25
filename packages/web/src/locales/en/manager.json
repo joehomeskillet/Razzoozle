@@ -436,7 +436,7 @@
     "save": "Save",
     "saved": "AI settings saved",
     "generate": {
-      "title": "Generate with AI",
+      "title": "Create question with AI",
       "topic": "Topic",
       "topicPlaceholder": "e.g. Swiss geography",
       "fromTopic": "Question from topic",
