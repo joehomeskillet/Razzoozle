@@ -349,6 +349,21 @@
   }
 }
 
+/* Keep hover defaults above rest utilities and below explicit hover/active utilities. */
+@layer utilities {
+  @media (hover: hover) {
+    button.button-primary:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-primary-hover; }
+    button.button-secondary:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-surface-2; }
+    button.button-stage:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-field-cream; }
+    button.button-danger:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-danger-hover; }
+    button.button-ghost:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-surface-3; }
+
+    @supports not (color: color-mix(in srgb, black, white)) {
+      button.button-primary:where(:enabled:hover:not([aria-disabled="true"])) { @apply text-surface; }
+    }
+  }
+}
+
 /* Round banner of the ranking: the plain tier colour carries the text where
    color-mix() is missing (Chrome 100, iOS 16.0). */
 .tier-banner { background-color: var(--banner); }
@@ -432,8 +447,8 @@ body {
 body[data-scene-running] .cream-backdrop * { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .cb-blob, .cb-ico, .cb-brand-bubble, .cb-brand-sparkle, .animate-loader { animation: none !important; will-change: auto; } }
 
-button:not(:disabled),
-[role="button"]:not(:disabled) {
+button:not(:disabled, [aria-disabled="true"]),
+[role="button"]:not(:disabled, [aria-disabled="true"]) {
   cursor: pointer;
 }
 

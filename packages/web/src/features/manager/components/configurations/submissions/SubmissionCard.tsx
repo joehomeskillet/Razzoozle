@@ -11,7 +11,6 @@ import Checkbox from "@razzoozle/web/components/Checkbox"
 import Input from "@razzoozle/web/components/Input"
 import Select from "@razzoozle/web/components/Select"
 import {
-  rowHoverState,
   rowRestState,
   rowShellBase,
   rowShellDensity,
@@ -96,7 +95,6 @@ const SubmissionCard = ({
         rowShellBase,
         rowShellDensity.default,
         rowRestState,
-        rowHoverState,
       )}
     >
       {!isPending &&

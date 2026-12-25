@@ -1,7 +1,7 @@
 // Unit tests for Manager Row System API contract (console row components).
 //
 // Tests verify:
-// 1. rowStyles.ts: 16 constants exist and contain specified class strings.
+// 1. rowStyles.ts: shared row classes match the console design rules.
 // 2. ListRow.tsx: Interface properties match spec §3.2 (Contract frozen).
 // 3. SelectableRow.tsx: role="radio", aria-checked, semantics.
 // 4. Badge.tsx: TONES mapping, assignTriggerClass structure; rendered markup (R8).
@@ -33,8 +33,6 @@ import {
   rowLeadingClass,
   rowActionGroupClass,
   rowActionBase,
-  rowActionHover,
-  rowActionDestructiveHover,
 } from "@razzoozle/web/features/manager/components/console"
 
 import { ListRow, SelectableRow } from "@razzoozle/web/features/manager/components/console"
@@ -47,7 +45,7 @@ import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 
 import { Check as CheckIcon } from "lucide-react"
 
-describe("rowStyles Contract — 16 constants (SDD §3.1, R13)", () => {
+describe("rowStyles Contract (SDD §3.1, R13)", () => {
   it("rowShellBase contains radius, outline, and transition", () => {
     expect(rowShellBase).toContain("rounded-[var(--radius-theme)]")
     expect(rowShellBase).toContain("outline-2")
@@ -71,9 +69,8 @@ describe("rowStyles Contract — 16 constants (SDD §3.1, R13)", () => {
     expect(rowShellDensity.compact).toBe("px-4 py-2")
   })
 
-  it("rowHoverState contains accent-tint bg and primary outline", () => {
-    expect(rowHoverState.includes("hover:bg-accent-tint") || rowHoverState.includes("hover:bg-[var(--accent-tint)]")).toBe(true)
-    expect(rowHoverState).toContain("hover:outline-[var(--color-primary)]")
+  it("rowHoverState only changes the interactive row surface", () => {
+    expect(rowHoverState).toBe("enabled:not-aria-disabled:hover:bg-surface-2")
   })
 
   it("rowSelectedState contains accent-tint bg and primary outline (exclusive, not additive)", () => {
@@ -137,15 +134,6 @@ describe("rowStyles Contract — 16 constants (SDD §3.1, R13)", () => {
     expect(rowActionBase).toContain("text-ink-muted")
   })
 
-  it("rowActionHover contains hover:accent-tint and hover:accent-contrast", () => {
-    expect(rowActionHover.includes("hover:bg-accent-tint") || rowActionHover.includes("hover:bg-[var(--accent-tint)]")).toBe(true)
-    expect(rowActionHover.includes("hover:text-accent-contrast") || rowActionHover.includes("hover:text-[var(--accent-contrast)]")).toBe(true)
-  })
-
-  it("rowActionDestructiveHover contains hover:state-wrong colors", () => {
-    expect(rowActionDestructiveHover).toContain("hover:bg-[var(--state-wrong-soft)]")
-    expect(rowActionDestructiveHover).toContain("hover:text-[var(--state-wrong)]")
-  })
 })
 
 describe("ListRow — API contract (SDD §3.2, R12)", () => {

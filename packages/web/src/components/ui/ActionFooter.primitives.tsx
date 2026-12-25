@@ -283,11 +283,11 @@ const ICON_BAR_ICON_MAP: Record<CompactIconName, LucideIcon> = {
 
 const ICON_BAR_INTENT_CLASSES: Record<CompactActionIntent, string> = {
   primary:
-    "bg-[var(--color-primary)] text-[var(--surface)] shadow-[var(--shadow-flat)] hover:brightness-110 active:brightness-95",
+    "bg-[var(--color-primary)] text-[var(--surface)] shadow-[var(--shadow-flat)] hover:bg-primary-hover active:bg-primary-pressed",
   secondary:
     "border border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--ink-muted)] shadow-sm hover:bg-[var(--surface-2)] active:bg-[var(--surface-3)]",
   danger:
-    "bg-transparent text-[var(--state-wrong)] hover:bg-[var(--state-wrong-soft)] active:bg-[var(--state-wrong-soft)]",
+    "bg-status-offline-bg text-status-offline-text hover:bg-danger-hover active:bg-danger-pressed",
   ghost: "hover:bg-accent-tint focus-visible:bg-accent-tint text-[var(--ink)]",
 }
 
@@ -362,7 +362,7 @@ export function IconBarButton({
         // Primary keeps its label beside the icon at every width, including 390px.
         // Secondary actions stay the compact 44×44 icon button.
         intent === "primary" ? "w-auto min-w-11 gap-2 px-3" : "w-11",
-        "transition-colors motion-reduce:transition-none",
+        "transition-colors duration-150 motion-reduce:transition-none",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
         action.disabled
           ? "cursor-not-allowed border border-dashed border-current text-[var(--ink-muted)]"

@@ -4,9 +4,7 @@ import type { LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import {
   rowActionBase,
-  rowActionDestructiveHover,
   rowActionGroupClass,
-  rowActionHover,
   rowBodyFocusState,
   rowDisabledState,
   rowHoverState,
@@ -130,7 +128,6 @@ const ListRow = ({
           : selected
             ? rowSelectedState
             : rowRestState,
-        hoverable && !disabled && rowHoverState,
         className,
       )}
       data-state={expanded === undefined ? undefined : expanded ? "expanded" : "collapsed"}
@@ -148,7 +145,8 @@ const ListRow = ({
             disabled={disabled}
             className={clsx(
               // 1rem wider than the plain body: -m-2/p-2 take it back.
-              "-m-2 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left transition-colors max-sm:min-w-40",
+              "-m-2 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left transition-colors duration-150 max-sm:min-w-40",
+              hoverable && !selected && rowHoverState,
               rowBodyFocusState,
             )}
           >
@@ -174,7 +172,7 @@ const ListRow = ({
               }) => (
                 <Button
                   key={key}
-                  variant="ghost"
+                  variant={destructive ? "danger" : "ghost"}
                   size="icon"
                   type="button"
                   onClick={act}
@@ -183,8 +181,7 @@ const ListRow = ({
                   aria-expanded={ariaExpanded}
                   title={title ?? label}
                   className={clsx(
-                    rowActionBase,
-                    destructive ? rowActionDestructiveHover : rowActionHover,
+                    destructive ? "shrink-0 shadow-none" : rowActionBase,
                     actionClassName,
                   )}
                 >
