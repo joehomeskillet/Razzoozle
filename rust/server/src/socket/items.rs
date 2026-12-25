@@ -56,13 +56,17 @@ pub(crate) fn maybe_advance_pyramid(game: &Game) {
         return;
     }
 
-    let mut connected = game
-        .players
-        .iter()
-        .filter(|player| player.connected)
-        .peekable();
-    if connected.peek().is_some()
-        && connected.all(|player| {
+    // During restart grace, a missing device can still answer. Only connected
+    // players can wager. A confirmed answer or skip still counts while offline.
+    let mut participants = game.players.iter().filter(|player| {
+        player.connected
+            || game
+                .window_participants
+                .as_ref()
+                .is_some_and(|ids| ids.contains(&player.client_id))
+    });
+    if game.players.iter().any(|player| player.connected)
+        && participants.all(|player| {
             let client_id = &player.client_id;
             (game.engine.current_answers.contains_key(client_id)
                 || game.has_skipped_current_question(client_id))
@@ -253,6 +257,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
 
                 match outcome.item_id {
                     ItemTypeId::Skip => {
+                        #[cfg(test)]
+                        tests::run_before_wait();
                         // Enqueue WAIT before a reveal can acquire the game lock.
                         socket
                             .emit(

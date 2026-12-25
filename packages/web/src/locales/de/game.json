@@ -214,7 +214,8 @@
     "byHost": {
       "title": "Die Lehrperson hat das Spiel beendet.",
       "hint": "Du kannst das Gerät weglegen."
-    }
+    },
+    "resumeHere": "Hier weiterspielen"
   },
   "recap": {
     "title": "Deine Bilanz",
@@ -249,6 +250,7 @@
       "badgeAriaNew": "{{name}}, neu, {{count}}×"
     },
     "sticker": {
+      "attribution": "Gespielt mit Razzoozle",
       "create": "Sticker erstellen",
       "creating": "Sticker wird erstellt …",
       "shared": "Sticker geteilt.",
@@ -776,6 +778,11 @@
   },
   "sliderAnswerLabel": "Antwort",
   "join": {
+    "prompt": "Gib deine Spiel-PIN ein",
+    "play": "Mitspielen",
+    "checking": "PIN wird geprüft …",
+    "incomplete": "Gib alle sechs Ziffern vom Beamer ein.",
+    "unknown": "PIN nicht gefunden. Prüfe alle 6 Ziffern.",
     "identifier": "Kennung (optional)",
     "identifierHint": "Optional zur Verfolgung der Zuordnung"
   },

@@ -597,7 +597,7 @@ export default function WortartenPicker({
           )}
         >
           {isSolo && disabled
-            ? t("game:slider.submitted")
+            ? t(feedback ? "game:slider.submitted" : "game:sending")
             : t("game:submitAnswer")}
         </button>
       </StageAction>

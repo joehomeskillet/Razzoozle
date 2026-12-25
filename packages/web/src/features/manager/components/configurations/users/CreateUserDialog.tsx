@@ -89,6 +89,7 @@ export default function CreateUserDialog({
             value={username}
             onChange={(e) => onUsernameChange(e.target.value)}
             placeholder={t("manager:users.usernamePlaceholder")}
+            className="w-full"
             required
           />
         </div>
@@ -107,6 +108,7 @@ export default function CreateUserDialog({
             value={password}
             onChange={(e) => onPasswordChange(e.target.value)}
             placeholder={t("manager:users.passwordPlaceholder")}
+            className="w-full"
             required
           />
         </div>

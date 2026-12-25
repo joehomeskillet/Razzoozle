@@ -26,6 +26,8 @@ import { useTranslation } from "react-i18next"
 interface Props {
   data: CommonStatusDataMap["FINISHED"]
   showStandings?: boolean
+  /** Off if PlayerFinalResults above already names the own rank. */
+  showResultCard?: boolean
 }
 
 const LS_KEY = "rahoot_achievements"
@@ -191,21 +193,14 @@ const HighlightBadge = ({
 
   return (
     <motion.div
-      className="flex w-full flex-col items-center gap-1 rounded-2xl border-2 px-5 py-4 text-center text-answer-text"
-      style={{
-        background:
-          "linear-gradient(to bottom right, color-mix(in srgb, var(--tier-gold), white 18%), color-mix(in srgb, var(--tier-gold), black 22%))",
-        borderColor: "color-mix(in srgb, var(--tier-gold), white 35%)",
-        boxShadow: "var(--tier-gold-glow)",
-      }}
+      className="tier-gold-highlight flex w-full flex-col items-center gap-1 rounded-2xl border-2 px-5 py-4 text-center text-answer-text"
       variants={reveal.pop()}
       initial="hidden"
       animate="visible"
       transition={reveal.spring}
     >
       <Trophy
-        className="size-7 drop-shadow"
-        style={{ color: "color-mix(in srgb, var(--tier-gold), black 55%)" }}
+        className="size-7 text-tier-gold-ink drop-shadow"
         aria-hidden
       />
       <span className="text-xs font-bold tracking-widest uppercase opacity-80">
@@ -306,7 +301,7 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
                       "relative flex flex-col items-center gap-1 rounded-2xl px-2 py-2",
                       isNew
                         ? `bg-gradient-to-br ring-2 ${TIER_GRADIENT[tier]} ${TIER_RING[tier]}`
-                        : "bg-[color:var(--color-field-ink)]/5 ring-1 ring-[var(--border-hairline)]",
+                        : "bg-[var(--surface-2)] ring-1 ring-[var(--border-hairline)] supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/5",
                     )}
                   >
                     <AchievementMedal id={id} tier={tier} size="sm" />
@@ -411,7 +406,11 @@ const ShareStickerButton = ({
   )
 }
 
-const PlayerFinished = ({ data, showStandings = true }: Props) => {
+const PlayerFinished = ({
+  data,
+  showStandings = true,
+  showResultCard = true,
+}: Props) => {
   const { rank, subject, top, recap, endScreen } = data
   const { player } = usePlayerStore()
   const { t } = useTranslation()
@@ -433,49 +432,51 @@ const PlayerFinished = ({ data, showStandings = true }: Props) => {
       initial="hidden"
       animate="visible"
     >
-      <motion.div
-        className="flex w-full max-w-md flex-col items-center gap-3 rounded-2xl border border-[var(--border-hairline)] bg-white px-6 py-6 shadow-md"
-        variants={reveal.pop()}
-        transition={reveal.spring}
-      >
-        <motion.p
-          className="text-center text-lg font-semibold text-[color:var(--color-field-ink)]/70"
-          variants={reveal.item()}
+      {showResultCard && (
+        <motion.div
+          className="flex w-full max-w-md flex-col items-center gap-3 rounded-2xl border border-[var(--border-hairline)] bg-white px-6 py-6 shadow-md"
+          variants={reveal.pop()}
           transition={reveal.spring}
         >
-          {subject}
-        </motion.p>
-
-        <motion.p
-          className="text-center text-4xl font-bold text-[color:var(--game-fg)] drop-shadow-lg"
-          variants={reveal.item()}
-          transition={reveal.spring}
-        >
-          {rankKey !== null ? t(rankKey, { rank }) : "—"}
-        </motion.p>
-
-        {typeof rank === "number" && rank >= 1 && rank <= 3 && (
-          <motion.div
-            className="flex flex-col items-center gap-1"
+          <motion.p
+            className="text-center text-lg font-semibold text-[color:var(--color-field-ink)]/70"
             variants={reveal.item()}
             transition={reveal.spring}
           >
-            <Medal
-              className="size-10 drop-shadow"
-              style={{ color: tierColors[rank] }}
-              aria-hidden
-            />
-          </motion.div>
-        )}
+            {subject}
+          </motion.p>
 
-        <motion.p
-          className="text-center text-2xl font-bold text-[color:var(--color-field-ink)] tabular-nums"
-          variants={reveal.item()}
-          transition={reveal.spring}
-        >
-          {player?.points ?? 0} {t("game:recap.sticker.points")}
-        </motion.p>
-      </motion.div>
+          <motion.p
+            className="text-center text-4xl font-bold text-[color:var(--game-fg)] drop-shadow-lg"
+            variants={reveal.item()}
+            transition={reveal.spring}
+          >
+            {rankKey !== null ? t(rankKey, { rank }) : "—"}
+          </motion.p>
+
+          {typeof rank === "number" && rank >= 1 && rank <= 3 && (
+            <motion.div
+              className="flex flex-col items-center gap-1"
+              variants={reveal.item()}
+              transition={reveal.spring}
+            >
+              <Medal
+                className="size-10 drop-shadow"
+                style={{ color: tierColors[rank] }}
+                aria-hidden
+              />
+            </motion.div>
+          )}
+
+          <motion.p
+            className="text-center text-2xl font-bold text-[color:var(--color-field-ink)] tabular-nums"
+            variants={reveal.item()}
+            transition={reveal.spring}
+          >
+            {player?.points ?? 0} {t("game:recap.sticker.points")}
+          </motion.p>
+        </motion.div>
+      )}
 
       {showPublicRanking && top && top.length > 0 && (
         <TopThreeLeaderboard topPlayers={top} topThree={endScreen === "top3"} />
@@ -544,7 +545,7 @@ const PlayerFinished = ({ data, showStandings = true }: Props) => {
 
         <motion.a
           href="/submit"
-          className="focus-visible:ring-primary/60 inline-flex min-h-11 items-center rounded px-3 py-2 text-center text-base font-semibold text-[color:var(--game-fg)] underline-offset-4 drop-shadow-lg hover:underline focus-visible:ring-2 focus-visible:outline-none"
+          className="text-field-ink inline-flex min-h-11 items-center rounded px-3 py-2 text-center text-base font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
           variants={reveal.item()}
           transition={reveal.spring}
         >

@@ -1,8 +1,8 @@
 use super::*;
 
 #[tokio::test]
-async fn skip_queued_during_reveal_cannot_send_wait_after_the_result() {
-    use crate::socket::{reveal_helpers::perform_reveal_and_broadcast, SocketOps};
+async fn reveal_beside_a_skip_cannot_overtake_its_wait() {
+    use crate::socket::reveal_helpers::perform_reveal_and_broadcast;
 
     let (client, io, socket, server) = PollingSocketClient::connect().await;
     let (registry, game_ref, game_id, token) = setup_game("client-a").await;
@@ -10,15 +10,6 @@ async fn skip_queued_during_reveal_cannot_send_wait_after_the_result() {
         let mut game = game_ref.lock().unwrap();
         game.players[0].id = socket.id.to_string();
         game.engine.players[0].id = socket.id.to_string();
-        for index in 1..30 {
-            game.add_player(
-                format!("socket-{index}"),
-                format!("client-{index}"),
-                format!("Player {index}"),
-                None,
-            )
-            .unwrap();
-        }
     }
     register(
         &socket,
@@ -33,54 +24,65 @@ async fn skip_queued_during_reveal_cannot_send_wait_after_the_result() {
         },
     );
 
-    let (release_reveal, reveal_ready) = tokio::sync::oneshot::channel();
-    let ops = SocketOps::of(&socket);
-    let reveal_game = game_ref.clone();
-    let reveal_game_id = game_id.clone();
-    ops.spawn(async move {
-        reveal_ready.await.unwrap();
-        perform_reveal_and_broadcast(reveal_game, reveal_game_id, io, false).await;
-    });
+    // The game loop reveals on its own task, not in the socket's queue. Start that reveal on
+    // another thread at the critical moment: the skip counts, its WAIT is not sent yet.
+    let (hook_tx, hook_rx) = tokio::sync::oneshot::channel();
+    BEFORE_WAIT.set(Some(Box::new({
+        let (game_ref, game_id) = (game_ref.clone(), game_id.clone());
+        move || {
+            let skip_holds_lock = matches!(
+                game_ref.try_lock(),
+                Err(std::sync::TryLockError::WouldBlock)
+            );
+            let runtime = tokio::runtime::Handle::current();
+            let (step_tx, step_rx) = std::sync::mpsc::channel();
+            let reveal = tokio::task::spawn_blocking(move || {
+                step_tx.send("started").ok();
+                runtime.block_on(perform_reveal_and_broadcast(game_ref, game_id, io, true));
+                step_tx.send("revealed").ok();
+            });
+            let timeout = Duration::from_secs(5);
+            assert_eq!(step_rx.recv_timeout(timeout), Ok("started"));
+            // Nothing holds back a reveal that finds the lock free: let it win the race.
+            if !skip_holds_lock {
+                assert_eq!(step_rx.recv_timeout(timeout), Ok("revealed"));
+            }
+            hook_tx.send((skip_holds_lock, reveal)).ok();
+        }
+    })));
     client
-        .emit(
+        .send_event(
             constants::player::ITEM_APPLY,
             serde_json::json!({"gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": token}),
         )
         .await;
-    release_reveal.send(()).unwrap();
 
-    let events = tokio::time::timeout(Duration::from_secs(2), async {
-        let mut events = Vec::new();
-        loop {
-            events.extend(client.poll_events().await);
-            let revealed = events.iter().any(|(event, payload)| {
-                event == constants::game::STATUS && payload["name"] == "SHOW_RESULT"
-            });
-            let replied = events
-                .iter()
-                .any(|(event, _)| event == constants::player::ITEM_RESULT);
-            if revealed && replied {
-                break events;
-            }
+    let (skip_holds_lock, reveal) = tokio::time::timeout(Duration::from_secs(15), hook_rx)
+        .await
+        .expect("the skip never reached its WAIT")
+        .unwrap();
+    reveal.await.unwrap();
+    let order = tokio::time::timeout(Duration::from_secs(5), async {
+        let mut order = Vec::new();
+        while order.len() < 2 {
+            order.extend(
+                client
+                    .poll_events()
+                    .await
+                    .into_iter()
+                    .filter(|(event, _)| event == constants::game::STATUS)
+                    .map(|(_, payload)| payload["name"].as_str().unwrap().to_owned()),
+            );
         }
+        order
     })
     .await
-    .expect("expected a reveal and a reply to the skip");
-    let outcome: Vec<_> = events
-        .iter()
-        .filter_map(|(event, payload)| match event.as_str() {
-            constants::game::STATUS => payload["name"].as_str(),
-            constants::player::ITEM_RESULT if payload["accepted"] == false => Some("denied"),
-            constants::player::ITEM_RESULT => Some("accepted"),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(outcome, ["SHOW_RESULT", "denied"]);
-    assert!(!game_ref
-        .lock()
-        .unwrap()
-        .has_skipped_current_question("client-a"));
+    .expect("expected WAIT and SHOW_RESULT");
     server.abort();
+    assert_eq!(
+        (order, skip_holds_lock),
+        (vec!["WAIT".to_owned(), "SHOW_RESULT".to_owned()], true)
+    );
 }
 
 #[tokio::test]
@@ -90,6 +92,7 @@ async fn pyramid_last_skip_keeps_confidence_window_open() {
     let (registry, game_ref, game_id, ada_token) = setup_game("client-a").await;
     let (ben_token, abort) = {
         let mut game = game_ref.lock().unwrap();
+        game.players[0].id = ada_socket.id.to_string();
         let ben = game
             .add_player(
                 ben_socket.id.to_string(),
@@ -242,6 +245,7 @@ async fn wire_skip_consumes_inventory_and_marks_only_current_question() {
 async fn skip_blocks_answer_and_reconnect_reports_already_answered() {
     let (client, io, socket, server) = PollingSocketClient::connect().await;
     let (registry, game_ref, game_id, token) = setup_game("client-a").await;
+    game_ref.lock().unwrap().players[0].id = socket.id.to_string();
     let ctx = HandlerCtx {
         registry,
         io,
@@ -283,7 +287,9 @@ async fn skip_blocks_answer_and_reconnect_reports_already_answered() {
     let events = client.poll_events().await;
     assert!(
         events.iter().any(|(event, payload)| {
-            event == constants::player::SUCCESS_RECONNECT && payload["alreadyAnswered"] == true
+            event == constants::player::SUCCESS_RECONNECT
+                && payload["alreadyAnswered"] == true
+                && payload["skipped"] == true
         }),
         "reconnect must preserve player-only skip lock; events={events:?}"
     );

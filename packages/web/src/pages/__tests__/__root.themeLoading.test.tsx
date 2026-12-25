@@ -77,9 +77,17 @@ describe("backdrop while the theme loads", () => {
     vi.unstubAllGlobals()
   })
 
-  it.each(["/", "/party/game-a", "/quizz/abc/solo", "/quizz/abc/practice", "/quizz/abc/assignment/a1"])(
-    "keeps the plain field on %s until theme.json answers",
-    async (path) => {
+  it.each([
+    ["/", false],
+    ["/manager", false],
+    ["/manager/", false],
+    ["/party/game-a", true],
+    ["/quizz/abc/solo", true],
+    ["/quizz/abc/practice", true],
+    ["/quizz/abc/assignment/a1", true],
+  ] as const)(
+    "keeps %s plain while loading and shows the backdrop after theme.json: %s",
+    async (path, showBackdrop) => {
       await open(path)
       expect(backdrop()).toBe(false)
 
@@ -88,7 +96,7 @@ describe("backdrop while the theme loads", () => {
         await vi.waitFor(() => expect(useThemeStore.getState().loaded).toBe(true))
       })
       expect(useThemeStore.getState().theme.appTitle).toBe("Schule")
-      expect(backdrop()).toBe(true)
+      expect(backdrop()).toBe(showBackdrop)
     },
   )
 

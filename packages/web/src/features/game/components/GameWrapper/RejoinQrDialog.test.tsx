@@ -5,6 +5,12 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const emit = vi.hoisted(() => vi.fn())
+const socket = vi.hoisted(() => ({
+  emit,
+  connected: true,
+  sendBuffer: [],
+  timeout: (): unknown => socket,
+}))
 
 const labels: Record<string, string> = {
   "common:cancel": "Abbrechen",
@@ -21,7 +27,7 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({ socket: { emit } }),
+  useSocket: () => ({ socket, isConnected: true }),
 }))
 
 vi.mock("@razzoozle/web/components/QRCode", () => ({
@@ -265,9 +271,11 @@ describe("RejoinQrDialog", () => {
 
     click(pauseButton!)
     expect(emit).toHaveBeenCalledTimes(1)
-    expect(emit).toHaveBeenCalledWith(EVENTS.MANAGER.PAUSE_GAME, {
-      gameId: "gp1-game",
-    })
+    expect(emit).toHaveBeenCalledWith(
+      EVENTS.MANAGER.PAUSE_GAME,
+      expect.objectContaining({ gameId: "gp1-game" }),
+      expect.any(Function),
+    )
   })
 
   it("renders Resume on PAUSED and emits manager:resumeGame", () => {
@@ -284,8 +292,10 @@ describe("RejoinQrDialog", () => {
 
     click(resumeButton!)
     expect(emit).toHaveBeenCalledTimes(1)
-    expect(emit).toHaveBeenCalledWith(EVENTS.MANAGER.RESUME_GAME, {
-      gameId: "gp1-game",
-    })
+    expect(emit).toHaveBeenCalledWith(
+      EVENTS.MANAGER.RESUME_GAME,
+      expect.objectContaining({ gameId: "gp1-game" }),
+      expect.any(Function),
+    )
   })
 })

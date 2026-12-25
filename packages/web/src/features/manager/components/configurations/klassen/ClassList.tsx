@@ -51,7 +51,6 @@ interface ClassListProps {
   selectedIds?: Set<number>
   onToggleSelect?: (id: number) => void
   onToggleSingleAction?: (id: number, action: 'activate' | 'deactivate') => void
-  onCreateClass: () => void
   onResetFilters?: () => void
   onEditClass: (classObj: { id: number; name: string }) => void
   onDeleteClass: (classObj: { id: number; name: string }) => void
@@ -67,7 +66,6 @@ const ClassList = ({
   selectedIds,
   onToggleSelect,
   onToggleSingleAction,
-  onCreateClass,
   onResetFilters,
   onEditClass,
   onDeleteClass,
@@ -89,9 +87,10 @@ const ClassList = ({
           icon={onResetFilters ? SearchX : GraduationCap}
           headline={t(onResetFilters ? "manager:classes.noResults" : "manager:classes.none")}
           hint={onResetFilters ? undefined : t("manager:classes.pleaseCreate")}
+          // Creating lives in the footer only (design.md AF-09).
           action={onResetFilters
             ? { label: t("manager:classes.resetFilters"), onClick: onResetFilters }
-            : { label: t("manager:classes.create"), onClick: onCreateClass }}
+            : undefined}
         />
       </div>
     )
@@ -254,6 +253,7 @@ const ClassList = ({
                   )
                 : undefined
             }
+            leading={<GraduationCap className="size-5 shrink-0 text-[var(--ink-muted)]" aria-hidden />}
             title={classObj.name}
             meta={
               <div className="flex items-center gap-2">

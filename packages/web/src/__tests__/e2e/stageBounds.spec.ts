@@ -20,6 +20,8 @@ import frGame from "../../locales/fr/game.json" with { type: "json" }
 import itGame from "../../locales/it/game.json" with { type: "json" }
 import zhGame from "../../locales/zh/game.json" with { type: "json" }
 import { EVENTS } from "../../../../common/src/constants"
+import type { Theme } from "../../../../common/src/types/theme"
+import { contrastRatio } from "../../features/manager/components/console/contrast"
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const FIXTURE_URL = "https://stage-fixture.invalid/"
@@ -81,9 +83,11 @@ test.beforeAll(async () => {
           return `
           import "@fontsource-variable/rubik/wght.css"
           import "@razzoozle/web/index.css"
-          import { createElement, useState } from "react"
+          import { createElement, Fragment, useState } from "react"
           import { createRoot } from "react-dom/client"
           import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
+          import Toaster from "@razzoozle/web/components/Toaster"
+          import { applyTheme } from "@razzoozle/web/features/theme/apply"
           import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
           import { FinalePresenter } from "@razzoozle/web/features/game/components/display/FinalePresenter"
           import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
@@ -169,7 +173,8 @@ test.beforeAll(async () => {
                   id: path, path, getParentRoute: () => rootRoute,
                 })]),
               })
-              return createElement(RouterProvider, { router })
+              // Same siblings as main.tsx.
+              return createElement(Fragment, null, createElement(RouterProvider, { router }), createElement(Toaster))
             }
             if (status === "SOLO") {
               return createElement(
@@ -216,6 +221,7 @@ test.beforeAll(async () => {
           window.renderStage = async (options) => {
             const { status, players = [], locale = "de" } = options
             await i18n.changeLanguage(locale)
+            if (options.theme) applyTheme(options.theme)
             if (options.manager) await loadRouteTranslations("/party/manager")
             if (status === "DISPLAY_REGISTER") await loadRouteTranslations("/display/")
             useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", players })
@@ -260,6 +266,8 @@ interface Stage {
   presenterLayout?: "normal" | "experience-immersive"
   players?: unknown[]
   locale?: string
+  /** Theme fields that differ from the default theme. */
+  theme?: Partial<Theme>
 }
 
 interface Viewport {
@@ -364,7 +372,8 @@ const STAGE_VIEWPORTS = [
   { width: 1920, height: 1080 },
 ]
 const PHONE = { width: 375, height: 667 }
-const PLAYER_VIEWPORTS = [PHONE, { width: 390, height: 844 }, { width: 440, height: 956 }]
+const PHONE_390 = { width: 390, height: 844 }
+const PLAYER_VIEWPORTS = [PHONE, PHONE_390, { width: 440, height: 956 }]
 
 async function hoverInPlace(target: Locator) {
   await target.hover()
@@ -703,16 +712,20 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
     await page.getByRole("button", { name: /Basel/ }).click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([
-      { gameId: "game-1", data: { answerKey: 0, playerToken: "fixture-token", questionIndex: 0 } },
+      { gameId: "game-1", data: { answerKey: 0, playerToken: "fixture-token", questionIndex: 0, clientMessageId: expect.any(String) } },
     ])
     await expect(selector).toHaveCount(0)
     await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
-    await expect(page.getByText(deGame.waitingForAnswers)).toBeVisible()
+    const waiting = page.getByRole("heading", { name: deGame.waitingForAnswers })
+    await expect(waiting).toBeVisible()
     await expect(selector).toBeVisible()
+    await shoot(page, `vote-wait-${size}`)
+    expect((await box(selector)).bottom).toBeLessThan((await box(waiting)).y)
     // The host changes the time: the same question comes again, still answered.
     await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
     await expect(page.getByRole("button", { name: /Basel/ })).toBeDisabled()
     await expect(selector).toBeVisible()
+    await shoot(page, `vote-answered-${size}`)
     await selector.getByRole("radio", { name: deGame.pyramid.confidence.levels.high }).click()
     await page.getByRole("button", { name: deGame.pyramid.confidence.submit }).click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECT_CONFIDENCE)).toEqual([
@@ -729,6 +742,7 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
       gameId: "game-1",
       status: { name: "SELECT_ANSWER", data: choiceQuestion },
       player: { username: "Lena", points: 0 },
+      currentQuestion: { current: 2, total: 2 },
       alreadyAnswered: true,
       pyramidPlayerStatus,
     })
@@ -743,7 +757,7 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     const oversized = "答".repeat(134)
     await input.fill(oversized)
     await submit.click()
-    await expect(input).toHaveAccessibleDescription(/400/)
+    await expect(input).toHaveAccessibleDescription(deErrors.game.answerTextTooLong)
     await expect(input).toHaveValue(oversized)
     expect(await sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([])
 
@@ -751,7 +765,7 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     await input.fill(draft)
     await submit.click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([
-      { gameId: "game-1", data: { answerKey: -1, answerText: draft, questionIndex: 0 } },
+      { gameId: "game-1", data: { answerKey: -1, answerText: draft, questionIndex: 0, clientMessageId: expect.any(String) } },
     ])
     await expect(page.getByTestId("answer-submitted")).toHaveCount(0)
     await receive(page, EVENTS.GAME.ERROR_MESSAGE, "errors:game.invalidAnswer")
@@ -764,6 +778,154 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     await expect(input).not.toHaveAttribute("aria-invalid", "true")
     await submit.click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(2)
+  })
+}
+
+for (const viewport of PLAYER_VIEWPORTS) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  for (const delta of [0, 50]) {
+    test(`Pyramid status keeps points and answer count on one line at ${size} in French (delta ${delta})`, async ({ page }) => {
+      await openStage(page, viewport, { status: "PARTY", data: null, locale: "fr" })
+      await receive(page, EVENTS.PLAYER.PYRAMID_STATUS, { ...pyramidPlayerStatus, rank: 2, score: 50, delta })
+      const answered = page.getByTestId("pyramid-player-status-answered-count")
+      await expect(answered).toHaveText("0/1 ont répondu")
+      await shoot(page, `status-fr-delta${delta}-${size}`)
+      const middle = async (locator: Locator) => {
+        const { y, height } = await box(locator)
+        return y + height / 2
+      }
+      const score = await middle(page.getByTestId("pyramid-player-status-score-pill"))
+      expect(Math.abs((await middle(answered)) - score)).toBeLessThanOrEqual(2)
+    })
+  }
+
+  test(`collected Pyramid items are announced in German at ${size}`, async ({ page }) => {
+    await openStage(page, viewport, { status: "PARTY", data: null })
+    await receive(page, EVENTS.PLAYER.PYRAMID_STATUS, pyramidPlayerStatus)
+    await receive(page, EVENTS.GAME.STATUS, { name: "SHOW_RESULT", data: {
+      correct: true, message: "game:correct", points: 50, myPoints: 50, rank: 1, aheadOfMe: null,
+    } })
+    for (const itemId of ["push-down", "skip"]) {
+      await receive(page, EVENTS.PLAYER.ITEM_GRANTED, { gameId: "game-1", itemId, newCount: 1, teamId: "blue" })
+    }
+    const notices = page.getByText(/gesammelt! \(1\)$/)
+    await expect(notices).toHaveCount(2)
+    for (const id of ["push-down", "skip"] as const) {
+      await expect(notices.filter({ hasText: deGame.pyramid.item[id].label })).toBeInViewport({ ratio: 1 })
+    }
+    await shoot(page, `items-${size}`)
+  })
+}
+
+async function openFinale(page: Page, viewport: Viewport, theme?: Partial<Theme>) {
+  await openStage(page, viewport, { status: "PARTY", data: null, theme })
+  await receive(page, EVENTS.EXPERIENCE.TRANSITION, {
+    mode: "pyramidClimb", phase: "game_complete", phaseStartedAtServerMs: 0, revision: 1, answered: 2, total: 2,
+    terminalView: "final_results",
+    resultsProjection: {
+      playerRank: 2,
+      displayResults: [
+        { username: "Spielerin 1", points: 24_000, rank: 1 },
+        { username: "Spielerin 2", points: 23_690, rank: 2 },
+        { username: "Lena", points: 23_690, rank: 2 },
+        { username: "Spielerin 4", points: 23_070, rank: 4 },
+      ],
+    },
+  })
+  await receive(page, EVENTS.GAME.STATUS, { name: "FINISHED", data: {
+    subject: "Wintertiere", rank: 2, endScreen: "full",
+    recap: { myRecap: { accuracyPct: 50, achievements: ["first_correct"], correct: 1, fastestMs: 1300, peakStreak: 1, rank: 2, wrong: 1 } },
+  } })
+  await expect(page.getByTestId("finale-container")).toBeVisible()
+}
+
+for (const viewport of [...PLAYER_VIEWPORTS, { width: 820, height: 1180 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  test(`an experience finale names the own rank once and leads on to the recap at ${size}`, async ({ page }) => {
+    await openFinale(page, viewport)
+    await expect(page.getByText("2. Platz", { exact: true })).toHaveCount(1)
+    const finale = page.getByTestId("finale-container")
+    await expect(finale.getByText("2.", { exact: true })).toHaveCount(2)
+    const ownRow = finale.locator('[aria-current="true"]')
+    await expect(ownRow).toHaveCount(1)
+    await expect(ownRow.getByText("Lena", { exact: true })).toBeVisible()
+    await expect(ownRow.getByText("2.", { exact: true })).toBeVisible()
+    await shoot(page, `finale-${size}`)
+    await page.locator('a[href="/submit"]').scrollIntoViewIfNeeded()
+    await shoot(page, `finale-end-${size}`)
+  })
+}
+
+test("the submit link of the finale stays readable with a white primary colour", async ({ page }) => {
+  await openFinale(page, PHONE, { colorPrimary: "#ffffff" })
+  const link = page.locator('a[href="/submit"]')
+  await link.scrollIntoViewIfNeeded()
+  await expect(link).toHaveCSS("text-decoration-line", "underline")
+  await shoot(page, "finale-end-light-375x667")
+  await page.getByTestId("player-finished-new-game").focus()
+  await page.keyboard.press("Tab")
+  await expect(link).toBeFocused()
+  await expect(link).toHaveCSS("outline-width", "2px")
+  await shoot(page, "finale-end-light-focus-375x667")
+  const { text, outline, field } = await link.evaluate((el) => {
+    const context = document.createElement("canvas").getContext("2d")!
+    const hex = (color: string) => {
+      context.fillStyle = color
+      return String(context.fillStyle)
+    }
+    const style = getComputedStyle(el)
+    return {
+      text: hex(style.color),
+      outline: hex(style.outlineColor),
+      field: hex(getComputedStyle(document.documentElement).getPropertyValue("--color-field-cream").trim()),
+    }
+  })
+  expect(contrastRatio(text, field)).toBeGreaterThanOrEqual(4.5)
+  expect(contrastRatio(outline, field)).toBeGreaterThanOrEqual(3)
+})
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }, ...PLAYER_VIEWPORTS]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  test(`player answer status is fully on screen at ${size}`, async ({ page }) => {
+    const question = { name: "SELECT_ANSWER", data: { ...choiceQuestion, totalPlayer: 30 } }
+    await openStage(page, viewport, { status: "PARTY", data: null })
+    await expect(page.getByTestId("waiting-room")).toBeVisible()
+    await receive(page, EVENTS.GAME.STATUS, question)
+    await page.getByRole("button", { name: /Basel/ }).click()
+
+    const sending = page.getByRole("status").filter({ hasText: deGame.sending })
+    await expect(sending).toBeVisible()
+    expect(await hiddenEdges(sending)).toEqual([])
+
+    // What the server sends for a counted answer, in this order.
+    const [answer] = await sent(page, EVENTS.PLAYER.SELECTED_ANSWER) as { data: { clientMessageId: string } }[]
+    await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
+    const waiting = page.locator("p").filter({ hasText: deGame.sending })
+    await expect(waiting).toBeVisible()
+    expect(await hiddenEdges(waiting)).toEqual([])
+    await receive(page, EVENTS.PLAYER.ANSWER_ACK, {
+      accepted: true, reason: "ok", serverReceivedAtMs: 1, clientMessageId: answer!.data.clientMessageId,
+    })
+    const saved = page.getByTestId("answer-submitted")
+    await expect(page.getByRole("heading", { name: deGame.waitingForAnswers })).toBeVisible()
+    await expect(saved).toHaveText(deGame.hud.answerSaved)
+    await shoot(page, `te1/answer-saved-wait-${size}`)
+    expect(await hiddenEdges(saved)).toEqual([])
+
+    // After a reload the open question comes back with the answer locked.
+    await receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, {
+      gameId: "game-1", status: question, player: { username: "Lena", points: 0 },
+      currentQuestion: { current: 1, total: 6 }, alreadyAnswered: true,
+    })
+    await expect(page.getByRole("button", { name: /Basel/ })).toBeDisabled()
+    await expect(saved).toHaveText(deGame.hud.answerSaved)
+    await shoot(page, `te1/answer-saved-${size}`)
+    for (const part of [saved, page.getByRole("timer"), page.getByText("0/30")]) {
+      expect(await hiddenEdges(part)).toEqual([])
+    }
   })
 }
 
