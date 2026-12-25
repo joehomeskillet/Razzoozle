@@ -210,9 +210,10 @@ pub async fn handle_create_assignment(
 
     let store_error = |e| super::json_internal_error("Failed to insert assignment", e);
     let mut tx = pool.begin().await.map_err(store_error)?;
-    if !crate::db::quiz_usable_by(&mut *tx, &payload.quizz_id, &user)
+    if crate::db::quiz_usable_by(&mut *tx, &payload.quizz_id, &user)
         .await
         .map_err(store_error)?
+        != Some(true)
     {
         return Err(quiz_not_found());
     }
@@ -790,9 +791,10 @@ mod tests {
             .await
             .unwrap();
         for (allowed, status, solo, events) in actual {
+            // The solo link of a private quiz works for everybody who has it.
+            assert_eq!(solo, StatusCode::OK);
             if allowed {
                 assert_eq!(status, StatusCode::OK);
-                assert_eq!(solo, StatusCode::OK);
                 assert!(
                     events
                         .iter()
@@ -801,7 +803,6 @@ mod tests {
                 );
             } else {
                 assert_eq!(status, StatusCode::NOT_FOUND);
-                assert_eq!(solo, StatusCode::NOT_FOUND);
                 assert!(
                     events
                         .iter()

@@ -29,7 +29,8 @@ async fn rf8_live_sequence_hides_item_ids() {
     use serde_json::json;
 
     let (registry, id, game_ref) = registered_game().await;
-    let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+    // The third phone never answers.
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
     let _server = AbortOnDrop(server);
     let tokens = {
         let mut game = game_ref.lock().unwrap();
@@ -154,6 +155,8 @@ async fn rf8_live_sequence_hides_item_ids() {
         assert_eq!(replay["correctOrder"], order);
         assert_eq!(replay["correct"], true);
     }
+    let (_, silent) = game.player_reconnect_status_for(&sockets[2].id.to_string());
+    assert_eq!(silent["correctOrder"], json!(wire_order));
     for answer in &game.engine.questions_history[0].player_answers {
         assert_eq!(answer.answer_text.as_deref(), Some(r#"["1","2"]"#));
     }

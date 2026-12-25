@@ -78,21 +78,21 @@ fn decode_questions(mut questions: Value) -> Result<Vec<Question>, serde_json::E
 
 /// Check play rights separately from the owner-only editor rights. A caller
 /// using a transaction keeps the quiz locked through assignment creation.
+/// None means that the database does not know the quiz.
 pub(crate) async fn quiz_usable_by<'e>(
     executor: impl sqlx::PgExecutor<'e>,
     quiz_id: &str,
     user: &super::users::AuthUser,
-) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM quizzes WHERE id = $1 \
-         AND ($2 OR owner_id IS NULL OR owner_id = $3 OR visibility <> 'private') FOR SHARE",
+) -> Result<Option<bool>, sqlx::Error> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT $2 OR owner_id IS NULL OR owner_id = $3 OR visibility <> 'private' \
+         FROM quizzes WHERE id = $1 FOR SHARE",
     )
     .bind(quiz_id)
     .bind(user.role == "admin")
     .bind(user.user_id)
     .fetch_optional(executor)
-    .await?
-    .is_some())
+    .await
 }
 
 /// Load quizzes from the database, keyed by id.

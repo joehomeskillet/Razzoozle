@@ -454,7 +454,6 @@ pub async fn handle_get_quiz_solo(
         ));
     }
 
-    authorize_account_quiz_use(&headers, &state, &quiz_id).await?;
     let registry = state.registry.read().await;
     let quiz = registry
         .get_quiz_by_id(&quiz_id)
@@ -563,7 +562,6 @@ pub async fn handle_check_answer(
         ));
     }
 
-    authorize_account_quiz_use(&headers, &state, &quiz_id).await?;
     let registry = state.registry.read().await;
     let quiz = registry
         .get_quiz_by_id(&quiz_id)
@@ -717,35 +715,6 @@ pub fn count_scored_questions(quiz: &Quizz) -> i32 {
         .count() as i32
 }
 
-/// Signed-in play checks account rights. Student assignment play uses the
-/// existing anonymous transport, with its own results and submission checks.
-async fn authorize_account_quiz_use(
-    headers: &HeaderMap,
-    state: &AppState,
-    quiz_id: &str,
-) -> Result<(), (StatusCode, String)> {
-    let token = crate::auth::manager_token(headers);
-    let Some(pool) = state.db_pool.as_ref().filter(|_| !token.is_empty()) else {
-        return Ok(());
-    };
-    let allowed = tokio::time::timeout(SOLUTION_LOOKUP_TIMEOUT, async {
-        let user = crate::db::users::session_user(pool, token)
-            .await
-            .map_err(|e| super::internal_error("Failed to check quiz access", e))?;
-        match user {
-            Some(user) => crate::db::quiz_usable_by(pool, quiz_id, &user)
-                .await
-                .map_err(|e| super::internal_error("Failed to check quiz access", e)),
-            None => Ok(true),
-        }
-    })
-    .await
-    .map_err(|e| super::internal_error("Failed to check quiz access", e))??;
-    allowed
-        .then_some(())
-        .ok_or_else(|| (StatusCode::NOT_FOUND, "Quiz not found".to_string()))
-}
-
 /// The quiz ID suffices for shared quizzes. Check the quiz itself, since
 /// callers can omit an assignment ID. Never use the DB parser's org fallback.
 fn solution_access(
@@ -840,7 +809,6 @@ pub async fn handle_get_quiz_study(
             "Rate limit exceeded".to_string(),
         ));
     }
-    authorize_account_quiz_use(&headers, &state, &quiz_id).await?;
     let registry = state.registry.read().await;
     let quiz = registry
         .get_quiz_by_id(&quiz_id)
@@ -1072,7 +1040,6 @@ pub async fn handle_solo_score(
         }
     }
 
-    authorize_account_quiz_use(&headers, &state, &quiz_id).await?;
 
     // A retry whose first delivery was stored succeeds even if the quiz was edited
     // since, so it is recognised before its answers are checked against the quiz.

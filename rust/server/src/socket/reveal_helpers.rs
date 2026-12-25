@@ -767,11 +767,12 @@ pub async fn perform_reveal_and_broadcast(
                             });
                         reveal
                     });
+                    // Only an old phone that answered with stored IDs still knows them.
                     let opaque = game
                         .engine
                         .current_answers
                         .get(&player.client_id)
-                        .is_some_and(|answer| answer.opaque_item_ids);
+                        .is_none_or(|answer| answer.opaque_item_ids);
                     show_result_data.correct_order = if opaque {
                         opaque_order.clone()
                     } else {

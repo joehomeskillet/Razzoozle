@@ -106,8 +106,9 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                         return;
                     };
                     match crate::db::quiz_usable_by(pool, id, &user).await {
-                        Ok(true) => {}
-                        Ok(false) => {
+                        // Without quizzes in the database the registry plays those from files.
+                        Ok(Some(true) | None) => {}
+                        Ok(Some(false)) => {
                             socket.emit(constants::game::ERROR_MESSAGE, "errors:quizz.notFound").ok();
                             return;
                         }
