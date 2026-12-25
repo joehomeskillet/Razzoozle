@@ -94,14 +94,35 @@ impl HandlerCtx {
     }
 
     /// Like `require_user`, but answers from the database alone: a parallel request
-    /// can put an older answer into the cache at any time. A session that is about
-    /// to host a game must still exist; see `SESSION_CAP`.
+    /// can put an older answer into the cache at any time.
     pub async fn recheck_user(&self) -> Result<Option<AuthUser>, String> {
         let user = self.lookup_user().await?;
         if user.is_none() {
             *self.user_cache.write().await = None;
         }
         Ok(user)
+    }
+
+    /// Keep this account's login from evicting the session before it becomes the host.
+    pub async fn claim_host_session(
+        &self,
+    ) -> Result<Option<(AuthUser, tokio::sync::OwnedRwLockReadGuard<()>)>, String> {
+        let cached_id = self
+            .user_cache
+            .read()
+            .await
+            .as_ref()
+            .map(|cached| cached.user.user_id);
+        let user_id = match cached_id {
+            Some(id) => id,
+            None => match self.recheck_user().await? {
+                Some(user) => user.user_id,
+                None => return Ok(None),
+            },
+        };
+        let claim = crate::db::users::session_cap_for(user_id).read_owned().await;
+        let user = self.recheck_user().await?.filter(|user| user.user_id == user_id);
+        Ok(user.map(|user| (user, claim)))
     }
 
     /// Hash of this connection's session token, as stored in `sessions`.

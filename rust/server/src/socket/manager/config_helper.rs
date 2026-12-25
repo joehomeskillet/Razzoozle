@@ -3,12 +3,13 @@
 use super::super::HandlerCtx;
 use super::plugins;
 use crate::db;
+use crate::db::users::AuthUser;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::status::ScoringMode;
 use socketioxide::extract::SocketRef;
 
 /// Admin sees everything (`None`); non-admin is scoped to own rows (`Some(user_id)`).
-fn scope_me(user: &crate::db::users::AuthUser) -> Option<i64> {
+fn scope_me(user: &AuthUser) -> Option<i64> {
     if user.role == "admin" {
         None
     } else {
@@ -22,12 +23,16 @@ pub async fn build_and_emit_config(socket: &SocketRef, ctx: &HandlerCtx) {
     let Some(user) = ctx.require_user().await else {
         return;
     };
-    let me = scope_me(&user);
+    emit_config_for_user(socket, ctx, &user).await;
+}
 
+async fn emit_config_for_user(socket: &SocketRef, ctx: &HandlerCtx, user: &AuthUser) {
+    let me = scope_me(user);
     let quizz = build_quizz_with_ids(ctx, me).await;
-    let media = db::get_media_list(&ctx.db_pool, me, user.user_id, None)
-        .await
-        .unwrap_or_default();
+    let (media, media_error) = match db::get_media_list(&ctx.db_pool, me, user.user_id, None).await {
+        Ok(rows) => (Some(serde_json::Value::Array(rows)), None),
+        Err(error) => (None, Some(error)),
+    };
     let results = db::get_results(&ctx.db_pool, me).await;
     let submissions = db::get_submissions(&ctx.db_pool, me).await;
     let theme_templates = db::get_themes(&ctx.db_pool, me).await;
@@ -66,7 +71,7 @@ pub async fn build_and_emit_config(socket: &SocketRef, ctx: &HandlerCtx) {
         quizz: serde_json::Value::Array(quizz),
         results: serde_json::Value::Array(results),
         submissions: serde_json::json!(submissions),
-        media: Some(serde_json::Value::Array(media)),
+        media,
         theme_templates: Some(serde_json::Value::Array(theme_templates)),
         team_mode,
         low_latency_enabled,
@@ -103,6 +108,9 @@ pub async fn build_and_emit_config(socket: &SocketRef, ctx: &HandlerCtx) {
     };
 
     socket.emit(constants::manager::CONFIG, &payload).ok();
+    if let Some(error) = media_error {
+        socket.emit(constants::manager::ERROR_MESSAGE, &error).ok();
+    }
 }
 
 /// Build QuizzMeta array from Postgres: {id, subject, archived, questionCount}
@@ -110,4 +118,30 @@ pub async fn build_and_emit_config(socket: &SocketRef, ctx: &HandlerCtx) {
 /// Reads LIVE from database on every call (post-auth and post-write).
 async fn build_quizz_with_ids(ctx: &HandlerCtx, me: Option<i64>) -> Vec<serde_json::Value> {
     db::get_quizzes_meta(&ctx.db_pool, me).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::socket::test_support::{closed_pool, connect_with_role, empty_registry, AbortOnDrop};
+
+    #[tokio::test]
+    async fn failed_media_query_emits_error_and_omits_media_from_config() {
+        let (client, socket, mut ctx, server) =
+            connect_with_role(7, "user", "console", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        let user = ctx.require_user().await.unwrap();
+        ctx.db_pool = closed_pool().await;
+
+        emit_config_for_user(&socket, &ctx, &user).await;
+        let events = client.poll_events().await;
+        let (_, config) = events
+            .iter()
+            .find(|(event, _)| event == constants::manager::CONFIG)
+            .unwrap();
+        assert!(config.get("media").is_none(), "{config}");
+        assert!(events.iter().any(|(event, payload)| {
+            event == constants::manager::ERROR_MESSAGE && payload == "errors:media.loadFailed"
+        }));
+    }
 }

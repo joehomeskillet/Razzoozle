@@ -13,7 +13,9 @@ async fn get_media_usage_batch(
                 (ord - 1)::int4 AS question_index, \
                 obj->'media'->>'url' AS media_url \
          FROM quizzes q, \
-              jsonb_array_elements(q.questions) WITH ORDINALITY AS elem(obj, ord) \
+              jsonb_array_elements(CASE WHEN jsonb_typeof(q.questions) = 'array' \
+                                        THEN q.questions ELSE '[]'::jsonb END) \
+              WITH ORDINALITY AS elem(obj, ord) \
          WHERE obj->'media'->>'url' IS NOT NULL \
          ORDER BY q.id, ord",
     )
@@ -420,6 +422,37 @@ pub async fn hydrate_media_from_pg(pool: &Option<sqlx::PgPool>, config_base: &st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    #[ignore] // Runs only against a disposable TEST_DATABASE_URL.
+    async fn media_usage_reads_arrays_alongside_legacy_non_arrays() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&crate::migrate::tests::test_database_url())
+            .await
+            .unwrap();
+        sqlx::query("CREATE TEMP TABLE quizzes (id text, subject text, questions jsonb)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            r#"INSERT INTO quizzes (id, questions) VALUES
+                ('object', '{"media":{"url":"/media/ignored.png"}}'),
+                ('scalar', '42'), ('json-null', 'null'), ('sql-null', NULL),
+                ('valid', '[{}, {"question":"Picture?", "media":{"url":"/media/used.png"}}]')"#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let usage = get_media_usage_batch(&pool).await.unwrap();
+        assert_eq!(usage.len(), 1);
+        let entries = &usage["/media/used.png"];
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].quiz_id, "valid");
+        assert_eq!(entries[0].question_index, 1);
+        assert_eq!(entries[0].question_label, "Picture?");
+    }
 
     #[tokio::test]
     async fn unreadable_quiz_usage_does_not_look_like_no_references() {

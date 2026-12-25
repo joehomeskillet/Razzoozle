@@ -1,7 +1,6 @@
 use super::answer::answer_token_gate;
 use super::HandlerCtx;
 use crate::socket::items::{can_cast_pyramid_wager, maybe_advance_pyramid};
-use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::PlayerSelectConfidence;
@@ -20,7 +19,7 @@ fn emit_denied(socket: &SocketRef, reason_key: &str) {
 }
 
 /// Registers `player:selectConfidence` — pyramid confidence wager during
-/// answer lock-in (gate: `GamePhase::SelectAnswer` only).
+/// answer lock-in while the answer window is open.
 ///
 /// The player UI mounts on the party route after the regular answer is locked.
 /// Votes are stored until
@@ -74,7 +73,6 @@ async fn handle_select_confidence(
         return;
     };
 
-    let now = now_ms();
     let mut game = game_ref.lock().unwrap();
 
     if game.selected_modes.experience_mode != Some(ExperienceMode::PyramidClimb) {
@@ -89,9 +87,9 @@ async fn handle_select_confidence(
 
     // Wager is cast before reveal (the client usually shows WAIT).
     // ShowResult is post-reveal — votes there would race resolve and be dropped.
-    if game.engine.phase != GamePhase::SelectAnswer {
+    if !game.answer_window_open() {
         tracing::warn!(
-            "selectConfidence denied: invalid phase {:?} (game={}, client_id={})",
+            "selectConfidence denied: answer window closed in phase {:?} (game={}, client_id={})",
             game.engine.phase,
             game_id,
             device
@@ -143,7 +141,7 @@ async fn handle_select_confidence(
 
     // Store / overwrite with latest cast timestamp (timestamp-sorted at resolve).
     game.pyramid_confidence_votes
-        .insert(client_id.clone(), (confidence, now));
+        .insert(client_id.clone(), (confidence, now_ms()));
 
     tracing::debug!(
         "selectConfidence accepted: game={}, client_id={}, confidence={:?}, votes={}",

@@ -102,7 +102,7 @@ const ManagerGamePage = () => {
   const { gameId: gameIdParam } = useParams({ from: "/party/manager/$gameId" })
   const { socket } = useSocket()
   const { sendCommand, sendNow } = useHostCommand()
-  const { gameId, reset, terminalView } = useManagerStore()
+  const { gameId, reset, setGameId, setAwaitingSync, terminalView } = useManagerStore()
   const { setQuestionStates } = useQuestionStore()
   const { t } = useTranslation()
   const [confirmExit, setConfirmExit] = useState(false)
@@ -128,10 +128,24 @@ const ManagerGamePage = () => {
     // Returning to a running game (browser Forward, "take over") never re-fires
     // `connect`, so ask for the current state on mount.
     reconnectIfConnected: true,
-    onReset: (message, endedGameId) => {
+    onReset: (message, endedGameId, retainedGameId) => {
       // Until the server has switched this socket over, the end of the game the
       // host left for the console can still arrive here.
       if (hasLeft() || (endedGameId ?? gameIdParam) !== gameIdParam) {
+        return
+      }
+
+      if (message === "errors:game.managerAlreadyConnected" && retainedGameId) {
+        toast.error(t(message))
+        setGameId(retainedGameId)
+        setAwaitingSync(false)
+        afterHeldBack(() => {
+          void navigate({
+            to: "/party/manager/$gameId",
+            params: { gameId: retainedGameId },
+            replace: true,
+          })
+        })
         return
       }
 

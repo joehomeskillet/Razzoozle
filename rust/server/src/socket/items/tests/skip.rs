@@ -1,6 +1,58 @@
 use super::*;
 
 #[tokio::test]
+async fn expired_pyramid_question_rejects_items_and_wagers_during_reconnect_grace() {
+    let (client, io, socket, server) = PollingSocketClient::connect().await;
+    let _server = crate::socket::test_support::AbortOnDrop(server);
+    let (registry, game_ref, game_id, token) = setup_game("client-a").await;
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.deadline_instant = None;
+        assert_eq!(game.engine.phase, GamePhase::SelectAnswer);
+    }
+    let ctx = HandlerCtx {
+        registry,
+        io,
+        client_id: "client-a".into(),
+        db_pool: None,
+        session_token: None,
+        satellite_token: None,
+        user_cache: Arc::new(RwLock::new(None)),
+    };
+    crate::socket::player::register(&socket, ctx.clone());
+    register(&socket, ctx);
+
+    client
+        .emit(
+            constants::player::ITEM_APPLY,
+            serde_json::json!({
+                "gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": token,
+            }),
+        )
+        .await;
+    assert!(client.poll_events().await.iter().any(|(event, reply)| {
+        event == constants::player::ITEM_RESULT && reply["accepted"] == false
+    }));
+    client
+        .emit(
+            constants::player::SELECT_CONFIDENCE,
+            serde_json::json!({"gameId": game_id, "confidence": "high", "playerToken": token}),
+        )
+        .await;
+    let events = client.poll_events().await;
+    assert!(events.iter().any(|(event, reply)| {
+        event == constants::game::ERROR_MESSAGE && reply == "errors:game.invalidAnswer"
+    }));
+    let game = game_ref.lock().unwrap();
+    assert_eq!(
+        game.player_item_inventories["client-a"].count(ItemTypeId::Skip),
+        1
+    );
+    assert!(!game.has_skipped_current_question("client-a"));
+    assert!(game.pyramid_confidence_votes.is_empty());
+}
+
+#[tokio::test]
 async fn reveal_beside_a_skip_cannot_overtake_its_wait() {
     use crate::socket::reveal_helpers::perform_reveal_and_broadcast;
 

@@ -46,7 +46,7 @@ static RECONNECT_JOIN_HOOKS: std::sync::OnceLock<
 > = std::sync::OnceLock::new();
 
 #[cfg(test)]
-fn set_reconnect_join_hook(game_id: &str, hook: ReconnectJoinHook) {
+pub(super) fn set_reconnect_join_hook(game_id: &str, hook: ReconnectJoinHook) {
     RECONNECT_JOIN_HOOKS
         .get_or_init(Default::default)
         .lock()
@@ -68,7 +68,7 @@ fn run_reconnect_join_hook(game_id: &str) {
 }
 
 #[cfg(test)]
-fn clear_reconnect_join_hook(game_id: &str) {
+pub(super) fn clear_reconnect_join_hook(game_id: &str) {
     RECONNECT_JOIN_HOOKS
         .get_or_init(Default::default)
         .lock()
