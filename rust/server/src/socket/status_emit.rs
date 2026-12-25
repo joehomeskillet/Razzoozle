@@ -1,9 +1,11 @@
 //! Single chokepoint for manager-relevant STATUS emits.
 //! Mirrors Node `broadcastStatus` / `sendStatus`: record then emit atomically.
 //!
-//! CALLER MUST NOT HOLD the game lock — the functions themselves will lock and
-//! drop before returning. Emit and record happen under the same lock guard so
-//! recorded state always matches wire order (Node single-threaded parity).
+//! [`broadcast_status`] and [`broadcast_status_except`] take the game lock
+//! themselves — do not call them while holding it. [`broadcast_status_with_game`]
+//! is that same record-then-emit for a caller that already holds the guard.
+//! Emit and record happen under one lock guard so recorded state always matches
+//! wire order (Node single-threaded parity).
 //! socketioxide 0.15 emits are sync (no .await) and non-blocking (channel try_send),
 //! so holding std::sync::Mutex across them is safe.
 //!
@@ -601,6 +603,44 @@ fn emit_classic_display_status(
     displays.emit(constants::game::STATUS, &wire).ok();
 }
 
+/// Room STATUS emit. An empty `skip_socket_ids` keeps the single room broadcast.
+/// Listed sockets (players who already answered) are left out so the caller can
+/// hand them their own state instead of a fresh question.
+fn emit_status_in_game_room(
+    io: &SocketIo,
+    game_id: &str,
+    status: &GameStatus,
+    except_display: bool,
+    skip_socket_ids: &[String],
+) {
+    if skip_socket_ids.is_empty() {
+        if except_display {
+            io.to(game_id.to_string())
+                .except(format!("display:{game_id}"))
+                .emit(constants::game::STATUS, status)
+                .ok();
+        } else {
+            io.to(game_id.to_string())
+                .emit(constants::game::STATUS, status)
+                .ok();
+        }
+        return;
+    }
+
+    let display_room = format!("display:{game_id}");
+    let sockets = io.to(game_id.to_string()).sockets().unwrap_or_default();
+    for socket in sockets {
+        let id = socket.id.to_string();
+        if skip_socket_ids.iter().any(|skip| skip == &id) {
+            continue;
+        }
+        if except_display && socket_was_in_display_room(&socket, &display_room) {
+            continue;
+        }
+        socket.emit(constants::game::STATUS, status).ok();
+    }
+}
+
 /// Room-wide STATUS: record as manager's last status, then emit to the game room.
 /// Record and emit are atomic under the game lock.
 pub fn broadcast_status(
@@ -609,7 +649,30 @@ pub fn broadcast_status(
     game_id: &str,
     status: &GameStatus,
 ) {
+    broadcast_status_except(io, game_ref, game_id, status, &[]);
+}
+
+/// [`broadcast_status`], but sockets in `skip_socket_ids` do not receive it.
+pub(crate) fn broadcast_status_except(
+    io: &SocketIo,
+    game_ref: &Arc<Mutex<Game>>,
+    game_id: &str,
+    status: &GameStatus,
+    skip_socket_ids: &[String],
+) {
     let mut game = game_ref.lock().unwrap();
+    broadcast_status_with_game(io, &mut game, game_id, status, skip_socket_ids);
+}
+
+/// Same chokepoint as [`broadcast_status_except`] for a caller that already
+/// holds the game guard. The mutex is not re-entrant; locking again deadlocks.
+pub(crate) fn broadcast_status_with_game(
+    io: &SocketIo,
+    mut game: &mut Game,
+    game_id: &str,
+    status: &GameStatus,
+    skip_socket_ids: &[String],
+) {
     game.record_last_manager_status(status);
     cache_final_results(&mut game);
     let experience_mode = game.selected_modes.experience_mode;
@@ -631,10 +694,7 @@ pub fn broadcast_status(
         // trusted, authenticated party (game owner / satellite token), not a
         // wire-leak target, and its own chrome (next-btn, presenter toolbar)
         // needs status.name regardless of which component it renders.
-        io.to(game_id.to_string())
-            .except(format!("display:{}", game_id))
-            .emit(constants::game::STATUS, status)
-            .ok();
+        emit_status_in_game_room(io, game_id, status, true, skip_socket_ids);
         let manager_socket = game
             .manager_socket_id
             .parse()
@@ -654,9 +714,7 @@ pub fn broadcast_status(
         }
     } else {
         game.last_display_status = game.last_manager_status.clone();
-        io.to(game_id.to_string())
-            .emit(constants::game::STATUS, status)
-            .ok();
+        emit_status_in_game_room(io, game_id, status, false, skip_socket_ids);
     }
 
     // WP #877 — mirror the transition to the display room when an Experience

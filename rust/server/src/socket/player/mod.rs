@@ -18,6 +18,8 @@ use powerup_vote::register_powerup_vote;
 use select_confidence::register_select_confidence;
 use session::{register_leave, register_reconnect, register_select_team, register_set_avatar};
 
+pub(crate) use session::send_player_state;
+
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     register_join(socket, ctx.clone());
     register_login(socket, ctx.clone());
