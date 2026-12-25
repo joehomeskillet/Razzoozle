@@ -535,7 +535,9 @@ for (const { tab, label, kind } of [
   { tab: "classes", label: "Klassen", kind: "Testklasse" },
 ]) {
   test(`P51 distinguishes two ${tab} titles at 390 px`, async ({ page }) => {
-    const id = prefix()
+    // Fixed, because a random id is sometimes wider than the 114 px title column.
+    // It then breaks at its hyphen and needs a third line, which D13 clips.
+    const id = "CX09-ba189110"
     const titles = [`${id} ${kind} 3a`, `${id} ${kind} 3b`]
     await page.setViewportSize({ width: 390, height: 844 })
     const waitForSocket = await consoleFixtures(

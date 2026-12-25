@@ -65,6 +65,7 @@ vi.mock("react-dom", async () => {
 // upload refs. The shell still pulls draft + the two handlers.
 const mockedHandleReset = vi.fn()
 const mockedHandleSave = vi.fn()
+let uploading = false
 const noopRef = { current: null } as React.RefObject<HTMLInputElement | null>
 const noop = () => undefined
 
@@ -73,6 +74,7 @@ vi.mock("./useConfigTheme", () => ({
     leaveBlocker: { status: "idle" },
     draft: DEFAULT_THEME,
     setDraft: noop,
+    uploading,
     pendingSlot: null,
     slotErrors: {},
     templates: [],
@@ -210,6 +212,18 @@ vi.mock(
 const renderTheme = () => renderToStaticMarkup(<ConfigTheme />)
 
 describe("ConfigTheme — ActionFooterCompact (WP-b-6)", () => {
+  it("disables the save action and explains why during an upload", () => {
+    uploading = true
+    try {
+      const html = renderTheme()
+      const saveButton = /<button[^>]*data-action-key="design-save"[^>]*>/.exec(html)?.[0]
+      expect(saveButton).toContain('aria-disabled="true"')
+      expect(html).toContain("manager:media.uploading")
+    } finally {
+      uploading = false
+    }
+  })
+
   it("renders an ActionFooterCompact bar with instanceId=design", () => {
     const html = renderTheme()
 

@@ -449,10 +449,11 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(
+        assert_eq!(
             approve_submission_to_catalog(&pool, &id, &submission, -owner, owner_scope)
                 .await
-                .is_err()
+                .unwrap_err(),
+            "errors:catalog.saveFailed"
         );
         assert_eq!(
             crate::db::get_submission_by_id(&pool, &id, owner_scope)
@@ -461,11 +462,13 @@ mod tests {
             "pending"
         );
 
-        approve_submission_to_catalog(&pool, &id, &submission, owner, owner_scope)
-            .await
-            .unwrap();
-        let repeat =
-            approve_submission_to_catalog(&pool, &id, &submission, owner, owner_scope).await;
+        let approve = || approve_submission_to_catalog(&pool, &id, &submission, owner, owner_scope);
+        match tokio::join!(approve(), approve()) {
+            (Ok(()), Err(error)) | (Err(error), Ok(())) => {
+                assert_eq!(error, "errors:submission.notFound");
+            }
+            results => panic!("expected exactly one successful approval, got {results:?}"),
+        }
 
         let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM catalog_entries WHERE question->>'question' = $1 AND source = 'submission' AND owner_id = $2")
             .bind(&id)
@@ -474,7 +477,6 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(count, 1);
-        assert_eq!(repeat.unwrap_err(), "errors:submission.notFound");
         assert_eq!(
             crate::db::get_submission_by_id(&pool, &id, owner_scope)
                 .await
