@@ -53,7 +53,10 @@ const media = (id: string, filename: string): MediaMeta => ({
 
 const Gallery = () => {
   const [items, setItems] = useState([
-    media("alpha", "Alpha.png"),
+    {
+      ...media("alpha", "Alpha.png"),
+      usage: [{ quizId: "q1", quizTitle: "Animals", questionIndex: 0, questionLabel: "Cat?" }],
+    },
     media("beta", "Beta.png"),
   ])
   const [selected, setSelected] = useState(new Set<string>())

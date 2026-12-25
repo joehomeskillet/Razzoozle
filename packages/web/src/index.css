@@ -709,7 +709,11 @@ button:not(:disabled, [aria-disabled="true"]),
    so the "saved" pill does not take the width of the media or the question.
    Portrait: media | HUD. Landscape: question | HUD, then media | answers. */
 @utility grid-cols-stage-media-low {
-  grid-template-columns: minmax(0, 1fr) fit-content(15rem);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  & .max-w-stage-media {
+    min-height: 6rem;
+  }
 }
 
 @utility grid-cols-stage-media-landscape {

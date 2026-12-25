@@ -61,11 +61,25 @@ it("shows a loading state until the first reply, not an empty library", () => {
   expect(hasText("manager:mediaPicker.empty")).toBe(true)
 })
 
+it("shows the load error and lets the user clear the search when a matching file is missing", () => {
+  render(picker)
+  fire(EVENTS.MEDIA.DATA, [image])
+  perform(() => search().onChange({ target: { value: "hedge" } }))
+  perform(() => find((p) => p.src === image.url).onError())
+
+  expect(find((p) => p.type === "button" && p.title === image.filename).disabled).toBe(true)
+  expect(hasText("quizz:question.media.loadError")).toBe(true)
+  click(button("quizz:picker.clearSearch"))
+  expect(search().value).toBe("")
+  expect(hasText("quizz:question.media.loadError")).toBe(true)
+})
+
 it("clears a search without hits and brings the images back", () => {
   render(picker)
   fire(EVENTS.MEDIA.DATA, [image])
   perform(() => search().onChange({ target: { value: "zzz" } }))
   expect(findAll((p) => p.src === image.url)).toEqual([])
+  expect(hasText("manager:mediaPicker.noResults")).toBe(true)
 
   click(button("quizz:picker.clearSearch"))
 

@@ -2,6 +2,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import ErrorBoundary from "@razzoozle/web/components/ErrorBoundary"
 import ErrorPage from "@razzoozle/web/components/ErrorPage"
 import CreamBackdrop from "@razzoozle/web/components/CreamBackdrop"
+import Loader from "@razzoozle/web/components/Loader"
 import NotFound from "@razzoozle/web/components/NotFound"
 import {
   SocketProvider,
@@ -18,7 +19,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router"
 import { MotionConfig } from "motion/react"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 
 type BackdropSlot = "auth" | "managerGame" | "playerGame"
 
@@ -37,7 +38,7 @@ const isStagePath = (pathname: string) =>
   pathname.startsWith("/party/manager") || pathname.startsWith("/display")
 
 // Join (/), the player handset (/party/$id), and the solo runs. These stay on
-// the plain body field until the theme has arrived.
+// the plain body field until the theme arrives or four seconds pass.
 const isLightPlayPath = (pathname: string) => {
   if (pathname === "/") return true
   if (pathname.startsWith("/party/manager")) return false
@@ -48,10 +49,17 @@ const isLightPlayPath = (pathname: string) => {
 export const ThemedBackdrop = () => {
   const { theme, loaded } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const [showFallback, setShowFallback] = useState(false)
+
+  useEffect(() => {
+    if (loaded) return
+    const timer = setTimeout(() => setShowFallback(true), 4000)
+    return () => clearTimeout(timer)
+  }, [loaded])
 
   const still = /^\/manager\/(config|quizz|template)(?:\/|$)/.test(pathname)
 
-  if (!loaded && isLightPlayPath(pathname)) return null
+  if (!loaded && !showFallback && isLightPlayPath(pathname)) return null
 
   const slot = slotFromPath(pathname)
   const cfg = theme.backgrounds?.animated?.[slot]
@@ -87,7 +95,10 @@ export const ThemedBackdrop = () => {
 
 const GameLayout = () => {
   const { isConnected, connect } = useSocket()
-  const { setTheme } = useThemeStore()
+  const { setTheme, loaded } = useThemeStore()
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  // Both editors seed their draft on mount and save a complete theme.
+  const waitingForTheme = !loaded && /^\/manager\/config\/(design|dev)\/?$/.test(pathname)
 
   useEffect(() => {
     if (!isConnected) {
@@ -97,12 +108,14 @@ const GameLayout = () => {
 
   // Load + apply the persisted theme on first render.
   useEffect(() => {
-    fetchTheme().then((theme) => {
-      // A theme pushed over the socket meanwhile is newer than this answer,
-      // and must not lose to the default that a timeout resolves to.
+    const controller = new AbortController()
+    fetchTheme(controller.signal).then((theme) => {
+      if (controller.signal.aborted) return
+      // A theme pushed over the socket meanwhile is newer than this answer.
       const initialTheme = useThemeStore.getState().initializeTheme(theme)
       if (initialTheme) applyTheme(initialTheme)
     })
+    return () => controller.abort()
   }, [])
 
   // Live-update when a manager saves a new theme.
@@ -123,7 +136,7 @@ const GameLayout = () => {
       </a>
       <main id="main" className="antialiased">
         <ThemedBackdrop />
-        <Outlet />
+        {waitingForTheme ? <Loader className="mx-auto my-8 size-10 text-ink-subtle" /> : <Outlet />}
       </main>
     </>
   )

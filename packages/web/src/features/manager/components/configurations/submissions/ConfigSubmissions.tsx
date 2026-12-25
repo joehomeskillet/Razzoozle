@@ -168,7 +168,7 @@ const ConfigSubmissions = () => {
   const handleOpenEdit = (id: string, question: string) => () => {
     setApprovingId(null)
     setApproveToCatalog(false)
-    handleCancelReject()
+    if (rejectingId === id) handleCancelReject()
     setEditingId(id)
     setEditValue(question)
   }
