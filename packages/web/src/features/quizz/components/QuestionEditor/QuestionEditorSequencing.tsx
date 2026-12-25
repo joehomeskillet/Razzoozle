@@ -108,6 +108,14 @@ const QuestionEditorSequencing = () => {
         <div className="flex flex-col gap-3">
           {orderedItems.map((item) => (
             <div key={item.id} className="flex flex-wrap items-stretch gap-2">
+              <input
+                className="min-h-11 min-w-0 flex-1 basis-full sm:basis-0 rounded-lg border border-[var(--border-hairline)] bg-surface px-3 py-2 text-ink placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                placeholder={t("quizz:sequencing.itemPlaceholder", {
+                  defaultValue: "Item text",
+                })}
+                value={item.label}
+                onChange={(e) => updateItemLabel(item.id, e.target.value)}
+              />
               <button
                 type="button"
                 onClick={() => moveItemUp(item.id)}
@@ -132,14 +140,6 @@ const QuestionEditorSequencing = () => {
               >
                 <ArrowDown className="size-4" />
               </button>
-              <input
-                className="order-first min-h-11 min-w-0 flex-1 basis-full sm:order-none sm:basis-0 rounded-lg border border-[var(--border-hairline)] bg-surface px-3 py-2 text-ink placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-                placeholder={t("quizz:sequencing.itemPlaceholder", {
-                  defaultValue: "Item text",
-                })}
-                value={item.label}
-                onChange={(e) => updateItemLabel(item.id, e.target.value)}
-              />
               <button
                 type="button"
                 onClick={() => removeItem(item.id)}

@@ -764,6 +764,47 @@ for (const [type, question] of Object.entries(forms)) {
   })
 }
 
+/** Tabs through the card and expects every stop right of or below the one before. */
+const expectTabOrder = async (page: Page, card: Locator) => {
+  await card.locator("input").first().focus()
+  const stops: { x: number; y: number; width: number; height: number }[] = []
+  while (await card.evaluate((el) => el.contains(document.activeElement))) {
+    // Relative to the card: focusing scrolls the page under the measurement.
+    const frame = await box(card)
+    const stop = await box(card.locator(":focus"))
+    stops.push({ ...stop, x: stop.x - frame.x, y: stop.y - frame.y })
+    await page.keyboard.press("Tab")
+  }
+  // Three rows of at least an input and two buttons.
+  expect(stops.length).toBeGreaterThanOrEqual(9)
+  for (const [index, next] of stops.slice(1).entries()) {
+    const last = stops[index]
+    const below = next.y >= last.y + last.height - 1
+    const beside = next.y < last.y + last.height && next.x >= last.x + last.width
+    expect(below || beside, `stop ${index + 2} jumps back`).toBe(true)
+  }
+}
+
+for (const viewport of [{ width: 375, height: 667 }, { width: 820, height: 1180 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+  for (const type of ["sentence-builder", "sequencing"] as const) {
+    test(`${type} tabs in the order shown at ${size}`, async ({ page }) => {
+      await openFixture(page, viewport, "renderEditor", forms[type])
+      await expectTabOrder(page, typeCard(page))
+    })
+  }
+}
+
+test("the public sentence builder tabs in the order shown at 375", async ({ page }) => {
+  await openFixture(page, { width: 375, height: 667 }, "renderSubmit")
+  await page.getByTestId("question-type-trigger").click()
+  await page.getByRole("option", { name: /Satzbau/ }).click()
+  const card = page.locator("#submit-section-answers div.z-10").filter({ has: page.locator("input") })
+  await card.locator("input").first().fill(LONG)
+  await card.getByRole("button", { name: "Automatisch erzeugen" }).click()
+  await expectTabOrder(page, card)
+})
+
 test("the public sentence builder keeps every control inside its card at 375", async ({ page }) => {
   await openFixture(page, { width: 375, height: 667 }, "renderSubmit")
   await page.getByTestId("question-type-trigger").click()
