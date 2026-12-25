@@ -4,15 +4,6 @@ import Loader from "@razzoozle/web/components/Loader"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
-import { z } from "zod"
-
-const searchSchema = z.object({
-  pin: z.coerce.string().optional(),
-  // Post-login return path. Set by the `/manager/config` auth guard when a
-  // logged-out deep-link is hit, so login can send the manager back to the
-  // intended tab instead of the bare dashboard.
-  redirect: z.string().optional(),
-})
 
 const AuthLayout = () => {
   const { isConnected } = useSocket()
@@ -47,5 +38,13 @@ const AuthLayout = () => {
 
 export const Route = createFileRoute("/(auth)")({
   component: AuthLayout,
-  validateSearch: searchSchema,
+  validateSearch: ({ pin, redirect }: Record<string, unknown>): {
+    pin?: string
+    redirect?: string
+  } => ({
+    // The router parses decimal PINs as numbers and keeps leading zeros in strings.
+    pin: typeof pin === "string" || typeof pin === "number" ? String(pin) : undefined,
+    // Post-login return path from the manager config auth guard.
+    redirect: typeof redirect === "string" ? redirect : undefined,
+  }),
 })

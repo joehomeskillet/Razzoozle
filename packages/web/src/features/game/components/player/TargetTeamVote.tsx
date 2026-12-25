@@ -254,7 +254,7 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
       }}
     >
       <RadixAlertDialog.Portal>
-        <RadixAlertDialog.Overlay className="data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
+        <RadixAlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
 
         <RadixAlertDialog.Content
           data-testid="flb-target-vote"
@@ -262,7 +262,7 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
           aria-describedby={TARGET_TEAM_DESCRIPTION_ID}
           onOpenAutoFocus={focusVoteDialog}
           onCloseAutoFocus={returnFocusToGame}
-          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-fade-out data-[state=closed]:pointer-events-none! fixed top-1/2 left-1/2 z-50 outline-none w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
+          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! fixed top-1/2 left-1/2 z-50 outline-none w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
         >
           <TargetTeamChips
             candidates={candidates}

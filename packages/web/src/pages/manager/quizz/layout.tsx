@@ -8,8 +8,8 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { createFileRoute, useMatch, useNavigate, useRouter } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"
 import type { DraftGuard } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
-import type { StoredDraft } from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
-import { QuizEditorSession } from "./$quizzId"
+import { readGeneratedQuizDraft, type StoredDraft } from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
+import { QuizEditorSession } from "./-QuizEditorSession"
 
 export const Route = createFileRoute("/manager/quizz")({
   component: RouteComponent,
@@ -25,7 +25,7 @@ interface EditorEntry {
 
 function RouteComponent() {
   const { socket, isConnected } = useSocket()
-  const { config, setConfig } = useManagerStore()
+  const { config, setConfig, username } = useManagerStore()
   const navigate = useNavigate()
   const router = useRouter()
   const requestedId = useMatch({
@@ -33,7 +33,11 @@ function RouteComponent() {
     shouldThrow: false,
     select: (match) => match.params.quizzId,
   })
-  const [entry, setEntry] = useState<EditorEntry>({ requestedId, initialId: requestedId, revision: 0 })
+  const [entry, setEntry] = useState<EditorEntry>(() => {
+    const { aiQuizDraftKey } = router.state.location.state
+    const openDraft = !requestedId && aiQuizDraftKey ? readGeneratedQuizDraft(username, aiQuizDraftKey) : undefined
+    return { requestedId, initialId: requestedId, revision: 0, openDraft }
+  })
   const [expired, setExpired] = useState<{ draftSafe: boolean } | null>(null)
   const draftGuard = useRef<DraftGuard | null>(null)
 

@@ -682,6 +682,13 @@ impl Game {
     /// without the interruption. The recorded status is the host's, so the ones
     /// a player never receives live (reveal, recap, leaderboard) become a WAIT.
     pub fn player_reconnect_status(&self) -> (String, serde_json::Value) {
+        self.player_reconnect_status_for("")
+    }
+
+    /// Same as [`Self::player_reconnect_status`], plus this player's cached
+    /// SHOW_RESULT while the reveal is still the live phase. The host status
+    /// is not a substitute: it names every player.
+    pub fn player_reconnect_status_for(&self, socket_id: &str) -> (String, serde_json::Value) {
         let phase = self.engine.phase;
         match self.reconnect_status() {
             Some((Status::Paused, data)) => (Self::status_wire_name(&Status::Paused), data.clone()),
@@ -692,6 +699,15 @@ impl Game {
                     "teamMode": self.selected_modes.team_mode.unwrap_or(false),
                 }),
             ),
+            // The answer window is over, the reveal still waits for a target vote.
+            Some((Status::SelectAnswer, _))
+                if phase == GamePhase::SelectAnswer && !self.answer_window_open() =>
+            {
+                (
+                    "WAIT".to_string(),
+                    serde_json::json!({ "text": "game:waitingForAnswers" }),
+                )
+            }
             Some((Status::SelectAnswer, data)) if phase == GamePhase::SelectAnswer => {
                 let mut data = data.clone();
                 // The deadline is absolute: with the current clock next to it the
@@ -709,10 +725,22 @@ impl Game {
                 | Status::Wait),
                 data,
             )) => (Self::status_wire_name(status), data.clone()),
-            _ => (
-                "WAIT".to_string(),
-                serde_json::json!({ "text": "game:waitingToContinue" }),
-            ),
+            _ => {
+                if phase == GamePhase::ShowResult {
+                    if let Some(personal) = self.last_show_result_data.get(socket_id) {
+                        match serde_json::to_value(personal) {
+                            Ok(data) => return ("SHOW_RESULT".to_string(), data),
+                            Err(error) => warn!(
+                                "player reconnect could not send stored SHOW_RESULT socketId={socket_id}: {error}"
+                            ),
+                        }
+                    }
+                }
+                (
+                    "WAIT".to_string(),
+                    serde_json::json!({ "text": "game:waitingToContinue" }),
+                )
+            }
         }
     }
 
@@ -1311,7 +1339,9 @@ mod tests {
                 ],
             },
         });
-        assert!(snap["lastDisplayStatus"]["data"].to_string().contains(data_url));
+        assert!(snap["lastDisplayStatus"]["data"]
+            .to_string()
+            .contains(data_url));
 
         let restored = game_from_snapshot(&snap).expect("old snapshot restores");
         let stored = restored

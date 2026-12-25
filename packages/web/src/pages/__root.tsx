@@ -11,6 +11,7 @@ import {
 import { applyTheme, fetchTheme } from "@razzoozle/web/features/theme/apply"
 import { sanitizeAnimatedCss } from "@razzoozle/web/features/theme/sanitizeAnimatedCss"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import { loadRouteTranslations } from "@razzoozle/web/i18n"
 import {
   createRootRoute,
   Outlet,
@@ -39,8 +40,10 @@ export const ThemedBackdrop = () => {
   const { theme } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
+  const still = /^\/manager\/(config|quizz|template)(?:\/|$)/.test(pathname)
+
   // Theme not loaded yet → render the default backdrop so first paint matches.
-  if (!theme) return <CreamBackdrop />
+  if (!theme) return <CreamBackdrop still={still} />
 
   const slot = slotFromPath(pathname)
   const cfg = theme.backgrounds?.animated?.[slot]
@@ -62,6 +65,7 @@ export const ThemedBackdrop = () => {
   return (
     <>
       <CreamBackdrop
+        still={still}
         motif={motif}
         brandDensity={brandDensity}
         speed={cfg?.speed}
@@ -116,6 +120,7 @@ const GameLayout = () => {
 }
 
 export const Route = createRootRoute({
+  beforeLoad: ({ location }) => loadRouteTranslations(location.pathname),
   component: () => (
     <SocketProvider>
       {/* Top-level safety net for non-router render errors. The router's own

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Razzoozle</title>
+    <style>
+      :root { /* OFFLINE_TOKENS */ }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: var(--color-field-cream);
+        color: var(--color-field-ink);
+        font-family: system-ui, sans-serif;
+      }
+      main { max-width: 32rem; padding: 1.5rem; text-align: center; }
+      button {
+        min-height: 44px;
+        padding: 0.75rem 1.25rem;
+        border: 0;
+        border-radius: var(--radius-theme);
+        background: var(--color-primary);
+        color: var(--surface);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1></h1>
+      <p></p>
+      <button type="button"></button>
+    </main>
+    <script>
+      const messages = /* OFFLINE_COPY */ {}
+      let savedLanguage
+      try { savedLanguage = localStorage.getItem("i18nextLng") } catch {}
+      const baseLanguage = (language) => language?.toLowerCase().split("-")[0]
+      const supported = Object.keys(messages)
+      const language = [baseLanguage(savedLanguage), baseLanguage(navigator.language)]
+        .find((candidate) => supported.includes(candidate)) ?? "en"
+      const copy = messages[language]
+      document.documentElement.lang = language
+      document.title = `${copy.title} · Razzoozle`
+      document.querySelector("h1").textContent = copy.title
+      document.querySelector("p").textContent = copy.description
+      const retry = document.querySelector("button")
+      retry.textContent = copy.retry
+      const reload = () => location.reload()
+      retry.addEventListener("click", reload)
+      window.addEventListener("online", reload)
+    </script>
+  </body>
+</html>

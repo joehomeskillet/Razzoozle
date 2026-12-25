@@ -6,13 +6,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Container } from "pixi.js"
 
-import {
-  PresenterHud,
-  createGardenHudEntries,
-  createDeepSeaHudEntries,
-  ensureReadableColor,
-  pixiContrastRatio,
-} from "../presenter-hud"
+import { ensureReadableColor, pixiContrastRatio } from "../color/contrast"
+import { PresenterHud, createGardenHudEntries, createDeepSeaHudEntries } from "../presenter-hud"
 import { fitLogicalViewport } from "../viewport"
 
 // Pixi measures Text through a real 2d canvas, which node does not have. The

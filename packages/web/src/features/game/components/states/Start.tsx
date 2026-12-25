@@ -2,13 +2,12 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
-import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { hapticCountdown } from "@razzoozle/web/features/game/utils/haptics"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
+import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import clsx from "clsx"
 import { AnimatePresence, motion } from "motion/react"
 import { useState } from "react"
-import useSound from "use-sound"
 
 interface Props {
   data: CommonStatusDataMap["SHOW_START"]
@@ -17,14 +16,9 @@ interface Props {
 const Start = ({ data: { time, subject } }: Props) => {
   const [showTitle, setShowTitle] = useState(true)
   const [cooldown, setCooldown] = useState(time)
-  const muted = useSoundStore((s) => s.muted)
   const reveal = useReveal()
 
-  const boumpUrl = useSoundUrl("boump")
-  const [sfxBoump] = useSound(boumpUrl, {
-    volume: 0.2,
-    soundEnabled: !muted,
-  })
+  const sfxBoump = useSfx(useSoundUrl("boump"), 0.2)
 
   useEvent(EVENTS.GAME.START_COOLDOWN, () => {
     sfxBoump()

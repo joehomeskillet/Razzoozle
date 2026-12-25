@@ -4,6 +4,14 @@ use serde_json::{json, Value};
 
 const REQUEST_TIMEOUT_MS: u64 = 60_000;
 
+/// No redirects: a 3xx must not carry the provider key to another URL.
+fn ai_http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| "errors:ai.providerError".to_string())
+}
+
 /// Call OpenAI-compatible endpoint: POST {baseUrl}/chat/completions.
 pub async fn call_openai_compatible(
     base_url: &str,
@@ -54,7 +62,7 @@ pub async fn call_openai_compatible(
         body["response_format"] = json!({"type": "json_object"});
     }
 
-    let client = reqwest::Client::new();
+    let client = ai_http_client()?;
     let response = tokio::time::timeout(
         std::time::Duration::from_millis(REQUEST_TIMEOUT_MS),
         client.post(&url).headers(headers).json(&body).send(),
@@ -128,7 +136,7 @@ pub async fn call_anthropic(
         body["system"] = Value::String(sys.to_string());
     }
 
-    let client = reqwest::Client::new();
+    let client = ai_http_client()?;
     let response = tokio::time::timeout(
         std::time::Duration::from_millis(REQUEST_TIMEOUT_MS),
         client.post(url).headers(headers).json(&body).send(),
@@ -154,4 +162,124 @@ pub async fn call_anthropic(
 
     text.ok_or("errors:ai.providerError".to_string())
         .map(|s| s.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::call_openai_compatible;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    fn header_is(line: &str, name: &str, value: &str) -> bool {
+        let Some((got_name, got_value)) = line.split_once(':') else {
+            return false;
+        };
+        got_name.trim().eq_ignore_ascii_case(name) && got_value.trim() == value
+    }
+
+    /// A same-origin redirect must not receive the provider key.
+    #[tokio::test]
+    async fn p1_redirect_does_not_forward_key() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let saw_first = Arc::new(AtomicBool::new(false));
+        let sent_307 = Arc::new(AtomicBool::new(false));
+        let saw_collect = Arc::new(AtomicBool::new(false));
+        let leaked = Arc::new(Mutex::new(None::<String>));
+        let saw_first_task = saw_first.clone();
+        let sent_307_task = sent_307.clone();
+        let saw_collect_task = saw_collect.clone();
+        let leaked_task = leaked.clone();
+        let (ready_tx, ready_rx) = tokio::sync::oneshot::channel::<()>();
+        let ready_task = Arc::new(Mutex::new(Some(ready_tx)));
+        let server = tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut buf = Vec::new();
+                let mut tmp = [0u8; 2048];
+                while let Ok(n) = socket.read(&mut tmp).await {
+                    if n == 0 {
+                        break;
+                    }
+                    buf.extend_from_slice(&tmp[..n]);
+                    if buf.windows(4).any(|bytes| bytes == b"\r\n\r\n") {
+                        break;
+                    }
+                }
+                let req = String::from_utf8_lossy(&buf);
+                let request_line = req.lines().next().unwrap_or("");
+                if request_line.contains(" /collect ") {
+                    saw_collect_task.store(true, Ordering::SeqCst);
+                    for line in req.lines() {
+                        if let Some((_, value)) = line.split_once(':') {
+                            if line.to_ascii_lowercase().starts_with("authorization:") {
+                                *leaked_task.lock().unwrap() = Some(value.trim().to_string());
+                            }
+                        }
+                    }
+                    let body = b"{}";
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    socket.write_all(head.as_bytes()).await.ok();
+                    socket.write_all(body).await.ok();
+                    continue;
+                }
+                let chat = request_line.starts_with("POST ")
+                    && request_line.contains(" /chat/completions ");
+                let canary = req
+                    .lines()
+                    .any(|line| header_is(line, "authorization", "Bearer p1-redirect-canary"));
+                if chat && canary {
+                    saw_first_task.store(true, Ordering::SeqCst);
+                    let head = b"HTTP/1.1 307 Temporary Redirect\r\nLocation: /collect\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                    if socket.write_all(head).await.is_ok() {
+                        sent_307_task.store(true, Ordering::SeqCst);
+                    }
+                } else if !request_line.contains(" /collect ") {
+                    let _ = socket
+                        .write_all(
+                            b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        )
+                        .await;
+                }
+                if let Some(tx) = ready_task.lock().unwrap().take() {
+                    let _ = tx.send(());
+                }
+            }
+        });
+
+        let result = call_openai_compatible(
+            &format!("http://{addr}"),
+            "m",
+            Some("p1-redirect-canary"),
+            vec![("user".into(), "ping".into())],
+            false,
+            0.0,
+        )
+        .await;
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), ready_rx).await;
+        server.abort();
+
+        assert!(
+            saw_first.load(Ordering::SeqCst),
+            "first request with the canary Authorization header never reached the test server"
+        );
+        assert!(
+            sent_307.load(Ordering::SeqCst),
+            "test server did not answer the first request with 307"
+        );
+        assert!(
+            !saw_collect.load(Ordering::SeqCst),
+            "client followed the redirect: {:?}",
+            leaked.lock().unwrap()
+        );
+        assert!(leaked.lock().unwrap().is_none());
+        assert!(result.is_err(), "redirect target must not count as success");
+    }
 }

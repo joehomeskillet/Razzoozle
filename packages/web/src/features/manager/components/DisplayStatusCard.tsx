@@ -88,16 +88,16 @@ const DisplayStatusCard = () => {
         title={t("manager:display.status.title")}
         aria-expanded={open}
         aria-controls="display-status-popover"
-        aria-label={t("manager:display.status.title")}
+        aria-label={`${t("manager:display.status.title")} (${displays.length})`}
         className={clsx("min-h-11", {
           "border-[var(--state-correct)]/30 bg-[var(--state-correct)]/15 text-[var(--state-correct)] hover:bg-[var(--state-correct)]/25 active:bg-[var(--state-correct)]/25":
             onlineCount > 0,
         })}
       >
         <Monitor className="size-5" aria-hidden />
-        <span className="hidden tabular-nums sm:inline">
-          {displays.length}
-        </span>
+        {displays.length > 0 ? (
+          <span className="hidden tabular-nums sm:inline">{displays.length}</span>
+        ) : null}
       </Button>
 
       {open && (

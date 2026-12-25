@@ -207,6 +207,7 @@
     "enableTokenLabel": "Wort aktivieren",
     "allTokensDisabledError": "Mindestens ein Wort muss aktiv sein",
     "tokensOutdated": "Die Wortliste passt nicht mehr zum Satz.",
+    "tokensMismatch": "Die Wortliste passt nicht zum Satz. Erstelle die Wortliste aus dem Satz neu.",
     "rebuildTokens": "Wortliste neu bilden"
   },
   "editor": {

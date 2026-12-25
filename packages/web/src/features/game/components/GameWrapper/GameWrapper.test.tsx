@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server"
-import type { ReactNode } from "react"
+import { createRoot } from "react-dom/client"
+import { act, type ReactNode } from "react"
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 // --- Render-contract mocks (route height chain, WP-958D) -------------------
@@ -120,11 +121,36 @@ vi.mock("./RejoinQrDialog", () => ({ default: () => null }))
 vi.mock("./GameControlPanel", () => ({ default: () => null }))
 
 import { STATUS } from "@razzoozle/common/types/game/status"
+import { createDomDocument } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { preloadFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
 
 import GameWrapper from "./GameWrapper"
 
 beforeEach(() => {
   socketState.isConnected = true
+})
+
+describe("GameWrapper champions sting", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("stays out of the lobby download and loads once the players answer", () => {
+    const doc = createDomDocument()
+    vi.stubGlobal("document", doc)
+    vi.stubGlobal("window", doc.defaultView)
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    const root = createRoot(doc.createElement("div") as unknown as HTMLElement)
+    const show = (statusName: (typeof STATUS)[keyof typeof STATUS]) =>
+      act(() => root.render(<GameWrapper statusName={statusName} hidePlayerTopbar />))
+
+    for (const status of [STATUS.WAIT, STATUS.SHOW_START, STATUS.SHOW_QUESTION]) show(status)
+    expect(preloadFirstCorrectSound).not.toHaveBeenCalled()
+
+    show(STATUS.SELECT_ANSWER)
+    expect(preloadFirstCorrectSound).toHaveBeenCalledTimes(1)
+    act(() => root.unmount())
+  })
 })
 
 describe("GameWrapper button resilience", () => {
@@ -581,6 +607,47 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
     expect(html).toContain("common:next")
     expect(html).toContain('data-testid="next-btn"')
   })
+
+  it.each(["normal", "experience-immersive"] as const)(
+    "keeps the auto state off the label below 2xl so the %s toolbar fits one row",
+    (presenterLayout) => {
+      const html = renderToStaticMarkup(
+        <GameWrapper
+          statusName={STATUS.SELECT_ANSWER}
+          manager
+          presenterLayout={presenterLayout}
+        >
+          <div>question</div>
+        </GameWrapper>,
+      )
+
+      const autoButton = /<button[^>]*title="game:controls\.autoTitle".*?<\/button>/.exec(
+        html,
+      )?.[0]
+      expect(autoButton).toContain('aria-pressed="false"')
+      expect(autoButton).toContain(
+        'game:controls.autoMode<span class="hidden 2xl:inline"> game:controls.autoOff</span>',
+      )
+    },
+  )
+
+  it.each(["normal", "experience-immersive"] as const)(
+    "offers the phase action once in the %s toolbar",
+    (presenterLayout) => {
+      const html = renderToStaticMarkup(
+        <GameWrapper
+          statusName={STATUS.FINISHED}
+          manager
+          presenterLayout={presenterLayout}
+          toolbarAction={<span>overall standings</span>}
+        >
+          <div>finale</div>
+        </GameWrapper>,
+      )
+
+      expect(html.match(/overall standings/g)).toHaveLength(1)
+    },
+  )
 
   it.each([true, false])(
     "keeps the default manager chrome and scroll shell when controls=$controls",

@@ -45,9 +45,28 @@ const changePendingUploads = (delta: 1 | -1) =>
 const hasUnappliedUploads = ({ pending, images }: ReturnType<typeof useThemeUploads.getState>) =>
   pending > 0 || images !== null
 
+// Tracks the latest upload per slot so a late ack never overwrites a newer one.
+let nextUploadId = 0
+const latestUploadIds: Partial<Record<ThemeSlot, number>> = {}
+
+const INTERRUPTED = "errors:connection.interrupted"
+
+const imageOf = (theme: Theme, slot: ThemeSlot): string | null =>
+  (slot === "logo" ? theme.logo : theme.backgrounds[slot]) ?? null
+
+const withSound =
+  (slot: SoundSlot, value: string | null) =>
+  (theme: Theme): Theme => ({
+    ...theme,
+    sounds: { ...theme.sounds, [slot]: value },
+  })
+
+// The draft of the mounted editor. A late reply can outlive the editor that sent the upload.
+let mountedDraft: Theme | null = null
+
 export const useConfigTheme = () => {
   const { socket } = useSocket()
-  const { theme, setTheme } = useThemeStore()
+  const { theme } = useThemeStore()
   const { t } = useTranslation()
   const [draft, setDraft] = useState<Theme>({ ...DEFAULT_THEME, ...theme })
   // The draft as last saved. Same key order as `draft`, so JSON compares them.
@@ -97,16 +116,15 @@ export const useConfigTheme = () => {
     applyTheme(next)
   }
 
-  const updateSoundDraft = (slot: SoundSlot, value: string | null) =>
-    setDraft((prev) => ({
-      ...prev,
-      sounds: { ...prev.sounds, [slot]: value },
-    }))
+  // The queue has reported the timeout already; a lost connection adds nothing.
+  const reportLate = (error: string | null) => {
+    if (error && error !== INTERRUPTED) toast.error(t(error))
+  }
 
   // Share the theme queue so errors belong to the running upload or save.
   const setSoundSlot = async (slot: SoundSlot, file: File | null) => {
     if (!file) {
-      updateSoundDraft(slot, null)
+      setDraft(withSound(slot, null))
       return null
     }
 
@@ -122,14 +140,12 @@ export const useConfigTheme = () => {
               [EVENTS.MANAGER.SOUND_UPLOADED]: (uploaded) => {
                 if (uploaded.slot !== slot) return false
                 const { theme, setTheme } = useThemeStore.getState()
-                setTheme({
-                  ...theme,
-                  sounds: { ...theme.sounds, [slot]: uploaded.assetRef },
-                })
+                setTheme(withSound(slot, uploaded.assetRef)(theme))
                 return true
               },
             },
             timeoutMs: UPLOAD_TIMEOUT_MS,
+            onLate: reportLate,
           },
         ],
         ({ error }) => {
@@ -175,13 +191,17 @@ export const useConfigTheme = () => {
     return useThemeUploads.subscribe(applyUploadedImages)
   }, [])
 
-  useEvent(EVENTS.MANAGER.SOUND_UPLOADED, ({ slot, assetRef }) => {
-    updateSoundDraft(slot, assetRef)
-  })
+  useLayoutEffect(() => {
+    mountedDraft = draft
+    return () => {
+      mountedDraft = null
+    }
+  }, [draft])
 
-  useEvent(EVENTS.MANAGER.SET_THEME_SUCCESS, (saved) => {
-    setTheme(saved)
-    applyTheme(saved)
+  // The server has saved the theme with the new sound already.
+  useEvent(EVENTS.MANAGER.SOUND_UPLOADED, ({ slot, assetRef }) => {
+    setDraft(withSound(slot, assetRef))
+    setSavedDraft(withSound(slot, assetRef))
   })
 
   // Request the saved templates once on mount.
@@ -254,10 +274,38 @@ export const useConfigTheme = () => {
       return
     }
 
+    const uploadId = ++nextUploadId
+    latestUploadIds[slot] = uploadId
     setSlotError(slot, null)
     setPendingSlot(slot)
     const token = useManagerStore.getState().token
+    const before = imageOf(mountedDraft ?? draft, slot)
+    let path = ""
     changePendingUploads(1)
+
+    const recordUpload = () => {
+      if (useManagerStore.getState().token !== token) return
+      useThemeUploads.setState(({ images }) => ({
+        images: {
+          token,
+          paths: {
+            ...(images?.token === token ? images.paths : {}),
+            [slot]: path,
+          },
+        },
+      }))
+      toast.success(t("manager:theme.toast.imageUploaded"))
+    }
+
+    const failUpload = (error: string) => {
+      if (error !== INTERRUPTED) {
+        setSlotError(slot, error)
+        return
+      }
+      // The toast also reaches somebody who has left the tab.
+      setSlotError(slot, "errors:theme.uploadInterrupted")
+      toast.error(t("errors:theme.uploadInterrupted"), { id: "theme-upload-interrupted" })
+    }
 
     enqueue(
       [
@@ -268,28 +316,32 @@ export const useConfigTheme = () => {
           replies: {
             [EVENTS.MANAGER.BACKGROUND_UPLOADED]: (uploaded) => {
               if (uploaded.slot !== slot) return false
-              if (useManagerStore.getState().token === token) {
-                useThemeUploads.setState(({ images }) => ({
-                  images: {
-                    token,
-                    paths: {
-                      ...(images?.token === token ? images.paths : {}),
-                      [slot]: uploaded.path,
-                    },
-                  },
-                }))
-              }
+              path = uploaded.path
               return true
             },
           },
           timeoutMs: UPLOAD_TIMEOUT_MS,
+          onLate: (error) => {
+            if (latestUploadIds[slot] !== uploadId) return
+            if (error) {
+              failUpload(error)
+              return
+            }
+            setSlotError(slot, null)
+            // Changed or reset while the reply was overdue: keep that choice.
+            const current = mountedDraft ?? useThemeStore.getState().theme
+            if (imageOf(current, slot) !== before) return
+            recordUpload()
+          },
         },
       ],
       ({ error }) => {
-        setPendingSlot((current) => (current === slot ? null : current))
-        setSlotError(slot, error)
+        if (latestUploadIds[slot] === uploadId) {
+          setPendingSlot((current) => (current === slot ? null : current))
+          if (error) failUpload(error)
+          else recordUpload()
+        }
         changePendingUploads(-1)
-        if (!error) toast.success(t("manager:theme.toast.imageUploaded"))
       },
     )
   }
@@ -326,7 +378,15 @@ export const useConfigTheme = () => {
       [
         {
           send: () => socket.emit(EVENTS.MANAGER.SET_THEME, draft),
-          replies: { [EVENTS.MANAGER.SET_THEME_SUCCESS]: () => true },
+          // The queue outlives the editor, so the store follows even after a tab change.
+          replies: {
+            [EVENTS.MANAGER.SET_THEME_SUCCESS]: (saved) => {
+              useThemeStore.getState().setTheme(saved)
+              applyTheme(saved)
+              return true
+            },
+          },
+          onLate: reportLate,
         },
       ],
       ({ error }) => {

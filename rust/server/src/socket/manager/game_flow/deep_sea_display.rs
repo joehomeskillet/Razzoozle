@@ -116,18 +116,49 @@ pub fn player_status_for_reconnect(
         return None;
     }
 
+    Some(own_status(
+        game_id,
+        game,
+        player,
+        &build_player_states(game),
+    ))
+}
+
+/// The same status for every connected player, live after each resolution.
+/// Empty outside DeepSeaEscape. The standings are sorted once for all of them.
+pub fn connected_player_statuses<'a>(
+    game_id: &str,
+    game: &'a Game,
+) -> Vec<(&'a Player, DeepSeaPlayerStatus)> {
+    if !is_deep_sea_escape(game) {
+        return Vec::new();
+    }
+
     let player_states = build_player_states(game);
+    game.players
+        .iter()
+        .filter(|player| player.connected)
+        .map(|player| (player, own_status(game_id, game, player, &player_states)))
+        .collect()
+}
+
+fn own_status(
+    game_id: &str,
+    game: &Game,
+    player: &Player,
+    player_states: &[DeepSeaPlayerState],
+) -> DeepSeaPlayerStatus {
     let player_id = display_player_id(&game.host_token, &player.client_id);
     let own = player_states.iter().find(|p| p.player_id == player_id);
 
-    Some(DeepSeaPlayerStatus {
+    DeepSeaPlayerStatus {
         game_id: game_id.to_string(),
         player_id,
         rank: own.map_or(0, |p| p.rank),
         score: own.map_or(0, |p| p.score),
         streak: own.map_or(0, |p| p.streak),
         progress: own.map_or(0.0, |p| p.progress),
-    })
+    }
 }
 
 #[cfg(test)]

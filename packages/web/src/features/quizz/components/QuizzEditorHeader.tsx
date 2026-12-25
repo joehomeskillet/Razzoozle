@@ -14,6 +14,7 @@ import { useAckQueue } from "@razzoozle/web/features/manager/components/configur
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { tokensMatchSentence } from "@razzoozle/web/features/quizz/wortartenTokens"
 import {
   createTemplate,
   formatTemplateApiError,
@@ -291,6 +292,21 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     const snapshot = resumed?.snapshot ?? createSnapshot()
     const clicked: { subject: string; themeId: string; questions: Question[] } =
       resumed ? JSON.parse(resumed.snapshot) : { subject, themeId, questions }
+    const staleWordsIndex = clicked.questions.findIndex((question) =>
+      question.type === "wortarten" &&
+      !tokensMatchSentence(question.sentence ?? "", question.tokens ?? []),
+    )
+    if (staleWordsIndex >= 0) {
+      blocker.reset?.()
+      const message = t("quizz:wortarten.tokensMismatch")
+      if (!resumed) {
+        setCurrentIndex(staleWordsIndex)
+        setIssue({ questionId: questions[staleWordsIndex].id, path: ["sentence"], message })
+      }
+      toast.error(message)
+      return
+    }
+
     const trimmedQuestions = clicked.questions.map((question) =>
       dropEmptyAnswers(projectQuestionForSave(question)),
     )
@@ -569,7 +585,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
         }}
       >
         <RadixAlertDialog.Portal>
-          <RadixAlertDialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
+          <RadixAlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out fixed inset-0 z-50 bg-black/40" />
           <RadixAlertDialog.Content
             onOpenAutoFocus={() => { dialogOpener.current = document.activeElement as HTMLElement | null }}
             onCloseAutoFocus={(event) => {
@@ -581,7 +597,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
                 : saveButton.current
               target?.focus()
             }}
-            className="console-shell fixed top-1/2 left-1/2 z-50 w-11/12 max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-surface-4 p-5 shadow-xl"
+            className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-11/12 max-w-lg rounded-[var(--radius-theme)] bg-surface-4 p-5 shadow-xl"
           >
             <RadixAlertDialog.Title className="text-lg font-semibold text-[var(--ink)]">
               {t(dialogTitle)}

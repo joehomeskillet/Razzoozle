@@ -6,8 +6,15 @@
 //! Integrates with ai_secrets, ai_provider, and ai_ratelimit modules.
 
 use super::HandlerCtx;
+use crate::db::users::AuthUser;
 use razzoozle_protocol::constants;
 use socketioxide::extract::{Data, SocketRef};
+
+/// Global settings and the provider test can retarget or exfiltrate the stored
+/// global key. Same rule as SET_KEY: only an admin session.
+pub(crate) fn is_global_ai_admin(user: &AuthUser) -> bool {
+    user.role == "admin"
+}
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     // ---- GET_SETTINGS ----
@@ -41,8 +48,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
             let ctx = ctx.clone();
             tokio::spawn(async move {
                 let _user = match ctx.require_user().await {
-                    Some(user) => user,
-                    None => {
+                    Some(user) if is_global_ai_admin(&user) => user,
+                    _ => {
                         socket.emit(constants::manager::UNAUTHORIZED, &"").ok();
                         return;
                     }
@@ -119,8 +126,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
             let ctx = ctx.clone();
             tokio::spawn(async move {
                 let _user = match ctx.require_user().await {
-                    Some(user) => user,
-                    None => {
+                    Some(user) if is_global_ai_admin(&user) => user,
+                    _ => {
                         socket.emit(constants::manager::UNAUTHORIZED, &"").ok();
                         return;
                     }
@@ -374,4 +381,155 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_global_ai_admin;
+    use crate::db::users::AuthUser;
+
+    #[test]
+    fn p1_teacher_cannot_mutate_global_ai() {
+        for role in ["user", "lehrkraft", "teacher"] {
+            let teacher = AuthUser {
+                user_id: 7,
+                role: role.into(),
+            };
+            assert!(
+                !is_global_ai_admin(&teacher),
+                "role {role} must not change or test the global provider"
+            );
+        }
+        let admin = AuthUser {
+            user_id: 1,
+            role: "admin".into(),
+        };
+        assert!(is_global_ai_admin(&admin));
+    }
+
+    fn settings_payload() -> serde_json::Value {
+        serde_json::json!({
+            "text": {
+                "activeProvider": "local",
+                "providers": [{
+                    "id": "local",
+                    "label": "Lokal",
+                    "kind": "openai-compatible",
+                    "baseUrl": "http://127.0.0.1:9/p1-must-not-persist",
+                    "model": "x"
+                }]
+            },
+            "image": {
+                "activeProvider": "comfyui",
+                "providers": [{ "id": "comfyui", "label": "Comfy" }]
+            }
+        })
+    }
+
+    struct SettingsFile {
+        path: &'static str,
+        before: Option<Vec<u8>>,
+    }
+
+    impl SettingsFile {
+        fn snapshot() -> Self {
+            let path = "config/ai-settings.json";
+            Self {
+                path,
+                before: std::fs::read(path).ok(),
+            }
+        }
+    }
+
+    impl Drop for SettingsFile {
+        fn drop(&mut self) {
+            match &self.before {
+                Some(bytes) => {
+                    let _ = std::fs::write(self.path, bytes);
+                }
+                None => {
+                    let _ = std::fs::remove_file(self.path);
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn p1_ai_events_reject_teacher_and_keep_settings() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use razzoozle_protocol::constants::{ai, manager};
+        use tokio::sync::Mutex;
+
+        static LOCK: Mutex<()> = Mutex::const_new(());
+        let _lock = LOCK.lock().await;
+        let file = SettingsFile::snapshot();
+        let registry = empty_registry().await;
+
+        let (teacher, teacher_socket, teacher_ctx, teacher_server) =
+            connect_with_role(7, "lehrkraft", "p1-ai-teacher", registry.clone()).await;
+        let _teacher_server = AbortOnDrop(teacher_server);
+        super::register(&teacher_socket, teacher_ctx);
+        teacher.emit(ai::SET_SETTINGS, settings_payload()).await;
+        let teacher_settings = teacher.poll_events().await;
+        assert!(
+            teacher_settings
+                .iter()
+                .any(|(event, _)| event == manager::UNAUTHORIZED),
+            "teacher setSettings was not rejected: {teacher_settings:?}"
+        );
+        assert!(
+            teacher_settings
+                .iter()
+                .all(|(event, _)| event != ai::SET_SETTINGS_SUCCESS),
+            "teacher persisted global settings"
+        );
+        assert_eq!(
+            std::fs::read(file.path).ok(),
+            file.before,
+            "teacher changed config/ai-settings.json"
+        );
+
+        teacher
+            .emit(ai::TEST_PROVIDER, serde_json::json!({ "providerId": "" }))
+            .await;
+        let teacher_test = teacher.poll_events().await;
+        assert!(teacher_test
+            .iter()
+            .any(|(event, _)| event == manager::UNAUTHORIZED));
+        assert!(
+            teacher_test
+                .iter()
+                .all(|(event, _)| event != ai::TEST_RESULT),
+            "teacher reached the provider test: {teacher_test:?}"
+        );
+
+        let (admin, admin_socket, admin_ctx, admin_server) =
+            connect_with_role(1, "admin", "p1-ai-admin", registry).await;
+        let _admin_server = AbortOnDrop(admin_server);
+        super::register(&admin_socket, admin_ctx);
+        admin.emit(ai::SET_SETTINGS, serde_json::json!({})).await;
+        let admin_settings = admin.poll_events().await;
+        assert!(
+            admin_settings.iter().any(|(event, _)| event == ai::ERROR),
+            "admin did not pass the gate: {admin_settings:?}"
+        );
+        assert!(admin_settings
+            .iter()
+            .all(|(event, _)| event != manager::UNAUTHORIZED));
+        assert_eq!(std::fs::read(file.path).ok(), file.before);
+
+        admin
+            .emit(ai::TEST_PROVIDER, serde_json::json!({ "providerId": "" }))
+            .await;
+        let admin_test = admin.poll_events().await;
+        assert!(
+            admin_test
+                .iter()
+                .any(|(event, payload)| { event == ai::TEST_RESULT && payload["ok"] == false }),
+            "admin provider test did not stay on this server: {admin_test:?}"
+        );
+        assert!(admin_test
+            .iter()
+            .all(|(event, _)| event != manager::UNAUTHORIZED));
+    }
 }

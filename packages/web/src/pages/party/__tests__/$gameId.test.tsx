@@ -8,8 +8,10 @@
 // renderToStaticMarkup + store/socket/router mocks (vitest node env), mirrors
 // the established pattern in satellite/__tests__/$gameId.test.tsx. No jsdom.
 
+import { act } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
@@ -18,6 +20,10 @@ import type { Status } from "@razzoozle/common/types/game/status"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
+import {
+  createDomDocument,
+  type DomElement,
+} from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 
 // --- Controllable player store mock ----------------------------------------
 
@@ -382,6 +388,34 @@ it("discards another player's answer on a direct result replay", () => {
   } finally {
     answers.reset()
     vi.unstubAllGlobals()
+  }
+})
+
+it("keeps the Deep Sea HUD level with the beamer after each resolution", async () => {
+  const { usePlayerStore } = await vi.importActual<
+    typeof import("@razzoozle/web/features/game/stores/player")
+  >("@razzoozle/web/features/game/stores/player")
+  const store = usePlayerStore.getState()
+  const mockedHydrate = playerStore.hydrateDeepSeaPlayerStatus
+  const status = { gameId: "game-a", playerId: "fish-a", rank: 1, score: 0, streak: 0, progress: 0 }
+  const resolved = { ...status, rank: 2, score: 974, streak: 1, progress: 0.44 }
+
+  store.setGameId("game-a")
+  store.hydrateDeepSeaPlayerStatus(status, "game-a")
+  playerStore.hydrateDeepSeaPlayerStatus = vi.fn(store.hydrateDeepSeaPlayerStatus)
+  try {
+    vi.mocked(useEvent).mockClear()
+    renderToStaticMarkup(<PlayerGamePage />)
+    const receive = handlerFor(EVENTS.PLAYER.DEEP_SEA_STATUS)
+
+    receive(resolved)
+    expect(usePlayerStore.getState().deepSeaPlayerStatus).toEqual(resolved)
+
+    receive({ ...resolved, gameId: "game-b", score: 1 })
+    expect(usePlayerStore.getState().deepSeaPlayerStatus).toEqual(resolved)
+  } finally {
+    playerStore.hydrateDeepSeaPlayerStatus = mockedHydrate
+    store.reset()
   }
 })
 
@@ -755,6 +789,71 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
     )
   })
 
+  describe("reconnect with a stored power-up vote", () => {
+    const offer = { id: "offer-1", offerType: "fertilizer,sunbeam,acid_rain", expiresAt: 1000 }
+    const selection = { offerId: "offer-1", optionId: "acid_rain", selectedAtServerMs: 1 }
+    const closed = { text: "game:waitingForAnswers" }
+
+    beforeEach(() => {
+      vi.stubGlobal("localStorage", { getItem: () => null })
+    })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      useAnswerStore.getState().reset()
+    })
+
+    const reconnectInto = (name: Status, data: unknown) =>
+      handlerFor(EVENTS.PLAYER.SUCCESS_RECONNECT)({
+        gameId: "game-a",
+        player: { username: "Ada", points: 0 },
+        status: { name, data },
+        currentQuestion: { current: 2, total: 9 },
+        alreadyAnswered: false,
+        flowerBattlePlayerStatus: makeFlowerStatus({ teamId: "blue" }),
+      })
+
+    it.each([
+      [STATUS.SHOW_PREPARED, {}, { offer, selection: null }],
+      [STATUS.SHOW_QUESTION, {}, { offer, selection: null }],
+      [STATUS.SELECT_ANSWER, {}, { offer, selection: null }],
+      [STATUS.WAIT, closed, { offer, selection: null }],
+      // Result and leaderboard: the question and its target vote were missed.
+      [STATUS.WAIT, { text: "game:waitingToContinue" }, { offer, selection: null }],
+      [STATUS.WAIT, { text: "game:waitingToContinue" }, { offer: null, selection }],
+      [STATUS.FINISHED, {}, { offer, selection: null }],
+    ])("drops the stored vote when the game is in %s %o", (name, data, stored) => {
+      playerStore.flowerBattlePowerup = stored
+      reconnectInto(name, data)
+
+      expect(playerStore.receiveFlowerBattlePowerupApplied).toHaveBeenCalledExactlyOnceWith(
+        { gameId: "game-a" },
+        "game-a",
+      )
+    })
+
+    it("shows the offer the server repeats after the state", () => {
+      playerStore.flowerBattlePowerup = { offer, selection: null }
+      reconnectInto(STATUS.WAIT, { text: "game:waitingToContinue" })
+      const repeated = { gameId: "game-a", teamId: "blue", offer: { ...offer, id: "offer-2" } }
+      handlerFor(EVENTS.FLOWER_BATTLE.POWERUP_OFFERED)(repeated)
+
+      expect(playerStore.receiveFlowerBattlePowerupOffered).toHaveBeenCalledExactlyOnceWith(
+        repeated,
+        "game-a",
+      )
+      expect(playerStore.receiveFlowerBattlePowerupApplied).toHaveBeenCalledBefore(
+        playerStore.receiveFlowerBattlePowerupOffered,
+      )
+    })
+
+    it("keeps the running target vote while the answers are closed", () => {
+      playerStore.flowerBattlePowerup = { offer: null, selection }
+      reconnectInto(STATUS.WAIT, closed)
+
+      expect(playerStore.receiveFlowerBattlePowerupApplied).not.toHaveBeenCalled()
+    })
+  })
+
   it("SNAPSHOT ignores empty/short team payloads without throwing", () => {
     expect(() => handlerFor(EVENTS.FLOWER_BATTLE.SNAPSHOT)({})).not.toThrow()
     expect(() =>
@@ -975,3 +1074,62 @@ describe("PlayerGamePage end screen", () => {
   })
 })
 
+it("keeps the question answerable when the mode HUD chunks are gone after an update", async () => {
+  const hudChunks = [
+    "@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus",
+    "@razzoozle/web/experiences/pyramid/PyramidPlayerStatus",
+    "@razzoozle/web/features/game/items/PyramidItemButtons",
+    "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus",
+  ]
+  const requested = new Set<string>()
+  vi.resetModules()
+  for (const chunk of hudChunks) {
+    vi.doMock(chunk, () => {
+      requested.add(chunk)
+      throw new TypeError("Failed to fetch dynamically imported module")
+    })
+  }
+  const { PlayerGamePage: UpdatedPage } = await import("../$gameId")
+
+  const document = createDomDocument()
+  vi.stubGlobal("document", document)
+  vi.stubGlobal("window", document.defaultView)
+  vi.stubGlobal("localStorage", { getItem: () => null })
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  const hasTestId = (node: DomElement, id: string): boolean =>
+    node.getAttribute?.("data-testid") === id ||
+    (node.children ?? []).some((child) => hasTestId(child as DomElement, id))
+  const container = document.createElement("div")
+  const uncaught = vi.fn()
+  const root = createRoot(container as unknown as HTMLElement, {
+    onCaughtError: () => {},
+    onUncaughtError: uncaught,
+  })
+
+  const previous = { ...playerStore }
+  Object.assign(playerStore, {
+    flowerBattlePlayerStatus: makeFlowerStatus(),
+    pyramidPlayerStatus: { gameId: "game-a", currentStep: 1, maxStep: 9 },
+    deepSeaPlayerStatus: { gameId: "game-a" },
+  })
+  setGameStatus(STATUS.SELECT_ANSWER)
+
+  try {
+    await act(async () => root.render(<UpdatedPage />))
+    await vi.waitFor(() => expect(requested.size).toBe(hudChunks.length))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+
+    expect(uncaught).not.toHaveBeenCalled()
+    expect(hasTestId(container, "state-SELECT_ANSWER")).toBe(true)
+    await act(async () => root.unmount())
+  } finally {
+    Object.assign(playerStore, { deepSeaPlayerStatus: null }, previous)
+    vi.unstubAllGlobals()
+    for (const chunk of hudChunks) {
+      vi.doUnmock(chunk)
+    }
+    vi.resetModules()
+  }
+})

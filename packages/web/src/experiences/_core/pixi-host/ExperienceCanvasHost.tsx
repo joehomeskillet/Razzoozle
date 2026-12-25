@@ -20,7 +20,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { UPDATE_PRIORITY, type Ticker } from "pixi.js"
+import type { Ticker } from "pixi.js"
 
 import { ExperienceCanvasErrorBoundary } from "./ExperienceCanvasErrorBoundary"
 import {
@@ -296,7 +296,7 @@ export function ExperienceCanvasHost<
     let cancelled = false
     ticker?.addOnce?.(() => {
       if (!cancelled) onFinaleShown()
-    }, undefined, UPDATE_PRIORITY.UTILITY)
+    }, undefined, -50) // UPDATE_PRIORITY.UTILITY; importing it would load Pixi on the join page
     return () => {
       cancelled = true
     }

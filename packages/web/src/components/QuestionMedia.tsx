@@ -33,6 +33,7 @@ const QuestionMedia = ({
         src={media.url}
         autoPlay
         controls
+        playsInline
         muted={muted}
       />
     )

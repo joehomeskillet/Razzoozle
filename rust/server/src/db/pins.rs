@@ -392,17 +392,18 @@ pub async fn validate_student_pin(
 /// `owner_id` is the game host. The class owner matches directly; an admin host
 /// may open a class they do not own. The predicate never leaves `class_id`.
 /// Includes inactive students so callers can reject with the same shape as wrong PIN.
+/// A database error stays an error: an empty roster would look like a wrong PIN.
 pub async fn students_with_pins(
     pool: &Option<PgPool>,
     class_id: i64,
     owner_id: i64,
-) -> Vec<(i64, String, String, bool)> {
+) -> Result<Vec<(i64, String, String, bool)>, sqlx::Error> {
     let pool = match pool {
         Some(p) => p,
-        None => return vec![],
+        None => return Ok(vec![]),
     };
 
-    let rows: Vec<(i64, String, String, bool)> = match sqlx::query_as(
+    sqlx::query_as(
         "SELECT s.id, s.display_name, COALESCE(s.pin, ''), s.active FROM students s \
          INNER JOIN class_students cs ON s.id = cs.student_id \
          INNER JOIN classes c ON cs.class_id = c.id \
@@ -416,12 +417,6 @@ pub async fn students_with_pins(
     .bind(owner_id)
     .fetch_all(pool)
     .await
-    {
-        Ok(r) => r,
-        Err(_) => return vec![],
-    };
-
-    rows
 }
 
 #[cfg(test)]

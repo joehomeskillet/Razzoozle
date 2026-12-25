@@ -6,18 +6,42 @@ import { useQuizzManager } from "../quizzes/useQuizzManager"
 import { mount, reply, resetHarness, sent, toast } from "../testHarness"
 import ConfigAI from "./ConfigAI"
 
+const navigate = vi.hoisted(() => vi.fn())
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("../testHarness")).socketContext)
 vi.mock("react-i18next", async () => (await import("../testHarness")).i18n)
 vi.mock("react-hot-toast", async () => ({ default: (await import("../testHarness")).toast }))
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }))
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@tanstack/react-router")>(),
+  useNavigate: () => navigate,
+}))
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
   useConfig: () => ({ quizz: [] }),
 }))
 vi.mock("@razzoozle/web/features/manager/components/console", () => ({ EmptyState: () => null }))
+vi.mock("@razzoozle/web/features/quizz/components/QuizzEditorSidebar", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({ default: () => null }))
 
 afterEach(resetHarness)
 
-const generated = { quizz: { subject: "KI", questions: [] } }
+const question = { type: "choice", question: "Which one?", answers: ["A", "B"], solutions: [0], time: 20, cooldown: 5 }
+const generated = { quizz: { subject: "KI", questions: [question] } }
+
+it("opens a draft and skips the save when a generated answer is unmarked", async () => {
+  await mount(<ConfigAI />)
+  const unmarked = { ...question, solutions: [] }
+  const setItem = vi.fn()
+  vi.stubGlobal("localStorage", { setItem })
+  await import("@razzoozle/web/features/quizz/components/QuizzEditorShell")
+  await reply(EVENTS.AI.QUIZ_GENERATED, {
+    quizz: { subject: "Generated quiz", questions: [unmarked] },
+  })
+
+  await vi.waitFor(() => expect(navigate).toHaveBeenCalledTimes(1))
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+  const [key, raw] = setItem.mock.calls[0]
+  expect(JSON.parse(raw)).toMatchObject({ subject: "Generated quiz", questions: [unmarked] })
+  expect(navigate).toHaveBeenCalledWith({ to: "/manager/quizz", state: { aiQuizDraftKey: key } })
+})
 
 it("saves a generated quiz after the running quiz action and waits for its own reply", async () => {
   let manager: ReturnType<typeof useQuizzManager> | undefined

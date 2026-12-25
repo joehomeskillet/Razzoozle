@@ -180,7 +180,9 @@ it("loads, checks and submits using the assignment quiz ID", async () => {
   const answersKey = phaseKeys.at(-1)
   expect(answersKey).not.toBe(questionKey)
   const { quizzId } = answersScreen.mock.lastCall![0]
-  await flushAct(() => useSoloStore.getState().submitAnswer(quizzId, { answerId: 0 }))
+  await flushAct(async () => {
+    await useSoloStore.getState().submitAnswer(quizzId, { answerId: 0 })
+  })
   expect(phaseKeys.at(-1)).toBe(answersKey)
   await flushAct(() => useSoloStore.getState().nextQuestion())
 
@@ -250,6 +252,38 @@ it("offers retry for a rate limit and explicit discard for a rejected assignment
   )
   ok(discard)
   await flushAct(() => reactClick(discard))
+  expect(storage.size).toBe(0)
+})
+
+it("asks for a new name before resending a stored score with a refused one", async () => {
+  const playerName = "\u0085".repeat(4)
+  const storage = new Map<string, string>()
+  Object.assign(window, {
+    sessionStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    },
+  })
+  await finishAssignmentWithScoreStatus(503)
+  await flushAct(() => root.unmount())
+  const [[key, runs]] = [...storage]
+  storage.set(key, JSON.stringify([{ ...JSON.parse(runs)[0], playerName }]))
+  const firstBody = JSON.parse(fetchMock.mock.lastCall?.[1]?.body as string) as object
+
+  fetchMock.mockReset()
+  fetchMock
+    .mockResolvedValueOnce(Response.json({ id: "assignment-a", quizzId: "quiz-a", deadline: 1 }))
+    .mockResolvedValueOnce(Response.json({ leaderboard: [] }))
+  nameScreen.mockClear()
+  root = createRoot(container as unknown as HTMLElement)
+  await flushAct(() => root.render(<AssignmentPage />))
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  expect(nameScreen.mock.lastCall?.[0]).toMatchObject({ invalidName: playerName })
+
+  await flushAct(() => nameScreen.mock.lastCall?.[0].onStart("Anna"))
+  expect(JSON.parse(fetchMock.mock.lastCall?.[1]?.body as string)).toEqual({ ...firstBody, playerName: "Anna" })
+  expect(readText(container)).toContain(game.solo.yourScore)
   expect(storage.size).toBe(0)
 })
 

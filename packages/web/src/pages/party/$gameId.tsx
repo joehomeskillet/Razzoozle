@@ -14,6 +14,7 @@ import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/Fl
 import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
 import PlayerFinalResults from "@razzoozle/web/features/game/components/player/PlayerFinalResults"
 import PyramidConfidenceSelector from "@razzoozle/web/features/game/components/player/PyramidConfidenceSelector"
+import { ExperienceCanvasErrorBoundary } from "@razzoozle/web/experiences/_core/pixi-host/ExperienceCanvasErrorBoundary"
 import type { FlowerBattleSeasonHudState } from "@razzoozle/web/experiences/flower-battle/flower-battle-scene.types"
 import type { TargetVoteSelection } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 import { TARGETED_POWERUP_IDS } from "@razzoozle/web/features/game/components/player/hooks/useTargetTeamVote"
@@ -38,7 +39,14 @@ import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { isReconnectForActiveRoute } from "@razzoozle/web/features/game/utils/reconnectRouteGuard"
 import Result from "@razzoozle/web/features/game/components/states/Result"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -65,6 +73,14 @@ const DeepSeaPlayerStatus = lazy(() =>
   import("@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus").then((m) => ({
     default: m.DeepSeaPlayerStatus,
   })),
+)
+
+// A mode HUD is optional: after an update its chunk can be gone from the server.
+// Then only the HUD is missing, and the player can still answer the question.
+const OptionalHud = ({ children }: { children: ReactNode }) => (
+  <ExperienceCanvasErrorBoundary fallback={null}>
+    <Suspense fallback={null}>{children}</Suspense>
+  </ExperienceCanvasErrorBoundary>
 )
 
 /**
@@ -251,6 +267,19 @@ export const PlayerGamePage = () => {
       setGameId(gameIdParam)
       syncAnswerClock(reconnectStatus.name, reconnectStatus.data)
       setStatus(reconnectStatus.name, reconnectStatus.data)
+
+      // A stored vote may be long over, this device missed the events that end
+      // it. The server repeats an open one right after this state. Only while the
+      // answers are closed can a selection belong to the running target vote: it
+      // stays, because the server does not repeat it after the player's own vote.
+      const answersClosed =
+        reconnectStatus.name === STATUS.WAIT &&
+        (reconnectStatus.data as CommonStatusDataMap["WAIT"]).text ===
+          "game:waitingForAnswers"
+      if (!answersClosed || usePlayerStore.getState().flowerBattlePowerup.offer) {
+        receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
+      }
+
       setPlayer(player)
       setQuestionStates(currentQuestion)
       setAlreadyAnswered(gameIdParam, alreadyAnswered ?? false)
@@ -272,6 +301,14 @@ export const PlayerGamePage = () => {
       return
     }
     receiveFlowerBattlePlayerStatus(payload, gameIdParam)
+  })
+
+  // Arrives after every resolution, so the HUD keeps up with the beamer.
+  useEvent(EVENTS.PLAYER.DEEP_SEA_STATUS, (payload) => {
+    if (!gameIdParam || payload.gameId !== gameIdParam) {
+      return
+    }
+    hydrateDeepSeaPlayerStatus(payload, gameIdParam)
   })
 
   useEvent(EVENTS.FLOWER_BATTLE.POWERUP_OFFERED, (payload) => {
@@ -484,35 +521,35 @@ export const PlayerGamePage = () => {
         hidePlayerTopbar={flowerBattleGameplay}
       >
         {flowerBattleGameplay && flowerBattlePlayerStatus && (
-          <Suspense fallback={null}>
+          <OptionalHud>
             <FlowerBattlePlayerStatus
               status={flowerBattlePlayerStatus}
               season={flowerBattleSeason}
             />
-          </Suspense>
+          </OptionalHud>
         )}
         {pyramidPlayerStatus && (
-          <Suspense fallback={null}>
+          <OptionalHud>
             <PyramidPlayerStatus
               playerStatus={pyramidPlayerStatus}
               maxStep={pyramidStepCount ?? 10}
             />
-          </Suspense>
+          </OptionalHud>
         )}
         {/* Pyramid item buttons (WP pyr-b-items-1, B1). Bound to the game status:
             players get no game:experience before the finale, that envelope is
             for the display. */}
         {pyramidPlayerStatus && status.name === STATUS.SELECT_ANSWER && (
-          <Suspense fallback={null}>
+          <OptionalHud>
             <PyramidItemButtons phase={status.name} />
-          </Suspense>
+          </OptionalHud>
         )}
         {deepSeaPlayerStatus && (
-          <Suspense fallback={null}>
+          <OptionalHud>
             <DeepSeaPlayerStatus
               playerStatus={deepSeaPlayerStatus}
             />
-          </Suspense>
+          </OptionalHud>
         )}
         {/* Experience modes only: classic games get the same envelope, but
             PlayerFinished below already is their complete end screen. */}

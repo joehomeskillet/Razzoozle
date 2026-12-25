@@ -86,10 +86,6 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-vi.mock("use-sound", () => ({
-  default: () => [vi.fn()],
-}))
-
 type ShowResult = CommonStatusDataMap["SHOW_RESULT"]
 type Audience = "player" | "manager" | undefined
 

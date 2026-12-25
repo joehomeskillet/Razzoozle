@@ -11,7 +11,7 @@ mod tests {
     use super::super::classes::BULK_MAX_IDS;
     use super::super::*;
     use sqlx::postgres::PgPoolOptions;
-    use tokio::sync::{Mutex, MutexGuard};
+    use tokio::sync::MutexGuard;
 
     /// Serializes DB-mutating bulk student tests (shared DATABASE_URL).
     static DB_ISOLATION_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

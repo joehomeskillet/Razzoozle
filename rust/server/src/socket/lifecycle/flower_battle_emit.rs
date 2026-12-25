@@ -11,6 +11,7 @@ use razzoozle_protocol::experience::{
 };
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::Player;
+use razzoozle_protocol::status::Status;
 use socketioxide::SocketIo;
 use tracing::{error, info};
 
@@ -122,7 +123,8 @@ pub fn player_status_for_reconnect(
 /// sent only once, and their new socket missed it.
 ///
 /// `None` without an open vote of the player's own team, after their vote, and
-/// once the next question is shown (live screens drop the offer there).
+/// once SHOW_QUESTION was sent: live screens drop the offer there. The engine
+/// phase is ShowQuestion already during SHOW_PREPARED, so it does not tell.
 pub fn open_offer_for_reconnect(
     game_id: &str,
     game: &Game,
@@ -133,10 +135,8 @@ pub fn open_offer_for_reconnect(
     if vote.kind != VoteKind::Powerup
         || vote.deadline_ms <= get_now_ms() as i64
         || vote.votes.contains_key(&player.client_id)
-        || matches!(
-            game.engine.phase,
-            GamePhase::ShowQuestion | GamePhase::SelectAnswer
-        )
+        || game.engine.phase == GamePhase::SelectAnswer
+        || matches!(game.last_manager_status, Some((Status::ShowQuestion, _)))
     {
         return None;
     }

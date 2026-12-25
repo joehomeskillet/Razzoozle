@@ -45,6 +45,12 @@ const CatalogQuestionDialog = ({
       return
     }
 
+    if (mode === "view") {
+      onClose()
+
+      return
+    }
+
     if (isDirty || labelsChanged || tagsValue !== initialTags) {
       // Escape has no clicked control.
       closeRequestRef.current = resetTriggerFromClick(event) ?? activeElement()
@@ -93,7 +99,9 @@ const CatalogQuestionDialog = ({
             <Dialog.Title className="truncate text-lg font-semibold text-[var(--ink)]">
               {mode === "edit"
                 ? t("manager:catalog.edit")
-                : t("manager:catalog.addManual")}
+                : mode === "view"
+                  ? t("manager:catalog.view")
+                  : t("manager:catalog.addManual")}
             </Dialog.Title>
           </div>
           <Button
@@ -151,7 +159,7 @@ export const CatalogQuestionModal = ({
       }
     : undefined
   const providerKey =
-    mode === "edit" && editingEntry ? `edit-${editingEntry.id}` : "add"
+    mode !== "add" && editingEntry ? `${mode}-${editingEntry.id}` : "add"
 
   return (
     <QuizzEditorProvider key={providerKey} initialData={initialData}>

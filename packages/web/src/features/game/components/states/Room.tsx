@@ -270,10 +270,10 @@ const Room = ({ data, controls = true }: Props) => {
           </AlertDialog.Trigger>
 
           <AlertDialog.Portal>
-            <AlertDialog.Overlay className="data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/70" />
+            <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/70" />
             <AlertDialog.Content
               ref={qrContentRef}
-              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-fade-out data-[state=closed]:pointer-events-none! fixed top-1/2 left-1/2 z-50 flex w-[min(92vw,28rem,calc(100dvh-5rem))] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 rounded-2xl bg-white p-6"
+              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! fixed top-1/2 left-1/2 z-50 flex w-[min(92vw,28rem,calc(100dvh-5rem))] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 rounded-2xl bg-white p-6"
             >
               <AlertDialog.Title className="sr-only">
                 {t("game:joinInstruction")}
@@ -369,8 +369,8 @@ const Room = ({ data, controls = true }: Props) => {
         onOpenChange={setKickOpen}
       >
         <AlertDialog.Portal>
-          <AlertDialog.Overlay className="data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/70" />
-          <AlertDialog.Content className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-fade-out data-[state=closed]:pointer-events-none! fixed top-1/2 left-1/2 z-50 w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-white p-6 text-black">
+          <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/70" />
+          <AlertDialog.Content className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! fixed top-1/2 left-1/2 z-50 w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-white p-6 text-black">
             <AlertDialog.Title className="text-xl font-bold">
               {t("manager:kickPlayer.title")}
             </AlertDialog.Title>

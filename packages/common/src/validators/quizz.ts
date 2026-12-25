@@ -4,6 +4,21 @@ import { z } from "zod"
 const I32_MIN = -2147483648
 const I32_MAX = 2147483647
 
+// Keep the write rule in sync with the editor's wortartenTokens.ts.
+const withoutLinkDestinations = (text: string) =>
+  text.replace(/\[([^\]\n]+)\]\([^()\n]*\)/g, "$1")
+
+const wortartenWordKey = (token: string) =>
+  withoutLinkDestinations(token)
+    .replace(/(\*{1,3}|~{2}|`+)(\S+?)\1/g, "$2")
+    .replace(/^[\p{P}`~]+|[\p{P}`~]+$/gu, "")
+
+const wortartenTokensMatch = (sentence: string, tokens: string[]): boolean => {
+  const words = (withoutLinkDestinations(sentence).match(/\S+/g) ?? []).map(wortartenWordKey).filter(Boolean)
+  const savedWords = tokens.map(wortartenWordKey).filter(Boolean)
+  return words.length === savedWords.length && words.every((word, i) => word === savedWords[i])
+}
+
 /** Wrong type or fraction → `message`; the i32 range only binds writes. */
 const i32Int = (message: string, strict: boolean) =>
   z
@@ -496,6 +511,15 @@ const buildQuestionValidator = (strict: boolean) => {
                 })
               }
             })
+            // Without an active word nobody can answer the question.
+            const disabled = new Set(q.disabledTokens)
+            if (q.tokens.every((_, i) => disabled.has(i))) {
+              ctx.addIssue({
+                code: "custom",
+                message: "errors:quizz.invalidDisabledToken",
+                path: ["disabledTokens"],
+              })
+            }
           }
         }
         if (!q.posSet || q.posSet.length === 0) {
@@ -526,6 +550,13 @@ const buildQuestionValidator = (strict: boolean) => {
               }
             })
           }
+        }
+        if (q.sentence?.trim() && q.tokens?.length && !wortartenTokensMatch(q.sentence, q.tokens)) {
+          ctx.addIssue({
+            code: "custom",
+            message: "errors:quizz.wortartenTokensMismatch",
+            path: ["sentence"],
+          })
         }
       } else if (q.type === "sequencing") {
         if (!q.items || q.items.length < 2) {
@@ -707,7 +738,8 @@ const typeSpecificFields = [
   [["drop-pin"], ["hotspots", "hotspotSpace"]],
 ] satisfies [string[], string[]][]
 
-export const questionValidator = z.preprocess((value) => {
+/** Drops fields left by older editors after a question type change. Mirrors validation.rs. */
+const dropUnusedFields = (value: unknown) => {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return value
 
   const question: Record<string, unknown> = { ...value }
@@ -717,10 +749,18 @@ export const questionValidator = z.preprocess((value) => {
     for (const field of fields) delete question[field]
   }
   return question
-}, buildQuestionValidator(true))
+}
+
+export const questionValidator = z.preprocess(
+  dropUnusedFields,
+  buildQuestionValidator(true),
+)
 
 /** Back-compatible read validator for already-saved quizzes on disk. */
-export const questionReadValidator = buildQuestionValidator(false)
+export const questionReadValidator = z.preprocess(
+  dropUnusedFields,
+  buildQuestionValidator(false),
+)
 
 const buildQuizzValidator = (
   qSchema: typeof questionValidator | typeof questionReadValidator,

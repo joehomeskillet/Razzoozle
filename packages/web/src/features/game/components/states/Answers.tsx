@@ -1,9 +1,7 @@
 import { EVENTS, MEDIA_TYPES } from "@razzoozle/common/constants"
-import type { QuestionMediaType } from "@razzoozle/common/types/game"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
-import { GameHud } from "@razzoozle/web/features/game/components/stage/GameHud"
 import { QuestionStage } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import { buildWortartenAnswer } from "@razzoozle/web/features/game/components/answers/buildWortartenAnswer"
 import ChoiceGrid from "@razzoozle/web/features/game/components/answers/ChoiceGrid"
@@ -22,22 +20,21 @@ import { BrainstormBoard } from "@razzoozle/web/features/game/components/answers
 import { ConfidenceSelector, type ConfidenceLevel } from "@razzoozle/web/features/game/components/answers/ConfidenceSelector"
 import { MicroLessonViewer } from "@razzoozle/web/features/game/components/answers/MicroLessonViewer"
 
-import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
+import AnswersHud from "@razzoozle/web/features/game/components/states/AnswersHud"
 import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useAnswersMusic } from "@razzoozle/web/features/game/hooks/useAnswersMusic"
 import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
-import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
-import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { hapticTap } from "@razzoozle/web/features/game/utils/haptics"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
+import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import { useEffect, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import useSound from "use-sound"
 import { v7 as uuid } from "uuid"
 
 interface Props {
@@ -51,35 +48,26 @@ const ACK_PENDING_HINT_MS = 800
 // Matches the UTF-8 byte limit in rust/server/src/socket/player/answer.rs.
 const MAX_ANSWER_TEXT_BYTES = 400
 
-function initialCooldown(time: number, serverNowMs?: number, deadline?: number) {
-  if (typeof serverNowMs === "number" && typeof deadline === "number") {
-    return Math.max(0, Math.ceil((deadline - serverNowMs) / 1000))
-  }
-
-  return time > 100000
-    ? Math.max(0, Math.ceil((time * 1000 - Date.now()) / 1000))
-    : time
-}
-
 const Answers = ({ data }: Props) => {
-  const { player, gameId } = usePlayerStore()
+  const username = usePlayerStore((state) => state.player?.username)
+  const gameId = usePlayerStore((state) => state.gameId)
   const questionNumber = useQuestionStore((state) => state.questionStates?.current)
   // Replays refresh timing and arrays while keeping this question's inputs mounted.
   const questionKey = JSON.stringify([
-    gameId, player?.username, questionNumber, data.questionStartAtServerMs,
+    gameId, username, questionNumber, data.questionStartAtServerMs,
   ])
   return <AnswerQuestion key={questionKey} data={data} questionNumber={questionNumber} />
 }
 
 const AnswerQuestion = ({
   questionNumber,
-  data: {
+  data,
+}: Props & { questionNumber?: number }) => {
+  const {
     question,
     answers,
     media,
     submittedBy,
-    time,
-    totalPlayer,
     type,
     min,
     max,
@@ -102,17 +90,13 @@ const AnswerQuestion = ({
     hotspotSpace,
     displayOrder,
     serverSeq,
-    serverNowMs,
     questionStartAtServerMs,
     answerDeadlineAtServerMs,
-  },
-}: Props & { questionNumber?: number }) => {
+  } = data
   const { socket, isConnected } = useSocket()
-  const { player, gameId } = usePlayerStore()
+  const player = usePlayerStore((s) => s.player)
+  const gameId = usePlayerStore((s) => s.gameId)
   const audience = useGameAudience()
-  const muted = useSoundStore((s) => s.muted)
-  const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
-  const clockSynced = useLowLatencyStore((s) => s.synced)
   const playerToken = localStorage.getItem(`player_token:${gameId}`) ?? undefined
   // Sent with every answer: who answers, and which question. The server drops an
   // answer to a question that is no longer open.
@@ -134,13 +118,8 @@ const AnswerQuestion = ({
   )
   // Every question carries a server deadline; only low-latency mode adds a
   // sequence, and only then does the server ack answers.
-  const hasServerDeadline = typeof answerDeadlineAtServerMs === "number"
-  const totalTime = hasServerDeadline && typeof questionStartAtServerMs === "number"
-    ? Math.max(0, (answerDeadlineAtServerMs - questionStartAtServerMs) / 1000)
-    : time
-  const lowLatency = typeof serverSeq === "number" && hasServerDeadline
-  // Without a synced clock the deadline cannot be compared with this device.
-  const serverCountdown = lowLatency && clockSynced
+  const lowLatency =
+    typeof serverSeq === "number" && typeof answerDeadlineAtServerMs === "number"
   // The big screen keeps the authored order it already showed with the question.
   const tileOrder = audience === "player" ? displayOrder : undefined
 
@@ -163,11 +142,7 @@ const AnswerQuestion = ({
   // correct-answer reveal (server never marks a right option).
   const isChoiceLike =
     type === "choice" || type === "boolean" || type === "poll"
-  const [cooldown, setCooldown] = useState(() =>
-    initialCooldown(time, serverNowMs, answerDeadlineAtServerMs),
-  )
   const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel | undefined>()
-  const [totalAnswer, setTotalAnswer] = useState(0)
   const [sliderValue, setSliderValue] = useState(
     type === "slider" && min != null && max != null
       ? sliderMidpoint(min, max, step)
@@ -267,19 +242,9 @@ const AnswerQuestion = ({
     setAckPending(false)
   }
 
-  const popUrl = useSoundUrl("answersSound")
-  const musicUrl = useSoundUrl("answersMusic")
-  const [sfxPop] = useSound(popUrl, {
-    volume: 0.1,
-    soundEnabled: !muted,
-  })
-
-  const [playMusic, { stop: stopMusic }] = useSound(musicUrl, {
-    volume: 0.2,
-    interrupt: true,
-    loop: true,
-    soundEnabled: !muted,
-  })
+  const sfxPop = useSfx(useSoundUrl("answersSound"), 0.1)
+  // The clip of the question itself plays alone.
+  useAnswersMusic(media?.type !== MEDIA_TYPES.AUDIO && media?.type !== MEDIA_TYPES.VIDEO)
 
   // Wortarten: check if a token index is disabled.
   const isTokenDisabled = (i: number): boolean => {
@@ -602,83 +567,6 @@ const AnswerQuestion = ({
     armAckPending(clientMessageId)
   }
 
-  useEffect(() => {
-    const disabledMusicMedia = [
-      MEDIA_TYPES.AUDIO,
-      MEDIA_TYPES.VIDEO,
-    ] as QuestionMediaType[]
-
-    if (disabledMusicMedia.includes(media?.type)) {
-      return
-    }
-
-    playMusic()
-
-    return () => {
-      stopMusic()
-    }
-    // oxlint-disable-next-line
-  }, [playMusic])
-
-  // Server-authoritative countdown (low-latency mode only). We derive "now" on
-  // the server clock from performance.now() + the synced offset, then tick down
-  // to the server deadline. This keeps every client's visible timer in sync with
-  // the server even on laggy links — and is UI-only; scoring is unaffected.
-  useEffect(() => {
-    if (!serverCountdown || typeof answerDeadlineAtServerMs !== "number") {
-      return
-    }
-
-    const tick = () => {
-      const serverNowEstimate = monoNow() + (clockOffsetMs || 0)
-      const remainingMs = answerDeadlineAtServerMs - serverNowEstimate
-      // Crash-guarded clamp: never negative, never NaN.
-      const remainingSec = Number.isFinite(remainingMs)
-        ? Math.max(0, Math.ceil(remainingMs / 1000))
-        : cooldown
-      setCooldown(remainingSec)
-    }
-
-    tick()
-    const id = setInterval(tick, 250)
-
-    return () => clearInterval(id)
-    // serverNowMs restarts the timer on a re-anchored question.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverCountdown, answerDeadlineAtServerMs, serverNowMs, clockOffsetMs])
-
-  // A replay can update the remaining time while the question stays mounted.
-  useEffect(() => {
-    if (!serverCountdown) {
-      setCooldown(initialCooldown(time, serverNowMs, answerDeadlineAtServerMs))
-    }
-  }, [serverCountdown, time, serverNowMs, answerDeadlineAtServerMs])
-
-  // Normal-mode countdown: keep listening to the server COOLDOWN broadcast, also
-  // until the first clock sync. After it, in low-latency mode, the server still
-  // emits COOLDOWN, but the local server-clock timer above is the source of
-  // truth, so we ignore it there to avoid jitter.
-  // Defensive: if the value is suspiciously large (>100k seconds, ~27 hours),
-  // it's likely an absolute deadline in seconds (Unix epoch) rather than remaining
-  // seconds. Convert it back to remaining seconds.
-  useEvent(EVENTS.GAME.COOLDOWN, (sec) => {
-    if (serverCountdown) {
-      return
-    }
-
-    if (sec > 100000) {
-      const remainingMs = (sec * 1000) - Date.now()
-      setCooldown(Math.max(0, Math.ceil(remainingMs / 1000)))
-    } else {
-      setCooldown(sec)
-    }
-  })
-
-  useEvent(EVENTS.GAME.PLAYER_ANSWER, (count) => {
-    setTotalAnswer(count)
-    sfxPop()
-  })
-
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
     if (message !== "errors:game.invalidAnswer" || !submitted || resumeAnswered || textAnswerAccepted) return
 
@@ -791,17 +679,7 @@ const AnswerQuestion = ({
       media={
         media ? <QuestionMedia media={media} alt={question} /> : undefined
       }
-      hud={
-        <GameHud
-          // Kahoot-style circular countdown. `cooldown` is the remaining
-          // seconds, and `totalTime` includes any host adjustments.
-          timer={<CircularTimer seconds={cooldown} total={totalTime} size={audience === "player" ? 72 : "clamp(96px, 14vh, 180px)"} />}
-          answered={totalAnswer}
-          total={totalPlayer}
-          submitted={showAnswerSaved}
-          submittedTestId="answer-submitted"
-        />
-      }
+      hud={<AnswersHud data={data} submitted={showAnswerSaved} />}
     >
       {submittedBy && (
         <p className="text-sm text-[color:var(--game-fg)]/60 text-center">

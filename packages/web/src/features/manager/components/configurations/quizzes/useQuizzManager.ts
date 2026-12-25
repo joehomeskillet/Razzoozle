@@ -19,9 +19,16 @@ export const useQuizzManager = () => {
   const navigate = useNavigate()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { t } = useTranslation()
-  const { enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR, (message) =>
+  const { busy, enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR, (message) =>
     toast.error(t(message)),
   )
+  // `busy` flips only after a render. A second click in the same turn still
+  // sees the old value, so the lock is armed as soon as a request is accepted.
+  const actionLock = useRef(false)
+  actionLock.current = busy
+  const holdActions = () => {
+    if (socket.connected) actionLock.current = true
+  }
   const [showArchived, setShowArchived] = useState(false)
   const [search, setSearch] = useState("")
   const [sortKey, setSortKey] = useState<SortKey>("name-asc")
@@ -94,6 +101,8 @@ export const useQuizzManager = () => {
     )
 
   const handleExport = (id: string) => {
+    if (actionLock.current) return
+
     let exported: QuizzWithId | null = null
     enqueue(
       [
@@ -113,6 +122,7 @@ export const useQuizzManager = () => {
         notify("manager:quizz.exported")(summary)
       },
     )
+    holdActions()
   }
 
   const handleBulkDelete = (ids: string[]) => {
@@ -149,7 +159,10 @@ export const useQuizzManager = () => {
     setPendingDuplicate(null)
   }
 
-  const handleArchived = (id: string, archived: boolean) =>
+  const handleArchived = (id: string, archived: boolean) => {
+    // Archive may wait behind another action. Restore is the double-click.
+    if (!archived && actionLock.current) return
+
     enqueue(
       [
         {
@@ -170,6 +183,8 @@ export const useQuizzManager = () => {
           : "manager:quizz.unarchivedToast",
       ),
     )
+    if (!archived) holdActions()
+  }
 
   const saveImport = (imported: Quizz) =>
     enqueue(
@@ -265,6 +280,7 @@ export const useQuizzManager = () => {
     activeQuizz,
     archivedQuizz,
     hasMatches,
+    busy,
     handleExport,
     handleBulkDelete,
     handleDelete,

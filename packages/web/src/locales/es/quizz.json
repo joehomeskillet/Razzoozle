@@ -207,6 +207,7 @@
     "enableTokenLabel": "Activar palabra",
     "allTokensDisabledError": "Debe haber al menos una palabra activa",
     "tokensOutdated": "La lista de palabras ya no coincide con la oración.",
+    "tokensMismatch": "La lista de palabras no coincide con la oración. Vuelve a crearla a partir de la oración.",
     "rebuildTokens": "Volver a generar la lista de palabras"
   },
   "editor": {

@@ -1,11 +1,17 @@
 /**
  * e2e/stagehand/manager-live-controls.spec.ts — W6-3 / R6–R8
  *
- * Host live controls on game-control-panel:
- *   R6 skipQuestion → players advance to next fixture question
- *   R7 adjustTimer +10s → control stays usable (best-effort)
- *   R8 revealAnswer → responses/result UI appears before natural deadline
+ * Host live controls:
+ *   R6 answer window on Q2 ends via the main button «Auflösen» (manager:abortQuiz)
+ *   R7 adjustTimer +10s → time buttons stay usable (best-effort)
+ *   R8 the same main button «Auflösen» closes Q1 before the natural deadline
+ * Panel duplicates «Frage überspringen» / «Auflösen» are gone; do not click them.
  *
+ * Both questions stay open for 90 s, and a reveal must show within
+ * REVEAL_WITHIN_MS. A button without effect therefore fails the run instead of
+ * passing on the natural deadline.
+ *
+ * Seed: E2E_PW=… node e2e/scripts/upsert-quiz.mjs e2e/fixtures/live-controls-quiz.json
  * Run: E2E_PW=… npx tsx e2e/stagehand/manager-live-controls.spec.ts
  * Serial only.
  */
@@ -13,7 +19,8 @@ import { Stagehand } from '@browserbasehq/stagehand';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
 import { z } from 'zod';
 import { newStagehand } from './config';
-import quizFixture from '../fixtures/all-types-quiz.json';
+import { seededQuizIds } from './seed-quiz-id';
+import quizFixture from '../fixtures/live-controls-quiz.json';
 
 const BASE_URL = process.env.E2E_BASE_URL ?? 'https://rust.razzoozle.xyz';
 
@@ -43,6 +50,46 @@ async function isTestIdVisible(page: Page, id: string) {
   return page.locator(testIdSel(id)).isVisible().catch(() => false);
 }
 
+/** Reveal labels of the toolbar main button (game:controls.revealAnswer). */
+const REVEAL_MAIN_LABELS = [
+  'Reveal answer',
+  'Auflösen',
+  'Révéler la réponse',
+  'Mostrar respuesta',
+  'Mostra risposta',
+  '揭晓答案',
+];
+
+/**
+ * End the answer window via the toolbar main button (next-btn), not a
+ * removed panel duplicate. The label must be «Auflösen» / revealAnswer.
+ */
+async function clickMainReveal(page: Page) {
+  await waitForTestId(page, 'next-btn', 20_000);
+  const raw = await page.locator(testIdSel('next-btn')).innerText();
+  const label = raw.replace(/\s+/g, ' ').trim();
+  if (!REVEAL_MAIN_LABELS.includes(label)) {
+    throw new Error(
+      `Expected main button «Auflösen» (game:controls.revealAnswer), got "${label}"`,
+    );
+  }
+  await page.locator(testIdSel('next-btn')).click();
+  console.log(`Clicked main reveal: "${label}"`);
+}
+
+/** Far below the 90 s answer window, generous for a loaded host. */
+const REVEAL_WITHIN_MS = 5_000;
+
+/** Reveal through the main button and require the results before the deadline. */
+async function expectMainReveal(page: Page, rule: string) {
+  if (await isTestIdVisible(page, 'responses-view')) {
+    throw new Error(`${rule}: results were already visible before the click`);
+  }
+  await clickMainReveal(page);
+  await waitForTestId(page, 'responses-view', REVEAL_WITHIN_MS);
+  console.log(`${rule} main reveal OK (results within ${REVEAL_WITHIN_MS} ms)`);
+}
+
 /** Click a control-panel button by aria-label candidates (en+de). */
 async function clickControlByAria(page: Page, ...labels: string[]) {
   await waitForTestId(page, 'game-control-panel', 20_000);
@@ -68,13 +115,8 @@ async function clickControlByAria(page: Page, ...labels: string[]) {
 
 async function resolveQuizId(page: Page): Promise<string> {
   if (!page.url().startsWith(BASE_URL)) await page.goto(BASE_URL);
-  const ids = await page.evaluate(async (url) => {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`GET ${url} → ${res.status}`);
-    return (await res.json()) as string[];
-  }, `${BASE_URL}/api/quizzes`);
-  const candidates = ids.filter((id) => id.startsWith('e2e-all-ty-'));
-  for (const candidate of candidates) {
+  const ids = seededQuizIds();
+  for (const candidate of ids) {
     const ok = await page.evaluate(
       async ({ url, n, first }) => {
         const res = await fetch(url);
@@ -90,7 +132,7 @@ async function resolveQuizId(page: Page): Promise<string> {
     );
     if (ok) return candidate;
   }
-  throw new Error(`No fixture-matching quiz among ${candidates.join(',')}`);
+  throw new Error(`No fixture-matching quiz among ${ids.join(',')}`);
 }
 
 async function joinPlayer(page: Page, pin: string, name: string) {
@@ -164,43 +206,11 @@ async function run() {
     }
     console.log('R7 adjustTimer +10s OK (panel still present)');
 
-    // R8: revealAnswer ends answer window (same family as skip — request_abort path).
-    // Prefer reveal first so we can assert UI progress; skip is equivalent abort.
-    await clickControlByAria(
-      manager,
-      'Reveal answer',
-      'Auflösen',
-      'Révéler la réponse',
-      'Mostrar respuesta',
-      'Mostra risposta',
-      '揭晓答案',
-    );
+    // R8: the main button «Auflösen» ends the answer window (manager:abortQuiz).
+    await expectMainReveal(manager, 'R8');
 
-    const revealDeadline = Date.now() + 20_000;
-    let revealed = false;
-    while (Date.now() < revealDeadline) {
-      const managerResponses = await isTestIdVisible(manager, 'responses-view');
-      const anyDisabled = await player.evaluate(() => {
-        const btns = Array.from(
-          document.querySelectorAll('[data-testid^="answer-btn-"]'),
-        ) as HTMLButtonElement[];
-        return btns.length > 0 && btns.every((b) => b.disabled);
-      });
-      const nextVisible = await isTestIdVisible(manager, 'next-btn');
-      if (managerResponses || anyDisabled || nextVisible) {
-        revealed = true;
-        break;
-      }
-      await player.waitForTimeout(400);
-    }
-    if (!revealed) {
-      throw new Error('After reveal, neither responses-view nor disabled answers nor next-btn observed');
-    }
-    console.log('R8 revealAnswer OK (answer window closed / results path)');
-
-    // R6: skipQuestion is implemented as abort of SelectAnswer (same as reveal for
-    // an open window). After reveal we are past SelectAnswer — exercise skip on
-    // the NEXT question's answer window instead.
+    // R6: the same main button aborts the next question's answer window.
+    // There is no separate «Frage überspringen» control.
     // Advance manager through responses/recap/leaderboard to Q2.
     for (let step = 0; step < 12; step++) {
       const text = await player
@@ -221,38 +231,7 @@ async function run() {
       throw new Error(`Expected Q2 "${q2.question}" before skip test, got "${t2}"`);
     }
 
-    await clickControlByAria(
-      manager,
-      'Skip question',
-      'Frage überspringen',
-      'Passer la question',
-      'Saltar pregunta',
-      'Salta domanda',
-    );
-
-    const skipDeadline = Date.now() + 20_000;
-    let skipped = false;
-    while (Date.now() < skipDeadline) {
-      if (await isTestIdVisible(manager, 'responses-view')) {
-        skipped = true;
-        break;
-      }
-      const disabled = await player.evaluate(() => {
-        const btns = Array.from(
-          document.querySelectorAll('[data-testid^="answer-btn-"]'),
-        ) as HTMLButtonElement[];
-        return btns.length > 0 && btns.every((b) => b.disabled);
-      });
-      if (disabled) {
-        skipped = true;
-        break;
-      }
-      await player.waitForTimeout(400);
-    }
-    if (!skipped) {
-      throw new Error('After skip on Q2, answer window did not close');
-    }
-    console.log('R6 skipQuestion OK (aborted Q2 answer window → results path)');
+    await expectMainReveal(manager, 'R6');
 
     console.log('W6-3 manager-live-controls PASSED');
   } finally {

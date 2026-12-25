@@ -8,12 +8,10 @@ use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
+use tracing::warn;
 use uuid::Uuid;
 
-use super::{
-    Game, AVATAR_MAX_BYTES, AVATAR_SVG_MAX_CHARS, MAX_ACTIVE_GAMES, USERNAME_MAX_LEN,
-    USERNAME_MIN_LEN,
-};
+use super::{Game, AVATAR_MAX_CHARS, MAX_ACTIVE_GAMES, USERNAME_MAX_LEN, USERNAME_MIN_LEN};
 
 /// A game whose manager has left but may reconnect within the grace window.
 pub struct EmptyGame {
@@ -136,16 +134,9 @@ impl GameRegistry {
             return Ok(()); // Avatar is optional
         }
 
-        // SVG data-URIs have their own max length
-        if avatar.starts_with("data:image/svg+xml") {
-            if avatar.len() > AVATAR_SVG_MAX_CHARS {
-                return Err("errors:avatar.tooLarge");
-            }
-            return Ok(());
-        }
-
-        // Other data-URIs and regular avatars use byte-based cap
-        if avatar.len() > (AVATAR_MAX_BYTES as f64 * 1.4) as usize {
+        // Avatars are stored verbatim and broadcast to every player, so photos
+        // have the same cap as SVGs.
+        if avatar.len() > AVATAR_MAX_CHARS {
             return Err("errors:avatar.tooLarge");
         }
 
@@ -417,8 +408,24 @@ impl GameRegistry {
         );
 
         let mut plans = Vec::new();
-        for (game, plan) in snapshot.games {
+        for (mut game, plan) in snapshot.games {
             let game_id = game.game_id.clone();
+            // Older snapshots can store the same PIN twice. Insert would
+            // replace the first game's code; keep that code and reissue one.
+            if self.games_by_code.contains_key(&game.invite_code) {
+                let colliding = game.invite_code.clone();
+                let kept_by = self.games_by_code[&colliding]
+                    .lock()
+                    .unwrap()
+                    .game_id
+                    .clone();
+                let replacement =
+                    self.generate_invite_code(|| rand::thread_rng().gen_range(100_000..1_000_000));
+                warn!(
+                    "snapshot invite code {colliding} already used by game {kept_by}; game {game_id} receives {replacement}"
+                );
+                game.invite_code = replacement;
+            }
             let invite_code = game.invite_code.clone();
             if game.engine.phase == GamePhase::Finished {
                 // Older terminal snapshots have no link to their random DB keys.

@@ -782,6 +782,7 @@ describe("PlayerAuthPage error messages", () => {
     ["errors:game.notFound", errorsDe.game.notFound],
     ["errors:game.expired", errorsDe.game.expired],
     ["errors:game.invalidPayload", errorsDe.game.invalidPayload],
+    ["errors:game.serverBusy", errorsDe.game.serverBusy],
   ] as const)("names %s with its own text", (key, copy) => {
     beginClassAttempt()
     fireError(key)

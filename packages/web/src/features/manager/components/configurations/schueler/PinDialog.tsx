@@ -33,6 +33,7 @@ const PinDialog = ({ data, onClose, onRequestRegen }: PinDialogProps) => {
       onOpenChange={onClose}
       titleId="pin-dialog-title"
       title={t("manager:schueler.pinTitle")}
+      subtitle={data.studentName}
     >
       <p className="mt-2 text-sm text-[var(--ink-subtle)]">
         {t("manager:schueler.pinHint")}

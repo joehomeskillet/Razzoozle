@@ -3,7 +3,7 @@ import type { Question } from "@razzoozle/common/types/game"
 
 export type { CatalogEntry }
 
-export type CatalogModalMode = "add" | "edit"
+export type CatalogModalMode = "add" | "edit" | "view"
 
 export type ClickEvent = { currentTarget: EventTarget | null }
 

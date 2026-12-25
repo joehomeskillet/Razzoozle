@@ -7,10 +7,7 @@ import OverflowMenu from "@razzoozle/web/components/manager/OverflowMenu"
 import Input from "@razzoozle/web/components/Input"
 import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
 import ListRow, { type ListRowAction } from "@razzoozle/web/features/manager/components/console/ListRow"
-import {
-  listContainerMotion,
-  listItemMotion,
-} from "@razzoozle/web/features/manager/components/console/listMotion"
+import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import {
   createQuizFromTemplate,
   deleteTemplate,
@@ -20,7 +17,6 @@ import {
 } from "@razzoozle/web/lib/templatesApi"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { Edit, Trash2, LayoutTemplate } from "lucide-react"
-import { motion } from "motion/react"
 import { Fragment, useEffect, useState, useCallback, useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "@tanstack/react-router"
@@ -256,11 +252,11 @@ const TemplatePickerDialog = ({
 
           {/* Templates list */}
           {!emptyState && (
-            <motion.ul
+            <ul
               className="console-scroll max-h-[50vh] space-y-2 overflow-y-auto"
-              {...listContainerMotion(false)}
+              ref={listMotion("templates", filteredTemplates.length)}
             >
-              {filteredTemplates.map((template, index) => {
+              {filteredTemplates.map((template) => {
                 const adminActions: ListRowAction[] = []
                 const editAction: ListRowAction = {
                   key: `template-edit-${template.id}`,
@@ -292,10 +288,9 @@ const TemplatePickerDialog = ({
                 }
 
                 return (
-                  <motion.li
+                  <li
                     key={template.id}
                     data-testid={`template-row-${template.id}`}
-                    {...listItemMotion(index, false)}
                   >
                     <ListRow
                       title={template.name}
@@ -329,10 +324,10 @@ const TemplatePickerDialog = ({
                         ) : undefined
                       }
                     />
-                  </motion.li>
+                  </li>
                 )
               })}
-            </motion.ul>
+            </ul>
           )}
 
           {/* Admin footer */}

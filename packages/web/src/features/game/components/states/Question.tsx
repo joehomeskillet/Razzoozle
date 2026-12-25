@@ -2,12 +2,11 @@ import { MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
-import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
+import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import { motion } from "motion/react"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import useSound from "use-sound"
 import { QuestionStage } from "../stage/QuestionStage"
 
 interface Props {
@@ -17,12 +16,7 @@ interface Props {
 const Question = ({
   data: { question, media, cooldown, submittedBy },
 }: Props) => {
-  const muted = useSoundStore((s) => s.muted)
-  const showUrl = useSoundUrl("show")
-  const [sfxShow] = useSound(showUrl, {
-    volume: 0.5,
-    soundEnabled: !muted,
-  })
+  const sfxShow = useSfx(useSoundUrl("show"), 0.5)
   const { t } = useTranslation()
   const reveal = useReveal()
 

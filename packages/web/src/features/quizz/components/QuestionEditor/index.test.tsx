@@ -92,6 +92,14 @@ const typeInto = (placeholder: string, value: string) =>
 beforeEach(setupDom)
 afterEach(cleanup)
 
+it("staggers only the opening slide and fades the next answer block immediately", () => {
+  mountEditor(<QuestionEditor />, [choice("A"), choice("B")])
+  expect(findAll((p) => p.className === "animate-console-enter")).toHaveLength(3)
+  perform(() => editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")))
+  expect(findAll((p) => p.className === "animate-answer-in")).toHaveLength(1)
+  expect(findAll((p) => p.className === "animate-console-enter")).toHaveLength(0)
+})
+
 it("keeps a running image generation while the question is a word list", () => {
   mountEditor(<QuestionEditor />, [choice("A")])
   perform(() =>

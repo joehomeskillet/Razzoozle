@@ -13,6 +13,7 @@ import LowLatencyHealth from "@razzoozle/web/features/game/components/LowLatency
 import { getLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatencyPref"
 import { preloadFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
 import { useAudioUnlock } from "@razzoozle/web/features/game/hooks/useAudioUnlock"
+import { useWakeLock } from "@razzoozle/web/features/game/hooks/useWakeLock"
 import {
   useEvent,
   useSocket,
@@ -23,7 +24,7 @@ import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { MANAGER_SKIP_BTN } from "@razzoozle/web/features/game/utils/constants"
 import { GameAudienceContext, audienceFromWrapperProps } from "../../audience"
 import clsx from "clsx"
-import { AnimatePresence, motion } from "motion/react"
+import { motion } from "motion/react"
 import {
   useReveal,
   DURATION,
@@ -61,7 +62,7 @@ type Props = PropsWithChildren & {
   hidePlayerTopbar?: boolean
   onNext?: () => void
   onBack?: () => void
-  /** Extra phase action, rendered next to the exit button in the flow toolbar. */
+  /** Extra phase action, rendered next to the exit button. */
   toolbarAction?: ReactNode
   manager?: boolean
   controls?: boolean
@@ -118,6 +119,15 @@ const GameWrapper = ({
   // Unlock audio on first user gesture (bypass browser autoplay policy)
   useAudioUnlock()
 
+  const screenKey = contentTransitionKey ?? statusName ?? "none"
+
+  // Phone players may sleep once the podium is up. Host and display keep
+  // the scoreboard lit for as long as a status is on screen.
+  const keepScreenAwake =
+    statusName != null &&
+    (manager === true || statusName !== STATUS.FINISHED)
+  useWakeLock(keepScreenAwake)
+
   const toggleAuto = () => {
     const nextAuto = !autoOn
     setAutoOn(nextAuto)
@@ -164,10 +174,11 @@ const GameWrapper = ({
     setIsDisabled(false)
   }, [statusName])
 
-  // Preload the "champions" sting at game start so it plays instantly.
+  // Preload the "champions" sting while the players answer: the result that may
+  // need it comes next, and the lobby stays light.
   useEffect(() => {
-    preloadFirstCorrectSound()
-  }, [])
+    if (statusName === STATUS.SELECT_ANSWER) preloadFirstCorrectSound()
+  }, [statusName])
 
   const handleNext = () => {
     setIsDisabled(true)
@@ -392,10 +403,15 @@ const GameWrapper = ({
                         />
                       </span>
                       <span className="hidden sm:inline">
-                        {t("game:controls.autoMode")}{" "}
-                        {autoOn
-                          ? t("game:controls.autoOn")
-                          : t("game:controls.autoOff")}
+                        {t("game:controls.autoMode")}
+                        {/* The switch and aria-pressed carry the state. The
+                            word only fits beside a paired display from 2xl. */}
+                        <span className="hidden 2xl:inline">
+                          {" "}
+                          {autoOn
+                            ? t("game:controls.autoOn")
+                            : t("game:controls.autoOff")}
+                        </span>
                       </span>
                     </Button>
                   </div>
@@ -598,10 +614,15 @@ const GameWrapper = ({
                         />
                       </span>
                       <span className="hidden sm:inline">
-                        {t("game:controls.autoMode")}{" "}
-                        {autoOn
-                          ? t("game:controls.autoOn")
-                          : t("game:controls.autoOff")}
+                        {t("game:controls.autoMode")}
+                        {/* The switch and aria-pressed carry the state. The
+                            word only fits beside a paired display from 2xl. */}
+                        <span className="hidden 2xl:inline">
+                          {" "}
+                          {autoOn
+                            ? t("game:controls.autoOn")
+                            : t("game:controls.autoOff")}
+                        </span>
                       </span>
                     </Button>
                   </div>
@@ -663,6 +684,7 @@ const GameWrapper = ({
                           {t(next)}
                         </Button>
                       )}
+                    {toolbarAction}
                     {onBack && (
                       <Button
                         variant="secondary"
@@ -712,60 +734,43 @@ const GameWrapper = ({
                   !isConnected && "pointer-events-none opacity-60 select-none",
                 )}
               >
-                {/* State-transition choreography: each game screen cross-fades as
-                    the status changes, giving one continuous flow across the whole
-                    game loop. Default key is statusName so classic per-phase
+                {/* Each game screen replaces the previous one in the same render
+                    and slides in, always at full opacity: the frame loop may
+                    stall (throttled tab, slow phone), so no screen may need a
+                    finished animation to leave or to become visible. That rules
+                    out AnimatePresence mode="wait" and a fade here.
+                    Default key is statusName so classic per-phase
                     remount/re-animation stays inside Question.tsx. Presenter
                     routes with a live non-classic experience pass
                     contentTransitionKey so the React/Pixi scene is not torn down
                     on Question → Result → next Question (WP-958F-W plant jump).
-                    Reduced motion -> instant opacity. */}
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
-                    key={contentTransitionKey ?? statusName ?? "none"}
-                    data-content-transition-key={
-                      contentTransitionKey ?? statusName ?? "none"
-                    }
-                    className={clsx(
-                      "flex w-full flex-col",
-                      // my-auto centers a short player screen and collapses
-                      // when the content is taller, so the scroller starts
-                      // at the top. pb-4 is the player bottom pad (see the
-                      // scrollport comment): it must not live on the scroller
-                      // or sticky answer-actions float above the name bar.
-                      // A screen with an action row drops that pad and the
-                      // margin of the row's parent, so the row also sits on
-                      // the name bar at the end of the scroll.
-                      // Manager keeps the flex-1 height chain and its own pad.
-                      !manager && !isContentFullBleed
-                        ? "my-auto justify-center pb-4 has-[[data-testid=answer-actions]]:pb-0 [&_div:has(>[data-testid=answer-actions])]:mb-0"
-                        : "min-h-0 flex-1",
-                      isContentFullBleed && "h-full",
-                      manager && !isContentFullBleed && "justify-center",
-                    )}
-                    // Opacity only: the screens bring their own entrances.
-                    initial={reveal.reduced ? false : { opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    // Exit is a fast pure-opacity fade (no upward jump) so the
-                    // mode="wait" swap stays tight — no long blank gap on the
-                    // frequent Question -> Result -> Leaderboard loop.
-                    exit={
-                      reveal.reduced
-                        ? { opacity: 0 }
-                        : {
-                            opacity: 0,
-                            transition: { duration: DURATION.instant },
-                          }
-                    }
-                    transition={
-                      reveal.reduced
-                        ? { duration: DURATION.instant }
-                        : { duration: DURATION.fast, ease: EASE.out }
-                    }
-                  >
-                    {children}
-                  </motion.div>
-                </AnimatePresence>
+                    Reduced motion -> no slide. */}
+                <motion.div
+                  key={screenKey}
+                  data-content-transition-key={screenKey}
+                  className={clsx(
+                    "flex w-full flex-col",
+                    // my-auto centers a short player screen and collapses
+                    // when the content is taller, so the scroller starts
+                    // at the top. pb-4 is the player bottom pad (see the
+                    // scrollport comment): it must not live on the scroller
+                    // or sticky answer-actions float above the name bar.
+                    // A screen with an action row drops that pad and the
+                    // margin of the row's parent, so the row also sits on
+                    // the name bar at the end of the scroll.
+                    // Manager keeps the flex-1 height chain and its own pad.
+                    !manager && !isContentFullBleed
+                      ? "my-auto justify-center pb-4 has-[[data-testid=answer-actions]]:pb-0 [&_div:has(>[data-testid=answer-actions])]:mb-0"
+                      : "min-h-0 flex-1",
+                    isContentFullBleed && "h-full",
+                    manager && !isContentFullBleed && "justify-center",
+                  )}
+                  initial={reveal.reduced ? false : { y: 8 }}
+                  animate={{ y: 0 }}
+                  transition={{ duration: DURATION.base, ease: EASE.out }}
+                >
+                  {children}
+                </motion.div>
               </div>
 
               {!manager && (

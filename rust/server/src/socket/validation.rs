@@ -6,9 +6,11 @@
 
 use crate::db;
 use razzoozle_protocol::quizz::{Question, QuestionType};
+use regex::Regex;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashSet;
+use std::sync::LazyLock;
 
 fn is_js_whitespace(c: char) -> bool {
     // ECMAScript String.prototype.trim(): WhiteSpace + LineTerminator
@@ -31,6 +33,96 @@ fn is_js_whitespace(c: char) -> bool {
 
 pub(crate) fn is_blank(s: &str) -> bool {
     s.chars().all(is_js_whitespace)
+}
+
+static WORD_LINK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\[([^\]\n]+)\]\([^()\n]*\)").unwrap());
+static WORD_EDGES: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[\p{P}`~]+|[\p{P}`~]+$").unwrap());
+static WORD_MARKERS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\*+|~+|`+").unwrap());
+
+// The editor's Markdown regex closes with the same delimiter it opened with.
+// Rust's regex engine has no backreferences. Within each word, pick the longest
+// opener that can close and then its first closer with nonempty content.
+fn without_word_markers(word: &str) -> std::borrow::Cow<'_, str> {
+    let mut later = [0; 3];
+    let mut runs = Vec::new();
+    for run in WORD_MARKERS.find_iter(word) {
+        let (kind, max_width, min_width) = match run.as_str().as_bytes()[0] {
+            b'*' => (0, 3, 1),
+            b'~' => (1, 2, 2),
+            _ => (2, usize::MAX, 1),
+        };
+        runs.push((run.range(), kind, max_width, min_width, 0));
+    }
+    for (range, kind, _, _, later_width) in runs.iter_mut().rev() {
+        *later_width = later[*kind];
+        later[*kind] = later[*kind].max(range.len());
+    }
+
+    let mut stripped = String::new();
+    let mut consumed = 0;
+    let mut i = 0;
+    while let Some((range, kind, max_width, min_width, later_width)) = runs.get(i) {
+        let start = range.start.max(consumed);
+        let remaining = range.end - start;
+        let in_run = (remaining - 1) / 2;
+        let width = remaining.min(*max_width).min(in_run.max(*later_width));
+        if width < *min_width {
+            i += 1;
+            continue;
+        }
+        let content = start + width;
+        let close = if width <= in_run {
+            content + 1
+        } else {
+            i += 1;
+            while runs[i].1 != *kind || runs[i].0.len() < width {
+                i += 1;
+            }
+            runs[i].0.start
+        };
+        stripped.push_str(&word[consumed..start]);
+        stripped.push_str(&word[content..close]);
+        consumed = close + width;
+        if consumed == runs[i].0.end {
+            i += 1;
+        }
+    }
+    if consumed == 0 {
+        return word.into();
+    }
+    stripped.push_str(&word[consumed..]);
+    stripped.into()
+}
+
+fn wortarten_word_key(token: &str) -> String {
+    let label = WORD_LINK.replace_all(token, "$1");
+    let mut parts = label.split_inclusive(is_js_whitespace);
+    match (parts.next(), parts.next()) {
+        (Some(word), None) => WORD_EDGES
+            .replace_all(&without_word_markers(word), "")
+            .into_owned(),
+        _ => {
+            let stripped: String = label
+                .split_inclusive(is_js_whitespace)
+                .map(without_word_markers)
+                .collect();
+            WORD_EDGES.replace_all(&stripped, "").into_owned()
+        }
+    }
+}
+
+fn wortarten_tokens_match(sentence: &str, tokens: &[String]) -> bool {
+    WORD_LINK
+        .replace_all(sentence, "$1")
+        .split(is_js_whitespace)
+        .map(wortarten_word_key)
+        .filter(|word| !word.is_empty())
+        .eq(tokens
+            .iter()
+            .map(|token| wortarten_word_key(token))
+            .filter(|word| !word.is_empty()))
 }
 
 const INVALID_PAYLOAD: &str = "errors:quizz.invalidPayload";
@@ -569,12 +661,8 @@ fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
         }
         Some(QuestionType::Wortarten) => {
             // Wortarten: sentence + tokens + solutions + disabledTokens + pos_set
-            if question
-                .sentence
-                .as_ref()
-                .map(|s| is_blank(s))
-                .unwrap_or(true)
-            {
+            let sentence = question.sentence.as_deref().unwrap_or_default();
+            if is_blank(sentence) {
                 return Err("errors:quizz.sentenceEmpty");
             }
             let tokens = match &question.tokens {
@@ -601,6 +689,10 @@ fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
                         return Err("errors:quizz.invalidDisabledToken");
                     }
                 }
+                // Without an active word nobody can answer the question.
+                if (0..tokens.len()).all(|i| disabled.contains(&(i as i32))) {
+                    return Err("errors:quizz.invalidDisabledToken");
+                }
             }
             let pos_set = match &question.pos_set {
                 Some(ps) if !ps.is_empty() => ps,
@@ -616,6 +708,10 @@ fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
                     return Err("errors:quizz.invalidSolutionIndex");
                 }
             }
+            require(
+                wortarten_tokens_match(sentence, tokens),
+                "errors:quizz.wortartenTokensMismatch",
+            )?;
         }
         Some(QuestionType::Sequencing) => {
             // Sequencing: >= 2 items with unique IDs and complete, unique permutation in correctOrder.

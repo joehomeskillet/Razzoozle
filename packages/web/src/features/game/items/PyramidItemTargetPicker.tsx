@@ -60,13 +60,13 @@ export function PyramidItemTargetPicker({
   return (
     <RadixAlertDialog.Root open={isOpen} onOpenChange={onClose}>
       <RadixAlertDialog.Portal>
-        <RadixAlertDialog.Overlay className="data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
+        <RadixAlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
 
         <RadixAlertDialog.Content
           data-testid="pyramid-item-target-picker"
           aria-labelledby={TARGET_TEAM_TITLE_ID}
           aria-describedby={TARGET_TEAM_DESCRIPTION_ID}
-          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-fade-out data-[state=closed]:pointer-events-none! fixed top-1/2 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
+          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! fixed top-1/2 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
         >
           <TargetTeamChips
             candidates={candidates

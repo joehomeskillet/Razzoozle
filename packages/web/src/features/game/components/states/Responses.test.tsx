@@ -32,10 +32,6 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
   }),
 }))
 
-vi.mock("use-sound", () => ({
-  default: () => [vi.fn(), { stop: vi.fn() }],
-}))
-
 vi.mock("@razzoozle/web/features/game/stores/sound", () => ({
   useSoundStore: (selector: (s: { muted: boolean }) => unknown) =>
     selector({ muted: false }),

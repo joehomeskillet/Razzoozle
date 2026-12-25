@@ -8,7 +8,10 @@ import { useAnswerStore } from "../../stores/answer"
 import { useLowLatencyStore } from "../../stores/lowLatency"
 import { usePlayerStore } from "../../stores/player"
 import { useQuestionStore } from "../../stores/question"
+import ReactMarkdown from "react-markdown"
+import ChoiceGrid from "../answers/ChoiceGrid"
 import { GameHud } from "../stage/GameHud"
+import { QuestionStage } from "../stage/QuestionStage"
 import Answers from "./Answers"
 import Result from "./Result"
 
@@ -21,9 +24,21 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
-vi.mock("use-sound", () => ({
-  default: () => [vi.fn(), { stop: vi.fn() }],
-}))
+// The real components, wrapped to count how often React renders them.
+vi.mock("react-markdown", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-markdown")>()
+  return { ...actual, default: vi.fn(actual.default) }
+})
+
+vi.mock("../stage/QuestionStage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../stage/QuestionStage")>()
+  return { ...actual, QuestionStage: vi.fn(actual.QuestionStage) }
+})
+
+vi.mock("../answers/ChoiceGrid", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../answers/ChoiceGrid")>()
+  return { ...actual, default: vi.fn(actual.default) }
+})
 
 vi.mock("../../stores/player", async (importOriginal) => {
   const { usePlayerStore: store } = await importOriginal<typeof import("../../stores/player")>()
@@ -175,6 +190,7 @@ function createTestDom(): { doc: DomDoc; container: DomNode } {
       },
       listenersMap: listeners,
       get textContent(): string {
+        if (nodeType === 3) return node.nodeValue ?? ""
         return children.length > 0 ? children.map((child) => child.textContent).join("") : ownText
       },
       set textContent(value: string) {
@@ -620,6 +636,31 @@ it("starts a replayed question with the time that is left, before any clock sync
 
   receive(EVENTS.GAME.COOLDOWN, 6)
   expect(container.textContent).toContain("6")
+})
+
+it("renders neither question nor tiles again for ten ticks and ten answers", () => {
+  const container = renderChoice({ totalPlayer: 30 })
+  const renders = [QuestionStage, ChoiceGrid, ReactMarkdown].map((component) => vi.mocked(component))
+  expect(renders.map(({ mock }) => mock.calls.length > 0)).toEqual([true, true, true])
+  renders.forEach((spy) => spy.mockClear())
+
+  for (let step = 1; step <= 10; step += 1) {
+    receive(EVENTS.GAME.COOLDOWN, 20 - step)
+    receive(EVENTS.GAME.PLAYER_ANSWER, step)
+  }
+
+  expect(container.querySelectorAll('[role="timer"]')[0]!.textContent).toBe("10")
+  expect(container.textContent).toContain("10/30")
+  expect(renders.map(({ mock }) => mock.calls.length)).toEqual([0, 0, 0])
+})
+
+it("does not parse the question and tile texts again when a tile is tapped", () => {
+  const container = renderChoice()
+  vi.mocked(ReactMarkdown).mockClear()
+  act(() => byTestId(container, "answer-btn-1").click())
+
+  expect(byTestId(container, "answer-btn-1").disabled).toBe(true)
+  expect(ReactMarkdown).not.toHaveBeenCalled()
 })
 
 const startedAt = 1_700_000_000_000

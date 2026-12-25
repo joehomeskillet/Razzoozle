@@ -81,17 +81,7 @@ async function saveQuiz(page: Page) {
 
   const saveBtn = page.getByRole("button", { name: /^Speichern/ })
   await saveBtn.click()
-  await page.waitForLoadState("networkidle")
-
-  // Wait for success message OR navigation away
-  try {
-    await expect(page.getByText("Quiz erfolgreich gespeichert")).toBeVisible({
-      timeout: 5_000,
-    })
-  } catch {
-    // If no message, just wait a bit more for any async save operations
-    await page.waitForLoadState("networkidle")
-  }
+  await expect(page.getByText("Quiz erfolgreich gespeichert", { exact: true })).toBeVisible()
 }
 
 async function hardReload(page: Page) {
@@ -156,27 +146,30 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     await page.goto("/manager/quizz")
     await page.locator("#quizz-subject-input").fill(subject)
 
-    await fillQuestionText(page, "What is 2+2?")
+    await fillQuestionText(page, "Which numbers are less than five?")
     await page.getByLabel("Antwort A", { exact: true }).fill("3")
     await page.getByLabel("Antwort B", { exact: true }).fill("4")
+    await page.getByRole("button", { name: "Antwort A als richtig markieren" }).click()
 
-    await selectType(page, "Mehrfachauswahl")
-    const dialog = page.getByRole("alertdialog")
-    expect(await dialog.count()).toBe(0)
-
-    // One correct answer is not enough for this type. Older builds mark a
-    // second one on the switch, so start from exactly one.
+    await openTypePicker(page)
+    await page.getByRole("option", { name: /Mehrfachauswahl/ }).click()
+    await expect(page.getByTestId("question-type-trigger")).toContainText("Mehrfachauswahl")
+    await expect(page.getByRole("alertdialog")).toHaveCount(0)
+    await expect(page.getByLabel("Antwort A", { exact: true })).toHaveValue("3")
+    await expect(page.getByLabel("Antwort B", { exact: true })).toHaveValue("4")
+    await expect(page.getByRole("button", { name: "Antwort A als richtig markieren" })).toHaveAttribute("aria-pressed", "true")
+    // One correct answer is not enough for this type.
     const markB = page.getByRole("button", {
       name: "Antwort B als richtig markieren",
       exact: true,
     })
-    if ((await markB.getAttribute("aria-pressed")) === "true") await markB.click()
     await expect(markB).toHaveAttribute("aria-pressed", "false")
     await page.getByRole("button", { name: /^Speichern/ }).click()
     await expect(
       page.getByText("Wähle mindestens zwei richtige Antworten aus.").first(),
     ).toBeVisible()
     await markB.click()
+    await expect(markB).toHaveAttribute("aria-pressed", "true")
 
     await saveQuiz(page)
 
@@ -331,11 +324,6 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
         expect(scrollWidth).toBeLessThanOrEqual(vp.width)
       })
     }
-
-    await saveQuiz(page)
-
-    // NOTE: Quiz not appearing in list after save — known issue #950 (catalog exclusion test)
-    // Skipping cleanup for this test (manual delete required if quiz needs cleanup)
   })
 
   test("exactly one question-type-trigger on manager editor page", async ({ page }) => {

@@ -5,6 +5,7 @@ import {
   button, choice, cleanup, click, emitted, fire, hasText, render, setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { stageGeneratedQuizDraft } from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
 import {
   createBrowserHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider,
 } from "@tanstack/react-router"
@@ -111,6 +112,7 @@ const mount = async () => {
   })
   render(<RouterProvider router={router} />)
   await settle()
+  return router
 }
 
 const fillQuiz = () => act(() => {
@@ -157,6 +159,24 @@ it("keeps the list entry when the session ends during a blocked Back", async () 
   await settle()
   expect(browser.paths()).toEqual(["/manager/config/quiz", "/manager/quizz", "/manager"])
   expect(browser.current()).toBe("/manager")
+})
+
+it("opens the generated quiz as an editable draft with existing and missing answers", async () => {
+  installBrowser("/manager/config/ai")
+  const router = await mount()
+  const aiQuizDraftKey = stageGeneratedQuizDraft({
+    subject: "Generated quiz",
+    questions: [choice("Needs an answer", undefined, { type: "choice", solutions: [] }), choice("Already marked")],
+  })
+  await act(async () => router.navigate({ to: "/manager/quizz", state: { aiQuizDraftKey } }))
+  expect(editor.quizzId).toBeNull()
+  expect(editor.subject).toBe("Generated quiz")
+  expect(editor.currentQuestion).toMatchObject({ question: "Needs an answer", solutions: [] })
+  expect(editor.questions[1]).toMatchObject({ question: "Already marked", solutions: [0] })
+  expect(emitted(EVENTS.QUIZZ.SAVE)).toEqual([])
+  act(() => editor.updateQuestion(0, { solutions: [1] }))
+  click(button("common:save"))
+  expect(emitted(EVENTS.QUIZZ.SAVE)).toHaveLength(1)
 })
 
 it("opens the local draft of a deleted quiz as a new quiz", async () => {

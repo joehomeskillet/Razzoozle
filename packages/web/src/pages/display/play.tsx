@@ -22,7 +22,6 @@ import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { createFileRoute, useSearch } from "@tanstack/react-router"
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { z } from "zod"
 
 // Fullscreen display "play" view.
 //
@@ -38,10 +37,6 @@ import { z } from "zod"
 // The display is reached after pairing on `/display`; the gameId arrives as a
 // search param. We reconnect to that game over the (already display-authed)
 // socket and render whatever EVENTS.GAME.STATUS the server pushes, in realtime.
-
-const searchSchema = z.object({
-  gameId: z.coerce.string().optional(),
-})
 
 const PIN_LENGTH = 6
 const PIN_STORAGE_KEY = "display.pin"
@@ -202,6 +197,7 @@ const DisplayPlayPage = () => {
     heldStatus.current = null
     resetStatus()
     setExperienceTransition(null)
+    useManagerStore.setState({ gameId: null })
     window.sessionStorage.removeItem(PIN_STORAGE_KEY)
     window.sessionStorage.removeItem(PIN_GAME_STORAGE_KEY)
     setPairingLost(false)
@@ -411,5 +407,7 @@ const DisplayPlayPage = () => {
 
 export const Route = createFileRoute("/display/play")({
   component: DisplayPlayPage,
-  validateSearch: searchSchema,
+  validateSearch: ({ gameId }: Record<string, unknown>): { gameId?: string } => ({
+    gameId: gameId === undefined ? undefined : String(gameId),
+  }),
 })

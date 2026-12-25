@@ -562,6 +562,7 @@ export interface ServerToClientEvents {
   [EVENTS.PLAYER.ITEM_GRANTED]: (_data: PlayerItemGranted) => void
   [EVENTS.PLAYER.ITEM_RESULT]: (_data: PlayerItemResult) => void
   [EVENTS.PLAYER.PYRAMID_STATUS]: (_data: PyramidPlayerStatus) => void
+  [EVENTS.PLAYER.DEEP_SEA_STATUS]: (_data: DeepSeaPlayerStatus) => void
 
   // Manager events
   [EVENTS.MANAGER.SUCCESS_RECONNECT]: (_data: {

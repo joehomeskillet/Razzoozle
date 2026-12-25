@@ -42,6 +42,21 @@ export interface PinView {
   // the client — only present once the parallel Rust WP lands it on the
   // wire. Structurally optional so this hook compiles cleanly either way.
   symbols?: string[]
+  studentName?: string
+}
+
+/** Compose display name from firstName/lastName with displayName fallback. */
+export const getComposedStudentName = (student: {
+  displayName: string
+  firstName?: string | null
+  lastName?: string | null
+}): string => {
+  if (student.firstName) {
+    return student.lastName
+      ? `${student.firstName} ${student.lastName}`
+      : student.firstName
+  }
+  return student.displayName
 }
 
 // ADDENDUM (birthdate) — widened locally so we never need `as`/`any` casts;
@@ -66,6 +81,38 @@ interface UseSchuelerManagerOptions {
 
 const BULK_TIMEOUT_MS = 8_000
 
+// Create replies carry no request id. These are the failures the create
+// handler emits for the payload itself. The oldest in-flight create is retired
+// because the error does not name the request. Pin failures are not in this set.
+const CREATE_STUDENT_FAILURES = new Set([
+  "errors:class.createStudentFailed",
+  "errors:class.invalidName",
+  "errors:class.invalidBirthdate",
+  "errors:class.birthdateInFuture",
+  "errors:class.classNotOwned",
+])
+
+type PendingCreate = {
+  key: string
+  generation: number
+  order: number
+}
+
+// Echoed fields the server returns unchanged. Identical in-flight creates stay
+// in send order; different students stay paired when replies arrive swapped.
+const studentIdentityKey = (
+  firstName?: string | null,
+  lastName?: string | null,
+  birthdate?: string | null,
+  classIds?: readonly number[],
+): string =>
+  [
+    firstName?.trim() ?? "",
+    lastName?.trim() ?? "",
+    birthdate ?? "",
+    [...(classIds ?? [])].sort((a, b) => a - b).join(","),
+  ].join("\0")
+
 export const useSchuelerManager = (
   options: UseSchuelerManagerOptions = {},
 ) => {
@@ -82,10 +129,33 @@ export const useSchuelerManager = (
     null | "active" | "inactive"
   >(null)
 
-  // The currently-visible PIN dialog content. Populated by STUDENT_CREATED
-  // (new student flow), STUDENT_PIN_DATA (clicking "PIN" on a row) and kept
-  // in sync by PIN_REGENERATED. A single source of truth for the dialog.
+  // The currently-visible PIN dialog content. The name is stored when a reply
+  // is accepted; later list updates must not rename the dialog.
   const [pinView, setPinView] = useState<PinView | null>(null)
+  // Outstanding class:studentPin query. A reply applies only while its nonce
+  // is current, so a late reply cannot replace a newer query, create, or regen.
+  const pinNonce = useRef(0)
+  const pinQueryRef = useRef<{
+    studentId: number
+    studentName?: string
+    nonce: number
+  } | null>(null)
+  // Bumped for every pin query and regen. A create stores the value at send
+  // time; a smaller value must not take the dialog.
+  const requestGeneration = useRef(0)
+  // The server answers creates in parallel and assigns the id itself.
+  const createOrder = useRef(0)
+  const pendingCreates = useRef<PendingCreate[]>([])
+  // Highest create order whose PIN is already on screen.
+  const shownCreateOrder = useRef(0)
+  // Survives closing the dialog: a confirmed regen still shows its new PIN
+  // unless a newer pin query or a newer create has taken over.
+  const regenRef = useRef<{
+    studentId: number
+    studentName?: string
+    generation: number
+    createOrder: number
+  } | null>(null)
 
   const [pendingDeleteStudent, setPendingDeleteStudent] = useState<{
     id: number
@@ -132,8 +202,12 @@ export const useSchuelerManager = (
   }
 
   useEffect(() => {
-    socket.on("disconnect", resetBulk)
-    return () => { socket.off("disconnect", resetBulk) }
+    const onDisconnect = () => {
+      resetBulk()
+      pendingCreates.current = []
+    }
+    socket.on("disconnect", onDisconnect)
+    return () => { socket.off("disconnect", onDisconnect) }
   }, [socket, resetBulk])
 
   useEffect(() => {
@@ -214,12 +288,33 @@ export const useSchuelerManager = (
         },
         ...prev,
       ])
-      setPinView({
-        studentId: data.id,
-        pin: data.pin,
-        labels: data.labels,
-        symbols: data.symbols,
-      })
+      const key = studentIdentityKey(
+        data.firstName,
+        data.lastName,
+        data.birthdate,
+        data.classes.map((cls) => cls.id),
+      )
+      const index = pendingCreates.current.findIndex((entry) => entry.key === key)
+      const matched = index >= 0 ? pendingCreates.current.splice(index, 1)[0] : undefined
+      // A create sent before the latest pin query, or before a create that is
+      // already on screen, only updates the list.
+      if (
+        matched !== undefined &&
+        matched.generation >= requestGeneration.current &&
+        matched.order >= shownCreateOrder.current
+      ) {
+        shownCreateOrder.current = matched.order
+        pinNonce.current += 1
+        pinQueryRef.current = null
+        const studentName = getComposedStudentName(data)
+        setPinView({
+          studentId: data.id,
+          pin: data.pin,
+          labels: data.labels,
+          symbols: data.symbols,
+          studentName,
+        })
+      }
       toast.success(t("manager:schueler.created"))
     },
   )
@@ -374,7 +469,15 @@ export const useSchuelerManager = (
       labels: string[]
       symbols?: string[]
     }) => {
-      setPinView(data)
+      const query = pinQueryRef.current
+      if (
+        !query ||
+        query.nonce !== pinNonce.current ||
+        query.studentId !== data.studentId
+      ) {
+        return
+      }
+      setPinView({ ...data, studentName: query.studentName })
     },
   )
 
@@ -386,14 +489,22 @@ export const useSchuelerManager = (
       labels: string[]
       symbols?: string[]
     }) => {
-      setPinView(data)
       setPendingRegenPin(null)
       toast.success(t("manager:schueler.regenerated"))
+      const regen = regenRef.current
+      if (!regen || regen.studentId !== data.studentId) return
+      regenRef.current = null
+      if (regen.generation !== requestGeneration.current) return
+      if (shownCreateOrder.current > regen.createOrder) return
+      pinNonce.current += 1
+      pinQueryRef.current = null
+      setPinView({ ...data, studentName: regen.studentName })
     },
   )
 
   useEvent(EVENTS.CLASS.ERROR, (message: string) => {
     toast.error(t(message))
+    if (CREATE_STUDENT_FAILURES.has(message)) pendingCreates.current.shift()
     const pending = pendingBulk.current
     if (!pending) return
     const isClassMembershipAction = pending.reply === EVENTS.CLASS.BULK_STUDENT_ASSIGNED ||
@@ -435,6 +546,16 @@ export const useSchuelerManager = (
         ...(classIds && classIds.length > 0 ? { classIds } : {}),
         ...(birthdate ? { birthdate } : {}),
       }
+      pendingCreates.current.push({
+        key: studentIdentityKey(
+          payload.firstName,
+          payload.lastName,
+          payload.birthdate,
+          payload.classIds,
+        ),
+        generation: requestGeneration.current,
+        order: ++createOrder.current,
+      })
       socket.emit(EVENTS.CLASS.CREATE_STUDENT, payload)
     },
     [socket, t],
@@ -442,16 +563,39 @@ export const useSchuelerManager = (
 
   const handleShowPin = useCallback(
     (studentId: number): void => {
+      // Name is fixed at the click. Accepting the reply must not read the list
+      // again, or a later list update would rename the open dialog.
+      const student = students.find((s) => s.id === studentId)
+      requestGeneration.current += 1
+      pinNonce.current += 1
+      pinQueryRef.current = {
+        studentId,
+        studentName: student ? getComposedStudentName(student) : undefined,
+        nonce: pinNonce.current,
+      }
       socket.emit(EVENTS.CLASS.STUDENT_PIN, { studentId })
     },
-    [socket],
+    [socket, students],
   )
 
   const handleRegenPin = useCallback((): void => {
-    if (pendingRegenPin) {
-      socket.emit(EVENTS.CLASS.REGEN_PIN, { studentId: pendingRegenPin.studentId })
+    if (!pendingRegenPin) return
+    // Name already stored on the open dialog. The reply must not read the list.
+    const studentName =
+      pinView?.studentId === pendingRegenPin.studentId
+        ? pinView.studentName
+        : undefined
+    requestGeneration.current += 1
+    pinNonce.current += 1
+    pinQueryRef.current = null
+    regenRef.current = {
+      studentId: pendingRegenPin.studentId,
+      studentName,
+      generation: requestGeneration.current,
+      createOrder: createOrder.current,
     }
-  }, [socket, pendingRegenPin])
+    socket.emit(EVENTS.CLASS.REGEN_PIN, { studentId: pendingRegenPin.studentId })
+  }, [socket, pendingRegenPin, pinView])
 
   const handleDeleteStudent = useCallback((): void => {
     if (pendingDeleteStudent) {
@@ -526,10 +670,13 @@ export const useSchuelerManager = (
   )
 
   const clearPinView = useCallback(() => {
+    pinNonce.current += 1
+    pinQueryRef.current = null
     setPinView(null)
   }, [])
 
   return {
+    allStudents: students,
     students: filteredStudents,
     filteredStudents,
     hasStudents: students.length > 0,
@@ -538,6 +685,9 @@ export const useSchuelerManager = (
     statusFilter,
     setStatusFilter,
     classes: sortedClasses,
+    // CLASS.DATA is newest-first. Dropdowns use the sorted list; the print
+    // dialog keeps this order so the preselected class stays the latest one.
+    classesByRecency: classes,
     pinView,
     clearPinView,
     pendingDeleteStudent,
