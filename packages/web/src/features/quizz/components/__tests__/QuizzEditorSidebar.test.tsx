@@ -157,6 +157,50 @@ describe("selection", () => {
 })
 
 describe("card actions", () => {
+  it("moves a slide by clicking its arrows and keeps selection, focus and feedback", () => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A"), choice("B"), choice("C")])
+    const [a, b, c] = editor.questions
+    const moveUp = (index: number) =>
+      findAll((p) => p["aria-label"] === "quizz:sequencing.moveUp")[index]
+    const moveDown = (index: number) =>
+      findAll((p) => p["aria-label"] === "quizz:sequencing.moveDown")[index]
+    selectSlide(2)
+
+    expect(moveUp(0).disabled).toBe(true)
+    expect(moveDown(2).disabled).toBe(true)
+    click(moveUp(1))
+
+    expect(editor.questions.map((q) => q.id)).toEqual([b.id, a.id, c.id])
+    expect(editor.currentQuestion.id).toBe(a.id)
+    expect(selectedTitles()).toEqual(["B"])
+    expect(moveUp(0).disabled).toBe(true)
+    expect(focused).toEqual([moveDown(0).id])
+    expect(find((p) => p.role === "status").children.props.children).toBe(
+      "quizz:reorderSlide.moved 1",
+    )
+
+    click(moveDown(0))
+    expect(editor.questions.map((q) => q.id)).toEqual([a.id, b.id, c.id])
+    expect(focused.at(-1)).toBe(moveDown(1).id)
+
+    click(moveDown(1))
+    expect(editor.questions.map((q) => q.id)).toEqual([a.id, c.id, b.id])
+    expect(editor.currentQuestion.id).toBe(a.id)
+    expect(selectedTitles()).toEqual(["B"])
+    expect(moveDown(2).disabled).toBe(true)
+    expect(focused.at(-1)).toBe(moveUp(2).id)
+    expect(find((p) => p.role === "status").children.props.children).toBe(
+      "quizz:reorderSlide.moved 3",
+    )
+  })
+
+  it("disables both move actions on a single slide", () => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A")])
+
+    expect(byLabel("quizz:sequencing.moveUp").disabled).toBe(true)
+    expect(byLabel("quizz:sequencing.moveDown").disabled).toBe(true)
+  })
+
   it("duplicates a question directly behind the original", () => {
     mountEditor(
       <QuizzEditorSidebar />,
