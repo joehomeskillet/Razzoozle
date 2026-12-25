@@ -34,7 +34,7 @@ const Select = forwardRef<HTMLSelectElement, Props>(
           "min-h-11 w-full sm:w-auto pl-3 pr-9 py-2 rounded-[var(--radius-theme)] " +
             "bg-[var(--surface)] text-[var(--ink)] border border-[var(--border-hairline)] " +
             "font-semibold focus:border-hairline focus:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 " +
-            "focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed " +
+            "focus-visible:outline-[var(--color-primary)] enabled:cursor-pointer disabled:cursor-not-allowed " +
             "disabled:opacity-60",
           className,
         ),

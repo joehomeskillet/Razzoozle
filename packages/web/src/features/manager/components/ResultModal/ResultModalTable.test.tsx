@@ -1,6 +1,5 @@
 // Renders the real ResultModalTable through ResultModalProvider.
-// Vitest runs in node, so markup comes from the server renderer. Only the
-// scroll test mounts the table, on the repository's DOM shim.
+// Vitest runs in node. Interaction tests mount on the repository's DOM shim.
 
 import type { GameResult } from "@razzoozle/common/types/game"
 import {
@@ -303,5 +302,47 @@ describe("ResultModalTable", () => {
     expect(markup).not.toMatch(
       /answer-[1-4]|answer-text|text-white|state-(correct|wrong)/,
     )
+  })
+
+  it("applies the table focus outline via focus-visible state without :has()", async () => {
+    const { container, unmount } = await mountTable(
+      makeResult([{ name: "Ada", points: 10 }]),
+    )
+    const tableWrapper = (container.children as DomElement[]).find(
+      (node) => node.nodeType === 1 && node.getAttribute("role") === "table",
+    )
+    const [, scroller] = rowGroups(container)
+    expect(tableWrapper).toBeDefined()
+    expect(scroller).toBeDefined()
+    expect(tableWrapper!.getAttribute("class")).not.toContain("has-focus-visible")
+
+    const reactPropsKey = Object.keys(scroller!).find((k) =>
+      k.startsWith("__reactProps$"),
+    )
+    const props = reactPropsKey
+      ? (Reflect.get(scroller!, reactPropsKey) as {
+          onFocus?: (e: unknown) => void
+          onBlur?: () => void
+        })
+      : undefined
+    expect(props?.onFocus).toBeTypeOf("function")
+
+    await act(async () => {
+      props!.onFocus!({
+        target: { matches: (sel: string) => sel === ":focus-visible" },
+      })
+    })
+    expect(tableWrapper!.getAttribute("class")?.split(/\s+/)).toContain(
+      "after:outline-2",
+    )
+
+    await act(async () => {
+      props!.onBlur?.()
+    })
+    expect(tableWrapper!.getAttribute("class")?.split(/\s+/)).not.toContain(
+      "after:outline-2",
+    )
+
+    await unmount()
   })
 })

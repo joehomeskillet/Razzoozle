@@ -28,17 +28,20 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({
     title,
     description,
     confirmLabel,
+    confirmVariant,
   }: {
     open?: boolean
     title?: string
     description?: string
     confirmLabel?: string
+    confirmVariant?: string
   }) =>
     open ? (
       <div data-testid="mock-alert-dialog">
         <span data-testid="dialog-title">{title}</span>
         <span data-testid="dialog-description">{description}</span>
         <span data-testid="dialog-confirm-label">{confirmLabel}</span>
+        <span data-testid="dialog-confirm-variant">{confirmVariant}</span>
       </div>
     ) : null,
 }))
@@ -73,6 +76,8 @@ describe("ExperienceStartWarningView — dialog states (E-11rev)", () => {
     expect(html).toContain("manager:startWarning.title")
     expect(html).toContain("manager:startWarning.teamSetupIncomplete")
     expect(html).toContain("manager:startWarning.confirmAnyway")
+    // Starting anyway deletes nothing, so the button must not be the red one.
+    expect(html).toContain('<span data-testid="dialog-confirm-variant">primary</span>')
   })
 
   it("falls back to the teamSetupIncomplete description for an unknown reason shape", () => {

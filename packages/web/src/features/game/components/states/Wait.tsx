@@ -11,6 +11,7 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { useStickyActions } from "@razzoozle/web/features/game/audience"
 import { isTeamsUnbalanced } from "@razzoozle/web/features/game/utils/teamBalance"
 import { teamSwatch } from "@razzoozle/web/features/game/utils/teams"
 import { Scale } from "lucide-react"
@@ -20,9 +21,10 @@ import { useTranslation } from "react-i18next"
 
 interface Props {
   data: PlayerStatusDataMap["WAIT"]
+  waitAnswer?: "game:sending" | "game:hud.answerSaved"
 }
 
-const Wait = ({ data: { text, teamMode } }: Props) => {
+const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
   const { t } = useTranslation()
   const { socket } = useSocket()
   const reveal = useReveal()
@@ -65,6 +67,7 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
   // Only the lobby wait (pre-game) lets the player pick an avatar; the same WAIT
   // state is reused between questions where the picker would be out of place.
   const isLobby = text === "game:waitingForPlayers"
+  useStickyActions(isLobby && showPicker)
   const teamsUnbalanced =
     isLobby && Boolean(teamMode) && isTeamsUnbalanced(roster)
 
@@ -200,6 +203,15 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
         <h2 className="text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]">
           {t(text)}
         </h2>
+        {/* Announced by the live region of the page. */}
+        {waitAnswer && (
+          <p
+            data-testid={waitAnswer === "game:hud.answerSaved" ? "answer-submitted" : undefined}
+            className="rounded-full border border-hairline bg-white px-4 py-2 text-sm font-bold text-field-ink shadow-sm"
+          >
+            {t(waitAnswer)}
+          </p>
+        )}
       </div>
 
       {/* Last child of the screen, not of the avatar card: a sticky row stops at

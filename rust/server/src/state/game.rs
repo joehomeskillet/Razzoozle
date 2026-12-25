@@ -782,10 +782,14 @@ impl Game {
                     serde_json::json!({ "text": "game:waitingForAnswers" }),
                 )
             }
-            Some((Status::SelectAnswer, data)) if phase == GamePhase::SelectAnswer => (
-                Self::status_wire_name(&Status::SelectAnswer),
-                Self::on_current_clock(data.clone()),
-            ),
+            Some((Status::SelectAnswer, data)) if phase == GamePhase::SelectAnswer => {
+                // The deadline is absolute: with the current clock next to it the
+                // client knows the time left before its first clock sync.
+                let mut data = Self::on_current_clock(data.clone());
+                // Live the count only comes with the next answer.
+                data["answeredCount"] = serde_json::json!(self.completed_player_count());
+                (Self::status_wire_name(&Status::SelectAnswer), data)
+            }
             Some((
                 status @ (Status::ShowStart
                 | Status::ShowPrepared

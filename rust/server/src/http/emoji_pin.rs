@@ -1,4 +1,4 @@
-use axum::Json;
+use axum::{http::header, response::IntoResponse, Json};
 use rand::seq::SliceRandom;
 use serde::Serialize;
 
@@ -485,17 +485,29 @@ pub struct EmojiPinSetEntry {
 
 /// A4 / Wave-1 §B: return the curated emoji set for the client picker.
 /// Cached static data — no auth required (public picker catalog, no secrets).
-pub async fn handle_emoji_pin_set() -> Json<Vec<EmojiPinSetEntry>> {
+pub async fn handle_emoji_pin_set() -> impl IntoResponse {
     let entries: Vec<EmojiPinSetEntry> = EMOJI_PIN_SET
         .iter()
         .map(|(emoji, label)| EmojiPinSetEntry { emoji, label })
         .collect();
-    Json(entries)
+    (
+        [(header::CACHE_CONTROL, "public, max-age=3600")],
+        Json(entries),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn emoji_pin_set_is_cached_for_an_hour() {
+        let response = handle_emoji_pin_set().await.into_response();
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL],
+            "public, max-age=3600"
+        );
+    }
 
     #[test]
     fn test_generate_pin_valid() {

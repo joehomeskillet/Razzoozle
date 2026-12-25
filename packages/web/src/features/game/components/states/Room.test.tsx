@@ -1,4 +1,6 @@
 import type { Player } from "@razzoozle/common/types/game"
+import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
@@ -13,6 +15,12 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
+// Server rendering reads the store's initial snapshot, so supply the live draft.
+vi.mock("@razzoozle/web/features/theme/store", async (original) => {
+  const { useThemeStore: store } = await original<typeof import("@razzoozle/web/features/theme/store")>()
+  return { useThemeStore: Object.assign(() => store.getState(), store) }
+})
+
 vi.mock("@razzoozle/web/features/game/stores/manager", async (importOriginal) => {
   const { useManagerStore: store } = await importOriginal<
     typeof import("@razzoozle/web/features/game/stores/manager")
@@ -25,10 +33,6 @@ vi.mock("@razzoozle/web/features/game/stores/manager", async (importOriginal) =>
     ),
   }
 })
-
-vi.mock("@razzoozle/web/features/theme/store", () => ({
-  useThemeStore: () => ({ theme: {} }),
-}))
 
 vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
   useReveal: () => ({ tween: () => ({}) }),
@@ -67,6 +71,20 @@ describe("Room lobby layout and waiting state (AG-02)", () => {
 
   afterEach(() => {
     useManagerStore.getState().reset()
+    useThemeStore.getState().setTheme(DEFAULT_THEME)
+  })
+
+  it("replaces both eyes with the school name or uploaded logo", () => {
+    expect(renderRoom().split('class="pupil"')).toHaveLength(3)
+    const school = { ...DEFAULT_THEME, appTitle: "  Schule West  " }
+    useThemeStore.getState().setTheme(school)
+    expect(renderRoom()).toContain(">Schule West<")
+    expect(renderRoom()).not.toContain('class="pupil"')
+    useThemeStore.getState().setTheme({ ...school, logo: "/media/school.svg" })
+    const html = renderRoom()
+    expect(html).toContain('src="/media/school.svg"')
+    expect(html).toContain('alt="Schule West"')
+    expect(html).not.toContain('class="pupil"')
   })
 
   it("shows waiting headline and count 0 when no players have joined", () => {

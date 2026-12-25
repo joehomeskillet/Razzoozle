@@ -2,6 +2,7 @@
 // that was open. Real routes, login form and class tab; the socket is a fake.
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
+import type { CompactIconBarProps } from "@razzoozle/web/components/ui/ActionFooter.compact.types"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ConfigKlassen from "@razzoozle/web/features/manager/components/configurations/klassen/ConfigKlassen"
 import {
@@ -14,7 +15,6 @@ import {
   type AnyRoute,
 } from "@tanstack/react-router"
 import { act, type ReactNode } from "react"
-import toast from "react-hot-toast"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () =>
@@ -24,6 +24,11 @@ vi.mock("react-i18next", async () =>
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }))
 vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
   default: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? children : null),
+}))
+vi.mock("@razzoozle/web/components/ui/ActionFooter.compact", () => ({
+  ActionFooterCompact: ({ actions }: CompactIconBarProps) => actions.map((action) => (
+    <button key={action.key} onClick={action.onClick}>{action.label}</button>
+  )),
 }))
 
 const settle = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 5) }) })
@@ -103,7 +108,7 @@ it("explains the lost session and returns to the running game after the login", 
   const path = await open("/manager?redirect=/party/manager/game-a")
   expect(hasText("manager:auth.signedOut")).toBe(false)
   fire(EVENTS.MANAGER.UNAUTHORIZED, [])
-  expect(hasText("manager:auth.signedOut")).toBe(true)
+  expect(find((props) => props.role === "alert").children).toBe("manager:auth.signedOut")
 
   await signIn("anna")
   expect(path()).toBe("/party/manager/game-a")
@@ -114,7 +119,7 @@ it("greets a visitor who was never signed in without that explanation", async ()
   await open("/manager")
   fire(EVENTS.MANAGER.UNAUTHORIZED, [])
   expect(hasText("manager:auth.signedOut")).toBe(false)
-  expect(hasText("manager:auth.subtitle")).toBe(true)
+  expect(hasText("common:entry.teachers")).toBe(true)
 })
 
 const loseSessionWhileCreating = async (name: string) => {
@@ -201,7 +206,8 @@ it("says why a login is refused while every session leads a game", async () => {
   type(input("manager-password"), "secret")
   await act(async () => find((props) => !!props.onSubmit).onSubmit({ preventDefault: () => {} }))
 
-  expect(toast.error).toHaveBeenCalledExactlyOnceWith("manager:auth.sessionsFull")
+  expect(find((props) => props.id === "manager-login-error").role).toBe("alert")
+  expect(hasText("manager:auth.sessionsFull")).toBe(true)
   expect(useManagerStore.getState().token).toBeNull()
   expect(path()).toBe("/manager")
 })

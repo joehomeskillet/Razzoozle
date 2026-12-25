@@ -5,6 +5,7 @@ import {
   handleSwUpdateActivated,
   initSwAutoReload,
 } from "@razzoozle/web/features/game/utils/swAutoReload"
+import { takeOverRouterReload } from "@razzoozle/web/utils/chunkRecovery"
 import { safeSwCall } from "@razzoozle/web/utils/safeSwCall"
 import { registerSW } from "virtual:pwa-register"
 import "@razzoozle/web/i18n"
@@ -35,6 +36,8 @@ if (!CSS.supports("height", "100dvh")) {
   setAppHeight()
   window.addEventListener("resize", setAppHeight)
 }
+
+takeOverRouterReload()
 
 // Auto-reload the open app once when a new service worker (= new deploy) takes
 // control, guarded so it never fires during a game or solo run. See

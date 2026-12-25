@@ -54,7 +54,6 @@ describe("ClassList — Checkbox-in-ListRow", () => {
         selectedIds={selectedIds}
         onToggleSelect={() => {}}
         onToggleSingleAction={() => {}}
-        onCreateClass={() => {}}
         onEditClass={() => {}}
         onDeleteClass={() => {}}
         onAddStudent={() => {}}
@@ -78,7 +77,6 @@ describe("ClassList — Checkbox-in-ListRow", () => {
         selectedIds={selectedIds}
         onToggleSelect={() => {}}
         onToggleSingleAction={() => {}}
-        onCreateClass={() => {}}
         onEditClass={() => {}}
         onDeleteClass={() => {}}
         onAddStudent={() => {}}
@@ -107,7 +105,6 @@ describe("ClassList — Checkbox-in-ListRow", () => {
         selectedIds={selectedIds}
         onToggleSelect={() => {}}
         onToggleSingleAction={() => {}}
-        onCreateClass={() => {}}
         onEditClass={() => {}}
         onDeleteClass={() => {}}
         onAddStudent={() => {}}
@@ -139,7 +136,6 @@ describe("ClassList — Checkbox-in-ListRow", () => {
         selectedIds={undefined}
         onToggleSelect={undefined}
         onToggleSingleAction={() => {}}
-        onCreateClass={() => {}}
         onEditClass={() => {}}
         onDeleteClass={() => {}}
         onAddStudent={() => {}}
@@ -172,7 +168,6 @@ describe("ClassList — Checkbox-in-ListRow", () => {
         selectedIds={selectedIds}
         onToggleSelect={() => {}}
         onToggleSingleAction={() => {}}
-        onCreateClass={() => {}}
         onEditClass={() => {}}
         onDeleteClass={() => {}}
         onAddStudent={() => {}}
@@ -200,7 +195,6 @@ describe("ClassList — Checkbox-in-ListRow", () => {
         selectedIds={selectedIds}
         onToggleSelect={() => {}}
         onToggleSingleAction={() => {}}
-        onCreateClass={() => {}}
         onEditClass={() => {}}
         onDeleteClass={() => {}}
         onAddStudent={() => {}}

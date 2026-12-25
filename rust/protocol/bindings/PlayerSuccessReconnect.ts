@@ -12,7 +12,12 @@ import type { PyramidPlayerStatus } from "./PyramidPlayerStatus";
  * built from live game state + the reconnecting player's own team (never a
  * guessed/first-map team). Absent for other experience modes.
  */
-export type PlayerSuccessReconnect = { gameId: string, status: any, player: PlayerReconnectInfo, currentQuestion: GameUpdateQuestion, alreadyAnswered?: boolean, flowerBattlePlayerStatus?: FlowerBattlePlayerStatus, 
+export type PlayerSuccessReconnect = { gameId: string, status: any, player: PlayerReconnectInfo, currentQuestion: GameUpdateQuestion, alreadyAnswered?: boolean, 
+/**
+ * Set with `already_answered` when the player skipped the question: it is
+ * locked for them, but there is no answer.
+ */
+skipped?: boolean, flowerBattlePlayerStatus?: FlowerBattlePlayerStatus, 
 /**
  * `pyramid_player_status` mirrors `flower_battle_player_status`: present
  * only for PyramidClimb games, built from live game state + the

@@ -192,6 +192,93 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
       await shot(page, "confidence")
     })
 
+    if (width === 1366) {
+      test("presenter shows all 16 long word pairs in two columns at readable size", async ({ page }) => {
+        const words = [
+          "Donaudampfschifffahrtsgesellschaft", "Rindfleischetikettierungsüberwachungsaufgaben",
+          "Verkehrsinfrastrukturfinanzierung", "Geschwindigkeitsbegrenzungsschild",
+          "Kraftfahrzeughaftpflichtversicherung", "Wohngebäudeversicherungspolice",
+          "Wasseraufbereitungsanlagenüberwachung", "Lebensmittelunverträglichkeitsprüfung",
+          "Elektrizitätsversorgungsunternehmen", "Telekommunikationsdienstleistungen",
+          "Kindertagesstättenverwaltung", "Schulbibliotheksbenutzungsordnung",
+          "Binnenschifffahrtsverkehrsregelung", "Photovoltaikanlagenbetreiber",
+          "Stromnetzanschlussbedingungen", "Rettungshubschrauberlandeplatz",
+        ]
+        const question = "Welche Wortarten gehören zu diesen langen zusammengesetzten Wörtern?"
+        await show(page, "SHOW_RESPONSES", {
+          ...responses, question, type: "wortarten",
+          correctTokenPos: words.map(token => ({ token, pos: "Substantiv" })),
+        }, true)
+        await page.evaluate(() => document.fonts.ready)
+        await expect(page.getByRole("heading", { name: question })).toBeInViewport({ ratio: 1 })
+        const revealTitle = page.getByText(de.reveal.correctAnswer, { exact: true })
+        await expect(revealTitle.locator("..")).toBeInViewport({ ratio: 1 })
+
+        const columns = new Set<number>()
+        for (const token of words) {
+          const word = page.getByText(token, { exact: true })
+          const pair = word.locator("..")
+          const pos = pair.getByText("Substantiv", { exact: true })
+          for (const item of [word, pos]) {
+            await expect(item).toBeInViewport({ ratio: 1 })
+            expect(await item.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(24)
+          }
+          columns.add((await pair.boundingBox())!.x)
+        }
+        expect(columns.size).toBe(2)
+        expect(await page.locator(".display-kiosk").evaluate(el => el.scrollHeight)).toBe(height)
+      })
+
+      test("presenter fits a 16-word wortarten reveal at 1366x768 without clipping", async ({ page }) => {
+        const longSentence = [
+          { token: "Der", pos: "Artikel" },
+          { token: "kleine", pos: "Adjektiv" },
+          { token: "braune", pos: "Adjektiv" },
+          { token: "Hund", pos: "Nomen" },
+          { token: "läuft", pos: "Verb" },
+          { token: "heute", pos: "Adverb" },
+          { token: "sehr", pos: "Adverb" },
+          { token: "schnell", pos: "Adjektiv" },
+          { token: "über", pos: "Präposition" },
+          { token: "die", pos: "Artikel" },
+          { token: "weite", pos: "Adjektiv" },
+          { token: "grüne", pos: "Adjektiv" },
+          { token: "Wiese", pos: "Nomen" },
+          { token: "und", pos: "Konjunktion" },
+          { token: "bellt", pos: "Verb" },
+          { token: "laut", pos: "Adverb" },
+        ]
+        const question = "Welche Wortarten gehören zu diesem langen Satz?"
+        for (const beamer of [true, false]) {
+          await show(page, "SHOW_RESPONSES", {
+            ...responses,
+            question,
+            type: "wortarten",
+            correctTokenPos: longSentence,
+          }, beamer)
+          const heading = page.getByRole("heading", { name: question })
+          await expect(heading).toBeInViewport({ ratio: 1 })
+          if (!beamer) {
+            const toolbar = page.getByTestId("presenter-toolbar")
+            const [toolbarBox, headingBox] = await Promise.all([
+              toolbar.boundingBox(),
+              heading.boundingBox(),
+            ])
+            expect(toolbarBox).not.toBeNull()
+            expect(headingBox).not.toBeNull()
+            expect(headingBox!.y).toBeGreaterThanOrEqual(toolbarBox!.y + toolbarBox!.height)
+          }
+          const lastWord = page.getByText("laut", { exact: true })
+          const lastPair = lastWord.locator("..")
+          const lastPos = lastPair.getByText("Adverb")
+          await expect(lastPair).toBeInViewport({ ratio: 1 })
+          for (const item of [lastWord, lastPos]) {
+            expect(await item.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(28)
+          }
+        }
+      })
+    }
+
     if (width > 820) return
 
     test("player sees the pin and centered solution chips", async ({ page }) => {

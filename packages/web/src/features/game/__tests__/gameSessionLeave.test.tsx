@@ -59,6 +59,7 @@ const h = vi.hoisted(() => {
       onOpenChange: (open: boolean) => void
     },
     hostConfirm: null as null | (() => void),
+    resumeHere: undefined as undefined | (() => void),
     hostNext: null as null | (() => Promise<boolean> | undefined),
     pinInput: null as null | { onChange: (value: string) => void },
     answerMounts: 0,
@@ -145,7 +146,11 @@ vi.mock(
   () => ({ default: () => null }),
 )
 vi.mock("@razzoozle/web/features/game/components/states/Ended", () => ({
-  default: () => null,
+  default: (props: { onResume?: () => void }) => {
+    h.resumeHere = props.onResume
+
+    return <p>ended</p>
+  },
 }))
 vi.mock(
   "@razzoozle/web/features/game/components/player/PyramidConfidenceSelector",
@@ -828,6 +833,38 @@ describe("player route", () => {
 
     reconnectTo(2)
     expect(h.answerMounts).toBe(2)
+  })
+
+  it("gives way to a second tab and takes the game back only on request", () => {
+    mount(playerRoute)
+    reconnectTo(1)
+    receive(EVENTS.GAME.RESET, "errors:game.openedInOtherTab")
+
+    expect(allText(container)).toContain("ended")
+    expect(h.navigate).not.toHaveBeenCalled()
+    expect(h.toastError).not.toHaveBeenCalled()
+
+    // Neither a retry timer nor a new connection may take the game away again.
+    const before = sent(EVENTS.PLAYER.RECONNECT).length
+    act(() => vi.advanceTimersByTime(20_000))
+    receive("connect")
+    expect(sent(EVENTS.PLAYER.RECONNECT)).toHaveLength(before)
+
+    act(() => h.resumeHere?.())
+    expect(sent(EVENTS.PLAYER.RECONNECT)).toHaveLength(before + 1)
+    reconnectTo(2)
+    expect(allText(container)).not.toContain("ended")
+    expect(usePlayerStore.getState().status?.name).toBe(STATUS.SELECT_ANSWER)
+    receive("connect")
+    expect(sent(EVENTS.PLAYER.RECONNECT)).toHaveLength(before + 2)
+  })
+
+  it("offers no way back into a game the host has ended", () => {
+    joinLobby()
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected")
+
+    expect(allText(container)).toContain("ended")
+    expect(h.resumeHere).toBeUndefined()
   })
 
   it("shows a loading state until the server answers", () => {

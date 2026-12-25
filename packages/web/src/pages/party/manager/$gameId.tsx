@@ -70,7 +70,7 @@ const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
           })}
         </span>
         <div
-          className="h-1.5 w-full overflow-hidden rounded-full bg-[color:var(--color-field-ink)]/10"
+          className="h-1.5 w-full overflow-hidden rounded-full bg-surface-4 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/10"
           role="progressbar"
           aria-label={t("manager:auto.countdownLabel", {
             defaultValue: "Auto-advance countdown",
