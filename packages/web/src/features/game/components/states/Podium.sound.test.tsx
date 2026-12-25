@@ -1,7 +1,7 @@
 import { act } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { SOUND_DEFAULTS } from "@razzoozle/common/constants"
-import { mount, resetHarness } from "@razzoozle/web/features/manager/components/configurations/testHarness"
+import { cleanup, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import Podium from "./Podium"
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
@@ -36,6 +36,7 @@ const player = (username: string, points: number) => ({
 
 beforeEach(() => {
   vi.useFakeTimers()
+  setupDom()
   vi.stubGlobal("AudioContext", FakeAudioContext)
   vi.stubGlobal("fetch", async (url: string) => {
     await new Promise((resolve) => setTimeout(resolve, DOWNLOAD_MS))
@@ -43,15 +44,15 @@ beforeEach(() => {
   })
 })
 
-afterEach(async () => {
-  await resetHarness()
+afterEach(() => {
+  cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
 it("plays every cue on its step although the downloads are slow", async () => {
   const begin = Date.now()
-  await mount(
+  render(
     <Podium data={{ subject: "Quiz", top: [player("Ada", 3), player("Bob", 2), player("Cleo", 1)] }} />,
   )
   for (let passed = 0; passed < 10_000; passed += 100) {
