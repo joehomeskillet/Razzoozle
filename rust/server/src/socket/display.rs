@@ -265,7 +265,11 @@ fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
             );
         }
         _ => {
-            let (name, data) = game.display_join_status();
+            let (name, mut data) = game.display_join_status();
+            if name == "SHOW_ROOM" {
+                // The lobby may mount after the entire pairing snapshot has arrived.
+                data["totalPlayers"] = serde_json::json!(game.players.len());
+            }
             socket
                 .emit(
                     constants::game::STATUS,
@@ -860,6 +864,13 @@ mod tests {
         let as_json = |status: &GameStatus| serde_json::to_value(status).unwrap();
         // (statuses sent so far, true = room-wide / false = manager only; expected)
         let cases = [
+            (
+                vec![],
+                serde_json::json!({
+                    "name": "SHOW_ROOM",
+                    "data": { "text": "game:waitingForPlayers", "teamMode": null, "totalPlayers": 1 }
+                }),
+            ),
             (vec![(true, &question)], as_json(&question)),
             (
                 vec![(true, &question), (true, &leaderboard)],
@@ -873,7 +884,7 @@ mod tests {
             (vec![(true, &question), (false, &finished)], podium),
         ];
 
-        for (sent, expected) in cases {
+        for (sent, mut expected) in cases {
             let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
             let quiz = QuizFixture::load().expect("fixture quiz");
             let mut registry = GameRegistry::new(&None, quiz.clone()).await;
@@ -890,7 +901,16 @@ mod tests {
                 )
                 .unwrap();
             let game_ref = registry.get_game_by_id(&game_id).unwrap();
-            game_ref.lock().unwrap().engine.phase = GamePhase::ShowQuestion;
+            if expected["name"] == "SHOW_ROOM" {
+                expected["data"]["inviteCode"] = serde_json::json!(invite_code);
+                game_ref
+                    .lock()
+                    .unwrap()
+                    .add_player("socket-a".into(), "client-a".into(), "Alice".into(), None)
+                    .unwrap();
+            } else {
+                game_ref.lock().unwrap().engine.phase = GamePhase::ShowQuestion;
+            }
             for &(room_wide, status) in &sent {
                 if room_wide {
                     status_emit::broadcast_status(&io, &game_ref, &game_id, status);

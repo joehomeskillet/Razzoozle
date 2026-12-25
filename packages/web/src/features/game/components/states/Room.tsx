@@ -36,7 +36,8 @@ interface Props {
   controls?: boolean
 }
 
-const Room = ({ data: { text, inviteCode }, controls = true }: Props) => {
+const Room = ({ data, controls = true }: Props) => {
+  const { text, inviteCode, totalPlayers: snapshotTotal } = data
   const { gameId } = useManagerStore()
   const { socket } = useSocket()
   // Host override aware (desktop/relay) — falls back to window.location.origin.
@@ -119,7 +120,7 @@ const Room = ({ data: { text, inviteCode }, controls = true }: Props) => {
   const showTeamControls =
     controls &&
     (playerList.some((p) => Boolean(p.teamId)) || teamsUnbalanced)
-  const displayedTotalPlayers = totalPlayers ?? playerList.length
+  const displayedTotalPlayers = totalPlayers ?? snapshotTotal ?? playerList.length
 
   return (
     <section className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center px-2">

@@ -63,6 +63,22 @@ describe("useManagerStore", () => {
     expect(fresh.useManagerStore.getState().token).toBe("tab-token")
   })
 
+  describe("lobby total", () => {
+    it("follows lobby snapshots and does not outlive a change of game", () => {
+      const store = useManagerStore.getState()
+      store.setGameId("game-1")
+      store.setTotalPlayers(6)
+      store.setStatus("SHOW_ROOM", { text: "waiting", totalPlayers: 4 })
+      expect(useManagerStore.getState().totalPlayers).toBe(4)
+
+      store.setStatus("SHOW_ROOM", { text: "waiting" })
+      expect(useManagerStore.getState().totalPlayers).toBe(4)
+
+      store.setGameId("game-2")
+      expect(useManagerStore.getState().totalPlayers).toBeNull()
+    })
+  })
+
   describe("reset()", () => {
     it("resets game state while preserving auth", () => {
       const store = useManagerStore.getState()
