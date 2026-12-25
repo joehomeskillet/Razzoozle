@@ -841,7 +841,9 @@
     "inputPlaceholder": "Share your idea...",
     "addIdea": "Add idea",
     "emptyState": "No ideas submitted yet. Be the first!",
-    "upvoteAria": "Support idea '{{text}}' ({{count}} votes)"
+    "upvoteAria": "Support idea '{{text}}' ({{count}} votes)",
+    "voteCount": "Votes: {{count}}",
+    "votedCount": "Voted. Votes: {{count}}"
   },
   "flowerBattlePlayerStatus": {
     "ended": " (ended)",

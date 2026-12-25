@@ -841,7 +841,9 @@
     "inputPlaceholder": "Comparte tu idea...",
     "addIdea": "Agregar idea",
     "emptyState": "Sin ideas aún. ¡Sé el primero!",
-    "upvoteAria": "Apoya la idea '{{text}}' ({{count}} votos)"
+    "upvoteAria": "Apoya la idea '{{text}}' ({{count}} votos)",
+    "voteCount": "Votos: {{count}}",
+    "votedCount": "Ya votaste. Votos: {{count}}"
   },
   "flowerBattlePlayerStatus": {
     "ended": " (finalizado)",
