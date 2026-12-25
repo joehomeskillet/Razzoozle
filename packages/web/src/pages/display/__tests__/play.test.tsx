@@ -7,7 +7,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const { store, handlers, socket } = vi.hoisted(() => {
+const { store, handlers, socket, search } = vi.hoisted(() => {
   const state: Record<string, unknown> = {
     token: null as string | null,
     status: null,
@@ -30,6 +30,7 @@ const { store, handlers, socket } = vi.hoisted(() => {
     store: state,
     handlers: new Map<string, Set<(_payload: unknown) => void>>(),
     socket: { connected: false, emit: vi.fn() },
+    search: { gameId: "game-a" as string | undefined },
   }
 })
 
@@ -59,7 +60,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: unknown) => opts,
-  useSearch: () => ({ gameId: "game-a" }),
+  useSearch: () => search,
 }))
 
 vi.mock("react-i18next", () => ({
@@ -245,6 +246,7 @@ describe("display/play after a Classic finale", () => {
     handlers.clear()
     socket.connected = false
     socket.emit.mockClear()
+    search.gameId = "game-a"
   })
 
   it("shows the podium to a display that joins late", () => {
@@ -323,6 +325,7 @@ describe("display/play reconnect", () => {
     handlers.clear()
     socket.connected = false
     socket.emit.mockClear()
+    search.gameId = "game-a"
     location.search = ""
     location.pathname = "/display/play"
     session = memoryStorage()
@@ -362,19 +365,62 @@ describe("display/play reconnect", () => {
   })
 
   const rememberPin = () => {
+    search.gameId = undefined
     session.setItem("display.pin", "123456")
   }
 
-  it("sends the stored PIN again after the socket reconnects", () => {
+  const connect = () => {
+    socket.connected = true
+    receive("connect")
+    paint()
+  }
+
+  const disconnect = () => {
+    socket.connected = false
+    paint()
+  }
+
+  it("rejoins only by the PIN and confirmed game on a new socket", () => {
+    store.token = "session"
     rememberPin()
     mount()
-    receive("connect")
+    connect()
     receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
-    receive("connect")
+    disconnect()
+    connect()
 
     expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toEqual([
       [EVENTS.DISPLAY.PIN_JOIN, { pin: "123456" }],
-      [EVENTS.DISPLAY.PIN_JOIN, { pin: "123456" }],
+      [EVENTS.DISPLAY.PIN_JOIN, { pin: "123456", gameId: "game-a" }],
+    ])
+    expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([])
+  })
+
+  it("retains the PIN's confirmed game after the page remounts", () => {
+    rememberPin()
+    mount()
+    connect()
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+
+    act(() => root.unmount())
+    root = createRoot(container as unknown as HTMLElement)
+    socket.emit.mockClear()
+    mount()
+
+    expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toEqual([
+      [EVENTS.DISPLAY.PIN_JOIN, { pin: "123456", gameId: "game-a" }],
+    ])
+  })
+
+  it("uses the code-paired game when the session still has an old PIN", () => {
+    rememberPin()
+    search.gameId = "game-b"
+    socket.connected = true
+    mount()
+
+    expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toEqual([])
+    expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([
+      [EVENTS.MANAGER.RECONNECT, { gameId: "game-b" }],
     ])
   })
 
@@ -391,6 +437,7 @@ describe("display/play reconnect", () => {
     expect(html).toContain('data-testid="display-pin-input"')
     expect(html).not.toContain("display:pairingLost")
     expect(session.getItem("display.pin")).toBeNull()
+    expect(session.getItem("display.pinGameId")).toBeNull()
   })
 
   it("tells a code-paired display to pair again when the session is gone", () => {
@@ -401,6 +448,7 @@ describe("display/play reconnect", () => {
     const html = markup(container)
     expect(html).toContain("display:pairingLost")
     expect(html).toContain('href="/display"')
+    expect(html).toContain("text-field-ink")
   })
 
   it("ignores unauthorized that arrives before the PIN join succeeds", () => {
@@ -432,18 +480,42 @@ describe("display/play reconnect", () => {
     expect(allText(container)).not.toContain("display:pairingLost")
   })
 
-  it("keeps the heartbeat after the display joins again", () => {
+  it("shows the new snapshot and resumes the heartbeat after the PIN join", () => {
     vi.useFakeTimers()
     rememberPin()
     mount()
-    receive("connect")
+    connect()
+    receive(EVENTS.GAME.STATUS, {
+      name: "SHOW_QUESTION",
+      data: { question: "First snapshot", cooldown: 0 },
+    })
     receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    expect(allText(container)).toContain("First snapshot")
     act(() => {
       vi.advanceTimersByTime(DISPLAY_HEARTBEAT_INTERVAL_MS)
     })
     expect(sent(EVENTS.DISPLAY.PING)).toHaveLength(1)
 
-    receive("connect")
+    disconnect()
+    act(() => {
+      vi.advanceTimersByTime(DISPLAY_HEARTBEAT_INTERVAL_MS)
+    })
+    expect(sent(EVENTS.DISPLAY.PING)).toHaveLength(1)
+    connect()
+    expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toHaveLength(2)
+    act(() => {
+      vi.advanceTimersByTime(DISPLAY_HEARTBEAT_INTERVAL_MS)
+    })
+    expect(sent(EVENTS.DISPLAY.PING)).toHaveLength(1)
+
+    receive(EVENTS.GAME.STATUS, {
+      name: "SHOW_QUESTION",
+      data: { question: "Reconnected snapshot", cooldown: 0 },
+    })
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    paint()
+    expect(allText(container)).toContain("Reconnected snapshot")
+    expect(allText(container)).not.toContain("First snapshot")
     act(() => {
       vi.advanceTimersByTime(DISPLAY_HEARTBEAT_INTERVAL_MS)
     })
@@ -454,20 +526,53 @@ describe("display/play reconnect", () => {
   })
 
   it("keeps the podium when a later finale status arrives without data", () => {
-    store.status = finished
     mount()
+    receive(EVENTS.GAME.STATUS, finished)
+    paint()
     expect(allText(container)).toContain("Alice")
 
-    store.status = { name: "FINISHED", data: undefined }
-    store.experienceTransition = {
+    receive(EVENTS.MANAGER.SUCCESS_RECONNECT, {
+      gameId: "game-a",
+      status: { name: "FINISHED" },
+      players: [],
+      currentQuestion: { current: 1, total: 1 },
+    })
+    receive(EVENTS.EXPERIENCE.TRANSITION, {
       mode: "classic",
       phase: "game_complete",
       terminalView: "final_results",
       resultsProjection: {},
-    }
+    })
     paint()
 
     expect(allText(container)).toContain("Alice")
     expect(allText(container)).toContain("Quiz Night")
+  })
+
+  it("clears the podium on game:reset even if an incomplete status follows", () => {
+    mount()
+    receive(EVENTS.GAME.STATUS, finished)
+    paint()
+    expect(allText(container)).toContain("Alice")
+
+    receive(EVENTS.GAME.RESET, "errors:game.expired")
+    paint()
+    expect(allText(container)).toContain("Waiting for the game")
+    receive(EVENTS.GAME.STATUS, { name: "FINISHED" })
+    paint()
+    expect(allText(container)).toContain("Waiting for the game")
+    expect(allText(container)).not.toContain("Alice")
+  })
+
+  it("does not use the previous phase for an incomplete status", () => {
+    mount()
+    receive(EVENTS.GAME.STATUS, finished)
+    paint()
+    expect(allText(container)).toContain("Alice")
+
+    receive(EVENTS.GAME.STATUS, { name: "SHOW_QUESTION" })
+    paint()
+    expect(allText(container)).toContain("Waiting for the game")
+    expect(allText(container)).not.toContain("Alice")
   })
 })

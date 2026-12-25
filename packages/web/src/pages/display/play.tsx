@@ -44,6 +44,7 @@ const searchSchema = z.object({
 
 const PIN_LENGTH = 6
 const PIN_STORAGE_KEY = "display.pin"
+const PIN_GAME_STORAGE_KEY = "display.pinGameId"
 
 // A manager session, or a satellite handshake that still carries its token,
 // reconnects through manager:reconnect. A URL token is removed at startup, so
@@ -102,22 +103,25 @@ const DisplayPlayPage = () => {
   const { socket, isConnected } = useSocket()
   const sessionToken = useManagerStore((s) => s.token)
   const appTitle = useThemeStore((s) => s.theme.appTitle)
-  const [gameId, setGameId] = useState<string | undefined>(gameIdParam)
-  // The PIN being joined with; null asks the operator to enter one.
+  // A game ID in the URL comes from code pairing and takes precedence.
   const [pin, setPin] = useState<string | null>(() =>
-    typeof window === "undefined"
+    typeof window === "undefined" || gameIdParam
       ? null
       : window.sessionStorage.getItem(PIN_STORAGE_KEY),
+  )
+  const [gameId, setGameId] = useState(() =>
+    pin
+      ? window.sessionStorage.getItem(PIN_GAME_STORAGE_KEY) ?? undefined
+      : gameIdParam,
   )
   const [pinDraft, setPinDraft] = useState("")
   const [pinError, setPinError] = useState<string | null>(null)
   const [pairingLost, setPairingLost] = useState(false)
-  // One PIN join per connection. manager:unauthorized before PAIR_SUCCESS
-  // belongs to that attempt and is not a lost pairing.
+  // One PIN join per socket connection.
   const joinedThisConnection = useRef(false)
   const awaitingPin = useRef(false)
   const pinRejected = useRef(false)
-  const heldStatus = useRef<ShownStatus | null>(null)
+  const heldStatus = useRef<{ gameId: string; status: ShownStatus } | null>(null)
 
   const sendPinJoin = useCallback(() => {
     if (!pin || joinedThisConnection.current) {
@@ -127,8 +131,8 @@ const DisplayPlayPage = () => {
     joinedThisConnection.current = true
     awaitingPin.current = true
     pinRejected.current = false
-    socket.emit(EVENTS.DISPLAY.PIN_JOIN, { pin })
-  }, [pin, socket])
+    socket.emit(EVENTS.DISPLAY.PIN_JOIN, gameId ? { pin, gameId } : { pin })
+  }, [pin, gameId, socket])
 
   // Each connect is a new socket, so the stored PIN is sent again. The typed
   // event map has no "disconnect", so the guard resets here.
@@ -174,6 +178,9 @@ const DisplayPlayPage = () => {
     }
 
     if (successGameId) {
+      if (pin) {
+        window.sessionStorage.setItem(PIN_GAME_STORAGE_KEY, successGameId)
+      }
       setGameId(successGameId)
     }
   })
@@ -191,6 +198,7 @@ const DisplayPlayPage = () => {
     pinRejected.current = true
     heldStatus.current = null
     window.sessionStorage.removeItem(PIN_STORAGE_KEY)
+    window.sessionStorage.removeItem(PIN_GAME_STORAGE_KEY)
     setPairingLost(false)
     setGameId(undefined)
     setPin(null)
@@ -199,8 +207,7 @@ const DisplayPlayPage = () => {
   })
 
   // Code-paired displays have no PIN and no session. Unauthorized after a
-  // reconnect is the end of that pairing. A PIN rejoin may receive the same
-  // event before PAIR_SUCCESS; that one is the rejected manager:reconnect.
+  // reconnect is the end of that pairing. PIN joins use PAIR_ERROR instead.
   useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => {
     if (
       awaitingPin.current ||
@@ -220,7 +227,7 @@ const DisplayPlayPage = () => {
   // window flips the card to offline and the 60s sweep prunes a dead kiosk.
   // Cleared on unmount (e.g. navigating away) so no orphaned interval.
   useEffect(() => {
-    if (!gameId) {
+    if (!gameId || pairingLost) {
       return
     }
 
@@ -229,27 +236,39 @@ const DisplayPlayPage = () => {
       t("display:defaultName", { defaultValue: "Beamer" })
 
     const id = setInterval(() => {
-      socket.emit(EVENTS.DISPLAY.PING, { gameId, name })
+      if (socket.connected && !awaitingPin.current) {
+        socket.emit(EVENTS.DISPLAY.PING, { gameId, name })
+      }
     }, DISPLAY_HEARTBEAT_INTERVAL_MS)
 
     return () => {
       clearInterval(id)
     }
-  }, [socket, gameId, appTitle, t])
+  }, [socket, gameId, appTitle, pairingLost, t])
 
-  // Join the paired game. We reconnect as a manager-equivalent display; the
-  // socket was already authenticated during the display pairing handshake.
-  // `reconnectIfConnected` also fires the reconnect immediately when we land
-  // here already connected (in-app navigation from /display).
-  const { status, experienceTransition } = useManagerGameSession(gameId, {
-    reconnectIfConnected: true,
+  useEvent(EVENTS.GAME.RESET, () => {
+    heldStatus.current = null
   })
 
-  if (isShownStatus(status)) {
-    heldStatus.current = status
+  // PIN_JOIN already claims the display role and replays the snapshot.
+  const { status, experienceTransition } = useManagerGameSession(
+    pin ? undefined : gameId,
+    { reconnectIfConnected: true },
+  )
+
+  const cached = heldStatus.current
+  let visibleStatus: ShownStatus | null = null
+  if (gameId && isShownStatus(status)) {
+    heldStatus.current = { gameId, status }
+    visibleStatus = status
+  } else if (
+    cached &&
+    cached.gameId === gameId &&
+    cached.status.name === status?.name
+  ) {
+    visibleStatus = cached.status
   }
 
-  const visibleStatus = isShownStatus(status) ? status : heldStatus.current
   const showExperience = Boolean(
     experienceTransition &&
       hasResultRows(experienceTransition) &&
@@ -272,7 +291,7 @@ const DisplayPlayPage = () => {
       <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] px-[5vw] text-center">
         <a
           href="/display"
-          className="focus-visible:outline-primary inline-flex min-h-11 max-w-3xl items-center justify-center rounded-lg px-4 text-center text-[3vh] font-bold text-state-wrong focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="focus-visible:outline-primary text-field-ink inline-flex min-h-11 max-w-3xl items-center justify-center rounded-lg px-4 text-center text-[3vh] font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           {t("display:pairingLost")}
         </a>
@@ -290,7 +309,7 @@ const DisplayPlayPage = () => {
           {t("game:pinLabel")}
         </h1>
         {pinError && (
-          <p role="alert" className="text-state-wrong text-[3vh] font-bold">
+          <p role="alert" className="text-field-ink text-[3vh] font-bold">
             {t(pinError)}
           </p>
         )}
@@ -315,7 +334,7 @@ const DisplayPlayPage = () => {
   // on this idle screen forever for pyramid_climb / deep_sea_escape /
   // flower_battle (crit-1): the manager's own screen never showed the bug
   // because broadcast_status backfills it a raw STATUS directly.
-  if (!visibleStatus && !showExperience) {
+  if (!gameId || (!visibleStatus && !showExperience)) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] text-center">
         <Loader className="h-[12vh]" />

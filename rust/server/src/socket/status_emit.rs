@@ -801,28 +801,30 @@ pub fn complete_manager_reconnect(
     join_room(socket, game_id.clone());
     join_room(socket, display_room);
 
-    let (status_name, status_data) = game.manager_reconnect_status();
-    let success_payload = if authoritative_status_allowed {
-        serde_json::json!({
-            "gameId": game_id,
-            "currentQuestion": {
-                "current": game.engine.current_question_index + 1,
-                "total": game.engine.quiz.questions.len(),
-            },
-            "status": { "name": status_name, "data": status_data },
-            "players": game.players,
-        })
+    let status = if authoritative_status_allowed {
+        let (name, data) = game.manager_reconnect_status();
+        serde_json::json!({ "name": name, "data": data })
+    } else if !status_must_exclude_display_room(game.selected_modes.experience_mode) {
+        // Keep the Classic display projection renderable after a PIN join.
+        let (name, mut data) = game.display_join_status();
+        if name == "SHOW_ROOM" {
+            data["totalPlayers"] = serde_json::json!(game.players.len());
+        }
+        serde_json::json!({ "name": name, "data": data })
     } else {
-        serde_json::json!({
-            "gameId": game_id,
-            "currentQuestion": {
-                "current": game.engine.current_question_index + 1,
-                "total": game.engine.quiz.questions.len(),
-            },
-            "status": { "name": status_name },
-            "players": game.players,
-        })
+        // Experience displays get their content-free game:experience replay.
+        let (name, _) = game.manager_reconnect_status();
+        serde_json::json!({ "name": name })
     };
+    let success_payload = serde_json::json!({
+        "gameId": game_id,
+        "currentQuestion": {
+            "current": game.engine.current_question_index + 1,
+            "total": game.engine.quiz.questions.len(),
+        },
+        "status": status,
+        "players": game.players,
+    });
     emit_reconnect_event(
         socket,
         constants::manager::SUCCESS_RECONNECT,
