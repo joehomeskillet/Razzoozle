@@ -336,7 +336,7 @@ fn build_reconnect_payload(
 /// Built and sent under one Game guard, like every live status: an older state
 /// can therefore never reach this socket after a newer one. Returns username and
 /// player count, or `None` if the player was removed in the meantime.
-pub(super) fn send_player_state(
+pub(crate) fn send_player_state(
     socket: &SocketRef,
     game_ref: &Arc<Mutex<crate::state::Game>>,
     game_id: &str,

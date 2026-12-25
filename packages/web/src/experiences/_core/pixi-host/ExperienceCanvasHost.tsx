@@ -20,6 +20,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { UPDATE_PRIORITY, type Ticker } from "pixi.js"
 
 import { ExperienceCanvasErrorBoundary } from "./ExperienceCanvasErrorBoundary"
 import {
@@ -116,6 +117,8 @@ export function ExperienceCanvasHost<
   phase,
   onReady,
   onError,
+  onSceneReady,
+  onFinaleShown,
   className = "",
   testId,
   canvasTestId,
@@ -267,6 +270,30 @@ export function ExperienceCanvasHost<
     if (!scene || typeof scene.updateSnapshot !== "function") return
     scene.updateSnapshot(effectiveSnapshot)
   }, [scene, effectiveSnapshot])
+
+  useEffect(() => {
+    if (!isReady || useStatic || !onSceneReady) return
+    onSceneReady(true)
+    return () => onSceneReady(false)
+  }, [isReady, useStatic, onSceneReady])
+
+  useEffect(() => {
+    if (!onFinaleShown) return
+    if (useStatic) {
+      onFinaleShown()
+      return
+    }
+    if (!isReady) return
+    // The snapshot effect above runs first. Pixi renders at LOW priority.
+    const ticker = (app as { ticker?: Ticker } | null)?.ticker
+    let cancelled = false
+    ticker?.addOnce?.(() => {
+      if (!cancelled) onFinaleShown()
+    }, undefined, UPDATE_PRIORITY.UTILITY)
+    return () => {
+      cancelled = true
+    }
+  }, [app, isReady, useStatic, onFinaleShown])
 
   // Guarded canvas-local E2E identity probe (no window global).
   useEffect(() => {

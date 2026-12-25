@@ -10,6 +10,7 @@ export type {
   ExperienceAttachResult,
   ExperienceCanvasHostProps,
   ExperienceE2EProbeHandle,
+  ExperienceFinaleCallbacks,
   ExperiencePixiHookValue,
   ExperienceRenderQuality,
   ExperienceScene,

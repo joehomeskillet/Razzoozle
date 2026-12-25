@@ -25,6 +25,7 @@ import type {
 import {
   ExperienceCanvasHost,
   type ExperienceAttachFn,
+  type ExperienceFinaleCallbacks,
   type ExperienceRenderQuality,
   type ExperienceScene,
 } from "../_core/pixi-host"
@@ -39,7 +40,7 @@ import {
 import type { PyramidSceneSnapshot as PyramidSceneInternalSnapshot } from "./rendering/PyramidScene"
 import { PyramidPresenterHud } from "./PyramidPresenterHud"
 
-export interface PyramidDisplayProps {
+export interface PyramidDisplayProps extends ExperienceFinaleCallbacks {
   data: ExperienceTransition
   /** Render quality tier — omitted defaults to "high" (see ExperienceCanvasHost). */
   quality?: ExperienceRenderQuality
@@ -142,7 +143,7 @@ const attachPyramid: ExperienceAttachFn<
   }
 }
 
-export function PyramidDisplay({ data, quality }: PyramidDisplayProps) {
+export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: PyramidDisplayProps) {
   const climb = data.payload?.mode === "pyramid" ? data.payload.data : undefined
   const { t } = useTranslation()
   const wireTeamSteps = climb?.teamSteps
@@ -228,6 +229,8 @@ export function PyramidDisplay({ data, quality }: PyramidDisplayProps) {
         recipeVersion={background.recipeVersion}
         defaultRecipeVersion={1}
         phase={data.phase}
+        onSceneReady={onSceneReady}
+        onFinaleShown={onFinaleShown}
         fallback={fallback}
         backgroundToken={PYRAMID_CANVAS_BACKGROUND}
         attach={attachPyramid}
