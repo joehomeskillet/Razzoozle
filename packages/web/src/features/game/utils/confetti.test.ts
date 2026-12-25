@@ -13,7 +13,7 @@ vi.mock("canvas-confetti", () => ({
   },
 }))
 
-describe("fireFullScreenBurst physics variance", () => {
+describe("fireFullScreenBurst", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useFakeTimers()
@@ -29,7 +29,7 @@ describe("fireFullScreenBurst physics variance", () => {
   it("caps particles on weak devices and resets by two seconds", async () => {
     vi.stubGlobal("navigator", { hardwareConcurrency: 2 })
     await fireFullScreenBurst(false)
-    expect(mockFireFn.mock.calls.map(([opts]) => opts.particleCount)).toEqual([32, 48])
+    expect(mockFireFn.mock.calls.map(([opts]) => opts.particleCount)).toEqual([16, 16, 24, 24])
     expect(mockFireFn.mock.calls.every(([opts]) => opts.ticks === 120)).toBe(true)
     vi.advanceTimersByTime(2000)
     expect(mockFireFn.reset).toHaveBeenCalledOnce()
@@ -50,56 +50,15 @@ describe("fireFullScreenBurst physics variance", () => {
     expect(mockFireFn.reset).toHaveBeenCalledOnce()
   })
 
-  it("creates worker-backed confetti instance", async () => {
+  it("fires from both sides on a canvas that fills the window", async () => {
     await fireFullScreenBurst(false)
-    expect(mockCreate).toHaveBeenCalledWith(null, { useWorker: true })
-  })
-
-  it("fires 3 burst layers with distinct physics parameters (mass variance)", async () => {
-    await fireFullScreenBurst(false, { colors: ["#ff0000"] })
-
-    // Should make 3 separate fire() calls for heavy/medium/light particles
-    expect(mockFireFn).toHaveBeenCalledTimes(3)
-
-    // Extract calls
-    const calls = mockFireFn.mock.calls.map((args) => args[0])
-
-    // Verify heavy layer (first call)
-    expect(calls[0]).toMatchObject({
-      particleCount: 60,
-      spread: 160,
-      startVelocity: 35,
-      ticks: 300,
-      gravity: 1.0, // High gravity → fast fall
-      decay: 0.99, // High decay → lingers longer
-      scalar: 1.0, // Largest size
-      origin: { x: 0.5, y: -0.05 },
-    })
-
-    // Verify medium layer (second call)
-    expect(calls[1]).toMatchObject({
-      particleCount: 80,
-      spread: 160,
-      startVelocity: 45, // Balanced velocity
-      ticks: 300,
-      gravity: 0.6, // Moderate gravity
-      decay: 0.95, // Moderate decay
-      scalar: 0.8, // Medium size
-      origin: { x: 0.5, y: -0.1 },
-    })
-
-    // Verify light layer (third call)
-    expect(calls[2]).toMatchObject({
-      particleCount: 60,
-      spread: 160,
-      startVelocity: 25, // Lower velocity
-      ticks: 300,
-      gravity: 0.3, // Low gravity → slow fall, longer linger
-      decay: 0.92, // Faster decay → flutter effect
-      drift: 1.5, // Horizontal drift
-      scalar: 0.5, // Smallest size (half scale)
-      origin: { x: 0.5, y: -0.15 },
-    })
+    expect(mockCreate).toHaveBeenCalledWith(null, { resize: true, useWorker: true })
+    const sides = mockFireFn.mock.calls.map(([{ origin, angle }]) => [origin.x, angle])
+    expect(sides).toEqual([[0, 60], [1, 120], [0, 60], [1, 120], [0, 60], [1, 120]])
+    vi.advanceTimersByTime(3999)
+    expect(mockFireFn.reset).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(mockFireFn.reset).toHaveBeenCalledOnce()
   })
 
   it("applies color and z-index options to all bursts", async () => {
@@ -140,27 +99,5 @@ describe("fireFullScreenBurst physics variance", () => {
     calls.forEach((call) => {
       expect(call.zIndex).toBe(40) // CONFETTI_Z_INDEX
     })
-  })
-
-  it("creates distinct velocity and gravity combinations for mass simulation", async () => {
-    await fireFullScreenBurst(false)
-
-    const calls = mockFireFn.mock.calls.map((args) => args[0])
-
-    // Verify gravity variance (light → medium → heavy)
-    const gravities = calls.map((c) => c.gravity)
-    expect(gravities).toEqual([1.0, 0.6, 0.3])
-
-    // Verify velocity variance (light falls slower, heavy faster)
-    const velocities = calls.map((c) => c.startVelocity)
-    expect(velocities).toEqual([35, 45, 25])
-
-    // Verify decay variance (heavy lingers, light flutters)
-    const decays = calls.map((c) => c.decay)
-    expect(decays).toEqual([0.99, 0.95, 0.92])
-
-    // Verify size variance (3 distinct classes)
-    const scalars = calls.map((c) => c.scalar)
-    expect(scalars).toEqual([1.0, 0.8, 0.5])
   })
 })

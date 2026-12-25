@@ -18,6 +18,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
+## [Release 6] — 2026-12-25
+
+### Fixed
+
+- Confetti on the podium is visible again and fills the screen.
+- The join address in the waiting room no longer breaks in the middle of a word.
+
 ## [Release 5] — 2026-12-25
 
 ### Fixed

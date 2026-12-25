@@ -246,6 +246,37 @@ for (const viewport of [phone, { width: 390, height: 844 }, { width: 440, height
   })
 }
 
+for (const viewport of [phone, projector]) {
+  test(`confetti flies across the whole podium at ${viewport.width}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await openStage(page, viewport, finished(10))
+    const canvas = page.locator("body > canvas")
+    await expect(canvas).toHaveCount(1, { timeout: 15_000 })
+    // Paper seen so far in the left, middle and right third of the screen.
+    const seen = await canvas.evaluate(async (el: HTMLCanvasElement) => {
+      const thirds = [0, 0, 0]
+      const copy = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!
+      for (const end = performance.now() + 1800; performance.now() < end;) {
+        copy.canvas.width = innerWidth
+        copy.canvas.height = innerHeight
+        copy.drawImage(el, 0, 0)
+        for (const i of [0, 1, 2]) {
+          const width = Math.floor(innerWidth / 3)
+          const { data } = copy.getImageData(i * width, 0, width, innerHeight)
+          let painted = 0
+          for (let p = 3; p < data.length; p += 4) if (data[p]) painted++
+          thirds[i] = Math.max(thirds[i], painted)
+        }
+        await new Promise(requestAnimationFrame)
+      }
+      return thirds
+    })
+    await shoot(page, "podium-confetti")
+    for (const painted of seen) expect(painted).toBeGreaterThan(300)
+    await expect(canvas).toHaveCount(0, { timeout: 6000 })
+  })
+}
+
 test("a long winner name is capped at two lines", async ({ page }) => {
   const data = finished(3)
   data.top[0].username = "W".repeat(20)
