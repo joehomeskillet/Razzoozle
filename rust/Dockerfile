@@ -56,10 +56,14 @@ WORKDIR /build/rust
 # so dependencies are not recompiled every time. target/ is a cache mount (not part
 # of the final image layer), so the built binary is copied OUT to a real path for
 # the runtime stage to COPY.
+# Cargo compares timestamps: a build of another branch can leave newer artifacts in
+# the shared target/, and its code or migrations would end up in this binary. Touch
+# our own sources first, and lock the cache so no other build runs in between.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/build/rust/target \
-    cargo build --locked --release -p razzoozle-server \
+    --mount=type=cache,id=razzoozle-rust-target,target=/build/rust/target,sharing=locked \
+    find . -path ./target -prune -o -name '*.rs' -exec touch {} + \
+    && cargo build --locked --release -p razzoozle-server \
     && cp target/release/razzoozle-server /razzoozle-server
 
 # ---- RUNTIME ----
