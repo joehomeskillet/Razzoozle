@@ -54,7 +54,7 @@ function findElement(element: DomElement, matches: (element: DomElement) => bool
 function buttonProps(element: DomElement) {
   // Read React's button callbacks through the project's Node DOM shim.
   const key = Object.keys(element).find((key) => key.startsWith("__reactProps$"))
-  return key ? Reflect.get(element, key) as { children: string; onClick: () => void } : undefined
+  return key ? Reflect.get(element, key) as { onClick: () => void } : undefined
 }
 
 it("finishes practice once per run, saves progress, and can replay", async () => {
@@ -93,7 +93,8 @@ it("finishes practice once per run, saves progress, and can replay", async () =>
   const root = createRoot(container as unknown as HTMLElement)
   const click = (label: string) => flushAct(() => {
     const button = findElement(container, (element) => (
-      element.tagName === "BUTTON" && buttonProps(element)?.children === label
+      element.tagName === "BUTTON" &&
+      !!findElement(element, (node: DomElement & { textContent?: string }) => node.textContent === label)
     ))
     if (!button) throw new Error(`Missing button: ${label}`)
     buttonProps(button)?.onClick()

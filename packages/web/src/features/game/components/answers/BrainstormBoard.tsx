@@ -118,7 +118,7 @@ export function BrainstormBoard({
               <div
                 key={idea.id}
                 className={clsx(
-                  "flex min-w-0 flex-col justify-between rounded-xl p-4 shadow-sm transition-transform duration-200 hover:-translate-y-0.5",
+                  "flex min-w-0 flex-col justify-between rounded-xl p-4 shadow-sm",
                   cardColor,
                 )}
                 data-testid={`${testIdPrefix}brainstorm-card-${idea.id}`}
