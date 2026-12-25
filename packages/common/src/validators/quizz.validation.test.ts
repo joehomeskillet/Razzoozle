@@ -55,9 +55,7 @@ describe("questionValidator - shared fixture parity cases", () => {
 
   it.each(fixtureCases)("$name", (testCase) => {
     // Whatever a write accepts must stay readable.
-    if (testCase.valid || testCase.readable) {
-      expect(questionReadValidator.safeParse(testCase.question).success).toBe(true)
-    }
+    expect(questionReadValidator.safeParse(testCase.question).success).toBe(testCase.valid || testCase.readable === true)
     const result = questionValidator.safeParse(testCase.question)
     expect(result.success).toBe(testCase.valid)
     if (result.success) {
