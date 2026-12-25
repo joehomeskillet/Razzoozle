@@ -1,23 +1,18 @@
 import { motion, useReducedMotion } from "motion/react"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { storedNameValidator } from "@razzoozle/common/validators/auth"
+import { storedNameIssues, trimWhiteSpace, USERNAME_MIN_LENGTH } from "@razzoozle/common/validators/storedName"
 import Button from "@razzoozle/web/components/Button"
 
 // ---------------------------------------------------------------------------
 // Name entry screen
 // ---------------------------------------------------------------------------
 
-const USERNAME_MIN_LENGTH = 4
-
 // The server checks the name only after the quiz, so its rule applies here too.
-const nameValidator = storedNameValidator.refine(
-  (name) => name.length >= USERNAME_MIN_LENGTH,
-  "errors:auth.usernameTooShort",
-)
-
-const fieldErrorKey = (value: string): string | null =>
-  nameValidator.safeParse(value).error?.issues[0].message ?? null
+function parseName(value: string) {
+  const name = trimWhiteSpace(value)
+  return { name, errorKey: storedNameIssues(name)[0] ?? null }
+}
 
 interface NameScreenProps {
   subject: string
@@ -29,25 +24,25 @@ interface NameScreenProps {
 const NameScreen = ({ subject, invalidName, onStart }: NameScreenProps) => {
   const correcting = invalidName !== undefined
   const [name, setName] = useState(invalidName ?? "")
-  const [errorKey, setErrorKey] = useState(correcting ? fieldErrorKey(invalidName) : null)
+  const [errorKey, setErrorKey] = useState(correcting ? parseName(invalidName).errorKey : null)
   const inputRef = useRef<HTMLInputElement>(null)
   const { t } = useTranslation()
   const reduced = useReducedMotion() ?? false
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const parsed = nameValidator.safeParse(name)
-    if (!parsed.success) {
-      setErrorKey(parsed.error.issues[0].message)
+    const parsed = parseName(name)
+    if (parsed.errorKey) {
+      setErrorKey(parsed.errorKey)
       inputRef.current?.focus()
       return
     }
     setErrorKey(null)
-    onStart(parsed.data)
+    onStart(parsed.name)
   }
 
   const handleBlur = () => {
-    const validationError = fieldErrorKey(name)
+    const validationError = parseName(name).errorKey
     if (validationError) {
       setErrorKey(validationError)
     }
@@ -56,7 +51,7 @@ const NameScreen = ({ subject, invalidName, onStart }: NameScreenProps) => {
   const handleInputChange = (value: string) => {
     setName(value)
     if (errorKey) {
-      setErrorKey(fieldErrorKey(value))
+      setErrorKey(parseName(value).errorKey)
     }
   }
 

@@ -1,10 +1,8 @@
 /**
  * e2e/stagehand/manager-media-tab.spec.ts — Manager Media tab usage assertions.
  */
-import { newStagehand } from './config';
+import { BASE_URL, newStagehand } from './config';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
-
-const BASE_URL = 'https://rust.razzoozle.xyz';
 
 function requireAdminPassword(): string {
   let pw = process.env.RAZZOOZLE_ADMIN_PW || process.env.E2E_PW;
@@ -24,7 +22,7 @@ async function waitForTestId(page: Page, id: string, timeoutMs = 15_000) {
 
 async function findMediaCardByFilename(page: Page, filename: string): Promise<number> {
   const index = await page.evaluate((fn: string) => {
-    const cards = Array.from(document.querySelectorAll('article[role="option"]'));
+    const cards = Array.from(document.querySelectorAll('article'));
     return cards.findIndex(card => card.innerText.includes(fn));
   }, filename);
   if (index < 0) throw new Error(`Media card for "${filename}" not found`);
@@ -75,7 +73,7 @@ async function assertUsageBadges(page: Page): Promise<void> {
   for (const filename of usedMedia) {
     const index = await findMediaCardByFilename(page, filename);
     const hasBadge = await page.evaluate((idx: number) => {
-      const card = document.querySelectorAll('article[role="option"]')[idx];
+      const card = document.querySelectorAll('article')[idx];
       const badge = card?.querySelector?.('div[title] span');
       return badge?.textContent?.includes('1×') ?? false;
     }, index);
@@ -83,7 +81,7 @@ async function assertUsageBadges(page: Page): Promise<void> {
   }
 
   const unusedOk = await page.evaluate(() => {
-    const cards = Array.from(document.querySelectorAll('article[role="option"]'));
+    const cards = Array.from(document.querySelectorAll('article'));
     return cards.every(card => {
       const isUnused = card.innerText.includes('boump') || card.innerText.includes('.wav');
       if (!isUnused) return true;
@@ -100,7 +98,7 @@ async function assertInfoDialogUsage(page: Page): Promise<void> {
   const index = await findMediaCardByFilename(page, 'image001-1-22340b26.webp');
 
   await page.evaluate((idx: number) => {
-    const card = document.querySelectorAll('article[role="option"]')[idx];
+    const card = document.querySelectorAll('article')[idx];
     const infoBtn = card?.querySelector?.('button[aria-label*="Details" i]');
     (infoBtn as HTMLButtonElement)?.click?.();
   }, index);
@@ -134,7 +132,7 @@ async function assertDeleteWarning(page: Page): Promise<void> {
 
   // Click delete button (language-safe selector)
   await page.evaluate((idx: number) => {
-    const card = document.querySelectorAll('article[role="option"]')[idx];
+    const card = document.querySelectorAll('article')[idx];
     const deleteBtn = card?.querySelector?.('button[aria-label*="delete" i]') || 
                       card?.querySelector?.('button[aria-label*="löschen" i]');
     (deleteBtn as HTMLButtonElement)?.click?.();

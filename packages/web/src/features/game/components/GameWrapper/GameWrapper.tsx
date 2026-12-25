@@ -32,6 +32,7 @@ import {
 } from "@razzoozle/web/features/game/animation/presets"
 import { LogOut, Maximize } from "lucide-react"
 import {
+  type MouseEvent,
   type PropsWithChildren,
   type ReactNode,
   useEffect,
@@ -61,7 +62,7 @@ type Props = PropsWithChildren & {
    */
   hidePlayerTopbar?: boolean
   onNext?: () => void
-  onBack?: () => void
+  onBack?: (event?: MouseEvent<HTMLButtonElement>) => void
   /** Extra phase action, rendered next to the exit button. */
   toolbarAction?: ReactNode
   manager?: boolean
@@ -122,10 +123,12 @@ const GameWrapper = ({
   const screenKey = contentTransitionKey ?? statusName ?? "none"
 
   // Phone players may sleep once the podium is up. Host and display keep
-  // the scoreboard lit for as long as a status is on screen.
+  // the scoreboard lit while a status is on screen. A PIN satellite sits
+  // outside /display and can be showing only game:experience, so the lock
+  // follows that presentation too.
+  const presenting = statusName != null || contentTransitionKey != null
   const keepScreenAwake =
-    statusName != null &&
-    (manager === true || statusName !== STATUS.FINISHED)
+    presenting && (manager === true || statusName !== STATUS.FINISHED)
   useWakeLock(keepScreenAwake)
 
   const toggleAuto = () => {

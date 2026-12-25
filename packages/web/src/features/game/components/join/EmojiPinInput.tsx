@@ -102,6 +102,16 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
     (index: number) => (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (disabled) return
 
+      if (e.key === "Escape" && activeSlot !== null) {
+        e.preventDefault()
+        const slotToFocus = activeSlot
+        setActiveSlot(null)
+        setSearchQuery("")
+        setActiveOption(null)
+        slotRefs.current[slotToFocus]?.focus()
+        return
+      }
+
       // Enter opens picker
       if (e.key === "Enter") {
         e.preventDefault()

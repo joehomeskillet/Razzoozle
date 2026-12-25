@@ -167,6 +167,7 @@
    the utility read the token itself, so scoped overrides (.console-shell) apply. */
 @theme inline {
   --color-brand-primary: var(--color-primary);
+  --color-primary-contrast-text: var(--primary-contrast-text);
   --color-button-danger: var(--button-danger);
   --color-primary-hover: var(--primary-hover);
   --color-primary-pressed: var(--primary-pressed);
@@ -199,6 +200,7 @@
 
 /* Defaults overridden at runtime by the theme (features/theme/apply.ts). */
 :root {
+  --primary-contrast-text: white;
   --answer-1: #e69f00;
   --answer-2: #56b4e9;
   --answer-3: #3dbfa0;

@@ -28,6 +28,17 @@ describe("ActionFooter AF04 portal-compat", () => {
     expect(html).not.toContain("opacity-75")
   })
 
+  it("renders nothing when the footer contains no action", () => {
+    expect(renderToStaticMarkup(<ActionFooter />)).toBe("")
+  })
+
+  it("renders nothing when the only content is a dirty or explicit status", () => {
+    expect(renderToStaticMarkup(<ActionFooter dirty />)).toBe("")
+    expect(
+      renderToStaticMarkup(<ActionFooter status={<span>Saved</span>} />),
+    ).toBe("")
+  })
+
   it("marks portaled=false outside shell host", () => {
     // Without provider, only fallback is used (no data-portaled on fallback wrapper).
     const html = renderToStaticMarkup(

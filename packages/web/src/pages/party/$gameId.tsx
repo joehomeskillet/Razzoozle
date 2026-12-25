@@ -112,8 +112,7 @@ export const isFlowerBattleGameplay = (
 
 const RECONNECT_RETRY_MS = 8000
 
-/** Exported for focused route-integration tests (WP-946-C3). */
-export const PlayerGamePage = () => {
+const PlayerGamePage = () => {
   const navigate = useNavigate()
   const { socket, isConnected, clientId } = useSocket()
   const { gameId: gameIdParam } = useParams({ from: "/party/$gameId" })
@@ -167,6 +166,22 @@ export const PlayerGamePage = () => {
   const isBackGuarded =
     endedMessage === null && status?.name !== STATUS.FINISHED
   const backConfirmation = useBackConfirmation(isBackGuarded)
+
+  const isLeaveDialogOpen = backConfirmation.status === "blocked"
+  const leaveOpenerRef = useRef<HTMLElement | null>(null)
+  const wasLeaveDialogOpenRef = useRef(false)
+
+  // Capture focus before Radix mounts AlertDialog.Content and moves focus to Cancel.
+  if (
+    isLeaveDialogOpen &&
+    !wasLeaveDialogOpenRef.current &&
+    typeof document !== "undefined"
+  ) {
+    const active = document.activeElement as HTMLElement | null
+    leaveOpenerRef.current =
+      active && typeof active.focus === "function" ? active : null
+  }
+  wasLeaveDialogOpenRef.current = isLeaveDialogOpen
 
   // The game can end while the Back question is still open. Disabling the
   // blocker does not settle that navigation, so end it here: stay on the page.
@@ -455,11 +470,30 @@ export const PlayerGamePage = () => {
   const leaveDialog = (
     <AlertDialog
       gameTheme
-      open={backConfirmation.status === "blocked"}
+      open={isLeaveDialogOpen}
       onOpenChange={(open) => {
         if (!open) {
           backConfirmation.reset?.()
         }
+      }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault()
+        const opener = leaveOpenerRef.current
+        leaveOpenerRef.current = null
+        if (
+          opener?.isConnected &&
+          opener !== document.body &&
+          opener !== document.documentElement &&
+          !(opener as { disabled?: boolean }).disabled
+        ) {
+          opener.focus({ preventScroll: true })
+          if (document.activeElement === opener) {
+            return
+          }
+        }
+        document
+          .querySelector<HTMLElement>('[data-audience="player"]')
+          ?.focus({ preventScroll: true })
       }}
       title={t("game:leave.title")}
       description={t("game:leave.description")}

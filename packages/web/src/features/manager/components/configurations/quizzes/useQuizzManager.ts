@@ -13,6 +13,14 @@ import { downloadQuizzJson } from "./downloadQuizzJson"
 import { prepareCsvImport, type CsvImportPreview } from "./importQuizzFile"
 import type { SortKey } from "./types"
 
+// Checked before the file is read, because parsing blocks the main thread.
+// JSON: a saved quiz fits one socket frame (WS_MAX_HTTP_BUFFER_BYTES, 10.9 MB).
+// The export's indentation multiplied our tracked questions by up to 2.65.
+// CSV: a short row grows about twelvefold as a quiz question. 1 MB of them
+// would exceed the frame and block an old phone for seconds.
+const MAX_JSON_IMPORT_MB = 32
+const MAX_CSV_IMPORT_MB = 0.25
+
 export const useQuizzManager = () => {
   const { quizz } = useConfig()
   const { socket } = useSocket()
@@ -206,8 +214,17 @@ export const useQuizzManager = () => {
       return
     }
 
-    const reader = new FileReader()
+    e.target.value = ""
     const isCsv = /\.csv$/i.test(file.name) || file.type === "text/csv"
+    const limit = isCsv ? MAX_CSV_IMPORT_MB : MAX_JSON_IMPORT_MB
+
+    if (file.size > limit * 1024 * 1024) {
+      toast.error(t("manager:quizz.importTooLarge", { limit }))
+
+      return
+    }
+
+    const reader = new FileReader()
 
     reader.onload = (event) => {
       const text = event.target?.result as string
@@ -249,7 +266,6 @@ export const useQuizzManager = () => {
     }
 
     reader.readAsText(file)
-    e.target.value = ""
   }
 
   const confirmImport = () => {

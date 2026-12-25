@@ -37,8 +37,57 @@ const DisplayStatusCard = () => {
   // online/stale badge re-evaluate every second without a server round-trip.
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
   const panelRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   useOnClickOutside({ ref: panelRef, handler: () => setOpen(false) })
+  useOnClickOutside({
+    ref: panelRef,
+    handler: () => setOpen(false),
+    eventType: "focusin",
+  })
+
+  useEffect(() => {
+    const onPopoverOpen = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== "display-status") {
+        setOpen(false)
+      }
+    }
+    document.addEventListener("razzoozle:toolbar-popover-open", onPopoverOpen)
+    return () =>
+      document.removeEventListener("razzoozle:toolbar-popover-open", onPopoverOpen)
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    if (
+      typeof document.dispatchEvent === "function" &&
+      typeof CustomEvent === "function"
+    ) {
+      document.dispatchEvent(
+        new CustomEvent("razzoozle:toolbar-popover-open", {
+          detail: "display-status",
+        }),
+      )
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      const active = document.activeElement
+      if (
+        active &&
+        active !== document.body &&
+        active !== document.documentElement &&
+        !panelRef.current?.contains(active)
+      ) {
+        return
+      }
+      e.preventDefault()
+      e.stopPropagation()
+      setOpen(false)
+      triggerRef.current?.focus()
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [open])
 
   useEvent(EVENTS.DISPLAY.STATUS, ({ displays: next }) => {
     setNow(Math.floor(Date.now() / 1000))
@@ -73,15 +122,9 @@ const DisplayStatusCard = () => {
     <div
       className="relative"
       ref={panelRef}
-      onKeyDown={(e) => {
-        // Escape closes the disclosure. Bound on the wrapper so it fires while
-        // focus is still on the trigger button (the panel never takes focus).
-        if (e.key === "Escape" && open) {
-          setOpen(false)
-        }
-      }}
     >
       <Button
+        ref={triggerRef}
         variant="secondary"
         size="sm"
         onClick={() => setOpen((v) => !v)}

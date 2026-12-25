@@ -37,6 +37,10 @@ jobs:
       - name: Install dependencies
         run: CI=true corepack pnpm install --frozen-lockfile --ignore-scripts
 
+      # Blocking register of e2e skip/fixme exceptions. A green step does not run a browser.
+      - name: Check e2e skip and fixme allowlist (blocking)
+        run: node --test scripts/e2e-skip-gate.test.mjs
+
       - name: Typecheck (all packages)
         run: corepack pnpm -r run types
 

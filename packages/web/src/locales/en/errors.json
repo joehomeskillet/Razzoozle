@@ -8,7 +8,7 @@
   "auth": {
     "invalidInviteCode": "Invalid invite code",
     "usernameTooLong": "Username cannot exceed 20 characters",
-    "usernameTooShort": "Username cannot be less than 4 characters",
+    "usernameTooShort": "Username cannot be less than 2 characters",
     "nameTooLong": "The name cannot exceed 100 characters",
     "nameInvalidCharacter": "The name contains an invalid character",
     "roleConflict": "This account is already connected in another role."
@@ -276,6 +276,7 @@
   },
   "catalog": {
     "notFound": "Catalog question not found.",
+    "loadFailed": "Could not load the catalog. Try again later.",
     "saveFailed": "Could not save the question to the catalog.",
     "deleteFailed": "Could not remove the question.",
     "invalid": "The question is incomplete."

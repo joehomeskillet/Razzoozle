@@ -26,15 +26,15 @@ export type CompactIconName =
   | "SlidersHorizontal"
 
 /**
- * Single icon-only action rendered by `CompactIconBar`. 44×44 touch target,
- * token-only coloring, aria-label required for i18n parity.
+ * One compact action. Secondary actions stay 44×44. A primary action shows
+ * its label beside the icon at every width. `label` is required.
  */
 export interface CompactIconBarAction {
   /** Stable identity — also used for `data-action-key` and aria-controls. */
   key: string
   /** Lucide icon name, resolved by the bar without a React type dependency. */
   iconName: CompactIconName
-  /** Pre-translated label rendered into `aria-label` (i18n parity). */
+  /** Pre-translated label. Visible beside the icon when intent is primary. */
   label: string
   /** Visual hierarchy. Omitted keeps the legacy Users icon-button styling. */
   intent?: CompactActionIntent
@@ -65,9 +65,9 @@ export interface CompactIconBarAction {
 }
 
 /**
- * CompactIconBar — icon-only footer for tabs that opted into
- * `actionFooterVariant: "compact"`. Renders as a horizontal 44px-tall bar
- * with N action slots. Honors `prefers-reduced-motion` for state transitions.
+ * CompactIconBar for tabs that opted into `actionFooterVariant: "compact"`.
+ * The primary slot shows icon plus label. Other slots stay 44×44.
+ * Honors `prefers-reduced-motion` for state transitions.
  */
 export interface CompactIconBarProps {
   /** Ordered actions. Order = visual and keyboard order. */
