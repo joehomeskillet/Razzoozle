@@ -1112,6 +1112,7 @@
     "createManySaving": "Schüler werden angelegt …",
     "createManyDone": "Angelegte Schüler: {{count}}.",
     "createManyRest": "Die übrigen Namen stehen noch im Feld.",
+    "createManyClassGone": "Die Klasse «{{name}}» ist nicht mehr aktiv. Aktiviere sie wieder, um die übrigen Schüler anzulegen.",
     "firstNamePlaceholder": "Vorname",
     "firstNameInvalid": "Gib einen Vornamen mit 1 bis 255 UTF-8-Bytes ein.",
     "lastNamePlaceholder": "Nachname",

@@ -181,20 +181,10 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                     .ok();
                 };
-                // Coarse server-wide ceiling FIRST: it has no per-user side effect, whereas
-                // the per-client check below increments the user's counter. Checking the
-                // global ceiling first means tripping it never burns a legit user's personal
-                // 3/60s budget (defense-in-depth against many distinct clients flooding).
-                if !RATE_LIMITER.check_global_submission_rate() {
-                    send_error("errors:submission.rateLimited");
-                    return;
-                }
-
-                // Per-client throttle keyed by the DURABLE clientId so a reconnect does NOT
-                // reset the quota (socket.id changed on every reconnect → trivial bypass).
-                // Uses dedicated submission rate limit (3/60s per client), NOT the shared
-                // solo-quiz limiter (120/min).
-                if !RATE_LIMITER.check_submission_rate(&ctx.client_id) {
+                // Keyed by the DURABLE clientId so a reconnect does NOT reset the quota
+                // (socket.id changed on every reconnect → trivial bypass). REST uses the
+                // same budget, see http::submit.
+                if !RATE_LIMITER.check_public_submission_rate(&ctx.client_id) {
                     send_error("errors:submission.rateLimited");
                     return;
                 }
@@ -215,8 +205,9 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 // The link of a teacher names the owner. An unknown link must not fall
-                // back to a submission without an owner, which only admins see.
-                let owner_id = match payload.get("token").filter(|token| !token.is_null()) {
+                // back to a submission without an owner, which only admins see. Only a
+                // missing field is a guest: the form leaves it out without a link.
+                let owner_id = match payload.get("token") {
                     None => None,
                     Some(token) => {
                         let token = token.as_str().unwrap_or_default();
@@ -297,10 +288,9 @@ mod tests {
     use razzoozle_protocol::constants::manager as events;
     use serde_json::json;
 
-    fn submission(id: &str, token: serde_json::Value) -> serde_json::Value {
-        json!({
+    fn submission(id: &str, token: Option<serde_json::Value>) -> serde_json::Value {
+        let mut payload = json!({
             "id": id,
-            "token": token,
             "submittedBy": "Anna",
             "question": {
                 "question": "Was ist zwei plus zwei?",
@@ -310,7 +300,11 @@ mod tests {
                 "cooldown": 5,
                 "time": 20
             }
-        })
+        });
+        if let Some(token) = token {
+            payload["token"] = token;
+        }
+        payload
     }
 
     /// A link that names no teacher must never fall back to a submission without an owner.
@@ -318,10 +312,15 @@ mod tests {
     async fn a_submission_with_an_unknown_link_is_refused() {
         // No token reaches the store, which has no database here.
         for (case, token, expected) in [
-            ("unknown", json!("nobody"), "errors:submission.unknownLink"),
-            ("empty", json!(""), "errors:submission.unknownLink"),
-            ("number", json!(42), "errors:submission.unknownLink"),
-            ("none", json!(null), "errors:submission.saveFailed"),
+            (
+                "unknown",
+                Some(json!("nobody")),
+                "errors:submission.unknownLink",
+            ),
+            ("empty", Some(json!("")), "errors:submission.unknownLink"),
+            ("number", Some(json!(42)), "errors:submission.unknownLink"),
+            ("null", Some(json!(null)), "errors:submission.unknownLink"),
+            ("none", None, "errors:submission.saveFailed"),
         ] {
             let (client, socket, ctx, server) = connect_with_role(
                 91_010,
@@ -368,11 +367,15 @@ mod tests {
         ctx.db_pool = db_pool.clone();
         register_submit_question(&socket, ctx);
         let mut replies = Vec::new();
-        for (id, token) in [("known", json!(token)), ("unknown", json!("nobody"))] {
+        for (id, token) in [
+            ("known", json!(token)),
+            ("unknown", json!("nobody")),
+            ("null", json!(null)),
+        ] {
             client
                 .emit(
                     events::SUBMIT_QUESTION,
-                    submission(&format!("{id}-{run}"), token),
+                    submission(&format!("{id}-{run}"), Some(token)),
                 )
                 .await;
             replies.extend(
@@ -402,7 +405,14 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(replies, [events::SUBMIT_SUCCESS, events::SUBMISSION_ERROR]);
+        assert_eq!(
+            replies,
+            [
+                events::SUBMIT_SUCCESS,
+                events::SUBMISSION_ERROR,
+                events::SUBMISSION_ERROR
+            ]
+        );
         assert_eq!((first.len(), second.len(), stored), (1, 0, 1));
     }
 

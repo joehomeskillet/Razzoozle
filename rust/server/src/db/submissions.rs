@@ -112,24 +112,6 @@ pub async fn get_submissions(pool: &Option<PgPool>, me: Option<i64>) -> Vec<serd
     result
 }
 
-/// Count pending submissions — flood cap for the public unauthenticated submit
-/// path. Returns 0 if the pool is None or the query fails (fail-open).
-pub async fn count_pending_submissions(pool: &Option<PgPool>) -> i64 {
-    let pool = match pool {
-        Some(p) => p,
-        None => return 0,
-    };
-
-    let row: Option<(i64,)> =
-        sqlx::query_as("SELECT count(*) FROM submissions WHERE status = 'pending'")
-            .fetch_optional(pool)
-            .await
-            .ok()
-            .flatten();
-
-    row.map(|(c,)| c).unwrap_or(0)
-}
-
 /// Client id for one form submission. Blank means an old client: the server
 /// mints an id and the insert still succeeds. A present id must fit `safe_id`
 /// so the primary key can collapse a repeated retry.
@@ -153,6 +135,9 @@ fn is_safe_submission_id(id: &str) -> bool {
 }
 
 pub const PENDING_SUBMISSION_CAP: i64 = 200;
+/// One link must not fill the queue of all teachers. Submissions without a
+/// recipient share one such budget.
+pub const PENDING_SUBMISSION_CAP_PER_OWNER: i64 = 50;
 
 /// Primary key for one recipient and client submission id, scoped to its submit route.
 pub fn storage_submission_id(owner_id: Option<i64>, client_id: &str) -> String {
@@ -183,19 +168,14 @@ pub struct PublicSubmission {
 ///
 /// `category` is optional (WP-17 public topic); when `None` the column stays NULL.
 /// `owner_id` stamps the receiving manager (from submit_token) when known.
-pub async fn insert_submission(
-    pool: &Option<PgPool>,
+async fn insert_submission_on(
+    executor: impl sqlx::PgExecutor<'_>,
     id: &str,
     submitted_by: &str,
     question: &serde_json::Value,
     category: Option<&str>,
     owner_id: Option<i64>,
 ) -> Result<u64, String> {
-    let pool = match pool {
-        Some(p) => p,
-        None => return Err("no database configured".to_string()),
-    };
-
     // The primary key serializes two overlapping retries of the same id.
     let result = sqlx::query(
         "INSERT INTO submissions (id, status, submitted_by, submitted_at, question, source, category, owner_id) \
@@ -207,11 +187,25 @@ pub async fn insert_submission(
     .bind(question)
     .bind(category)
     .bind(owner_id)
-    .execute(pool)
+    .execute(executor)
     .await
     .map_err(|e| e.to_string())?;
 
     Ok(result.rows_affected())
+}
+
+/// Stores a row without the caps of the public form.
+#[cfg(test)]
+pub async fn insert_submission(
+    pool: &Option<PgPool>,
+    id: &str,
+    submitted_by: &str,
+    question: &serde_json::Value,
+    category: Option<&str>,
+    owner_id: Option<i64>,
+) -> Result<u64, String> {
+    let pool = pool.as_ref().ok_or("no database configured")?;
+    insert_submission_on(pool, id, submitted_by, question, category, owner_id).await
 }
 
 /// Confirm an existing id before validating a new submission or checking the queue.
@@ -232,17 +226,31 @@ pub async fn accept_public_submission(
     }
 
     let submission = prepare().map_err(AcceptSubmissionError::Invalid)?;
-    if count_pending_submissions(pool).await >= PENDING_SUBMISSION_CAP {
+    let store_error = |error: sqlx::Error| AcceptSubmissionError::Store(error.to_string());
+    let mut tx = connection.begin().await.map_err(store_error)?;
+    // Until the commit no other submission may count or insert.
+    super::pins::advisory_lock(&mut tx, "pending-submissions")
+        .await
+        .map_err(AcceptSubmissionError::Store)?;
+    let (pending, pending_of_owner): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(*) FILTER (WHERE owner_id IS NOT DISTINCT FROM $1::bigint) \
+         FROM submissions WHERE status = 'pending'",
+    )
+    .bind(owner_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(store_error)?;
+    if pending >= PENDING_SUBMISSION_CAP || pending_of_owner >= PENDING_SUBMISSION_CAP_PER_OWNER {
         // A concurrent insert of this id may have taken the last free slot.
-        return if submission_exists(connection, &id).await? {
+        return if submission_exists(&mut *tx, &id).await? {
             Ok(())
         } else {
             Err(AcceptSubmissionError::QueueFull)
         };
     }
 
-    insert_submission(
-        pool,
+    insert_submission_on(
+        &mut *tx,
         &id,
         &submission.submitted_by,
         &submission.question,
@@ -250,14 +258,17 @@ pub async fn accept_public_submission(
         owner_id,
     )
     .await
-    .map(|_| ())
-    .map_err(AcceptSubmissionError::Store)
+    .map_err(AcceptSubmissionError::Store)?;
+    tx.commit().await.map_err(store_error)
 }
 
-async fn submission_exists(pool: &PgPool, id: &str) -> Result<bool, AcceptSubmissionError> {
+async fn submission_exists(
+    executor: impl sqlx::PgExecutor<'_>,
+    id: &str,
+) -> Result<bool, AcceptSubmissionError> {
     sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM submissions WHERE id = $1)")
         .bind(id)
-        .fetch_one(pool)
+        .fetch_one(executor)
         .await
         .map_err(|error| AcceptSubmissionError::Store(error.to_string()))
 }

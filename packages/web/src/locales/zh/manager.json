@@ -1112,6 +1112,7 @@
     "createManySaving": "正在添加学生…",
     "createManyDone": "已添加学生：{{count}}。",
     "createManyRest": "其余姓名仍在输入框中。",
+    "createManyClassGone": "班级“{{name}}”已停用。请重新启用后再创建其余学生。",
     "firstNamePlaceholder": "名",
     "firstNameInvalid": "请输入 UTF-8 编码下长度为 1 至 255 字节的名字。",
     "lastNamePlaceholder": "姓",

@@ -223,6 +223,13 @@ impl RateLimiter {
         }
     }
 
+    /// The one budget of the public question form, over the socket and over REST.
+    /// The client comes first: its refused requests must not use up the ceiling
+    /// that all clients share.
+    pub fn check_public_submission_rate(&self, key: &str) -> bool {
+        self.check_submission_rate(key) && self.check_global_submission_rate()
+    }
+
     /// Check if another PIN check is allowed for the given client, whatever its result.
     /// Returns true if allowed, false if rate-limited.
     pub fn check_pin_client_rate(&self, key: &str) -> bool {
@@ -653,6 +660,21 @@ mod tests {
             limiter.check_game_create_rate(key).is_ok(),
             "Should allow after window expires"
         );
+    }
+
+    #[test]
+    fn refused_submissions_of_one_client_leave_the_shared_ceiling_to_others() {
+        let limiter = RateLimiter::new();
+        let allowed = (0..SUBMISSION_GLOBAL_MAX * 2)
+            .filter(|_| limiter.check_public_submission_rate("flood"))
+            .count();
+        assert_eq!(allowed, SUBMISSION_RATE_MAX_PER_CLIENT as usize);
+        assert!(limiter.check_public_submission_rate("someone-else"));
+
+        let total = (0..SUBMISSION_GLOBAL_MAX * 2)
+            .filter(|n| limiter.check_public_submission_rate(&format!("client-{n}")))
+            .count();
+        assert_eq!(total as i32 + allowed as i32 + 1, SUBMISSION_GLOBAL_MAX);
     }
 
     // ── Trusted-proxy client-key derivation (issue #705/#706) ────────────────

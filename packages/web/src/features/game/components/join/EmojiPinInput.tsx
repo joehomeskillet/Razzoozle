@@ -54,9 +54,13 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
   }, [activeSlot])
 
   useEffect(() => {
-    const picker = pickerRef.current
-    if (!loading && picker?.contains(document.activeElement)) {
-      picker.scrollIntoView?.({ block: "nearest" })
+    const focused = document.activeElement
+    // On a touch screen the focus stays on the slot.
+    if (
+      !loading &&
+      (pickerRef.current?.contains(focused) || slotRefs.current.some((slot) => slot?.contains(focused)))
+    ) {
+      pickerRef.current?.scrollIntoView?.({ block: "nearest" })
     }
   }, [loading])
 

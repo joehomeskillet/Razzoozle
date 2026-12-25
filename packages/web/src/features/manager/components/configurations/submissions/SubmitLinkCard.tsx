@@ -26,7 +26,8 @@ const SubmitLinkCard = () => {
     )
   }
 
-  const submitUrl = `${window.location.origin}/submit?token=${submitToken}`
+  // In the fragment, which no request carries: neither an access log nor a Referer sees it.
+  const submitUrl = `${window.location.origin}/submit#token=${submitToken}`
 
   const handleCopySubmitLink = async () => {
     try {

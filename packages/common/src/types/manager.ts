@@ -60,7 +60,7 @@ export interface ManagerConfig {
     prometheusUrl?: string
   }
   // This manager's own opaque submission-link token (users.submit_token),
-  // rendered as `/submit?token=…` by SubmitLinkCard. NEVER the username —
+  // rendered as `/submit#token=…` by SubmitLinkCard. NEVER the username —
   // an unguessable per-user token. Optional/back-compat: absent until the
   // socket/emitConfig layer populates it; the client renders a clear
   // "not available" state rather than inventing a fallback token.

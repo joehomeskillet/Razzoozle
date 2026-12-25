@@ -105,7 +105,7 @@ pub async fn create_solo_session(
 }
 
 /// Serializes transactions that share `key` until commit/rollback.
-async fn advisory_lock(
+pub(super) async fn advisory_lock(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     key: &str,
 ) -> Result<(), String> {

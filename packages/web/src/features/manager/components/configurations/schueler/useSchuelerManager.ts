@@ -6,6 +6,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+import { v7 as uuid } from "uuid"
 
 export interface StudentClassRef {
   id: number
@@ -100,6 +101,8 @@ const CREATE_STUDENT_FAILURES = new Set([
 
 type PendingCreate = {
   key: string
+  /** The content that was sent. Key of its entry in `unconfirmedCreates`. */
+  content: string
   generation: number
   order: number
   timeout: ReturnType<typeof setTimeout>
@@ -153,6 +156,9 @@ export const useSchuelerManager = (
   // Only one create may wait for a reply, even when its dialog was dismissed.
   const createOrder = useRef(0)
   const pendingCreate = useRef<PendingCreate | null>(null)
+  // Request id by content, until the server confirms the student. A repeat after a
+  // lost reply sends the same id and gets the same student instead of a second one.
+  const unconfirmedCreates = useRef(new Map<string, string>())
   const [createPending, setCreatePending] = useState(false)
   const [firstNameInvalid, setFirstNameInvalid] = useState(false)
   // Highest create order whose PIN is already on screen.
@@ -216,6 +222,7 @@ export const useSchuelerManager = (
     clearTimeout(pending.timeout)
     pendingCreate.current = null
     setCreatePending(false)
+    if (createdId !== null) unconfirmedCreates.current.delete(pending.content)
     pending.onSettled?.(createdId)
     return pending
   }, [])
@@ -314,7 +321,8 @@ export const useSchuelerManager = (
           birthdate: data.birthdate,
           active: data.active,
         },
-        ...prev,
+        // A repeated create returns a student that the reloaded list has already.
+        ...prev.filter((s) => s.id !== data.id),
       ])
       const key = studentIdentityKey(
         data.firstName,
@@ -604,7 +612,11 @@ export const useSchuelerManager = (
         ...(classIds && classIds.length > 0 ? { classIds } : {}),
         ...(birthdate ? { birthdate } : {}),
       }
+      const content = JSON.stringify(payload)
+      const requestId = unconfirmedCreates.current.get(content) ?? uuid()
+      unconfirmedCreates.current.set(content, requestId)
       pendingCreate.current = {
+        content,
         key: studentIdentityKey(
           payload.firstName,
           payload.lastName,
@@ -621,7 +633,7 @@ export const useSchuelerManager = (
         onSettled,
       }
       setCreatePending(true)
-      socket.emit(EVENTS.CLASS.CREATE_STUDENT, payload)
+      socket.emit(EVENTS.CLASS.CREATE_STUDENT, { ...payload, requestId })
     },
     [isConnected, socket, t, reconnect, resetCreate],
   )

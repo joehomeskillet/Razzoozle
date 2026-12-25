@@ -127,6 +127,9 @@ pub async fn handle_create_assignment(
     State(state): State<AppState>,
     Json(payload): Json<CreateAssignmentRequest>,
 ) -> Result<Json<CreateAssignmentResponse>, (StatusCode, Json<serde_json::Value>)> {
+    // SEC-860: Authorize and extract user from a single lookup (Bearer or X-Manager-Token).
+    let user = authorize_manager_request(&headers, &state.registry, &state.db_pool).await?;
+
     // The student page has no login yet, so its results carry no student. The limit
     // would then count the attempts of the whole class and refuse the next student.
     if payload.max_attempts.is_some() {
@@ -135,9 +138,6 @@ pub async fn handle_create_assignment(
             "maxAttempts is not supported without a student login",
         ));
     }
-
-    // SEC-860: Authorize and extract user from a single lookup (Bearer or X-Manager-Token).
-    let user = authorize_manager_request(&headers, &state.registry, &state.db_pool).await?;
 
     if payload.quizz_id.is_empty() {
         return Err(json_error_response(
@@ -591,6 +591,18 @@ mod tests {
         body: serde_json::Value,
         forwarded_ip: &str,
     ) -> StatusCode {
+        send_as("", app, method, uri, body, forwarded_ip).await
+    }
+
+    /// An empty session token stands for a request without a login.
+    async fn send_as(
+        session_token: &str,
+        app: &axum::Router,
+        method: &str,
+        uri: String,
+        body: serde_json::Value,
+        forwarded_ip: &str,
+    ) -> StatusCode {
         use axum::body::Body;
         use axum::http::Request;
         use tower::ServiceExt;
@@ -601,6 +613,7 @@ mod tests {
             .header("content-type", "application/json")
             .header("x-forwarded-for", forwarded_ip)
             .header("x-real-ip", forwarded_ip)
+            .header("x-manager-token", session_token)
             .body(Body::from(body.to_string()))
             .unwrap();
         let peer: SocketAddr = "127.0.0.1:40003".parse().unwrap();
@@ -630,24 +643,25 @@ mod tests {
         })
     }
 
-    /// Without a student login the limit would count the whole class as one player.
-    #[tokio::test]
-    async fn create_assignment_refuses_an_attempt_limit() {
-        let app = test_app().await;
-        for (body, expected) in [
+    /// The body of each case and the answer to a teacher who is signed in.
+    fn attempt_limit_cases(quiz_id: &str) -> [(serde_json::Value, StatusCode); 3] {
+        [
             (
-                serde_json::json!({ "quizzId": "pin-solo", "maxAttempts": 1 }),
+                serde_json::json!({ "quizzId": quiz_id, "maxAttempts": 1 }),
                 StatusCode::BAD_REQUEST,
             ),
             (
-                serde_json::json!({ "quizzId": "pin-solo", "maxAttempts": null }),
-                StatusCode::UNAUTHORIZED,
+                serde_json::json!({ "quizzId": quiz_id, "maxAttempts": null }),
+                StatusCode::OK,
             ),
-            (
-                serde_json::json!({ "quizzId": "pin-solo" }),
-                StatusCode::UNAUTHORIZED,
-            ),
-        ] {
+            (serde_json::json!({ "quizzId": quiz_id }), StatusCode::OK),
+        ]
+    }
+
+    #[tokio::test]
+    async fn create_assignment_asks_for_the_login_before_it_reads_the_limit() {
+        let app = test_app().await;
+        for (body, _) in attempt_limit_cases("pin-solo") {
             let status = send(
                 &app,
                 "POST",
@@ -656,8 +670,66 @@ mod tests {
                 "198.51.100.94",
             )
             .await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        }
+    }
+
+    /// Without a student login the limit would count the whole class as one player.
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn create_assignment_refuses_an_attempt_limit_from_a_teacher() {
+        let pool = crate::migrate::tests::disposable_test_pool().await;
+        let run = uuid::Uuid::new_v4().simple().to_string();
+        let quiz_id = format!("limit-{run}");
+        sqlx::query(
+            "INSERT INTO quizzes (id, subject, questions) VALUES ($1, 'Attempt limit test', '[]')",
+        )
+        .bind(&quiz_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let teacher = crate::db::users::create_user(&pool, &quiz_id, "test-only", "lehrkraft")
+            .await
+            .unwrap();
+        let session = crate::db::users::mint_session(&pool, teacher, 7)
+            .await
+            .unwrap();
+        let app = solo_test_app(&quiz_id, Some(pool.clone())).await;
+
+        let mut answers = Vec::new();
+        for (body, expected) in attempt_limit_cases(&quiz_id) {
+            let status = send_as(
+                &session,
+                &app,
+                "POST",
+                "/api/assignment".into(),
+                body.clone(),
+                "198.51.100.95",
+            )
+            .await;
+            answers.push((body, status, expected));
+        }
+        let stored: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM assignments WHERE quiz_id = $1")
+            .bind(&quiz_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+        for cleanup in [
+            "DELETE FROM assignments WHERE quiz_id = $1",
+            "DELETE FROM quizzes WHERE id = $1",
+            "DELETE FROM users WHERE username = $1",
+        ] {
+            sqlx::query(cleanup)
+                .bind(&quiz_id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        for (body, status, expected) in answers {
             assert_eq!(status, expected, "{body}");
         }
+        assert_eq!(stored, 2);
     }
 
     async fn exhaust_pin_budget(app: &axum::Router, assignment: &str, ip: &str) -> i64 {

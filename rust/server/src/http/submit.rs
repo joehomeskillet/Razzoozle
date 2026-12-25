@@ -4,12 +4,13 @@
 //! pending submission so it shows up in that manager's moderation queue.
 
 use axum::{
-    extract::{Path, State},
-    http::StatusCode,
+    extract::{ConnectInfo, Path, State},
+    http::{HeaderMap, StatusCode},
     Json,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
+use std::net::SocketAddr;
 
 use crate::db;
 use crate::socket::validation;
@@ -38,10 +39,29 @@ fn sender_is_valid(submitted_by: &str, category: Option<&str>) -> bool {
 ///
 /// Public (no session). Token identifies the receiving manager.
 /// 404 when the token is unknown or the user is inactive.
+/// The same budget as the form on the socket. This path has no client id, so the
+/// address counts; the prefix keeps it apart from the ids that clients choose.
 pub async fn handle_submit(
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(token): Path<String>,
     State(db_pool): State<Option<PgPool>>,
     Json(req): Json<SubmitRequest>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    let client = format!("ip:{}", super::request_throttle_key(addr, &headers));
+    if !super::RATE_LIMITER.check_public_submission_rate(&client) {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many requests".to_string(),
+        ));
+    }
+    store_submission(token, db_pool, req).await
+}
+
+async fn store_submission(
+    token: String,
+    db_pool: Option<PgPool>,
+    req: SubmitRequest,
 ) -> Result<StatusCode, (StatusCode, String)> {
     let owner_id = match db::users::owner_by_submit_token(&db_pool, &token).await {
         Ok(Some(id)) => id,
@@ -215,15 +235,15 @@ mod tests {
 
         let mut results = Vec::new();
         for (question, expected) in cases {
-            let result = handle_submit(
-                Path(token.clone()),
-                State(db_pool.clone()),
-                Json(SubmitRequest {
+            let result = store_submission(
+                token.clone(),
+                db_pool.clone(),
+                SubmitRequest {
                     submitted_by: "Anna".into(),
                     question,
                     category: None,
                     id: None,
-                }),
+                },
             )
             .await;
             results.push((result, expected));
@@ -240,6 +260,40 @@ mod tests {
                 (StatusCode::BAD_REQUEST, expected.to_string())
             );
         }
+    }
+
+    #[tokio::test]
+    async fn the_rest_path_has_the_budget_of_the_form() {
+        use axum::{body::Body, http::Request};
+        use tower::ServiceExt;
+
+        let app = crate::http::router(crate::http::AppState {
+            registry: crate::socket::test_support::empty_registry().await,
+            db_pool: None,
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        });
+        let submit = |ip: &'static str| {
+            let app = app.clone();
+            async move {
+                let body = json!({ "submittedBy": "Anna", "question": choice_question("Why?") });
+                let mut request = Request::post("/api/submit/unknown")
+                    .header("content-type", "application/json")
+                    .header("x-forwarded-for", ip)
+                    .body(Body::from(body.to_string()))
+                    .unwrap();
+                let peer: SocketAddr = "127.0.0.1:40003".parse().unwrap();
+                request.extensions_mut().insert(ConnectInfo(peer));
+                app.oneshot(request).await.unwrap().status()
+            }
+        };
+        for _ in 0..crate::state::SUBMISSION_RATE_MAX_PER_CLIENT {
+            assert_eq!(submit("198.51.100.120").await, StatusCode::NOT_FOUND);
+        }
+        assert_eq!(
+            submit("198.51.100.120").await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        assert_eq!(submit("198.51.100.121").await, StatusCode::NOT_FOUND);
     }
 
     async fn disposable_pool() -> PgPool {
@@ -277,15 +331,15 @@ mod tests {
         let retry_id = format!("g2-retry-{}", Uuid::new_v4());
         let corrected_id = format!("g2-cat-{}", Uuid::new_v4());
         let submit = |submitted_by: &str, question: serde_json::Value, id: Option<String>, category: Option<String>| {
-            handle_submit(
-                Path(token.clone()),
-                State(db_pool.clone()),
-                Json(SubmitRequest {
+            store_submission(
+                token.clone(),
+                db_pool.clone(),
+                SubmitRequest {
                     submitted_by: submitted_by.into(),
                     question,
                     category,
                     id,
-                }),
+                },
             )
         };
 
@@ -389,15 +443,15 @@ mod tests {
         let pool = pool.clone();
         let text = text.to_string();
         async move {
-            handle_submit(
-                Path(token),
-                State(pool),
-                Json(SubmitRequest {
+            store_submission(
+                token,
+                pool,
+                SubmitRequest {
                     submitted_by: "Anna".into(),
                     question: choice_question(&text),
                     category,
                     id,
-                }),
+                },
             )
             .await
         }
@@ -543,27 +597,24 @@ mod tests {
         let token = db::users::get_submit_token(&db_pool, owner).await.unwrap();
         let stored = submit_for(&token, &db_pool, "Last free slot", Some("slot-id".into()), None)
             .await;
-        let pending = db::count_pending_submissions(&db_pool).await;
-        let missing = (db::PENDING_SUBMISSION_CAP - pending).max(0);
-        if missing > 0 {
-            let prefix = format!("fill{}", Uuid::new_v4().simple());
-            sqlx::query(
-                "INSERT INTO submissions (id, status, submitted_by, submitted_at, question, source, owner_id) \
-                 SELECT $1 || g::text, 'pending', 'Fill', now(), '{\"question\":\"filler\"}'::jsonb, 'submission', $2 \
-                 FROM generate_series(1, $3::int) AS g",
-            )
-            .bind(&prefix)
-            .bind(owner)
-            .bind(missing as i32)
-            .execute(&pool)
-            .await
-            .unwrap();
-        }
+        // The other rows belong to nobody, so that only the global cap is reached.
+        let prefix = format!("fill{}", Uuid::new_v4().simple());
+        sqlx::query(
+            "INSERT INTO submissions (id, status, submitted_by, submitted_at, question, source) \
+             SELECT $1 || g::text, 'pending', 'Fill', now(), '{\"question\":\"filler\"}'::jsonb, 'submission' \
+             FROM generate_series(1, $2::bigint - (SELECT count(*) FROM submissions WHERE status = 'pending')) AS g",
+        )
+        .bind(&prefix)
+        .bind(db::PENDING_SUBMISSION_CAP)
+        .execute(&pool)
+        .await
+        .unwrap();
         let retry = submit_for(&token, &db_pool, "", Some("slot-id".into()), None).await;
         let fresh = submit_for(&token, &db_pool, "One more", Some("fresh-id".into()), None).await;
 
-        sqlx::query("DELETE FROM submissions WHERE owner_id = $1")
+        sqlx::query("DELETE FROM submissions WHERE owner_id = $1 OR id LIKE $2 || '%'")
             .bind(owner)
+            .bind(&prefix)
             .execute(&pool)
             .await
             .unwrap();
@@ -579,6 +630,67 @@ mod tests {
             fresh.unwrap_err(),
             (StatusCode::TOO_MANY_REQUESTS, "Queue full".to_string())
         );
+    }
+
+    /// One link must not take the queue away from the other teachers.
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn the_cap_of_one_recipient_holds_for_parallel_requests() {
+        let pool = disposable_pool().await;
+        let db_pool = Some(pool.clone());
+        let run = Uuid::new_v4().simple().to_string();
+        let mut tokens = Vec::new();
+        let mut owners = Vec::new();
+        for name in ["full", "free"] {
+            let owner = db::users::create_user(&pool, &format!("{name}-{run}"), "test-only", "user")
+                .await
+                .unwrap();
+            owners.push(owner);
+            tokens.push(db::users::get_submit_token(&db_pool, owner).await.unwrap());
+        }
+        sqlx::query(
+            "INSERT INTO submissions (id, status, submitted_by, submitted_at, question, source, owner_id) \
+             SELECT $1 || g::text, 'pending', 'Fill', now(), '{\"question\":\"filler\"}'::jsonb, 'submission', $2 \
+             FROM generate_series(1, $3::bigint - 1) AS g",
+        )
+        .bind(format!("fill{run}"))
+        .bind(owners[0])
+        .bind(db::PENDING_SUBMISSION_CAP_PER_OWNER)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let barrier = tokio::sync::Barrier::new(4);
+        let request = || async {
+            barrier.wait().await;
+            submit_for(&tokens[0], &db_pool, "Last place", None, None).await
+        };
+        let (a, b, c, d) = tokio::join!(request(), request(), request(), request());
+        let other = submit_for(&tokens[1], &db_pool, "Other teacher", None, None).await;
+        let stored: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM submissions WHERE owner_id = $1")
+            .bind(owners[0])
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+        sqlx::query("DELETE FROM submissions WHERE owner_id = ANY($1)")
+            .bind(&owners)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = ANY($1)")
+            .bind(&owners)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let (accepted, refused): (Vec<_>, Vec<_>) =
+            [a, b, c, d].into_iter().partition(|result| result.is_ok());
+        assert_eq!(accepted, [Ok(StatusCode::CREATED)]);
+        let full = Err((StatusCode::TOO_MANY_REQUESTS, "Queue full".to_string()));
+        assert_eq!(refused, [full.clone(), full.clone(), full]);
+        assert_eq!(stored, db::PENDING_SUBMISSION_CAP_PER_OWNER);
+        assert_eq!(other, Ok(StatusCode::CREATED));
     }
 
     #[tokio::test]

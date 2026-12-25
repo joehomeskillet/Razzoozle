@@ -1,11 +1,30 @@
 import SubmitPage from "@razzoozle/web/features/submission/SubmitPage"
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, redirect, useLocation } from "@tanstack/react-router"
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    submitToken?: string
+  }
+}
+
+const SubmitRoute = () => {
+  const { submitToken } = useLocation().state
+  // Another link in the same tab starts a new form.
+  return <SubmitPage key={submitToken} token={submitToken} />
+}
 
 export const Route = createFileRoute("/submit/")({
-  // The link of a teacher. A damaged token stays, so that the server can refuse it.
+  // Links from before the fragment. A damaged token stays, so that the server can refuse it.
   validateSearch: ({ token }: Record<string, unknown>): { token?: string } =>
     token === undefined
       ? {}
       : { token: typeof token === "string" || typeof token === "number" ? String(token) : "" },
-  component: () => <SubmitPage token={Route.useSearch().token} />,
+  beforeLoad: ({ location, search }) => {
+    const submitToken = new URLSearchParams(location.hash).get("token") ?? search.token
+    if (submitToken === undefined) return
+    // Clean the visible address. The history entry keeps the token for a reload.
+    // oxlint-disable-next-line typescript/only-throw-error -- TanStack Router redirect() is thrown by design
+    throw redirect({ to: "/submit", replace: true, state: { submitToken } })
+  },
+  component: SubmitRoute,
 })

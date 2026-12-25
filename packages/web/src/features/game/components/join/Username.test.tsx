@@ -902,6 +902,26 @@ describe("PlayerAuthPage error messages", () => {
     expect(document.activeElement).toBe(search())
   })
 
+  it("brings the loaded symbols into view while the focus is on the tapped slot", async () => {
+    vi.stubGlobal("window", Object.assign(window, {
+      matchMedia: (query: string) => ({ matches: query === "(pointer: coarse)" }),
+    }))
+    let load = (_response: Response) => {}
+    vi.mocked(fetchWithAuth).mockReturnValueOnce(new Promise((resolve) => { load = resolve }))
+    mountClassJoin()
+    const slot = pinSlots()[0]!
+    slot.focus()
+    act(() => reactHandler(slot, "onClick")({}))
+    const search = findNode(container!, (node) => node.getAttribute("role") === "combobox")!
+    const picker = findNode(container!, (node) =>
+      node !== container && (node.children as unknown[]).some((child) =>
+        (child as { children?: unknown[] }).children?.includes(search)))!
+    const scrollIntoView = vi.fn()
+    Object.assign(picker, { scrollIntoView })
+    await act(async () => load(new Response(JSON.stringify([{ emoji: "🐱", label: "cat" }]))))
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "nearest" })
+  })
+
   it("shows an unstructured join error only as the general field message", () => {
     usePlayerStore.getState().join("game-1", { klassen: false })
     mount(<PlayerAuthPage />)
