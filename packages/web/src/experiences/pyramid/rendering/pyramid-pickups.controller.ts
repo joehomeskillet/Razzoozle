@@ -40,12 +40,8 @@ interface PickupSlot {
   x: number
   /** Y position (logical pixels). */
   y: number
-  /** Item type: "skip" or "push-down". */
-  itemId: "skip" | "push-down"
-  /** Pixi sprite (null if texture unavailable). */
-  sprite: Sprite | null
-  /** Current scale during pop animation (1.0 = idle, grows to POP_SCALE_PEAK on collect). */
-  popScale: number
+  /** Pickup view, scaled independently of the source texture during collection. */
+  view: Container
   /** Elapsed time in pop animation (ms). */
   popElapsedMs: number
 }
@@ -157,15 +153,13 @@ function loadPickupTexture(
  * Draw a fallback shape when texture is unavailable.
  * Creates a simple circle in palette jade color so pickup is visible.
  */
-function drawPickupFallback(sprite: Sprite, palette: PyramidPalette, _itemId: "skip" | "push-down"): void {
+function drawPickupFallback(palette: PyramidPalette): Graphics {
   const graphics = new Graphics()
   graphics.circle(0, 0, PICKUP_DISPLAY_SIZE / 2)
   graphics.fill({ color: palette.jade, alpha: 0.8 })
   graphics.stroke({ color: palette.ink, width: 2 })
 
-  // Clear any existing graphics children and add new one
-  sprite.removeChild(...sprite.children)
-  sprite.addChild(graphics)
+  return graphics
 }
 
 export function createPickupsController(opts: {
@@ -191,10 +185,7 @@ export function createPickupsController(opts: {
 
     // Clear old slots
     for (const slot of slots) {
-      if (slot.sprite?.parent) {
-        slot.sprite.parent.removeChild(slot.sprite)
-      }
-      slot.sprite?.destroy()
+      slot.view.destroy({ children: true })
     }
     slots.length = 0
 
@@ -221,37 +212,32 @@ export function createPickupsController(opts: {
         terraceY = terraceYForStep(step, stepCount)
       }
 
-      // Always create a sprite, even if texture is not yet loaded.
-      // Use a white temporary texture as placeholder.
-      const whiteTexture = Texture.WHITE
-      const sprite = new Sprite(whiteTexture)
-      sprite.label = `pickup-icon-${itemId}-${i}`
-      sprite.width = PICKUP_DISPLAY_SIZE
-      sprite.height = PICKUP_DISPLAY_SIZE
-      sprite.anchor.set(0.5, 0.5)
-      sprite.position.set(laneX, terraceY)
+      const view = new Container()
+      view.label = `pickup-icon-${itemId}-${i}`
+      view.position.set(laneX, terraceY)
 
       // Draw fallback graphics immediately
-      drawPickupFallback(sprite, opts.palette, itemId)
+      const fallback = drawPickupFallback(opts.palette)
+      view.addChild(fallback)
+      opts.container.addChild(view)
 
       // Load texture asynchronously and update sprite when ready
-      loadPickupTexture(itemId, (texture: Texture) => {
-        if (!destroyed && sprite.parent) {
-          sprite.texture = texture
-          // Clear fallback graphics once texture is loaded
-          sprite.removeChild(...sprite.children)
-        }
-      })
-
-      opts.container.addChild(sprite)
+      const showTexture = (texture: Texture) => {
+        if (view.destroyed) return
+        const sprite = new Sprite(texture)
+        sprite.setSize(PICKUP_DISPLAY_SIZE, PICKUP_DISPLAY_SIZE)
+        sprite.anchor.set(0.5, 0.5)
+        fallback.destroy()
+        view.addChild(sprite)
+      }
+      const cachedTexture = loadPickupTexture(itemId, showTexture)
+      if (cachedTexture) showTexture(cachedTexture)
 
       slots.push({
         active: true,
         x: laneX,
         y: terraceY,
-        itemId,
-        sprite,
-        popScale: 1.0,
+        view,
         popElapsedMs: 0,
       })
     }
@@ -288,7 +274,6 @@ export function createPickupsController(opts: {
         if (distance <= COLLECTION_PROXIMITY_PX) {
           // Trigger collection: hide and animate
           slot.active = false
-          slot.popScale = 1.0
           slot.popElapsedMs = 0
           // TODO: emit itemRegistryStore grant event or socket message if wire exists (R23).
         }
@@ -313,39 +298,18 @@ export function createPickupsController(opts: {
       // Update pop animations
       const dtMs = Math.min(50, Math.max(0, deltaMs))
       for (const slot of slots) {
-        if (slot.sprite) {
-          if (!slot.active) {
-            // Pop animation: scale up then fade
-            slot.popElapsedMs += dtMs
-            if (slot.popElapsedMs < POP_DURATION_MS) {
-              const t = slot.popElapsedMs / POP_DURATION_MS
-              // Ease-out quad for scale
-              const easeScale = 1 + (POP_SCALE_PEAK - 1) * (1 - (1 - t) * (1 - t))
-              // Linear fade for alpha
-              const alpha = Math.max(0, 1 - t)
-              slot.sprite.scale.set(easeScale, easeScale)
-              slot.sprite.alpha = alpha
-              slot.sprite.visible = true
-            } else {
-              // Animation complete, hide sprite
-              slot.sprite.visible = false
-            }
-          } else {
-            // Idle: visible, no scale animation
-            slot.sprite.visible = true
-            slot.sprite.scale.set(1.0, 1.0)
-            slot.sprite.alpha = 1.0
-          }
+        if (slot.active) {
+          slot.view.visible = !opts.reducedMotion
+          continue
         }
-      }
 
-      // Respect reduced motion: hide pickups when motion is disabled (visual simplification).
-      if (opts.reducedMotion) {
-        for (const slot of slots) {
-          if (slot.sprite) {
-            slot.sprite.visible = false
-          }
-        }
+        // Pop animation: ease out the scale while fading linearly.
+        slot.popElapsedMs += dtMs
+        slot.view.visible = !opts.reducedMotion && slot.popElapsedMs < POP_DURATION_MS
+        if (!slot.view.visible) continue
+        const t = slot.popElapsedMs / POP_DURATION_MS
+        slot.view.scale.set(1 + (POP_SCALE_PEAK - 1) * (1 - (1 - t) * (1 - t)))
+        slot.view.alpha = 1 - t
       }
     },
 
@@ -353,10 +317,7 @@ export function createPickupsController(opts: {
       if (destroyed) return
       destroyed = true
       for (const slot of slots) {
-        if (slot.sprite?.parent) {
-          slot.sprite.parent.removeChild(slot.sprite)
-        }
-        slot.sprite?.destroy()
+        slot.view.destroy({ children: true })
       }
       slots.length = 0
     },

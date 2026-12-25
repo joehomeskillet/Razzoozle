@@ -16,14 +16,15 @@
  *
  * WP-FIN-SHELL: Added terminalView switch. If terminalView is present
  * ("final_results" or "recap_leaderboard"), the FinalePresenter renders the
- * appropriate final view instead of the scene. A running deep-sea scene shows
- * its end for DEEP_SEA_FINALE_MS first. Otherwise, normal mode rendering.
+ * appropriate final view instead of the scene. A running scene shows its
+ * finale for SCENE_FINALE_MS first. Otherwise, normal mode rendering.
  *
  * Scaffolded via `pnpm g:display ExperienceDisplay` with WP 877.
  */
 
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
-import { lazy, Suspense, useCallback, useEffect, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { playFinaleFanfareSound } from "../../utils/finaleFanfareSound"
 import { FinalePresenter } from "./FinalePresenter"
 
 const DeepSeaDisplay = lazy(() =>
@@ -49,13 +50,12 @@ export interface ExperienceDisplayProps {
 }
 
 /**
- * `game_complete` and the results arrive in one envelope, but the winner burst
- * and the win sound of the deep-sea race come from its mounted scene. The scene
- * gets this long, from its first frame of the end, before the results replace it.
+ * `game_complete` and the results arrive in one envelope. Keep the mounted
+ * scene from its first frame of the finale until the results replace it.
  */
-const DEEP_SEA_FINALE_MS = 2000
+const SCENE_FINALE_MS = 2000
 /** The results must not depend on a scene that never gets ready. */
-const DEEP_SEA_FINALE_MAX_WAIT_MS = 10_000
+const SCENE_FINALE_MAX_WAIT_MS = 10_000
 
 export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   const { terminalView } = data
@@ -63,16 +63,17 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   const [sceneFinished, setSceneFinished] = useState(Boolean(terminalView))
   const [sceneReady, setSceneReady] = useState(false)
   const [finaleShown, setFinaleShown] = useState(false)
+  const fanfarePlayed = useRef(false)
   const handleFinaleShown = useCallback(() => setFinaleShown(true), [])
 
   const sceneFinishing =
-    data.mode === "deepSeaEscape" &&
+    (data.mode === "deepSeaEscape" || data.mode === "pyramidClimb" || data.mode === "flowerBattle") &&
     terminalView === "final_results" &&
     !sceneFinished
 
   useEffect(() => {
     if (terminalView !== "final_results") {
-      // The standings end the scene early; any other phase is a new race.
+      // The standings end the scene early; any earlier phase starts a new game.
       setSceneFinished(terminalView === "recap_leaderboard")
       setFinaleShown(false)
       return
@@ -86,7 +87,7 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
       if (sceneReady && document.visibilityState === "hidden") return
       timer = setTimeout(
         () => setSceneFinished(true),
-        finaleShown ? DEEP_SEA_FINALE_MS : DEEP_SEA_FINALE_MAX_WAIT_MS,
+        finaleShown ? SCENE_FINALE_MS : SCENE_FINALE_MAX_WAIT_MS,
       )
     }
     schedule()
@@ -97,19 +98,34 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
     }
   }, [terminalView, sceneFinishing, sceneReady, finaleShown])
 
+  const showFinalResults = terminalView === "final_results" && !sceneFinishing
+  const hasResults = Boolean(data.resultsProjection)
+  useEffect(() => {
+    if (!terminalView) fanfarePlayed.current = false
+    if (data.mode === "flowerBattle" && showFinalResults && hasResults && !fanfarePlayed.current) {
+      fanfarePlayed.current = true
+      playFinaleFanfareSound()
+    }
+  }, [data.mode, terminalView, showFinalResults, hasResults])
+
   // WP-FIN-SHELL: Terminal-view presenter switch. If terminalView is set,
   // we render FinalePresenter which routes to FinalResults or RecapLeaderboard.
   if (
-    (terminalView === "final_results" && !sceneFinishing) ||
+    showFinalResults ||
     terminalView === "recap_leaderboard"
   ) {
     return <FinalePresenter data={data} />
   }
 
+  const finaleCallbacks = {
+    onSceneReady: setSceneReady,
+    onFinaleShown: sceneFinishing ? handleFinaleShown : undefined,
+  }
+
   if (data.mode === "flowerBattle") {
     return (
       <Suspense fallback={null}>
-        <FlowerBattleDisplay data={data} />
+        <FlowerBattleDisplay data={data} {...finaleCallbacks} />
       </Suspense>
     )
   }
@@ -117,11 +133,7 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   if (data.mode === "deepSeaEscape") {
     return (
       <Suspense fallback={null}>
-        <DeepSeaDisplay
-          data={data}
-          onSceneReady={setSceneReady}
-          onFinaleShown={sceneFinishing ? handleFinaleShown : undefined}
-        />
+        <DeepSeaDisplay data={data} {...finaleCallbacks} />
       </Suspense>
     )
   }
@@ -129,7 +141,7 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   if (data.mode === "pyramidClimb") {
     return (
       <Suspense fallback={null}>
-        <PyramidDisplay data={data} />
+        <PyramidDisplay data={data} {...finaleCallbacks} />
       </Suspense>
     )
   }

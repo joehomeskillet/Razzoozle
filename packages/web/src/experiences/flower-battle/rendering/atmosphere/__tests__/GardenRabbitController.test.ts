@@ -303,6 +303,25 @@ describe("GardenRabbitController", () => {
     expect(rabbits.getActiveRabbitCount()).toBe(0)
   })
 
+  it("destroys both owned frame textures and their sources", () => {
+    const ground = new Container()
+    const rabbits = new GardenRabbitController(makeOpts({ groundLayer: ground }))
+    const sprites = rabbitSprites(ground)
+    const textures = new Set(sprites.map(({ texture }) => texture))
+    for (let frame = 0; frame < 125 && textures.size < 2; frame += 1) {
+      rabbits.update(40)
+      for (const sprite of sprites) textures.add(sprite.texture)
+    }
+    expect(textures.size).toBe(2)
+    const sources = [...textures].map(({ source }) => source)
+
+    rabbits.destroy()
+    rabbits.destroy()
+
+    for (const texture of textures) expect(texture.destroyed).toBe(true)
+    for (const source of sources) expect(source.destroyed).toBe(true)
+  })
+
   it("never allocates new sprites over a long run (stable pool)", () => {
     const ground = new Container()
     const rabbits = new GardenRabbitController(makeOpts({ groundLayer: ground }))
