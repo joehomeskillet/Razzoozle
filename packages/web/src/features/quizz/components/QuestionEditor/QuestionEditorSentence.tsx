@@ -9,7 +9,14 @@ const QuestionEditorSentence = () => {
   const { t } = useTranslation("quizz")
 
   const chunks = currentQuestion.chunks ?? []
-  const [localSentence, setLocalSentence] = useState(chunks.join(" "))
+  const [localSentence, setLocalSentence] = useState(currentQuestion.sentenceDraft ?? chunks.join(" "))
+
+  const changeSentence = (sentence: string) => {
+    setLocalSentence(sentence)
+    // Until its chunks are generated, the sentence is an open entry of this question.
+    const open = sentence.trim() !== "" && sentence !== chunks.join(" ")
+    updateQuestion(currentIndex, { sentenceDraft: open ? sentence : undefined })
+  }
 
   const updateChunk = (index: number, value: string) => {
     const next = chunks.map((c, i) => (i === index ? value : c))
@@ -56,7 +63,7 @@ const QuestionEditorSentence = () => {
   const handleAutoGenerate = () => {
     if (localSentence.trim()) {
       const generated = autoGenerateChunks(localSentence)
-      updateQuestion(currentIndex, { chunks: generated })
+      updateQuestion(currentIndex, { chunks: generated, sentenceDraft: undefined })
     }
   }
 
@@ -71,8 +78,9 @@ const QuestionEditorSentence = () => {
         <div className="flex flex-wrap gap-2">
           <input
             type="text"
+            data-testid="sentence-builder-sentence"
             value={localSentence}
-            onChange={(e) => setLocalSentence(e.target.value)}
+            onChange={(e) => changeSentence(e.target.value)}
             className="min-h-11 min-w-0 flex-1 basis-48 rounded-lg border border-[var(--border-hairline)] bg-surface px-3 py-2 text-ink placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             placeholder={t("quizz:sentenceBuilder.sentencePlaceholder", {
               defaultValue: "Type the correct sentence...",

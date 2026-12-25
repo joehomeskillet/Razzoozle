@@ -274,6 +274,26 @@ describe("saving a catalog question", () => {
     )
   })
 
+  it("takes a typed sequencing item along that was not added yet", () => {
+    perform(() => manager.openAddModal())
+    const items = [{ id: "a", label: "Ei" }, { id: "b", label: "Raupe" }]
+    perform(() =>
+      modalEditor.updateQuestion(0, {
+        question: "Schmetterling?", type: "sequencing", answers: undefined, solutions: undefined,
+        items, correctOrder: ["a", "b"], sequencingDraft: "Raupe",
+      }),
+    )
+    save()
+    expect(emitted(CATALOG.ADD)).toEqual([])
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.sequencingDuplicateLabel")
+
+    perform(() => modalEditor.updateQuestion(0, { sequencingDraft: "Puppe" }))
+    save()
+    const [{ entry: sentEntry }] = emitted(CATALOG.ADD)
+    expect(sentEntry.question.items).toEqual([...items, { id: expect.any(String), label: "Puppe" }])
+    expect(modalEditor.currentQuestion.items).toEqual(sentEntry.question.items)
+  })
+
   it("shows the reason for an incomplete question and sends nothing", () => {
     perform(() => manager.openAddModal())
 

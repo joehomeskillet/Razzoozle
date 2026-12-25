@@ -1090,7 +1090,9 @@
       "emptyHeadline": "Aucun fournisseur externe",
       "empty": "L'administrateur n'a pas encore configuré de fournisseur d'IA externe.",
       "remove": "Supprimer",
-      "unavailable": "Les clés personnelles ne sont pas configurées sur cette instance. Tu n’as rien à faire."
+      "unavailable": "Les clés personnelles ne sont pas configurées sur cette instance. Tu n’as rien à faire.",
+      "removeConfirmTitle": "Supprimer la clé pour « {{label}} » ?",
+      "removeConfirmDescription": "Ta clé API enregistrée pour « {{label}} » sera supprimée. Elle ne peut pas être récupérée."
     },
     "welcome": "Bienvenue"
   },
@@ -1113,7 +1115,10 @@
     "createManySaving": "Ajout des élèves …",
     "createManyDone": "Élèves ajoutés : {{count}}.",
     "createManyRest": "Les autres noms sont encore dans le champ.",
-    "createManyClassGone": "La classe «{{name}}» n’est plus disponible. Réactive-la, ou ferme cette fenêtre et saisis à nouveau les noms restants.",
+    "createManyClassGone": "La classe «{{name}}» n’est plus disponible. Réactive-la ou abandonne les noms restants.",
+    "createManyDiscard": "Abandonner les noms restants",
+    "createManyDiscardTitle": "Abandonner les noms restants ?",
+    "createManyDiscardDescription": "Noms pas encore ajoutés : {{count}}. Ils seront effacés du champ. Les élèves déjà ajoutés sont conservés.",
     "firstNamePlaceholder": "Prénom",
     "firstNameInvalid": "Saisissez un prénom de 1 à 255 octets en UTF-8.",
     "lastNamePlaceholder": "Nom",
@@ -1161,6 +1166,7 @@
     "printScopeActiveOnly": "Élèves actifs uniquement",
     "printScopeAll": "Tous les élèves",
     "printScopeSelected": "Sélection actuelle",
+    "printSelectionEmpty": "Personne de ta sélection n’est dans cette classe. Rien ne sera imprimé.",
     "printNoClass": "Attribue d’abord les élèves à une classe",
     "printFormatSheets": "Feuilles individuelles",
     "printFormatSummary": "Feuille récapitulative pour l’enseignant",

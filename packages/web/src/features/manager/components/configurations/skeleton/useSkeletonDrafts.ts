@@ -10,44 +10,58 @@ import { useTranslation } from "react-i18next"
 
 const MAX_ASSET_BYTES = 512 * 1024
 
+/** The stored file, or null if it cannot be loaded. */
+const loadAsset = async (path: string) => {
+  try {
+    const res = await fetch(path, { cache: "no-store" })
+    return res.ok ? await res.text() : null
+  } catch {
+    // Network failure — keep the editor as it is.
+    return null
+  }
+}
+
+/** Editor text, prefilled from the served file while that one is switched on. */
+function useAssetDraft(path: string, enabled: boolean) {
+  const [draft, setDraft] = useState("")
+  // Typed text wins over a stored file that arrives later.
+  const edited = useRef(false)
+
+  useEffect(() => {
+    if (!enabled) return
+    let cancelled = false
+    void loadAsset(path).then((text) => {
+      if (text !== null && !cancelled && !edited.current) setDraft(text)
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [path, enabled])
+
+  const edit = (value: string) => {
+    edited.current = true
+    setDraft(value)
+  }
+  const clear = () => {
+    edited.current = false
+    setDraft("")
+  }
+
+  return { draft, edit, clear }
+}
+
 export function useSkeletonDrafts() {
   const { socket } = useSocket()
   const { t } = useTranslation()
   const { theme } = useThemeStore()
 
-  const [cssDraft, setCssDraft] = useState("")
-  const [jsDraft, setJsDraft] = useState("")
+  const css = useAssetDraft("/theme/skeleton.css", theme.customCssEnabled)
+  const js = useAssetDraft("/theme/skeleton.js", theme.customJsEnabled)
   const [savingKind, setSavingKind] = useState<"css" | "js" | null>(null)
   const savingKindRef = useRef<"css" | "js" | null>(null)
   const [resetting, setResetting] = useState(false)
   const resettingRef = useRef(false)
-
-  // Prefill editors from live, served files if enabled
-  useEffect(() => {
-    let cancelled = false
-
-    const load = async (path: string, set: (value: string) => void) => {
-      try {
-        const res = await fetch(path, { cache: "no-store" })
-        if (!res.ok) {
-          return
-        }
-        const text = await res.text()
-        if (!cancelled) {
-          set(text)
-        }
-      } catch {
-        // Network/parse failure — keep empty editor
-      }
-    }
-
-    if (theme.customCssEnabled) void load("/theme/skeleton.css", setCssDraft)
-    if (theme.customJsEnabled) void load("/theme/skeleton.js", setJsDraft)
-
-    return () => {
-      cancelled = true
-    }
-  }, [theme.customCssEnabled, theme.customJsEnabled])
 
   useEvent(EVENTS.MANAGER.SET_SKELETON_ASSET_SUCCESS, ({ kind }) => {
     savingKindRef.current = null
@@ -62,8 +76,8 @@ export function useSkeletonDrafts() {
   useEvent(EVENTS.MANAGER.RESET_SKELETON_SUCCESS, () => {
     resettingRef.current = false
     setResetting(false)
-    setCssDraft("")
-    setJsDraft("")
+    css.clear()
+    js.clear()
     toast.success(t("manager:skeleton.toast.reset"))
   })
 
@@ -80,7 +94,7 @@ export function useSkeletonDrafts() {
   })
 
   const save = (kind: "css" | "js") => {
-    const text = kind === "css" ? cssDraft : jsDraft
+    const text = kind === "css" ? css.draft : js.draft
     const byteLen = new TextEncoder().encode(text).byteLength
 
     if (byteLen > MAX_ASSET_BYTES) {
@@ -109,10 +123,10 @@ export function useSkeletonDrafts() {
   }
 
   return {
-    cssDraft,
-    setCssDraft,
-    jsDraft,
-    setJsDraft,
+    cssDraft: css.draft,
+    setCssDraft: css.edit,
+    jsDraft: js.draft,
+    setJsDraft: js.edit,
     savingKind,
     resetting,
     save,

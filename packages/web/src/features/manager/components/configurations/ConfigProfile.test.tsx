@@ -1,4 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
@@ -77,8 +78,9 @@ vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
   ),
 }))
 vi.mock("react-i18next", () => {
-  const t = (key: string, options?: { defaultValue?: string }) =>
-    key.includes(":") ? key : (options?.defaultValue ?? key)
+  const t = (key: string, options?: { defaultValue?: string; label?: string }) =>
+    key === "manager:profile.aiKeys.removeConfirmTitle" ? `${key} ${options?.label}`
+      : key.includes(":") ? key : (options?.defaultValue ?? key)
   const translation = { t, i18n: { t } }
   return { useTranslation: () => translation }
 })
@@ -154,10 +156,12 @@ const saveButton = () =>
     Button,
     (props) => props.children === "manager:ai.saveKey",
   )
-const removeButton = () =>
-  findProps(profile(), Button, (props) =>
-    Children.toArray(props.children).includes("manager:profile.aiKeys.remove"),
-  )
+const removeDialog = () => findProps(profile(), AlertDialog, () => true)
+const removeButton = () => {
+  const trigger = removeDialog()?.trigger
+  return isValidElement<ComponentProps<typeof Button>>(trigger) ? trigger.props : undefined
+}
+const confirmRemoval = () => removeDialog()?.onConfirm()
 const configuredStatus = () =>
   findProps(
     profile(),
@@ -180,7 +184,7 @@ describe("ConfigProfile personal AI keys", () => {
   it("shows why the fields are disabled and avoids an error toast when keys are unavailable", async () => {
     mountProfile()
     await ack(EVENTS.USER.GET_AI_KEY_STATUS, { status: { external: true } })
-    removeButton()?.onClick?.({} as never)
+    confirmRemoval()
     receive(EVENTS.AI.ERROR, "errors:ai.userKeysUnavailable")
     await ack(EVENTS.USER.DELETE_AI_KEY, {
       error: "errors:ai.userKeysUnavailable",
@@ -288,7 +292,7 @@ describe("ConfigProfile personal AI keys", () => {
   it("waits for the key status and the acknowledgement before confirming removal", async () => {
     mountProfile()
     await ack(EVENTS.USER.GET_AI_KEY_STATUS, { status: { external: true } })
-    removeButton()?.onClick?.({} as never)
+    confirmRemoval()
 
     expect(request(EVENTS.USER.DELETE_AI_KEY).payload).toEqual({
       providerId: "external",
@@ -305,6 +309,21 @@ describe("ConfigProfile personal AI keys", () => {
       "manager:profile.aiKeys.removed",
     )
     expect(removeButton()).toBeUndefined()
+  })
+
+  it("asks with the provider's name before it removes a stored key", async () => {
+    mountProfile()
+    await ack(EVENTS.USER.GET_AI_KEY_STATUS, { status: { external: true } })
+    const button = removeButton() ?? findProps(profile(), Button, (props) =>
+      Children.toArray(props.children).includes("manager:profile.aiKeys.remove"))
+    button?.onClick?.({} as never)
+
+    expect(mocks.requests.filter(({ event }) => event === EVENTS.USER.DELETE_AI_KEY)).toEqual([])
+    expect(removeDialog()?.title).toBe("manager:profile.aiKeys.removeConfirmTitle Test provider")
+    expect(removeDialog()?.confirmDisabled).toBe(false)
+    confirmRemoval()
+    expect(request(EVENTS.USER.DELETE_AI_KEY).payload).toEqual({ providerId: "external" })
+    expect(removeDialog()?.confirmDisabled).toBe(true)
   })
 
   it("does not display raw errors from an older server", async () => {

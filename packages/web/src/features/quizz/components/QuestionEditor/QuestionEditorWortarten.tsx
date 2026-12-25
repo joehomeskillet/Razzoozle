@@ -80,8 +80,7 @@ const QuestionEditorWortarten = () => {
       sentenceEdit.current = null
       updateQuestion(currentIndex, {
         disabledTokens: disabledTokens.filter((idx) => idx !== tokenIndex),
-        // Saving stores 0 for an unused word, so that value is no real choice.
-        solutions: tokens.map((_, i) => (i === tokenIndex ? solutions[i] || -1 : solutions[i] ?? -1)),
+        solutions: tokens.map((_, i) => solutions[i] ?? -1),
       })
     }
   }

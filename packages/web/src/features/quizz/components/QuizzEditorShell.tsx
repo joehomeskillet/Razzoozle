@@ -387,6 +387,8 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
       control = field === "segments"
         ? byTestId(`fillblank-segment-${index}`) ?? byTestId("fillblank-segment-trailing")
         : byTestId(`droppin-${String(activeIssue.path[2] ?? "x")}-${index}`) ?? byTestId("droppin-add-zone")
+    } else if (field === "sequencingDraft" || field === "sentenceDraft") {
+      control = byTestId(field === "sequencingDraft" ? "sequencing-new-item" : "sentence-builder-sentence")
     } else if (field === "chunks" || field === "items" || field === "correctOrder") {
       const placeholder = {
         chunks: "quizz:sentenceBuilder.chunkPlaceholder", items: "quizz:sequencing.itemPlaceholder",

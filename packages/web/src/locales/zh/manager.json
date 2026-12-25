@@ -1090,7 +1090,9 @@
       "emptyHeadline": "无外部提供商",
       "empty": "管理员尚未设置任何外部 AI 提供商。",
       "remove": "移除",
-      "unavailable": "此实例尚未配置个人密钥。你无需进行任何操作。"
+      "unavailable": "此实例尚未配置个人密钥。你无需进行任何操作。",
+      "removeConfirmTitle": "要移除“{{label}}”的密钥吗？",
+      "removeConfirmDescription": "你为“{{label}}”保存的 API 密钥将被删除，且无法恢复。"
     },
     "welcome": "欢迎"
   },
@@ -1113,7 +1115,10 @@
     "createManySaving": "正在添加学生…",
     "createManyDone": "已添加学生：{{count}}。",
     "createManyRest": "其余姓名仍在输入框中。",
-    "createManyClassGone": "班级“{{name}}”已不可用。请重新启用，或关闭此窗口后重新输入其余姓名。",
+    "createManyClassGone": "班级“{{name}}”已不可用。请重新启用，或放弃其余姓名。",
+    "createManyDiscard": "放弃其余姓名",
+    "createManyDiscardTitle": "要放弃其余姓名吗？",
+    "createManyDiscardDescription": "尚未添加的姓名：{{count}}。它们将从输入框中删除。已添加的学生会保留。",
     "firstNamePlaceholder": "名",
     "firstNameInvalid": "请输入 UTF-8 编码下长度为 1 至 255 字节的名字。",
     "lastNamePlaceholder": "姓",
@@ -1161,6 +1166,7 @@
     "printScopeActiveOnly": "仅启用中的学生",
     "printScopeAll": "全部学生",
     "printScopeSelected": "当前所选",
+    "printSelectionEmpty": "你选择的学生都不在这个班级中。不会打印任何内容。",
     "printNoClass": "请先将学生分配到班级",
     "printFormatSheets": "单人纸张",
     "printFormatSummary": "教师汇总单",

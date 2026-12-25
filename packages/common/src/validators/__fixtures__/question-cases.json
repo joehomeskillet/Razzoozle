@@ -1891,6 +1891,25 @@
     }
   },
   {
+    "name": "true/false with two equal answers is read-only",
+    "valid": false,
+    "readable": true,
+    "expectedError": "errors:quizz.duplicateAnswer",
+    "question": {
+      "question": "Is the sky blue?",
+      "type": "boolean",
+      "answers": [
+        "Wahr",
+        " Wahr \ufeff"
+      ],
+      "solutions": [
+        0
+      ],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
     "name": "fill-blank with a repeated option is read-only",
     "valid": false,
     "readable": true,

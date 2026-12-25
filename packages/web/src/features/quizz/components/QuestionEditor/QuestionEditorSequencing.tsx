@@ -1,4 +1,5 @@
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { MAX_SEQUENCING_ITEMS } from "@razzoozle/web/features/quizz/pendingEntry"
 import { ArrowDown, ArrowUp, Minus, Plus } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { v7 as uuid } from "uuid"
@@ -22,7 +23,7 @@ const QuestionEditorSequencing = () => {
   }
 
   const addItem = () => {
-    if (items.length >= 16) {
+    if (items.length >= MAX_SEQUENCING_ITEMS) {
       return
     }
     const trimmedLabel = newItemLabel.trim()
@@ -80,6 +81,7 @@ const QuestionEditorSequencing = () => {
         <div className="flex gap-2">
           <input
             type="text"
+            data-testid="sequencing-new-item"
             value={newItemLabel}
             onChange={(e) => updateQuestion(currentIndex, { sequencingDraft: e.target.value || undefined })}
             onKeyDown={(e) => {
@@ -95,7 +97,7 @@ const QuestionEditorSequencing = () => {
           <button
             type="button"
             onClick={addItem}
-            disabled={items.length >= 16 || !newItemLabel.trim()}
+            disabled={items.length >= MAX_SEQUENCING_ITEMS || !newItemLabel.trim()}
             aria-label={t("quizz:sequencing.addItem", {
               defaultValue: "Add item",
             })}

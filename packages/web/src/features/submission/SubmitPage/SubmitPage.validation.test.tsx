@@ -1,12 +1,14 @@
 // Field errors on /submit: one message, no validation toast, and a question
 // error leaves once the editor changes that question. The type chooser sits
 // once, before the question.
+import { EVENTS } from "@razzoozle/common/constants"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import {
   button,
   cleanup,
   click,
+  emitted,
   find,
   findAll,
   focused,
@@ -177,6 +179,31 @@ it("shows, focuses and scrolls to a slider error at its own field", () => {
 
   type((props) => props.name === "min", "200")
   expectErrorAt("min", "errors:quizz.sliderRange")
+})
+
+it("submits a typed sentence whose chunks were not generated yet", () => {
+  renderForm()
+  const type = (match: (props: Record<string, unknown>) => boolean, value: string) => {
+    const field = find(match)
+    perform(() => field.onChange({ target: { value } }))
+  }
+  type((props) => props.id === "submit-submitted-by", "Ada")
+  type((props) => props["aria-label"] === "quizz:question.inputLabel", "Bilde den Satz")
+  click(find((props) => props["data-testid"] === "question-type-trigger"))
+  clickInBody("question-type-option-sentence-builder")
+
+  type((props) => props["data-testid"] === "sentence-builder-sentence", "Hund")
+  clickSubmit()
+  expect(emitted(EVENTS.MANAGER.SUBMIT_QUESTION)).toEqual([])
+  expect(focused.at(-1)).toBe("submit-section-answers:field")
+  expect(findAll((props) => directText(props.children) === "errors:quizz.tooFewChunks")).toHaveLength(1)
+
+  type((props) => props["data-testid"] === "sentence-builder-sentence", "Der Hund bellt")
+  Object.assign(window, { setTimeout, clearTimeout })
+  clickSubmit()
+  const [{ question }] = emitted(EVENTS.MANAGER.SUBMIT_QUESTION)
+  expect(question.chunks).toEqual(["Der", "Hund", "bellt"])
+  expect(question).not.toHaveProperty("sentenceDraft")
 })
 
 it("places the question type once, before the question section", () => {

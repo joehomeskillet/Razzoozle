@@ -1090,7 +1090,9 @@
       "emptyHeadline": "Keine externen Anbieter",
       "empty": "Der Administrator hat noch keine externen KI-Anbieter eingerichtet.",
       "remove": "Entfernen",
-      "unavailable": "Eigene Schlüssel sind auf dieser Instanz nicht eingerichtet. Du musst nichts tun."
+      "unavailable": "Eigene Schlüssel sind auf dieser Instanz nicht eingerichtet. Du musst nichts tun.",
+      "removeConfirmTitle": "Schlüssel für «{{label}}» entfernen?",
+      "removeConfirmDescription": "Dein gespeicherter API-Schlüssel für «{{label}}» wird gelöscht. Er lässt sich nicht wiederherstellen."
     },
     "welcome": "Willkommen"
   },
@@ -1113,7 +1115,10 @@
     "createManySaving": "Schüler werden angelegt …",
     "createManyDone": "Angelegte Schüler: {{count}}.",
     "createManyRest": "Die übrigen Namen stehen noch im Feld.",
-    "createManyClassGone": "Die Klasse «{{name}}» ist nicht mehr verfügbar. Aktiviere sie wieder oder schliesse das Fenster und erfasse die übrigen Namen neu.",
+    "createManyClassGone": "Die Klasse «{{name}}» ist nicht mehr verfügbar. Aktiviere sie wieder oder verwirf die übrigen Namen.",
+    "createManyDiscard": "Übrige Namen verwerfen",
+    "createManyDiscardTitle": "Übrige Namen verwerfen?",
+    "createManyDiscardDescription": "Noch nicht angelegte Namen: {{count}}. Sie werden aus dem Feld gelöscht. Angelegte Schüler bleiben erhalten.",
     "firstNamePlaceholder": "Vorname",
     "firstNameInvalid": "Gib einen Vornamen mit 1 bis 255 UTF-8-Bytes ein.",
     "lastNamePlaceholder": "Nachname",
@@ -1161,6 +1166,7 @@
     "printScopeActiveOnly": "Nur aktive Schüler",
     "printScopeAll": "Alle Schüler",
     "printScopeSelected": "Aktuell ausgewählte",
+    "printSelectionEmpty": "Von deiner Auswahl ist niemand in dieser Klasse. Es wird nichts gedruckt.",
     "printNoClass": "Ordne die Schüler zuerst einer Klasse zu",
     "printFormatSheets": "Einzelblätter",
     "printFormatSummary": "Gesamtblatt für Lehrperson",

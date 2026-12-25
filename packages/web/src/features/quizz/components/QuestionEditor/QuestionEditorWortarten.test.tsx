@@ -149,6 +149,23 @@ it("asks for the word class again when a saved unused word is switched on", asyn
   expect(editor.currentQuestion).toMatchObject({ solutions: [0, -1], disabledTokens: [] })
 })
 
+it("keeps the first word class when a word is switched off and on again", async () => {
+  await mount({ ...question, posSet: ["Nomen", "Verb"], solutions: [1, 0], disabledTokens: [] })
+
+  click(find((props) => props["data-testid"] === "wortarten-editor-disable-1"))
+  click(find((props) => props["data-testid"] === "wortarten-editor-disable-1"))
+
+  expect(editor.currentQuestion).toMatchObject({ solutions: [1, 0], disabledTokens: [] })
+  expect(editor.isDirty).toBe(false)
+})
+
+it("shows no word class for a saved unused word", async () => {
+  await mount({ ...question, solutions: [0, 0], disabledTokens: [1] })
+
+  expect(find((props) => props["data-testid"] === "wortarten-editor-pos-1").value).toBe(-1)
+  expect(editor.isDirty).toBe(false)
+})
+
 it("shows stale words without changing them until the user rebuilds the list", async () => {
   await mount({ ...question, sentence: "Anna singt" })
 
