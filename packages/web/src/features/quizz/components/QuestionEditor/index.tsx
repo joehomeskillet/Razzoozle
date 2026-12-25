@@ -153,7 +153,10 @@ const QuestionEditor = ({ excludeTypes }: QuestionEditorProps) => {
         )}
         {isVokabelliste && (
           <Reveal index={2}>
-            <QuestionEditorVokabel key={currentQuestion.id} />
+            <QuestionEditorVokabel
+              key={currentQuestion.id}
+              onReplaced={mediaGeneration.moveRequest}
+            />
           </Reveal>
         )}
       </main>

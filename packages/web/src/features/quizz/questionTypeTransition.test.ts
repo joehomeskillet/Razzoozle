@@ -157,8 +157,8 @@ describe("buildTypePatch", () => {
 
     expect(patch.type).toBe("multiple-select")
     expect(patch.answers).toEqual(["3", "4", "5", "6"])
-    // solutions has length 1 (not >= 2), so defaults to [0, 1]
-    expect(patch.solutions).toEqual([0, 1])
+    // The teacher marks the second correct answer; none is made up.
+    expect(patch.solutions).toEqual(current.solutions)
   })
 
   it("should transition to multiple-select with 2+ solutions preserved", () => {
@@ -179,7 +179,9 @@ describe("buildTypePatch", () => {
     ["choice", ["a", "b"], [5, 1], [1]],
     ["choice", ["a", "b"], [5], [0]],
     ["multiple-select", ["a", "b", "c"], [0, 0, 2, 7], [0, 2]],
-    ["multiple-select", ["a", "b"], [1, 1], [0, 1]],
+    ["multiple-select", ["a", "b"], [1, 1], [1]],
+    ["multiple-select", ["a", "b", "c"], [2, 2], [2]],
+    ["multiple-select", ["a", "b"], [5], []],
   ] as const)("switches to %s with answers %j and solutions %j → %j", (next, answers, solutions, kept) => {
     const from = next === "multiple-select" ? "choice" : "multiple-select"
     const patch = buildTypePatch({ type: from, answers: [...answers], solutions: [...solutions] }, next)
@@ -190,7 +192,7 @@ describe("buildTypePatch", () => {
   it.each([
     ["boolean", [0]],
     ["choice", [0]],
-    ["multiple-select", [0, 1]],
+    ["multiple-select", []],
   ] as const)("does not read word classes as answers when switching to %s", (next, solutions) => {
     const current = { type: "wortarten" as const, tokens: ["Hund", "rennt"], solutions: [1, 0, 1, 5] }
 
@@ -683,26 +685,32 @@ describe("getClearedNonEmptyFields", () => {
     expect(getClearedNonEmptyFields(current, patch)).not.toContain("hotspots")
   })
 
-  it("warns when a filled choice with only the first answer correct becomes multiple-select", () => {
-    const current = { type: "choice" as const, answers: ["A", "B"], solutions: [0] }
-    const patch = buildTypePatch(current, "multiple-select")
-    const lost = getClearedNonEmptyFields(current, patch)
-    expect(patch.solutions).toEqual([0, 1])
-    expect(lost).toContain("solutions")
-    expect(lost).not.toContain("answers")
+  it.each([[[2]], [[2, 2]]])("asks for a second correct answer when a choice with %j becomes multiple-select", (solutions) => {
+    const current = {
+      type: "choice" as const, question: "Welcher Planet?", answers: ["Mond", "Sonne", "Mars"],
+      solutions, cooldown: 5, time: 20,
+    }
+    const switched = { ...current, ...buildTypePatch(current, "multiple-select") }
+    const save = (question: object) =>
+      questionValidator.safeParse(dropEmptyAnswers(projectQuestionForSave(question as typeof switched)))
+
+    expect(save(switched).error?.issues[0].message).toBe("errors:quizz.solutionsMin2")
+    expect(save({ ...switched, solutions: [...switched.solutions!, 0] }).data).toMatchObject({ solutions: [2, 0] })
   })
 
-  it("does not warn when an empty choice becomes multiple-select", () => {
+  it("does not warn when an empty choice becomes multiple-select and then a slider", () => {
     const current = { type: "choice" as const, answers: ["", ""], solutions: [0] }
     const patch = buildTypePatch(current, "multiple-select")
     expect(getClearedNonEmptyFields(current, patch)).toEqual([])
+    const next = { ...current, ...patch, type: "multiple-select" as const }
+    expect(getClearedNonEmptyFields(next, buildTypePatch(next, "slider"))).toEqual([])
   })
 
   it("warns when the solution of a written true/false statement changes", () => {
     const draft = { type: "boolean" as const, answers: ["Wahr", "Falsch"], solutions: [0] }
     const written = { ...draft, question: "Die Erde ist rund." }
     const lost = (current: typeof draft) =>
-      getClearedNonEmptyFields(current, buildTypePatch(current, "multiple-select"))
+      getClearedNonEmptyFields(current, buildTypePatch(current, "poll"))
     expect(lost(written)).toEqual(["solutions"])
     expect(lost(draft)).toEqual([])
   })

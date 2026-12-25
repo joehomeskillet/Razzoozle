@@ -46,7 +46,12 @@ export function planVokabelReplacement(
   return { id, questions }
 }
 
-const QuestionEditorVokabel = () => {
+interface Props {
+  /** The list became questions; `_firstId` is the one that took over its medium. */
+  onReplaced: (_listId: string, _firstId: string) => void
+}
+
+const QuestionEditorVokabel = ({ onReplaced }: Props) => {
   const { currentQuestion, currentIndex, updateQuestion, replaceQuestionWithMany } =
     useQuizzEditor()
   const { t } = useTranslation("quizz")
@@ -87,7 +92,8 @@ const QuestionEditorVokabel = () => {
       currentQuestion,
     )
     if (!plan) return
-    replaceQuestionWithMany(plan.id, plan.questions)
+    const firstId = replaceQuestionWithMany(plan.id, plan.questions)
+    if (firstId) onReplaced(plan.id, firstId)
   }
 
   const hasValidRows = rows.some(

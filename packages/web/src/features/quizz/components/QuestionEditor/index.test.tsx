@@ -1,11 +1,13 @@
 // The real question canvas: what survives when the media card is taken away.
 import { EVENTS } from "@razzoozle/common/constants"
+import QuestionEditorAIAssist from "@razzoozle/web/features/quizz/components/QuestionEditorAIAssist"
 import {
   button,
   choice,
   cleanup,
   click,
   editor,
+  emitted,
   find,
   findAll,
   fire,
@@ -44,10 +46,19 @@ vi.mock("@razzoozle/web/features/quizz/components/MediaPickerModal", () => ({
 }))
 vi.mock(
   "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig",
-  () => ({ default: () => null }),
+  () => ({ default: () => <QuestionEditorAIAssist /> }),
 )
+vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
+  default: ({ open, children }: { open: boolean; children: ReactNode }) =>
+    open ? <div>{children}</div> : null,
+}))
 
 const PROMPT = "quizz:question.media.aiPromptPlaceholder"
+
+const typeInto = (placeholder: string, value: string) =>
+  perform(() =>
+    find((p) => p.placeholder === placeholder).onChange({ target: { value } }),
+  )
 
 beforeEach(setupDom)
 afterEach(cleanup)
@@ -72,11 +83,6 @@ it("keeps a running image generation while the question is a word list", () => {
 })
 
 describe("media requested before the word list becomes questions", () => {
-  const typeInto = (placeholder: string, value: string) =>
-    perform(() =>
-      find((p) => p.placeholder === placeholder).onChange({ target: { value } }),
-    )
-
   const requests = {
     "generated image": {
       start: () => {
@@ -145,4 +151,64 @@ describe("media requested before the word list becomes questions", () => {
     ])
     expect(new Set(editor.questions.map((q) => q.id)).size).toBe(3)
   })
+
+  it("sends a file that is still being read during the replacement", () => {
+    let read = () => {}
+    vi.stubGlobal(
+      "FileReader",
+      class {
+        result = "data:image/png;base64,AA=="
+        onload = () => {}
+        readAsDataURL() {
+          read = () => this.onload()
+        }
+      },
+    )
+    mountEditor(<QuestionEditor />, [choice("A")])
+    perform(() =>
+      find((p) => p.type === "file").onChange({
+        target: { files: [{ name: "igel.png", size: 10 }], value: "igel.png" },
+      }),
+    )
+    perform(() =>
+      editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
+    )
+    typeInto("quizz:vokabel.wordPlaceholder", "Igel")
+    typeInto("quizz:vokabel.translationPlaceholder", "hérisson")
+    click(button("quizz:vokabel.createQuestions"))
+    perform(() => read())
+    expect(emitted(EVENTS.MANAGER.SUBMIT_UPLOAD_IMAGE)).toHaveLength(1)
+    fire(EVENTS.MANAGER.UPLOAD_IMAGE_SUCCESS, { url: "/media/igel.webp" })
+
+    expect(editor.currentQuestion.media?.url).toBe("/media/igel.webp")
+  })
 })
+
+it.each(["before", "after"])(
+  "does not offer an AI text that arrives %s the word list replaced its question",
+  (arrives) => {
+    const TOPIC = "manager:ai.generate.topicPlaceholder"
+    const answer = () =>
+      fire(EVENTS.AI.QUESTION_GENERATED, {
+        question: { type: "type-answer", question: "KI", acceptedAnswers: ["x"], cooldown: 5, time: 20 },
+      })
+    mountEditor(<QuestionEditor />, [
+      { type: "type-answer", question: "A", acceptedAnswers: ["a"], cooldown: 5, time: 20 },
+    ])
+    click(button("manager:ai.generate.title"))
+    typeInto(TOPIC, "Tiere")
+    click(button("manager:ai.generate.fromTopic"))
+    if (arrives === "before") answer()
+    perform(() =>
+      editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
+    )
+    typeInto("quizz:vokabel.wordPlaceholder", "Igel")
+    typeInto("quizz:vokabel.translationPlaceholder", "hérisson")
+    click(button("quizz:vokabel.createQuestions"))
+    if (arrives === "after") answer()
+
+    expect(findAll((p) => p.placeholder === TOPIC)).toHaveLength(1)
+    expect(findAll((p) => p.children === "manager:ai.generate.preview.apply")).toEqual([])
+    expect(editor.currentQuestion).toMatchObject({ question: "Igel", acceptedAnswers: ["hérisson"] })
+  },
+)

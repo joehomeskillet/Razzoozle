@@ -161,14 +161,18 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
   const activeIssue = issue?.questionId === currentQuestion.id ? issue : null
   const snapshot = createSnapshot()
 
-  // A field issue describes the type it was found on. Questions made from a
-  // word list keep its id, so the id alone does not tell them apart.
+  // A change on one slide leaves the issue of another one in place.
+  const clearIssueOf = useCallback((questionId: string) => {
+    setIssue((current) => current?.questionId === questionId ? null : current)
+  }, [])
+
+  // A field issue describes the type it was found on.
   const lastQuestion = useRef(currentQuestion)
   useEffect(() => {
     const { id, type } = lastQuestion.current
     lastQuestion.current = currentQuestion
-    if (id === currentQuestion.id && type !== currentQuestion.type) setIssue(null)
-  }, [currentQuestion])
+    if (id === currentQuestion.id && type !== currentQuestion.type) clearIssueOf(id)
+  }, [currentQuestion, clearIssueOf])
 
   useEffect(() => {
     if (!navigator.locks) return
@@ -392,7 +396,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
         )}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row" inert={draftOffered}>
           <QuizzEditorSidebar />
-          <div ref={questionFrame} className="flex min-h-0 flex-1 flex-col overflow-hidden" onChange={() => setIssue(null)}>
+          <div ref={questionFrame} className="flex min-h-0 flex-1 flex-col overflow-hidden" onChange={() => clearIssueOf(currentQuestion.id)}>
             {activeIssue && <p id={issueId} className="shrink-0 px-3 py-1 text-sm text-state-wrong">{activeIssue.message}</p>}
             <QuestionEditor />
           </div>

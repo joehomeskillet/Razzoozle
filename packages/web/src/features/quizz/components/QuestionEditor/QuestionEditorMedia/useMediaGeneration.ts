@@ -47,6 +47,17 @@ export const useMediaGeneration = () => {
     setPending(null)
   }
 
+  // The target of a running request was replaced by another question. An upload
+  // still being read holds the same object, so that one has to change.
+  const moveRequest = (fromId: string, toId: string) => {
+    const op = pendingRef.current
+
+    if (op?.questionId === fromId) {
+      op.questionId = toId
+      setPending({ ...op })
+    }
+  }
+
   const applyImage = (kinds: MediaOp[], url: string) => {
     const op = pendingRef.current
 
@@ -259,6 +270,7 @@ export const useMediaGeneration = () => {
     setEditPrompt,
     editing: isPending("edit"),
     canEditImage,
+    moveRequest,
     handleGenerate,
     handleUploadClick,
     handleFile,

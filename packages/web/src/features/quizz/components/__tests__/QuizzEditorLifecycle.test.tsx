@@ -23,6 +23,14 @@ import QuestionEditorVokabel from "../QuestionEditor/QuestionEditorVokabel"
 import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 
 const handlers = vi.hoisted(() => new Map<string, Set<(...args: unknown[]) => void>>())
+// React decides while it loads whether the browser sends input events.
+await vi.hoisted(async () => {
+  const document = { oninput: null, createElement: () => ({ style: {} }) }
+  vi.stubGlobal("document", document)
+  vi.stubGlobal("window", { document })
+  await import("react-dom/client")
+  vi.unstubAllGlobals()
+})
 const io = vi.hoisted(() => ({
   emit: vi.fn(),
   handlers,
@@ -119,7 +127,7 @@ vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
     const { id, type } = editor.currentQuestion
     return <>
       <QuestionEditorTitle />
-      {(type as string) === "vokabelliste" ? <QuestionEditorVokabel key={id} /> : <QuestionEditorAnswers />}
+      {(type as string) === "vokabelliste" ? <QuestionEditorVokabel key={id} onReplaced={() => {}} /> : <QuestionEditorAnswers />}
       <QuestionEditorConfig />
     </>
   },
@@ -172,6 +180,7 @@ let editor: ReturnType<typeof useQuizzEditor>
 let container: DomElement
 let root: Root
 let keyboard: ((event: Partial<KeyboardEvent>) => void) | undefined
+let keyboardCaptures = false
 let router: ReturnType<typeof createTestRouter>
 
 const mount = async (...paths: string[]) => {
@@ -261,8 +270,31 @@ const typeInto = (placeholder: string, value: string) =>
 const press = (label: string) => act(() => descendants(container)
   .filter((node) => node.tagName === "BUTTON").map(propsOf)
   .find(({ children }) => children === label).onClick())
+/** The change event of any question field, once it reaches the frame around the editor. */
+const editFrame = () => act(() => descendants(container)
+  .filter((node) => node.tagName === "DIV").map(propsOf)
+  .find((props) => props?.onChange).onChange())
 const WORD = "quizz:vokabel.wordPlaceholder"
 const TRANSLATION = "quizz:vokabel.translationPlaceholder"
+
+type Listener = (event: object) => void
+const listeners = new WeakMap<object, Array<{ type: string; listener: Listener; capture: boolean }>>()
+/** Sends an event along its real path: React listens on the root element, the editor header on the window. */
+const dispatch = (target: DomElement, type: string, init: object = {}) => {
+  const path: DomElement[] = []
+  for (let node: DomElement | null = target; node; node = node.parentNode as DomElement | null) path.push(node)
+  const event = { type, target, bubbles: true, timeStamp: Date.now(), preventDefault: vi.fn(), ...init }
+  const run = (node: DomElement, capture: boolean) => {
+    for (const entry of [...(listeners.get(node) ?? [])]) {
+      if (entry.type === type && entry.capture === capture) entry.listener(event)
+    }
+  }
+  const early = keyboardCaptures
+  if (type === "keydown" && early) keyboard?.(event as unknown as KeyboardEvent)
+  for (const node of [...path].reverse()) run(node, true)
+  for (const node of path) run(node, false)
+  if (type === "keydown" && !early) keyboard?.(event as unknown as KeyboardEvent)
+}
 
 const switchType = (type: "choice" | "poll" | "vokabelliste") => act(() => {
   const option = descendants(container).find((node) => node.getAttribute("data-testid") === `switch-${type}`)!
@@ -281,7 +313,15 @@ beforeEach(() => {
     createElement: (tag: string) => {
       const element = createElement(tag)
       Object.assign(element, {
-        focus: () => { doc.activeElement = element },
+        focus: () => {
+          const previous = doc.activeElement as DomElement | null
+          doc.activeElement = element
+          if (previous && previous !== element && descendants(container).includes(previous)) dispatch(previous, "focusout")
+        },
+        addEventListener: (type: string, listener: Listener, options?: boolean | { capture?: boolean }) => {
+          const capture = typeof options === "object" ? !!options.capture : !!options
+          listeners.set(element, [...(listeners.get(element) ?? []), { type, listener, capture }])
+        },
         querySelectorAll: (selector: string) => descendants(element).filter((node) =>
           selector === "[aria-label]" ? node.hasAttribute("aria-label") : node.tagName.toLowerCase() === selector),
         querySelector: (selector: string) => descendants(element).find((node) =>
@@ -302,8 +342,10 @@ beforeEach(() => {
     cancelAnimationFrame: clearTimeout,
     location: { reload: io.reload },
     history: { state: null },
-    addEventListener: (event: string, callback: typeof keyboard) => {
-      if (event === "keydown") keyboard = callback
+    addEventListener: (event: string, callback: typeof keyboard, capture?: boolean) => {
+      if (event !== "keydown") return
+      keyboard = callback
+      keyboardCaptures = !!capture
     },
     removeEventListener: (event: string, callback: typeof keyboard) => {
       if (event === "keydown" && keyboard === callback) keyboard = undefined
@@ -548,18 +590,59 @@ it("drops the save error of a word list once its questions are created", async (
   expect(hasText(message)).toBe(false)
 })
 
+it("keeps the save error of a slide while another slide is changed", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, question: "" }, question] }))
+  act(pressSave)
+  const [message] = io.toast.error.mock.lastCall!
+  expect(hasText(message)).toBe(true)
+
+  act(() => editor.setCurrentIndex(1))
+  expect(hasText(message)).toBe(false)
+  switchType("poll")
+  act(() => click("quizz:typechange.confirmButton"))
+  expect(editor.currentQuestion.type).toBe("poll")
+  editFrame()
+  act(() => editor.setCurrentIndex(0))
+  expect(hasText(message)).toBe(true)
+
+  editFrame()
+  expect(hasText(message)).toBe(false)
+})
+
+const timeField = () => descendants(container)
+  .find((node) => node.tagName === "INPUT" && propsOf(node)?.max === 120)!
+const pressSaveIn = (field: DomElement) => {
+  act(() => (field as unknown as HTMLElement).focus())
+  act(() => dispatch(field, "keydown", { ctrlKey: true, key: "s" }))
+}
+
 it("saves the limited answer time when Ctrl+S is pressed inside the field", async () => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
   const time = () => inputs("max", 120)[0]
   act(() => time().onChange({ target: { value: "150" } }))
-  act(() => {
-    time().onKeyDown({ ctrlKey: true, key: "s" })
-    pressSave()
-  })
+  pressSaveIn(timeField())
 
   expect(time().value).toBe("120")
   expect(sent(EVENTS.QUIZZ.UPDATE)[0].questions[0].time).toBe(120)
+})
+
+it("keeps the times of both slides when Ctrl+S in the field leads to an error on the other one", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [question, { ...question, question: "" }] }))
+  act(() => inputs("max", 120)[0].onChange({ target: { value: "150" } }))
+  const former = timeField()
+  pressSaveIn(former)
+
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  expect(editor.currentIndex).toBe(1)
+  await act(async () => {
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("quizz:question.inputLabel"))
+  })
+  expect(timeField()).not.toBe(former)
+  expect(editor.questions.map((item) => item.time)).toEqual([120, 20])
+  expect(inputs("max", 120)[0].value).toBe("20")
 })
 
 it("does not carry an uncommitted answer time over to another slide", async () => {

@@ -236,7 +236,7 @@ describe("buildTypePatch — Characterization Matrix", () => {
       expect(patch.solutions).toEqual([0, 2])
     })
 
-    it("multiple-select: defaults answers/solutions when < 2", () => {
+    it("multiple-select: defaults answers when < 2 and adds no solution", () => {
       const current = {
         type: "choice" as const,
         answers: ["A"],
@@ -246,7 +246,7 @@ describe("buildTypePatch — Characterization Matrix", () => {
 
       expect(patch.type).toBe("multiple-select")
       expect(patch.answers).toEqual(["", ""])
-      expect(patch.solutions).toEqual([0, 1])
+      expect(patch.solutions).toEqual([0])
     })
   })
 

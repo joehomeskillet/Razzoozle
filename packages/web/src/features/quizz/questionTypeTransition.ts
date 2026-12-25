@@ -193,11 +193,11 @@ function specificFields(
         current.answers && current.answers.length >= 2
           ? current.answers
           : ["", ""]
-      const solutions = keptSolutions(current, answers.length)
       return {
         type: "multiple-select",
         answers,
-        solutions: solutions.length >= 2 ? solutions : [0, 1],
+        // Fewer than two cannot be saved: the teacher marks what is missing.
+        solutions: keptSolutions(current, answers.length),
       }
     }
     case "type-answer":
@@ -339,7 +339,8 @@ export function getClearedNonEmptyFields(
   options?: TypePatchOptions,
 ): string[] {
   // A new question has no type yet. It is the choice default, including solutions [0].
-  const seed = projectType({}, current.type ?? "choice", options)
+  // Multiple-select takes that [0] over from it.
+  const seed = projectType({ solutions: [0] }, current.type ?? "choice", options)
   const untouched = isUntouchedDraft(current, seed) &&
     (current.type !== "mathematik" || isValueEmpty(current.question))
   // The answers of a true/false statement are always the seed labels, so a
