@@ -16,6 +16,7 @@ export interface WordCloudItem {
 export interface WordCloudDisplayProps {
   words: WordCloudItem[]
   onSubmitWord?: (text: string) => void
+  examples?: boolean
   disabled?: boolean
   textField?: TextAnswerFieldProps
   maxWords?: number
@@ -26,6 +27,7 @@ export interface WordCloudDisplayProps {
 export function WordCloudDisplay({
   words,
   onSubmitWord,
+  examples = Boolean(onSubmitWord),
   disabled = false,
   textField,
   maxWords = 50,
@@ -45,7 +47,7 @@ export function WordCloudDisplay({
   }
 
   const displayedWords = words.slice(0, maxWords)
-  const maxCount = Math.max(1, ...words.map((w) => w.count))
+  const maxCount = examples ? 1 : Math.max(1, ...words.map((w) => w.count))
 
   return (
     <div
@@ -94,7 +96,13 @@ export function WordCloudDisplay({
         </form>
       )}
 
-      {displayedWords.length === 0 ? (
+      {examples && displayedWords.length > 0 && (
+        <p className="w-full text-center text-sm font-semibold text-field-ink">
+          {t("game:examples")}
+        </p>
+      )}
+
+      {displayedWords.length === 0 ? !examples && (
         <p
           className="text-center text-sm font-medium text-[color:var(--game-fg)]/70"
           data-testid={`${testIdPrefix}word-cloud-empty`}
@@ -106,11 +114,14 @@ export function WordCloudDisplay({
       ) : (
         displayedWords.map((item, idx) => {
           // Scale font size by count, then shrink overly long words/ideas so they fit mobile viewports.
-          const weightRatio = item.count / maxCount
+          const hasCount = !examples && item.count > 0
+          const weightRatio = hasCount ? item.count / maxCount : 0
           const baseRem = 1 + weightRatio * 1.5
           const lengthScale = item.text.length > 18 ? 18 / item.text.length : 1
           const fontSizeRem = Math.max(0.875, baseRem * lengthScale).toFixed(2)
-          const colorClass = ANSWERS_COLORS[idx % ANSWERS_COLORS.length]
+          const colorClass = examples
+            ? "border border-hairline bg-field-cream text-field-ink"
+            : ANSWERS_COLORS[idx % ANSWERS_COLORS.length]
 
           return (
             <span
@@ -121,14 +132,14 @@ export function WordCloudDisplay({
                 colorClass,
               )}
               data-testid={`${testIdPrefix}word-cloud-item-${item.text}`}
-              aria-label={t("game:wordCloud.wordAria", {
+              aria-label={hasCount ? t("game:wordCloud.wordAria", {
                 defaultValue: "{{text}} ({{count}} Nennungen)",
                 text: item.text,
                 count: item.count,
-              })}
+              }) : undefined}
             >
               <span className="min-w-0 wrap-anywhere">{item.text}</span>
-              <span className="shrink-0 text-xs opacity-75">({item.count})</span>
+              {hasCount && <span className="shrink-0 text-xs opacity-75">({item.count})</span>}
             </span>
           )
         })

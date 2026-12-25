@@ -30,6 +30,10 @@
   "rejoin": "Volver a entrar",
   "resultBehind": ", detrás de ",
   "resultTop": "Estás en ",
+  "scoring": {
+    "doublePoints": "Puntos dobles",
+    "practice": "Práctica sin puntos"
+  },
   "startGame": "Iniciar juego",
   "streak": {
     "bonus": "Bonus ×2",
@@ -760,7 +764,8 @@
     "yourAnswer": "Tu respuesta: {{answer}}",
     "yourValue": "Tu valor: {{value}}",
     "correctValue": "Valor correcto",
-    "noAnswer": "No has enviado ninguna respuesta"
+    "noAnswer": "No has enviado ninguna respuesta",
+    "noAnswers": "No hay respuestas"
   },
   "podium": {
     "firstPlace": "1.er puesto",
@@ -845,6 +850,7 @@
     "finished": "Práctica terminada",
     "notRanked": "Sin ranking — solo práctica"
   },
+  "examples": "Ejemplos",
   "wordCloud": {
     "thanks": "¡Gracias por tu palabra!",
     "noAnswer": "No has enviado ninguna palabra",
@@ -857,7 +863,7 @@
     "thanks": "¡Gracias por tu idea!",
     "noIdea": "No has enviado ninguna idea",
     "inputPlaceholder": "Comparte tu idea...",
-    "addIdea": "Agregar idea",
+    "addIdea": "Enviar idea",
     "emptyState": "Sin ideas aún. ¡Sé el primero!",
     "upvoteAria": "Apoya la idea '{{text}}' ({{count}} votos)"
   },

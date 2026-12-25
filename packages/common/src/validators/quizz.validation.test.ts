@@ -18,6 +18,7 @@ interface QuestionFixtureCase {
   expectedUnit?: string
   expectedAbsent?: string[]
   readable?: boolean
+  expectedAnswers?: string[]
   question: Record<string, unknown>
 }
 
@@ -62,6 +63,9 @@ describe("questionValidator - shared fixture parity cases", () => {
     if (result.success) {
       if (testCase.expectedUnit !== undefined) {
         expect(result.data.unit).toBe(testCase.expectedUnit)
+      }
+      if (testCase.expectedAnswers !== undefined) {
+        expect(result.data.answers).toEqual(testCase.expectedAnswers)
       }
       for (const field of testCase.expectedAbsent ?? []) {
         expect(result.data).not.toHaveProperty(field)

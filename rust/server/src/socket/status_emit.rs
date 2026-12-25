@@ -2147,6 +2147,8 @@ pub(crate) mod tests {
         assert_eq!(
             status_to_experience_phase(&GameStatus::SelectAnswer(SelectAnswerData {
                 question: "x".into(),
+                bonus: None,
+                practice: None,
                 answers: None,
                 display_order: None,
                 media: None,
@@ -2220,6 +2222,7 @@ pub(crate) mod tests {
                 streak: None,
                 streak_bonus: None,
                 bonus: None,
+                practice: None,
                 first_correct: None,
                 poll: None,
                 achievements: None,
@@ -2470,6 +2473,7 @@ pub(crate) mod tests {
                 streak: None,
                 streak_bonus: None,
                 bonus: None,
+                practice: None,
                 first_correct: None,
                 poll: None,
                 achievements: None,

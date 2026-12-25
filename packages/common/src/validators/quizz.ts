@@ -183,8 +183,6 @@ const buildQuestionValidator = (strict: boolean) => {
             text("errors:quizz.answerEmpty"),
             { error: "errors:quizz.tooFewAnswers" },
           )
-          // The superRefine below requires two, except for a micro-lesson.
-          .min(1, "errors:quizz.tooFewAnswers")
           .max(4, "errors:quizz.tooManyAnswers")
           .optional(),
         // Lenient at the base (an empty array is allowed here) so the per-type
@@ -317,7 +315,12 @@ const buildQuestionValidator = (strict: boolean) => {
       { error: "errors:quizz.invalidPayload" },
     )
     .superRefine((q, ctx) => {
-      if (q.answers?.length === 1 && q.type !== "micro-lesson") {
+      if (
+        q.answers &&
+        q.type !== "word-cloud" &&
+        q.type !== "brainstorm" &&
+        q.answers.length < (q.type === "micro-lesson" ? 1 : 2)
+      ) {
         ctx.addIssue({
           code: "custom",
           message: "errors:quizz.tooFewAnswers",
@@ -744,12 +747,8 @@ const buildQuestionValidator = (strict: boolean) => {
             }
           })
         }
-      } else if (
-        q.type === "poll" ||
-        q.type === "word-cloud" ||
-        q.type === "brainstorm"
-      ) {
-        // Unscored formats need (seed) answers.
+      } else if (q.type === "poll") {
+        // Polls need options even though they are unscored.
         if (!q.answers) {
           ctx.addIssue({
             code: "custom",
@@ -766,9 +765,9 @@ const buildQuestionValidator = (strict: boolean) => {
             path: ["answers"],
           })
         }
-      } else if (q.type !== "confidence") {
+      } else if (q.type !== "confidence" && q.type !== "word-cloud" && q.type !== "brainstorm") {
         // Choice / boolean / unspecified: allow >=1 solution (existing data compat).
-        // Confidence is unscored and needs no extra fields.
+        // Confidence, word cloud and brainstorm are unscored and need no extra fields.
         checkAnswerSolutions(1, "errors:quizz.noSolution", false)
       }
 
@@ -809,6 +808,15 @@ const dropUnusedFields = (value: unknown) => {
   for (const [types, fields] of typeSpecificFields) {
     if (typeof type === "string" && types.includes(type)) continue
     for (const field of fields) delete question[field]
+  }
+  // The editor sends blank slots for optional examples.
+  if (
+    (type === "word-cloud" || type === "brainstorm") &&
+    Array.isArray(question.answers) && question.answers.length <= 4
+  ) {
+    question.answers = question.answers.filter(
+      (answer) => typeof answer !== "string" || answer.trim() !== "",
+    )
   }
   return question
 }

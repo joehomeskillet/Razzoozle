@@ -57,6 +57,7 @@ const Result = ({
     streak,
     streakBonus,
     bonus,
+    practice,
     firstCorrect,
     poll,
     achievements,
@@ -202,14 +203,22 @@ const Result = ({
         >
           <VerdictIcon className={clsx(
             "aspect-square w-full",
-            audience === "player" ? "max-h-16 sm:max-h-36 md:max-h-60" :
-              dropPin ? "max-h-36 sm:max-h-60" : "max-h-60",
+            audience === "player" ? "max-h-16 sm:max-h-36" : dropPin && "max-h-36",
+            // The drop-pin picture needs the height below 54rem.
+            dropPin
+              ? "[@media(height>=54rem)]:md:max-h-60"
+              : audience === "player" ? "md:max-h-60" : "max-h-60",
           )} />
         </motion.div>
       )}
       <h2 className="mt-1 text-center text-4xl font-bold text-[color:var(--game-fg)] md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]">
         {t(message)}
       </h2>
+      {audience === "player" && practice && (
+        <p className="mt-1 text-center text-sm font-semibold text-field-ink">
+          {t("game:scoring.practice")}
+        </p>
+      )}
 
       {/* client reveal: type-answer slider mathematik fill-blank matching */}
       {(submittedNumber != null || submittedText) && (
@@ -408,7 +417,7 @@ const Result = ({
         </motion.div>
       ) : !poll && dropPin ? (
         <>
-          <DropPinReveal {...dropPin} className="mt-4 px-4" />
+          <DropPinReveal {...dropPin} className="mt-4 px-4 [@media(height<54rem)]:max-w-lg" />
           {audience === "player" && (
             <p className="mt-1 text-center text-sm text-field-ink">{t("game:dropPin.markedOnScreen")}</p>
           )}

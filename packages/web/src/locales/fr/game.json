@@ -30,6 +30,10 @@
   "rankSuffix": "e place",
   "resultBehind": ", derrière ",
   "resultTop": "Tu es à la ",
+  "scoring": {
+    "doublePoints": "Points doublés",
+    "practice": "Exercice sans points"
+  },
   "startGame": "Démarrer la partie",
   "usernamePlaceholder": "Ton nom",
   "waitingForAnswers": "En attente des réponses des joueurs",
@@ -760,7 +764,8 @@
     "yourAnswer": "Ta réponse : {{answer}}",
     "yourValue": "Ta valeur : {{value}}",
     "correctValue": "Bonne valeur",
-    "noAnswer": "Aucune réponse envoyée"
+    "noAnswer": "Aucune réponse envoyée",
+    "noAnswers": "Aucune réponse"
   },
   "podium": {
     "firstPlace": "1re place",
@@ -845,6 +850,7 @@
     "finished": "Entraînement terminé",
     "notRanked": "Non classé — entraînement seul"
   },
+  "examples": "Exemples",
   "wordCloud": {
     "thanks": "Merci pour ton mot !",
     "noAnswer": "Aucun mot envoyé",
@@ -857,7 +863,7 @@
     "thanks": "Merci pour ton idée !",
     "noIdea": "Aucune idée envoyée",
     "inputPlaceholder": "Partage ton idée...",
-    "addIdea": "Ajouter une idée",
+    "addIdea": "Envoyer l’idée",
     "emptyState": "Aucune idée soumise pour le moment. Sois le premier!",
     "upvoteAria": "Soutenir l'idée '{{text}}' ({{count}} votes)"
   },

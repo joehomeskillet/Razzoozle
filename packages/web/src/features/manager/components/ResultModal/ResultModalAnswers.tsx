@@ -224,7 +224,7 @@ const ResultModalAnswers = () => {
                     className={questionResult.hotspotSpace === "image" ? "block max-h-56 w-auto max-w-full" : "h-full w-full object-contain"}
                   />
                   {zones?.map(({ x, y, w, h }, i) => (
-                    <div key={i} className="absolute border-2 border-status-online-text bg-status-online-bg/50" style={{
+                    <div key={i} className="absolute border-3 border-status-online-text" style={{
                       left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%`,
                     }} />
                   ))}

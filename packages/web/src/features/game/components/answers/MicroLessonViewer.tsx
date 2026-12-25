@@ -3,6 +3,7 @@ import clsx from "clsx"
 import { ChevronLeft, ChevronRight, CheckCircle } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
+import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 
 export interface MicroLessonSlide {
@@ -29,6 +30,7 @@ export function MicroLessonViewer({
   className,
 }: MicroLessonViewerProps) {
   const { t } = useTranslation()
+  const player = useGameAudience() === "player"
   const [currentIndex, setCurrentIndex] = useState(0)
 
   const currentSlide = slides[currentIndex]
@@ -62,7 +64,7 @@ export function MicroLessonViewer({
       data-testid={`${testIdPrefix}microlesson-container`}
     >
       {/* Header & Progress Indicator */}
-      {slides.length > 1 && (
+      {player && slides.length > 1 && (
         <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-4">
           <span className="text-sm font-semibold text-[color:var(--game-fg)]/70">
             {t("game:microLesson.slideCounter", {
@@ -120,24 +122,27 @@ export function MicroLessonViewer({
           </div>
         )}
 
-        <p className="whitespace-pre-line text-base text-[color:var(--game-fg)]/70">
+        <p className={clsx("whitespace-pre-line text-field-ink", player ? "text-base" : "text-3xl")}>
           {currentSlide.content}
         </p>
       </div>
 
       {/* Controls Footer */}
       <StageAction className="max-w-4xl flex-col px-4">
-        <div className="flex items-center justify-between gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={disabled || isFirst}
-            onClick={handlePrev}
-            data-testid={`${testIdPrefix}microlesson-prev`}
-          >
-            <ChevronLeft className="mr-1 h-4 w-4" />
-            {t("game:microLesson.prev", { defaultValue: "Zurück" })}
-          </Button>
+        <div className="flex items-center justify-end gap-2">
+          {slides.length > 1 && (
+            <Button
+              className="mr-auto"
+              type="button"
+              variant="secondary"
+              disabled={disabled || isFirst}
+              onClick={handlePrev}
+              data-testid={`${testIdPrefix}microlesson-prev`}
+            >
+              <ChevronLeft className="mr-1 h-4 w-4" />
+              {t("game:microLesson.prev", { defaultValue: "Zurück" })}
+            </Button>
+          )}
 
           <Button
             type="button"
@@ -149,7 +154,7 @@ export function MicroLessonViewer({
             {isLast ? (
               <>
                 <CheckCircle className="mr-1 h-4 w-4" />
-                {t("game:microLesson.complete", { defaultValue: "Lektion abschließen" })}
+                {t("game:microLesson.complete", { defaultValue: "Lektion abschliessen" })}
               </>
             ) : (
               <>

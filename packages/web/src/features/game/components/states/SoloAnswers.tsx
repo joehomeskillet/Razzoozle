@@ -511,7 +511,9 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   const contributions = [...(question.answers ?? []), ...(ownText ? [ownText] : [])]
   const wordCounts = new Map<string, number>()
   if (isWordCloud) {
-    for (const word of contributions) wordCounts.set(word, (wordCounts.get(word) ?? 0) + 1)
+    // Examples are no votes, so only the player's own word counts.
+    for (const word of question.answers ?? []) wordCounts.set(word, 0)
+    if (ownText) wordCounts.set(ownText, 1)
   }
   const note = ownText && isWordCloud
     ? t("game:wordCloud.thanks")
@@ -705,6 +707,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           <WordCloudDisplay
             className="mb-2"
             words={Array.from(wordCounts, ([text, count]) => ({ text, count }))}
+            examples={!ownText}
             onSubmitWord={submitWordCloudWord}
             textField={{ value: textAnswer, onChange: whileOpen(setTextAnswer) }}
             disabled={locked}
@@ -713,6 +716,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           <BrainstormBoard
             className="mb-2"
             ideas={contributions.map((text, i) => ({ id: String(i), text, upvotes: 1 }))}
+            examples={!ownText}
             onAddIdea={submitBrainstormIdea}
             textField={{ value: textAnswer, onChange: whileOpen(setTextAnswer) }}
             disabled={locked}
@@ -729,9 +733,9 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
         ) : isMicroLesson ? (
           <MicroLessonViewer
             className="mb-2"
-            slides={[
-              { id: "s1", title: "", content: question.answers?.join("\n") ?? "", type: "text" },
-            ]}
+            slides={(question.answers?.length ? question.answers : [""]).map((content, index) => ({
+              id: `s${index + 1}`, title: "", content, type: "text",
+            }))}
             onComplete={() => {
               handleAnswer(0)()
             }}

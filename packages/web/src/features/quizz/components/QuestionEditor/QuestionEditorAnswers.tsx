@@ -53,7 +53,10 @@ const QuestionEditorAnswers = () => {
   const isBoolean = questionType === "boolean"
   const storedAnswers = currentQuestion.answers ?? []
 
-  if (isConfidence || (!isMicroLesson && !isBoolean && !currentQuestion.answers)) {
+  // These types start with an empty list when the stored question has no answers field.
+  const answersOptional = isMicroLesson || isBoolean || questionType === "word-cloud" || questionType === "brainstorm"
+
+  if (isConfidence || (!answersOptional && !currentQuestion.answers)) {
     return null
   }
 

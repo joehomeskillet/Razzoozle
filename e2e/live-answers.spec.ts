@@ -86,6 +86,32 @@ for (const size of phones) {
   test.describe(`${size.width}×${size.height}`, () => {
     test.use({ viewport: size, isMobile: true, hasTouch: true })
 
+    test("explains bonus points before answering and practice before and after answering", async ({ page }) => {
+      const bonus = page.getByText("Double points", { exact: true })
+      const practice = page.getByText("Practice, no points", { exact: true })
+      await select(page, "choice", { answers: ["A", "B"] })
+      await expect(page.getByTestId("answer-btn-0")).toBeVisible()
+      await expect(bonus).toHaveCount(0)
+      await expect(practice).toHaveCount(0)
+
+      await select(page, "slider", { min: 0, max: 10, bonus: true })
+      await expect(bonus).toBeVisible()
+      await select(page, "poll", { answers: ["A", "B"], bonus: true })
+      await expect(page.getByTestId("answer-btn-0")).toBeVisible()
+      await expect(bonus).toHaveCount(0)
+      await select(page, "mathematik", { bonus: true, practice: true })
+      await expect(practice).toBeVisible()
+      await expect(bonus).toHaveCount(0)
+
+      await show(page, "SHOW_RESULT", {
+        correct: true, message: "game:correct", points: 0, myPoints: 42, rank: 1, aheadOfMe: null, practice: true,
+      })
+      const result = page.getByTestId("answer-result")
+      await expect(result.getByRole("heading", { name: "Nice!" })).toBeVisible()
+      await expect(result.getByText("Practice, no points", { exact: true })).toBeVisible()
+      await expect(page.getByTestId("player-footer").getByText("42", { exact: true })).toBeVisible()
+    })
+
     test("places a pin on the only picture and submits from above the footer", async ({ page }) => {
       await select(page, "drop-pin", { media, hotspotSpace: "image" })
       const widget = page.getByTestId("hotspot-image")
@@ -103,11 +129,21 @@ for (const size of phones) {
     })
 
     test("keeps lesson navigation above the footer with long content", async ({ page }) => {
-      await select(page, "micro-lesson", { answers: [tallText] })
-      const complete = page.getByTestId("microlesson-next")
-      await expectAboveFooter(page, complete)
-      await expectAboveFooter(page, page.getByTestId("microlesson-prev"))
-      await complete.tap()
+      await select(page, "micro-lesson", { answers: [tallText, "Last slide"] })
+      const next = page.getByTestId("microlesson-next")
+      const prev = page.getByTestId("microlesson-prev")
+      await expect(prev).toBeDisabled()
+      await expectAboveFooter(page, next)
+      await next.tap()
+      await expect(page.getByText("Last slide", { exact: true })).toBeVisible()
+      expect(await emittedAnswers(page)).toHaveLength(0)
+      await expectAboveFooter(page, prev)
+      await expectAboveFooter(page, next)
+      await prev.tap()
+      await expect(prev).toBeDisabled()
+      await next.tap()
+      await expect(next).toHaveText("Finish lesson")
+      await next.tap()
       await expect.poll(() => emittedAnswers(page)).toHaveLength(1)
     })
 

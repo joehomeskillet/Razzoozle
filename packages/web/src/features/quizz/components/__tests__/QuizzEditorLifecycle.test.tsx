@@ -988,23 +988,37 @@ it("restores the bonus flag of an unscored question after visiting another slide
 })
 
 it.each([
-  ["word-cloud", "quizz:wordCloud.termInputLabel B", "Content"],
-  ["brainstorm", "quizz:brainstorm.ideaInputLabel B", "Content"],
-  // One filled line is a valid micro-lesson, so only a fully blank one fails.
-  ["micro-lesson", "quizz:microLesson.lineInputLabel 1", ""],
-] as const)("focuses and describes the blank %s field after saving", async (type, name, first) => {
+  ["word-cloud", "", []],
+  ["word-cloud", "Sonne", ["Sonne"]],
+  ["brainstorm", "", []],
+  ["brainstorm", "Übung", ["Übung"]],
+] as const)("saves %s with optional examples (%#)", async (type, first, examples) => {
   await mount("/manager/quizz/")
   act(() => {
     editor.setSubject(quizz.subject)
     editor.updateQuestion(0, { ...question, type, answers: [first, ""], solutions: [] })
   })
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([expect.objectContaining({
+    questions: [expect.objectContaining({ type, answers: examples })],
+  })])
+})
+
+it("focuses and describes the blank micro-lesson field after saving", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, { ...question, type: "micro-lesson", answers: ["", ""], solutions: [] })
+  })
 
   const nodes = descendants(container)
   const title = nodes.find((node) => node.getAttribute("aria-label") === "quizz:question.inputLabel")
-  const label = nodes.find((node) => node.tagName === "LABEL" && Reflect.get(node, "textContent") === name)
+  const label = nodes.find((node) =>
+    node.tagName === "LABEL" && Reflect.get(node, "textContent") === "quizz:microLesson.lineInputLabel 1")
   const answerId = label?.getAttribute("for")
   const answer = answerId && document.getElementById(answerId)
-  if (!title || !label || !answer) throw new Error(`Missing editor fields for ${type}`)
+  if (!title || !label || !answer) throw new Error("Missing micro-lesson editor fields")
 
   act(pressSave)
 

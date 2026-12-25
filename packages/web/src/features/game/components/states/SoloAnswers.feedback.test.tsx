@@ -8,7 +8,7 @@ import {
   render,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
-import type { ReactNode } from "react"
+import { act, type ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import SoloAnswers from "./SoloAnswers"
 
@@ -107,7 +107,7 @@ describe("partly right answers", () => {
 })
 
 describe("the player's own word or idea", () => {
-  it("joins the word cloud, counts a double word once more and says thanks", () => {
+  it("joins the word cloud, counts only the own word and says thanks", () => {
     const question = ask("word-cloud", { answers: ["Schnee", "Kalt"] })
     showResult(question, { poll: true, answerText: "Skifahren" })
     expect(byTestId("word-cloud-item-Skifahren")).toBeDefined()
@@ -116,7 +116,8 @@ describe("the player's own word or idea", () => {
     render(null)
     showResult(question, { poll: true, answerText: "Schnee" })
     expect(findAll((p) => p["data-testid"] === "word-cloud-item-Schnee")).toHaveLength(1)
-    expect(byTestId("word-cloud-item-Schnee")?.["aria-label"]).toBe("game:wordCloud.wordAria 2")
+    expect(byTestId("word-cloud-item-Schnee")?.["aria-label"]).toBe("game:wordCloud.wordAria 1")
+    expect(byTestId("word-cloud-item-Kalt")?.["aria-label"]).toBeUndefined()
   })
 
   it("joins the ideas and says thanks", () => {
@@ -129,6 +130,17 @@ describe("the player's own word or idea", () => {
     showResult(ask("brainstorm", { answers: ["Baden"] }), { poll: true })
     expect(byTestId("solo-note")).toBeUndefined()
   })
+})
+
+it("shows a lesson line by line, as in the live game", () => {
+  const question = ask("micro-lesson", { answers: ["Erstens", "Zweitens"] })
+  useSoloStore.setState({ quizzId: "quiz", questions: [question], phase: "answering", answers: [] })
+  render(<SoloAnswers quizzId="quiz" question={question} />)
+  expect(hasText("Erstens")).toBe(true)
+  expect(hasText("Zweitens")).toBe(false)
+
+  act(() => byTestId("microlesson-next").onClick())
+  expect(hasText("Zweitens")).toBe(true)
 })
 
 describe("after a reload on the result screen", () => {
