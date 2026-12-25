@@ -8,6 +8,7 @@ import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 import { motion } from "motion/react"
+import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
@@ -34,6 +35,7 @@ interface AssignmentErrorScreenProps {
   message?: string
   onRetry?: () => void
   retryLabel?: string
+  onDiscard?: () => void
 }
 
 const AssignmentErrorScreen = ({
@@ -41,6 +43,7 @@ const AssignmentErrorScreen = ({
   message,
   onRetry,
   retryLabel,
+  onDiscard,
 }: AssignmentErrorScreenProps) => {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -68,6 +71,11 @@ const AssignmentErrorScreen = ({
             {retryLabel}
           </button>
         )}
+        {onDiscard && (
+          <Button type="button" variant="secondary" size="md" onClick={onDiscard}>
+            {t("errors:game.submitDiscard")}
+          </Button>
+        )}
         <button
           type="button"
           onClick={() => navigate({ to: "/" })}
@@ -85,9 +93,11 @@ const AssignmentErrorScreen = ({
 // ─────────────────────────────────────────────────────────────────────────
 
 type AssignmentLoad = { routeQuizId: string; routeAssignmentId: string } & (
-  | { quizzId: string }
+  | { quizzId: string; deadline?: number }
   | { error: "notFound" | "closed" | "networkLoad" | "quizMismatch" }
 )
+
+const isPast = (deadline?: number) => Boolean(deadline && deadline < Date.now())
 
 const AssignmentPlayPage = () => {
   const { id, assignmentId } = useParams({
@@ -118,6 +128,7 @@ const AssignmentPlayPage = () => {
     submitError,
     isSubmittingScore,
     loadQuiz,
+    resumePendingScore,
     setPlayerName,
     setAssignmentId,
     startGame,
@@ -125,6 +136,7 @@ const AssignmentPlayPage = () => {
     autoAdvance,
     toggleAutoAdvance,
     finishGame,
+    discardPendingScore,
     reset,
   } = useSoloStore()
 
@@ -159,14 +171,18 @@ const AssignmentPlayPage = () => {
           setLoaded({ ...route, error: "quizMismatch" })
           return
         }
-        if (assignment.deadline && assignment.deadline < Date.now()) {
-          setLoaded({ ...route, error: "closed" })
-          return
-        }
 
+        // An unsent score comes before the deadline check: the server may have
+        // stored it in time and confirms that even now.
         setAssignmentId(assignment.id)
-        void loadQuiz(assignment.quizzId)
-        setLoaded({ ...route, quizzId: assignment.quizzId })
+        if (!resumePendingScore(assignment.quizzId)) {
+          if (isPast(assignment.deadline)) {
+            setLoaded({ ...route, error: "closed" })
+            return
+          }
+          void loadQuiz(assignment.quizzId)
+        }
+        setLoaded({ ...route, quizzId: assignment.quizzId, deadline: assignment.deadline })
       } catch (err) {
         if (!cancelled) {
           setLoaded({ ...route, error: "networkLoad" })
@@ -182,7 +198,7 @@ const AssignmentPlayPage = () => {
       finishedRef.current = false
       reset()
     }
-  }, [assignmentId, id, loadQuiz, reset, setAssignmentId])
+  }, [assignmentId, id, loadQuiz, resumePendingScore, reset, setAssignmentId])
 
   // 2. When phase = "finished", submit score with assignmentId
   useEffect(() => {
@@ -292,6 +308,14 @@ const AssignmentPlayPage = () => {
               : undefined
           }
           retryLabel={t("errors:game.submitRetry", { defaultValue: "Erneut senden" })}
+          onDiscard={
+            submitErrorContent.canRetry
+              ? undefined
+              : () => {
+                  discardPendingScore()
+                  void navigate({ to: "/" })
+                }
+          }
         />
       )
     }
@@ -303,10 +327,19 @@ const AssignmentPlayPage = () => {
         leaderboard={leaderboard}
         playerName={playerName}
         answers={answers}
-        onReplay={() => {
-          finishedRef.current = false
-          void loadQuiz(assignment.quizzId)
-        }}
+        onReplay={
+          isPast(assignment.deadline)
+            ? undefined
+            : () => {
+                // The deadline may have passed while the result was on screen.
+                if (isPast(assignment.deadline)) {
+                  setLoaded({ routeQuizId: id, routeAssignmentId: assignmentId, error: "closed" })
+                  return
+                }
+                finishedRef.current = false
+                void loadQuiz(assignment.quizzId)
+              }
+        }
       />
     )
   }

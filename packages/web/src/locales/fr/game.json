@@ -16,7 +16,7 @@
   },
   "pinLabel": "Code PIN",
   "playersJoined": "Joueurs connectés : ",
-  "questionPrefix": "Question n°",
+  "questionPrefix": "Question",
   "rejoin": "Revenir",
   "rank": {
     "1": "1er",
@@ -539,7 +539,7 @@
       "🏨": "hôtel",
       "🏪": "supérette",
       "🏫": "école",
-      "🏩": "love hotel",
+      "🏩": "hôtel avec cœur",
       "💒": "mariage",
       "🏛️": "monument classique",
       "⛪": "église",

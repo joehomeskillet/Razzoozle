@@ -131,7 +131,7 @@ it.each(["choice", "sentence-builder", "sequencing"] as const)(
     const section = container.children[0] as DomElement
     const [heading, preview] = section.children as DomElement[]
 
-    expect(textOf(heading)).toBe("Question #3")
+    expect(textOf(heading)).toBe("Question 3")
     expect(preview.getAttribute("class")?.split(" ")).toEqual(expect.arrayContaining([
       "bg-white", "border-[var(--border-hairline)]", "shadow-[var(--shadow-flat)]",
     ]))
