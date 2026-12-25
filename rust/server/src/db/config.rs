@@ -391,13 +391,20 @@ pub async fn get_join_locked(pool: &Option<PgPool>) -> Result<bool, sqlx::Error>
             return Ok(entry.locked);
         }
     }
-    let row: Option<Option<bool>> = tokio::time::timeout(
-        JOIN_LOCK_READ_TIMEOUT,
-        sqlx::query_scalar("SELECT join_locked FROM games_config WHERE id = 1")
-            .fetch_optional(pool),
-    )
-    .await
-    .map_err(|_| sqlx::Error::PoolTimedOut)??;
+    let deadline = tokio::time::Instant::now() + JOIN_LOCK_READ_TIMEOUT;
+    let mut conn = tokio::time::timeout_at(deadline, pool.acquire())
+        .await
+        .map_err(|_| sqlx::Error::PoolTimedOut)??;
+    let query = sqlx::query_scalar("SELECT join_locked FROM games_config WHERE id = 1")
+        .fetch_optional(&mut *conn);
+    let row: Option<Option<bool>> = match tokio::time::timeout_at(deadline, query).await {
+        Ok(result) => result?,
+        Err(_) => {
+            // Release the pool slot and drop the socket without waiting for a ping.
+            drop(conn.detach());
+            return Err(sqlx::Error::PoolTimedOut);
+        }
+    };
     let locked = row.flatten().unwrap_or(false);
     *cache = Some(CachedJoinLock {
         pool: key,

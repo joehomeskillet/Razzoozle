@@ -147,6 +147,27 @@ mod tests {
         fs::write(path, content).unwrap();
     }
 
+    #[tokio::test]
+    async fn theme_rejects_absolute_paths_before_file_lookup() {
+        let _guard = ConfigPathGuard::acquire().unwrap();
+        write_config_file("theme/logo.webp", b"logo");
+        write_config_file("outside.webp", b"outside the theme directory");
+        let config = get_config_path();
+        assert_eq!(
+            send("GET", "/theme/%2Fetc%2Fpasswd", &[]).await.status(),
+            StatusCode::BAD_REQUEST
+        );
+        for file in ["outside.webp", "missing.webp"] {
+            let path = format!("{config}/{file}");
+            for uri in [
+                format!("/theme/{path}"),
+                format!("/theme/{}", path.replace('/', "%2F")),
+            ] {
+                assert_eq!(send("GET", &uri, &[]).await.status(), StatusCode::BAD_REQUEST);
+            }
+        }
+    }
+
     /// iOS Safari only plays audio and video from servers that answer byte ranges.
     #[tokio::test]
     async fn media_and_sounds_answer_ranges_and_revalidation() {

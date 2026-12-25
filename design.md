@@ -6,12 +6,22 @@
 
 ## 1. North Star
 
-Flat **"cream"** design. Two-field system:
+Flat design. Three fields serve distinct parts of the app.
 
-- **Cream (front-of-house)** — `--color-field-cream: #F4F1EA`. Landing, lobby, player phone, trophies, join/auth, shared result `/r/:id`.
+- **Entry** — `--entry-field: #f2efff`. Public PIN and teacher login, including connection and name steps.
+- **Cream (front-of-house)** — `--color-field-cream: #F4F1EA`. Lobby, player phone, trophies, shared result `/r/:id`.
 - **Ink (stage)** — `--color-field-ink: #0E1120`. Text color on cream; no longer the field of the shared result `/r/:id`. **NOTE (ground truth):** manager / display / podium / recap are now **CREAM-converted** — `GameWrapper` forces ink `--game-fg` (`#0E1120`, `GameWrapper.tsx:229`) and a fixed `h-dvh overflow-hidden` frame for **both player and manager** (`GameWrapper.tsx:222-224`; the legacy `.cream-field` underlay was removed from `GameWrapper`, while `.cream-field { background: transparent }` stays in `index.css:541-543` for display/submission pages). The older "manager/kiosk stays dark, `--game-fg` = white" model is **superseded**.
 
-Identity comes from the **violet brand**, the **"Zig" logo motif**, and **motion** — NOT from glass/blur. The app is **flat only**; the glass/liquid-glass theme system was **fully removed** (2026-07-17, deep-removal — see §6). Do not reintroduce it.
+### Doppelblick
+
+The two o’s in Razzoozle form a pair of eyes. Use the full wordmark for entry, lobby and display. Use the eyes alone in narrow headers and the app icon. The approved normal, inverse and monochrome vectors live in `branding/`. Keep their proportions and clear space. Leave the field around them empty.
+
+- **Entry layout.** Use one flat, opaque field on `/` and `/manager`. Keep the game backdrop, shadows and extra cards off these routes. Centre the six white PIN cells in two groups of three, up to 448 px wide. Use Rubik with tabular figures and a slashed zero. Login has visible labels and a maximum width of 390 px. Use `--radius-theme` for fields and a pill for the primary action.
+- **Motion.** Inline the bundled `src/assets/logo.svg`. Only the PIN step moves the pupils, following the focused cell with a 170 ms `transform` transition. Switch instantly with reduced motion. Keep the wordmark still elsewhere.
+- **School themes.** An uploaded logo replaces the full mark, including the eyes. Render uploads as images and fall back to the trimmed school name on failure. A school name alone also replaces the mark. Keep the entry field light even with a dark game backdrop. Version and source follow `showBranding`.
+- **Contrast.** Use `--entry-ink` for text and `--game-fg`, `--entry-muted` for secondary links, `--entry-line` for field outlines and `--entry-error` for errors. Pair `--color-primary` with `--primary-contrast-text`. For bright primaries, `--entry-focus` switches digits and focus to ink and `--entry-edge` outlines the action. Maintain 4.5:1 for text, 3:1 for control boundaries and a single visible focus indicator.
+- **Small screens.** Keep interactive targets at least 44 px. Fit the PIN, message and action in the visual viewport with the keyboard open at 375 × 667. Support Chrome 100 and iOS 16.0.
+- **Static assets.** Generate launcher PNGs from `public/icon.svg` and the maskable PNG from `public/icon-maskable.svg`. The offline page embeds the bundled wordmark at build time. These assets and link previews use the default brand.
 
 **Canonical accent = AMBER `#ff9900`.** The live/canonical accent default is amber `#ff9900`, set by the `packages/common` theme defaults (`types/theme.ts` + `validators/theme.ts` → `accentColor`) and applied at runtime by `applyTheme`. The `#FF2D6E` value in `index.css` (`@theme { --color-accent }`) is an **unused static seed only** — it is NOT the live accent and is overwritten on every theme apply. (Decision: amber stays.)
 
@@ -215,8 +225,8 @@ The violet liquid-glass theme system has been **fully removed** (2026-07-17, dee
 | Missing hairline on answer tiles | Bright fills fail 1.4.11 against cream | `border: 1px solid var(--border-hairline)` + shape icon on every tile. |
 | Dark `bg-black/X` on an **in-flow cream surface/card** | Dark surface leaks onto flat field | `bg-white` + `--shadow-flat` on cream; stage surface on ink. **Carve-out:** `bg-black/X` IS allowed on `position: fixed` full-screen **modal/dialog overlay scrims** — forbidden only on in-flow cream surfaces/cards. `grep -rn 'bg-black/' packages/web/src` then exclude fixed full-screen overlay scrims. |
 | Unbound scrim | Legacy black scrim murks cream | `--bg-scrim: 0` in flat. |
-| `glass-*` class or `data-theme-style="glass"` | The glass system is **removed** (§6) — any reintroduction is drift | Zero glass in shipped code. `grep -rniE 'backdrop-filter\|\.glass-\|data-theme-style="glass"' packages/web/src packages/common/src` (only the `logo.svg` brand comment + the back-compat test's `style:"glass"` input are allowed). |
-| Meta/copy still saying "liquid-glass" | Stale brand language contradicts flat North Star | Component comments cleaned (2026-07-17); the gated-glass `index.css` banner no longer exists (block deleted). The remaining `assets/logo.svg` "liquid-glass edge-highlight" comment describes a permanent brand highlight (not the removed theme) — leave it. |
+| `glass-*` class or `data-theme-style="glass"` | The glass system is **removed** (§6) | Zero glass in shipped code. The back-compat test's `style:"glass"` input remains valid. |
+| Meta/copy still saying "liquid-glass" | Stale brand language contradicts flat North Star | Describe the flat brand and its two eyes. |
 | `position: fixed` overlay placed inside `SoloShell` | SoloShell's transformed / overflow-hidden wrapper becomes the containing block → the toast clips or its `z-index` is re-scoped (the in-flow achievement-badge regression) | Portal solo overlays to `document.body`. Both `ScoreToast` (points) and `SoloRewardToast` (achievements) do this, fixed top-center; the achievement stack sits just below the points card. |
 | Answer tile vanishes on reveal | Tiles must recolor in place (green/red), not animate out | On reveal the tile keeps its position + ring and only swaps fill to `--state-correct` / `--state-wrong`. See §3 Answer Tiles. |
 
@@ -334,6 +344,8 @@ Pattern: always pair `-bg` with `-text`; never white text. `--status-*` replaces
 
 Wenn eine Zeile und ihr Aktionsknopf getrennte Klickziele sind, reagiert das jeweils getroffene Ziel. Statische Metadaten und Deko bleiben visuell stabil.
 
+Bestätigungsknöpfe folgen derselben Absicht: `AlertDialog` ist standardmässig `danger`. Handlungen, die nichts löschen oder beenden (Ergebnis teilen, Quiz duplizieren, Sammel-Aktivieren, «Trotzdem starten»), setzen `confirmVariant="primary"`.
+
 **D5 — Surface hierarchy, never `bg-white`.** Use `bg-surface` (the white-level base, used sparingly), `bg-surface-2` (list row hover), `bg-surface-3` (card fills), and `bg-surface-4` (modals/popovers). **Carve-out:** fixed modal/dialog scrims (D10) are allowed `bg-black/40`.
 
 **D6 — Ink-on-fill rule (Guardrail #5 adapted for console).** Never white text on colored fills. On status badges (green/red/amber) and accent fills, use `text-[var(--ink)]` or the dedicated status `-text` token. White text is allowed **only** on the pinned violet primary (`--color-primary: #7c3aed`), on `--accent-contrast` (darkened primary, intentionally lowered for AA white-text legibility; see Console Tokens table), or on stage (accepted STAGE convention, not console).
@@ -428,7 +440,7 @@ The API maps these zones as named props/slots. Unstructured free `children` are 
 ##### AF-07 – What belongs in the footer
 
 - Start, Save, Apply, Create, Import, Export primary actions  
-- Bulk actions while a selection is active  
+- Bulk actions outside list views. List selections use the W6 toolbar in the content area.
 - Options that change the immediately following commit/start  
 - Dirty, saving, validation, or selection status  
 - Wizard Back / Next / Finish  
@@ -438,6 +450,7 @@ The API maps these zones as named props/slots. Unstructured free `children` are 
 - Search, filter, sort, view toggles  
 - Purely informative preview  
 - Row actions and their overflow menus  
+- List selection actions in `BulkActionToolbar` (W6, point 10). The catalog keeps Create in the footer during selection.
 - Navigation  
 - Form fields that constitute the page body  
 - Modal actions in the respective dialog footer  
@@ -591,7 +604,7 @@ Documented exceptions (D8 toolbar-density, D4 destructive-intent, etc.) require 
 
 5. **`assignTriggerClass` kompakt.** ~24px statt früherer min-h-11; Touch ≥44 via `before:-inset-2.5` Pseudo-Element (unsichtbarer Hotspot). Ersetzt die alte Fassung aus D22c.
 
-6. **FilterPill `min-h-9` mit Exception.** Marker `token-ok: toolbar-density-36` — supersedes die H44-Zeile der 20-visual-consistency-matrix (D8 Ausnahme-Regel bleibt gültig).
+6. **FilterPill und Sammelaktionen.** Unter `sm` gilt `min-h-11` (D8), auch für Fachfilter. Ab `sm` ist die kompakte Höhe von 36 px erlaubt (`token-ok: toolbar-density-36`).
 
 7. **`console/listMotion.ts` = Bewegungs-Kanon.** Der Reiterinhalt blendet zentral über 140 ms ein. Listen haben keinen eigenen Container-Fade. Nur die ersten Zeilen beim ersten Besuch je Reiter und Sitzung nutzen `console-enter` (Deckkraft und 8 px, 220 ms, `cubic-bezier(0.16,1,0.3,1)`, Verzögerung `min(index, 4) * 30 ms`). Suche, Filter, Rückkehr und reduzierte Bewegung zeigen Zeilen sofort.
 
@@ -608,6 +621,8 @@ Documented exceptions (D8 toolbar-density, D4 destructive-intent, etc.) require 
 13. **Dialog-Kanon (Bulk) & Server-Bestätigung.** AlertDialog immer mit title + description (Namens-Vorschau max 5 + manager:bulk.andNMore) + confirmDisabled während laufender Operation. Loading-Flags via Settled-Callbacks zurückgesetzt. Schreib-, Lösch-, Logout- und KI-Key-Aktionen bestätigen erst nach passender Serverantwort (`useAckQueue.ts:138-288`, `requestId` in `quizz.rs:165-193`, `clientRef`/Tuple-Bestätigung `(catalog, id)` in `catalog.rs:294,321-355`, `results:bulkDeleted` in `ConfigResults.tsx:107-135`, `emitWithAck` für persönliche KI-Keys in `ConfigProfile.tsx:26-34,119-165`); wenn ein Request (auch mit `requestId`) nach dem Timeout noch als `overdue` aussteht oder ein verworfener `requestId` wiederholt wird, wird vor dem nächsten Request neu verbunden (`useAckQueue.ts:142-170,226-234`). Das Teilen eines öffentlichen Ergebnis-Links verlangt vor dem Kopieren eine ausdrückliche `AlertDialog`-Bestätigung (`ConfigResults.tsx:177-212`), und Dialoge (`ConfigResults`, `CatalogQuestionModal`, `ConfigSkeleton`) geben den Fokus beim Schliessen an den geklickten Auslöser zurück.
 
     Die Sammellöschung nennt neben der Namensvorschau auch die Löschfolgen für verknüpfte Daten. Bei Lehrpersonen warnt der Dialog vor dem Mitlöschen von Klassen und Schülern. Der Bestätigungsknopf heisst «Ausgewählte löschen».
+
+    Formulardialoge (Klasse anlegen und umbenennen, Schüler anlegen) schliessen erst nach der Erfolgsantwort. Bei einem Fehler bleiben sie mit allen Eingaben offen. Der Absendeknopf ist während der Anfrage und bei leerem Pflichtnamen gesperrt. Jedes Feld hat ein sichtbares `label`, der Platzhalter ersetzt es nicht.
 
 14. **Select-Breiten.** Formulare/Settings-Selects nie full-width auf Desktop — `w-full sm:w-72` (bzw. max-w-sm) rechtsbündig in der Control-Spalte.
 
@@ -656,7 +671,7 @@ The shell (`GameWrapper.tsx`) forces `--game-fg: #0E1120` + cream background; th
 
 ## 8·D Game-Client (Player)
 
-Player-facing views (Join flow, answer submission, results) use the same stage tokens and guardrails as the Presenter. No separate palette.
+Player-facing game views use the same stage tokens and guardrails as the Presenter. Entry uses the field in §1.
 
 ### Allowed Component Families
 
@@ -671,7 +686,7 @@ Player-facing views (Join flow, answer submission, results) use the same stage t
 
 - Inherits all stage tokens from §3 (answer tiles, state, brand, fields)
 - `--game-fg: #0E1120` set by stage shell
-- Fixed viewport frame: `GameWrapper` (`GameWrapper.tsx:222-224,261-264,686-691,724-736,766`) pins the player section to `h-dvh flex-col overflow-hidden`, scrolls the content area internally (`min-h-0 flex-1 overflow-y-auto` + `my-auto`), and keeps `player-footer` (`shrink-0`) below it so answer actions stay on the name bar and reachable on short viewports (`375×667`). `SoloShell` (`SoloShell.tsx:48,76,94`) uses the same `h-dvh overflow-hidden` + internal scroller + fixed bottom bar layout; `Background` (`Background.tsx:15,27-31`) enables `scrollable` on player auth/join pages (`pages/(auth)/layout.tsx:39`).
+- Fixed viewport frame: `GameWrapper` (`GameWrapper.tsx:222-224,261-264,686-691,724-736,766`) pins the player section to `h-dvh flex-col overflow-hidden`, scrolls the content area internally (`min-h-0 flex-1 overflow-y-auto` + `my-auto`), and keeps `player-footer` (`shrink-0`) below it so answer actions stay on the name bar and reachable on short viewports (`375×667`). `SoloShell` (`SoloShell.tsx:48,76,94`) uses the same `h-dvh overflow-hidden` + internal scroller + fixed bottom bar layout. The auth layout sizes its internal scroller to the visual viewport (§1).
 - `EmojiPinInput` (`EmojiPinInput.tsx:16-24,64-77,163-167,354-361`): search folds accents (`NFD` + `\p{M}`) and typographic apostrophes (`\u2019` → `'`) in translated names and legacy labels. It lowercases the text before folding `ß` to `ss`, so `Fussball` matches `fußball` and `FUẞBALL`. The picker also matches emoji symbols. Typing a printable character on a slot opens the picker; PIN errors render in `text-field-ink` on `bg-state-wrong-soft` with `<AlertTriangle>` while `Username.tsx:310-318` suppresses the duplicate outer alert when `EmojiPinInput` is mounted.
 
 ### Critical Prohibition: No Console or Presenter Cross-Leakage

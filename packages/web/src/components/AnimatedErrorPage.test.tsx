@@ -14,3 +14,13 @@ it("renders the localized 404 quote without extra quotation marks", () => {
     vi.unstubAllGlobals()
   }
 })
+
+it.each(["notFound", "generic"] as const)("renders readable illustrations for %s errors", (variant) => {
+  vi.stubGlobal("__APP_VERSION__", "test")
+  try {
+    const html = renderToStaticMarkup(<AnimatedErrorPage variant={variant} />)
+    expect(html).toContain("size-14 text-primary-readable")
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

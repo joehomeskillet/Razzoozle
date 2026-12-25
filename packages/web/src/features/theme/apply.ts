@@ -18,6 +18,17 @@ const rgbColor = ({ r, g, b }: Rgb) => {
   return `rgb(${r}, ${g}, ${b})`
 }
 
+export function primaryContrast(color: string) {
+  const primary = hexToRgb(color) ?? DEFAULT_PRIMARY
+  const luminance = relativeLuminance(primary)
+  return {
+    "--primary-contrast-text": contrastingText(primary),
+    // Preserve 4.5:1 against the entry field as well as white inputs.
+    "--entry-focus": luminance > 0.15 ? "var(--entry-ink)" : "var(--color-primary)",
+    "--entry-edge": luminance > 0.25 ? "var(--entry-ink)" : "transparent",
+  }
+}
+
 // Resolve a dot-path (e.g. "stateColors.correct") into a nested object.
 const get = (obj: unknown, path: string): unknown =>
   path
@@ -44,29 +55,30 @@ export const applyTheme = (theme: Theme) => {
   const opt = t as unknown as Record<string, unknown>
   const themedPrimary = hexToRgb(t.colorPrimary)
   const primary = themedPrimary ?? DEFAULT_PRIMARY
-  const foreground = contrastingText(primary)
+  const primaryTokens = primaryContrast(t.colorPrimary)
   const themedCream = typeof opt.colorFieldCream === "string" ? hexToRgb(opt.colorFieldCream) : null
   const cream = themedCream ?? DEFAULT_CREAM
   // Match the darkest stop of the body gradient, and cover white cards too.
   const lightSurface = relativeLuminance(mixRgb(cream, 0, 0.06))
   const readableOnLight = (color: Rgb) => (lightSurface + 0.05) / (relativeLuminance(color) + 0.05) >= MIN_CONTRAST
+  // Use the accent's first mix directly for browsers without color-mix().
+  const darkened = mixRgb(primary, 0, 0.34)
+  const accentFallback = readableOnLight(darkened) ? undefined : "var(--color-field-ink)"
   // Both states lighten if the darker pressed fill would fail with black text.
   const shade = mixRgb(primary, 0, PRIMARY_PRESS_MIX)
-  const tint = foreground === "black" && (relativeLuminance(shade) + 0.05) / 0.05 < MIN_CONTRAST ? 255 : 0
+  const tint = primaryTokens["--primary-contrast-text"] === "black" && (relativeLuminance(shade) + 0.05) / 0.05 < MIN_CONTRAST ? 255 : 0
 
   style.setProperty("--color-primary", themedPrimary ? t.colorPrimary : DEFAULT_THEME.colorPrimary)
-  style.setProperty("--primary-contrast-text", foreground)
+  for (const [token, value] of Object.entries(primaryTokens)) {
+    style.setProperty(token, value)
+  }
   style.setProperty("--primary-hover", rgbColor(mixRgb(primary, tint, 0.1)))
   style.setProperty("--primary-pressed", rgbColor(mixRgb(primary, tint, PRIMARY_PRESS_MIX)))
   style.setProperty(
     "--primary-readable",
-    readableOnLight(primary) ? "var(--color-primary)" : "var(--accent-contrast)",
+    readableOnLight(primary) ? "var(--color-primary)" : accentFallback ?? rgbColor(darkened),
   )
-  // The accent token's first mix darkens by 34%. Cap bright accents with field ink.
-  style.setProperty(
-    "--accent-contrast-fallback",
-    readableOnLight(mixRgb(primary, 0, 0.34)) ? "initial" : "var(--color-field-ink)",
-  )
+  style.setProperty("--accent-contrast-fallback", accentFallback ?? "initial")
   style.setProperty("--color-secondary", t.colorSecondary)
   style.setProperty("--color-text", t.colorText)
   style.setProperty("--color-accent", t.accentColor)
@@ -99,7 +111,7 @@ export const applyTheme = (theme: Theme) => {
   }
 
   if (typeof document !== "undefined") {
-    document.title = t.appTitle?.trim() ?? "Razzoozle"
+    document.title = t.appTitle?.trim() || "Razzoozle"
 
     // The app renders a single flat style. Keep a stable, constant
     // data-theme-style="flat" on <html> so a skeleton's theme.css can still

@@ -64,7 +64,7 @@ const NotFoundAnim = ({ reduced }: { reduced: boolean }) => {
   if (reduced) {
     return (
       <div className="relative h-28 w-full" aria-hidden>
-        <Ghost className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-[var(--color-primary)] opacity-80" />
+        <Ghost className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-primary-readable opacity-80" />
       </div>
     )
   }
@@ -76,12 +76,12 @@ const NotFoundAnim = ({ reduced }: { reduced: boolean }) => {
         animate={{ y: [0, -8, 0], rotate: [0, -3, 3, 0] }}
         transition={{ duration: 4, repeat: REPEAT, ease: "easeInOut" }}
       >
-        <Ghost className="size-14 text-[var(--color-primary)]" />
+        <Ghost className="size-14 text-primary-readable" />
       </motion.div>
       {drifters.map((d) => (
         <motion.span
           key={d.key}
-          className="absolute font-extrabold text-[var(--color-primary)] opacity-70 select-none"
+          className="absolute font-extrabold text-primary-readable opacity-70 select-none"
           style={{
             left: `${d.left}%`,
             top: `${d.top}%`,
@@ -180,7 +180,7 @@ const GenericAnim = ({ reduced }: { reduced: boolean }) => {
   if (reduced) {
     return (
       <div className="relative h-28 w-full" aria-hidden>
-        <Bug className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-[var(--color-primary)] opacity-90" />
+        <Bug className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-primary-readable opacity-90" />
       </div>
     )
   }
@@ -192,7 +192,7 @@ const GenericAnim = ({ reduced }: { reduced: boolean }) => {
         animate={{ rotate: [0, 12, -12, 0], y: [0, -6, 0] }}
         transition={{ duration: 3, repeat: REPEAT, ease: "easeInOut" }}
       >
-        <Bug className="size-14 text-[var(--color-primary)]" />
+        <Bug className="size-14 text-primary-readable" />
       </motion.div>
     </div>
   )

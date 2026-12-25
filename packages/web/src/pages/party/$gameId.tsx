@@ -7,6 +7,7 @@ import {
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Loader from "@razzoozle/web/components/Loader"
+import { sendPendingAnswer } from "@razzoozle/web/features/game/components/states/Answers"
 import Ended from "@razzoozle/web/features/game/components/states/Ended"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import PluginRenderSlot from "@razzoozle/web/features/game/components/PluginRenderSlot"
@@ -126,6 +127,7 @@ export const isFlowerBattleGameplay = (
   FLOWER_BATTLE_GAMEPLAY_STATUSES.has(statusName)
 
 const RECONNECT_RETRY_MS = 8000
+const OPENED_IN_OTHER_TAB = "errors:game.openedInOtherTab"
 
 const PlayerGamePage = () => {
   const navigate = useNavigate()
@@ -160,6 +162,13 @@ const PlayerGamePage = () => {
   const setSubmissionScope = useAnswerStore((s) => s.setSubmissionScope)
   const setAlreadyAnswered = useAnswerStore((s) => s.setAlreadyAnswered)
   const alreadyAnswered = useAnswerStore((s) => s.alreadyAnswered && s.gameId === gameIdParam)
+  const waitAnswer = useAnswerStore((s) => {
+    if (status?.name !== STATUS.WAIT || status.data.text !== "game:waitingForAnswers") return
+    if (s.answerSaved && s.gameId === gameIdParam) return "game:hud.answerSaved"
+    if (questionStates && s.pendingAnswers.some(({ message }) =>
+      message.gameId === gameIdParam && message.data.questionIndex === questionStates.current - 1
+    )) return "game:sending"
+  })
   const { t } = useTranslation()
   // PyramidClimb teamSteps LWW (WP-pyr-p6-b2 / conf-1 confidence follow-up).
   usePyramidPlayerStatusSync()
@@ -167,6 +176,9 @@ const PlayerGamePage = () => {
   useClockSync()
 
   const lastServerSeqRef = useRef<number | undefined>(undefined)
+  const confirmedConnectionRef = useRef<{ gameId: string; socketId: string } | undefined>(
+    undefined,
+  )
 
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -212,19 +224,25 @@ const PlayerGamePage = () => {
     reconnectTimeoutRef.current = undefined
   }
 
-  const requestReconnect = () => {
+  const requestReconnect = (automatic = true) => {
     if (!gameIdParam) {
       return
     }
 
     clearReconnectTimeout()
     setGameId(gameIdParam)
-    socket.emit(EVENTS.PLAYER.RECONNECT, {
+    const confirmedConnection = confirmedConnectionRef.current
+    const request = {
       gameId: gameIdParam,
+      automatic,
+      previousSocketId: confirmedConnection?.gameId === gameIdParam
+        ? confirmedConnection.socketId
+        : undefined,
       playerToken:
         localStorage.getItem(`player_token:${gameIdParam}`) ?? undefined,
       lastServerSeq: lastServerSeqRef.current,
-    })
+    }
+    socket.emit(EVENTS.PLAYER.RECONNECT, request)
 
     // A slow answer does not mean the game is gone — the server says so itself
     // with GAME.RESET. Until either answer arrives, ask again.
@@ -234,7 +252,11 @@ const PlayerGamePage = () => {
     )
   }
 
-  useEvent("connect", requestReconnect)
+  // Two tabs must not take the game from each other on every network change.
+  const openedInOtherTab = endedMessage === OPENED_IN_OTHER_TAB
+  useEvent("connect", () => {
+    if (!openedInOtherTab) requestReconnect()
+  })
 
   // Coming back to the route on a live socket never re-fires `connect`. The same
   // request serves a fresh join: whatever the server sent before this page was
@@ -263,6 +285,58 @@ const PlayerGamePage = () => {
     }
   }
 
+  // The server's verdict comes on the connection the answer was sent on. After a
+  // reconnect a retry can still recover the verdict on a previous question.
+  const settleLostAnswers = (currentIndex: number, open: boolean) => {
+    const { pendingAnswers, takePendingAnswer } = useAnswerStore.getState()
+
+    for (const { message, socketId } of pendingAnswers) {
+      if (message.gameId !== gameIdParam || socketId === socket.id) {
+        continue
+      }
+
+      const index = message.data.questionIndex
+      if (index !== undefined && (index < currentIndex || (open && index === currentIndex))) {
+        sendPendingAnswer(socket, { message })
+      } else {
+        takePendingAnswer(message.data.clientMessageId)
+        toast.error(t("errors:game.answerTooLate"))
+      }
+    }
+  }
+
+  // Handled here and not on the answer screen: by the time the verdict arrives,
+  // WAIT or the next question can have replaced that screen. Every field is
+  // guarded, a malformed ack must never throw.
+  useEvent(EVENTS.PLAYER.ANSWER_ACK, (ack) => {
+    const pending = useAnswerStore.getState().takePendingAnswer(ack?.clientMessageId)
+
+    if (!pending || pending.message.gameId !== gameIdParam) {
+      return
+    }
+
+    if (!ack.accepted) {
+      toast.error(t("errors:game.answerTooLate"))
+      return
+    }
+
+    // UPDATE_QUESTION can arrive in the same render batch as this ACK.
+    const current = useQuestionStore.getState().questionStates?.current
+    if (current && pending.message.data.questionIndex === current - 1) {
+      useAnswerStore.getState().setAnswerSaved(gameIdParam)
+    }
+
+    // Observability: report send→ack latency for the host health widget.
+    // UI-derived metric, never a scoring input.
+    if (pending.sentAt !== undefined) {
+      const latency = monoNow() - pending.sentAt
+
+      if (Number.isFinite(latency) && latency >= 0) {
+        socket.emit(EVENTS.METRICS.REPORT, { kind: "answerAck", value: latency })
+      }
+    }
+  })
+
   useEvent(
     EVENTS.PLAYER.SUCCESS_RECONNECT,
     ({
@@ -271,6 +345,7 @@ const PlayerGamePage = () => {
       player,
       currentQuestion,
       alreadyAnswered,
+      skipped,
       flowerBattlePlayerStatus,
       pyramidPlayerStatus,
       deepSeaPlayerStatus,
@@ -279,7 +354,11 @@ const PlayerGamePage = () => {
         return
       }
 
+      if (socket.id) {
+        confirmedConnectionRef.current = { gameId: gameIdParam, socketId: socket.id }
+      }
       clearReconnectTimeout()
+      setEndedMessage((message) => message === OPENED_IN_OTHER_TAB ? null : message)
 
       // A replay can open the result directly, without mounting Answers.
       setSubmissionScope(
@@ -314,6 +393,20 @@ const PlayerGamePage = () => {
       setPlayer(player)
       setQuestionStates(currentQuestion)
       setAlreadyAnswered(gameIdParam, alreadyAnswered ?? false)
+
+      const { pendingAnswers, setAnswerSaved, takePendingAnswer } =
+        useAnswerStore.getState()
+      if (alreadyAnswered && !skipped) {
+        setAnswerSaved(gameIdParam)
+        // The state says it as well: this answer has arrived.
+        const arrived = pendingAnswers.find(
+          ({ message }) =>
+            message.gameId === gameIdParam &&
+            message.data.questionIndex === currentQuestion.current - 1,
+        )
+        takePendingAnswer(arrived?.message.data.clientMessageId)
+      }
+      settleLostAnswers(currentQuestion.current - 1, reconnectStatus.name === STATUS.SELECT_ANSWER)
 
       const itemCounts = pyramidPlayerStatus?.itemCounts
       if (pyramidPlayerStatus?.gameId === gameIdParam && itemCounts) {
@@ -421,8 +514,9 @@ const PlayerGamePage = () => {
 
     reset()
     setQuestionStates(null)
+    useAnswerStore.getState().clearPendingAnswers()
 
-    if (message === "errors:game.managerDisconnected") {
+    if (message === "errors:game.managerDisconnected" || message === OPENED_IN_OTHER_TAB) {
       setEndedMessage(message)
       return
     }
@@ -457,7 +551,9 @@ const PlayerGamePage = () => {
 
   let announcement = ""
   if (!endedMessage && status?.name === STATUS.WAIT) {
-    announcement = t(status.data.text)
+    announcement = waitAnswer
+      ? `${t(waitAnswer)}. ${t(status.data.text)}`
+      : t(status.data.text)
   } else if (!endedMessage && status?.name === STATUS.SHOW_RESULT) {
     const { message, poll, correctAnswer, correctChunks, correctOrder, items, correctTokenPos } = status.data
     announcement = t(message)
@@ -486,7 +582,17 @@ const PlayerGamePage = () => {
       <>
         {gameStatusRegion}
         <GameWrapper statusName={undefined}>
-          <Ended data={{ message: endedMessage }} />
+          <Ended
+            data={{ message: endedMessage }}
+            onResume={
+              openedInOtherTab
+                ? () => {
+                    setEndedMessage(null)
+                    requestReconnect(false)
+                  }
+                : undefined
+            }
+          />
         </GameWrapper>
       </>
     )
@@ -627,6 +733,7 @@ const PlayerGamePage = () => {
           <CurrentComponent
             // A reconnect can go straight from one open question to the next.
             key={status.name === STATUS.SELECT_ANSWER ? questionStates?.current : undefined}
+            {...(status.name === STATUS.WAIT ? { waitAnswer } : {})}
             {...(CurrentComponent === Result ? { audience: "player" } : {})}
             {...(status.name === STATUS.FINISHED
               ? {
@@ -675,5 +782,6 @@ export const Route = createFileRoute("/party/$gameId")({
     // The server may have dropped the player: a stale status would show a
     // waiting room they are no longer in when they navigate forward again.
     usePlayerStore.getState().reset()
+    useAnswerStore.getState().clearPendingAnswers()
   },
 })

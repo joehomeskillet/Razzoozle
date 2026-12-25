@@ -271,7 +271,7 @@ const RecapSequence = ({
       role="region"
       aria-label={awardsTitle}
       aria-live="polite"
-      className="absolute inset-0 z-40 flex w-full flex-col items-center justify-center-safe gap-6 overflow-y-auto px-6 text-center"
+      className="absolute inset-0 z-40 flex w-full flex-col items-center justify-start supports-[justify-content:safe_center]:justify-center-safe gap-6 overflow-y-auto px-6 text-center"
     >
       {/* Click-anywhere-to-advance — non-essential enhancement, hidden from AT
           (the Weiter button below is the accessible control). */}

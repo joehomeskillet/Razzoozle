@@ -34,6 +34,7 @@ it("keeps the primary foreground readable at rest, on hover and when pressed", (
     [DEFAULT_THEME.colorPrimary, "white"],
     ["#ff9900", "black"],
     ["#fff", "black"],
+    ["#ffe860", "black"],
     ["#000000", "white"],
     ["#767676", "black"],
     ["#757575", "white"],
@@ -48,14 +49,24 @@ it("keeps the primary foreground readable at rest, on hover and when pressed", (
       expect(contrastRatio(textColor === "black" ? "#000" : "#fff", fill), `${colorPrimary} ${state}`)
         .toBeGreaterThanOrEqual(4.5)
     }
+    if (colorPrimary === "#fff" || colorPrimary === "#ff9900" || colorPrimary === "#ffe860") {
+      expect(tokens.get("--entry-focus")).toBe("var(--entry-ink)")
+      expect(tokens.get("--entry-edge")).toBe("var(--entry-ink)")
+    } else if (colorPrimary === DEFAULT_THEME.colorPrimary) {
+      expect(tokens.get("--entry-focus")).toBe("var(--color-primary)")
+      expect(tokens.get("--entry-edge")).toBe("transparent")
+    }
   }
 
   applyTheme({ ...DEFAULT_THEME, colorPrimary: "#000000" })
   expect(tokens.get("--primary-readable")).toBe("var(--color-primary)")
   expect(tokens.get("--accent-contrast-fallback")).toBe("initial")
   applyTheme({ ...DEFAULT_THEME, colorPrimary: "#ffe860" })
-  expect(tokens.get("--primary-readable")).toBe("var(--accent-contrast)")
+  expect(tokens.get("--primary-readable")).toBe("var(--color-field-ink)")
   expect(tokens.get("--accent-contrast-fallback")).toBe("var(--color-field-ink)")
+  applyTheme({ ...DEFAULT_THEME, colorPrimary: "#16a34a" })
+  expect(tokens.get("--primary-readable")).toBe("rgb(15, 108, 49)")
+  expect(tokens.get("--accent-contrast-fallback")).toBe("initial")
 })
 
 describe("fetchTheme", () => {

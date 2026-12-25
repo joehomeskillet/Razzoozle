@@ -1,4 +1,10 @@
 {
+  "entry": {
+    "teachers": "Für Lehrpersonen",
+    "back": "Zur Spiel-PIN",
+    "about": "Über Razzoozle",
+    "source": "Quellcode"
+  },
   "home": "Zur Startseite",
   "back": "Zurück",
   "networkError": "Netzwerkfehler",
