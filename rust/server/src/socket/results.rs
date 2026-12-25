@@ -8,7 +8,7 @@ use crate::db;
 use razzoozle_protocol::constants;
 use serde::Deserialize;
 use socketioxide::extract::{Data, SocketRef};
-use std::fs;
+use std::path::Path;
 
 /// Max ids accepted per `results:bulkDelete` (matches users bulk cap).
 const BULK_DELETE_MAX_IDS: usize = 200;
@@ -42,29 +42,30 @@ fn register_get_shared(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                if let Some(mut result) = db::get_result_by_id(&ctx.db_pool, &id, None).await {
+                let result = match db::get_result_by_id(&ctx.db_pool, &id, None).await {
+                    Some(result) => Some(result),
+                    // Disk fallback (solo-results / not-yet-backfilled results).
+                    None => read_shared_result(Path::new("config"), &id).await,
+                };
+                if let Some(mut result) = result {
                     if let serde_json::Value::Object(ref mut obj) = result {
                         obj.remove("questions");
                     }
                     socket.emit(constants::results::SHARED_DATA, &result).ok();
-                    return;
-                }
-
-                // Disk fallback (solo-results / not-yet-backfilled results).
-                let disk = fs::read_to_string(format!("config/solo-results/{}.json", id))
-                    .or_else(|_| fs::read_to_string(format!("config/results/{}.json", id)));
-
-                if let Ok(contents) = disk {
-                    if let Ok(mut result) = serde_json::from_str::<serde_json::Value>(&contents) {
-                        if let serde_json::Value::Object(ref mut obj) = result {
-                            obj.remove("questions");
-                        }
-                        socket.emit(constants::results::SHARED_DATA, &result).ok();
-                    }
                 }
             });
         }
     });
+}
+
+async fn read_shared_result(config: &Path, id: &str) -> Option<serde_json::Value> {
+    let name = format!("{id}.json");
+    for dir in ["solo-results", "results"] {
+        if let Ok(contents) = tokio::fs::read_to_string(config.join(dir).join(&name)).await {
+            return serde_json::from_str(&contents).ok();
+        }
+    }
+    None
 }
 
 /// Manager (auth-gated): full result detail for the Results tab.
@@ -235,4 +236,18 @@ fn register_bulk_delete(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+#[tokio::test]
+async fn disk_fallback_prefers_solo_and_does_not_replace_malformed_json() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    for dir in ["results", "solo-results"] {
+        std::fs::create_dir(root.join(dir)).unwrap();
+        std::fs::write(root.join(dir).join("round.json"), format!(r#""{dir}""#)).unwrap();
+        assert_eq!(read_shared_result(root, "round").await.unwrap(), dir);
+    }
+    std::fs::write(root.join("solo-results/round.json"), "{").unwrap();
+    assert!(read_shared_result(root, "round").await.is_none());
+    assert!(read_shared_result(root, "missing").await.is_none());
 }

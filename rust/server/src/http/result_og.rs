@@ -3,7 +3,7 @@ use axum::{
     http::StatusCode,
     response::{Html, IntoResponse, Response},
 };
-use std::path::Path as StdPath;
+use std::sync::OnceLock;
 
 use super::AppState;
 use crate::db::get_result_by_id;
@@ -32,50 +32,55 @@ fn inject_og(html: &str, title: &str, desc: &str) -> String {
     let title_esc = esc_html(title);
     let desc_esc = esc_html(desc);
 
+    static TAGS: OnceLock<[regex::Regex; 3]> = OnceLock::new();
+    let tags = TAGS.get_or_init(|| {
+        [
+            r#"<meta property="og:title" content="[^"]*""#,
+            r#"<meta property="og:description" content="[^"]*""#,
+            r"<title>[^<]*</title>",
+        ]
+        .map(|pattern| regex::Regex::new(pattern).expect("static Open Graph pattern"))
+    });
+    let replacements = [
+        // Replace og:title content attribute (full-match replace, no $1/$2)
+        format!(r#"<meta property="og:title" content="{}""#, title_esc),
+        // Replace og:description content attribute
+        format!(r#"<meta property="og:description" content="{}""#, desc_esc),
+        // Replace title element
+        format!("<title>{}</title>", title_esc),
+    ];
     let mut result = html.to_string();
-
-    // Replace og:title content attribute (full-match replace, no $1/$2)
-    if let Ok(re) = regex::Regex::new(r#"<meta property="og:title" content="[^"]*""#) {
-        let repl = format!(r#"<meta property="og:title" content="{}""#, title_esc);
+    for (re, repl) in tags.iter().zip(replacements) {
         result = re
             .replace(&result, regex::NoExpand(repl.as_str()))
-            .to_string();
-    }
-
-    // Replace og:description content attribute
-    if let Ok(re) = regex::Regex::new(r#"<meta property="og:description" content="[^"]*""#) {
-        let repl = format!(r#"<meta property="og:description" content="{}""#, desc_esc);
-        result = re
-            .replace(&result, regex::NoExpand(repl.as_str()))
-            .to_string();
-    }
-
-    // Replace title element
-    if let Ok(re) = regex::Regex::new(r"<title>[^<]*</title>") {
-        let repl = format!("<title>{}</title>", title_esc);
-        result = re
-            .replace(&result, regex::NoExpand(repl.as_str()))
-            .to_string();
+            .into_owned();
     }
 
     result
 }
 
 /// Read index.html from prod/dev paths
-fn read_index_html() -> Result<String, Box<dyn std::error::Error>> {
+async fn read_index_html() -> std::io::Result<String> {
     // Try prod path first
-    if StdPath::new(OG_INDEX_HTML_PROD).exists() {
-        return Ok(std::fs::read_to_string(OG_INDEX_HTML_PROD)?);
+    static PROD: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
+    match PROD
+        .get_or_try_init(|| tokio::fs::read_to_string(OG_INDEX_HTML_PROD))
+        .await
+    {
+        Ok(html) => return Ok(html.clone()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
     }
 
     // Try dev paths
     for dev_path in OG_INDEX_HTML_DEV {
-        if StdPath::new(dev_path).exists() {
-            return Ok(std::fs::read_to_string(dev_path)?);
+        match tokio::fs::read_to_string(dev_path).await {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            result => return result,
         }
     }
 
-    Err("index.html not found in any expected location".into())
+    Err(std::io::ErrorKind::NotFound.into())
 }
 
 /// GET /r/:id — Open Graph unfurl for social media share previews
@@ -84,7 +89,7 @@ pub async fn handle_result_og(
     axum::extract::State(state): axum::extract::State<AppState>,
 ) -> Result<impl IntoResponse, Response> {
     // Read base HTML (302 redirect if SPA shell missing)
-    let mut html = match read_index_html() {
+    let mut html = match read_index_html().await {
         Ok(h) => h,
         Err(_) => {
             return Err((StatusCode::FOUND, [("Location", "/")]).into_response());
@@ -127,4 +132,16 @@ pub async fn handle_result_og(
         ],
         Html(html),
     ))
+}
+
+#[test]
+fn cached_patterns_keep_result_text_literal_and_per_request() {
+    let html = r#"<title>Old</title><meta property="og:title" content="Old"><meta property="og:description" content="Old">"#;
+    let first = inject_og(html, "$1 & <A>", "\"$2\"");
+    assert!(first.contains("<title>$1 &amp; &lt;A&gt;</title>"));
+    assert!(first.contains(r#"property="og:title" content="$1 &amp; &lt;A&gt;""#));
+    assert!(first.contains(r#"property="og:description" content="&quot;$2&quot;""#));
+    let second = inject_og(html, "Next", "Another");
+    assert!(second.contains("<title>Next</title>"));
+    assert!(!second.contains('$'));
 }

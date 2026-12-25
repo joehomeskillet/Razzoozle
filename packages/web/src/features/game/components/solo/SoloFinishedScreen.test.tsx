@@ -4,10 +4,26 @@
 // Pure TS — no jsdom, no Testing Library (web package runs vitest in `node` env).
 // Tests call the exported calculateSoloRecapStats function directly from the product.
 
+import i18next from "i18next"
+import { I18nextProvider } from "react-i18next"
 import { renderToStaticMarkup } from "react-dom/server"
+import game from "@razzoozle/web/locales/de/game.json"
 import { describe, expect, it } from "vitest"
 import type { SoloQuestionResult } from "@razzoozle/web/features/game/stores/solo"
 import FinishedScreen, { calculateSoloRecapStats } from "./SoloFinishedScreen"
+
+it("labels the score in German", async () => {
+  const i18n = i18next.createInstance()
+  await i18n.init({ lng: "de", resources: { de: { game } } })
+  const html = renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <FinishedScreen subject="Quiz" totalPoints={35} leaderboard={[]} playerName="Alex" />
+    </I18nextProvider>,
+  )
+  const score = html.split('data-testid="solo-finished-score"')[1].split("</div>")[0]
+  expect(score).toContain("Pkt.")
+  expect(score).not.toContain("pts")
+})
 
 it.each([true, false])("disables the replay button while the score is unsent (%s)", (locked) => {
   const html = renderToStaticMarkup(

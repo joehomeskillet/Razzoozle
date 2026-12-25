@@ -270,7 +270,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
 
                                     match validation_result {
                                         KlassenValidationResult::Allow { display_name, student_id } => {
-                                            admit_username = display_name;
+                                            admit_username = display_name.trim().to_owned();
                                             admit_student_id = student_id;
                                         }
                                         KlassenValidationResult::InvalidCredentials => {

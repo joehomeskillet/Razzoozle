@@ -6,6 +6,8 @@ import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
+import { SoloResultAutoAdvance } from "@razzoozle/web/features/game/components/solo/SoloAutoAdvance"
+import SoloFooterControls from "@razzoozle/web/features/game/components/solo/SoloFooterControls"
 import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
 import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
 import NameScreen from "@razzoozle/web/features/game/components/solo/SoloNameScreen"
@@ -22,7 +24,8 @@ const PracticePage = () => {
     subject,
     playerName,
     totalPoints,
-    lastResult,
+    autoAdvance,
+    toggleAutoAdvance,
     error,
     loadQuiz,
     setPlayerName,
@@ -46,9 +49,29 @@ const PracticePage = () => {
     }
   }, [phase, id, finishPractice])
 
-  if (phase === "loading" || phase === "idle") return <Loader className="mx-auto h-20" />
+  const goHome = () => void navigate({ to: "/" })
   if (error) {
-    return <div className="p-6 text-center text-red-600">{error}</div>
+    return (
+      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream px-6 text-center">
+        <p role="alert" className="text-2xl font-bold text-field-ink">{t(error)}</p>
+        <Button onClick={goHome}>{t("common:home")}</Button>
+      </section>
+    )
+  }
+  if (phase === "loading" || phase === "idle") return <Loader className="mx-auto h-20" />
+
+  const banner = t("game:practice.banner")
+  if (phase === "name") {
+    return (
+      <NameScreen
+        subject={subject}
+        hint={banner}
+        onStart={(name) => {
+          setPlayerName(name)
+          startGame()
+        }}
+      />
+    )
   }
 
   return (
@@ -59,24 +82,22 @@ const PracticePage = () => {
       phaseKey={currentIndex}
       questionCurrent={currentIndex + 1}
       questionTotal={questions.length}
-    >
-      <div
-        className="bg-amber-50 px-3 py-2 text-center text-sm text-amber-900"
-        data-testid="practice-banner"
-      >
-        {t("game:practice.banner", {
-          defaultValue: "Practice run — your score will not be ranked",
-        })}
-      </div>
-      {phase === "name" && (
-        <NameScreen
-          subject={subject}
-          onStart={(name) => {
-            setPlayerName(name)
-            startGame()
-          }}
+      footerAction={phase === "result" && (
+        <SoloFooterControls
+          autoAdvance={autoAdvance}
+          toggleAutoAdvance={toggleAutoAdvance}
+          nextQuestion={nextQuestion}
+          currentIndex={currentIndex}
+          questions={questions}
         />
       )}
+    >
+      <div
+        className="shrink-0 bg-status-pending-bg px-3 py-2 text-center text-sm text-status-pending-text"
+        data-testid="practice-banner"
+      >
+        {banner}
+      </div>
       {(phase === "question" || phase === "answering" || phase === "result") &&
         questions[currentIndex] && (
           <SoloAnswers
@@ -104,10 +125,7 @@ const PracticePage = () => {
             })}
           </p>
           <Button
-            type="button"
-            variant="primary"
             size="lg"
-            className="rounded-xl"
             onClick={() => {
               finishedRef.current = false
               reset()
@@ -116,29 +134,10 @@ const PracticePage = () => {
           >
             {t("game:solo.replay")}
           </Button>
-          <Button
-            type="button"
-            variant="stage"
-            className="text-sm duration-150"
-            onClick={() => void navigate({ to: "/" as never })}
-          >
-            {t("common:back", { defaultValue: "Home" })}
-          </Button>
+          <Button variant="stage" onClick={goHome}>{t("common:home")}</Button>
         </div>
       )}
-      {phase === "result" && lastResult && (
-        <Button
-          type="button"
-          variant="stage"
-          size="lg"
-          className="mx-auto my-4 rounded-xl duration-150"
-          onClick={nextQuestion}
-        >
-          {currentIndex >= questions.length - 1
-            ? t("game:solo.finish")
-            : t("game:solo.next")}
-        </Button>
-      )}
+      {phase === "result" && autoAdvance && <SoloResultAutoAdvance />}
     </SoloShell>
   )
 }

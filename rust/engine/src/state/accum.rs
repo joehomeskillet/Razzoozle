@@ -16,6 +16,7 @@ pub struct RecapStat {
     pub correct: i32,
     pub wrong: i32,
     pub answered: i32,
+    pub missed: i32,
     pub best_climb: i32,
     pub worst_rank_ever: i32,
     pub achievement_ids: Vec<String>,

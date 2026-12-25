@@ -190,14 +190,8 @@ const SoloPlayPage = () => {
   if (error) {
     return (
       <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream px-6 text-center">
-        <p className="text-2xl font-bold text-[color:var(--color-field-ink)]">{t(error)}</p>
-        <button
-          type="button"
-          onClick={() => navigate({ to: "/" })}
-          className="mt-4 rounded-xl bg-white px-6 py-3 font-bold text-black"
-        >
-          {t("common:exit")}
-        </button>
+        <p role="alert" className="text-2xl font-bold text-field-ink">{t(error)}</p>
+        <Button onClick={() => navigate({ to: "/" })}>{t("common:home")}</Button>
       </section>
     )
   }
@@ -242,7 +236,7 @@ const SoloPlayPage = () => {
     }
 
     return (
-      <div className="flex min-h-dvh flex-col bg-field-cream">
+      <div className="flex h-dvh flex-col bg-field-cream">
         {submitErrorContent && (
           <div className="w-full px-4 pt-6">
             <div

@@ -160,8 +160,6 @@ export const GardenTeamOverlay = ({
     const effectiveHeight = hostViewport.height
     if (effectiveWidth <= 0 || effectiveHeight <= 0) return []
 
-    const screens = fallbackAnchorScreens.slice()
-
     // Live-scene path: pull the exact anchors and letterbox the procedural
     // scene already computed, so the overlay is bit-identical to the plants
     // the renderer is painting this frame.
@@ -169,22 +167,17 @@ export const GardenTeamOverlay = ({
       const sceneLetterbox = scene.getLetterbox()
       if (sceneLetterbox && sceneLetterbox.scale > 0) {
         const sceneAnchors = scene.getPlotAnchors()
-        for (let index = 0; index < teams.length; index += 1) {
-          const sceneAnchor = sceneAnchors[index]
-          if (!sceneAnchor) continue
-          screens[index] = projectAnchor(
-            sceneAnchor,
-            sceneLetterbox,
-            effectiveWidth,
-            effectiveHeight,
+        // A roster update can reach React one frame before the scene.
+        if (sceneAnchors.length === teams.length) {
+          return sceneAnchors.map((anchor) =>
+            projectAnchor(anchor, sceneLetterbox, effectiveWidth, effectiveHeight),
           )
         }
-        return screens
       }
     }
 
-    return screens
-  }, [scene, teams.length, hostViewport.width, hostViewport.height, fallbackAnchorScreens])
+    return fallbackAnchorScreens
+  }, [scene, teams, hostViewport.width, hostViewport.height, fallbackAnchorScreens])
 
   const resolvedAnchorScreens = anchorScreens.length
     ? anchorScreens

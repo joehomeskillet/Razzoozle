@@ -58,6 +58,12 @@ describe("DropPinDisplay", () => {
     expect(html).toContain("bg-[var(--state-correct)]")
   })
 
+  it("translates a legacy count without changing authored answers", () => {
+    const html = renderToStaticMarkup(<DropPinDisplay correctAnswer="2 zone(s)" />)
+    expect(html).not.toContain("zone(s)")
+    expect(html).toContain("quizz:preview.zoneCount")
+  })
+
   it("renders with hotspot index only", () => {
     const html = renderToStaticMarkup(
       <DropPinDisplay correctHotspotIndex={0} />
