@@ -25,9 +25,8 @@ import { useTranslation } from "react-i18next"
 type BackdropSlot = "auth" | "managerGame" | "playerGame"
 
 const slotFromPath = (pathname: string): BackdropSlot => {
+  if (/^\/(?:party\/)?manager|^\/display/.test(pathname)) return "managerGame"
   if (pathname.startsWith("/party")) return "playerGame"
-  if (pathname.startsWith("/manager") || pathname.startsWith("/display"))
-    return "managerGame"
   return "auth"
 }
 

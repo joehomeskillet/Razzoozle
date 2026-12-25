@@ -47,9 +47,10 @@ test.beforeAll(async () => {
           return `
             import "@fontsource-variable/rubik/wght.css"
             import "@razzoozle/web/index.css"
-            import { createElement as h } from "react"
+            import { createElement as h, Fragment } from "react"
             import { createRoot } from "react-dom/client"
             import Button from "@razzoozle/web/components/Button"
+            import CreamBackdrop from "@razzoozle/web/components/CreamBackdrop"
             import { PlantTeamCard } from "@razzoozle/web/experiences/flower-battle/PlantTeamCard"
             import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
             import { FinalePresenter } from "@razzoozle/web/features/game/components/display/FinalePresenter"
@@ -76,7 +77,9 @@ test.beforeAll(async () => {
                 ? h("div", { className: "display-kiosk cream-field relative h-dvh w-dvw overflow-hidden" },
                     h("div", { className: "display-stage h-full w-full" },
                       h(GameWrapper, { ...props, managerKioskFullBleed: true, controls: false }, content)))
-                : h(GameWrapper, { ...props, onNext: noop, onBack: noop, toolbarAction }, content))
+                : h(Fragment, null,
+                    h(CreamBackdrop, { motif: "brand", brandDensity: "stage" }),
+                    h(GameWrapper, { ...props, onNext: noop, onBack: noop, toolbarAction }, content)))
             }
           `
         },
@@ -150,6 +153,21 @@ async function expectNames(fields: Locator, count: number) {
   ).map(el => [el.textContent, el.clientWidth, el.scrollWidth, el.clientHeight, el.scrollHeight]))).toEqual([])
 }
 
+for (const viewport of [laptop, { width: 1600, height: 900 }]) test(`stage sparkles clear the presenter toolbar at ${viewport.width}`, async ({ page }) => {
+  const leaderboard = players(3)
+  await openStage(page, viewport, {
+    leaderboard, oldLeaderboard: leaderboard,
+  }, { status: "SHOW_LEADERBOARD" })
+  const toolbar = page.getByTestId("presenter-toolbar")
+  await expect(page.getByTestId("leaderboard-row-DZ-Harald")).toHaveCSS("opacity", "1")
+  await shoot(page, "stage")
+  const bottom = await toolbar.evaluate(el => el.getBoundingClientRect().bottom)
+  const tops = await page.locator(".cb-brand-sparkle").evaluateAll(stars =>
+    stars.map(star => star.getBoundingClientRect().top))
+  expect(tops.length).toBeGreaterThan(0)
+  expect(Math.min(...tops)).toBeGreaterThan(bottom)
+})
+
 for (const viewport of [phone, laptop, projector]) {
   for (const beamer of viewport === phone ? [false] : [false, true]) {
     const role = beamer ? "beamer" : "host"
@@ -165,15 +183,46 @@ for (const viewport of [phone, laptop, projector]) {
       const first = table.getByTestId("leaderboard-row-DZ-Alessandra")
       await expect(first.getByRole("status")).toBeVisible()
       await shoot(page, `leaderboard-${role}`)
-      if (viewport === phone) await expectNames(table.locator('span[title^="DZ-"]'), 3)
       await expectVisible(table.locator("../h2"))
       await expectVisible(first)
-      await table.evaluate(el => el.scrollTo(0, el.scrollHeight))
-      await expectVisible(table.getByTestId("leaderboard-row-Spielerin 25"))
-      await shoot(page, `leaderboard-end-${role}`)
+      if (!beamer) {
+        if (viewport === phone) await expectNames(table.locator('span[title^="DZ-"]'), 3)
+        await table.evaluate(el => el.scrollTo(0, el.scrollHeight))
+        await expectVisible(table.getByTestId("leaderboard-row-Spielerin 25"))
+        await expect(page.getByText(/^und \d+ weitere(?: Person)?$/)).toBeHidden()
+        await shoot(page, `leaderboard-end-${role}`)
+      } else {
+        const hint = page.getByText(/^und \d+ weitere(?: Person)?$/)
+        await expectVisible(hint)
+        const visibleRows = table.locator("[data-ranking-row]:visible")
+        await expect(visibleRows.last()).toBeInViewport({ ratio: 1 })
+        const remaining = leaderboard.length - await visibleRows.count()
+        expect(remaining).toBeGreaterThan(0)
+        await expect(hint).toHaveText(remaining === 1 ? "und 1 weitere Person" : `und ${remaining} weitere`)
+      }
     })
   }
 }
+
+test("a departing player cannot leave a clipped row on the projector", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  const oldLeaderboard = players(16)
+  const leaderboard = oldLeaderboard.filter((_, index) => index !== 2)
+  await openStage(page, projector, { leaderboard, oldLeaderboard }, {
+    status: "SHOW_LEADERBOARD", beamer: true,
+  })
+  const table = page.getByTestId("leaderboard-table")
+  const departed = table.getByTestId("leaderboard-row-DZ-Harald")
+  await expect(departed).toHaveCount(1)
+  await expect(departed).toHaveCount(0)
+  const visibleRows = table.locator("[data-ranking-row]:visible")
+  await expect(visibleRows.last()).toBeInViewport({ ratio: 1 })
+  const remaining = leaderboard.length - await visibleRows.count()
+  expect(remaining).toBeGreaterThan(0)
+  await expect(page.getByText(/^und \d+ weitere(?: Person)?$/)).toHaveText(
+    remaining === 1 ? "und 1 weitere Person" : `und ${remaining} weitere`,
+  )
+})
 
 for (const viewport of [phone, { width: 820, height: 1180 }]) {
   test(`overall standings keep names distinct at ${viewport.width}`, async ({ page }) => {
@@ -343,6 +392,70 @@ test("four teams still leave the individual ranking reachable on the phone", asy
   await expectVisible(page.getByTestId("team-leaderboard").getByRole("heading"))
   await table.evaluate(el => el.scrollTo(0, el.scrollHeight))
   await expectVisible(table.getByTestId("leaderboard-row-Spielerin 25"))
+})
+
+for (const viewport of [{ width: 1280, height: 720 }, laptop]) {
+  test(`four teams leave the individual ranking scrollable for the host at ${viewport.width}`, async ({ page }) => {
+    const oldLeaderboard = players(16)
+    const leaderboard = [{ ...oldLeaderboard[0], achievements: ["first_correct"] }, ...oldLeaderboard.slice(1)]
+    await openStage(page, viewport, { leaderboard, oldLeaderboard, teamStandings: teams }, {
+      status: "SHOW_LEADERBOARD",
+    })
+    const table = page.getByTestId("leaderboard-table")
+    await expectVisible(table.getByTestId("team-leaderboard").getByRole("heading"))
+    await expect(table).toHaveCSS("overflow-y", "auto")
+    await expect(table).toHaveCSS("scrollbar-width", "thin")
+    // The scroll handle must stand out from the cream stage, not match its tint.
+    expect(await table.evaluate(el => {
+      const ctx = document.createElement("canvas").getContext("2d")!
+      ctx.fillStyle = getComputedStyle(el).scrollbarColor.replace(/ (?:rgba\(0, 0, 0, 0\)|transparent)$/, "")
+      ctx.fillRect(0, 0, 1, 1)
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+      return (r * 2 + g * 5 + b) / 8
+    })).toBeLessThan(170)
+    await table.evaluate(el => el.scrollTo(0, el.scrollHeight))
+    await expectVisible(table.getByTestId("leaderboard-row-Spielerin 16"))
+  })
+}
+
+for (const status of ["SHOW_LEADERBOARD", "FINISHED"]) {
+  test(`the hint for more players keeps its height on a 4K projector on ${status}`, async ({ page }) => {
+    const leaderboard = players(60)
+    await openStage(page, { width: 3840, height: 2160 }, status === "SHOW_LEADERBOARD"
+      ? { leaderboard, oldLeaderboard: leaderboard }
+      : finished(60), { status, beamer: true })
+    const hint = page.getByTestId("ranking-more")
+    await expect(hint).not.toBeEmpty()
+    // Longer than any translation. Wrapping would make the hint taller, shrink the
+    // list, change the number in the hint, and start over.
+    const sizes = await hint.evaluate((el: HTMLElement) => ["", "und 188 weitere Person"].map(text => {
+      el.textContent = text
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return [el.offsetHeight, range.getBoundingClientRect().width <= el.clientWidth]
+    }))
+    expect(sizes).toEqual(sizes.map(() => [48, true]))
+  })
+}
+
+for (const count of [2, 3, 4]) test(`${count} teams move beside the projector ranking when fewer than five rows fit below`, async ({ page }) => {
+  const oldLeaderboard = players(16)
+  const leaderboard = [{ ...oldLeaderboard[0], achievements: ["first_correct"] }, ...oldLeaderboard.slice(1)]
+  await openStage(page, { width: 1280, height: 720 }, { leaderboard, oldLeaderboard, teamStandings: teams.slice(0, count) }, {
+    status: "SHOW_LEADERBOARD", beamer: true,
+  })
+  const table = page.getByTestId("leaderboard-table")
+  const teamPanel = table.getByTestId("team-leaderboard")
+  const rows = table.locator("[data-ranking-row]:visible")
+  await expect(rows.nth(4)).toBeInViewport({ ratio: 1 })
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
+  const teamBox = (await teamPanel.boundingBox())!
+  expect((await rows.first().boundingBox())!.x).toBeGreaterThanOrEqual(teamBox.x + teamBox.width)
+  await page.setViewportSize(projector)
+  await expect.poll(async () => {
+    const teams = (await teamPanel.boundingBox())!
+    return (await rows.first().boundingBox())!.y - teams.y - teams.height
+  }).toBeGreaterThanOrEqual(0)
 })
 
 const finale = (mode: string, count: number) => ({

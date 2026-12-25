@@ -29,6 +29,7 @@ import commonFr from "../../locales/fr/common.json"
 
 let mockPathname = "/"
 let loaded = true
+let animated: Record<string, { type: string }> = {}
 
 vi.mock("@tanstack/react-router", () => ({
   createRootRoute: (opts: unknown) => opts,
@@ -38,7 +39,7 @@ vi.mock("@tanstack/react-router", () => ({
 
 vi.mock("@razzoozle/web/features/theme/store", () => ({
   useThemeStore: () => ({
-    theme: { backgrounds: { animated: {}, animatedCss: undefined } },
+    theme: { backgrounds: { animated, animatedCss: undefined } },
     loaded,
     setTheme: vi.fn(),
   }),
@@ -111,6 +112,19 @@ describe("ThemedBackdrop route wiring", () => {
     mockPathname = "/manager/config"
     const html = renderToStaticMarkup(<ThemedBackdrop />)
     expect(html).not.toContain('data-testid="cream-backdrop-brand"')
+  })
+
+  it.each([
+    ["managerGame", ["/party/manager/game-a", "/display/play"], "/party/game-a"],
+    ["playerGame", ["/party/game-a"], "/party/manager/game-a"],
+  ])("switches off only the views the %s setting names", (slot, off, on) => {
+    animated = { [slot]: { type: "none" } }
+    const shown = [...off, on].map((path) => {
+      mockPathname = path
+      return renderToStaticMarkup(<ThemedBackdrop />) !== ""
+    })
+    animated = {}
+    expect(shown).toEqual([...off.map(() => false), true])
   })
 
   it("renders the brand motif in phone dosage on the player phone (party game) slot", () => {

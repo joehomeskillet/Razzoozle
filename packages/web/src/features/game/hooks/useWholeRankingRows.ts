@@ -1,0 +1,55 @@
+import { useLayoutEffect, useRef, useState } from "react"
+
+export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, teamCount = 0) {
+  const viewport = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const [{ visibleRows, teamsBesideRows }, setLayout] = useState({
+    visibleRows: rows.length,
+    teamsBesideRows: false,
+  })
+
+  useLayoutEffect(() => {
+    const frame = viewport.current
+    const content = list.current
+    const layout = content?.parentElement
+    if (!enabled || !frame || !content || !layout || typeof ResizeObserver === "undefined") return
+    const teams = content.previousElementSibling
+
+    // The hint below the rows has a fixed height. If its text could resize this
+    // frame, the row count and the text would keep changing each other.
+    const measure = () => {
+      // Measure the stacked layout even when the teams are beside the rows.
+      const stackedTop = teams instanceof HTMLElement
+        ? teams.offsetHeight + (parseFloat(getComputedStyle(layout).rowGap) || 0)
+        : 0
+      const available = frame.clientHeight
+      // Layout offsets ignore the leaderboard's temporary animation transforms.
+      // Leave one pixel for rounding in these integer DOM measurements.
+      let count = 0
+      let stackedCount = 0
+      for (const child of content.children) {
+        if (!(child instanceof HTMLElement) || !child.hasAttribute("data-ranking-row")) continue
+        // AnimatePresence keeps departing rows in the DOM, outside the flow.
+        if (getComputedStyle(child).position === "absolute") continue
+        const bottom = child.offsetTop + child.offsetHeight
+        if (bottom > available - 1) break
+        count += 1
+        if (bottom + stackedTop <= available - 1) stackedCount += 1
+      }
+      const beside = teamCount > 0 && stackedCount < Math.min(5, rows.length)
+      const visible = beside ? count : stackedCount
+      setLayout(previous => previous.visibleRows === visible && previous.teamsBesideRows === beside
+        ? previous
+        : { visibleRows: visible, teamsBesideRows: beside })
+    }
+
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(frame)
+    observer.observe(content)
+    if (teams) observer.observe(teams)
+    return () => observer.disconnect()
+  }, [rows, enabled, teamCount])
+
+  return { viewport, list, visibleRows, teamsBesideRows, remaining: Math.max(0, rows.length - visibleRows) }
+}

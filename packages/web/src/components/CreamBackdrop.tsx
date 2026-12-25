@@ -60,14 +60,14 @@ const BRAND_ELS: BrandEl[] = [
 // Presenter-stage dosage ("stage"): the lobby is a projected beamer/TV screen
 // where PIN + QR must dominate, so the decoration gets larger but calmer —
 // six elements instead of eight, all pushed into the outer edge band so the
-// central content zone (spec: ~44rem) stays clean.
+// central content zone (spec: ~44rem) stays clean. 5.5rem clears the toolbar.
 const BRAND_ELS_STAGE: BrandEl[] = [
-  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "9%", left: "4%", width: "2.75rem", height: "2.75rem", color: "var(--brand-star-sparkle)", opacity: 0.5, animationDelay: "0s" } },
+  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "max(9%, 5.5rem)", left: "4%", width: "2.75rem", height: "2.75rem", color: "var(--brand-star-sparkle)", opacity: 0.5, animationDelay: "0s" } },
   { kind: "star", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { top: "16%", right: "5%", width: "2rem", height: "2rem", color: "var(--brand-star-iris)", opacity: 0.4, animationDelay: "-0.8s" } },
   { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--slow", style: { top: "52%", left: "3%", width: "3rem", height: "3rem", opacity: 0.45, animationDelay: "-1.2s" }, tint: "var(--brand-star-bubble-cyan)" },
   { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { bottom: "12%", right: "4%", width: "3rem", height: "3rem", color: "var(--brand-star-sparkle)", opacity: 0.45, animationDelay: "-1.6s" } },
   { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--fast", style: { bottom: "24%", left: "6%", width: "2.25rem", height: "2.25rem", opacity: 0.4, animationDelay: "-2.4s" }, tint: "var(--brand-star-bubble-coral)" },
-  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "7%", right: "30%", width: "1.5rem", height: "1.5rem", color: "var(--brand-star-sparkle)", opacity: 0.35, animationDelay: "-2s" } },
+  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "max(12%, 5.5rem)", right: "30%", width: "1.5rem", height: "1.5rem", color: "var(--brand-star-sparkle)", opacity: 0.35, animationDelay: "-2s" } },
 ]
 
 // Player-phone dosage ("phone"): the join/answer screen on a 375-430px

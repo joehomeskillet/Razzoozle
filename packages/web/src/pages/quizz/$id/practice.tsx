@@ -82,8 +82,9 @@ const PracticePage = () => {
       phaseKey={currentIndex}
       questionCurrent={currentIndex + 1}
       questionTotal={questions.length}
-      footerAction={phase === "result" && (
+      footerAction={phase !== "finished" && (
         <SoloFooterControls
+          visible={phase === "result"}
           autoAdvance={autoAdvance}
           toggleAutoAdvance={toggleAutoAdvance}
           nextQuestion={nextQuestion}

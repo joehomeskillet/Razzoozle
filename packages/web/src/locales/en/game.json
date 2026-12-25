@@ -12,7 +12,9 @@
   "leaderboard": {
     "title": "Leaderboard",
     "top3": "Top 3",
-    "place": "Place {{rank}}"
+    "place": "Place {{rank}}",
+    "andMore_one": "and {{count}} more",
+    "andMore_other": "and {{count}} more"
   },
   "pinLabel": "PIN Code",
   "playersJoined": "Players Joined: ",
@@ -266,6 +268,8 @@
         "3": "Third place"
       }
     },
+    "hardestQuestionNumber": "Question {{number}}",
+    "hardestQuestionCorrect": "{{percent}}% of answers were correct",
     "superlative": {
       "fastest_finger": "Fastest finger",
       "most_correct": "Most correct answers",

@@ -70,12 +70,7 @@
   --ring-selected: rgb(255 255 255 / 0.8);
   --color-surface-cream: var(--surface-cream);
 
-  /* Answers & Dynamic Accent Utilities */
-  --color-answer-1: var(--answer-1);
-  --color-answer-2: var(--answer-2);
-  --color-answer-3: var(--answer-3);
-  --color-answer-4: var(--answer-4);
-  --color-answer-text: var(--answer-text);
+  /* Dynamic Accent Utilities */
   --color-accent-tint: var(--accent-tint);
   --color-accent-contrast: var(--accent-contrast);
   --color-podium-light: var(--color-white);
@@ -184,6 +179,11 @@
 /* Utility names for tokens declared without the --color-* prefix. `inline` makes
    the utility read the token itself, so scoped overrides (.console-shell) apply. */
 @theme inline {
+  --color-answer-1: var(--answer-1);
+  --color-answer-2: var(--answer-2);
+  --color-answer-3: var(--answer-3);
+  --color-answer-4: var(--answer-4);
+  --color-answer-text: var(--answer-text);
   --color-brand-primary: var(--color-primary);
   --color-primary-contrast-text: var(--primary-contrast-text);
   --color-primary-readable: var(--primary-readable);
@@ -400,9 +400,16 @@
   box-shadow: var(--tier-gold-glow);
 }
 
-body {
+.leaderboard-row {
+  @apply rounded-theme border border-hairline bg-surface font-bold;
+  color: var(--game-fg);
+}
+
+body, .game-field {
   background:
     radial-gradient(135% 105% at 50% -10%, color-mix(in srgb, var(--color-field-cream), white 45%), var(--color-field-cream) 52%, color-mix(in srgb, var(--color-field-cream), black 6%));
+}
+body {
   min-height: 100dvh;
   color: var(--color-field-ink);
 }
@@ -418,10 +425,13 @@ body {
 .cb-blob--a { width: 44rem; height: 44rem; top: -12rem; left: -10rem; opacity: .11; animation: cb-drift-a calc(34s / var(--cb-speed, 1)) ease-in-out infinite; }
 .cb-blob--b { width: 40rem; height: 40rem; bottom: -14rem; right: -10rem; background: radial-gradient(closest-side, var(--cb-color, var(--color-accent)), transparent); opacity: .09; animation: cb-drift-b calc(42s / var(--cb-speed, 1)) ease-in-out infinite; }
 .cb-blob--c { width: 32rem; height: 32rem; top: 28%; left: 38%; opacity: .052; animation: cb-drift-c calc(50s / var(--cb-speed, 1)) ease-in-out infinite; }
-.backdrop-preview .cb-blob { width: 16rem; height: 16rem; }
-.backdrop-preview .cb-blob--a { top: -6rem; left: -5rem; }
-.backdrop-preview .cb-blob--b { bottom: -6rem; right: -5rem; }
-.backdrop-preview .cb-blob--c { top: -3rem; left: 25%; }
+.backdrop-preview .cream-backdrop {
+  position: absolute;
+  width: 200%;
+  height: 200%;
+  transform-origin: top left;
+  transform: scale(.5);
+}
 .backdrop-preview[data-paused] .cream-backdrop > * { animation-play-state: paused; }
 .cream-backdrop[data-still] > * { animation: none; will-change: auto; }
 .cb-ico { position: absolute; height: auto; opacity: .13; will-change: transform; }
@@ -883,6 +893,10 @@ button:not(:disabled, [aria-disabled="true"]),
   background-clip: content-box;
 }
 @supports (color: color-mix(in srgb, red, blue)) {
+  /* Current browsers prefer this over the ::-webkit rules: keep it visible on the stage. */
+  .nav-scroll {
+    scrollbar-color: color-mix(in srgb, var(--color-primary), white 25%) transparent;
+  }
   .console-scroll::-webkit-scrollbar-thumb,
   .nav-scroll::-webkit-scrollbar-thumb {
     background-color: color-mix(in srgb, var(--color-primary), white 60%);
@@ -1080,7 +1094,7 @@ button:not(:disabled, [aria-disabled="true"]),
   }
 
   @media screen {
-    body {
+    body, .game-field {
       background: radial-gradient(135% 105% at 50% -10%, rgb(249 247 243), var(--color-field-cream) 52%, rgb(229 227 220));
     }
   }

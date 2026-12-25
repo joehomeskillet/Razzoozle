@@ -79,11 +79,12 @@ export default function ChoiceGrid({
               <AnswerButton
                 colorIndex={key}
                 correct={feedback && isPicked ? feedback.correct : undefined}
+                muted={disabled && value !== null && !isPicked}
+                reserveFeedback
                 className={clsx(
                   "w-full break-words hyphens-auto",
                   !disabled && PRESS_FEEDBACK,
                   "enabled:hover:shadow-[var(--shadow-flat)] disabled:cursor-not-allowed",
-                  disabled && value !== null && value !== key && "opacity-40",
                   disabled && isPicked && "ring-4 ring-[var(--ring-selected)]",
                 )}
                 label={ANSWERS_LABELS[key]}

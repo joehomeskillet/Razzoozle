@@ -195,6 +195,16 @@ it("holds the podium cue for two seconds before it hands over", async () => {
   expect(onComplete).toHaveBeenCalledOnce()
 })
 
+it("explains the hardest question using its number and the share of correct answers", async () => {
+  await render(<RecapSequence superlatives={[
+    { key: "hardest_question", winnerName: "#1", value: 63 },
+  ]} />)
+
+  expect(textOf(container)).toContain("Question 1")
+  expect(textOf(container)).toContain("63% of answers were correct")
+  expect(textOf(container)).not.toContain("#")
+})
+
 it("updates the visible and announced award counter until the final cue", async () => {
   const superlatives: Superlative[] = [
     { key: "fastest_finger", winnerName: "Ada", value: 2500 },

@@ -11,7 +11,9 @@
   "leaderboard": {
     "title": "Classifica",
     "top3": "Top 3",
-    "place": "Posto {{rank}}"
+    "place": "Posto {{rank}}",
+    "andMore_one": "e {{count}} altro",
+    "andMore_other": "e {{count}} altri"
   },
   "pinLabel": "Codice PIN",
   "playersJoined": "Giocatori connessi: ",
@@ -261,6 +263,8 @@
         "3": "Terzo posto"
       }
     },
+    "hardestQuestionNumber": "Domanda {{number}}",
+    "hardestQuestionCorrect": "Il {{percent}}% delle risposte era corretto",
     "superlative": {
       "fastest_finger": "Dito più veloce",
       "most_correct": "Più risposte giuste",
