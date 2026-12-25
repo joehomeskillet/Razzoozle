@@ -87,7 +87,7 @@ const ManagerPassword = ({ onSubmit, signedOut = false }: Props) => {
               {t("manager:auth.title")}
             </h1>
             {signedOut ? (
-              <p role="alert" className="text-sm font-semibold text-[color:var(--color-field-ink)]">
+              <p role="alert" className="text-sm font-semibold text-field-ink">
                 {t("manager:auth.signedOut")}
               </p>
             ) : (

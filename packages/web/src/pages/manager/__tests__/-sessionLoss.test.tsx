@@ -125,10 +125,15 @@ it("brings the class name back after the login", async () => {
   expect(classNameInput()?.value).toBe("7b")
 })
 
-it("does not show the class name to another account", async () => {
+it("keeps the class name for its account when another one signs in first", async () => {
   await loseSessionWhileCreating("7b")
   await signIn("berta")
   expect(classNameInput()).toBeUndefined()
+
+  fire(EVENTS.MANAGER.UNAUTHORIZED, [])
+  await settle()
+  await signIn("anna")
+  expect(classNameInput()?.value).toBe("7b")
 })
 
 it("forgets the class name once the class exists", async () => {

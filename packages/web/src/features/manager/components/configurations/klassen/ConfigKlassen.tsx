@@ -29,15 +29,13 @@ const todayIso = new Date().toISOString().slice(0, 10)
 const BULK_TIMEOUT_MS = 8_000
 
 // A lost session leads to the login and back here. The name of a class that was
-// not created yet waits in this tab, for the same account only.
-const CLASS_DRAFT_KEY = "razzoozle_class_draft"
+// not created yet waits in this tab, one per account.
+const classDraftKey = () =>
+  `razzoozle_class_draft:${useManagerStore.getState().username}`
 
 const readClassDraft = () => {
   try {
-    const draft = JSON.parse(window.sessionStorage.getItem(CLASS_DRAFT_KEY) ?? "null")
-    return draft?.username === useManagerStore.getState().username
-      ? String(draft.name)
-      : ""
+    return window.sessionStorage.getItem(classDraftKey()) ?? ""
   } catch {
     return ""
   }
@@ -46,10 +44,9 @@ const readClassDraft = () => {
 const storeClassDraft = (name: string) => {
   try {
     if (name) {
-      const { username } = useManagerStore.getState()
-      window.sessionStorage.setItem(CLASS_DRAFT_KEY, JSON.stringify({ username, name }))
+      window.sessionStorage.setItem(classDraftKey(), name)
     } else {
-      window.sessionStorage.removeItem(CLASS_DRAFT_KEY)
+      window.sessionStorage.removeItem(classDraftKey())
     }
   } catch {
     // Storage blocked: the name is only lost together with the session.
