@@ -98,6 +98,11 @@ function byTestId(testId: string): DomElement {
   return element!
 }
 
+function textOf(element: DomElement): string {
+  const value = Reflect.get(element, "textContent")
+  return typeof value === "string" ? value : ""
+}
+
 beforeEach(() => {
   submitAnswer.mockReset()
   renders.question = 0
@@ -190,7 +195,7 @@ describe("SoloAnswers clock", () => {
     const tileRenders = renders.tiles
     expect(questionRenders).toBeGreaterThan(0)
     expect(tileRenders).toBeGreaterThan(0)
-    expect(container.textContent).toContain("20")
+    expect(textOf(container)).toContain("20")
 
     await flushAct(async () => {
       await vi.advanceTimersByTimeAsync(3000)
@@ -198,8 +203,8 @@ describe("SoloAnswers clock", () => {
 
     expect(renders.question).toBe(questionRenders)
     expect(renders.tiles).toBe(tileRenders)
-    expect(container.textContent).toContain("17")
-    expect(container.textContent).not.toContain("20")
+    expect(textOf(container)).toContain("17")
+    expect(textOf(container)).not.toContain("20")
   })
 
   it("catches the clock up when the screen becomes visible", async () => {
@@ -210,7 +215,7 @@ describe("SoloAnswers clock", () => {
     await flushAct(async () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
-    expect(container.textContent).toContain("19")
+    expect(textOf(container)).toContain("19")
 
     vi.setSystemTime(started + 9000)
     const document = container.ownerDocument
@@ -219,7 +224,7 @@ describe("SoloAnswers clock", () => {
       for (const listener of visibilityListeners) listener()
     })
 
-    expect(container.textContent).toContain("11")
+    expect(textOf(container)).toContain("11")
     expect(renders.question).toBeGreaterThan(0)
   })
 })
@@ -247,7 +252,7 @@ describe("SoloAnswers check-answer retry", () => {
     expect(submitAnswer).toHaveBeenCalledWith("quiz", { answerText: "Bern" })
     expect(reactProps(byTestId("solo-type-answer-input"))?.value).toBe("Bern")
     expect(reactProps(byTestId("solo-type-answer-input"))?.disabled).toBe(false)
-    expect(byTestId("solo-check-retry").textContent).toContain("errors:game.checkAnswerRetry")
+    expect(textOf(byTestId("solo-check-retry"))).toContain("errors:game.checkAnswerRetry")
 
     await flushAct(() => {
       const onClick = reactProps(byTestId("solo-check-retry"))?.onClick as (() => void) | undefined
