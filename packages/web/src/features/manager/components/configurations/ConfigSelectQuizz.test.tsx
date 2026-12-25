@@ -7,6 +7,7 @@ import * as React from "react"
 import toast from "react-hot-toast"
 import { describe, expect, it, vi } from "vitest"
 
+import errorsDe from "@razzoozle/web/locales/de/errors.json"
 import ConfigSelectQuizz, {
   EndScreenModeField,
   ExperienceModeField,
@@ -37,13 +38,21 @@ vi.mock("@razzoozle/web/experiences/shared/test-utils/dom-shim", async (importOr
 
 // Node-env SSR render (no jsdom — see vitest.config.ts). Same convention as
 // ParticipantCapSetting.test.tsx: i18next mocked to return the raw key (or
-// `defaultValue` when given).
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (key: string, options?: { defaultValue?: string }) =>
-      options?.defaultValue ?? key,
-  }),
-}))
+// `defaultValue` when given). Server errors use the real German texts.
+vi.mock("react-i18next", async () => {
+  const { createInstance } = await import("i18next")
+  const { default: errors } = await import("@razzoozle/web/locales/de/errors.json")
+  const i18n = createInstance()
+  await i18n.init({ lng: "de", ns: ["errors"], resources: { de: { errors } } })
+  return {
+    useTranslation: () => ({
+      t: (key: string, options?: { defaultValue?: string }) =>
+        key.startsWith("errors:")
+          ? i18n.t(key)
+          : (options?.defaultValue ?? key),
+    }),
+  }
+})
 
 // Render the compact footer inline so SSR can verify its accessibility contract.
 vi.mock("motion/react", () => ({
@@ -344,6 +353,24 @@ const renderPlay = (config: ManagerConfig = fullConfig) => {
   return renderToStaticMarkup(<ConfigSelectQuizz />)
 }
 
+const clickOn = async (container: DomElement, id: string) => {
+  const find = (node: DomElement): DomElement | undefined => {
+    if (node.getAttribute("data-testid") === id) return node
+    for (const child of node.children) {
+      const match = (child as DomElement).nodeType === 1
+        ? find(child as DomElement)
+        : undefined
+      if (match) return match
+    }
+  }
+  const button = find(container)
+  const propsKey = button && Object.keys(button).find((key) => key.startsWith("__reactProps$"))
+  const props = propsKey && Reflect.get(button!, propsKey)
+  if (!props?.onClick) throw new Error(`No click handler for ${id}`)
+  if (props.disabled || props["aria-disabled"]) throw new Error(`${id} is disabled`)
+  await React.act(async () => props.onClick({}))
+}
+
 it("sends the only allowed end screen when opening the lobby", async () => {
   currentUseConfig.mockReturnValue({
     quizz: [QUIZZ],
@@ -353,26 +380,10 @@ it("sends the only allowed end screen when opening the lobby", async () => {
   } satisfies ManagerConfig)
   mockedEmit.mockClear()
   const container = await mount(<ConfigSelectQuizz />)
-  const click = async (id: string) => {
-    const find = (node: DomElement): DomElement | undefined => {
-      if (node.getAttribute("data-testid") === id) return node
-      for (const child of node.children) {
-        const match = (child as DomElement).nodeType === 1
-          ? find(child as DomElement)
-          : undefined
-        if (match) return match
-      }
-    }
-    const button = find(container)
-    const propsKey = button && Object.keys(button).find((key) => key.startsWith("__reactProps$"))
-    const props = propsKey && Reflect.get(button!, propsKey)
-    if (!props?.onClick) throw new Error(`No click handler for ${id}`)
-    await React.act(async () => props.onClick({}))
-  }
 
   try {
-    await click("quizz-row-q-1")
-    await click("quizz-start-btn")
+    await clickOn(container, "quizz-row-q-1")
+    await clickOn(container, "quizz-start-btn")
     expect(mockedEmit).toHaveBeenCalledWith(EVENTS.GAME.CREATE, {
       quizzId: QUIZZ.id,
       selectedModes: { endScreen: "private" },
@@ -382,10 +393,30 @@ it("sends the only allowed end screen when opening the lobby", async () => {
   }
 })
 
-it("reports why the server refused to open the game", () => {
-  renderPlay()
-  socketListeners.get(EVENTS.GAME.ERROR_MESSAGE)?.("errors:game.serverBusy")
-  expect(toast.error).toHaveBeenCalledWith("errors:game.serverBusy")
+it("reports why the server refused to open the game and allows another try", async () => {
+  currentUseConfig.mockReturnValue(fullConfig)
+  mockedEmit.mockClear()
+  const container = await mount(<ConfigSelectQuizz />)
+  const creates = () =>
+    mockedEmit.mock.calls.filter(([event]) => event === EVENTS.GAME.CREATE)
+
+  try {
+    await clickOn(container, "quizz-row-q-1")
+    await clickOn(container, "quizz-start-btn")
+    expect(creates()).toHaveLength(1)
+    expect(toast.error).not.toHaveBeenCalled()
+
+    await React.act(async () =>
+      socketListeners.get(EVENTS.GAME.ERROR_MESSAGE)?.("errors:game.serverBusy"),
+    )
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(errorsDe.game.serverBusy)
+
+    await clickOn(container, "quizz-start-btn")
+    expect(creates()).toHaveLength(2)
+    expect(creates()[1]).toEqual(creates()[0])
+  } finally {
+    await resetHarness()
+  }
 })
 
 describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", () => {
