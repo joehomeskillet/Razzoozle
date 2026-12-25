@@ -659,6 +659,9 @@ async function expectMediaLoaded(player: Locator, media: string) {
   }
 }
 
+const twoLines = "Welche dieser Städte liegen direkt an der Aare?"
+const threeLines = "Welche dieser vier Schweizer Städte liegen direkt an der Aare und haben eine alte Holzbrücke?"
+
 const checkAnswerUrl = `${FIXTURE_URL}api/quizz/quiz-1/check-answer`
 
 test.describe("solo review regressions", () => {
@@ -735,10 +738,10 @@ test.describe("solo review regressions", () => {
       await expectMediaLoaded(player, media)
       const mediaBounds = await player.evaluate((el) => {
         const frame = el.getBoundingClientRect()
-        const question = el.parentElement!.parentElement!.getBoundingClientRect()
+        const area = el.parentElement!.getBoundingClientRect()
         return {
           height: Math.round(frame.height),
-          visibleHeight: Math.max(0, Math.round(Math.min(frame.bottom, question.bottom) - Math.max(frame.top, question.top))),
+          visibleHeight: Math.max(0, Math.round(Math.min(frame.bottom, area.bottom) - Math.max(frame.top, area.top))),
         }
       })
       const headingBounds = await heading.evaluate((el) => ({
@@ -759,8 +762,6 @@ test.describe("solo review regressions", () => {
     })
   }
 
-  const twoLines = "Welche dieser Städte liegen direkt an der Aare?"
-  const threeLines = "Welche dieser vier Schweizer Städte liegen direkt an der Aare und haben eine alte Holzbrücke?"
   const shortScreen = { width: 375, height: 553 }
   const landscape = { width: 667, height: 375 }
   const mediaCases = [
@@ -1024,7 +1025,7 @@ for (const mode of MODES) {
 
     if (mode === "solo") {
       const answers = ["Bern", "Basel", "Zurich", "Luzern"]
-      const pairs = ["Schweiz", "Frankreich", "Italien"].map((label) => ({ label, options: answers }))
+      const pairs = ["Schweiz", "Frankreich", "Italien", "Spanien"].map((label) => ({ label, options: answers }))
       const boards = [
         { type: "choice", answers, controls: "solo-choice-tile-" },
         { type: "multiple-select", answers, controls: "solo-multiple-select-tile-", submit: "solo-multiple-select-submit" },
@@ -1075,6 +1076,32 @@ for (const mode of MODES) {
             expect(await hiddenEdges(part)).toEqual([])
           }
         })
+
+        // A drop-pin question shows its image as the answer board.
+        for (const media of question.type === "drop-pin" ? [] : ["image", "video"]) {
+          // Four lines of question on the smallest phone leave these tall boards to scroll.
+          const tall = ["matching", "sentence-builder", "micro-lesson"].includes(question.type)
+          for (const text of tall && viewport === PHONE ? [twoLines] : [twoLines, threeLines]) {
+            const lines = text === twoLines ? "two-line" : "three-line"
+
+            test(`solo ${question.type} with ${media} and a ${lines} question shows every field before scrolling on ${size}`, async ({ page }) => {
+              await openBoard(page, viewport, mode, { question: text, media: mediaFixtures[media], ...question })
+              const heading = page.getByTestId("question-text")
+              const player = heading.locator("..").locator(media === "image" ? "img" : media)
+              const fields = page.locator(`[data-testid^="${controls}"]`)
+              const parts = [heading, player, page.getByRole("timer"), fields, page.getByRole("combobox")]
+              if (submit) parts.push(page.getByTestId(submit))
+              await expectMediaLoaded(player, media)
+              await expect(fields.first()).toBeVisible()
+              const missing = []
+              for (const part of parts) missing.push(...await hiddenEdges(part))
+              console.log(`${size} ${media}/${question.type} ${lines}: media h=${Math.round((await box(player)).height)}, hidden=${JSON.stringify(missing)}`)
+              await shoot(page, `z1/start-${question.type}-${media}-${lines}-${size}`)
+              expect(await scrollOffset(fields.first())).toBe(0)
+              expect(missing).toEqual([])
+            })
+          }
+        }
       }
 
       test(`only long solo question and answer content scrolls on ${size}`, async ({ page }) => {
