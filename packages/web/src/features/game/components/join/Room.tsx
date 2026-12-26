@@ -26,7 +26,9 @@ const Room = () => {
   const [error, setError] = useState("")
   const [selectAllSignal, setSelectAllSignal] = useState(0)
   const { pin } = useSearch({ from: "/(auth)/" })
-  const hasJoinedRef = useRef(false)
+  // A linked PIN goes out by itself, once per connection, until the server answers or the player types.
+  const linkSentRef = useRef(false)
+  const linkDoneRef = useRef(false)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { t } = useTranslation()
 
@@ -74,6 +76,7 @@ const Room = () => {
   }
 
   useEvent(EVENTS.GAME.SUCCESS_ROOM, (roomPayload) => {
+    linkDoneRef.current = true
     clearJoinTimeout()
     setIsJoining(false)
     // Handle both legacy string payload and new object payload.
@@ -99,6 +102,7 @@ const Room = () => {
   // Unwind the in-flight state so the player can correct the code and retry.
   // After the swap to the name step, Username owns game:errorMessage.
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
+    linkDoneRef.current = true
     if (!isJoining) {
       toast.error(t(message))
       return
@@ -112,18 +116,19 @@ const Room = () => {
   // The answer to a request under way is lost with the connection. A linked PIN
   // is sent again below, a typed one with the button.
   useEffect(() => {
-    if (isConnected || timeoutRef.current === null) return
+    if (isConnected) return
+    linkSentRef.current = false
+    if (timeoutRef.current === null) return
     clearJoinTimeout()
     setIsJoining(false)
-    if (cleanPin === linkedPin) hasJoinedRef.current = false
-  }, [isConnected, cleanPin, linkedPin, clearJoinTimeout])
+  }, [isConnected, clearJoinTimeout])
 
   useEffect(() => {
-    if (!isConnected || !linkedPin || hasJoinedRef.current) {
+    if (!isConnected || !linkedPin || linkSentRef.current || linkDoneRef.current) {
       return
     }
 
-    hasJoinedRef.current = true
+    linkSentRef.current = true
     if (/^\d{6}$/u.test(linkedPin)) setInvitation(linkedPin)
     startJoin(linkedPin)
   }, [linkedPin, isConnected, startJoin])
@@ -143,6 +148,7 @@ const Room = () => {
         errorId={error ? "join-error" : undefined}
         readOnly={isJoining}
         onChange={(value) => {
+          linkDoneRef.current = true
           setInvitation(value)
           setError("")
         }}

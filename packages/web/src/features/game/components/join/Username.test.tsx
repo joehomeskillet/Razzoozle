@@ -685,6 +685,60 @@ describe("connection loss while joining", () => {
     expect(socketHarness.emit).toHaveBeenCalledTimes(2)
     expect(byTestId("pin-input-digit-0").value).toBe("9")
   })
+
+  it("sends an unanswered linked PIN once per new connection, also after the timeout", () => {
+    vi.useFakeTimers()
+    try {
+      search.pin = "012345"
+      mount(<PlayerAuthPage />)
+      const expectSent = (times: number) => {
+        expect(socketHarness.emit).toHaveBeenCalledTimes(times)
+        expect(socketHarness.emit).toHaveBeenLastCalledWith(EVENTS.PLAYER.JOIN, "012345")
+      }
+      const timeOut = () => act(() => { vi.advanceTimersByTime(8000) })
+      // The line is dead before the socket notices.
+      timeOut()
+      expect(container!.textContent).toContain(GENERAL)
+      drop()
+      expectSent(1)
+      restore()
+      expectSent(2)
+      expect(container!.textContent).not.toContain(GENERAL)
+      timeOut()
+      timeOut()
+      expectSent(2)
+      drop()
+      restore()
+      expectSent(3)
+
+      // An answer ends it, also a late one.
+      timeOut()
+      act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound"))
+      drop()
+      restore()
+      expectSent(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("does not replace a PIN typed after the linked one timed out", () => {
+    vi.useFakeTimers()
+    try {
+      search.pin = "012345"
+      mount(<PlayerAuthPage />)
+      act(() => { vi.advanceTimersByTime(8000) })
+      act(() => {
+        reactHandler(byTestId("pin-input-digit-0"), "onPaste")({ preventDefault: vi.fn(), clipboardData: { getData: () => "987 654" } })
+      })
+      drop()
+      restore()
+      expect(socketHarness.emit).toHaveBeenCalledTimes(1)
+      expect(byTestId("pin-input-digit-0").value).toBe("9")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe("Username", () => {
