@@ -1,4 +1,5 @@
 import { autoGenerateChunks } from "@razzoozle/common/utils/chunks"
+import { questionMediaValidator } from "@razzoozle/common/validators/quizz"
 import type { QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { v7 as uuid } from "uuid"
 
@@ -34,7 +35,18 @@ const chunksAreGenerated = (chunks: string[]) => {
  * Text typed next to an "add" button counts as entered when the teacher saves:
  * leaving it out would report an incomplete question as saved.
  */
-export const adoptPendingEntry = <T extends Entry>(question: T): PendingEntry<T> => {
+export const adoptPendingEntry = <T extends Entry>(input: T): PendingEntry<T> => {
+  let question = input
+  if (question.mediaUrlDraft !== undefined && (question.type as string) !== "vokabelliste") {
+    const url = question.mediaUrlDraft.trim()
+    if (url && url !== question.media?.url) {
+      const result = questionMediaValidator.safeParse({ url })
+      const message = result.success ? "errors:quizz.mediaTypePending" : result.error.issues[0].message
+      return { question, issue: { path: ["media"], message } }
+    }
+    question = { ...question, mediaUrlDraft: undefined }
+  }
+
   if (question.type === "sequencing") {
     const label = question.sequencingDraft?.trim()
     if (!label) return { question }

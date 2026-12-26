@@ -133,6 +133,7 @@
     "failedToSave": "测验不完整，请确保所有题目都有标题且至少有一个正确答案",
     "failedToUpdate": "更新测验失败",
     "invalidMediaUrl": "媒体网址必须是有效的网址",
+    "mediaTypePending": "请先选择媒体类型再保存。",
     "noQuestions": "测验至少需要一道题目",
     "notFound": "未找到测验",
     "questionEmpty": "题目不能为空",

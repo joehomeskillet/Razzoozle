@@ -377,8 +377,10 @@ export const PyramidPresenterHud = ({
   ...experienceHudProps
 }: PyramidPresenterHudProps) => {
   const { t } = useTranslation("experience_hud")
-  // Read from the back of the room. Below the host toolbar there is no space for more.
-  const hintSize = useGameAudience() === "display" ? "text-lg" : "text-sm"
+  // Keep the host hint on the left of the climbers. Display text scales with its root font.
+  const hintLayout = useGameAudience() === "display"
+    ? "text-lg"
+    : "text-sm lg:max-w-2xs lg:text-lg min-2xl:max-w-md min-2xl:text-2xl"
   const showBottomHud = Boolean(countdown || answerCounter)
   const showRankRow = teams.length > 0
   const regionLabel = t("hud.regionLabel", {
@@ -411,7 +413,7 @@ export const PyramidPresenterHud = ({
               isFinalStretch={isFinalStretch}
             />
             {teams.some((team) => team.step > 0) && (
-              <p className={`mt-1 w-fit rounded-theme bg-surface px-3 py-1 font-semibold text-field-ink ${hintSize}`}>
+              <p className={`mt-1 w-fit rounded-theme bg-surface px-3 py-1 font-semibold text-field-ink ${hintLayout}`}>
                 {t("game:finalResults.pyramidRanking")}
               </p>
             )}
