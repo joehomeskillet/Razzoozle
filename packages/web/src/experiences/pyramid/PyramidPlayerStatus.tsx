@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import { TEAMS } from "@razzoozle/common/constants"
 import type { PyramidTeamState } from "@razzoozle/common/types/game/experience"
 import type { PyramidPlayerStatus as PyramidPlayerStatusData } from "@razzoozle/common/types/game/socket"
+import { rankKeyFor } from "@razzoozle/web/features/game/utils/rank"
 import { teamColor, teamDot } from "@razzoozle/web/features/game/utils/teams"
 
 // WP-pyr-p6-b1 — compact accessible mobile Pyramid player status.
@@ -170,7 +171,7 @@ export function PyramidPlayerStatus({
   })
 
   // Rank label format: "1. Platz", "2. Platz", etc.
-  const rankLabel = t(`rank.${view.rank}`, {
+  const rankLabel = t(rankKeyFor(view.rank), {
     defaultValue: "{{rank}}. Platz",
     rank: view.rank,
   })
