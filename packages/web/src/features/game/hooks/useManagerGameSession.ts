@@ -9,7 +9,7 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { isKeyOf } from "@razzoozle/web/features/game/utils/constants"
 import { GAME_STATE_COMPONENTS_MANAGER } from "@razzoozle/web/features/game/utils/presenterStates"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef } from "react"
 
 interface ManagerGameSessionOptions {
   // Extra work run inside the `connect` handler before the MANAGER.RECONNECT
@@ -29,19 +29,14 @@ interface ManagerGameSessionOptions {
   shownGameId?: string
 }
 
-type HostClaim = "ready" | "pending" | "blocked"
-
 const hostSocketKey = (gameId: string) => `razzoozle:host-socket:${gameId}`
-const hostLockName = (gameId: string) => `razzoozle:host:${gameId}`
 
-const hostLocks = (): LockManager | undefined => {
-  const locks = typeof navigator === "undefined" ? undefined : navigator.locks
-  return locks?.request ? locks : undefined
-}
-
-const readHostSocket = (gameId: string): string | null => {
+const takeHostSocket = (gameId: string): string | null => {
   try {
-    return window.sessionStorage.getItem(hostSocketKey(gameId)) || null
+    const key = hostSocketKey(gameId)
+    const socketId = window.sessionStorage.getItem(key)
+    window.sessionStorage.removeItem(key)
+    return socketId
   } catch {
     return null
   }
@@ -54,11 +49,6 @@ const writeHostSocket = (gameId: string, socketId: string) => {
     // The next reload asks without the former connection.
   }
 }
-
-// A stored id is only named again when this tab holds the lock. A duplicated
-// tab copies sessionStorage, finds the lock taken, and stays a second view.
-const initialClaim = (gameId: string | undefined, requestControl?: boolean): HostClaim =>
-  requestControl && gameId && readHostSocket(gameId) && hostLocks() ? "pending" : "ready"
 
 // UseManagerGameSession — shared socket wiring for the three manager-presentation
 // routes (the host's /party/manager/$gameId, the /satellite/$gameId kiosk, and
@@ -93,20 +83,23 @@ export const useManagerGameSession = (
   // The last connection the server confirmed to this tab, per game. A switch
   // from one game to another must not reuse the previous game's id.
   const confirmedByGameRef = useRef(new Map<string, string>())
-  const releaseClaimRef = useRef<(() => void) | null>(null)
-  const aliveRef = useRef(true)
-  const gameIdRef = useRef(gameId)
-  gameIdRef.current = gameId
-  const [claim, setClaim] = useState<HostClaim>(() => initialClaim(gameId, requestControl))
-  const [claimGame, setClaimGame] = useState(gameId)
-  const claimRef = useRef(claim)
-  claimRef.current = claim
-  if (claimGame !== gameId) {
-    const nextClaim = initialClaim(gameId, requestControl)
-    setClaimGame(gameId)
-    setClaim(nextClaim)
-    claimRef.current = nextClaim
-  }
+  const readOnlyGamesRef = useRef(new Set<string>())
+
+  useEffect(() => {
+    if (!requestControl || !gameId) return
+    const confirmed = confirmedByGameRef.current
+    const previousSocketId = takeHostSocket(gameId)
+    if (previousSocketId && !confirmed.has(gameId)) confirmed.set(gameId, previousSocketId)
+
+    // Duplicating a running tab copies its sessionStorage. Hand off the ID
+    // only when this document goes away. A cached document keeps its ref.
+    const onPageHide = (event: PageTransitionEvent) => {
+      const socketId = confirmed.get(gameId)
+      if (!event.persisted && socketId) writeHostSocket(gameId, socketId)
+    }
+    window.addEventListener("pagehide", onPageHide)
+    return () => window.removeEventListener("pagehide", onPageHide)
+  }, [gameId, requestControl])
 
   useEvent(EVENTS.EXPERIENCE.TRANSITION, (data: ExperienceTransition) => {
     setExperienceTransition(data)
@@ -146,17 +139,14 @@ export const useManagerGameSession = (
   })
 
   const reconnect = useCallback(() => {
-    if (!gameId || !socket.connected || (requestControl && claim === "pending")) return
-    // A copy of the host tab only watches. Taking the seat is the explicit
-    // open of this route in the tab that holds the lock.
-    const viewOnly = claim === "blocked"
-    const previousSocketId = viewOnly ? undefined : confirmedByGameRef.current.get(gameId)
+    if (!gameId || !socket.connected) return
+    const previousSocketId = confirmedByGameRef.current.get(gameId)
     socket.emit(EVENTS.MANAGER.RECONNECT, {
       gameId,
       ...(previousSocketId ? { previousSocketId } : {}),
-      ...(viewOnly ? { displayOnly: true } : {}),
+      ...(readOnlyGamesRef.current.has(gameId) ? { displayOnly: true } : {}),
     })
-  }, [claim, gameId, requestControl, socket])
+  }, [gameId, socket])
 
   useEvent("connect", () => {
     onConnect?.()
@@ -167,68 +157,6 @@ export const useManagerGameSession = (
     }
   })
 
-  // A connection can take control and drop before its reply arrives. Retry
-  // with the last confirmed ID until that half-open connection expires.
-  useEffect(() => {
-    if (!requestControl || !gameId || !awaitingSync) return
-    const timer = setInterval(reconnect, 5_000)
-
-    return () => clearInterval(timer)
-  }, [requestControl, gameId, awaitingSync, reconnect])
-
-  // Reload and in-app navigation both ask through `reconnect`, so a stored id
-  // is sent on each of them. While the lock is undecided the ask waits.
-  useEffect(() => {
-    if (reconnectIfConnected && gameId && socket.connected) reconnect()
-  }, [reconnectIfConnected, socket, gameId, reconnect])
-
-  useEffect(() => {
-    aliveRef.current = true
-    return () => {
-      aliveRef.current = false
-    }
-  }, [])
-
-  // The tab that reloads may name its former connection. A copy of the tab
-  // finds the lock held and must not. Both ways of acquiring the lock share
-  // this cleanup, including the first join that had nothing stored yet.
-  useEffect(() => {
-    if (!requestControl || !gameId) return
-    let cancelled = false
-    if (claimRef.current === "pending") {
-      const stored = readHostSocket(gameId)
-      const locks = hostLocks()
-      const heldGame = gameId
-      if (!stored || !locks) {
-        setClaim("ready")
-      } else {
-        const hold = (lock: Lock | null) => {
-          if (cancelled || !aliveRef.current || gameIdRef.current !== heldGame) return
-          if (lock) {
-            const known = confirmedByGameRef.current
-            if (!known.has(heldGame)) known.set(heldGame, stored)
-            setClaim("ready")
-            return new Promise<void>((resolve) => {
-              releaseClaimRef.current = () => {
-                releaseClaimRef.current = null
-                resolve()
-              }
-            })
-          }
-          setClaim("blocked")
-        }
-        void locks.request(hostLockName(heldGame), { ifAvailable: true }, hold).catch(() => {
-          if (!cancelled && gameIdRef.current === heldGame) setClaim("blocked")
-        })
-      }
-    }
-    return () => {
-      cancelled = true
-      releaseClaimRef.current?.()
-    }
-    // The claim is read once per game. Updating it must not drop the lock.
-  }, [gameId, requestControl])
-
   useEvent(
     EVENTS.MANAGER.SUCCESS_RECONNECT,
     ({
@@ -238,33 +166,12 @@ export const useManagerGameSession = (
       players,
       currentQuestion,
     }) => {
-      // A reply for another game must not move this screen or its stored id.
-      if (hasControl && socket.id && claimRef.current !== "blocked") {
+      if (gameId && reconnectGameId !== gameId) return
+      if (requestControl && hasControl && socket.id) {
         confirmedByGameRef.current.set(reconnectGameId, socket.id)
-      }
-      if (reconnectGameId !== gameId) return
-      if (hasControl && socket.id && claimRef.current !== "blocked") {
-        setClaim("ready")
-        if (requestControl) {
-          const id = socket.id
-          if (releaseClaimRef.current) writeHostSocket(gameId, id)
-          else {
-            const locks = hostLocks()
-            const heldGame = gameId
-            if (locks) {
-              void locks.request(hostLockName(heldGame), { ifAvailable: true }, (lock) => {
-                if (!lock || !aliveRef.current || gameIdRef.current !== heldGame) return
-                writeHostSocket(heldGame, confirmedByGameRef.current.get(heldGame) || id)
-                return new Promise<void>((resolve) => {
-                  releaseClaimRef.current = () => {
-                    releaseClaimRef.current = null
-                    resolve()
-                  }
-                })
-              }).catch(() => {})
-            }
-          }
-        }
+        readOnlyGamesRef.current.delete(reconnectGameId)
+      } else if (requestControl && !hasControl && !confirmedByGameRef.current.has(reconnectGameId)) {
+        readOnlyGamesRef.current.add(reconnectGameId)
       }
       setAwaitingSync(Boolean(requestControl && !hasControl))
       setGameId(reconnectGameId)
@@ -277,9 +184,22 @@ export const useManagerGameSession = (
   // A mid-game display snapshot can arrive before GameWrapper mounts.
   useEvent(EVENTS.GAME.UPDATE_QUESTION, setQuestionStates)
 
-  // Recorded here, not in Room: right after a reconnect the total arrives before
-  // the lobby is mounted.
+  // The current total can arrive before the lobby or answer counter mounts.
   useEvent(EVENTS.GAME.TOTAL_PLAYERS, setTotalPlayers)
+
+  // A confirmed host can retry if an intervening half-open socket still holds
+  // the seat. A second tab must never poll for the seat to become free.
+  useEffect(() => {
+    if (!requestControl || !gameId || !awaitingSync || !confirmedByGameRef.current.has(gameId)) return
+    const timer = setInterval(reconnect, 5_000)
+    return () => clearInterval(timer)
+  }, [requestControl, gameId, awaitingSync, reconnect])
+
+  useEffect(() => {
+    if (!reconnectIfConnected || !gameId || !socket.connected) return
+    if (requestControl && confirmedByGameRef.current.has(gameId)) setAwaitingSync(true)
+    reconnect()
+  }, [reconnectIfConnected, requestControl, socket, gameId, reconnect, setAwaitingSync])
 
   useEvent(EVENTS.GAME.RESET, (message, endedGameId, retainedGameId) => {
     if (onReset) {

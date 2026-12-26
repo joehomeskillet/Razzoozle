@@ -4,7 +4,34 @@ use crate::state::{GameRegistry, QuizFixture};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::oneshot;
 use tokio::sync::RwLock;
+
+struct DelayedRoster {
+    socket_id: String,
+    reached: oneshot::Sender<()>,
+    resume: oneshot::Receiver<()>,
+}
+
+static DELAYED_ROSTER: std::sync::Mutex<Option<DelayedRoster>> = std::sync::Mutex::new(None);
+
+pub(super) async fn before_publish_total_players(socket: &SocketRef) {
+    let delayed = {
+        let mut pending = DELAYED_ROSTER.lock().unwrap();
+        if pending
+            .as_ref()
+            .is_some_and(|gate| gate.socket_id == socket.id.to_string())
+        {
+            pending.take()
+        } else {
+            None
+        }
+    };
+    if let Some(delayed) = delayed {
+        let _ = delayed.reached.send(());
+        let _ = delayed.resume.await;
+    }
+}
 
 async fn registry_with_quiz() -> GameRegistry {
     let quiz = QuizFixture::load().unwrap();
@@ -23,6 +50,60 @@ async fn poll_through(client: &PollingSocketClient, end: &[&str]) -> Vec<(String
             return events;
         }
     }
+}
+
+#[tokio::test]
+async fn delayed_join_publishes_the_current_roster_after_a_later_join() {
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+    let _server = crate::socket::test_support::AbortOnDrop(server);
+    let mut registry = registry_with_quiz().await;
+    let game_id = create_test_game(&mut registry);
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.add_player("mia".into(), "mia".into(), "Mia".into(), None)
+            .unwrap();
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.deadline_instant = Some(tokio::time::Instant::now() + Duration::from_secs(20));
+    }
+    sockets[2].join(game_id.clone());
+    let registry = Arc::new(RwLock::new(registry));
+    let (reached, waiting) = oneshot::channel();
+    let (release, resume) = oneshot::channel();
+    *DELAYED_ROSTER.lock().unwrap() = Some(DelayedRoster {
+        socket_id: sockets[0].id.to_string(),
+        reached,
+        resume,
+    });
+
+    for (socket, name) in sockets.iter().zip(["Zoe", "Ben"]) {
+        register_login(socket, handler_ctx(&registry, &io, name, None));
+    }
+    let login = |name| json!({ "gameId": game_id, "data": { "username": name } });
+    let published_total = || async {
+        poll_through(&clients[2], &[constants::game::TOTAL_PLAYERS])
+            .await
+            .into_iter()
+            .find(|(event, _)| event == constants::game::TOTAL_PLAYERS)
+            .unwrap()
+            .1
+    };
+
+    clients[0]
+        .emit(constants::player::LOGIN, login("Zoe"))
+        .await;
+    tokio::time::timeout(Duration::from_secs(2), waiting)
+        .await
+        .unwrap()
+        .unwrap();
+    clients[1]
+        .emit(constants::player::LOGIN, login("Ben"))
+        .await;
+    assert_eq!(published_total().await, 3);
+    release.send(()).unwrap();
+    assert_eq!(published_total().await, 3);
 }
 
 #[tokio::test]

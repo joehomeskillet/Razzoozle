@@ -176,7 +176,7 @@ it("follows status changes in quick succession", async () => {
   await expectOnly(STATUS.SELECT_ANSWER)
 })
 
-type ButtonProps = { onClick: () => void; "aria-pressed"?: boolean; "aria-disabled"?: boolean }
+type ButtonProps = { onClick: (event?: { detail: number }) => void; "aria-pressed"?: boolean; "aria-disabled"?: boolean }
 
 /** React props of the first host button whose props match. */
 const hostButton = (name: string, node: DomElement = container, value?: string): ButtonProps | undefined => {
@@ -231,24 +231,28 @@ it("sends no host command while offline and lets a lost click be repeated", asyn
   expect(nextBlocked()).toBe(false)
 })
 
-it("ignores the second click of a double-click after the view has changed", async () => {
+it.each([1, 0])("uses the browser click sequence across views (next activation detail %i)", async (detail) => {
   const onNext = vi.fn(async () => true)
   const show = (statusName: Status) =>
     act(async () => root.render(<GameWrapper statusName={statusName} manager onNext={onNext} />))
   const next = () => hostButton("data-testid")!
 
   await show(STATUS.SELECT_ANSWER)
-  await act(async () => next().onClick())
+  await act(async () => next().onClick({ detail: 1 }))
   expect(onNext).toHaveBeenCalledOnce()
 
-  // The new view arrives between the two clicks and unlocks the same button.
+  // The view unlocks between clicks. The system can allow more than 500 ms.
   await show(STATUS.SHOW_RESPONSES)
-  await act(async () => next().onClick())
+  await act(async () => vi.advanceTimersByTimeAsync(750))
+  await act(async () => next().onClick({ detail: 2 }))
   expect(onNext).toHaveBeenCalledOnce()
 
-  await act(async () => vi.advanceTimersByTimeAsync(500))
-  await act(async () => next().onClick())
+  await act(async () => next().onClick({ detail: 1 }))
   expect(onNext).toHaveBeenCalledTimes(2)
+
+  await show(STATUS.SHOW_LEADERBOARD)
+  await act(async () => next().onClick({ detail }))
+  expect(onNext).toHaveBeenCalledTimes(3)
 })
 
 describe("beamer sound", () => {

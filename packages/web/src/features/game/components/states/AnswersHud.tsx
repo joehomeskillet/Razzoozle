@@ -83,9 +83,9 @@ const AnswersHud = ({
   const [totalAnswer, setTotalAnswer] = useState(answeredCount ?? 0)
   // totalPlayer is the roster from the moment the question opened. A join can
   // arrive before this counter mounts; the session already stored that broadcast.
-  const sessionRoster = useManagerStore((state) => state.totalPlayers)
-  const [eventRoster, setEventRoster] = useState<number | undefined>(undefined)
-  const roster = eventRoster ?? sessionRoster ?? totalPlayer
+  const sessionRoster = useManagerStore((state) => audience === "player" ? null : state.totalPlayers)
+  const [playerRoster, setPlayerRoster] = useState<number | undefined>(undefined)
+  const roster = (audience === "player" ? playerRoster : sessionRoster) ?? totalPlayer
   const sfxPop = useSfx(useSoundUrl("answersSound"), 0.1)
 
   // Server-authoritative countdown (low-latency mode only). We derive "now" on
@@ -176,7 +176,7 @@ const AnswersHud = ({
   })
 
   useEvent(EVENTS.GAME.TOTAL_PLAYERS, (count) => {
-    if (typeof count === "number") setEventRoster(count)
+    if (audience === "player" && typeof count === "number") setPlayerRoster(count)
   })
 
   return (

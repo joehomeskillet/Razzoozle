@@ -541,6 +541,13 @@ mod tests {
         for has_control in [false, true] {
             if has_control {
                 sockets[2].clone().disconnect().unwrap();
+                let read_only = serde_json::json!({ "gameId": game_id, "displayOnly": true });
+                reconnect_session(&sockets[1], &ctx, &read_only).await;
+                let events = clients[1].poll_events().await;
+                assert!(events.iter().any(|(event, reply)| {
+                    event == constants::manager::SUCCESS_RECONNECT && reply["hasControl"] == false
+                }));
+                assert_eq!(manager_socket(), sockets[2].id.to_string());
             }
             reconnect_session(&sockets[1], &ctx, &returning).await;
             let events = clients[1].poll_events().await;

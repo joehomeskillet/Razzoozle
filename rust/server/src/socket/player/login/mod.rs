@@ -567,21 +567,16 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     }
                                 }
 
-                                crate::socket::display::broadcast_lobby_players(
-                                    &io_handle, &game_ref.lock().unwrap(),
-                                );
-                                // Read and publish under one lock. A count taken before the
-                                // awaits above can arrive after a later join and shrink the roster.
                                 #[cfg(test)]
-                                tests::before_publish_total_players().await;
-                                {
-                                    let game = game_ref.lock().unwrap();
-                                    let total_players = game.players.len() as i32;
-                                    io_handle
-                                        .to(game_id_ret.clone())
-                                        .emit(constants::game::TOTAL_PLAYERS, &total_players)
-                                        .ok();
-                                }
+                                tests::before_publish_total_players(&socket).await;
+                                // A later join may finish first. Read and publish the
+                                // current roster in the same game critical section.
+                                let game = game_ref.lock().unwrap();
+                                crate::socket::display::broadcast_lobby_players(&io_handle, &game);
+                                io_handle
+                                    .to(game_id_ret)
+                                    .emit(constants::game::TOTAL_PLAYERS, &(game.players.len() as i32))
+                                    .ok();
                             }
                             None => {
                                 socket

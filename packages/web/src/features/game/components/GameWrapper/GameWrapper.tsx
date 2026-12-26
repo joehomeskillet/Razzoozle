@@ -243,18 +243,13 @@ const GameWrapper = ({
   })
 
   useEffect(() => {
-    // A click lost with the old connection can be repeated at once.
-    unlockNext()
-  }, [ready, unlockNext])
-
-  useEffect(() => {
-    // The view changed, so the button may be used for the new one.
+    // The view changed or the connection was replaced, so unlock the button.
     unlockNext()
     return () => {
       if (timeoutRef.current !== null) clearTimeout(timeoutRef.current)
       timeoutRef.current = null
     }
-  }, [statusName, unlockNext])
+  }, [statusName, ready, unlockNext])
 
   // Preload the "champions" sting while the players answer: the result that may
   // need it comes next, and the lobby stays light.
@@ -272,7 +267,7 @@ const GameWrapper = ({
   )
 
   const handleNext = (event: MouseEvent<HTMLButtonElement>) => {
-    // detail counts clicks inside the browser's own double-click interval.
+    // The browser counts repeated clicks even if the view already advanced.
     if ((event?.detail ?? 0) > 1 || timeoutRef.current !== null) return
 
     setIsDisabled(true)
@@ -282,10 +277,7 @@ const GameWrapper = ({
     const timeout = setTimeout(unlockNext, 5000)
     timeoutRef.current = timeout
     void onNext?.(event)?.then((sent) => {
-      if (!sent && timeoutRef.current === timeout) {
-        suppressUntilRef.current = 0
-        unlockNext()
-      }
+      if (!sent && timeoutRef.current === timeout) unlockNext()
     })
   }
 
