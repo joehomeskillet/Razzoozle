@@ -427,7 +427,7 @@ test("the public form offers upload and optional links without the manager libra
   expect(await contrast(minus)).toBeGreaterThanOrEqual(4.5)
   const address = page.getByTestId("media-url-input")
   await expect(address).toBeHidden()
-  await page.getByText("Link oder KI-Bild").click()
+  await page.getByText("Link einfügen / Bild mit KI erzeugen").click()
   await expect(address).toBeVisible()
 })
 
@@ -451,7 +451,7 @@ test("the public form locks the sentence and restores it after ten seconds at 37
   await page.locator("#submit-section-question textarea").fill("Ordne die Wörter")
   const sentence = page.locator("#submit-section-answers input").first()
   await sentence.fill("Der Hund bellt.")
-  await page.getByRole("button", { name: "Automatisch erzeugen" }).click()
+  await page.getByRole("button", { name: "In Bausteine teilen" }).click()
   await page.clock.install()
   await page.getByRole("button", { name: "Frage einreichen" }).click()
   await expect(page.getByRole("button", { name: /Frage wird eingereicht/ })).toBeDisabled()
@@ -574,7 +574,7 @@ const searches: { name: string; render: Render; entries: unknown[]; hit: RegExp 
     name: "catalog",
     render: "renderCatalogPicker",
     entries: [{ id: "1", question: choice }],
-    hit: /Aus Katalog einfügen/,
+    hit: /^Einfügen$/,
   },
 ]
 
@@ -607,8 +607,8 @@ test("a broken medium and a rejected address are explained at 375", async ({ pag
   await shoot(page, "broken-medium-375x667")
   await page.getByRole("button", { name: "Löschen", exact: true }).click()
 
-  await page.getByText("Link oder KI-Bild").click()
-  const address = page.getByRole("textbox", { name: "URL eingeben..." })
+  await page.getByText("Link einfügen / Bild mit KI erzeugen").click()
+  const address = page.getByRole("textbox", { name: "Adresse (https://…)" })
   await address.fill("abc")
   await page.getByRole("button", { name: "Bild", exact: true }).click()
   await expect(address).toBeFocused()
@@ -810,13 +810,13 @@ test("optional media keeps four answers in view and reopens a link draft on retu
   await expect(page.getByTestId("answer-input-3")).toBeInViewport({ ratio: 1 })
   await expect(address).toBeHidden()
   await expectTouchSize(card.locator("summary"))
-  await card.getByText("Link oder KI-Bild").click()
+  await card.getByText("Link einfügen / Bild mit KI erzeugen").click()
   await expect(card.getByRole("button", { name: "Beschreibung verbessern" })).toBeVisible()
-  await card.getByPlaceholder("Beschreibe das Bild...").fill("Igel")
+  await card.getByPlaceholder("Beschreibe das Bild …").fill("Igel")
   await slides(page).nth(1).click()
   await expect(address).toBeHidden()
   await slides(page).first().click()
-  await card.getByText("Link oder KI-Bild").click()
+  await card.getByText("Link einfügen / Bild mit KI erzeugen").click()
   await address.fill("abc")
   await address.clear()
   await expect(address).toBeFocused()
@@ -975,7 +975,7 @@ const errorCases: { name: string; questions: unknown[]; error: (page: Page) => P
     questions: [{ ...choice, question: "" }],
     error: async (page) => {
       await saveButton(page).click()
-      return page.getByText(/^Folie 1:/)
+      return page.getByText(/^Frage 1:/)
     },
   },
   {
@@ -1059,13 +1059,13 @@ const fieldCases = [
     name: "wrong step",
     question: slider,
     message: "Die Schrittweite muss grösser als 0 sein",
-    field: (page: Page) => configAside(page).getByLabel("Schritt", { exact: true }),
-    fix: (page: Page) => configAside(page).getByLabel("Schritt", { exact: true }).fill("5"),
+    field: (page: Page) => configAside(page).getByLabel("Schrittweite", { exact: true }),
+    fix: (page: Page) => configAside(page).getByLabel("Schrittweite", { exact: true }).fill("5"),
   },
   {
     name: "repeated blank option",
     question: { ...base, type: "fill-blank", segments: ["Der", "schläft."], slots: [{ options: ["Igel", "Fuchs", " Igel "], correctIndex: 0 }] },
-    message: "Folie 1: Antworten dürfen nicht doppelt vorkommen.",
+    message: "Frage 1: Antworten dürfen nicht doppelt vorkommen.",
     field: (page: Page) => page.getByTestId("fillblank-slot-0-opt-2"),
     fix: (page: Page) => page.getByTestId("fillblank-slot-0-opt-2").fill("Dachs"),
   },
@@ -1075,7 +1075,7 @@ const fieldCases = [
       { label: "Hund", options: ["Welpe", "Kätzchen"], correctIndex: 0 },
       { label: "Katze", options: ["Kätzchen", "Kätzchen"], correctIndex: 1 },
     ] },
-    message: "Folie 1: Antworten dürfen nicht doppelt vorkommen.",
+    message: "Frage 1: Antworten dürfen nicht doppelt vorkommen.",
     field: (page: Page) => page.getByTestId("matching-item-1-opt-1"),
     fix: (page: Page) => page.getByTestId("matching-item-1-opt-1").fill("Welpe"),
   },
@@ -1152,7 +1152,7 @@ test("saving with an open word list leads to its create button and an empty one 
   await expect(slides(page)).toHaveCount(3)
   await saveButton(page).click()
   await expect(page.getByRole("textbox", { name: "Wort", exact: true })).toBeFocused()
-  await expect(page.getByText(/^Folie 3:/)).toHaveText(message)
+  await expect(page.getByText(/^Frage 3:/)).toHaveText(message)
 })
 
 test("a rejected drop-pin URL keeps the image requirement at the field until attachment", async ({ page }) => {
@@ -1165,7 +1165,7 @@ test("a rejected drop-pin URL keeps the image requirement at the field until att
   const invalidUrl = "Die Medien-URL muss eine gültige URL sein"
   await address.fill("not a URL")
   await image.click()
-  await page.getByText("Link oder KI-Bild").click()
+  await page.getByText("Link einfügen / Bild mit KI erzeugen").click()
   await expect(address).toBeHidden()
   await saveButton(page).click()
   await expect(address).toBeFocused()
@@ -1234,7 +1234,7 @@ test("a drop-pin question with a video leads to the upload button", async ({ pag
   await saveButton(page).click()
   const upload = page.getByTestId("media-upload")
   await expect(upload).toBeFocused()
-  await expect(upload).toHaveAccessibleDescription("Folie 1: Bild erforderlich")
+  await expect(upload).toHaveAccessibleDescription("Frage 1: Bild erforderlich")
   await expect(page.getByText("Bild erforderlich").filter({ visible: true })).toHaveCount(1)
 })
 
@@ -1396,7 +1396,7 @@ test("the public sentence builder tabs in the order shown at 375", async ({ page
   await page.getByRole("option", { name: /Satzbau/ }).click()
   const card = page.locator("#submit-section-answers div.z-10").filter({ has: page.locator("input") })
   await card.locator("input").first().fill(LONG)
-  await card.getByRole("button", { name: "Automatisch erzeugen" }).click()
+  await card.getByRole("button", { name: "In Bausteine teilen" }).click()
   await expectTabOrder(page, card)
 })
 
@@ -1407,7 +1407,7 @@ test("the public sentence builder keeps every control inside its card at 375", a
   const card = page.locator("#submit-section-answers div.z-10").filter({ has: page.locator("input") })
   await card.scrollIntoViewIfNeeded()
   await card.locator("input").first().fill(LONG)
-  await card.getByRole("button", { name: "Automatisch erzeugen" }).click()
+  await card.getByRole("button", { name: "In Bausteine teilen" }).click()
   await shoot(page, "submit-sentence-375x667")
   await expectInside(card)
   await expectTouchSize(card.locator("button"))

@@ -348,7 +348,7 @@ const TemplatePickerDialog = ({
                 onClick={onCreate}
                 data-testid="template-create-btn"
               >
-                + {t("manager:templates.create")}
+                {t("manager:templates.create")}
               </Button>
             </div>
           )}

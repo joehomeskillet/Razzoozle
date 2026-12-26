@@ -167,6 +167,15 @@ describe("QuestionEditorAIAssist", () => {
     ])
   })
 
+  it("uses the question-specific message when text AI is unavailable", () => {
+    mountEditor(<QuestionEditorAIAssist />, [choice("A")])
+    generate()
+
+    fire(AI.ERROR, "errors:ai.notConfigured")
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("manager:ai.generate.notConfigured")
+  })
+
   it.each(["word-cloud", "brainstorm", "confidence", "micro-lesson"] as const)(
     "is hidden for %s, which the server cannot generate",
     (type) => {

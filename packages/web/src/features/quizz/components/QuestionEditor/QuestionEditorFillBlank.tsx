@@ -76,7 +76,7 @@ const QuestionEditorFillBlank = () => {
         <div key={i} className="flex flex-col gap-2 rounded-lg border border-line p-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-semibold text-ink-muted">
-              #{i + 1}
+              {t("quizz:fillBlank.groupLegend", { index: i + 1 })}
             </span>
             <button
               type="button"
@@ -94,9 +94,7 @@ const QuestionEditorFillBlank = () => {
             type="text"
             value={segments[i] ?? ""}
             onChange={(e) => setSegment(i, e.target.value)}
-            placeholder={t("quizz:fillBlank.placeholder", {
-              defaultValue: "Text before blank",
-            })}
+            placeholder={t("quizz:fillBlank.textBefore", { index: i + 1 })}
             className="min-h-11 min-w-0 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             data-testid={`fillblank-segment-${i}`}
           />
@@ -114,9 +112,7 @@ const QuestionEditorFillBlank = () => {
         type="text"
         value={segments[slots.length] ?? ""}
         onChange={(e) => setSegment(slots.length, e.target.value)}
-        placeholder={t("quizz:fillBlank.placeholder", {
-          defaultValue: "Text after last blank",
-        })}
+        placeholder={t("quizz:fillBlank.textAfter")}
         className="min-h-11 min-w-0 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         data-testid="fillblank-segment-trailing"
       />

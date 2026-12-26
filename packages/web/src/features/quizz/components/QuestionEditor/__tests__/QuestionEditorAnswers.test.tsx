@@ -522,8 +522,8 @@ describe("QuestionEditorAnswers", () => {
       },
       <QuestionEditorAnswers />,
     )
-    expect(wcHtml).toContain("Begriffe")
-    expect(wcHtml).toContain("Startbegriff")
+    expect(wcHtml).toContain("Beispiele (freiwillig)")
+    expect(wcHtml).toContain("Beispiel A (freiwillig)")
 
     const bsHtml = await renderSsr(
       {
@@ -536,8 +536,8 @@ describe("QuestionEditorAnswers", () => {
       },
       <QuestionEditorAnswers />,
     )
-    expect(bsHtml).toContain("Ideen")
-    expect(bsHtml).toContain("Idee")
+    expect(bsHtml).toContain("Beispiele (freiwillig)")
+    expect(bsHtml).toContain("Beispiel A (freiwillig)")
 
     const mlHtml = await renderSsr(
       {
@@ -551,7 +551,7 @@ describe("QuestionEditorAnswers", () => {
       <QuestionEditorAnswers />,
     )
     expect(mlHtml).toContain("Zeilen")
-    expect(mlHtml).toContain("Lektionstext")
+    expect(mlHtml).toContain("Merktext")
   })
 
   it("serializes a micro-lesson with exactly one non-empty answer after removal", async () => {
@@ -638,7 +638,7 @@ describe("QuestionEditorAnswers", () => {
       <QuestionEditorAnswers />,
     )
     expect(mlHtml).toContain("1")
-    expect(mlHtml).toContain("Lektionstext")
+    expect(mlHtml).toContain("Merktext")
 
     const confidenceHtml = await renderSsr(
       {
@@ -723,6 +723,7 @@ describe("QuestionEditorAcceptedAnswers", () => {
     const addBtn = container.querySelectorAll(
       `[aria-label="${quizzDe.typeAnswer.addAcceptedAnswer}"]`,
     )[0]
+    expect(addBtn.textContent).toBe("Weitere Schreibweise")
     act(() => {
       addBtn.click()
     })

@@ -570,7 +570,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
           ))}
         </div>
         <Button size="sm" variant="secondary" className="min-h-11 shrink-0" data-testid="editor-exit" onClick={handleExit}>
-          {t("common:exit")}
+          {t("quizz:editor.close")}
         </Button>
         <Button
           ref={saveButton}
@@ -682,7 +682,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
                       else void saveAsTemplate()
                       setDialog(null)
                     }}>
-                      {t("quizz:editor.useSaved")}
+                      {t(dialog === "test" ? "quizz:editor.playSaved" : "quizz:editor.templateFromSaved")}
                     </Button>
                   )}
                   {/* Enter still reaches this button while the dialog fades out. */}

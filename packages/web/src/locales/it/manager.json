@@ -27,7 +27,7 @@
   "mediaPicker": {
     "title": "Scegli dalla libreria",
     "search": "Cerca",
-    "searchPlaceholder": "Cerca immagini …",
+    "searchPlaceholder": "Cerca immagini…",
     "empty": "Ancora nessuna immagine nella libreria. Caricane qualcuna nella scheda Media.",
     "noResults": "Nessuna immagine corrispondente trovata.",
     "openButton": "Dalla libreria"
@@ -35,7 +35,7 @@
   "quizz": {
     "create": "Crea quiz",
     "delete": "Elimina quiz",
-    "deleteConfirm": "Sei sicuro di voler eliminare \"{{name}}\"? Questa azione non può essere annullata.",
+    "deleteConfirm": "Sei sicuro di voler eliminare «{{name}}»? Questa azione non può essere annullata.",
     "deleted": "Quiz eliminato",
     "duplicate": "Duplica «{{name}}»",
     "duplicated": "Quiz duplicato",
@@ -61,7 +61,7 @@
     "showArchived": "Mostra archivio",
     "hideArchived": "Nascondi archivio",
     "search": "Cerca quiz",
-    "searchPlaceholder": "Cerca per argomento …",
+    "searchPlaceholder": "Cerca quiz…",
     "sort": "Ordina",
     "sortNameAsc": "Nome A–Z",
     "sortCountDesc": "Più domande",
@@ -95,9 +95,12 @@
       "unclosedQuote": "Una virgoletta non viene chiusa. Da qui in poi non è stato letto nulla.",
       "textAfterQuote": "Dopo una virgoletta di chiusura c’è altro testo.",
       "extraColumns": "La riga contiene più campi dell’intestazione.",
-      "invalidCorrectIndex": "correctIndex deve indicare una risposta compilata. Si contano solo le risposte compilate, a partire da 0.",
-      "invalidField": "Valore non valido in «{{field}}»."
-    }
+      "invalidCorrectIndex": "Colonna correctIndex: numero della risposta corretta. La prima vale 0. Contano solo le risposte compilate.",
+      "invalidField": "Valore non valido in «{{field}}».",
+      "sampleFile": "File di esempio"
+    },
+    "importPreviewTitle": "Anteprima dell’importazione",
+    "sortLastEdited": "Ultima modifica"
   },
   "result": {
     "delete": "Elimina risultato",
@@ -600,7 +603,7 @@
     "addManual": "Crea nuova domanda",
     "saveToCatalog": "Salva nel catalogo",
     "saved": "Domanda salvata nel catalogo",
-    "insert": "Inserisci dal catalogo",
+    "insert": "Inserisci",
     "insertTitle": "Scegli una domanda dal catalogo",
     "insertSuccess": "Domanda inserita",
     "delete": "Rimuovi dal catalogo",
@@ -612,7 +615,7 @@
     "tags": "Tag",
     "tagsPlaceholder": "es. geografia, facile",
     "search": "Cerca",
-    "searchPlaceholder": "Cerca nel catalogo …",
+    "searchPlaceholder": "Cerca nel catalogo…",
     "noResults": "Nessuna domanda corrispondente",
     "noResultsHint": "Modifica la ricerca o i filtri.",
     "count": "{{count}} domanda",
@@ -631,9 +634,9 @@
       "all": "Tutte",
       "label": "Visibilità"
     },
-    "selectEntry": "Seleziona \"{{name}}\"",
-    "editEntry": "Modifica \"{{name}}\"",
-    "viewEntry": "Vedi \"{{name}}\"",
+    "selectEntry": "Seleziona «{{name}}»",
+    "editEntry": "Modifica «{{name}}»",
+    "viewEntry": "Vedi «{{name}}»",
     "locked": "Puoi modificare solo le tue domande.",
     "bulkSelected": "{{count}} selezionati",
     "bulkDelete": "Elimina",
@@ -641,7 +644,9 @@
     "bulkDeleteConfirm_one": "{{count}} domanda selezionata verrà rimossa definitivamente dal catalogo.",
     "bulkDeleteConfirm_other": "{{count}} domande selezionate verranno rimosse definitivamente dal catalogo.",
     "savedCount": "{{count}} domande salvate nel catalogo",
-    "discardDescription": "Le tue modifiche a questa domanda andranno perse."
+    "discardDescription": "Le tue modifiche a questa domanda andranno perse.",
+    "openPicker": "Dal catalogo",
+    "saveQuestionToCatalog": "Salva la domanda {{index}} nel catalogo"
   },
   "ai": {
     "title": "Impostazioni IA",
@@ -684,11 +689,11 @@
     "save": "Salva",
     "saved": "Impostazioni IA salvate",
     "generate": {
-      "title": "Crea domanda con IA",
+      "title": "Aiuto dell’IA per questa domanda",
       "topic": "Tema",
       "topicPlaceholder": "es. geografia della Svizzera",
-      "fromTopic": "Domanda dal tema",
-      "distractors": "Suggerisci risposte",
+      "fromTopic": "Suggerisci una domanda completa",
+      "distractors": "Suggerisci risposte errate",
       "quiz": "Genera quiz",
       "quizTitle": "Genera quiz dal tema",
       "generating": "Generazione…",
@@ -696,12 +701,12 @@
       "applied": "Applicato",
       "quizCreated": "Quiz creato",
       "quizDraft": "Bozza aperta nell’editor. Contrassegna le risposte corrette mancanti.",
-      "notConfigured": "Nessun provider di testo configurato. Configura prima l'IA.",
+      "notConfigured": "L’IA per le domande non è ancora configurata.",
       "openInEditor": "Apri nell'editor",
       "countValue": "Domande: {{count}}",
       "help": {
         "aria": "Aiuto sulle funzioni IA",
-        "text": "«Domanda dal tema» crea una domanda completa con le risposte. «Distrattori» riempie i campi risposta vuoti con opzioni sbagliate plausibili. Vedi sempre prima un’anteprima e decidi con «Applica» o «Scarta»."
+        "text": "Controlla ogni proposta prima di applicarla."
       },
       "preview": {
         "label": "Anteprima",
@@ -711,7 +716,11 @@
         "discard": "Scarta",
         "typeChanged": "Il tipo di domanda è cambiato. Scarta la proposta e generala di nuovo."
       },
-      "distractorsCountValue": "Risposte: {{count}}"
+      "configure": "Configura l’IA",
+      "distractorsCountValue_one": "{{count}} risposta errata",
+      "distractorsCountValue_other": "{{count}} risposte errate",
+      "freeSlots_one": "{{count}} posto libero",
+      "freeSlots_other": "{{count}} posti liberi"
     },
     "privacy": {
       "local": "Modello locale sul tuo server. I tuoi input non lasciano mai il server.",
@@ -1298,7 +1307,7 @@
     "draft": "Bozza",
     "open": "Da modello",
     "dialogTitle": "Scegli modello",
-    "searchPlaceholder": "Cerca modelli …",
+    "searchPlaceholder": "Cerca modelli…",
     "allCategories": "Tutti",
     "categoryCustom": "Personalizzata",
     "questionCount_one": "{{count}} domanda",
@@ -1312,7 +1321,7 @@
     "loadError": "Impossibile caricare i modelli.",
     "edit": "Modifica",
     "delete": "Elimina",
-    "create": "Nuovo modello",
+    "create": "Crea un modello personale",
     "saveAsTemplate": "Salva come modello",
     "form": {
       "rename": "Rinomina il modello",
@@ -1335,7 +1344,8 @@
     "deleted": "Modello eliminato",
     "createError": "Impossibile creare il modello.",
     "saveError": "Impossibile salvare il modello.",
-    "deleteError": "Impossibile eliminare il modello."
+    "deleteError": "Impossibile eliminare il modello.",
+    "quizTitle": "Titolo del quiz"
   },
   "balanceTeams": "Bilancia squadre",
   "startWarning": {

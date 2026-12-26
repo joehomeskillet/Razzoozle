@@ -299,9 +299,7 @@ export function QuestionTypeSelector({
     onTypeChange(typeId)
   }
 
-  const selectTypeLabel = t("quizz:type.selectType", {
-    defaultValue: "Fragetyp wählen",
-  })
+  const selectTypeLabel = t("quizz:type.selectType")
   const currentTypeLabel = currentTypeMeta ? t(currentTypeMeta.labelKey) : ""
   const triggerAriaLabel = currentTypeLabel
     ? `${selectTypeLabel}: ${currentTypeLabel}`

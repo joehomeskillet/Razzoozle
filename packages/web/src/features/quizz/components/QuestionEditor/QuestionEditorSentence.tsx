@@ -92,9 +92,7 @@ const QuestionEditorSentence = () => {
             disabled={!localSentence.trim()}
             className="bg-surface-3 enabled:hover:bg-surface-2 flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold text-ink transition-colors disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
           >
-            {t("quizz:sentenceBuilder.autoGenerate", {
-              defaultValue: "Auto-generate",
-            })}
+            {t("quizz:sentenceBuilder.autoGenerate")}
           </button>
         </div>
       </div>

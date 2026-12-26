@@ -47,7 +47,7 @@
   "mediaPicker": {
     "title": "Aus Bibliothek wählen",
     "search": "Suchen",
-    "searchPlaceholder": "Bilder durchsuchen …",
+    "searchPlaceholder": "Bilder durchsuchen …",
     "empty": "Noch keine Bilder in der Bibliothek. Lade welche im Medien-Tab hoch.",
     "noResults": "Keine passenden Bilder gefunden.",
     "openButton": "Aus Bibliothek"
@@ -81,7 +81,7 @@
     "showArchived": "Archiv anzeigen",
     "hideArchived": "Archiv ausblenden",
     "search": "Quiz suchen",
-    "searchPlaceholder": "Nach Thema suchen …",
+    "searchPlaceholder": "Quiz suchen …",
     "sort": "Sortieren",
     "sortNameAsc": "Name A–Z",
     "sortCountDesc": "Meiste Fragen",
@@ -115,9 +115,12 @@
       "unclosedQuote": "Ein Anführungszeichen wird nicht geschlossen. Ab hier wurde nichts gelesen.",
       "textAfterQuote": "Nach einem schliessenden Anführungszeichen steht weiterer Text.",
       "extraColumns": "Die Zeile enthält mehr Felder als die Kopfzeile.",
-      "invalidCorrectIndex": "correctIndex muss auf eine ausgefüllte Antwort zeigen. Gezählt werden nur ausgefüllte Antworten, ab 0.",
-      "invalidField": "Ungültiger Wert in «{{field}}»."
-    }
+      "invalidCorrectIndex": "Spalte correctIndex: Nummer der richtigen Antwort, die erste zählt als 0. Gezählt werden nur ausgefüllte Antworten.",
+      "invalidField": "Ungültiger Wert in «{{field}}».",
+      "sampleFile": "Beispieldatei"
+    },
+    "importPreviewTitle": "Importvorschau",
+    "sortLastEdited": "Zuletzt bearbeitet"
   },
   "result": {
     "delete": "Ergebnis löschen",
@@ -354,7 +357,7 @@
     "addManual": "Neue Frage anlegen",
     "saveToCatalog": "In Katalog speichern",
     "saved": "Frage im Katalog gespeichert",
-    "insert": "Aus Katalog einfügen",
+    "insert": "Einfügen",
     "insertTitle": "Frage aus Katalog wählen",
     "insertSuccess": "Frage eingefügt",
     "delete": "Aus Katalog entfernen",
@@ -364,9 +367,9 @@
     "view": "Ansehen",
     "updated": "Katalog-Frage aktualisiert",
     "tags": "Schlagwörter",
-    "tagsPlaceholder": "z. B. Geografie, leicht",
+    "tagsPlaceholder": "z. B. Geografie, leicht",
     "search": "Suchen",
-    "searchPlaceholder": "Katalog durchsuchen …",
+    "searchPlaceholder": "Katalog durchsuchen …",
     "noResults": "Keine passenden Fragen",
     "noResultsHint": "Suche oder Filter anpassen.",
     "count": "{{count}} Frage",
@@ -395,7 +398,9 @@
     "bulkDeleteConfirm_one": "{{count}} ausgewählte Frage wird dauerhaft aus dem Katalog entfernt.",
     "bulkDeleteConfirm_other": "{{count}} ausgewählte Fragen werden dauerhaft aus dem Katalog entfernt.",
     "savedCount": "{{count}} Fragen im Katalog gespeichert",
-    "discardDescription": "Deine Änderungen an dieser Frage gehen verloren."
+    "discardDescription": "Deine Änderungen an dieser Frage gehen verloren.",
+    "openPicker": "Aus Katalog",
+    "saveQuestionToCatalog": "Frage {{index}} in Katalog speichern"
   },
   "ai": {
     "title": "KI-Einstellungen",
@@ -438,24 +443,24 @@
     "save": "Speichern",
     "saved": "KI-Einstellungen gespeichert",
     "generate": {
-      "title": "Frage mit KI erstellen",
+      "title": "KI-Hilfe für diese Frage",
       "topic": "Thema",
-      "topicPlaceholder": "z. B. Schweizer Geografie",
-      "fromTopic": "Frage aus Thema",
-      "distractors": "Antworten vorschlagen",
+      "topicPlaceholder": "z. B. Schweizer Geografie",
+      "fromTopic": "Ganze Frage vorschlagen",
+      "distractors": "Falsche Antworten vorschlagen",
       "quiz": "Quiz generieren",
       "quizTitle": "Quiz aus Thema generieren",
-      "generating": "Generiere…",
+      "generating": "Generiere …",
       "generated": "Generiert",
       "applied": "Übernommen",
       "quizCreated": "Quiz erstellt",
       "quizDraft": "Entwurf im Editor geöffnet. Markiere die fehlenden richtigen Antworten.",
-      "notConfigured": "Kein Text-Anbieter konfiguriert. Richte zuerst die KI ein.",
+      "notConfigured": "Für Fragen ist noch keine KI eingerichtet.",
       "openInEditor": "Im Editor öffnen",
       "countValue": "Fragen: {{count}}",
       "help": {
         "aria": "Hilfe zu den KI-Funktionen",
-        "text": "«Frage aus Thema» erzeugt eine komplette Frage mit Antworten. «Distraktoren» füllt leere Antwortfelder mit plausiblen falschen Optionen. Du siehst immer zuerst eine Vorschau und entscheidest mit «Übernehmen» oder «Verwerfen»."
+        "text": "Du prüfst jeden Vorschlag, bevor er übernommen wird."
       },
       "preview": {
         "label": "Vorschau",
@@ -465,7 +470,11 @@
         "discard": "Verwerfen",
         "typeChanged": "Der Fragetyp wurde inzwischen geändert. Verwirf den Vorschlag und erzeuge ihn neu."
       },
-      "distractorsCountValue": "Antworten: {{count}}"
+      "configure": "KI einrichten",
+      "distractorsCountValue_one": "{{count}} falsche Antwort",
+      "distractorsCountValue_other": "{{count}} falsche Antworten",
+      "freeSlots_one": "{{count}} freier Platz",
+      "freeSlots_other": "{{count}} freie Plätze"
     },
     "privacy": {
       "local": "Lokales Modell auf deinem Server. Deine Eingaben verlassen den Server nicht.",
@@ -1298,7 +1307,7 @@
     "draft": "Entwurf",
     "open": "Aus Vorlage",
     "dialogTitle": "Vorlage wählen",
-    "searchPlaceholder": "Vorlage suchen …",
+    "searchPlaceholder": "Vorlage suchen …",
     "allCategories": "Alle",
     "categoryCustom": "Benutzerdefiniert",
     "questionCount_one": "{{count}} Frage",
@@ -1312,7 +1321,7 @@
     "loadError": "Vorlagen konnten nicht geladen werden.",
     "edit": "Bearbeiten",
     "delete": "Löschen",
-    "create": "Neue Vorlage",
+    "create": "Eigene Vorlage anlegen",
     "saveAsTemplate": "Als Vorlage speichern",
     "form": {
       "rename": "Vorlage umbenennen",
@@ -1335,7 +1344,8 @@
     "deleted": "Vorlage gelöscht",
     "createError": "Vorlage konnte nicht erstellt werden.",
     "saveError": "Vorlage konnte nicht gespeichert werden.",
-    "deleteError": "Vorlage konnte nicht gelöscht werden."
+    "deleteError": "Vorlage konnte nicht gelöscht werden.",
+    "quizTitle": "Titel des Quiz"
   },
   "balanceTeams": "Teams ausgleichen",
   "startWarning": {

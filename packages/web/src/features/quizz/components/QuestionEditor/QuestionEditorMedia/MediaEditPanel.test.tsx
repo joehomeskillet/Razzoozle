@@ -42,13 +42,14 @@ vi.mock("@razzoozle/web/components/Button", () => ({
 
 type PanelProps = React.ComponentProps<typeof MediaEditPanel>
 
-const UPLOAD_LABEL = quizzDe.question.media.uploadButton
+const UPLOAD_LABEL = "Bild ersetzen"
 const UPLOADING_LABEL = quizzDe.question.media.uploading
 const EDIT_LABEL = quizzDe.question.media.editButton
 const EDITING_LABEL = quizzDe.question.media.editing
-const DELETE_LABEL = commonDe.delete
+const DELETE_LABEL = "Bild entfernen"
 
 const baseProps = (): PanelProps => ({
+  mediaType: "image",
   canEditImage: true,
   editPrompt: "mach den Himmel blau",
   setEditPrompt: vi.fn(),
@@ -101,6 +102,12 @@ describe("MediaEditPanel — existing media upload/replace", () => {
     expect(uploadButton.disabled).not.toBe(true)
     uploadButton.onClick?.()
     expect(handleUploadClick).toHaveBeenCalledTimes(1)
+  })
+
+  it("names the actions correctly when the existing media is a video", async () => {
+    const markup = await renderPanel({ mediaType: "video", canEditImage: false })
+    expect(markup).toContain("Bild hochladen")
+    expect(markup).toContain("Medium entfernen")
   })
 
   it("keeps edit and delete callbacks wired exactly once", async () => {
