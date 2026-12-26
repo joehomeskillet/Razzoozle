@@ -12,6 +12,7 @@ import {
 import { applyTheme, fetchTheme } from "@razzoozle/web/features/theme/apply"
 import { sanitizeAnimatedCss } from "@razzoozle/web/features/theme/sanitizeAnimatedCss"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import { usePlayTheme } from "@razzoozle/web/features/theme/usePlayTheme"
 import { loadRouteTranslations } from "@razzoozle/web/i18n"
 import {
   createRootRoute,
@@ -47,7 +48,7 @@ const isLightPlayPath = (pathname: string) => {
 }
 
 export const ThemedBackdrop = () => {
-  const { theme, loaded } = useThemeStore()
+  const { theme, loaded, globalTheme } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const [showFallback, setShowFallback] = useState(false)
 
@@ -61,7 +62,7 @@ export const ThemedBackdrop = () => {
 
   const still = /^\/manager\/(config|quizz|template)(?:\/|$)/.test(pathname)
 
-  if (!loaded && !showFallback && isLightPlayPath(pathname)) return null
+  if (!loaded && !globalTheme && !showFallback && isLightPlayPath(pathname)) return null
 
   const slot = slotFromPath(pathname)
   const cfg = theme.backgrounds?.animated?.[slot]
@@ -98,10 +99,11 @@ export const ThemedBackdrop = () => {
 
 const GameLayout = () => {
   const { isConnected, connect } = useSocket()
-  const { setTheme, loaded } = useThemeStore()
+  const { setTheme, loaded, globalTheme } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  usePlayTheme(pathname)
   // Both editors seed their draft on mount and save a complete theme.
-  const waitingForTheme = !loaded && /^\/manager\/config\/(design|dev)\/?$/.test(pathname)
+  const waitingForTheme = (!loaded || globalTheme) && /^\/manager\/config\/(design|dev)\/?$/.test(pathname)
   const { t } = useTranslation()
 
   useEffect(() => {
@@ -125,7 +127,7 @@ const GameLayout = () => {
   // Live-update when a manager saves a new theme.
   useEvent(EVENTS.MANAGER.THEME, (theme) => {
     setTheme(theme)
-    applyTheme(theme)
+    applyTheme(useThemeStore.getState().theme)
   })
 
   return (

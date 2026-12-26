@@ -49,7 +49,7 @@ const MediaCard = ({
   const usageCount = item.usage?.length ?? 0
   const quizTitles = useMemo(() => {
     if (!item.usage || item.usage.length === 0) return ""
-    return item.usage.map((entry) => entry.quizTitle).join(", ")
+    return item.usage.map((entry) => entry.quizTitle).filter(Boolean).join(", ")
   }, [item.usage])
 
   const deleteWarningText = useMemo(() => {
