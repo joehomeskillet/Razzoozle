@@ -219,6 +219,7 @@ export type SuperlativeKey =
 export interface Superlative {
   key: SuperlativeKey
   winnerName: string
+  winnerPlayerId?: string
   winnerAvatar?: string
   value: number
 }

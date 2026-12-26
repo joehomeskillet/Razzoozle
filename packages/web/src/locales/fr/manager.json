@@ -1351,6 +1351,8 @@
     "deleted": "Modèle supprimé",
     "createError": "Impossible de créer le modèle.",
     "saveError": "Impossible d’enregistrer le modèle.",
+    "conflictTitle": "Le modèle a été modifié",
+    "conflictDescription": "Le rechargement efface vos modifications non enregistrées.",
     "deleteError": "Impossible de supprimer le modèle.",
     "quizTitle": "Titre du quiz"
   },

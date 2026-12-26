@@ -1351,6 +1351,8 @@
     "deleted": "Template deleted",
     "createError": "Could not create template.",
     "saveError": "Could not save template.",
+    "conflictTitle": "Template has changed",
+    "conflictDescription": "Reloading discards your unsaved changes.",
     "deleteError": "Could not delete template.",
     "quizTitle": "Quiz title"
   },

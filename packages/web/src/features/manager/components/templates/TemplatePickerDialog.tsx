@@ -24,6 +24,7 @@ import { useNavigate } from "@tanstack/react-router"
 
 export interface TemplatePickerDialogProps {
   open: boolean
+  reloadVersion?: number
   onOpenChange: (open: boolean) => void
   onRename: (template: TemplateMeta) => void
   onCreate: () => void
@@ -31,6 +32,7 @@ export interface TemplatePickerDialogProps {
 
 const TemplatePickerDialog = ({
   open,
+  reloadVersion,
   onOpenChange,
   onRename,
   onCreate,
@@ -53,25 +55,21 @@ const TemplatePickerDialog = ({
   const createLock = useRef(false)
   const title = quizzValidator.shape.subject.safeParse(subject.trim())
 
-  // Load templates on dialog open
-  useEffect(() => {
-    if (!open) return
-
-    const loadTemplates = async () => {
-      setIsLoading(true)
-      setError(null)
-      try {
-        const data = await listTemplates()
-        setTemplates(data)
-      } catch (err) {
-        setError(formatTemplateApiError(err, t, "manager:templates.loadError"))
-      } finally {
-        setIsLoading(false)
-      }
+  const loadTemplates = useCallback(async () => {
+    setIsLoading(true)
+    setError(null)
+    try {
+      setTemplates(await listTemplates())
+    } catch (err) {
+      setError(formatTemplateApiError(err, t, "manager:templates.loadError"))
+    } finally {
+      setIsLoading(false)
     }
+  }, [t])
 
-    loadTemplates()
-  }, [open, t])
+  useEffect(() => {
+    if (open) void loadTemplates()
+  }, [open, reloadVersion, loadTemplates])
 
   // Compute unique categories from templates
   const categories = useMemo(() => {
@@ -158,23 +156,6 @@ const TemplatePickerDialog = ({
     setDeleteConfirmOpen(true)
   }, [])
 
-  // Retry loading
-  const handleRetry = useCallback(() => {
-    setError(null)
-    const loadTemplates = async () => {
-      setIsLoading(true)
-      try {
-        const data = await listTemplates()
-        setTemplates(data)
-      } catch (err) {
-        setError(formatTemplateApiError(err, t, "manager:templates.loadError"))
-      } finally {
-        setIsLoading(false)
-      }
-    }
-    loadTemplates()
-  }, [t])
-
   // Render empty state
   const renderEmptyState = () => {
     if (isLoading) {
@@ -197,7 +178,7 @@ const TemplatePickerDialog = ({
           hint={
             error === t("manager:templates.loadError") ? undefined : error
           }
-          action={{ label: t("common:offlinePage.retry"), onClick: handleRetry }}
+          action={{ label: t("common:offlinePage.retry"), onClick: loadTemplates }}
           className="mt-6"
         />
       )

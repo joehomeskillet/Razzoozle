@@ -474,20 +474,34 @@ it("offers no undo for a type change once that change is saved", () => {
 
   // Other edits made during the request do not keep a saved change open.
   act(() => editor.updateQuestion(0, { type: "choice" }))
-  const sent = editor.createSnapshot()
+  const sent = { snapshot: editor.createSnapshot(), questionIds: ids() }
   act(() => editor.updateQuestion(1, { question: "B2" }))
-  act(() => editor.markSaved({ snapshot: sent }))
+  act(() => editor.markSaved(sent))
   expect(editor.undoKind).toBeUndefined()
 
   // Changed during the request, so not saved yet.
-  const before = editor.createSnapshot()
+  const before = { snapshot: editor.createSnapshot(), questionIds: ids() }
   act(() => editor.updateQuestion(0, { type: "poll" }))
-  act(() => editor.markSaved({ snapshot: before }))
+  act(() => editor.markSaved(before))
   expect(editor.undoKind).toBe("type")
 
   act(() => editor.removeQuestion(1))
   act(() => editor.markSaved())
   expect(editor.undoKind).toBe("delete")
+})
+
+it("keeps undo when an identical question was saved but the edited one was not", () => {
+  const initial = quizz("Same question", "Same question")!
+  initial.questions = initial.questions.map((question) => ({ ...question, type: "poll" }))
+  mount(initial)
+  act(() => editor.updateQuestion(1, { type: "choice" }))
+  const sent = { snapshot: editor.createSnapshot(), questionIds: editor.questions.map(({ id }) => id) }
+  act(() => editor.updateQuestion(1, { type: "poll" }))
+  expect(editor.undoKind).toBe("type")
+  act(() => editor.markSaved(sent))
+  expect(editor.undoKind).toBe("type")
+  act(() => editor.undo())
+  expect(editor.questions[1].type).toBe("choice")
 })
 
 it("has nothing to undo after a type change of a blank question, but keeps an open deletion", () => {

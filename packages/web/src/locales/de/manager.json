@@ -1351,6 +1351,8 @@
     "deleted": "Vorlage gelöscht",
     "createError": "Vorlage konnte nicht erstellt werden.",
     "saveError": "Vorlage konnte nicht gespeichert werden.",
+    "conflictTitle": "Vorlage wurde zwischenzeitlich geändert",
+    "conflictDescription": "«Neu laden» verwirft deine ungespeicherten Änderungen.",
     "deleteError": "Vorlage konnte nicht gelöscht werden.",
     "quizTitle": "Titel des Quiz"
   },

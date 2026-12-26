@@ -31,6 +31,7 @@ interface ResultModalContextType {
   toggleShowNames: () => void
   // Anonymized labels use the same roster position across all questions.
   displayName: (_name: string, _playerId?: string) => string
+  playerAwards: { key: string; label: string; winner: string; playerIndex?: number }[]
   goNext: () => void
   goPrev: () => void
   onClose: () => void
@@ -140,6 +141,15 @@ export const ResultModalProvider = ({ children, result, onClose }: Props) => {
     return index == null ? "—" : t("manager:result.anonymizedPlayer", { index })
   }
 
+  const playerAwards = (result.recap?.superlatives ?? [])
+    .filter(({ key }) => key !== "hardest_question")
+    .map(({ key, winnerName, winnerPlayerId }) => ({
+      key,
+      label: t(`game:recap.superlative.${key}`),
+      winner: displayName(winnerName, winnerPlayerId),
+      playerIndex: getPlayer(winnerName, winnerPlayerId)?.index,
+    }))
+
   const goNext = () => setQuestionIndex((i) => Math.min(i + 1, total - 1))
 
   const goPrev = () => setQuestionIndex((i) => Math.max(i - 1, 0))
@@ -161,6 +171,7 @@ export const ResultModalProvider = ({ children, result, onClose }: Props) => {
         showNames,
         toggleShowNames,
         displayName,
+        playerAwards,
         goNext,
         goPrev,
         onClose,

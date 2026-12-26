@@ -1351,6 +1351,8 @@
     "deleted": "Plantilla eliminada",
     "createError": "No se pudo crear la plantilla.",
     "saveError": "No se pudo guardar la plantilla.",
+    "conflictTitle": "La plantilla ha cambiado",
+    "conflictDescription": "Si recargas, perderás los cambios sin guardar.",
     "deleteError": "No se pudo eliminar la plantilla.",
     "quizTitle": "Título del cuestionario"
   },
