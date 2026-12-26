@@ -122,6 +122,7 @@
       "textAfterQuote": "Nach einem schliessenden Anführungszeichen steht weiterer Text.",
       "extraColumns": "Die Zeile enthält mehr Felder als die Kopfzeile.",
       "invalidCorrectAnswer": "Richtig muss die Nummer einer ausgefüllten Antwort ab 1 oder den Antworttext enthalten.",
+      "ambiguousCorrectAnswer": "In «Richtig» passt die Zahl zu einer anderen Antwort als ihre Position. Verwende die Spalte correctIndex, um die Antwort eindeutig zu wählen.",
       "invalidCorrectIndex": "Spalte correctIndex: Nummer der richtigen Antwort, die erste zählt als 0. Gezählt werden nur ausgefüllte Antworten.",
       "invalidField": "Ungültiger Wert in «{{field}}».",
       "sampleFile": "Beispieldatei"

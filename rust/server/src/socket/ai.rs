@@ -407,22 +407,43 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
             tokio::spawn(async move {
+                let request_id = payload
+                    .get("requestId")
+                    .and_then(Value::as_str)
+                    .filter(|id| {
+                        (8..=64).contains(&id.len())
+                            && id
+                                .bytes()
+                                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'-' | b'_'))
+                    });
+                let emit_error = |error: &str| {
+                    if let Some(id) = request_id {
+                        socket.emit(constants::ai::ERROR, &(error, id)).ok();
+                    } else {
+                        socket.emit(constants::ai::ERROR, error).ok();
+                    }
+                };
                 let user = match ctx.require_user().await {
                     Some(user) => user,
                     None => {
+                        if request_id.is_some() {
+                            emit_error("errors:class.unauthorized");
+                        }
                         socket.emit(constants::manager::UNAUTHORIZED, &"").ok();
                         return;
                     }
                 };
 
+                if payload.get("requestId").is_some() && request_id.is_none() {
+                    emit_error("errors:quizz.invalidPayload");
+                    return;
+                }
                 if !super::ai_ratelimit::allow_text_gen(
                     &ctx.client_id,
                     constants::AI::TEXT_GEN_COOLDOWN_MS,
                     constants::AI::TEXT_GEN_MAX_PER_SOCKET,
                 ) {
-                    socket
-                        .emit(constants::ai::ERROR, &"errors:ai.rateLimited")
-                        .ok();
+                    emit_error("errors:ai.rateLimited");
                     return;
                 }
 
@@ -431,7 +452,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     match super::ai_validate::validate_generate_quiz(&payload) {
                         Ok(result) => result,
                         Err(err) => {
-                            socket.emit(constants::ai::ERROR, &err).ok();
+                            emit_error(&err);
                             return;
                         }
                     };
@@ -446,15 +467,14 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                 .await
                 {
                     Ok(quizz) => {
-                        socket
-                            .emit(
-                                constants::ai::QUIZ_GENERATED,
-                                &serde_json::json!({ "quizz": quizz }),
-                            )
-                            .ok();
+                        let mut response = serde_json::json!({ "quizz": quizz });
+                        if let Some(id) = request_id {
+                            response["requestId"] = Value::String(id.into());
+                        }
+                        socket.emit(constants::ai::QUIZ_GENERATED, &response).ok();
                     }
                     Err(e) => {
-                        socket.emit(constants::ai::ERROR, &e).ok();
+                        emit_error(&e);
                     }
                 }
             });
@@ -484,6 +504,39 @@ mod tests {
             role: "admin".into(),
         };
         assert!(is_global_ai_admin(&admin));
+    }
+
+    #[tokio::test]
+    async fn quiz_generation_errors_name_only_correlated_requests() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use razzoozle_protocol::constants::ai;
+        use serde_json::{json, Value};
+
+        for (client_id, payload, expected) in [
+            (
+                "r93g-legacy-ai",
+                json!({}),
+                json!([ai::ERROR, "topic is required"]),
+            ),
+            (
+                "r93g-named-ai",
+                json!({"requestId": "r93g-generation"}),
+                json!([ai::ERROR, "topic is required", "r93g-generation"]),
+            ),
+        ] {
+            let (client, socket, ctx, server) =
+                connect_with_role(1, "admin", client_id, empty_registry().await).await;
+            let _server = AbortOnDrop(server);
+            super::register(&socket, ctx);
+            client.emit(ai::GENERATE_QUIZ, payload).await;
+            let packets = client.poll_packets().await;
+            let replies: Vec<Value> = packets
+                .split('\u{1e}')
+                .filter_map(|packet| packet.strip_prefix("42"))
+                .map(|packet| serde_json::from_str(packet).unwrap())
+                .collect();
+            assert!(replies.contains(&expected), "{replies:?}");
+        }
     }
 
     fn settings_payload() -> serde_json::Value {

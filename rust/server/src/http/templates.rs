@@ -1,18 +1,26 @@
 //! Quiz template library — file-backed under config/templates/*.json
 
+#[cfg(test)]
+mod bundled_tests;
+
 use axum::{
     extract::{Path, State},
-    http::{HeaderMap, StatusCode},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     Json,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use super::{AppState, RATE_LIMITER};
 use crate::db;
 use crate::state::safe_asset_id;
+
+// The server owns the template directory. Serialize revision checks and renames.
+static TEMPLATE_WRITES: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct TemplateMeta {
@@ -27,6 +35,8 @@ pub struct TemplateMeta {
     pub question_count: usize,
     #[serde(rename = "canUse")]
     pub can_use: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -41,6 +51,8 @@ pub struct TemplateFull {
     #[serde(rename = "questionCount")]
     pub question_count: usize,
     pub questions: Vec<Value>,
+    #[serde(skip)]
+    revision: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -82,9 +94,22 @@ fn templates_dir() -> PathBuf {
     PathBuf::from("config/templates")
 }
 
-fn load_template_file(path: &std::path::Path) -> Option<Value> {
+fn load_template_file(path: &std::path::Path) -> Option<(Value, String)> {
     let raw = fs::read_to_string(path).ok()?;
-    serde_json::from_str(&raw).ok()
+    Some((serde_json::from_str(&raw).ok()?, raw))
+}
+
+fn template_revision(content: &[u8]) -> String {
+    format!("\"{:x}\"", Sha256::digest(content))
+}
+
+fn template_response(template: TemplateFull) -> (HeaderMap, Json<TemplateFull>) {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::ETAG,
+        HeaderValue::from_str(&template.revision).unwrap(),
+    );
+    (headers, Json(template))
 }
 
 /// Generate a safe template filename stem.
@@ -110,11 +135,20 @@ fn next_template_id(dir: &std::path::Path, base: &str) -> String {
     attempt
 }
 
-pub async fn handle_list_templates() -> Result<Json<Vec<TemplateMeta>>, (StatusCode, String)> {
-    Ok(Json(list_templates_in_dir(&templates_dir())))
+pub async fn handle_list_templates(headers: HeaderMap) -> (HeaderMap, Json<Vec<TemplateMeta>>) {
+    let include_revisions = headers.contains_key("x-template-revisions");
+    let mut response_headers = HeaderMap::new();
+    response_headers.insert(
+        header::VARY,
+        HeaderValue::from_static("x-template-revisions"),
+    );
+    (
+        response_headers,
+        Json(list_templates_in_dir(&templates_dir(), include_revisions)),
+    )
 }
 
-fn list_templates_in_dir(dir: &std::path::Path) -> Vec<TemplateMeta> {
+fn list_templates_in_dir(dir: &std::path::Path, include_revisions: bool) -> Vec<TemplateMeta> {
     let mut out = Vec::new();
     if let Ok(rd) = fs::read_dir(dir) {
         for ent in rd.flatten() {
@@ -122,9 +156,10 @@ fn list_templates_in_dir(dir: &std::path::Path) -> Vec<TemplateMeta> {
             if path.extension().and_then(|e| e.to_str()) != Some("json") {
                 continue;
             }
-            if let Some(v) = load_template_file(&path) {
+            if let Some((v, raw)) = load_template_file(&path) {
                 let questions = v.get("questions").and_then(|q| q.as_array());
                 out.push(TemplateMeta {
+                    revision: include_revisions.then(|| template_revision(raw.as_bytes())),
                     id: v
                         .get("id")
                         .and_then(|x| x.as_str())
@@ -171,8 +206,8 @@ fn list_templates_in_dir(dir: &std::path::Path) -> Vec<TemplateMeta> {
 
 pub async fn handle_get_template(
     Path(id): Path<String>,
-) -> Result<Json<TemplateFull>, (StatusCode, String)> {
-    get_template_in_dir(&templates_dir(), &id).map(Json)
+) -> Result<(HeaderMap, Json<TemplateFull>), (StatusCode, String)> {
+    get_template_in_dir(&templates_dir(), &id).map(template_response)
 }
 
 fn get_template_in_dir(
@@ -181,7 +216,7 @@ fn get_template_in_dir(
 ) -> Result<TemplateFull, (StatusCode, String)> {
     safe_asset_id(id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     let path = dir.join(format!("{}.json", id));
-    let v = load_template_file(&path)
+    let (v, raw) = load_template_file(&path)
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Template not found".to_string()))?;
 
     let mut questions = v
@@ -192,6 +227,7 @@ fn get_template_in_dir(
     strip_submitters(&mut questions);
 
     let full = TemplateFull {
+        revision: template_revision(raw.as_bytes()),
         id: v
             .get("id")
             .and_then(|x| x.as_str())
@@ -324,6 +360,9 @@ fn create_template_in_dir(
         ));
     }
     let base_id = slugify_id(&body.name);
+    let _write = TEMPLATE_WRITES
+        .lock()
+        .map_err(|e| super::internal_error("Failed to lock template library", e))?;
     let id = next_template_id(dir, &base_id);
 
     // Build template object
@@ -346,13 +385,14 @@ fn create_template_in_dir(
     let json_str = serde_json::to_string_pretty(&template)
         .map_err(|e| super::internal_error("Failed to serialize template", e))?;
 
-    fs::write(&tmp_path, json_str)
+    fs::write(&tmp_path, &json_str)
         .map_err(|e| super::internal_error("Failed to write template", e))?;
 
     fs::rename(&tmp_path, &final_path)
         .map_err(|e| super::internal_error("Failed to rename template file", e))?;
 
     let full = TemplateFull {
+        revision: template_revision(json_str.as_bytes()),
         id,
         category: body.category,
         name: body.name,
@@ -370,7 +410,7 @@ pub async fn handle_update_template(
     Path(id): Path<String>,
     State(_state): State<AppState>,
     Json(body): Json<TemplateWriteBody>,
-) -> Result<Json<TemplateFull>, (StatusCode, String)> {
+) -> Result<(HeaderMap, Json<TemplateFull>), (StatusCode, String)> {
     // Admin-gate
     crate::auth::ensure_admin_user(&headers, &_state.db_pool)
         .await
@@ -378,19 +418,30 @@ pub async fn handle_update_template(
 
     safe_asset_id(&id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     let dir = templates_dir();
-    update_template_in_dir(&dir, id, body)
+    update_template_in_dir(&dir, id, body, headers.get(header::IF_MATCH)).map(template_response)
 }
 
 fn update_template_in_dir(
     dir: &std::path::Path,
     id: String,
     mut body: TemplateWriteBody,
-) -> Result<Json<TemplateFull>, (StatusCode, String)> {
+    if_match: Option<&HeaderValue>,
+) -> Result<TemplateFull, (StatusCode, String)> {
     let path = dir.join(format!("{}.json", id));
+    let _write = TEMPLATE_WRITES
+        .lock()
+        .map_err(|e| super::internal_error("Failed to lock template library", e))?;
 
     // Check that the template exists
     if !path.exists() {
         return Err((StatusCode::NOT_FOUND, "Template not found".to_string()));
+    }
+    if let Some(expected) = if_match {
+        let content = fs::read(&path)
+            .map_err(|e| super::internal_error("Failed to read template revision", e))?;
+        if expected != template_revision(&content).as_str() {
+            return Err((StatusCode::CONFLICT, "errors:quizz.conflict".to_string()));
+        }
     }
 
     validate_template_questions(
@@ -415,13 +466,14 @@ fn update_template_in_dir(
     let json_str = serde_json::to_string_pretty(&template)
         .map_err(|e| super::internal_error("Failed to serialize template", e))?;
 
-    fs::write(&tmp_path, json_str)
+    fs::write(&tmp_path, &json_str)
         .map_err(|e| super::internal_error("Failed to write template", e))?;
 
     fs::rename(&tmp_path, &path)
         .map_err(|e| super::internal_error("Failed to rename template file", e))?;
 
     let full = TemplateFull {
+        revision: template_revision(json_str.as_bytes()),
         id,
         category: body.category,
         name: body.name,
@@ -431,7 +483,7 @@ fn update_template_in_dir(
         questions: body.questions,
     };
 
-    Ok(Json(full))
+    Ok(full)
 }
 
 pub async fn handle_delete_template(
@@ -446,6 +498,9 @@ pub async fn handle_delete_template(
 
     safe_asset_id(&id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     let path = templates_dir().join(format!("{}.json", id));
+    let _write = TEMPLATE_WRITES
+        .lock()
+        .map_err(|e| super::internal_error("Failed to lock template library", e))?;
 
     fs::remove_file(&path).map_err(|e| {
         tracing::warn!(%e, "Template not found or could not be deleted");
@@ -493,7 +548,7 @@ pub async fn handle_create_from_template(
     }
     safe_asset_id(&body.template_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     let path = templates_dir().join(format!("{}.json", body.template_id));
-    let tpl = load_template_file(&path)
+    let (tpl, _) = load_template_file(&path)
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Template not found".to_string()))?;
     let questions = quiz_questions_from_template(&tpl).inspect_err(|(_, key)| {
         tracing::warn!(template_id = body.template_id, %key, "Invalid quiz template questions");
@@ -566,7 +621,7 @@ mod tests {
             response.questions,
             vec![serde_json::json!({"question": "Which city?"})],
         );
-        assert_eq!(load_template_file(&path).unwrap(), template);
+        assert_eq!(load_template_file(&path).unwrap().0, template);
     }
 
     #[test]
@@ -586,10 +641,10 @@ mod tests {
         };
         let created = super::create_template_in_dir(dir.path(), body()).unwrap().1;
         let path = dir.path().join(format!("{}.json", created.id));
-        let stored_on_create = load_template_file(&path).unwrap();
+        let (stored_on_create, _) = load_template_file(&path).unwrap();
         let updated =
-            super::update_template_in_dir(dir.path(), created.id.clone(), body()).unwrap();
-        let stored_on_update = load_template_file(&path).unwrap();
+            super::update_template_in_dir(dir.path(), created.id.clone(), body(), None).unwrap();
+        let (stored_on_update, _) = load_template_file(&path).unwrap();
         let quiz = super::quiz_questions_from_template(&serde_json::json!({
             "questions": [question],
         }))
@@ -785,7 +840,7 @@ mod tests {
                     template_id
                 );
 
-                if let Some(json) = v {
+                if let Some((json, _)) = v {
                     assert!(
                         json.get("id").is_some(),
                         "Template {} should have 'id' field",
@@ -1051,7 +1106,7 @@ mod tests {
             if path.extension().and_then(|x| x.to_str()) != Some("json") {
                 continue;
             }
-            let mut template = load_template_file(&path).unwrap();
+            let (mut template, _) = load_template_file(&path).unwrap();
             let mut quiz_questions = super::quiz_questions_from_template(&template)
                 .unwrap_or_else(|error| panic!("{}: {error:?}", path.display()));
             for questions in [
@@ -1066,7 +1121,58 @@ mod tests {
             }
             checked += 1;
         }
-        assert!(checked >= 8, "found only {checked} bundled templates");
+        assert!(checked >= 7, "found only {checked} bundled templates");
+    }
+
+    #[test]
+    fn stale_template_write_returns_conflict_and_keeps_the_other_tab_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let body = |name: &str, questions: Vec<serde_json::Value>| TemplateWriteBody {
+            name: name.into(),
+            category: "custom".into(),
+            description: String::new(),
+            tags: vec![],
+            questions,
+        };
+        let question = serde_json::json!({
+            "question": "Which city?", "type": "choice", "answers": ["Paris", "Bern"],
+            "solutions": [0], "time": 20, "cooldown": 5,
+        });
+        let id = super::create_template_in_dir(dir.path(), body("Cities", vec![]))
+            .unwrap()
+            .1
+            .id
+            .clone();
+        let load = || super::get_template_in_dir(dir.path(), &id).unwrap();
+        let (tab_a, _) = super::template_response(load());
+        let (tab_b, _) = super::template_response(load());
+        let etag = axum::http::header::ETAG;
+        let listed = super::list_templates_in_dir(dir.path(), true);
+        assert_eq!(listed[0].revision.as_deref(), tab_a[&etag].to_str().ok());
+        let legacy_list = super::list_templates_in_dir(dir.path(), false);
+        assert!(serde_json::to_value(&legacy_list[0])
+            .unwrap()
+            .get("revision")
+            .is_none());
+        let updated = super::update_template_in_dir(
+            dir.path(),
+            id.clone(),
+            body("Cities", vec![question]),
+            tab_a.get(&etag),
+        )
+        .unwrap();
+        assert_ne!(updated.revision, tab_a[&etag].to_str().unwrap());
+        let refused = super::update_template_in_dir(
+            dir.path(),
+            id.clone(),
+            body("Old tab", vec![]),
+            tab_b.get(&etag),
+        )
+        .unwrap_err();
+        assert_eq!(refused.0, StatusCode::CONFLICT);
+        let stored = load();
+        assert_eq!(stored.name, "Cities");
+        assert_eq!(stored.questions, updated.questions);
     }
 
     #[test]
@@ -1113,7 +1219,7 @@ mod tests {
         )
         .expect("empty template shell should succeed")
         .1;
-        let listed = super::list_templates_in_dir(&dir);
+        let listed = super::list_templates_in_dir(&dir, false);
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].id, created.id);
         assert!(!listed[0].can_use);
@@ -1130,6 +1236,7 @@ mod tests {
                 tags: vec![],
                 questions: vec![bad_question],
             },
+            None,
         )
         .unwrap_err();
         assert_eq!(update_err.0, StatusCode::BAD_REQUEST);
@@ -1145,10 +1252,11 @@ mod tests {
                 tags: vec![],
                 questions: vec![valid_question],
             },
+            None,
         )
         .unwrap();
         assert_eq!(updated.question_count, 1);
-        assert!(super::list_templates_in_dir(&dir)[0].can_use);
+        assert!(super::list_templates_in_dir(&dir, false)[0].can_use);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

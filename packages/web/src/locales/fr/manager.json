@@ -122,6 +122,7 @@
       "textAfterQuote": "Du texte suit un guillemet fermant.",
       "extraColumns": "La ligne contient plus de champs que l’en-tête.",
       "invalidCorrectAnswer": "Richtig doit contenir le numéro d’une réponse remplie à partir de 1, ou son texte.",
+      "ambiguousCorrectAnswer": "Dans Richtig, le nombre correspond à la position d’une réponse et au texte d’une autre. Utilise la colonne correctIndex pour choisir la réponse sans ambiguïté.",
       "invalidCorrectIndex": "Colonne correctIndex : numéro de la bonne réponse. La première compte pour 0. Seules les réponses renseignées sont comptées.",
       "invalidField": "Valeur non valide dans « {{field}} ».",
       "sampleFile": "Fichier d’exemple"
