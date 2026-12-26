@@ -734,6 +734,25 @@ fn register_update_student(socket: &SocketRef, ctx: HandlerCtx) {
     });
 }
 
+fn students_load_event(
+    class_id: i64,
+    loaded: Result<Vec<serde_json::Value>, ()>,
+) -> (&'static str, serde_json::Value) {
+    match loaded {
+        Ok(students) => (
+            constants::class::STUDENTS_DATA,
+            serde_json::json!({
+                "classId": class_id,
+                "students": students,
+            }),
+        ),
+        Err(()) => (
+            constants::class::ERROR,
+            serde_json::Value::String("errors:class.studentsFailed".into()),
+        ),
+    }
+}
+
 fn register_get_students(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::class::GET_STUDENTS, {
         let ctx = ctx.clone();
@@ -757,17 +776,11 @@ fn register_get_students(socket: &SocketRef, ctx: HandlerCtx) {
                 } else {
                     Some(user.user_id)
                 };
-                let students = db::get_students(&ctx.db_pool, class_id, me).await;
-
-                socket
-                    .emit(
-                        constants::class::STUDENTS_DATA,
-                        &serde_json::json!({
-                            "classId": class_id,
-                            "students": students,
-                        }),
-                    )
-                    .ok();
+                let (event, payload) = students_load_event(
+                    class_id,
+                    db::get_students(&ctx.db_pool, class_id, me).await,
+                );
+                socket.emit(event, &payload).ok();
             });
         }
     });
@@ -1353,6 +1366,18 @@ fn register_regen_pin(socket: &SocketRef, ctx: HandlerCtx) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn roster_query_failure_is_class_error_not_an_empty_list() {
+        let (event, payload) = students_load_event(5, Err(()));
+        assert_eq!(event, constants::class::ERROR);
+        assert_eq!(payload, serde_json::json!("errors:class.studentsFailed"));
+
+        let (event, payload) = students_load_event(5, Ok(vec![]));
+        assert_eq!(event, constants::class::STUDENTS_DATA);
+        assert_eq!(payload["students"], serde_json::json!([]));
+    }
+
     use crate::socket::test_support::{
         capture_logs, captured_logs, connect_with_role, empty_registry,
     };

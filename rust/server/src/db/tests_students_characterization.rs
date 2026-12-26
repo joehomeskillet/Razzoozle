@@ -119,7 +119,7 @@ mod tests {
             .await
             .unwrap();
 
-        let rows = get_students(&opt, class_id, Some(owner)).await;
+        let rows = get_students(&opt, class_id, Some(owner)).await.unwrap();
         assert!(
             rows.iter()
                 .any(|r| r["id"] == serde_json::json!(student_id)),
@@ -1240,7 +1240,7 @@ mod tests {
         .await
         .unwrap();
 
-        let listed = get_students(&opt, class_id, Some(owner)).await;
+        let listed = get_students(&opt, class_id, Some(owner)).await.unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0]["birthdate"], "2014-03-02");
 
@@ -1268,7 +1268,7 @@ mod tests {
         assert!(stored.0.is_none(), "empty last name clears the column");
         assert!(stored.1.is_none(), "BirthdatePatch::Clear nulls birthdate");
 
-        let listed = get_students(&opt, class_id, Some(owner)).await;
+        let listed = get_students(&opt, class_id, Some(owner)).await.unwrap();
         assert!(
             listed[0].get("birthdate").is_some(),
             "birthdate key is always present"

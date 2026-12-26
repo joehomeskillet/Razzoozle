@@ -135,7 +135,7 @@ const ConfigMedia = () => {
     handleDrop,
   } = useMediaDragDrop(enqueueFiles)
 
-  const deleteMedia = (ids: string[]) => {
+  const deleteMedia = (ids: string[], onSettled?: (summary: { failed: number }) => void) => {
     if (loadedScope !== latestScope.current) return
     queue.enqueue(
       ids.map((id) => ({
@@ -159,6 +159,7 @@ const ConfigMedia = () => {
         requestMedia()
         if (summary.error) toast.error(describeBatch(t, summary))
         else toast.success(describeBatch(t, summary))
+        onSettled?.(summary)
       },
     )
   }

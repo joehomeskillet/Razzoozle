@@ -233,11 +233,16 @@ const ConfigUsers = () => {
       }
 
       const message = parts.length > 0 ? parts.join(", ") : t("manager:bulk.resultCompleted")
-      toast.success(message)
-
-      selection.clear()
-      setBulkConfirm(false)
-      setBulkAction(null)
+      const incomplete = result.skipped.length > 0 || result.failed.length > 0
+      if (incomplete) {
+        toast.error(message)
+        selection.deselect(result.succeeded)
+      } else {
+        toast.success(message)
+        selection.clear()
+        setBulkConfirm(false)
+        setBulkAction(null)
+      }
       await loadUsersData()
     } catch {
       toast.error(t("manager:users.bulkFailed"))

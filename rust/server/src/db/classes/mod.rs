@@ -413,10 +413,10 @@ pub async fn get_students(
     pool: &Option<PgPool>,
     class_id: i64,
     me: Option<i64>,
-) -> Vec<serde_json::Value> {
+) -> Result<Vec<serde_json::Value>, ()> {
     let pool = match pool {
         Some(p) => p,
-        None => return vec![],
+        None => return Ok(vec![]),
     };
 
     let rows: Vec<(
@@ -442,11 +442,12 @@ pub async fn get_students(
         Ok(rows) => rows,
         Err(e) => {
             eprintln!("Failed to fetch students: {}", e);
-            return vec![];
+            return Err(());
         }
     };
 
-    rows.into_iter()
+    Ok(rows
+        .into_iter()
         .map(
             |(id, display_name, created_at, first_name, last_name, birthdate)| {
                 serde_json::json!({
@@ -459,7 +460,7 @@ pub async fn get_students(
                 })
             },
         )
-        .collect()
+        .collect())
 }
 
 /// Delete a student and every class membership.
@@ -1136,7 +1137,7 @@ mod tests {
     #[tokio::test]
     async fn get_queries_without_pool_return_empty() {
         assert_eq!(super::get_classes(&None, Some(1)).await.len(), 0);
-        assert_eq!(super::get_students(&None, 1, Some(1)).await.len(), 0);
+        assert_eq!(super::get_students(&None, 1, Some(1)).await.unwrap().len(), 0);
         assert!(super::get_class(&None, 1, Some(1)).await.is_err());
     }
 

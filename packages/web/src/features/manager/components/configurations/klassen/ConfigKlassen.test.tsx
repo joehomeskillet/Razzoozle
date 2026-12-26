@@ -108,7 +108,14 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   },
 }))
 vi.mock("../labels/useLabelManager", () => ({ useLabelManager: () => ({ labels: [] }) }))
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: { count?: number }) =>
+      key === "manager:classes.studentCount" && options?.count !== undefined
+        ? `${key}#${options.count}`
+        : key,
+  }),
+}))
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn(), success: vi.fn() } }))
 
 const createState = (): RenderState => ({ values: [], index: 0, effects: [], pendingEffects: [] })
@@ -363,6 +370,34 @@ describe("class management", () => {
     expect(propsOf(render(), SearchField).value).toBe("")
     expect(statusPill("All").active).toBe(true)
     expect(propsOf(render(), ClassList).classes.map((c) => c.name)).toEqual(["5a"])
+  })
+
+  it("keeps the known count and a loading row until the roster arrives", () => {
+    const render = mountClasses()
+    receive(EVENTS.CLASS.DATA, [{ id: 1, name: "5a", createdAt: "2026-01-01", studentCount: 3 }])
+    const state = createState()
+    const renderList = (page = render()) =>
+      renderComponent(state, () => ClassList(propsOf(page, ClassList)))
+    const row = () => propsOf(renderList(), ListRow, (entry) => entry.title === "5a")
+
+    row().actions?.find((action) => action.label === "common:expand")?.onClick()
+    const meta = renderToStaticMarkup(row().meta)
+    const loading = renderToStaticMarkup(row().details)
+    expect(meta).toContain("manager:classes.studentCount#3")
+    expect(meta).not.toContain("manager:classes.studentCount#0")
+    expect(loading).toContain("common:loading")
+    expect(loading).not.toContain("manager:classes.noStudents")
+
+    receive(EVENTS.CLASS.ERROR, "errors:class.studentsFailed")
+    const failed = renderToStaticMarkup(row().details)
+    expect(failed).toContain("errors:class.studentsFailed")
+    expect(failed).toContain("common:offlinePage.retry")
+    expect(failed).not.toContain("manager:classes.noStudents")
+
+    mocks.socket.emit.mockClear()
+    propsOf(row().details, Button, (button) => button.children === "common:offlinePage.retry").onClick?.({} as never)
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.GET_STUDENTS, 1)
+    expect(renderToStaticMarkup(row().details)).toContain("common:loading")
   })
 
   it("removes a student from this class only", () => {
