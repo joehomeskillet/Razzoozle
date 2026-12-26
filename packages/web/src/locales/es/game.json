@@ -1102,6 +1102,7 @@
   "finalResults": {
     "pyramidRanking": "El puesto depende de los puntos de todo el equipo. El escalón depende de la media por niño. Las apuestas y los objetos pueden cambiarlo.",
     "flowerRanking": "Si varios equipos llegan al nivel 10, gana el que tenga más puntos en el concurso.",
+    "flowerNoWinner": "Ningún equipo ha llegado al nivel 10. Por eso deciden los puntos del concurso.",
     "yourRank": "Tu rango",
     "standings": "Resultados finales",
     "showStandings": "Mostrar clasificación",

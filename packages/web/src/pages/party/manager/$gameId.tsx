@@ -15,13 +15,14 @@ import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostComman
 import { useBackConfirmation } from "@razzoozle/web/features/game/hooks/useBackConfirmation"
 import Podium from "@razzoozle/web/features/game/components/states/Podium"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
+import { AutoModeContext } from "@razzoozle/web/features/game/audience"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ExperienceStartWarning from "@razzoozle/web/features/manager/components/configurations/ExperienceStartWarning"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { isKeyOf } from "@razzoozle/web/features/game/utils/constants"
 import { MANAGER_SKIP_EVENTS } from "@razzoozle/web/features/game/utils/presenterStates"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react"
+import { useCallback, useContext, useEffect, useRef, useState, type MouseEvent } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -93,6 +94,18 @@ const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
       </div>
     </div>
   )
+}
+
+/** What the server waits in the ranking from the moment the auto mode is switched on there. */
+const RANKING_WAIT_MS = 5_000
+
+/** The countdown belongs to the auto mode. Switched on within the ranking, the whole wait starts over. */
+const AutoAdvance = ({ ms, ranking }: { ms: number | undefined; ranking: boolean }) => {
+  const autoOn = useContext(AutoModeContext)
+  const [wasOff, setWasOff] = useState(!autoOn)
+  if (!autoOn && !wasOff) setWasOff(true)
+
+  return autoOn && <AutoAdvanceCountdown ms={wasOff && ranking ? RANKING_WAIT_MS : ms} />
 }
 
 const SESSION_CHECK_TIMEOUT_MS = 5_000
@@ -401,22 +414,20 @@ const ManagerGamePage = () => {
         }
         manager
       >
-        <AutoAdvanceCountdown key={status.name} ms={autoAdvanceMs} />
+        <AutoAdvance
+          key={status.name}
+          ms={autoAdvanceMs}
+          ranking={status.name === STATUS.SHOW_LEADERBOARD && !experienceTransition}
+        />
         {/* WP #1357: SHOW_ROUND_RECAP is a manager-only interstitial that must render
             CurrentComponent (recap page) even when experienceTransition exists. */}
         {status?.name === STATUS.SHOW_ROUND_RECAP ? (
           CurrentComponent && <CurrentComponent data={status.data as never} />
         ) : experienceTransition ? (
-          <>
-            <ExperienceDisplay data={experienceTransition} />
-            {status.name === STATUS.PAUSED && (
-              <ExperiencePauseNotice
-                onResume={() => sendCommand(EVENTS.MANAGER.RESUME_GAME, { gameId: gameIdParam })}
-              />
-            )}
-          </>
+          <ExperienceDisplay data={experienceTransition} />
         ) : (
-          CurrentComponent && (
+          // The paused screen of the children has no button to resume.
+          status.name !== STATUS.PAUSED && CurrentComponent && (
             <CurrentComponent
               {...(CurrentComponent === Podium
                 ? { stickers: true, recapProgress, onRecapProgress: handleRecapProgress }
@@ -424,6 +435,11 @@ const ManagerGamePage = () => {
               data={status.data as never}
             />
           )
+        )}
+        {status.name === STATUS.PAUSED && (
+          <ExperiencePauseNotice
+            onResume={() => sendCommand(EVENTS.MANAGER.RESUME_GAME, { gameId: gameIdParam })}
+          />
         )}
       </GameWrapper>
 
