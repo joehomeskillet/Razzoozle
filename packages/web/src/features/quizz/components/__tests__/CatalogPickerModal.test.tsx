@@ -83,6 +83,17 @@ it.each(QUESTION_TYPES)("names the question type %s", (type) => {
   expect(hasText(TYPE_META_BY_ID[type].labelKey)).toBe(true)
 })
 
+it.each([
+  [{ type: "fill-blank", segments: ["", ""], slots: [{ options: ["der", "die"], correctIndex: 1 }] }, "die"],
+  [{ type: "mathematik", correct: 56, tolerance: 0 }, "56"],
+  // The tiles are not in view here, so their letter would say nothing.
+  [{ answers: ["Bern", "Genf"], solutions: [0] }, "Bern"],
+])("tells questions with the same text apart by their solution (%#)", (fields, solution) => {
+  render(<CatalogPickerModal open onClose={() => {}} onPick={() => {}} />)
+  fire(EVENTS.CATALOG.DATA, [{ id: "1", question: { question: "Setze das richtige Wort ein.", ...fields } }])
+  expect(find((p) => p["data-testid"] === "catalog-solution").children).toBe(solution)
+})
+
 it("shows a loading state until the first reply, not an empty catalog", () => {
   render(<CatalogPickerModal open onClose={() => {}} onPick={() => {}} />)
 
