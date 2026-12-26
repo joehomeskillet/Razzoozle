@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next"
 
 /** The frame of every assignment page outside the questions. */
 const AssignmentCard = ({ children }: PropsWithChildren) => (
-  <section className="flex h-dvh touch-pan-y touch-pinch-zoom flex-col overflow-y-auto px-4 py-6">
+  // relative keeps the sr-only texts inside the scroller, or the page would scroll as well.
+  <section className="relative flex h-dvh touch-pan-y touch-pinch-zoom flex-col overflow-y-auto px-4 py-6">
     <Card className="m-auto max-w-md shrink-0 wrap-anywhere text-field-ink sm:p-6">{children}</Card>
   </section>
 )

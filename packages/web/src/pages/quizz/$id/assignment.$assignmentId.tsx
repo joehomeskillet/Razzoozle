@@ -194,18 +194,17 @@ const AssignmentPage = () => {
         reserveToastSpace={phase !== "question"}
         headerAction={
           <div className="flex min-w-0 items-center gap-2 text-field-ink">
-            <div className="min-w-0 text-right text-sm leading-5">
-              <p className="truncate font-semibold">{assignment.student.displayName}</p>
-              {dueSoon && (
-                <p>
-                  {t("game:assignments.dueAt", {
-                    time: new Date(deadline).toLocaleTimeString(i18n.resolvedLanguage ?? i18n.language, {
-                      hour: "2-digit", minute: "2-digit",
-                    }),
-                  })}
-                </p>
-              )}
-            </div>
+            <p className="min-w-0 truncate text-sm font-semibold">{assignment.student.displayName}</p>
+            {dueSoon && (
+              // On phones in the lower padding of the bar, above the result toast: no width is left beside the name.
+              <p className="absolute right-4 bottom-0 text-xs leading-4 sm:static sm:shrink-0 sm:text-sm">
+                {t("game:assignments.dueAt", {
+                  time: new Date(deadline).toLocaleTimeString(i18n.resolvedLanguage ?? i18n.language, {
+                    hour: "2-digit", minute: "2-digit",
+                  }),
+                })}
+              </p>
+            )}
             <AlertDialog
               trigger={<Button size="sm" variant="stage" className="shrink-0">{t("game:assignments.logout")}</Button>}
               title={t("game:assignments.confirmLogout")}

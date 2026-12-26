@@ -155,9 +155,10 @@ const AssignmentReview = ({ review, onBack }: { review: Review; onBack: () => vo
   return (
     <section
       data-testid="assignment-review"
-      className="mx-auto flex h-dvh max-w-2xl touch-pan-y touch-pinch-zoom flex-col gap-4 overflow-y-auto p-4 wrap-anywhere text-field-ink *:shrink-0"
+      // relative keeps the sr-only texts inside the scroller, or the page would scroll as well.
+      className="relative flex h-dvh touch-pan-y touch-pinch-zoom flex-col overflow-y-auto wrap-anywhere text-field-ink *:shrink-0"
     >
-      <ol className="flex flex-col gap-4">
+      <ol className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-4">
         {review.questions.map((question, index) => (
           <ReviewCard
             key={index}
@@ -166,7 +167,10 @@ const AssignmentReview = ({ review, onBack }: { review: Review; onBack: () => vo
           />
         ))}
       </ol>
-      <Button size="lg" onClick={onBack}>{t("game:assignments.back")}</Button>
+      {/* In reach without scrolling through a long quiz. Same bar as below the questions. */}
+      <div className="sticky bottom-0 z-10 mt-auto flex justify-center border-t border-hairline bg-surface px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <Button size="lg" className="w-full max-w-2xl" onClick={onBack}>{t("game:assignments.back")}</Button>
+      </div>
     </section>
   )
 }

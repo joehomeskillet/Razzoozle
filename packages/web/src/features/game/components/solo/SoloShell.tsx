@@ -59,7 +59,7 @@ const SoloShell = ({
     >
       <div className="z-10 flex w-full flex-1 flex-col justify-between">
         {/* Top bar: question counter */}
-        <div className="flex w-full items-center justify-between gap-2 p-4">
+        <div className="relative flex w-full items-center justify-between gap-2 p-4">
           <div className="flex shrink-0 justify-start">
             {questionCurrent != null && questionTotal != null && (
               <motion.div
