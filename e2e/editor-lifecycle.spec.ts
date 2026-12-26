@@ -30,7 +30,7 @@ import {
 } from "./helpers/editor"
 
 const sentenceField = (page: Page) =>
-  page.getByPlaceholder("Gib den korrekten Satz ein...")
+  page.getByPlaceholder(/^Gib den korrekten Satz ein/)
 
 async function fillSentence(page: Page) {
   await chooseType(page, "Satzbau")

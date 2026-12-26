@@ -160,7 +160,7 @@ const DisplayControl = () => {
     >
       <Button
         ref={triggerRef}
-        variant="secondary"
+        variant="stage"
         size="sm"
         onClick={() => {
           restoreFocusRef.current = true

@@ -308,7 +308,7 @@ it("replays the host finale and both toolbar toggles without remounting the podi
     const toolbar = (/<nav>.*?<\/nav>/.exec(html))?.[0]
     expect(toolbar).toContain(label)
     expect(toolbar).toContain("bg-surface")
-    expect(toolbar).toContain("text-ink-muted")
+    expect(toolbar).toContain("text-field-ink")
   }
 
   try {
