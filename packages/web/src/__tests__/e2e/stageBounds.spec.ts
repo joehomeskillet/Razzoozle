@@ -2945,6 +2945,8 @@ test.describe("presenter toolbar on small screens", () => {
         await auto.click()
         await expect(auto).toHaveAttribute("aria-pressed", "true")
         await expect(next).toHaveText(gameLocales[locale].controls.revealAnswer)
+        // The late font moves the rows while they are measured.
+        await page.evaluate(() => document.fonts.ready)
         await shoot(page, `leiste-schnell-${layout}-${locale}-${size}`)
 
         const buttons = toolbar.getByRole("button").filter({ visible: true })
