@@ -5,7 +5,7 @@ use super::attempt::{answer_value, evaluator_input, StoredAnswer};
 use super::console::summaries;
 use super::{
     AnswerRequest, AnswerResult, AssignmentError, AssignmentPublic, OpenAttempt, Result,
-    StudentSession, SubmitResult,
+    StudentSession, StudentState, SubmitResult,
 };
 use crate::db::users::hash_token;
 use crate::http::emoji_pin;
@@ -81,7 +81,7 @@ pub(super) async fn login_once(
     pin: &str,
 ) -> Result<StudentSession> {
     let mut tx = pool.begin().await?;
-    let locked = lock_access(&mut tx, assignment_id, student_id).await?;
+    let locked = lock_access(&mut tx, assignment_id, student_id, true).await?;
     let now = locked.now;
     if let Some(until) = locked.access.locked_until.filter(|until| *until > now) {
         let wait_ms = (until - now).num_milliseconds();
@@ -126,25 +126,25 @@ pub(super) async fn login_once(
     .bind(locked.joined_at)
     .execute(&mut *tx)
     .await?;
-    let availability = locked.availability(&mut tx).await?;
+    let student_state = locked.student_state(&mut tx).await?;
     tx.commit().await?;
     Ok(StudentSession {
         token,
         expires_at: expires_at.timestamp_millis(),
-        state: if locked.closed() { "closed" } else { "open" },
-        deadline: locked
-            .assignment
-            .closes_at
-            .map(|closes_at| closes_at.timestamp_millis()),
-        outcomes: locked
-            .attempts
-            .iter()
-            .filter_map(|attempt| locked.outcome(attempt))
-            .collect(),
-        open: locked.open_attempt(),
-        student: locked.student,
-        availability,
+        student_state,
     })
+}
+
+/// Reads what the student can see in this session.
+pub async fn session(pool: &PgPool, assignment_id: &str, token: &str) -> Result<StudentState> {
+    retry_deadlock(|| async {
+        let mut tx = pool.begin().await?;
+        let locked = lock_token_access(&mut tx, assignment_id, token).await?;
+        let state = locked.student_state(&mut tx).await?;
+        tx.commit().await?;
+        Ok(state)
+    })
+    .await
 }
 
 /// The open attempt, or a new one.

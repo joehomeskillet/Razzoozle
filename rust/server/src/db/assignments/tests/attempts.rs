@@ -153,10 +153,10 @@ async fn a_new_login_shows_earlier_results() {
     let assignment = f.assign(None, Some(1)).await;
     let (token, attempt) = f.begin(&assignment, &[0.0]).await;
     let lost = submit(&f.pool, &assignment, &token, attempt).await.unwrap();
-    let earlier = f.login(&assignment).await.outcomes;
+    let earlier = f.login(&assignment).await.student_state.outcomes;
     assert_eq!(earlier, std::slice::from_ref(&lost.outcome));
     f.close(&assignment).await;
-    let session = f.login(&assignment).await;
+    let session = f.login(&assignment).await.student_state;
     assert_eq!(
         (session.state, session.outcomes),
         ("closed", vec![lost.outcome])
@@ -200,8 +200,8 @@ async fn the_deadline_itself_is_too_late() {
         .await;
     assert_eq!(reopened.unwrap().state, "open");
     let session = f.login(&assignment).await;
-    assert!(session.outcomes.is_empty());
-    assert_eq!(session.open.unwrap().attempt_id, attempt);
+    assert!(session.student_state.outcomes.is_empty());
+    assert_eq!(session.student_state.open.unwrap().attempt_id, attempt);
     let row = report(&f.pool, &f.teacher, &assignment).await.unwrap();
     assert_eq!(
         (row.students[0].state, row.students[0].attempts.len()),
@@ -221,7 +221,7 @@ async fn the_deadline_itself_is_too_late() {
     f.patch(&assignment, json!({"deadline": null, "maxAttempts": 2}))
         .await
         .unwrap();
-    let session = f.login(&assignment).await;
+    let session = f.login(&assignment).await.student_state;
     assert_eq!(session.outcomes, [done.outcome]);
     assert!(session.availability.can_start);
     f.cleanup().await;
@@ -237,8 +237,8 @@ async fn an_empty_attempt_counts_as_not_started_after_the_deadline() {
     let submitted = submit(&f.pool, &assignment, &token, attempt).await;
     assert_eq!(code(&submitted), "assignment_closed");
     let session = f.login(&assignment).await;
-    assert!(session.outcomes.is_empty() && session.open.is_none());
-    assert_eq!(session.availability.attempts.used, 0);
+    assert!(session.student_state.outcomes.is_empty() && session.student_state.open.is_none());
+    assert_eq!(session.student_state.availability.attempts.used, 0);
     let row = report(&f.pool, &f.teacher, &assignment).await.unwrap();
     assert_eq!(row.students[0].state, "not_started");
     assert_eq!(

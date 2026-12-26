@@ -29,6 +29,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/assignment/:id/results", get(results))
         .route("/api/assignment/:id/unlock", post(unlock))
         .route("/api/assignment/:id/login", post(login))
+        .route("/api/assignment/:id/session", get(session))
         .route("/api/assignment/:id/attempt", post(attempt))
         .route("/api/assignment/:id/answer", post(answer))
         .route("/api/assignment/:id/submit", post(submit))
@@ -144,6 +145,13 @@ fn open_attempt(id: &str, open: &db::OpenAttempt) -> Value {
     data
 }
 
+fn with_open_attempt(id: &str, mut data: Value, open: Option<&db::OpenAttempt>) -> Value {
+    if let Some(open) = open {
+        data["open"] = open_attempt(id, open);
+    }
+    data
+}
+
 async fn login(
     Path(id): Path<String>,
     State(state): State<AppState>,
@@ -157,11 +165,25 @@ async fn login(
         return Err(NotFound.into());
     }
     let session = db::login(pool(&state)?, &id, login.student_id, &login.pin).await?;
-    let mut data = json!(session);
-    if let Some(open) = &session.open {
-        data["open"] = open_attempt(&id, open);
-    }
-    Ok(Json(data))
+    Ok(Json(with_open_attempt(
+        &id,
+        json!(session),
+        session.student_state.open.as_ref(),
+    )))
+}
+
+async fn session(
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    State(state): State<AppState>,
+) -> Result<Json<Value>> {
+    let token = student_token(&headers, &id)?;
+    let state = db::session(pool(&state)?, &id, token).await?;
+    Ok(Json(with_open_attempt(
+        &id,
+        json!(state),
+        state.open.as_ref(),
+    )))
 }
 
 async fn attempt(

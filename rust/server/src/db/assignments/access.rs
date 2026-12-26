@@ -3,7 +3,7 @@
 use super::attempt::AttemptRow;
 use super::{
     clock, is_closed, quiz_locked_by_assignment, AssignmentError, AttemptsUsed, Availability,
-    OpenAttempt, Outcome, Result, Review, ReviewAnswer, RosterEntry,
+    OpenAttempt, Outcome, Result, Review, ReviewAnswer, RosterEntry, StudentState,
 };
 use crate::db::users::hash_token;
 use chrono::{DateTime, Utc};
@@ -43,10 +43,12 @@ pub(super) struct Access {
 /// Locks class, assignment, student, membership, access and attempts, then reads the
 /// clock. NotFound: no such assignment. Invalid: the student may not use it (class or
 /// student inactive or gone, not a member, assignment moved meanwhile).
+/// Only PIN login can create the access row.
 pub(super) async fn lock_access(
     conn: &mut PgConnection,
     assignment_id: &str,
     student_id: i64,
+    create_access: bool,
 ) -> Result<Access> {
     use AssignmentError::{Invalid, NotFound};
 
@@ -90,22 +92,25 @@ pub(super) async fn lock_access(
     .fetch_optional(&mut *conn)
     .await?
     .ok_or(Invalid)?;
-    sqlx::query(
-        "INSERT INTO assignment_access (assignment_id, student_id) VALUES ($1, $2) \
-         ON CONFLICT DO NOTHING",
-    )
-    .bind(assignment_id)
-    .bind(student_id)
-    .execute(&mut *conn)
-    .await?;
+    if create_access {
+        sqlx::query(
+            "INSERT INTO assignment_access (assignment_id, student_id) VALUES ($1, $2) \
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(assignment_id)
+        .bind(student_id)
+        .execute(&mut *conn)
+        .await?;
+    }
     let access: LockedAccess = sqlx::query_as(
         "SELECT token_hash, token_expires_at, joined_at, pin_hash, failures, locked_until \
          FROM assignment_access WHERE assignment_id = $1 AND student_id = $2 FOR UPDATE",
     )
     .bind(assignment_id)
     .bind(student_id)
-    .fetch_one(&mut *conn)
-    .await?;
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or(Invalid)?;
     let attempts: Vec<AttemptRow> = sqlx::query_as(
         "SELECT id, student_id, attempt_no, answers, score, submitted_at \
          FROM assignment_attempts WHERE assignment_id = $1 AND student_id = $2 \
@@ -146,13 +151,12 @@ pub(super) async fn lock_token_access(
     .fetch_optional(&mut *conn)
     .await?
     .ok_or(LoginRequired)?;
-    let locked =
-        lock_access(conn, assignment_id, student_id)
-            .await
-            .map_err(|error| match error {
-                Database(_) => error,
-                _ => LoginRequired,
-            })?;
+    let locked = lock_access(conn, assignment_id, student_id, false)
+        .await
+        .map_err(|error| match error {
+            Database(_) => error,
+            _ => LoginRequired,
+        })?;
     let access = &locked.access;
     // A new PIN ends every session. So does leaving the class, even after coming back.
     let valid = access.token_hash.as_ref() == Some(&token_hash)
@@ -203,6 +207,22 @@ impl Access {
             number: open.attempt_no,
             answers: open.verdicts(),
             questions: self.assignment.questions.0.clone(),
+        })
+    }
+
+    pub(super) async fn student_state(self, conn: &mut PgConnection) -> Result<StudentState> {
+        let availability = self.availability(conn).await?;
+        Ok(StudentState {
+            state: if self.closed() { "closed" } else { "open" },
+            deadline: self.assignment.closes_at.map(|at| at.timestamp_millis()),
+            outcomes: self
+                .attempts
+                .iter()
+                .filter_map(|attempt| self.outcome(attempt))
+                .collect(),
+            open: self.open_attempt(),
+            student: self.student,
+            availability,
         })
     }
 

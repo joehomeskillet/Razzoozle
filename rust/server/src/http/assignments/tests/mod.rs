@@ -18,7 +18,7 @@ use std::{net::SocketAddr, sync::OnceLock};
 use tower::ServiceExt;
 
 const MANAGER: [&str; 6] = ["create", "list", "results", "patch", "delete", "unlock"];
-const PROTECTED: [&str; 3] = ["attempt", "answer", "submit"];
+const PROTECTED: [&str; 4] = ["attempt", "answer", "submit", "session"];
 
 fn examples() -> &'static Value {
     static EXAMPLES: OnceLock<Value> = OnceLock::new();
@@ -53,7 +53,7 @@ impl Client {
             "get" => ("GET", format!("{base}/{}", self.id)),
             "patch" => ("PATCH", format!("{base}/{}", self.id)),
             "delete" => ("DELETE", format!("{base}/{}", self.id)),
-            "results" => ("GET", format!("{base}/{}/results", self.id)),
+            "results" | "session" => ("GET", format!("{base}/{}/{route}", self.id)),
             _ => ("POST", format!("{base}/{}/{route}", self.id)),
         };
         let mut req = Request::builder().method(method).uri(path);
@@ -78,7 +78,7 @@ impl Client {
         assert_eq!(response.status().as_u16(), status, "{route}");
         let (parts, body) = response.into_parts();
         let bytes = to_bytes(body, 1 << 20).await.unwrap();
-        if matches!(route, "get" | "login") {
+        if matches!(route, "get" | "login" | "session") {
             assert_eq!(parts.headers[header::CACHE_CONTROL], "no-store");
         }
         if status == 204 {

@@ -159,7 +159,7 @@ async fn roster_login_refusals_pin_lock_and_teacher_unlock() {
 async fn rejected(c: &Client, token: &str) {
     for route in PROTECTED {
         c.error(route, token, body(route), "login_required").await;
-        if route != "attempt" {
+        if matches!(route, "answer" | "submit") {
             c.error(route, token, json!({}), "login_required").await;
         }
     }

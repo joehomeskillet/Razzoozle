@@ -65,7 +65,8 @@ async fn later_quiz_changes_do_not_reach_the_assignment() {
         .collect();
     assert_eq!(points, [Some(1000), Some(1000), None]);
     f.close(&assignment).await;
-    let review = f.login(&assignment).await.availability.review.unwrap();
+    let session = f.login(&assignment).await.student_state;
+    let review = session.availability.review.unwrap();
     assert_eq!(
         serde_json::to_value(&review.questions[0]).unwrap(),
         choice()
@@ -131,7 +132,8 @@ async fn a_sequencing_answer_is_saved_without_wire_ids() {
     assert_eq!((saved.stored, saved.verdict.points), (false, Some(1000)));
     submit(&f.pool, &assignment, &token, attempt).await.unwrap();
     f.close(&assignment).await;
-    let review = f.login(&assignment).await.availability.review.unwrap();
+    let session = f.login(&assignment).await.student_state;
+    let review = session.availability.review.unwrap();
     assert_eq!(
         review.answers[0].answer.answer_text.as_deref(),
         Some(r#"["item-0","item-1","item-2"]"#)
@@ -214,13 +216,13 @@ async fn the_review_shows_the_best_attempt_and_the_later_one_on_a_tie() {
         let (token, attempt) = f.begin(&assignment, &answers).await;
         submit(&f.pool, &assignment, &token, attempt).await.unwrap();
     }
-    let session = f.login(&assignment).await;
+    let session = f.login(&assignment).await.student_state;
     assert_eq!(
         (session.outcomes.len(), session.availability.review),
         (3, None)
     );
     f.close(&assignment).await;
-    let session = f.login(&assignment).await;
+    let session = f.login(&assignment).await.student_state;
     let review = session.availability.review.unwrap();
     let given: Vec<_> = review.answers.iter().map(|a| a.answer.answer_id).collect();
     assert_eq!(given, [Some(0.0), Some(1.0)]);
