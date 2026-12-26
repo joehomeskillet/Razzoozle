@@ -1,10 +1,12 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { adoptPendingEntry } from "@razzoozle/web/features/quizz/pendingEntry"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import QuestionEditorAIAssist from "../QuestionEditorAIAssist"
+import QuestionEditorSentence from "../QuestionEditor/QuestionEditorSentence"
 import {
   button,
   choice,
@@ -185,6 +187,55 @@ describe("QuestionEditorAIAssist", () => {
       hotspots,
       hotspotSpace: expectedSpace,
     })
+  })
+
+  const applyTo = (current: Partial<Question>, suggestion: Partial<Question>, form?: ReactNode) => {
+    mountEditor(<>{form}<QuestionEditorAIAssist /></>, [{ question: "Q", time: 20, cooldown: 5, ...current }])
+    return () => {
+      generate()
+      fire(AI.QUESTION_GENERATED, { question: { question: "KI", type: current.type, ...suggestion } })
+      click(button(APPLY))
+    }
+  }
+  const sentenceField = () => find((p) => p["data-testid"] === "sentence-builder-sentence")
+
+  it.each([undefined, "Ich gehe heim"])("replaces the sentence and what was typed for it (%j)", (typed) => {
+    const chunks = ["Der", "Hund", "bellt"]
+    const apply = applyTo(
+      { type: "sentence-builder", chunks: ["Ich", "bin", "da"] }, { chunks }, <QuestionEditorSentence />,
+    )
+    if (typed) perform(() => sentenceField().onChange({ target: { value: typed } }))
+    apply()
+
+    expect(sentenceField().value).toBe("Der Hund bellt")
+    expect(adoptPendingEntry(editor.currentQuestion)).toEqual({
+      question: expect.objectContaining({ question: "KI", chunks, sentenceDraft: undefined }),
+    })
+  })
+
+  it("does not add an item typed before to the suggested order", () => {
+    const items = [{ id: "1", label: "Frühling" }, { id: "2", label: "Sommer" }]
+    const apply = applyTo({ type: "sequencing", items: [], correctOrder: [] }, { items, correctOrder: ["1", "2"] })
+    perform(() => editor.updateQuestion(0, { sequencingDraft: "Puppe" }))
+    apply()
+    expect(adoptPendingEntry(editor.currentQuestion).question.items).toEqual(items)
+  })
+
+  it("keeps step and unit of a slider unless the suggestion names them", () => {
+    const slider = { type: "slider", min: 0, max: 10, correct: 5, step: 1, unit: "Stück" } as const
+    applyTo(slider, { min: 0, max: 20, correct: 8 })()
+    expect(editor.currentQuestion).toMatchObject({ max: 20, correct: 8, step: 1, unit: "Stück" })
+    cleanup()
+    setupDom()
+    applyTo(slider, { min: 0, max: 20, correct: 8, step: 2, unit: "kg" })()
+    expect(editor.currentQuestion).toMatchObject({ step: 2, unit: "kg" })
+  })
+
+  it("keeps how strictly answers are compared", () => {
+    applyTo({ type: "type-answer", acceptedAnswers: ["Bern"], matchMode: "exact" }, {
+      acceptedAnswers: ["Genf"], matchMode: "normalized",
+    })()
+    expect(editor.currentQuestion).toMatchObject({ acceptedAnswers: ["Genf"], matchMode: "exact" })
   })
 
   it("does not offer AI assistance on the public submission editor", () => {

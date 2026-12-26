@@ -236,6 +236,10 @@ const QuestionEditorAIAssist = () => {
     delete patch.cooldown
     delete patch.bonus
     delete patch.practice
+    delete patch.matchMode
+    // Not every suggestion names these two. A slider without its step accepts fewer answers.
+    if (patch.step === undefined) delete patch.step
+    if (patch.unit === undefined) delete patch.unit
 
     if (currentType === "drop-pin") {
       // The author supplies the image. Keep the coordinate space of the new
@@ -268,7 +272,10 @@ const QuestionEditorAIAssist = () => {
   const applyPending = () => {
     if (!pendingResult || !patch || !hasChanges) return
 
-    updateQuestionById(pendingResult.questionId, patch)
+    // A whole question also replaces what was typed for the former one but not taken over yet.
+    updateQuestionById(pendingResult.questionId, pendingResult.kind === "question"
+      ? { ...patch, sequencingDraft: undefined, sentenceDraft: patch.chunks?.join(" ") }
+      : patch)
     setResult(null)
     setOpen(false)
     toast.success(t("manager:ai.generate.applied"))

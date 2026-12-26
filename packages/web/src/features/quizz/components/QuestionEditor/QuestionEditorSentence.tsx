@@ -15,7 +15,10 @@ const QuestionEditorSentence = () => {
   const sentenceId = useId()
   const chunks = currentQuestion.chunks ?? []
   const [removed, setRemoved] = useRemoved<{ index: number; text: string }>(chunks.length)
-  const [localSentence, setLocalSentence] = useState(currentQuestion.sentenceDraft ?? chunks.join(" "))
+  const { sentenceDraft } = currentQuestion
+  const [localSentence, setLocalSentence] = useState(sentenceDraft ?? chunks.join(" "))
+  // An AI suggestion replaces the sentence from outside.
+  if (sentenceDraft !== undefined && sentenceDraft !== localSentence) setLocalSentence(sentenceDraft)
 
   const changeSentence = (sentence: string) => {
     setLocalSentence(sentence)
