@@ -90,7 +90,7 @@ const Responses = ({
       className="flex h-full flex-1 flex-col justify-between"
     >
       <div className="mx-auto inline-flex h-full w-full max-w-7xl flex-1 flex-col items-center justify-center gap-5 lg:max-w-[85vw]">
-        <h2 className="text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]">
+        <h2 className="min-w-0 max-w-full text-center text-3xl font-bold wrap-anywhere hyphens-auto text-[color:var(--game-fg)] md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]">
           <Markdown>{question}</Markdown>
         </h2>
 

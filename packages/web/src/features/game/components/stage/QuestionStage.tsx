@@ -220,7 +220,7 @@ export function QuestionStage({
           variants={reveal.item()}
           transition={reveal.spring}
           data-testid="question-text"
-          className={`text-center text-[color:var(--game-fg)] ${headingClass}`}
+          className={`min-w-0 max-w-full text-center wrap-anywhere hyphens-auto text-[color:var(--game-fg)] ${headingClass}`}
         >
           <Markdown>{question}</Markdown>
         </motion.h2>

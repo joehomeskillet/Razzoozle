@@ -15,7 +15,7 @@ import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { Maximize } from "lucide-react"
 import QRCode from "@razzoozle/web/components/QRCode"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 // Display registration ("pairing") page.
@@ -38,6 +38,7 @@ const DisplayRegisterPage = () => {
   const { theme } = useThemeStore()
   const { appTitle } = theme
   const [pairingCode, setPairingCode] = useState<string | null>(null)
+  const registeredAt = useRef<number | null>(null)
 
   // Manual fullscreen for the beamer: the auto-request below is blocked without
   // a user gesture in a normal browser, so the operator needs a button to click.
@@ -64,46 +65,38 @@ const DisplayRegisterPage = () => {
     getCustomAppTitle(appTitle) ??
     t("display:defaultName", { defaultValue: "Beamer" })
 
-  // Register as a display as soon as the socket is connected. The server replies
-  // with a pairing code. Re-runs on reconnect so a flaky network re-registers.
-  // A screen that waits longer gets a new code in time. It checks the age, because
-  // a sleeping screen runs no timers.
-  useEffect(() => {
-    if (!isConnected) {
-      return
-    }
-
-    let registeredAt = 0
-    const refresh = () => {
-      if (Date.now() - registeredAt >= CODE_REFRESH_MS) {
-        registeredAt = Date.now()
-        socket.emit(EVENTS.DISPLAY.REGISTER, { name: displayName })
-      }
-    }
-
-    refresh()
-    const id = setInterval(refresh, CODE_CHECK_MS)
-    document.addEventListener("visibilitychange", refresh)
-
-    return () => {
-      clearInterval(id)
-      document.removeEventListener("visibilitychange", refresh)
-    }
-  }, [socket, isConnected, displayName])
-
-  // Some server builds hand the pairing code back synchronously in the ack of
-  // the very first connect rather than waiting for `isConnected` to flip, so we
-  // also (re)register on the raw connect event.
-  useEvent("connect", () => {
+  const refresh = useCallback(() => {
+    if (!socket.connected) return
+    const now = Date.now()
+    if (registeredAt.current !== null && now - registeredAt.current < CODE_REFRESH_MS) return
+    registeredAt.current = now
     socket.emit(EVENTS.DISPLAY.REGISTER, { name: displayName })
+  }, [socket, displayName])
+
+  useEvent("connect", refresh)
+  useEvent("disconnect", () => {
+    registeredAt.current = null
+    setPairingCode(null)
   })
 
   // The server assigns this display a short pairing code to show on the beamer.
   useEvent(EVENTS.DISPLAY.REGISTERED, ({ code }) => {
-    if (code) {
+    if (socket.connected && code) {
       setPairingCode(code)
     }
   })
+
+  // Also cover a socket that was already connected on mount and a sleeping display.
+  useEffect(() => {
+    if (!isConnected) return
+    refresh()
+    const id = setInterval(refresh, CODE_CHECK_MS)
+    document.addEventListener("visibilitychange", refresh)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener("visibilitychange", refresh)
+    }
+  }, [isConnected, refresh])
 
   // Manager paired us to a game from their phone → render the game fullscreen.
   useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, ({ gameId, displayToken }) => {
@@ -161,7 +154,7 @@ const DisplayRegisterPage = () => {
         className="console-scroll flex min-h-0 w-full flex-1 flex-col overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-field-ink"
       >
         <div className="my-auto flex w-full shrink-0 flex-col items-center gap-[3vh] p-2">
-          {pairingCode ? (
+          {isConnected && pairingCode ? (
             <>
               <p className="text-[2.6vh] font-medium text-[color:var(--color-field-ink)]/70">
                 {t("display:enterCode", {

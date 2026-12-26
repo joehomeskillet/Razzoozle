@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next"
 import type { EmojiPinSetEntry } from "@razzoozle/common/types/game/socket"
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
 import { splitGraphemes } from "@razzoozle/web/utils/splitGraphemes"
+import { isComposingKey } from "@razzoozle/web/features/game/utils/isComposingKey"
+import Button from "@razzoozle/web/components/Button"
 
 interface Props {
   value: string[]
@@ -37,7 +39,8 @@ function normalizeEmojiSearch(value: string): string {
 const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest = 0 }: Props) => {
   const { t } = useTranslation()
   const [emojiSet, setEmojiSet] = useState<EmojiPinSetEntry[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading")
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [activeSlot, setActiveSlot] = useState<number | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [activeOption, setActiveOption] = useState<number | null>(null)
@@ -66,33 +69,36 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
     const focused = document.activeElement
     // On a touch screen the focus stays on the slot.
     if (
-      !loading &&
+      loadState === "ready" &&
       (pickerRef.current?.contains(focused) || slotRefs.current.some((slot) => slot?.contains(focused)))
     ) {
       pickerRef.current?.scrollIntoView?.({ block: "nearest" })
     }
-  }, [loading])
+  }, [loadState])
 
   // Fetch emoji set from server
   useEffect(() => {
+    let cancelled = false
     const fetchEmojiSet = async () => {
       try {
         const response = await fetchWithAuth("/api/emoji-pin-set")
-        if (!response.ok) {
-          console.error("Failed to fetch emoji set:", response.statusText)
-          return
-        }
+        if (!response.ok) throw new Error("Emoji set request failed")
         const data = await response.json()
-        setEmojiSet(Array.isArray(data) ? data : [])
-      } catch (err) {
-        console.error("Error fetching emoji set:", err)
-      } finally {
-        setLoading(false)
+        if (!Array.isArray(data) || data.length === 0 || !data.every((entry) =>
+          typeof entry?.emoji === "string" && entry.emoji.length > 0 &&
+          typeof entry.label === "string" && entry.label.length > 0,
+        )) throw new Error("Invalid emoji set")
+        if (cancelled) return
+        setEmojiSet(data)
+        setLoadState("ready")
+      } catch {
+        if (!cancelled) setLoadState("error")
       }
     }
 
-    fetchEmojiSet()
-  }, [])
+    void fetchEmojiSet()
+    return () => { cancelled = true }
+  }, [loadAttempt])
 
   // Keep the wire symbol and legacy search alias alongside the translated name.
   const trimmedQuery = searchQuery.trim()
@@ -138,7 +144,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
 
   const handleSlotKeyDown =
     (index: number) => (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (disabled) return
+      if (disabled || isComposingKey(e)) return
 
       if (e.key === "Escape" && activeSlot !== null) {
         e.preventDefault()
@@ -213,6 +219,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
     }
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (isComposingKey(e)) return
     if (e.key === "Escape") {
       e.preventDefault()
       setActiveSlot(null)
@@ -377,7 +384,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
                 setActiveOption(null)
               }}
               onKeyDown={handleSearchKeyDown}
-              className="min-h-11 w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-sm text-field-ink placeholder:text-field-ink/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="min-h-11 w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-base text-field-ink placeholder:text-field-ink/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               autoComplete="off"
             />
           </div>
@@ -404,9 +411,20 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
               </div>
             ))}
           </div>
-          {(loading || filteredEmoji.length === 0) && (
+          {loadState === "error" ? (
+            <div className="flex flex-col items-center gap-2 p-4 text-center">
+              <p role="alert" className="text-sm text-field-ink">{t("game:emojiPin.loadFailed")}</p>
+              <Button type="button" variant="stage" onClick={() => {
+                setLoadState("loading")
+                setLoadAttempt((attempt) => attempt + 1)
+                searchInputRef.current?.focus()
+              }}>
+                {t("common:offlinePage.retry")}
+              </Button>
+            </div>
+          ) : (loadState === "loading" || filteredEmoji.length === 0) && (
             <div role="status" className="px-4 py-6 text-center text-sm text-field-ink/70">
-              {t(loading ? "game:emojiPin.loading" : "game:emojiPin.noResults")}
+              {t(loadState === "loading" ? "game:emojiPin.loading" : "game:emojiPin.noResults")}
             </div>
           )}
         </div>

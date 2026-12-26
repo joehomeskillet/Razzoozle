@@ -9,6 +9,7 @@ import clsx from "clsx"
 import { Trophy } from "lucide-react"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
+import { competitionRanks } from "../utils/rank"
 
 interface Props {
   leaderboard: SoloScoreEntry[]
@@ -19,9 +20,9 @@ interface Props {
 }
 
 // Format date to a readable locale string (just date portion).
-const formatDate = (iso: string): string => {
+const formatDate = (iso: string, language: string): string => {
   try {
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString(language, {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
@@ -39,11 +40,12 @@ const MEDAL_COLORS = [
 ]
 
 const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false }: Props) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const reveal = useReveal()
 
   // Sort descending by score (the server should return them sorted, but be safe).
   const sorted = [...leaderboard].sort((a, b) => b.score - a.score)
+  const ranks = competitionRanks(sorted.map(({ score }) => ({ points: score })))
 
   // Find the best-match index for the current player.
   // On a tie (same name + score) we want the LAST matching entry, which
@@ -76,10 +78,12 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false
         >
           {sorted.map((entry, i) => {
             const isMe = i === myIndex
-            const isMedal = i < 3
+            const rank = ranks[i]
+            const isMedal = rank <= MEDAL_COLORS.length
             return (
               <motion.li
                 key={`${entry.playerName}-${entry.answeredAt}-${i}`}
+                value={rank}
                 variants={reveal.item()}
                 transition={reveal.spring}
                 className={clsx(
@@ -96,11 +100,11 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false
                     "shrink-0 text-center font-bold tabular-nums slashed-zero",
                     isMedal
                       ? "flex size-8 items-center justify-center rounded-full text-base shadow"
-                      : "w-8 text-xl text-[color:var(--color-field-ink)]/50",
-                    isMedal && MEDAL_COLORS[i],
+                      : "w-8 text-xl text-ink-medium",
+                    isMedal && MEDAL_COLORS[rank - 1],
                   )}
                 >
-                  {i + 1}{isMedal ? "" : "."}
+                  {rank}{isMedal ? "" : "."}
                 </span>
 
                 {/* Avatar */}
@@ -116,7 +120,7 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false
                       </span>
                     )}
                   </p>
-                  <p className="text-xs text-[color:var(--color-field-ink)]/50">{formatDate(entry.answeredAt)}</p>
+                  <p className="text-xs text-ink-medium">{formatDate(entry.answeredAt, i18n.language)}</p>
                 </div>
 
                 {/* Score. Not on ink/5: Chrome 100 and iOS 16.0 paint it solid. */}

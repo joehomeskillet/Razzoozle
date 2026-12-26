@@ -94,6 +94,10 @@
   },
   "display": {
     "deepSeaTrenchScene": "Scena della fossa oceanica",
+    "pyramidScene": "Scena della scalata della piramide",
+    "pyramidStandings": "Classifica della scalata della piramide",
+    "flowerGardenScene": "Scena del giardino della Battaglia floreale",
+    "flowerGardenStatic": "Vista statica del giardino della Battaglia floreale",
     "pyramidClimbScene": "Scena di scalata della piramide",
     "flowerBattleGardenScene": "Scena del giardino battaglia di fiori"
   }

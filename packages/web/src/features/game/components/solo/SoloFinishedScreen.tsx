@@ -162,7 +162,7 @@ const FinishedScreen = ({
         </motion.div>
 
         {(leaderboard.length > 0 || leaderboardStatus !== "failed") && (
-          <div data-testid="solo-finished-leaderboard">
+          <div data-testid="solo-finished-leaderboard" className="w-full max-w-xl">
             <SoloLeaderboard
               leaderboard={leaderboard}
               playerName={playerName}

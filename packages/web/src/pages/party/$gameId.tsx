@@ -792,7 +792,9 @@ const PlayerGamePage = () => {
             {t(waitAnswer)}
           </p>
         )}
-        {showPyramidConfidence && <PyramidConfidenceSelector gameId={gameIdParam} />}
+        {showPyramidConfidence && (
+          <PyramidConfidenceSelector key={`confidence-${questionStates?.current}`} gameId={gameIdParam} />
+        )}
         {CurrentComponent && !votingWhileWaiting && (
           <CurrentComponent
             // A reconnect can go straight to the question or result of a later round.

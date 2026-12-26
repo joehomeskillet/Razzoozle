@@ -1,4 +1,4 @@
-import { MEDIA_TYPES, QUESTION_TYPES } from "@razzoozle/common/constants"
+import { MEDIA_TYPES, QUESTION_TYPES, TYPE_ANSWER_MAX_CHARS } from "@razzoozle/common/constants"
 import { z } from "zod"
 
 const I32_MIN = -2147483648
@@ -175,7 +175,7 @@ const buildQuestionValidator = (strict: boolean) => {
   const acceptedAnswerBase = z
     .string({ error: "errors:quizz.acceptedAnswerEmpty" })
     .refine(
-      (value) => scalarLength(value) <= 200,
+      (value) => scalarLength(value) <= TYPE_ANSWER_MAX_CHARS,
       "errors:quizz.acceptedAnswerTooLong",
     )
   const acceptedAnswerSchema = strict

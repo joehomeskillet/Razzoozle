@@ -12,7 +12,7 @@ import type { AvatarStyle } from "@razzoozle/web/features/game/utils/dicebear"
 import clsx from "clsx"
 import { Bot, Smile, ThumbsUp, UserRound } from "lucide-react"
 import type { ReactNode } from "react"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 // Compact style-bar icons (visual emphasis; labels stay in i18n for a11y).
@@ -111,7 +111,10 @@ const AvatarPicker = () => {
     { tone: "error" | "success"; message: string } | undefined
   >(undefined)
   const rollCount = useRef(0)
+  const uploadSequence = useRef(0)
   const { t } = useTranslation()
+
+  useEffect(() => () => { uploadSequence.current += 1 }, [])
 
   // Apply an avatar: persist it (the store is the single source of truth — the
   // preview reads straight from it) and broadcast to the server so the lobby
@@ -125,6 +128,7 @@ const AvatarPicker = () => {
   }
 
   const reroll = () => {
+    supersedeUpload()
     rollCount.current += 1
     const nextSeed = makeSeed(username, rollCount.current)
     setSeed(nextSeed)
@@ -132,8 +136,15 @@ const AvatarPicker = () => {
   }
 
   const handleStyleChange = (nextStyle: AvatarStyle) => {
+    supersedeUpload()
     setLastStyle(nextStyle)
     choose(`dicebear:${nextStyle}:${seed}`)
+  }
+
+  const supersedeUpload = () => {
+    uploadSequence.current += 1
+    setUploading(false)
+    setStatus(undefined)
   }
 
   const handleFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -145,6 +156,8 @@ const AvatarPicker = () => {
       return
     }
 
+    supersedeUpload()
+    const sequence = uploadSequence.current
     if (file.size > AVATAR_MAX_BYTES) {
       const message = t("game:avatar.tooLarge")
       setStatus({ tone: "error", message })
@@ -155,14 +168,17 @@ const AvatarPicker = () => {
     setUploading(true)
 
     try {
-      choose(await shrinkPhoto(file))
+      const photo = await shrinkPhoto(file)
+      if (uploadSequence.current !== sequence) return
+      choose(photo)
       const message = t("game:avatar.uploaded")
       setStatus({ tone: "success", message })
     } catch {
-      const message = t("game:avatar.uploadFailed")
-      setStatus({ tone: "error", message })
+      if (uploadSequence.current === sequence) {
+        setStatus({ tone: "error", message: t("game:avatar.uploadFailed") })
+      }
     } finally {
-      setUploading(false)
+      if (uploadSequence.current === sequence) setUploading(false)
     }
   }
 
@@ -255,7 +271,7 @@ const AvatarPicker = () => {
         {/* The role drives politeness, so no explicit aria-live is needed. */}
         <p
           role={status?.tone === "error" ? "alert" : "status"}
-          className={clsx("empty:hidden", status?.tone === "error" && "text-state-wrong")}
+          className={clsx("empty:hidden", status?.tone === "error" && "text-status-offline-text")}
         >
           {status?.message}
         </p>

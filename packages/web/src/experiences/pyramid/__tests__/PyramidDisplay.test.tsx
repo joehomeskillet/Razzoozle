@@ -132,6 +132,7 @@ describe("PyramidDisplay — Content-Free Display (static fallback, SSR)", () =>
     )
 
     expect(markup.match(/>Rot</g)).toHaveLength(2) // HUD pill + standings
+    expect(markup).toContain(`aria-label="${deHud.display.pyramidStandings}"`)
     expect(markup).not.toContain(">red<")
     expect(markup).toContain('data-testid="pyramid-team-dot-red"')
     expect(markup).toContain("Für den Rang zählen alle Punkte des Teams.")

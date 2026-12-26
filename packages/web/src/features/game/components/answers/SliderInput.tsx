@@ -80,13 +80,13 @@ export default function SliderInput({
       />}
 
       {/* Min/Mid/Max labels */}
-      <div className="flex w-full justify-between text-sm font-semibold text-[color:var(--game-fg)]/70 lg:text-[clamp(1rem,2.5vh,2rem)]">
-        <span>
+      <div className="grid w-full grid-cols-3 gap-2 text-sm font-semibold wrap-anywhere text-[color:var(--game-fg)]/70 lg:text-[clamp(1rem,2.5vh,2rem)]">
+        <span className="text-left">
           {min}
           {unit ? ` ${unit}` : ""}
         </span>
-        <span>{midpoint}</span>
-        <span>
+        <span className="text-center">{midpoint}</span>
+        <span className="text-right">
           {max}
           {unit ? ` ${unit}` : ""}
         </span>

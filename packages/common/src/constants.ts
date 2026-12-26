@@ -1,3 +1,5 @@
+export const TYPE_ANSWER_MAX_CHARS = 200
+
 export const EVENTS = {
   GAME: {
     STATUS: "game:status",
@@ -261,6 +263,7 @@ export const EVENTS = {
     // server replies with a SharedResult that STRIPS `questions`.
     GET_SHARED: "results:getShared",
     SHARED_DATA: "results:sharedData",
+    SHARED_NOT_FOUND: "results:sharedNotFound",
   },
   DISPLAY: {
     REGISTER: "display:register",

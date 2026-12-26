@@ -456,7 +456,7 @@ const SingleWinner = ({
       <Avatar src={p.avatar} name={p.username} size={128} className="mx-auto" />
 
       <div className="text-center">
-        <p className="mb-2 text-lg font-semibold text-[color:var(--color-accent)]">
+        <p className="mb-2 text-lg font-semibold text-field-ink">
           {t("game:podium.firstPlace")}
         </p>
         <p className="text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-5xl">
@@ -925,7 +925,7 @@ const Podium = ({
                             name={player.username}
                             size={32}
                           />
-                          <span className="min-w-0 flex-1 font-bold text-[color:var(--game-fg)] lg:truncate" title={player.username}>
+                          <span className="min-w-0 flex-1 font-bold text-[color:var(--game-fg)] max-lg:line-clamp-2 max-lg:wrap-anywhere lg:truncate" title={player.username}>
                             {player.username}
                           </span>
                           <span className="shrink-0 font-bold tabular-nums text-[color:var(--game-fg)]">

@@ -20,6 +20,7 @@ import {
   type PowerupType,
 } from "./flower-battle.types"
 import { useVoteAck, VOTE_CLOSED_REASON } from "./hooks/useVoteAck"
+import { moveVoteRadio } from "./voteRadio"
 import {
   focusVoteDialog,
   remainingSecondsUntil,
@@ -129,8 +130,12 @@ export function FlowerPowerupVoteCards({
         role="radiogroup"
         aria-label={t("game:flowerBattle.powerupVote.title")}
         className="mt-4 grid grid-cols-1 gap-3"
+        onKeyDown={(event) => {
+          const next = moveVoteRadio(event)
+          if (next !== undefined && options[next]) onSelect(options[next])
+        }}
       >
-        {options.map((id) => {
+        {options.map((id, index) => {
           const Icon = POWERUP_ICONS[id]
           const isSelected = selected === id
 
@@ -140,6 +145,7 @@ export function FlowerPowerupVoteCards({
               type="button"
               role="radio"
               aria-checked={isSelected}
+              tabIndex={isSelected || (!selected && index === 0) ? 0 : -1}
               disabled={cardsDisabled}
               data-testid={`flb-powerup-option-${id}`}
               onClick={() => onSelect(id)}
@@ -151,8 +157,8 @@ export function FlowerPowerupVoteCards({
                 isSelected ? "ring-2 ring-accent" : "hover:bg-[var(--surface-2)]",
               )}
             >
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent/10">
-                <Icon aria-hidden="true" className="size-6 text-accent" />
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-accent text-accent-contrast-text">
+                <Icon aria-hidden="true" className="size-6" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">

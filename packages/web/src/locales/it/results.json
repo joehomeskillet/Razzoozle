@@ -7,6 +7,8 @@
     "copied": "Link copiato",
     "loading": "Caricamento della classifica finale",
     "notFound": "Questo risultato non è più disponibile. Potrebbe essere stato rimosso.",
+    "timeout": "Il caricamento del risultato sta impiegando troppo tempo.",
+    "shareLink": "Condividi",
     "rank": "Posizione {{rank}}",
     "points": "{{count}} punti",
     "playSelf": "Gioca tu stesso",

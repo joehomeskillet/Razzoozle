@@ -136,6 +136,7 @@ export function WordCloudDisplay({
                 colorClass,
               )}
               data-testid={`${testIdPrefix}word-cloud-item-${item.text}`}
+              role={hasCount ? "img" : undefined}
               aria-label={hasCount ? t("game:wordCloud.wordAria", {
                 text: item.text,
                 count: item.count,

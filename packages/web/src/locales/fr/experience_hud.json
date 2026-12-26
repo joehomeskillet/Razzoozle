@@ -94,6 +94,10 @@
   },
   "display": {
     "deepSeaTrenchScene": "Scène de fosse abyssale",
+    "pyramidScene": "Scène de l’ascension de la pyramide",
+    "pyramidStandings": "Classement de l’ascension de la pyramide",
+    "flowerGardenScene": "Scène du jardin de la Bataille florale",
+    "flowerGardenStatic": "Vue statique du jardin de la Bataille florale",
     "pyramidClimbScene": "Scène d'escalade de pyramide",
     "flowerBattleGardenScene": "Scène de bataille de fleurs"
   }

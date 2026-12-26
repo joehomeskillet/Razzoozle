@@ -93,6 +93,7 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
             <div
               key={meta.id}
               className={clsx(trophyCardClass(unlocked ? tier : undefined), "gap-2 px-2 py-4 text-xs")}
+              role="group"
               aria-label={`${display.name}${unlocked ? `, ${count}×` : `, ${t("game:locked")}`}`}
             >
               {/* Medallion — only the medal fades when locked, so the text stays readable */}

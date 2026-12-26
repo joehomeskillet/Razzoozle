@@ -92,8 +92,8 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
               ref={closeRef}
               type="button"
               onClick={() => setQrOpen(false)}
-              className="absolute -top-3 -right-3 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-flat)] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-              aria-label={t("common:cancel")}
+              className="absolute -top-3 -right-3 grid size-11 place-items-center rounded-full border border-hairline bg-surface shadow-[var(--shadow-flat)] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              aria-label={t("common:close")}
             >
               <X className="size-6 text-[color:var(--color-field-ink)]" aria-hidden />
             </button>

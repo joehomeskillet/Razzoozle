@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { PyramidConfidenceSelector } from "../PyramidConfidenceSelector"
 
-const { emitMock } = vi.hoisted(() => ({ emitMock: vi.fn() }))
+const { emitMock, ackEmit } = vi.hoisted(() => ({ emitMock: vi.fn(), ackEmit: vi.fn() }))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -20,7 +20,7 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({ socket: { emit: emitMock } }),
+  useSocket: () => ({ socket: { connected: true, emit: emitMock, timeout: () => ({ emit: ackEmit }) } }),
 }))
 
 vi.mock("@razzoozle/web/features/game/stores/player", () => ({
@@ -53,6 +53,7 @@ describe("PyramidConfidenceSelector (WP conf-1)", () => {
 
   beforeEach(() => {
     emitMock.mockReset()
+    ackEmit.mockReset()
   })
 
   it("renders three confidence levels", () => {
@@ -101,6 +102,30 @@ describe("PyramidConfidenceSelector (WP conf-1)", () => {
     expect(option.getAttribute("class")).toContain("ring-[var(--game-fg)]")
     expect(option.getAttribute("class")).not.toContain("accent")
     expect(findByTestId(container, "pyramid-confidence-high-check")).toBeUndefined()
+
+    const submit = findByTestId(container, "pyramid-confidence-submit")!
+    const submitProps = Object.keys(submit).find((key) => key.startsWith("__reactProps$"))!
+    const press = () => Reflect.get(submit, submitProps).onClick()
+    vi.stubGlobal("localStorage", { getItem: () => null })
+    await flushAct(press)
+    expect(submit.getAttribute("disabled")).toBeNull()
+    expect(ackEmit).not.toHaveBeenCalled()
+
+    vi.stubGlobal("localStorage", { getItem: () => "test-player-token" })
+    await flushAct(() => { press(); press() })
+    expect(ackEmit).toHaveBeenCalledExactlyOnceWith(
+      EVENTS.PLAYER.SELECT_CONFIDENCE,
+      { gameId: "game-1", confidence: "medium", playerToken: "test-player-token" },
+      expect.any(Function),
+    )
+    const submitText = () => (submit as unknown as HTMLElement).textContent
+    expect(submitText()).toBe("game:sending")
+    await flushAct(() => ackEmit.mock.calls[0]?.[2](null, false))
+    expect(submit.getAttribute("disabled")).toBeNull()
+    expect(submitText()).toBe("game:pyramid.confidence.submit")
+    await flushAct(press)
+    await flushAct(() => ackEmit.mock.calls[1]?.[2](null, true))
+    expect(submitText()).toBe("game:pyramid.confidence.submitted")
     await flushAct(() => root.unmount())
   })
 })
