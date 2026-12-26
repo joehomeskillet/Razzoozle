@@ -15,6 +15,7 @@ import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostComman
 import { useBackConfirmation } from "@razzoozle/web/features/game/hooks/useBackConfirmation"
 import Podium from "@razzoozle/web/features/game/components/states/Podium"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
+import { AutoModeContext } from "@razzoozle/web/features/game/audience"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ExperienceStartWarning from "@razzoozle/web/features/manager/components/configurations/ExperienceStartWarning"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
@@ -401,22 +402,18 @@ const ManagerGamePage = () => {
         }
         manager
       >
-        <AutoAdvanceCountdown key={status.name} ms={autoAdvanceMs} />
+        <AutoModeContext.Consumer>
+          {(autoOn) => autoOn && <AutoAdvanceCountdown key={status.name} ms={autoAdvanceMs} />}
+        </AutoModeContext.Consumer>
         {/* WP #1357: SHOW_ROUND_RECAP is a manager-only interstitial that must render
             CurrentComponent (recap page) even when experienceTransition exists. */}
         {status?.name === STATUS.SHOW_ROUND_RECAP ? (
           CurrentComponent && <CurrentComponent data={status.data as never} />
         ) : experienceTransition ? (
-          <>
-            <ExperienceDisplay data={experienceTransition} />
-            {status.name === STATUS.PAUSED && (
-              <ExperiencePauseNotice
-                onResume={() => sendCommand(EVENTS.MANAGER.RESUME_GAME, { gameId: gameIdParam })}
-              />
-            )}
-          </>
+          <ExperienceDisplay data={experienceTransition} />
         ) : (
-          CurrentComponent && (
+          // The paused screen of the children has no button to resume.
+          status.name !== STATUS.PAUSED && CurrentComponent && (
             <CurrentComponent
               {...(CurrentComponent === Podium
                 ? { stickers: true, recapProgress, onRecapProgress: handleRecapProgress }
@@ -424,6 +421,11 @@ const ManagerGamePage = () => {
               data={status.data as never}
             />
           )
+        )}
+        {status.name === STATUS.PAUSED && (
+          <ExperiencePauseNotice
+            onResume={() => sendCommand(EVENTS.MANAGER.RESUME_GAME, { gameId: gameIdParam })}
+          />
         )}
       </GameWrapper>
 

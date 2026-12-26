@@ -229,6 +229,21 @@ describe("pause in an experience mode", () => {
     expect(sceneShown()).toBe(true)
   })
 
+  it("lets the host resume a classic game on the paused screen itself", () => {
+    render(<Host />)
+    act(() => useManagerStore.getState().setGameId("game-a"))
+    fire(EVENTS.GAME.STATUS, { name: STATUS.PAUSED, data: { reason: "paused" } })
+
+    expect(sceneShown()).toBe(false)
+    expect(findAll((p) => p.children === "game:pause.paused")).toHaveLength(1)
+    // That sentence is for the children.
+    expect(hasText("game:pause.resumeHint")).toBe(false)
+    act(() => void find((p) => p["data-testid"] === "resume-game").onClick())
+    expect(emitted(EVENTS.MANAGER.RESUME_GAME)).toEqual([
+      expect.objectContaining({ gameId: "game-a", screen: STATUS.PAUSED }),
+    ])
+  })
+
   it.each(DISPLAYS)("shows the notice without a button on the %s", (_name, Page) => {
     render(<Page />)
     fire(EVENTS.EXPERIENCE.TRANSITION, scene)
