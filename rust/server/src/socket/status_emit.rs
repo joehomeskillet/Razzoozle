@@ -1774,6 +1774,7 @@ pub(crate) mod tests {
                 final_result_player("Alice", 200, team_mode.then_some("blue")),
                 final_result_player("Bot", 250, team_mode.then_some("red")),
                 final_result_player("Offline", 125, team_mode.then_some("blue")),
+                final_result_player("Other", 100, team_mode.then_some("red")),
             ];
             for (player, socket) in players.iter_mut().zip(&sockets) {
                 player.id = socket.id.to_string();
@@ -1781,6 +1782,7 @@ pub(crate) mod tests {
             }
             players[2].is_bot = Some(true);
             players[3].connected = false;
+            players[4].connected = false;
 
             let mut game = flower_game(GamePhase::Finished);
             game.game_id.clone_from(&game_id);
@@ -1804,7 +1806,7 @@ pub(crate) mod tests {
             sockets[2].emit("test:sentinel", &true).unwrap();
             sockets[3].emit("test:sentinel", &true).unwrap();
 
-            for (client_index, expected_rank) in [(0, 2), (1, 2)] {
+            for (client_index, expected_rank) in [(0, 1), (1, 1)] {
                 let events = clients[client_index].poll_events().await;
                 let status = events
                     .iter()
@@ -1868,8 +1870,10 @@ pub(crate) mod tests {
                 } else {
                     let expected = if end_screen == EndScreen::Top3 { 3 } else { 4 };
                     assert_eq!(top.len(), expected);
+                    assert!(top.iter().all(|row| row["username"] != "Bot"));
                     if mode != ExperienceMode::Classic {
                         assert_eq!(display_results.len(), expected);
+                        assert!(display_results.iter().all(|row| row["username"] != "Bot"));
                     }
                 }
                 if mode == ExperienceMode::Classic {

@@ -319,6 +319,23 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         }
     }
     snapshot["randomizeAnswers"] = serde_json::Value::Bool(game.engine.randomize_answers);
+    snapshot["gameCounters"] = serde_json::json!(game.engine.game_counters);
+    snapshot["achievementsConfig"] = game
+        .engine
+        .achievements_config
+        .iter()
+        .map(|(id, config)| {
+            (
+                id.clone(),
+                serde_json::json!({
+                    "enabled": config.enabled,
+                    "threshold": config.threshold,
+                    "bonus": config.bonus,
+                }),
+            )
+        })
+        .collect::<serde_json::Map<_, _>>()
+        .into();
     // Additive without a version bump: older servers ignore the key, and
     // snapshots without it restore a zero balance.
     snapshot["pyramidConfidencePoints"] = serde_json::json!(game.pyramid_confidence_points);
@@ -783,6 +800,16 @@ fn game_from_snapshot_with_version(
 
     // Create the engine with the restored quiz and players
     let mut engine = razzoozle_engine::state::GameState::new(quiz, players.clone());
+    engine.game_counters = snap
+        .get("gameCounters")
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+        .unwrap_or_default();
+    if let Some(config) = snap
+        .get("achievementsConfig")
+        .and_then(serde_json::Value::as_object)
+    {
+        engine.set_achievements_config(razzoozle_engine::achievements::merge_config(config));
+    }
 
     // Restore the current question index if available
     if let Some(idx) = snap.get("currentQuestionIndex").and_then(|v| v.as_u64()) {
@@ -923,30 +950,6 @@ fn game_from_snapshot_with_version(
         engine.answer_time_adjustment_secs = snap
             .get("answerTimeAdjustmentSecs")
             .and_then(serde_json::Value::as_i64)
-            .or_else(|| {
-                let question_ms = i64::from(
-                    engine
-                        .quiz
-                        .questions
-                        .get(engine.current_question_index)?
-                        .time,
-                ) * 1000;
-                let deadline = snap
-                    .get("answerDeadlineAtServerMs")?
-                    .as_i64()
-                    .filter(|&ms| ms > 0)?;
-                let start = snap
-                    .pointer("/lastManagerStatus/data/questionStartAtServerMs")?
-                    .as_i64()
-                    .filter(|&ms| ms > 0)?;
-                Some(
-                    deadline
-                        .saturating_sub(start)
-                        .saturating_sub(window.extra_ms)
-                        .saturating_sub(question_ms)
-                        / 1000,
-                )
-            })
             .unwrap_or(0);
         if window.remaining_ms <= 0 {
             // Time was up, only the reveal was missing (FlowerBattle target vote).
@@ -1229,8 +1232,17 @@ fn game_from_snapshot_with_version(
         display_recap: None,
     };
 
-    // Results saved before they named the winners: the game still knows them.
+    // Older terminal caches can still contain bots marked in the roster.
+    let bot_names: std::collections::HashSet<_> = game
+        .players
+        .iter()
+        .filter(|player| player.is_bot == Some(true))
+        .map(|player| player.username.as_str())
+        .collect();
     if let Some(results) = game.final_results_projection.as_mut() {
+        results
+            .display_results
+            .retain(|player| !bot_names.contains(player.username.as_str()));
         let ranks: Vec<_> = razzoozle_engine::scoring::competition_ranks(
             results.display_results.iter().map(|player| player.points),
         )
@@ -1238,6 +1250,7 @@ fn game_from_snapshot_with_version(
         for (player, rank) in results.display_results.iter_mut().zip(ranks) {
             player.rank = rank;
         }
+        // Results saved before they named the winners: the game still knows them.
         if results.winner_team_ids.is_none() {
             results.winner_team_ids = game.flower_battle_winner_team_ids.clone();
         }
@@ -1261,6 +1274,20 @@ fn game_from_snapshot_with_version(
                 .filter(|status| *status != Status::Paused || game.paused)
             {
                 game.last_display_status = Some((status, data.clone()));
+            }
+        }
+    }
+    for status in [&mut game.last_manager_status, &mut game.last_display_status] {
+        if let Some((Status::Finished, data)) = status {
+            if let Some(top) = data
+                .get_mut("top")
+                .and_then(serde_json::Value::as_array_mut)
+            {
+                top.retain(|row| {
+                    row["username"]
+                        .as_str()
+                        .is_none_or(|name| !bot_names.contains(name))
+                });
             }
         }
     }
@@ -1491,7 +1518,7 @@ async fn save_snapshot_impl(
         let mut games = Vec::new();
         for game_ref in games_by_id.values() {
             let game = GameRegistry::lock_game_recover(game_ref);
-            GameRegistry::queue_finished_result(result_outbox, &game);
+            GameRegistry::queue_result(result_outbox, &game, None);
             if game.engine.phase != GamePhase::ShowRoom
                 || !game.players.is_empty()
                 || game.console_detached_at_ms.is_some()
@@ -1921,6 +1948,60 @@ mod tests {
     }
 
     /// Test that currentQuestionIndex is preserved through round-trip.
+    #[test]
+    fn r93a_achievement_rules_and_counters_survive_a_restart() {
+        use razzoozle_protocol::status::ScoringMode;
+
+        let mut quiz = crate::state::QuizFixture::load().unwrap();
+        quiz.questions = vec![quiz.questions[0].clone(); 2];
+        let mut game = Game::new(
+            "game".into(),
+            "123456".into(),
+            "host".into(),
+            "quiz".into(),
+            quiz,
+        );
+        game.add_player("socket".into(), "ada".into(), "Ada".into(), None)
+            .unwrap();
+        game.engine
+            .achievements_config
+            .get_mut("participation")
+            .unwrap()
+            .bonus = 100;
+        game.engine
+            .achievements_config
+            .get_mut("first_responder")
+            .unwrap()
+            .enabled = false;
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("ada", Some(1), None, None)
+            .unwrap();
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+        game.engine.leaderboard_view().unwrap();
+
+        let mut restored = game_from_snapshot(&game_to_snapshot(&game)).unwrap();
+        restored.engine.next_or_finish().unwrap();
+        restored.engine.open_answers().unwrap();
+        restored
+            .engine
+            .record_answer("ada", Some(1), None, None)
+            .unwrap();
+        restored.engine.reveal(ScoringMode::Speed).unwrap();
+
+        let result = restored.engine.result_for("ada").unwrap();
+        assert!(result.correct);
+        assert!(!result
+            .achievements
+            .iter()
+            .any(|id| id == "first_correct" || id == "first_responder"));
+        assert!(result.achievements.iter().any(|id| id == "participation"));
+        assert!(result.achievements.iter().any(|id| id == "perfect_game"));
+        assert_eq!(result.bonus_points, 100);
+    }
+
     #[test]
     fn test_snapshot_current_question_index() {
         let snap = serde_json::json!({

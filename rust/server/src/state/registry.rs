@@ -467,14 +467,15 @@ impl GameRegistry {
         plans
     }
 
-    pub(super) fn queue_finished_result(
+    pub(super) fn queue_result(
         outbox: &mut HashMap<String, Option<Arc<PendingGameResult>>>,
         game: &Game,
+        end_reason: Option<&str>,
     ) {
-        if game.engine.phase == GamePhase::Finished {
+        if game.engine.phase == GamePhase::Finished || end_reason.is_some() {
             outbox
                 .entry(game.game_id.clone())
-                .or_insert_with(|| Some(Arc::new(PendingGameResult::from_game(game))));
+                .or_insert_with(|| Some(Arc::new(PendingGameResult::from_game(game, end_reason))));
         }
     }
 
@@ -484,5 +485,10 @@ impl GameRegistry {
         } else {
             self.result_outbox.remove(game_id);
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pending_result(&self, game_id: &str) -> Option<&PendingGameResult> {
+        self.result_outbox.get(game_id)?.as_deref()
     }
 }
