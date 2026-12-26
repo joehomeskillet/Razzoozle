@@ -191,7 +191,13 @@ function measurePrecache() {
     PrecacheFallbackPlugin
   });
   const worker = fs.readFileSync(path.join(webDistPath, 'sw.js'), 'utf8');
-  runInNewContext(worker, { define, self: { define, skipWaiting: noop } }, { timeout: 1000 });
+  const imported = [];
+  runInNewContext(worker, {
+    define, importScripts: (...files) => imported.push(...files), self: { define, skipWaiting: noop },
+  }, { timeout: 1000 });
+  // A missing file keeps every phone on its old worker.
+  assert(imported.includes('/assignment-changeover.js'), 'Old assignment pages need the changeover script');
+  for (const file of imported) assert(fs.existsSync(path.join(webDistPath, file)), `Worker imports missing ${file}`);
   if (entries.size === 0) exitWithError(1, 'Generated worker has an empty precache.');
 
   const sizeBytes = [...entries].reduce((sum, url) => sum + fs.statSync(path.join(webDistPath, url)).size, 0);

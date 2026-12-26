@@ -56,24 +56,44 @@ export async function requestAssignment<R extends AssignmentRoute>(
   throw new Error(`Unexpected assignment response (${response.status})`)
 }
 
-const childFetch = (token?: string) => (path: string, options: RequestInit) => {
-  const headers = new Headers(options.headers)
-  if (token) headers.set("Authorization", `Bearer ${token}`)
-  return fetch(path, { ...options, headers, credentials: "omit" })
+const REQUEST_TIMEOUT_MS = 15_000
+// As long as an answer in free solo: the child waits in front of the question.
+const ANSWER_TIMEOUT_MS = 5_000
+
+interface ChildOptions {
+  timeout?: number
+  keepalive?: boolean
+}
+
+/** Chrome 100 has no AbortSignal.timeout(). The signal also ends a reply that stops halfway. */
+async function childRequest<R extends AssignmentRoute>(
+  name: R,
+  body: AssignmentRequest<R>,
+  id: string,
+  token?: string,
+  { timeout = REQUEST_TIMEOUT_MS, keepalive }: ChildOptions = {},
+): Promise<AssignmentResponse<R>> {
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), timeout)
+  try {
+    return await requestAssignment(name, (path, options) => {
+      const headers = new Headers(options.headers)
+      if (token) headers.set("Authorization", `Bearer ${token}`)
+      return fetch(path, { ...options, headers, credentials: "omit", keepalive, signal: controller.signal })
+    }, body, { id })
+  } finally {
+    clearTimeout(timeoutId)
+  }
 }
 
 export const assignmentApi = {
-  get: (id: string) => requestAssignment("get", childFetch(), undefined, { id }),
-  login: (id: string, body: AssignmentRequest<"login">) =>
-    requestAssignment("login", childFetch(), body, { id }),
-  session: (id: string, token: string) =>
-    requestAssignment("session", childFetch(token), undefined, { id }),
-  attempt: (id: string, token: string) =>
-    requestAssignment("attempt", childFetch(token), {}, { id }),
+  get: (id: string) => childRequest("get", undefined, id),
+  login: (id: string, body: AssignmentRequest<"login">) => childRequest("login", body, id),
+  session: (id: string, token: string) => childRequest("session", undefined, id, token),
+  attempt: (id: string, token: string) => childRequest("attempt", {}, id, token),
   answer: (id: string, token: string, body: AssignmentRequest<"answer">) =>
-    requestAssignment("answer", childFetch(token), body, { id }),
-  submit: (id: string, token: string, body: AssignmentRequest<"submit">) =>
-    requestAssignment("submit", childFetch(token), body, { id }),
-  logout: (id: string, token?: string) =>
-    requestAssignment("logout", childFetch(token), {}, { id }),
+    childRequest("answer", body, id, token, { timeout: ANSWER_TIMEOUT_MS }),
+  submit: (id: string, token: string, body: AssignmentRequest<"submit">) => childRequest("submit", body, id, token),
+  // The child may close the window right away.
+  logout: (id: string, token?: string) => childRequest("logout", {}, id, token, { keepalive: true }),
 }

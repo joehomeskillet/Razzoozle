@@ -20,7 +20,7 @@ const animateRing = vi.fn((_frames: { strokeDashoffset: number }[], _options: { 
 const solo = vi.hoisted(() => ({
   phase: "answering",
   lastResult: null as null | { correct: boolean; correctAnswer?: string },
-  assignmentId: undefined as string | undefined,
+  mode: "ranked",
 }))
 const fireCenterSalvo = vi.hoisted(() => vi.fn())
 
@@ -181,7 +181,7 @@ afterEach(async () => {
   await flushAct(() => root.unmount())
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  Object.assign(solo, { phase: "answering", lastResult: null, assignmentId: undefined })
+  Object.assign(solo, { phase: "answering", lastResult: null, mode: "ranked", answers: [] })
 })
 
 async function lockAnswer(prepare: () => void, submitTestId: string) {
@@ -212,6 +212,59 @@ it.each([
   expect(label()).toBe(submitLabel)
 })
 
+it.each([
+  ["retryable", "errors:assignments.answerNotSent", true],
+  ["failed", "errors:assignments.internal", true],
+  ["refused", "errors:assignments.internal", false],
+])("sends an assignment answer again after %s", async (outcome, message, frozen) => {
+  solo.mode = "assignment"
+  submitAnswer.mockResolvedValue(outcome)
+  const question = { question: "Q", type: "choice", answers: ["A", "B"], time: 5, cooldown: 0 } as SoloQuestion
+  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={question} />))
+  const tile = (index: number) => reactProps(findElement(byTestId(`solo-choice-tile-${index}`), (el) => el.tagName === "BUTTON")!)!
+  await flushAct(() => (tile(0).onClick as () => void)())
+
+  expect(findElement(container, (el) => reactProps(el)?.children === message)).toBeDefined()
+  // The server may have stored the first answer. Another one would show a verdict it did not get.
+  expect([tile(0).disabled, tile(1).disabled]).toEqual([frozen, frozen])
+
+  await flushAct(() => (reactProps(byTestId("solo-check-retry"))!.onClick as () => void)())
+  expect(submitAnswer.mock.calls.map(([, payload]) => payload)).toEqual([{ answerId: 0 }, { answerId: 0 }])
+})
+
+it("lets the child correct a text that the server refused", async () => {
+  solo.mode = "assignment"
+  submitAnswer.mockResolvedValue("refused")
+  const question = { question: "Q", type: "type-answer", time: 60, cooldown: 0 } as SoloQuestion
+  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={question} />))
+  const field = () => reactProps(findElement(container, (el) => el.tagName === "INPUT")!)!
+  const type = (value: string) => flushAct(() => (field().onChange as (event: object) => void)({ target: { value } }))
+  await type("Bern\0")
+  await lockAnswer(() => {}, "solo-type-answer-submit")
+  expect(field()).toMatchObject({ value: "Bern\0", disabled: false })
+
+  await type("Bern")
+  expect(field().value).toBe("Bern")
+  await flushAct(() => (reactProps(byTestId("solo-check-retry"))!.onClick as () => void)())
+  expect(submitAnswer.mock.calls.map(([, payload]) => payload)).toEqual([{ answerText: "Bern\0" }, { answerText: "Bern" }])
+})
+
+it.each([
+  ["choice", { answers: ["A", "B"] }, () => findElement(byTestId("solo-choice-tile-0"), (el) => el.tagName === "BUTTON")!],
+  ["type-answer", {}, () => findElement(container, (el) => el.tagName === "INPUT")!],
+])("gives no verdict on a %s question that the server does not score", async (type, fields, entry) => {
+  const question = { question: "Q", type, time: 5, cooldown: 0, ...fields } as SoloQuestion
+  const classes = async (lastResult: object) => {
+    Object.assign(solo, { mode: "assignment", phase: "result", lastResult, answers: [{ questionIndex: 0, answerId: 0, answerText: "A" }], currentIndex: 0 })
+    await flushAct(() => root.render(<SoloAnswers key={JSON.stringify(lastResult)} quizzId="quiz" question={question} />))
+    const all = (element: DomElement): string => [element.getAttribute("class") ?? "", ...element.children.map((child) =>
+      child && typeof child === "object" && "tagName" in child ? all(child as DomElement) : "")].join(" ")
+    return all(entry().parentNode as unknown as DomElement)
+  }
+  expect(await classes({ correct: false, points: 0 })).toContain("state-wrong")
+  expect(await classes({ correct: false, points: 0, poll: true })).not.toContain("state-wrong")
+})
+
 it("clears the confetti when the next question comes", async () => {
   const show = () => root.render(<SoloAnswers quizzId="quiz" question={fillBlank} />)
   await flushAct(show)
@@ -227,21 +280,21 @@ it("clears the confetti when the next question comes", async () => {
 
 it("shows the solution after a wrong solo answer, but not in an assignment", async () => {
   const solution = async (state: Partial<typeof solo>) => {
-    Object.assign(solo, { phase: "result", assignmentId: undefined }, state)
+    Object.assign(solo, { phase: "result", mode: "ranked" }, state)
     await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={fillBlank} />))
     return findElement(container, (node) => node.getAttribute("data-testid") === "solo-solution")
   }
   const wrong = { correct: false, correctAnswer: "blue" }
 
   expect(await solution({ lastResult: wrong })).toBeDefined()
-  expect(await solution({ lastResult: wrong, assignmentId: "a1" })).toBeUndefined()
+  expect(await solution({ lastResult: wrong, mode: "assignment" })).toBeUndefined()
   expect(await solution({ lastResult: { correct: false } })).toBeUndefined()
   expect(await solution({ lastResult: { correct: true } })).toBeUndefined()
 })
 
 it("marks the right zones after a missed pin, but not in an assignment", async () => {
   const zones = async (state: object) => {
-    Object.assign(solo, { phase: "result", assignmentId: undefined }, state)
+    Object.assign(solo, { phase: "result", mode: "ranked" }, state)
     await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={dropPin} />))
     return findElement(container, (node) => node.getAttribute("data-testid") === "hotspot-zone-0")
   }
@@ -249,7 +302,7 @@ it("marks the right zones after a missed pin, but not in an assignment", async (
 
   expect(await zones({ lastResult: { correct: false } })).toBeUndefined()
   expect(await zones({ lastResult: missed })).toBeDefined()
-  expect(await zones({ lastResult: missed, assignmentId: "a1" })).toBeUndefined()
+  expect(await zones({ lastResult: missed, mode: "assignment" })).toBeUndefined()
 })
 
 it.each([

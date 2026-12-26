@@ -11,7 +11,7 @@ export interface SoloSubmitErrorContent {
 
 /**
  * Maps a score-POST failure to localized error copy and whether a manual
- * retry should be offered. Shared by free solo and assignment play.
+ * retry should be offered.
  * The submissionId makes a retry safe even if a 5xx came after the server had
  * stored the result.
  */

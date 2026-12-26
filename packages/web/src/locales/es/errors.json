@@ -392,7 +392,7 @@
     "emptyRoster": "Aún no hay nadie en esta clase.",
     "not_found": "No se encontró esta tarea.",
     "rate_limited": "Espera un momento e inténtalo de nuevo.",
-    "login_required": "Vuelve a iniciar sesión. Tus respuestas están guardadas.",
+    "login_required": "Vuelve a iniciar sesión. Las respuestas confirmadas están guardadas.",
     "assignment_closed": "El plazo ha terminado. Cuentan las respuestas que has guardado hasta ahora.",
     "attempt_limit": "Has usado todos tus intentos.",
     "attempt_empty": "Responde primero a una pregunta.",

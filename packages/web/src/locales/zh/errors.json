@@ -392,7 +392,7 @@
     "emptyRoster": "此班级尚未添加学生。",
     "not_found": "找不到此作业。",
     "rate_limited": "请稍等片刻后重试。",
-    "login_required": "请重新登录。你的答案已保存。",
+    "login_required": "请重新登录。已确认的答案已保存。",
     "assignment_closed": "已截止。你此前保存的答案仍然有效。",
     "attempt_limit": "你已用完所有尝试次数。",
     "attempt_empty": "请先回答一道题。",

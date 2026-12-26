@@ -29,6 +29,11 @@ const fixture = { js: "", css: "" }
 const assigned = examples.solo.errors.find(e => e.code === "assignment_open")!
 const choice = { type: "choice", question: "Wie heisst die Hauptstadt von Frankreich?", answers: ["Paris", "Rom", "Bern", "Wien"], time: 60, cooldown: 1 }
 const longQuestion = "Welche dieser Städte ist seit dem Mittelalter fast ohne Unterbruch die Hauptstadt von Frankreich und liegt an der Seine? ".repeat(2).trim()
+const assignmentId = examples.get.request.params.id
+const assignmentApi = `/api/assignment/${assignmentId}`
+const assignmentPath = `/quizz/long/assignment/${assignmentId}`
+const child = examples.login.success[0].body
+const emojis = ["🐱", "🐶", "🐭", "🐹", "🐰", "🦊", "🐻", "🐼", "🐨", "🐯", "🦁", "🐮"]
 const study = [
   { ...choice, solutions: [0] },
   { type: "matching", question: "Ordne die Hauptstädte zu.", leftItems: [{ label: "Frankreich", options: ["Rom", "Paris"], correctIndex: 1 }] },
@@ -370,6 +375,275 @@ for (const mode of ["solo", "practice"]) {
   })
 }
 
+const reviewed = [
+  ...study.map(question => ({ time: 20, cooldown: 5, ...question })),
+  { type: "slider", question: "Wie hoch ist der Säntis?", min: 0, max: 5000, correct: 2502, unit: "m", time: 20, cooldown: 5 },
+]
+const reviewAnswers = [
+  { answer: { answerId: 1 }, correct: false, points: 0 },
+  { answer: { answerText: "[1]" }, correct: true, points: 1000 },
+  { answer: { answerText: "[0]" }, correct: false, points: 0 },
+  { answer: { answerText: '["","Nomen","Nomen"]' }, correct: false, points: 500 },
+  { answer: { answerText: '["a","b"]' }, correct: true, points: 1000 },
+  { answer: { answerText: '{"x":0.9,"y":0.2}' }, correct: false, points: 0 },
+  { answer: { answerId: 0 }, correct: null, points: null },
+  { answer: {}, correct: false, points: 0 },
+].map((answer, questionIndex) => ({ questionIndex, ...answer }))
+
+for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1366, 768]]) {
+  test(`a child works through an assignment at ${width}x${height}`, async ({ page }) => {
+    test.setTimeout(90_000)
+    const text = game.assignments
+    const failures = errors.assignments
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await page.setViewportSize({ width, height })
+    await open(page, assignmentPath)
+    const button = (name: string) => page.getByRole("button", { name, exact: true })
+    const step = async (name: string) => {
+      // Only the content scrolls, never the page around it.
+      expect(await page.evaluate(() => {
+        const { scrollWidth, scrollHeight } = document.documentElement
+        return { wide: scrollWidth > innerWidth, tall: scrollHeight > innerHeight }
+      }), name).toEqual({ wide: false, tall: false })
+      for (const control of await page.getByRole("button").filter({ visible: true }).all()) {
+        // Not the bounding box: a dialog is still scaling in.
+        expect(await control.evaluate((el: HTMLElement) => el.offsetHeight), await control.textContent() ?? "").toBeGreaterThanOrEqual(44)
+      }
+      await shoot(page, `auftrag-${name}`)
+    }
+    const replies: Record<string, (object | null)[]> = {}
+    const requests: { route: string; body: unknown }[] = []
+    // null is a lost connection.
+    await page.route(`**${assignmentApi}/*`, async route => {
+      const name = route.request().url().split("/").at(-1)!
+      requests.push({ route: name, body: route.request().postDataJSON() })
+      if (name === "logout") return route.fulfill({ status: 204 })
+      const reply = replies[name]?.shift()
+      return reply ? route.fulfill(reply) : route.abort()
+    })
+    const refusal = (name: "login", code: string) => {
+      const { status, body } = examples[name].errors.find(error => error.code === code)!
+      return { status, json: body }
+    }
+    const deadline = Date.now() + 9 * 60_000
+    const session = { ...child, deadline }
+
+    // Sign in. The names come in alphabetical order.
+    await expect(page.getByRole("option").first()).toContainText("Änna Berger")
+    await expect(button(text.login)).toBeDisabled()
+    await step("1-anmelden")
+    await page.getByText(text.nameMissing).click()
+    await expect(page.getByText(text.nameMissingHint)).toBeVisible()
+    await page.getByText(text.nameMissing).click()
+    await chooseName(page, "Mia Keller")
+    await expect(page.locator("#emoji-pin-1")).toBeFocused()
+    await enterPin(page)
+    replies.login = [refusal("login", "invalid"), refusal("login", "locked"), { json: session }]
+    await button(text.login).click()
+    await expect(page.getByRole("alert")).toHaveText(failures.invalid)
+    await step("2-falsche-pin")
+    await button(text.login).click()
+    await expect(page.getByRole("alert")).toContainText("Warte 58 Sekunden")
+    await step("3-gesperrt")
+    await button(text.login).click()
+
+    // Overview with one way on.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hallo Mia Keller")
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused()
+    await expect(page.getByText("Versuch 1 von 2")).toBeVisible()
+    await step("4-uebersicht")
+    replies.attempt = [{ json: { ...examples.attempt.success[0].body, questions: [choice, { type: "matching", question: "Ordne die Hauptstädte zu.", leftItems: [
+      { label: "Frankreich", options: ["Rom", "Paris"], correctIndex: 0 }, { label: "Italien", options: ["Rom", "Paris"], correctIndex: 0 },
+    ], time: 60, cooldown: 1 }] } }]
+    await button(text.start).click()
+
+    // A lost connection keeps the answer. The retry shows the stored verdict.
+    const tile = page.getByTestId("solo-choice-tile-0").getByRole("button")
+    await expect(tile).toBeEnabled()
+    await expect(page.getByText(/^Abgabe bis \d\d:\d\d$/)).toBeVisible()
+    await checkVisible(button(text.logout))
+    await step("5-frage")
+    await tile.click()
+    await expect(page.getByText(failures.answerNotSent)).toBeVisible()
+    await expect(page.getByTestId("solo-choice-tile-1").getByRole("button")).toBeDisabled()
+    await step("6-nicht-gesendet")
+    replies.answer = [{ json: examples.answer.success[1].body }]
+    await button(text.retrySending).click()
+    await expect(page.getByTestId("solo-score-toast")).toBeVisible()
+    await checkVisible(button(game.solo.next))
+    await step("7-urteil")
+
+    // Signing out in the middle asks first.
+    await button(text.logout).click()
+    await expect(page.getByRole("alertdialog")).toContainText(text.confirmLogoutHint)
+    await step("8-rueckfrage")
+    await button(text.keepPlaying).click()
+    await expect(page.getByRole("alertdialog")).toHaveCount(0)
+    await button(game.solo.next).click()
+
+    await page.getByTestId("solo-slot-select-0").selectOption({ label: "Paris" })
+    await page.getByTestId("solo-slot-select-1").selectOption({ label: "Paris" })
+    replies.answer = [{ json: { questionIndex: 1, correct: false, points: 500, stored: false } }]
+    await page.getByTestId("solo-slot-submit").click()
+    await expect(page.getByTestId("solo-score-toast")).toContainText(game.partlyCorrect)
+    await step("9-teilweise")
+    await button(game.solo.finishAssignment).click()
+
+    // The attempt waits until it is handed in.
+    await expect(page.getByRole("alert")).toHaveText(failures.notSubmitted)
+    await step("10-nicht-abgegeben")
+    const outcome = { ...examples.submit.success[0].body.outcome, score: 1500, maxScore: 2000, scoredCount: 2 }
+    replies.submit = [{ json: { ...examples.submit.success[0].body, outcome } }]
+    await button(text.retrySending).click()
+    await expect(page.getByText("1 von 2 richtig · 75 %")).toBeVisible()
+    await expect(page.getByText("Noch 1 Versuch")).toBeVisible()
+    await step("11-ergebnis")
+    expect(requests.filter(({ route }) => route === "answer").map(({ body }) => body)).toEqual([
+      { attemptId: 19, questionIndex: 0, answerId: 0 }, { attemptId: 19, questionIndex: 0, answerId: 0 },
+      { attemptId: 19, questionIndex: 1, answerText: "[1,1]" },
+    ])
+
+    // The next child at the same device finds nothing of the first.
+    await button(text.done).click()
+    await expect(page.getByText(text.loggedOut)).toBeVisible()
+    await step("12-abgemeldet")
+    expect(requests.at(-1)!.route).toBe("logout")
+    await button(text.login).click()
+    await expect(button(text.login)).toBeDisabled()
+    await expect(page.locator("#emoji-pin-1")).toHaveText("·")
+    await chooseName(page, "Ben Kunz")
+    await enterPin(page)
+    const ended = {
+      ...examples.session.success[2].body, student: { studentId: 3, displayName: "Ben Kunz" },
+      outcomes: [{ ...outcome, attemptId: 30, endedByDeadline: true }],
+      review: { questions: reviewed, answers: reviewAnswers },
+    }
+    replies.login = [{ json: { ...examples.login.success[2].body, ...ended } }]
+    replies.session = [{ json: ended }]
+    await button(text.login).click()
+    await expect(page.getByText(text.deadlineAnswersCount)).toBeVisible()
+    await expect(page.getByText("Mia")).toHaveCount(0)
+    await step("13-geschlossen")
+
+    await button(text.showReview).click()
+    const cards = page.getByTestId("assignment-review").getByRole("listitem")
+    await expect(cards).toHaveCount(reviewed.length)
+    await expect(cards.nth(0)).toContainText("Deine Antwort: RomRichtig ist: Paris")
+    await expect(cards.nth(5).getByTestId("drop-pin-reveal-pin")).toBeVisible()
+    await expect(cards.nth(7)).toContainText(`${game.reveal.noAnswer}Richtig ist: 2502 m`)
+    await checkVisible(button(text.back))
+    await step("14-loesungen")
+    await cards.nth(5).scrollIntoViewIfNeeded()
+    await step("15-loesungen-bild")
+    await button(text.back).click()
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hallo Ben Kunz")
+
+    const stored = await page.evaluate(() => [sessionStorage, localStorage].flatMap(storage =>
+      Array.from({ length: storage.length }, (_, i) => `${storage.key(i)}=${storage.getItem(storage.key(i)!)}`)).join("\n"))
+    for (const trace of ["razzoozle_solo", "assignment", child.token, "Mia", "Ben", "Paris"]) expect(stored).not.toContain(trace)
+  })
+}
+
+test("an assignment closes in the middle and shows what counts", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, assignmentPath)
+  await startAssignment(page)
+  const tile = page.getByTestId("solo-choice-tile-0").getByRole("button")
+  const refused = (code: string) => {
+    const { status, body } = examples.answer.errors.find(error => error.code === code)!
+    return { status, json: body }
+  }
+  await page.route("**/answer", route => route.fulfill(refused("login_required")), { times: 1 })
+  await tile.click()
+  await expect(page.getByRole("alert")).toHaveText(errors.assignments.login_required)
+  await shoot(page, "auftrag-16-neu-anmelden")
+
+  // The same child lands on the open question again.
+  await page.route("**/login", route => route.fulfill({ json: {
+    ...child, canStart: false, open: { ...examples.attempt.success[0].body, questions: [choice, choice], answers: [{ questionIndex: 0, correct: true, points: 1000 }] },
+  } }), { times: 1 })
+  await chooseName(page, "Mia Keller")
+  await enterPin(page)
+  await page.getByRole("button", { name: game.assignments.login }).click()
+  await expect(page.getByText("2 / 2")).toBeVisible()
+  await expect(tile).toBeEnabled()
+  await page.route("**/answer", route => route.fulfill(refused("assignment_closed")), { times: 1 })
+  await tile.click()
+  await expect(page.getByRole("alert")).toHaveText(errors.assignments.assignment_closed)
+  await shoot(page, "auftrag-17-frist")
+  await page.route("**/session", route => route.fulfill({ json: examples.session.success[2].body }), { times: 1 })
+  await page.getByRole("button", { name: game.assignments.overview }).click()
+  await expect(page.getByText(game.assignments.deadlineAnswersCount)).toBeVisible()
+  await expect(page.getByRole("button", { name: game.assignments.showReview })).toBeVisible()
+})
+
+test("a child can work through an assignment with the keyboard alone", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await open(page, assignmentPath)
+  const press = async (...keys: string[]) => { for (const key of keys) await page.keyboard.press(key) }
+  const tabTo = async (target: Locator) => {
+    for (let i = 0; i < 12 && !(await target.evaluate(el => el === document.activeElement)); i += 1) await press("Tab")
+    await expect(target).toBeFocused()
+  }
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+  await tabTo(page.getByRole("textbox", { name: game.nameSelect.searchLabel }))
+  await page.keyboard.type("Mia")
+  await press("Tab", "Enter")
+  await expect(page.locator("#emoji-pin-1")).toBeFocused()
+  await press("Enter")
+  for (let i = 0; i < 4; i += 1) await press("Enter")
+  await tabTo(button(game.assignments.login))
+  await press("Enter")
+
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused()
+  await tabTo(button(game.assignments.start))
+  await press("Enter")
+  await expect(page.getByTestId("question-text")).toBeFocused()
+  const tile = page.getByTestId("solo-choice-tile-0").getByRole("button")
+  await expect(tile).toBeEnabled()
+  await tabTo(tile)
+  await press("Enter")
+  await expect(page.getByTestId("solo-score-toast")).toBeVisible()
+  await page.route("**/submit", route => route.fulfill({ json: examples.submit.success[0].body }))
+  await tabTo(button(game.solo.finishAssignment))
+  await press("Enter")
+  // The whole result, so that it is read out at once.
+  await expect(page.getByRole("status").filter({ hasText: game.assignments.submitted })).toBeFocused()
+  await tabTo(button(game.assignments.done))
+  await press("Enter")
+  await expect(page.getByText(game.assignments.loggedOut)).toBeFocused()
+  await tabTo(button(game.assignments.login))
+})
+
+test("the assignment header fits at 320 pixels in all six languages", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  for (const [language, copy] of [["de", game], ["en", englishGame], ["es", spanishGame], ["fr", frenchGame], ["it", italianGame], ["zh", chineseGame]] as const) {
+    await open(page, assignmentPath, undefined, language)
+    await page.route("**/login", route => route.fulfill({ json: {
+      ...child, deadline: Date.now() + 60_000, student: { studentId: 2, displayName: "Maximiliana Hohenstein-Freudenberger" },
+    } }))
+    await page.getByRole("option", { name: "Mia Keller" }).click()
+    await page.locator("#emoji-pin-1").click()
+    const symbols = page.getByRole("listbox", { name: copy.emojiPin.pickerLabel }).getByRole("option")
+    for (let i = 0; i < 4; i += 1) await symbols.nth(i).click()
+    await page.getByRole("button", { name: copy.assignments.login }).click()
+    await checkVisible(page.getByRole("button", { name: copy.assignments.logout }))
+    await shoot(page, `auftrag-${language}-uebersicht`)
+    await page.getByRole("button", { name: copy.assignments.start }).click()
+    await expect(page.getByTestId("solo-choice-tile-0")).toBeVisible()
+    await checkVisible(page.getByRole("button", { name: copy.assignments.logout }))
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+    // The result toast starts 76 px below the top.
+    const due = page.getByText(copy.assignments.dueAt.split("{{")[0].trim())
+    await expect(due).toBeInViewport({ ratio: 1 })
+    const { y, height } = (await due.boundingBox())!
+    expect(height).toBeLessThanOrEqual(16)
+    expect(y + height).toBeLessThanOrEqual(76)
+    await shoot(page, `auftrag-${language}-frage`)
+  }
+})
+
 test("study and practice labels fit at 320 pixels in all six languages", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   for (const [language, copy] of [["de", game], ["en", englishGame], ["es", spanishGame], ["fr", frenchGame], ["it", italianGame], ["zh", chineseGame]] as const) {
@@ -548,8 +822,19 @@ async function open(page: Page, path: string, colorPrimary?: string, language = 
     if (url.pathname.startsWith("/api/quizz/assigned/")) return route.fulfill(assigned)
     if (url.pathname === "/api/quizz/live/study") return route.fulfill({ status: 403, body: "game_live" })
     if (url.pathname === "/api/quizz/live/solo") return route.fulfill({ json: { subject, questions: [choice], studyAllowed: false } })
-    if (url.pathname === "/api/assignment/example") return route.fulfill({ json: { id: "example", quizzId: "missing" } })
-    if (url.pathname === "/api/assignment/long") return route.fulfill({ json: { id: "long", quizzId: "long" } })
+    if (url.pathname === "/api/emoji-pin-set") return route.fulfill({ json: emojis.map(emoji => ({ emoji, label: emoji })) })
+    if (url.pathname === assignmentApi) return route.fulfill({ json: {
+      ...examples.get.success[0].body, quizzId: "long", quizSubject: subject, className: "Klasse 4b",
+      roster: ["Zoe Ammann", "Mia Keller", "Ben Kunz", "Änna Berger", ...Array.from({ length: 18 }, (_, i) => `Kind ${i + 10}`)]
+        .map((displayName, studentId) => ({ studentId: studentId + 1, displayName })),
+    } })
+    if (url.pathname === assignmentApi + "/login") return route.fulfill({ json: child })
+    if (url.pathname === assignmentApi + "/session") return route.fulfill({ json: examples.session.success[0].body })
+    if (url.pathname === assignmentApi + "/attempt") return route.fulfill({ json: {
+      ...examples.attempt.success[0].body, questions: [{ ...choice, question: longQuestion }],
+    } })
+    if (url.pathname === assignmentApi + "/answer") return route.fulfill({ json: { questionIndex: 0, correct: true, points: 100, stored: false } })
+    if (url.pathname === assignmentApi + "/logout") return route.fulfill({ status: 204 })
     if (url.pathname === "/api/quizz/long/solo") return route.fulfill({ json: { subject, questions: [{ ...choice, question: longQuestion }] } })
     if (url.pathname === "/api/quizz/demo/solo") return route.fulfill({ json: { subject, questions: [choice, choice] } })
     if (url.pathname.endsWith("/check-answer")) return route.fulfill({ json: { correct: true, points: 100 } })
@@ -557,6 +842,30 @@ async function open(page: Page, path: string, colorPrimary?: string, language = 
   })
   await page.goto("https://solo-fixture.invalid/")
   await renderPage(page, path, colorPrimary, language)
+}
+
+async function chooseName(page: Page, name: string) {
+  await page.getByRole("textbox", { name: game.nameSelect.searchLabel }).fill(name.slice(0, 4))
+  await page.getByRole("option", { name }).click()
+}
+
+async function enterPin(page: Page) {
+  await page.locator("#emoji-pin-1").click()
+  const symbols = page.getByRole("listbox", { name: game.emojiPin.pickerLabel }).getByRole("option")
+  for (let i = 0; i < 4; i += 1) await symbols.nth(i).click()
+}
+
+async function startAssignment(page: Page) {
+  await chooseName(page, "Mia Keller")
+  await enterPin(page)
+  await page.getByRole("button", { name: game.assignments.login }).click()
+  await page.getByRole("button", { name: game.assignments.start }).click()
+}
+
+async function startRun(page: Page, path: string) {
+  if (path === assignmentPath) return startAssignment(page)
+  await page.getByRole("textbox").fill("Lena")
+  await page.getByRole("button", { name: game.startGame }).click()
 }
 
 async function renderPage(page: Page, path: string, colorPrimary?: string, language = "de", liveRole?: string) {
@@ -1126,13 +1435,12 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
 
       for (const [badge, path, finish] of [
         [game.badge.solo, "/quizz/long/solo", game.solo.finish],
-        [game.badge.assignment, "/quizz/long/assignment/long", game.solo.finishAssignment],
+        [game.assignments.logout, assignmentPath, game.solo.finishAssignment],
       ] as const) {
         test(`the points on ${path} clear the header and a long question`, async ({ page }) => {
           await page.emulateMedia({ reducedMotion: "no-preference" })
           await open(page, path)
-          await page.getByRole("textbox").fill("Lena")
-          await page.getByRole("button", { name: game.startGame }).click()
+          await startRun(page, path)
           const counterBounds = (await page.getByText("1 / 1", { exact: true }).boundingBox())!
           const badgeBounds = (await page.getByText(badge, { exact: true }).boundingBox())!
           const [animation] = await Promise.all([
@@ -1170,13 +1478,13 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           expect((await page.getByTestId("question-text").boundingBox())!.y).toBeGreaterThanOrEqual(card.y + card.height)
         })
       }
-      for (const [mode, path] of [["solo", "/quizz/demo/solo"], ["practice", "/quizz/demo/practice"], ["assignment", "/quizz/long/assignment/long"]]) {
+      for (const [mode, path] of [["solo", "/quizz/demo/solo"], ["practice", "/quizz/demo/practice"], ["assignment", assignmentPath]]) {
         test(`NB23 ${mode} wrong answers retain readable marks and stable tiles with white answer ink`, async ({ page }) => {
           await open(page, path)
           await page.evaluate(() => (window as unknown as { applyLightAnswerTheme: () => void }).applyLightAnswerTheme())
           await page.route("**/check-answer", route => route.fulfill({ json: { correct: false, points: 0, correctAnswer: "Paris" } }))
-          await page.getByRole("textbox").fill("Lena")
-          await page.getByRole("button", { name: game.startGame }).click()
+          await page.route("**/answer", route => route.fulfill({ json: { questionIndex: 0, correct: false, points: 0, stored: false } }))
+          await startRun(page, path)
           const cells = page.getByTestId(/^solo-choice-tile-/).getByRole("button")
           const picked = cells.nth(1)
           await expect(picked).toBeEnabled()
@@ -1191,8 +1499,9 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
             await expect(tile).toHaveCSS("opacity", "1")
             await checkControlContrast(tile, "locked")
           }
-          if (mode !== "assignment") {
-            const solution = page.getByTestId("solo-solution")
+          const solution = page.getByTestId("solo-solution")
+          if (mode === "assignment") await expect(solution).toHaveCount(0)
+          else {
             await expect(solution).toContainText("Paris")
             await checkControlContrast(solution, "solution")
           }
