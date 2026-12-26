@@ -18,6 +18,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
+## [Release 9] — 2026-12-26
+
+### Added
+
+- Teachers assign a quiz to a class with a deadline, a number of attempts and a choice about solutions. Children open a link or QR code, pick their name and enter their emoji PIN.
+- Children see right or wrong after each question and the solutions after the deadline. They can stop, sign in again on another device and go on where they were. The best attempt counts.
+- Results › Assignments shows who has submitted, every attempt and the share of right answers per question. Assignments can be changed, closed, reopened and deleted, and downloaded as a CSV file.
+- A printable handout carries the title, class, deadline, link and QR code, but no names.
+
+### Changed
+
+- An assignment keeps the questions as they were when it was handed out. Later edits to the quiz do not reach it.
+- Free solo, practice and study of a quiz are closed while an assignment for it is open. Owners and administrators keep access.
+- A quiz with assignments can only be deleted after its assignments.
+
+### Fixed
+
+- Deleting classes, students or accounts at the same moment as a child's answer no longer ends in a database deadlock.
+
+### Security
+
+- Five wrong PINs pause a child's sign-in for one minute, ten for five minutes. The teacher can lift the pause. The rest of the class is never affected.
+- Changing a PIN, leaving the class or deactivating a child ends its access at once. Names, PINs and access tokens never appear in logs.
+
+### Migration
+
+- Migration `030` adds the tables for attempts and access. The way back to 8.x is `db/rollback/030_down.sql`, see the [migration runbook](docs/operations/migrations.md).
+
 ## [Release 8.3] — 2026-12-26
 
 ### Added
