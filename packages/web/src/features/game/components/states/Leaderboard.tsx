@@ -198,9 +198,9 @@ const CelebratoryBanner = ({
             boxShadow: BANNER_GLOW[tier],
           }}
           className={[
-            "tier-banner flex max-h-full items-center gap-3 overflow-hidden rounded-2xl px-5 py-2",
+            "tier-banner flex max-h-full items-center gap-3 overflow-hidden rounded-theme px-5 py-2 lg:py-1",
             BANNER_TEXT_COLOR[tier],
-            "font-bold drop-shadow-xl",
+            "font-bold",
           ]
             .filter(Boolean)
             .join(" ")}
@@ -210,14 +210,14 @@ const CelebratoryBanner = ({
 
           {/* Text */}
           <span className="flex flex-col leading-tight">
-            <span className="text-sm font-semibold opacity-80 tabular-nums">
+            <span className="text-sm font-semibold opacity-80 lg:text-stage-label">
               {t(`game:tier.${tier}`)}
             </span>
-            <span className="text-base lg:text-lg">
+            <span className="text-base lg:text-stage-label">
               <span className="font-extrabold">{playerName}</span>
               {" "}{t("game:achievementBanner.wins")}{" "}
               {icon}{" "}
-              <span className="italic">{achievementName}</span>
+              {achievementName}
             </span>
           </span>
         </motion.div>
@@ -376,7 +376,7 @@ const Leaderboard = ({
   return (
     <section className="relative mx-auto flex min-h-0 w-full max-w-7xl lg:max-w-[85vw] flex-1 flex-col items-center justify-start px-2">
       <h2 className={clsx(
-        "shrink-0 text-3xl md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)] font-bold text-[color:var(--game-fg)] drop-shadow-md",
+        "shrink-0 text-3xl font-bold text-game-fg md:text-5xl lg:text-stage-title lg:leading-none",
         isDisplay ? "mt-3 mb-3" : "mb-6",
       )}>
         {t("game:leaderboard.title")}
@@ -411,7 +411,7 @@ const Leaderboard = ({
       >
         <div className={clsx("flex flex-col items-center gap-2", teamsBesideRows && "lg:flex-row lg:items-start")}>
           {teamStandings && teamStandings.length > 0 && (
-            <div className={clsx("flow-root w-full max-w-4xl", teamsBesideRows && "lg:w-80 lg:shrink-0")}>
+            <div className={clsx("flow-root w-full max-w-4xl", teamsBesideRows && "lg:w-96 lg:shrink-0")}>
               <TeamLeaderboard standings={teamStandings} />
             </div>
           )}
@@ -522,7 +522,7 @@ const Leaderboard = ({
         </p>
       )}
       {!isDisplay && remaining > 0 && (
-        <p data-testid="ranking-more" className="pointer-events-none absolute inset-x-0 bottom-1 mx-auto hidden w-fit rounded-full border border-hairline bg-surface px-4 py-1 text-lg font-semibold text-field-ink lg:block">
+        <p data-testid="ranking-more" className="pointer-events-none absolute inset-x-0 bottom-1 mx-auto hidden w-fit rounded-full border border-hairline bg-surface px-4 py-1 font-semibold text-field-ink lg:block lg:text-[clamp(1.125rem,2.2vh,1.75rem)]">
           {t("game:leaderboard.andMore", { count: remaining })}
         </p>
       )}

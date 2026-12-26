@@ -656,7 +656,7 @@ describe("player end screen in classic games", () => {
       const markerAt = html.indexOf(marker)
       expect(markerAt).toBeGreaterThan(-1)
       const newGameTag = html.slice(html.lastIndexOf("<", markerAt), html.indexOf(">", markerAt))
-      expect(newGameTag).toContain("hover:bg-field-cream")
+      expect(newGameTag).toContain("button-stage")
       expect(newGameTag).not.toContain("surface-2")
       expect(html).toContain('href="/submit"')
       expect(html).not.toContain("Fuchs")

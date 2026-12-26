@@ -207,7 +207,7 @@ it.each(["choice", "sentence-builder", "sequencing"] as const)(
 
     expect(textOf(heading)).toBe("Question 3")
     expect(preview.getAttribute("class")?.split(" ")).toEqual(expect.arrayContaining([
-      "bg-white", "border-[var(--border-hairline)]", "shadow-[var(--shadow-flat)]",
+      "bg-surface", "border-hairline", "shadow-flat",
     ]))
   },
 )

@@ -1,6 +1,7 @@
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 
 interface Props {
   correctOrder?: string[]
@@ -29,23 +30,11 @@ export const SequencingDisplay = ({
 
   return (
     <motion.div
-      className="w-full rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white p-4 text-center shadow-[var(--shadow-flat)]"
+      className="w-full"
       variants={reveal.item()}
       transition={reveal.spring}
     >
-      <p className="mb-2 text-sm font-semibold text-[color:var(--game-fg)]">
-        {t("game:sequencing.correctOrder")}
-      </p>
-      <div className="flex flex-wrap justify-center gap-2">
-        {orderedLabels.map((label, i) => (
-          <span
-            key={`${label}-${i}`}
-            className="text-state-correct-text inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--state-correct)] px-3 py-2 text-lg font-bold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
-          >
-            {label}
-          </span>
-        ))}
-      </div>
+      <AnswerRevealPanel variant="chips" title={t("game:sequencing.correctOrder")} chips={orderedLabels} />
     </motion.div>
   )
 }

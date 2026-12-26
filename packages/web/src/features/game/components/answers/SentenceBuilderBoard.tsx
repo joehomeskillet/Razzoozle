@@ -1,7 +1,8 @@
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
-import { ANSWERS_COLORS, ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
+import { ANSWERS_COLORS, ANSWER_CHIP, ANSWER_TILE_SURFACE, PRESS_FEEDBACK } from "@razzoozle/web/features/game/utils/answers"
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
+import SubmitButton from "./SubmitButton"
 import type { AnswerViewProps } from "./types"
 
 interface Chip {
@@ -16,8 +17,6 @@ interface SentenceBuilderValue {
 }
 
 type Props = AnswerViewProps<SentenceBuilderValue>
-
-const PRESS_FEEDBACK = "transition-transform duration-150 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
 
 export default function SentenceBuilderBoard({
   value,
@@ -66,7 +65,7 @@ export default function SentenceBuilderBoard({
         {...(isSolo && { "data-testid": "solo-sentence-builder-answer-bar" })}
       >
         {value.placed.length === 0 ? (
-          <p className="text-sm">
+          <p className="text-sm lg:text-stage-label">
             {feedback
               ? t("game:reveal.noAnswer")
               : t("game:sentenceBuilder.tapHint", {
@@ -82,7 +81,7 @@ export default function SentenceBuilderBoard({
               disabled={disabled}
               {...(isSolo && { "data-testid": `solo-sentence-builder-placed-${chip.id}` })}
               className={clsx(
-                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-theme border border-hairline px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary sm:px-4 sm:py-3 md:text-lg",
+                ANSWER_CHIP,
                 disabled
                   ? "cursor-not-allowed bg-surface-3 text-ink-muted"
                   : [ANSWERS_COLORS[chip.originalIndex % ANSWERS_COLORS.length], PRESS_FEEDBACK],
@@ -103,7 +102,7 @@ export default function SentenceBuilderBoard({
         className={clsx(ANSWER_TILE_SURFACE, "p-2.5 sm:p-4")}
         {...(isSolo && { "data-testid": "solo-sentence-builder-bank" })}
       >
-        <p className="mb-1.5 text-sm font-semibold text-[color:var(--game-fg)] sm:mb-2">
+        <p className="mb-1.5 text-sm font-semibold text-game-fg sm:mb-2 lg:text-stage-label">
           {t("game:sentenceBuilder.wordBank", {
             defaultValue: "Word bank",
           })} ({value.bank.length})
@@ -117,7 +116,7 @@ export default function SentenceBuilderBoard({
               disabled={disabled}
               data-testid={isSolo ? `solo-sentence-builder-bank-${chip.id}` : `sentence-chunk-${chip.originalIndex}`}
               className={clsx(
-                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-theme border border-hairline px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary sm:px-4 sm:py-3 md:text-lg",
+                ANSWER_CHIP,
                 disabled
                   ? "cursor-not-allowed bg-surface-3 text-ink-muted"
                   : [ANSWERS_COLORS[chip.originalIndex % ANSWERS_COLORS.length], PRESS_FEEDBACK],
@@ -134,18 +133,14 @@ export default function SentenceBuilderBoard({
       </div>
 
       {/* Submit button */}
-      <StageAction className="max-w-4xl flex-col px-4">
-        <button
-          type="button"
+      <StageAction>
+        <SubmitButton
           onClick={onSubmit}
           disabled={disabled || !isComplete}
-          data-testid={isSolo ? "solo-sentence-builder-submit" : "sentence-submit"}
-          className={clsx(
-            "button-primary bg-brand-primary rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-primary-contrast-text transition duration-150 motion-safe:enabled:active:scale-[0.97] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
-          )}
+          testId={isSolo ? "solo-sentence-builder-submit" : "sentence-submit"}
         >
           {t("game:sentenceBuilder.submit")}
-        </button>
+        </SubmitButton>
       </StageAction>
     </div>
   )

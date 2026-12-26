@@ -46,14 +46,14 @@ describe("BrainstormDisplay SSR Parity", () => {
 
   it("uses white background and border styling for brainstorm items", () => {
     const html = renderToStaticMarkup(<BrainstormDisplay {...defaultProps} />)
-    expect(html).toContain("bg-white")
+    expect(html).toContain("bg-surface")
     expect(html).toContain("border")
-    expect(html).toContain("border-[var(--border-hairline)]")
+    expect(html).toContain("border-hairline")
   })
 
   it("renders correct spacing and layout classes", () => {
     const html = renderToStaticMarkup(<BrainstormDisplay {...defaultProps} />)
-    expect(html).toContain("rounded-xl")
+    expect(html).toContain("rounded-theme")
     expect(html).toContain("px-5")
     expect(html).toContain("py-3")
     expect(html).toContain("gap-2")
@@ -84,9 +84,9 @@ describe("BrainstormDisplay SSR Parity", () => {
     expect(html).not.toContain("font-semibold")
   })
 
-  it("applies responsive text sizing with clamp utility", () => {
+  it("applies responsive text sizing with the stage scale", () => {
     const html = renderToStaticMarkup(<BrainstormDisplay {...defaultProps} />)
-    expect(html).toContain("lg:text-[clamp(1.25rem,3vh,2.5rem)]")
+    expect(html).toContain("lg:text-stage-value")
     expect(html).toContain("md:text-2xl")
   })
 

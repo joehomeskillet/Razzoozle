@@ -79,9 +79,7 @@ const ItemButton = ({
   const isDisabled = disabled || !hasItem
   const buttonClass = clsx(
     "inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
-    "border-[var(--border-hairline)] bg-[var(--surface)] text-[color:var(--color-field-ink)]",
-    "hover:brightness-95",
-    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+    "border-hairline bg-surface text-field-ink enabled:hover:bg-field-cream",
     "disabled:cursor-not-allowed disabled:opacity-50",
   )
   const testId = `pyramid-item-btn-${descriptor.id}`

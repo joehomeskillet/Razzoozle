@@ -26,14 +26,14 @@ export const MathematikWortartenDisplay = ({
       <motion.div
         variants={reveal.item()}
         transition={reveal.spring}
-        className="text-lg font-semibold text-[color:var(--game-fg)]/70 lg:text-[clamp(1.25rem,3vh,2.5rem)]"
+        className="text-lg font-semibold text-game-fg/70 lg:text-stage-value"
       >
         {t("game:reveal.correctAnswer")}
       </motion.div>
       <motion.div
         variants={reveal.item()}
         transition={reveal.spring}
-        className="text-6xl font-bold text-[color:var(--game-fg)] drop-shadow-lg lg:text-[clamp(4rem,10vh,10rem)]"
+        className="text-center text-6xl font-bold wrap-anywhere text-game-fg lg:text-[clamp(4rem,10vh,10rem)]"
       >
         {correctAnswer}
       </motion.div>

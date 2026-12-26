@@ -341,7 +341,7 @@ const RecapSequence = ({
             // on the cream field, not bare floating text.
             <motion.div
               key={`card-${step}`}
-              className="relative my-auto flex w-full max-w-4xl [@media(height>=54rem)]:lg:max-w-7xl [@media(height>=54rem)]:lg:py-14 shrink-0 flex-col items-stretch justify-between gap-2 rounded-theme border border-hairline bg-surface px-4 py-3 text-center shadow-[var(--shadow-flat)] md:flex-row md:gap-8 md:px-12 md:py-8"
+              className="relative my-auto flex w-full max-w-4xl [@media(height>=54rem)]:lg:max-w-7xl [@media(height>=54rem)]:lg:py-14 shrink-0 flex-col items-stretch justify-between gap-2 rounded-theme border border-hairline bg-surface px-4 py-3 text-center text-balance shadow-flat md:flex-row md:gap-8 md:px-12 md:py-8"
               style={{ transformStyle: "preserve-3d", backfaceVisibility: "hidden" }}
               initial={flip.initial}
               animate={flip.animate}
@@ -427,7 +427,7 @@ const RecapSequence = ({
             >
               <svg
                 viewBox={ICON_VIEWBOX}
-                className="text-primary-readable size-24 drop-shadow-lg md:size-28"
+                className="text-primary-readable size-24 md:size-28"
                 aria-hidden
               >
                 <path d={ICON_PATHS[RECAP_FINAL_GLYPH]} fill="currentColor" />

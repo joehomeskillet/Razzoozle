@@ -1,4 +1,5 @@
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
@@ -53,23 +54,11 @@ export function MatchingDisplay({ correctMatches, correctMatchPairs, correctAnsw
 
   return (
     <motion.div
-      className="w-full rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white p-4 text-center shadow-[var(--shadow-flat)]"
+      className="w-full"
       variants={reveal.item()}
       transition={reveal.spring}
     >
-      <p className="mb-2 text-sm font-semibold text-[color:var(--game-fg)]">
-        {t("game:matching.correctMatches")}
-      </p>
-      <div className="flex flex-wrap justify-center gap-2">
-        {chips.map((match, i) => (
-          <span
-            key={`${match}-${i}`}
-            className="text-state-correct-text inline-flex min-h-11 max-w-full items-center wrap-anywhere rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--state-correct)] px-3 py-2 text-lg font-bold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
-          >
-            {match}
-          </span>
-        ))}
-      </div>
+      <AnswerRevealPanel variant="chips" title={t("game:matching.correctMatches")} chips={chips} />
     </motion.div>
   )
 }

@@ -3,6 +3,7 @@ import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { ShapeIcon } from "@razzoozle/web/features/game/components/AnswerButton"
 import {
   ANSWER_TILE_SURFACE,
+  STAGE_TITLE,
   answerColor,
 } from "@razzoozle/web/features/game/utils/answers"
 import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
@@ -25,7 +26,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
 
   const tileGrid = (n: number) => (
     <motion.div
-      className={clsx("grid w-60 grid-cols-2 gap-4 p-5 md:w-60", n > 2 && "aspect-square", ANSWER_TILE_SURFACE)}
+      className={clsx("grid w-60 grid-cols-2 gap-4 p-5", n > 2 && "aspect-square", ANSWER_TILE_SURFACE)}
       variants={reveal.pop(0.92)}
       transition={reveal.spring}
     >
@@ -33,7 +34,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
         <div
           key={key}
           className={clsx(
-            "button flex aspect-square h-full w-full items-center justify-center rounded-2xl border border-[var(--border-hairline)]",
+            "button flex aspect-square h-full w-full items-center justify-center rounded-theme border border-hairline",
             answerColor(key),
           )}
         >
@@ -144,7 +145,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
       animate="visible"
     >
       <motion.h2
-        className="mb-[var(--game-space-6)] text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(2rem,4.5vh,5rem)]"
+        className={`mb-8 ${STAGE_TITLE}`}
         variants={reveal.item()}
         transition={reveal.spring}
       >

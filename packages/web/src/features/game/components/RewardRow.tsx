@@ -33,13 +33,13 @@ import {
 
 /**
  * Shared reward-card shell classes (also consumed by ScoreToast). "toast" tone
- * matches ScoreToast's own sizing (px-5 py-3 shadow-xl); "compact" is the
+ * matches ScoreToast's own sizing (one 44px line on phones); "compact" is the
  * RewardStack row default. Callers that need interactive affordances (hover
  * group, pointer-events) append those separately — this shell only covers the
  * visual surface both cards share.
  */
 export const rewardCardClass = (tone: "compact" | "toast" = "compact") =>
-  `relative flex items-center gap-3 overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white text-[color:var(--color-field-ink)] ${tone === "toast" ? "px-5 py-3 shadow-xl" : "py-2.5 pr-3 pl-2.5 shadow-md"}`
+  `relative flex items-center gap-3 overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white text-[color:var(--color-field-ink)] ${tone === "toast" ? "px-5 py-1 shadow-xl sm:py-3" : "py-2.5 pr-3 pl-2.5 shadow-md"}`
 
 /**
  * Leading accent wash background without color-mix() (unsupported in Chrome <111
@@ -60,7 +60,7 @@ export interface RewardRowProps {
   value?: string
   badge?: string
   accent: string
-  /** Card sizing tone. "toast" matches ScoreToast (px-5 py-3 shadow-xl); default "compact". */
+  /** Card sizing tone. "toast" matches ScoreToast; default "compact". */
   tone?: "compact" | "toast"
   reduced: boolean
   /** Theme-tuned lifecycle spring (already reduced-aware) from the parent's useReveal(). */
@@ -173,7 +173,7 @@ const RewardRow = ({
               ? "gap-1 *:first:size-10 [&_svg]:size-6"
               : "[@media(max-height:42rem)]:gap-1 [@media(max-height:42rem)]:*:first:size-10 [@media(max-height:42rem)]:[&_svg]:size-6",
           })}
-          <span className="absolute top-3 left-3 text-xs font-bold uppercase tracking-wide">
+          <span className="absolute top-3 left-3 text-xs font-bold">
             {badge}
           </span>
         </>

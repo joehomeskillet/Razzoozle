@@ -51,14 +51,14 @@ export function AnswerDistributionDisplay({
           {/* Answer shape + letter make each bar identifiable without relying
               on color alone (color-blind safe). The count sits next to them,
               outside the scaled bar, so short bars never clip it. */}
-          <span className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 text-center text-xl font-bold text-[color:var(--game-fg)] drop-shadow-md lg:gap-2 lg:text-[clamp(1.25rem,3vh,2.5rem)]">
+          <span className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 text-center text-xl font-bold text-game-fg lg:gap-2 lg:text-stage-value lg:leading-tight">
             <ShapeIcon
               colorIndex={key}
               className="size-4 shrink-0 sm:size-5 lg:size-[clamp(1.125rem,2.6vh,2.25rem)]"
             />
             <span>{answerLabel(key)}</span>
             <motion.span
-              className="text-field-ink rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] px-1.5 tabular-nums lg:px-2"
+              className="rounded-lg border border-hairline bg-surface px-1.5 text-field-ink tabular-nums lg:px-2"
               initial={reveal.reduced ? false : { opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{
@@ -76,7 +76,7 @@ export function AnswerDistributionDisplay({
           </span>
           <motion.div
             data-testid={`distribution-bar-${key}`}
-            className={clsx("origin-bottom rounded-md", answerColor(key),
+            className={clsx("origin-bottom rounded-lg", answerColor(key),
               solutions?.length && !solutions.includes(key) && "opacity-55",
             )}
             style={{ height: percentages[key] }}

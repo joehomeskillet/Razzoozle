@@ -1,11 +1,12 @@
 import clsx from "clsx"
 import { TYPE_ANSWER_MAX_CHARS } from "@razzoozle/common/constants"
+import { AlertTriangle } from "lucide-react"
 import { type ComponentPropsWithRef, type ReactNode, useId } from "react"
 import { useTranslation } from "react-i18next"
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { AnswerViewProps } from "./types"
 import SubmitButton from "./SubmitButton"
-import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
+import { ANSWER_TILE_SURFACE, FIELD_ERROR } from "@razzoozle/web/features/game/utils/answers"
 import { isComposingKey } from "@razzoozle/web/features/game/utils/isComposingKey"
 
 /**
@@ -71,7 +72,7 @@ export default function TypeAnswerInput({
         aria-describedby={tooLong ? errorId : inputProps?.["aria-describedby"]}
         className={clsx(
           ANSWER_TILE_SURFACE,
-          "h-14 w-full px-5 py-4 text-center text-lg text-[color:var(--game-fg)] placeholder:text-ink-subtle focus:border-[var(--border-hairline)] focus:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100 disabled:placeholder:text-ink-muted md:text-xl",
+          "h-14 w-full px-5 py-4 text-center text-lg text-game-fg placeholder:text-ink-subtle focus:ring-0 disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100 disabled:placeholder:text-ink-muted md:text-xl",
           showFeedback &&
             (feedback.correct
               ? "ring-2 ring-[var(--state-correct)]"
@@ -79,12 +80,13 @@ export default function TypeAnswerInput({
         )}
       />
       {tooLong && (
-        <p id={errorId} role="alert" className="text-sm font-medium text-status-offline-text">
+        <p id={errorId} role="alert" className={FIELD_ERROR}>
+          <AlertTriangle aria-hidden className="size-4 shrink-0" />
           {t("errors:game.answerTextTooLong")}
         </p>
       )}
       {error}
-      <StageAction className="max-w-xl flex-col px-4">
+      <StageAction>
         <SubmitButton
           onClick={onSubmit}
           disabled={cannotSubmit}
