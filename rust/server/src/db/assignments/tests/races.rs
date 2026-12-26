@@ -4,9 +4,114 @@
 use super::super::student::answer_once;
 use super::*;
 use crate::db::{
-    bulk_delete_classes, bulk_delete_students, delete_class, move_student_to_class, remove_student,
-    remove_student_from_class, set_class_active, set_student_active,
+    bulk_delete_classes, bulk_delete_students, delete_class, delete_quiz, get_quiz,
+    move_student_to_class, remove_student, remove_student_from_class, set_class_active,
+    set_student_active,
 };
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn r9s4_assignment_creation_and_quiz_deletion_serialize() {
+    for assignment_wins in [false, true] {
+        let f = Fixture::new(json!([choice()])).await;
+        let new = f.new_assignment();
+        let id = new.id.clone();
+        // Creation takes the class before the quiz and the student after it.
+        let row = if assignment_wins {
+            Row::Student
+        } else {
+            Row::Class
+        };
+        let gate = f.hold(row, &id).await;
+        let creator = f.clone();
+        let creation =
+            tokio::spawn(async move { create(&creator.pool, &creator.teacher, &new).await });
+        f.blocked(1).await;
+
+        let deleter = f.clone();
+        let deletion = tokio::spawn(async move {
+            delete_quiz(&deleter.db, &deleter.run, Some(deleter.teacher.user_id)).await
+        });
+        let (created, deleted) = if assignment_wins {
+            f.blocked(2).await;
+            gate.commit().await.unwrap();
+            (
+                within(creation).await.unwrap(),
+                within(deletion).await.unwrap(),
+            )
+        } else {
+            let deleted = within(deletion).await.unwrap();
+            gate.commit().await.unwrap();
+            (within(creation).await.unwrap(), deleted)
+        };
+
+        let quiz = get_quiz(&f.db, &f.run, Some(f.teacher.user_id))
+            .await
+            .unwrap();
+        assert_eq!(quiz.is_some(), assignment_wins);
+        assert_eq!(
+            f.count("SELECT count(*) FROM assignments WHERE id = $1", &id)
+                .await,
+            i64::from(assignment_wins)
+        );
+        f.cleanup().await;
+        if assignment_wins {
+            assert_eq!(created.unwrap().id, id);
+            assert_eq!(deleted.unwrap_err(), "errors:quizz.hasAssignments");
+        } else {
+            assert_eq!(deleted, Ok(1));
+            assert!(
+                matches!(created, Err(AssignmentError::QuizNotFound)),
+                "{created:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn r9s4_single_and_bulk_student_deletion_cascade_only_the_selected_students() {
+    let mut f = Fixture::new(json!([choice()])).await;
+    let single = f.students[0].0;
+    let bulk_a = f.add_student("Leon", "Huber").await;
+    let bulk_b = f.add_student("Eva", "Meyer").await;
+    let keep = f.add_student("Noah", "Graf").await;
+    let assignment = f.assign(None, None).await;
+    for (student, pin) in &f.students {
+        let session = login(&f.pool, &assignment, *student, pin).await.unwrap();
+        start_attempt(&f.pool, &assignment, &session.token)
+            .await
+            .unwrap();
+    }
+
+    let remaining = || {
+        sqlx::query_as::<_, (Vec<i64>, Vec<i64>)>(
+            "SELECT ARRAY(SELECT student_id FROM assignment_attempts
+                          WHERE assignment_id = $1 ORDER BY student_id),
+                    ARRAY(SELECT student_id FROM assignment_access
+                          WHERE assignment_id = $1 ORDER BY student_id)",
+        )
+        .bind(&assignment)
+        .fetch_one(&f.pool)
+    };
+    let me = Some(f.teacher.user_id);
+    let all = vec![single, bulk_a, bulk_b, keep];
+    assert_eq!(remaining().await.unwrap(), (all.clone(), all));
+
+    assert_eq!(remove_student(&f.db, single, me).await, Ok(1));
+    let after_single = vec![bulk_a, bulk_b, keep];
+    assert_eq!(
+        remaining().await.unwrap(),
+        (after_single.clone(), after_single)
+    );
+
+    let deleted = bulk_delete_students(&f.db, vec![bulk_a, bulk_b], me, 10)
+        .await
+        .unwrap();
+    assert_eq!(deleted.succeeded, [bulk_a, bulk_b]);
+    assert_eq!(remaining().await.unwrap(), (vec![keep], vec![keep]));
+    f.cleanup().await;
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Withdrawal {

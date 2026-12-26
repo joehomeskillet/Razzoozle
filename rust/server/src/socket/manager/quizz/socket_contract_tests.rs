@@ -115,6 +115,75 @@ async fn r1_quiz_socket_requires_session() {
     assert_eq!(response[0], "manager:unauthorized");
 }
 
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn r9s4_quiz_socket_distinguishes_assignment_and_other_delete_errors() {
+    let pool = crate::migrate::tests::disposable_test_pool().await;
+    let run = Uuid::new_v4().simple().to_string();
+    let owner = users::create_user(&pool, &run, "test-only", "user")
+        .await
+        .unwrap();
+    let token = users::mint_session(&pool, owner, 1).await.unwrap();
+    let db = Some(pool.clone());
+    crate::db::create_quiz(&db, &run, "Quiz", json!([]), None, Some(owner))
+        .await
+        .unwrap();
+    // A legacy assignment from before migration 030 also blocks deletion.
+    sqlx::query("INSERT INTO assignments (id, quiz_id) VALUES ($1, $1)")
+        .bind(&run)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let router = quiz_router(db.clone()).await;
+    let client = connect(&router, Some(&token)).await;
+    let assignment_error = quiz_event(&router, &client, "quizz:delete", json!(run)).await;
+
+    sqlx::query("DELETE FROM assignments WHERE id = $1")
+        .bind(&run)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let schema = format!("r9s4_{run}");
+    sqlx::raw_sql(&format!(
+        "CREATE SCHEMA {schema};
+         CREATE TABLE {schema}.quiz_reference (
+             quiz_id safe_id CONSTRAINT other_quiz_fkey REFERENCES quizzes(id) ON DELETE RESTRICT
+         )"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(&format!("INSERT INTO {schema}.quiz_reference VALUES ($1)"))
+        .bind(&run)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let other_error = quiz_event(&router, &client, "quizz:delete", json!(run)).await;
+    let other_db_error = crate::db::delete_quiz(&db, &run, Some(owner)).await;
+    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let deleted = quiz_event(&router, &client, "quizz:delete", json!(run)).await;
+    sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        assignment_error,
+        json!(["quizz:error", "errors:quizz.hasAssignments"])
+    );
+    assert_eq!(
+        other_error,
+        json!(["quizz:error", "errors:quizz.failedToDelete"])
+    );
+    assert!(other_db_error.unwrap_err().contains("other_quiz_fkey"));
+    assert_eq!(deleted, json!(["quizz:deleteSuccess", {"id": run}]));
+}
+
 async fn refresh_config(router: &Router, uri: &str) -> Option<Value> {
     poll_request(
         router,

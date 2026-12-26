@@ -349,7 +349,16 @@ pub async fn delete_quiz(pool: &Option<PgPool>, id: &str, me: Option<i64>) -> Re
             .bind(me)
             .execute(pool)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|error| {
+                if error.as_database_error().is_some_and(|db| {
+                    db.code().as_deref() == Some("23503")
+                        && db.constraint() == Some("assignments_quiz_id_fkey")
+                }) {
+                    "errors:quizz.hasAssignments".to_string()
+                } else {
+                    error.to_string()
+                }
+            })?;
 
     Ok(result.rows_affected())
 }

@@ -73,19 +73,19 @@ async fn later_quiz_changes_do_not_reach_the_assignment() {
     let given: Vec<_> = review.answers.iter().map(|a| a.answer.answer_id).collect();
     assert_eq!(given, [Some(0.0), Some(50.0), Some(1.0)]);
 
-    // The quiz stays as long as the assignment does.
-    let delete_quiz = || {
-        sqlx::query("DELETE FROM quizzes WHERE id = $1")
-            .bind(&f.run)
-            .execute(&f.pool)
-    };
+    // Even a closed assignment protects the quiz and its saved attempts.
+    let delete_quiz = || crate::db::delete_quiz(&f.db, &f.run, Some(f.teacher.user_id));
     let refused = delete_quiz().await.unwrap_err();
-    let refused = refused.as_database_error().unwrap();
-    assert_eq!(refused.code().as_deref(), Some("23503"));
-    assert_eq!(refused.constraint(), Some("assignments_quiz_id_fkey"));
+    assert!(crate::db::get_quiz(&f.db, &f.run, Some(f.teacher.user_id))
+        .await
+        .unwrap()
+        .is_some());
+    let after = report(&f.pool, &f.teacher, &assignment).await.unwrap();
+    assert_eq!(after.students, row.students);
     delete(&f.pool, &f.teacher, &assignment).await.unwrap();
-    assert_eq!(delete_quiz().await.unwrap().rows_affected(), 1);
+    assert_eq!(delete_quiz().await.unwrap(), 1);
     f.cleanup().await;
+    assert_eq!(refused, "errors:quizz.hasAssignments");
 }
 
 #[tokio::test]
