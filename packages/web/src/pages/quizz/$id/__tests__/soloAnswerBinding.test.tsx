@@ -1,5 +1,6 @@
 import type { SoloQuestion } from "@razzoozle/common/types/game"
 import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
+import { SoloAutoAdvance } from "@razzoozle/web/features/game/components/solo/SoloAutoAdvance"
 import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import {
   createDomDocument,
@@ -238,6 +239,28 @@ afterEach(async () => {
   useSoloStore.getState().reset()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+it.each(["ranked", "practice"] as const)("expires a %s question at its original deadline after a reload", async (mode) => {
+  fetchMock.mockResolvedValueOnce(Response.json({ subject: "Quiz", questions: [typed] }))
+    .mockResolvedValueOnce(Response.json({ correct: false, points: 0 }))
+  const store = () => useSoloStore.getState()
+  await store().loadQuiz("quiz", undefined, mode)
+  store().startGame()
+  if (mode === "ranked") {
+    await flushAct(() => root.render(<SoloAutoAdvance cooldown={0} />))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(store().phase).toBe("answering")
+  }
+  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={typed} />))
+  await flushAct(() => root.render(null))
+  vi.setSystemTime(Date.now() + 5_100)
+  store().reset({ keepProgress: true })
+  await store().loadQuiz("quiz", undefined, mode)
+  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={typed} />))
+
+  expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/quizz/quiz/check-answer")
+  expect(store()).toMatchObject({ phase: "result", answers: [{ questionIndex: 0, missed: true }] })
 })
 
 describe("Solo retry resends what was submitted", () => {

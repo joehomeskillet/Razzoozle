@@ -336,6 +336,8 @@ pub struct SoloResultEntry {
     pub score: i32,
     #[serde(rename = "answeredAt")]
     pub answered_at: String,
+    #[serde(rename = "isOwnResult", skip_serializing_if = "Option::is_none")]
+    pub is_own_result: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -888,6 +890,7 @@ async fn confirm_stored_submission(
     access: &SoloAccess,
     quiz_id: &str,
     payload: &SoloScoreRequest,
+    marked_submission: Option<uuid::Uuid>,
 ) -> Result<Option<Json<SoloScoreResponse>>, (StatusCode, String)> {
     let (Some(pool), Some(submission_id)) = (&state.db_pool, payload.submission_id) else {
         return Ok(None);
@@ -904,7 +907,9 @@ async fn confirm_stored_submission(
     if !stored {
         return Ok(None);
     }
-    solo_leaderboard(state, access, quiz_id).await.map(Some)
+    solo_leaderboard(state, access, quiz_id, marked_submission)
+        .await
+        .map(Some)
 }
 
 pub async fn handle_solo_score(
@@ -935,6 +940,12 @@ pub async fn handle_solo_score(
         ));
     }
     let access = require_solo_access(&headers, &state, &quiz_id).await?;
+    // Cached clients keep the original row shape.
+    let marked_submission = payload.submission_id.filter(|_| {
+        headers
+            .get("x-solo-score-state")
+            .is_some_and(|value| value == "2")
+    });
 
     // ── STRUCTURE VALIDATION (SEC-05 DoS guards) ───────────────────────────────
     // Validate player name (same rule as storedNameValidator in packages/common)
@@ -977,7 +988,9 @@ pub async fn handle_solo_score(
 
     // A retry whose first delivery was stored succeeds even if the quiz was edited
     // since, so it is recognised before its answers are checked against the quiz.
-    if let Some(confirmed) = confirm_stored_submission(&state, &access, &quiz_id, &payload).await? {
+    if let Some(confirmed) =
+        confirm_stored_submission(&state, &access, &quiz_id, &payload, marked_submission).await?
+    {
         return Ok(confirmed);
     }
 
@@ -995,7 +1008,7 @@ pub async fn handle_solo_score(
     {
         // The first delivery may have been stored since the lookup above, and the
         // quiz edited after it.
-        return confirm_stored_submission(&state, &access, &quiz_id, &payload)
+        return confirm_stored_submission(&state, &access, &quiz_id, &payload, marked_submission)
             .await?
             .ok_or(rejection);
     }
@@ -1050,13 +1063,14 @@ pub async fn handle_solo_score(
             "Submission ID is already in use".to_string(),
         ));
     }
-    solo_leaderboard(&state, &access, &quiz_id).await
+    solo_leaderboard(&state, &access, &quiz_id, marked_submission).await
 }
 
 async fn solo_leaderboard(
     state: &AppState,
     access: &SoloAccess,
     quiz_id: &str,
+    marked_submission: Option<uuid::Uuid>,
 ) -> Result<Json<SoloScoreResponse>, (StatusCode, String)> {
     let pool = state.db_pool.as_ref().ok_or_else(|| {
         (
@@ -1064,22 +1078,29 @@ async fn solo_leaderboard(
             "database not configured".to_string(),
         )
     })?;
-    let leaderboard: Vec<(String, i32, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
-        "SELECT player_name, score, answered_at FROM solo_results
+    // Match the result id written by store_solo_result. A null parameter omits every marker.
+    let result_id = marked_submission.map(|id| format!("run-{}", id.simple()));
+    let leaderboard: Vec<(String, i32, chrono::DateTime<chrono::Utc>, Option<bool>)> =
+        sqlx::query_as(
+            "SELECT player_name, score, answered_at, id = $2 FROM solo_results
          WHERE quiz_id = $1 AND assignment_id IS NULL ORDER BY score DESC LIMIT 1000",
-    )
-    .bind(quiz_id)
-    .fetch_all(pool)
-    .await
-    .map_err(|e| super::internal_error("Failed to fetch leaderboard", e))?;
+        )
+        .bind(quiz_id)
+        .bind(result_id)
+        .fetch_all(pool)
+        .await
+        .map_err(|e| super::internal_error("Failed to fetch leaderboard", e))?;
 
     let leaderboard = leaderboard
         .into_iter()
-        .map(|(player_name, score, answered_at)| SoloResultEntry {
-            player_name,
-            score,
-            answered_at: answered_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-        })
+        .map(
+            |(player_name, score, answered_at, is_own_result)| SoloResultEntry {
+                player_name,
+                score,
+                answered_at: answered_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                is_own_result,
+            },
+        )
         .collect();
 
     // A game may have started since the solo screen opened, or the run resumed offline.
@@ -2196,6 +2217,7 @@ mod tests {
             player_name: "Alex".to_string(),
             score: 667,
             answered_at: "2026-07-15T12:00:00.000Z".to_string(),
+            is_own_result: None,
         };
         let response = SoloScoreResponse {
             leaderboard: vec![entry],
@@ -2208,6 +2230,7 @@ mod tests {
         assert_eq!(entry_json["score"], 667);
         assert_eq!(entry_json["answeredAt"], "2026-07-15T12:00:00.000Z");
         assert!(entry_json.get("assignmentId").is_none());
+        assert!(entry_json.get("isOwnResult").is_none());
     }
 
     #[test]
@@ -2295,7 +2318,7 @@ mod tests {
         let pool = sqlx::PgPool::connect_lazy("postgres://localhost/unused").unwrap();
         pool.close().await;
         state.db_pool = Some(pool);
-        let response = solo_leaderboard(&state, &SoloAccess::default(), "rf8-error")
+        let response = solo_leaderboard(&state, &SoloAccess::default(), "rf8-error", None)
             .await
             .err()
             .unwrap();

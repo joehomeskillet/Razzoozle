@@ -84,6 +84,7 @@ describe("useSoloStore.finishGame", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(new Headers(init.headers).get("X-Solo-Score-State")).toBe("2")
     const body = JSON.parse(init.body as string) as { playerName: string }
     expect(body.playerName).toBe("👍a")
     expect(playerNameScalarLength(body.playerName)).toBeGreaterThanOrEqual(2)
@@ -602,7 +603,7 @@ describe("useSoloStore pending score", () => {
     await practice.getState().submitAnswer("quiz-a", { answerId: 1 })
     if (phase === "finished") practice.getState().nextQuestion()
     expect(practice.getState().phase).toBe(phase)
-    expect(JSON.parse(storage.get("razzoozle_solo_progress")!)).toMatchObject({ mode: "practice" })
+    expect(JSON.parse(storage.get("razzoozle_solo_progress:practice")!)).toMatchObject({ mode: "practice" })
 
     const ranked = await reload()
     expect(ranked.getState().resumePendingScore("quiz-a")).toBe(false)
@@ -1282,6 +1283,52 @@ describe("useSoloStore.loadQuiz sessionStorage resume", () => {
     vi.stubGlobal("window", { sessionStorage })
     return { storageMap, sessionStorage }
   }
+
+  it("keeps legacy practice and new ranked progress separate across a restart", async () => {
+    const { sessionStorage } = stubSessionStorage()
+    sessionStorage.setItem("razzoozle_solo_progress", JSON.stringify({
+      quizzId: "quiz", mode: "practice", subject: "Practice",
+      questions: [makeQuestion("Practice one"), makeQuestion("Practice two")],
+      currentIndex: 0, phase: "result", playerName: "Alex", totalPoints: 1000, streak: 1,
+      answers: [{ questionIndex: 0, correct: true, points: 1000, achievements: [], answerId: 0 }],
+    }))
+    const fetchMock = vi.fn().mockImplementation(async () => Response.json({
+      subject: "Ranked", questions: [makeQuestion("Ranked one")],
+    }))
+    vi.stubGlobal("fetch", fetchMock)
+    const store = () => useSoloStore.getState()
+
+    await store().loadQuiz("quiz")
+    store().startGame()
+    store().reset()
+    await store().loadQuiz("quiz", undefined, "practice")
+    expect(store()).toMatchObject({ phase: "result", totalPoints: 1000, subject: "Practice" })
+    store().nextQuestion()
+    store().reset({ keepProgress: true })
+    await store().loadQuiz("quiz")
+    store().startGame()
+    store().reset({ keepProgress: true })
+    await store().loadQuiz("quiz", undefined, "practice")
+    expect(store()).toMatchObject({ phase: "question", currentIndex: 1, subject: "Practice" })
+    store().reset()
+    await store().loadQuiz("quiz")
+    expect(store()).toMatchObject({ phase: "question", currentIndex: 0, subject: "Ranked" })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(["ranked", "practice"] as const)("rechecks an untouched %s start against the assignment lock", async (mode) => {
+    stubSessionStorage()
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ subject: "Quiz", questions: [makeQuestion("Q1")] }))
+      .mockResolvedValueOnce(assignmentOpen())
+    vi.stubGlobal("fetch", fetchMock)
+    await useSoloStore.getState().loadQuiz("quiz", undefined, mode)
+    expect(useSoloStore.getState().phase).toBe("name")
+    useSoloStore.getState().reset({ keepProgress: true })
+    await useSoloStore.getState().loadQuiz("quiz", undefined, mode)
+    expect(useSoloStore.getState()).toMatchObject({ phase: "idle", error: "errors:assignments.assignment_open" })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
 
   it.each([
     {

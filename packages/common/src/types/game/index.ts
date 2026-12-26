@@ -182,6 +182,7 @@ export interface SoloScoreEntry {
   playerName: string
   score: number
   answeredAt: string
+  isOwnResult?: boolean
 }
 
 export interface TeamStanding {
