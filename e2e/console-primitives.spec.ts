@@ -916,7 +916,7 @@ test.describe("DP10 console lists", () => {
     const last = (await group.boundingBox())!
     expect((await empty.boundingBox())!.y).toBeGreaterThanOrEqual(last.y + last.height)
     await capture(page, "media-fr")
-    const upload = page.getByRole("tabpanel").getByRole("button", { name: "Importer", exact: true })
+    const upload = page.getByRole("button", { name: "Importer", exact: true })
     await upload.click({ trial: true })
     await expect(upload).toBeInViewport({ ratio: 1 })
     await capture(page, "media-fr-end", upload)
