@@ -116,6 +116,7 @@ const QuestionEditorAIAssist = () => {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const textAiConfigured = useManagerStore((state) => state.config?.textAiConfigured)
+  const role = useManagerStore((state) => state.role)
   const dialogTitleId = useId()
   const contentId = `${dialogTitleId}-panel`
   const topicId = `${dialogTitleId}-topic`
@@ -358,7 +359,7 @@ const QuestionEditorAIAssist = () => {
               size="sm"
               onClick={() => {
                 setOpen(false)
-                void navigate({ to: "/manager/config/$tab", params: { tab: "ai" } })
+                void navigate({ to: "/manager/config/$tab", params: { tab: role === "admin" ? "ai" : "profile" } })
               }}
             >
               {t("manager:ai.generate.configure")}
@@ -446,7 +447,7 @@ const QuestionEditorAIAssist = () => {
 
             {pendingResult && (
               <Card className="gap-2 bg-surface-2 p-3">
-                <h3 ref={previewHeading} tabIndex={-1} className="text-base font-semibold text-ink">
+                <h3 ref={previewHeading} tabIndex={-1} className="text-base font-semibold text-ink outline-none">
                   {t("manager:ai.generate.preview.label")}
                 </h3>
                 {pendingResult.kind === "question" && (
