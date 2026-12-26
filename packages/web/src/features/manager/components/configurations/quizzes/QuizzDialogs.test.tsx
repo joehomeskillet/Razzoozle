@@ -441,7 +441,7 @@ const rowsOf = (doc: HostDoc) => {
   const rows: HostNode[] = []
   walkElements(doc.body, (element) => {
     if (
-      element.className.includes("rounded-[var(--radius-theme)]") &&
+      element.className.includes("rounded-theme") &&
       element.className.includes("flex-col")
     ) {
       rows.push(element)

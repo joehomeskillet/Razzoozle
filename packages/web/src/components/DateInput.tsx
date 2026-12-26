@@ -1,7 +1,6 @@
-import clsx from "clsx"
 import type { InputHTMLAttributes } from "react"
 import { forwardRef } from "react"
-import { twMerge } from "tailwind-merge"
+import Input from "./Input"
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
   className?: string
@@ -14,21 +13,14 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
  *
  * Focus state: 2px outline with offset, using --color-primary for visibility.
  * Disabled state: reduced opacity (60%) + not-allowed cursor.
- * All colors bound to design.md tokens (--surface, --ink, --line, --color-primary).
+ * All colors bound to design.md tokens (--surface, --ink, --border-hairline, --color-primary).
  */
-const baseClasses =
-  "w-full min-h-11 px-4 py-3 rounded-[var(--radius-theme)] " +
-  "bg-[var(--surface)] text-[var(--ink)] border border-[var(--border-hairline)] " +
-  "focus:border-hairline focus:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 " +
-  "focus-visible:outline-[var(--color-primary)] " +
-  "disabled:cursor-not-allowed disabled:opacity-60"
-
 const DateInput = forwardRef<HTMLInputElement, Props>(
   ({ className, ...otherProps }, ref) => (
-    <input
+    <Input
       ref={ref}
       type="date"
-      className={twMerge(clsx(baseClasses, className))}
+      className={`w-full ${className ?? ""}`}
       {...otherProps}
     />
   ),

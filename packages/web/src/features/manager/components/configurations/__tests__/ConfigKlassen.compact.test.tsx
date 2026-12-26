@@ -188,7 +188,7 @@ describe("ConfigKlassen — compact footer migration (wp-b-2)", () => {
     expect(createButton).toContain('aria-label="manager:classes.create"')
     expect(createButton).toContain("h-11")
     expect(createButton).toContain("w-11")
-    expect(createButton).toContain("bg-[var(--color-primary)]")
+    expect(createButton).toContain("bg-brand-primary")
   })
 
   it("does not render the legacy ActionFooter wrapper or the wide primary button", () => {
@@ -249,6 +249,6 @@ describe("ConfigKlassen — compact footer migration (wp-b-2)", () => {
     // Primary intent renders the token-only primary background, which is
     // the visual + a11y signal that Enter advances the user to the create
     // dialog (no other footer action preempts the focus order).
-    expect(footerMarkup).toContain("bg-[var(--color-primary)]")
+    expect(footerMarkup).toContain("bg-brand-primary")
   })
 })

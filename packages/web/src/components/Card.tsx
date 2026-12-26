@@ -1,6 +1,6 @@
 import clsx from "clsx"
 import { type PropsWithChildren } from "react"
-import { twMerge } from "tailwind-merge"
+import { twMerge } from "@razzoozle/web/utils/twMerge"
 
 type Props = {
   className?: string
@@ -10,7 +10,7 @@ const Card = ({ children, className }: Props) => (
   <div
     className={twMerge(
       clsx(
-        "z-10 flex w-full max-w-80 flex-col rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]",
+        "z-10 flex w-full flex-col gap-4 rounded-theme border border-hairline bg-surface p-4 shadow-flat",
         className,
       ),
     )}

@@ -166,7 +166,7 @@ const TemplateMetaDialog = ({
       >
         {/* Name field */}
         <div className="space-y-1">
-          <label htmlFor="template-name" className="block text-sm font-semibold text-[var(--ink)]">
+          <label htmlFor="template-name" className="block text-sm font-medium text-ink-muted">
             {t("templates.form.name")}
             <span className="text-[var(--color-primary)]">*</span>
           </label>
@@ -182,13 +182,13 @@ const TemplateMetaDialog = ({
             className={errors.name ? "border-[var(--state-wrong)]" : ""}
           />
           {errors.name && (
-            <p className="text-xs text-[var(--state-wrong)]">{errors.name}</p>
+            <p className="text-xs text-status-offline-text">{errors.name}</p>
           )}
         </div>
 
         {/* Category field */}
         <div className="space-y-1">
-          <label htmlFor="template-category" className="block text-sm font-semibold text-[var(--ink)]">
+          <label htmlFor="template-category" className="block text-sm font-medium text-ink-muted">
             {t("templates.form.category")}
           </label>
           <Select
@@ -207,7 +207,7 @@ const TemplateMetaDialog = ({
 
         {/* Description field */}
         <div className="space-y-1">
-          <label htmlFor="template-description" className="block text-sm font-semibold text-[var(--ink)]">
+          <label htmlFor="template-description" className="block text-sm font-medium text-ink-muted">
             {t("templates.form.description")}
           </label>
           <Input
@@ -222,7 +222,7 @@ const TemplateMetaDialog = ({
 
         {/* Tags field */}
         <div className="space-y-1">
-          <label htmlFor="template-tags" className="block text-sm font-semibold text-[var(--ink)]">
+          <label htmlFor="template-tags" className="block text-sm font-medium text-ink-muted">
             {t("templates.form.tags")}
           </label>
           <Input
@@ -244,10 +244,10 @@ const TemplateMetaDialog = ({
         )}
 
         {/* Action buttons */}
-        <div className="flex justify-end gap-2 pt-4">
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
           <Button
             type="button"
-            variant="ghost"
+            variant="secondary"
             size="md"
             onClick={() => onOpenChange(false)}
             disabled={loading}

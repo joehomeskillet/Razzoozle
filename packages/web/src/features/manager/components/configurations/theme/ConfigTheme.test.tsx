@@ -287,12 +287,8 @@ describe("ConfigTheme — ActionFooterCompact (WP-b-6)", () => {
     expect(saveButton).toContain("h-11")
     expect(saveButton).toContain("w-11")
 
-    // Primary intent projects onto the Save button (accent-contrast fill).
-    // The secondary Reset stays on the surface-2 ghost treatment.
-    const saveClasses = saveButton?.split('"')[0] ?? ""
-    expect(saveButton).toMatch(/bg-\[var\(--color-primary\)\]/)
-    expect(saveClasses).toBeTruthy()
-    expect(resetButton).toMatch(/bg-\[var\(--surface\)\]/)
+    expect(saveButton).toContain("bg-brand-primary")
+    expect(resetButton).toContain("bg-surface ")
   })
 
   it("keeps the AlertDialog delete-confirmation contract intact (Escape/X close)", () => {

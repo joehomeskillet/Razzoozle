@@ -70,7 +70,7 @@ export function WordCloudDisplay({
         >
           <div className="min-w-0 flex-1">
             <Input
-              className="w-full"
+              className="w-full text-lg"
               type="text"
               value={newWord}
               onChange={(e) => (textField?.onChange ?? setDraft)(e.target.value)}

@@ -10,24 +10,6 @@ interface LabelFilterPillsProps {
   onChange: (id: number | null) => void
 }
 
-// Farbpunkt: kräftigste Token-Variante je Label-Farbe (das `-bg`-Token der
-// Palette ist ein 92%-Weiß-Tint → als Punkt kaum sichtbar). Statische
-// Literale, damit Tailwind die Klassen sieht; Lookup über den von
-// getLabelColor aufgelösten Slug (unbekannte Farben → gray-Fallback).
-const DOT_BG: Record<string, string> = {
-  red: "bg-[var(--label-red)]",
-  blue: "bg-[var(--label-blue)]",
-  green: "bg-[var(--label-green)]",
-  yellow: "bg-[var(--label-yellow)]",
-  purple: "bg-[var(--label-purple)]",
-  pink: "bg-[var(--label-pink)]",
-  indigo: "bg-[var(--label-indigo)]",
-  gray: "bg-[var(--label-gray)]",
-}
-
-const dotBgClass = (slug: string): string =>
-  DOT_BG[slug] ?? "bg-[var(--label-gray)]"
-
 export default function LabelFilterPills({
   labels,
   activeId,
@@ -50,7 +32,7 @@ export default function LabelFilterPills({
             aria-hidden
             className={clsx(
               "size-3 shrink-0 rounded-full",
-              dotBgClass(getLabelColor(label.color).slug),
+              getLabelColor(label.color).dot,
             )}
           />
           {label.name}

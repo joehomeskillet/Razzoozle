@@ -7,9 +7,9 @@ const classes = (className?: string) =>
   /class="([^"]*)"/.exec(renderToStaticMarkup(<Input className={className} />))![1].split(" ")
 
 it("lets the classes of the caller replace the defaults", () => {
-  const search = classes("rounded-xl pl-10 text-base")
-  expect(search).toEqual(expect.arrayContaining(["rounded-xl", "pl-10", "text-base"]))
-  expect(search).not.toContain("rounded-[var(--radius-theme)]")
+  const search = classes("rounded-lg pl-10 text-base")
+  expect(search).toEqual(expect.arrayContaining(["rounded-lg", "pl-10", "text-base"]))
+  expect(search).not.toContain("rounded-theme")
   expect(search).not.toContain("text-lg")
 })
 

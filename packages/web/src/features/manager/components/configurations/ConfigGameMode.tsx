@@ -483,14 +483,14 @@ const ConfigGameMode = () => {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="mb-4 flex shrink-0 flex-col gap-3">
+      <div className="shrink-0">
         <PageHeader
           title={t("manager:gameMode.title")}
           subtitle={t("manager:gameMode.intro")}
         />
       </div>
 
-      <div className="flex flex-1 flex-col gap-8 pb-4">
+      <div className="flex flex-1 flex-col gap-6 pb-4">
         {/* Section 1: Spielablauf (Team-Modus, Low-Latency, Lobby-Sperre, Antwortreihenfolge) */}
         <div className="flex flex-col gap-4">
           <h2 className="text-base font-semibold text-[var(--ink)]">

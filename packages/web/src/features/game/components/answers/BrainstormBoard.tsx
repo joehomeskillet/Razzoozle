@@ -71,7 +71,7 @@ export function BrainstormBoard({
         >
           <div className="min-w-0 flex-1">
             <Input
-              className="w-full"
+              className="w-full text-lg"
               type="text"
               value={newIdeaText}
               onChange={(e) => (textField?.onChange ?? setDraft)(e.target.value)}

@@ -36,15 +36,15 @@ const BulkActionToolbar = ({
       role="toolbar"
       aria-label={label}
       data-testid={dataTestid}
-      className="mb-3 flex w-full flex-wrap items-center gap-2 rounded-lg bg-[var(--surface-2)] px-3 py-2 outline-2 -outline-offset-2 outline-[var(--border-hairline)]"
+      className="mb-3 flex w-full flex-wrap items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 outline-1 -outline-offset-1 outline-line"
     >
-      <span className="text-sm font-semibold text-[var(--ink-muted)]">
+      <span className="text-sm font-semibold tabular-nums text-ink-muted">
         {t("manager:bulk.selected", { count })}
       </span>
-      <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:[&_button]:min-h-11">
+      <div className="ml-auto flex flex-wrap items-center gap-2">
         {children}
         <Button type="button" variant="ghost" size="sm" onClick={onClear}>
-          <X className="size-4" aria-hidden />
+          <X className="size-5" aria-hidden />
           {t("manager:bulk.clearSelection")}
         </Button>
       </div>

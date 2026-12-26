@@ -9,16 +9,16 @@ interface FilterGroupProps {
 }
 
 /**
- * Labeled filter-pill group: role=group + visible text-xs label.
+ * Labeled filter-pill group: role=group + visible text-sm label.
  * Responsive: column on mobile, row on sm+.
  */
 const FilterGroup = ({ label, children, ariaLabel }: FilterGroupProps) => (
   <div
     role="group"
     aria-label={ariaLabel ?? label}
-    className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3"
+    className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3"
   >
-    <span className="shrink-0 text-xs font-medium text-[var(--ink-subtle)] sm:w-auto">
+    <span className="block shrink-0 text-sm font-medium text-ink-muted sm:w-auto">
       {label}
     </span>
     <div className="flex flex-wrap items-center gap-2">{children}</div>

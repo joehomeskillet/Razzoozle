@@ -334,7 +334,6 @@ const SubmissionCard = ({
               onChange={(event) =>
                 setRejectCategory(event.target.value as SubmissionCategory | "")
               }
-              className="text-sm"
             >
               <option value="">—</option>
               {SUBMISSION_CATEGORIES.map((cat) => (

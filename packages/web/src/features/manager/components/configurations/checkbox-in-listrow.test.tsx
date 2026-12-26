@@ -114,15 +114,13 @@ describe("ClassList — Checkbox-in-ListRow", () => {
     )
 
     // Extract rowSelectedState classes and check they appear in markup
-    // rowSelectedState = "bg-accent-tint outline-[var(--color-primary)]"
     const classes1 = rowSelectedState.split(" ")
     for (const cls of classes1) {
       expect(markup).toContain(cls)
     }
 
-    // Verify the card for the selected class contains at least one of these tokens
-    expect(/(bg-accent-tint|bg-\[var\(--accent-tint\)\])/.exec(markup)).not.toBeNull()
-    expect(/outline-\[var\(--color-primary\)\]/.exec(markup)).not.toBeNull()
+    expect(markup).toContain("bg-accent-tint")
+    expect(markup).toContain("outline-brand-primary")
   })
 
   it("does not render selection slot when onToggleSelect is undefined", async () => {
@@ -179,7 +177,7 @@ describe("ClassList — Checkbox-in-ListRow", () => {
     // Verify the card uses flex flex-col layout from ListRow
     expect(markup).toContain("flex flex-col")
     // Verify row shell classes are applied
-    expect(markup).toContain("rounded-[var(--radius-theme)]")
+    expect(markup).toContain("rounded-theme")
     expect(markup).toContain("transition-colors")
   })
 
@@ -207,7 +205,7 @@ describe("ClassList — Checkbox-in-ListRow", () => {
     // With the refactor, the card div uses flex-col from ListRow, not items-start.
     // Verify that there is no standalone "items-start" class pair near a card shell.
     // (This is more of a sanity check; the current structure should show flex-col instead.)
-    const cardMatch = /flex flex-col[^>]*rounded-\[var\(--radius-theme\)\]/.exec(
+    const cardMatch = /flex flex-col[^>]*rounded-theme/.exec(
       markup,
     )
     expect(cardMatch).not.toBeNull()
@@ -347,8 +345,8 @@ describe("StudentList — Checkbox-in-ListRow", () => {
     for (const cls of classes1) {
       expect(markup).toContain(cls)
     }
-    expect(/(bg-accent-tint|bg-\[var\(--accent-tint\)\])/.exec(markup)).not.toBeNull()
-    expect(/outline-\[var\(--color-primary\)\]/.exec(markup)).not.toBeNull()
+    expect(markup).toContain("bg-accent-tint")
+    expect(markup).toContain("outline-brand-primary")
   })
 
   it("does not render selection slot when onToggleSelect is undefined", async () => {
@@ -409,10 +407,6 @@ describe("StudentList — Checkbox-in-ListRow", () => {
       />,
     )
 
-    // Count occurrences of accent-tint in the entire markup
-    // (might appear elsewhere like hover states, so we just verify it's not excessive)
-    const accentTintMatches = markup.match(/bg-\[var\(--accent-tint\)\]/g) || []
-    // When unselected and not hovering in tests, it shouldn't be in the main row class
-    expect(accentTintMatches.length).toBeGreaterThanOrEqual(0)
+    expect(markup).not.toContain(rowSelectedState)
   })
 })

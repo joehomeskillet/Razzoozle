@@ -245,7 +245,6 @@ describe("ConfigMedia — Footer Migration (WP-B)", () => {
     const html = renderToStaticMarkup(<ConfigMedia />)
     // Verify no hardcoded hex colors in the output.
     expect(html).not.toMatch(/#[0-9a-fA-F]{6}/)
-    // Should use var(--...) for colors.
-    expect(html).toMatch(/var\(--/)
+    expect(html).toContain("bg-brand-primary")
   })
 })

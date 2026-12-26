@@ -367,7 +367,7 @@ const QuizzList = ({
     />
   ) : (
     <div
-      className="min-h-0 flex-1 space-y-3 p-0.5"
+      className="-mx-0.5 min-h-0 flex-1 space-y-3 p-0.5"
       ref={listMotion("quiz", activeQuizz.length)}
     >
       {activeQuizz.map((q) => {

@@ -257,7 +257,7 @@ const ConfigProfile = () => {
               value={currentPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="mt-1 min-h-11 w-full sm:min-h-0 sm:w-72"
+              className="mt-1 w-full sm:w-72"
             />
           </div>
 
@@ -277,7 +277,7 @@ const ConfigProfile = () => {
               value={newPassword}
               placeholder={t("manager:users.passwordPlaceholder")}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="mt-1 min-h-11 w-full sm:min-h-0 sm:w-72"
+              className="mt-1 w-full sm:w-72"
             />
           </div>
 
@@ -297,7 +297,7 @@ const ConfigProfile = () => {
               value={confirmPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="mt-1 min-h-11 w-full sm:min-h-0 sm:w-72"
+              className="mt-1 w-full sm:w-72"
             />
           </div>
         </div>
@@ -398,12 +398,11 @@ const ConfigProfile = () => {
                           [provider.id]: event.target.value,
                         }))
                       }
-                      className="min-w-40 flex-1 min-h-11 sm:min-h-0"
+                      className="min-w-40 flex-1"
                     />
                     <Button
                       type="button"
                       size="sm"
-                      className="min-h-11 sm:min-h-0"
                       onClick={() => void changeKey(provider.id, input.trim())}
                       disabled={keyControlsDisabled || !input.trim()}
                       aria-describedby={keyControlsDescription}
@@ -417,7 +416,6 @@ const ConfigProfile = () => {
                             type="button"
                             variant="secondary"
                             size="sm"
-                            className="min-h-11 sm:min-h-0"
                             disabled={keyControlsDisabled}
                             aria-describedby={keyControlsDescription}
                           >

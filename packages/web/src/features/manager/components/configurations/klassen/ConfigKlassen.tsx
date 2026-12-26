@@ -480,7 +480,7 @@ const ConfigKlassen = () => {
             className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
             autoFocus
           />
-          <div className="mt-6 flex justify-end gap-2">
+          <div className="mt-6 flex flex-wrap justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => handleCreateDialogChange(false)}>
               {t("common:cancel")}
             </Button>
@@ -519,7 +519,7 @@ const ConfigKlassen = () => {
             className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
             autoFocus
           />
-          <div className="mt-6 flex justify-end gap-2">
+          <div className="mt-6 flex flex-wrap justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setIsEditDialogOpen(false)}>
               {t("common:cancel")}
             </Button>
@@ -654,10 +654,10 @@ const ConfigKlassen = () => {
               value={editStudentBirthdate}
               max={todayIso}
               onChange={(e) => setEditStudentBirthdate(e.target.value)}
-              className="mt-1 text-lg font-semibold"
+              className="mt-1"
             />
           </div>
-          <div className="mt-6 flex justify-end gap-2">
+          <div className="mt-6 flex flex-wrap justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setIsEditStudentDialogOpen(false)}>
               {t("common:cancel")}
             </Button>

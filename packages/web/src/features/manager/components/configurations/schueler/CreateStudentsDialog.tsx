@@ -198,7 +198,7 @@ const CreateStudentsDialog = ({
                 aria-describedby={
                   tooMany ? "schueler-create-many-error" : "schueler-create-many-hint"
                 }
-                className="mt-1 w-full resize-y rounded-[var(--radius-theme)] border border-hairline bg-surface px-3 py-2 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="mt-1 w-full resize-y rounded-theme border border-hairline bg-surface px-3 py-2 text-base font-semibold text-ink"
               />
               {tooMany ? (
                 <p
@@ -238,7 +238,7 @@ const CreateStudentsDialog = ({
           </>
         )}
 
-        <div className="flex flex-wrap justify-end gap-2 pt-4">
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
           {unfinished && !saving && (
             <Button
               type="button"

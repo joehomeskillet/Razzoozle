@@ -2,6 +2,50 @@
 @import "./tokens.generated.css";
 @plugin "@tailwindcss/forms";
 
+/* Keep Tailwind's unguarded utility out of the Chrome 100 / iOS 16 bundle. */
+@source not inline("text-balance");
+@supports (text-wrap: balance) {
+  .text-balance { text-wrap: balance; }
+}
+
+/* Match Rubik Latin's advances and its 935/250 vertical metrics per 1000 units. */
+@font-face {
+  font-family: "Rubik Arial";
+  src: local("Arial");
+  font-weight: 300 500;
+  size-adjust: 104%;
+  ascent-override: 89.90%;
+  descent-override: 24.04%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Rubik Arial";
+  src: local("Arial Bold");
+  font-weight: 600 900;
+  size-adjust: 104%;
+  ascent-override: 89.90%;
+  descent-override: 24.04%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Rubik Roboto";
+  src: local("Roboto");
+  font-weight: 300 500;
+  size-adjust: 105.6%;
+  ascent-override: 88.54%;
+  descent-override: 23.67%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Rubik Roboto";
+  src: local("Roboto Bold");
+  font-weight: 600 900;
+  size-adjust: 110.8%;
+  ascent-override: 84.39%;
+  descent-override: 22.56%;
+  line-gap-override: 0%;
+}
+
 @theme {
   --ease-console: cubic-bezier(0.16, 1, 0.3, 1);
   --animate-console-enter: console-enter 220ms var(--ease-console) backwards;
@@ -32,7 +76,11 @@
   --color-secondary: #2e1065;
   --color-text: #ffffff;
   --color-accent: #ff9900;
-  --font-display: "Rubik Variable", sans-serif;
+  --font-display: "Rubik Variable", "Rubik Arial", "Rubik Roboto", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --text-stage-title: clamp(2.5rem, 6vh, 6rem);
+  --text-stage-title--line-height: 1.2;
+  --text-stage-value: clamp(1.5rem, 3vh, 2.5rem);
+  --text-stage-label: clamp(1rem, 2.2vh, 1.75rem);
 
   /* One-shot UI motion. Keyframes, because Chrome 100 and iOS 16 have no @starting-style. */
   --animate-screen-in: overlay-in 200ms var(--ease-console);
@@ -137,10 +185,7 @@
 
   /* Star Brand Palette (Epic #1155 / docs/design/star-brand.md §Neue Brand-Tokens).
      New brand-only namespace; existing core/game/status/tier tokens are frozen. */
-  --brand-star-yellow: #FFF525;
-  --brand-star-highlight: #FFFE6A;
   --brand-star-sparkle: #FFE40E;
-  --brand-star-ink: #3F1F0C;
   --brand-star-iris: #C75AE5;
   --brand-star-bubble-cyan: #4CC7F0;
   --brand-star-bubble-coral: #FD996E;
@@ -163,7 +208,6 @@
 
   /* Rank Delta Colors */
   --color-rank-up: var(--rank-up);
-  --color-rank-down: var(--rank-down);
   --color-rank-up-soft: var(--rank-up-soft);
   --color-rank-down-soft: var(--rank-down-soft);
 
@@ -194,6 +238,23 @@
   --color-danger-pressed: var(--danger-pressed);
   --color-brand-accent: var(--color-accent);
   --color-accent-contrast-text: var(--accent-contrast-text);
+  --color-game-fg: var(--game-fg);
+  --color-label-red: var(--label-red);
+  --color-label-red-bg: var(--label-red-bg);
+  --color-label-blue: var(--label-blue);
+  --color-label-blue-bg: var(--label-blue-bg);
+  --color-label-green: var(--label-green);
+  --color-label-green-bg: var(--label-green-bg);
+  --color-label-yellow: var(--label-yellow);
+  --color-label-yellow-bg: var(--label-yellow-bg);
+  --color-label-purple: var(--label-purple);
+  --color-label-purple-bg: var(--label-purple-bg);
+  --color-label-pink: var(--label-pink);
+  --color-label-pink-bg: var(--label-pink-bg);
+  --color-label-indigo: var(--label-indigo);
+  --color-label-indigo-bg: var(--label-indigo-bg);
+  --color-label-gray: var(--label-gray);
+  --color-label-gray-bg: var(--label-gray-bg);
   --color-ink: var(--ink);
   --color-ink-muted: var(--ink-muted);
   --color-ink-medium: var(--ink-medium);
@@ -216,6 +277,7 @@
   --color-field-cream: var(--color-field-cream);
   --color-field-ink: var(--color-field-ink);
   --radius-theme: var(--radius-theme);
+  --shadow-flat: var(--shadow-flat);
 }
 
 /* Defaults overridden at runtime by the theme (features/theme/apply.ts). */
@@ -331,7 +393,6 @@
      at paint via color-mix, same precedent as --accent-tint above). */
   --brand-star-backdrop-cyan: color-mix(in srgb, var(--brand-star-bubble-cyan) 20%, var(--color-field-cream));
   --brand-star-backdrop-coral: color-mix(in srgb, var(--brand-star-bubble-coral) 18%, var(--color-field-cream));
-  --brand-star-backdrop-pink: color-mix(in srgb, var(--brand-star-bubble-pink) 15%, var(--color-field-cream));
 
   /* Status tokens (D3 console & player state badges). */
   --status-online-bg: #dcfce7;
@@ -375,6 +436,16 @@
   }
 }
 
+@layer components {
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  /* Suppress the second ring from @tailwindcss/forms. */
+  input:focus, select:focus, textarea:focus { box-shadow: none; }
+}
+
 /* Keep hover defaults above rest utilities and below explicit hover/active utilities. */
 @layer utilities {
   @media (hover: hover) {
@@ -415,6 +486,8 @@ body {
   min-height: 100dvh;
   color: var(--color-field-ink);
 }
+
+@utility w-dialog { width: calc(100% - 2rem); }
 
 /* Auto margins centre the dialog without a persistent transform on fixed menus. */
 .dialog-center { inset: 0; height: fit-content; margin: auto; }
@@ -854,10 +927,6 @@ button:not(:disabled, [aria-disabled="true"]),
   background: var(--quiz-range-thumb, var(--color-primary, #7c3aed));
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
 }
-.quiz-range:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
 .quiz-range:disabled {
   cursor: not-allowed;
   opacity: 1;
@@ -909,23 +978,6 @@ button:not(:disabled, [aria-disabled="true"]),
   .nav-scroll::-webkit-scrollbar-thumb:hover {
     background-color: color-mix(in srgb, var(--color-primary), white 35%);
   }
-}
-
-/* Cream game field — warm cream background with soft brand glows (de-clinical).
-   Used by Background.tsx in the `field="cream"` branch and by the cream-converted
-   game surfaces (manager/display/satellite/share/podium/recap). The radial brand
-   tints (primary top-left, accent bottom-right) keep large cream areas from
-   reading as a flat clinical sheet. */
-.cream-field {
-  background: transparent;
-}
-
-.hud-chip-cream {
-  background-color: var(--surface-cream);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-theme);
-  color: var(--color-field-ink);
-  box-shadow: var(--shadow-flat);
 }
 
 /* Mobile stage grid when question media and HUD share a row (QuestionStage.tsx). */
@@ -993,7 +1045,6 @@ button:not(:disabled, [aria-disabled="true"]),
 @media print {
   /* Hide all UI chrome during print */
   body[data-print-credentials] > :not(.credential-print),
-  .no-print,
   [class*="ActionFooter"],
   [class*="nav"],
   [class*="shell"],
@@ -1094,7 +1145,6 @@ button:not(:disabled, [aria-disabled="true"]),
     --accent-contrast: var(--accent-contrast-fallback, rgb(76 39 144));
     --brand-star-backdrop-cyan: rgb(210 233 235);
     --brand-star-backdrop-coral: rgb(246 225 212);
-    --brand-star-backdrop-pink: rgb(243 229 236);
   }
 
   @media screen {
@@ -1122,9 +1172,6 @@ button:not(:disabled, [aria-disabled="true"]),
 @supports not (background-image: linear-gradient(to right in oklab, red, blue)) {
   .bg-gradient-to-r {
     --tw-gradient-position: to right;
-  }
-  .bg-gradient-to-br {
-    --tw-gradient-position: to bottom right;
   }
 }
 

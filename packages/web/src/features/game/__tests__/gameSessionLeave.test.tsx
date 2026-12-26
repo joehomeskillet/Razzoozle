@@ -605,7 +605,7 @@ describe("host route", () => {
     expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
     expect(sent(EVENTS.MANAGER.END_GAME)).toEqual([])
     expect(props.className).toContain("button-stage")
-    expect(props.className).toContain("focus-visible:outline-2")
+    expect(props.className).not.toContain("outline-none")
   })
 
   it("opens the login for this game once the session is confirmed lost", () => {

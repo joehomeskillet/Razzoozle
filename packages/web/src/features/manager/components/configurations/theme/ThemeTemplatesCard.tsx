@@ -116,7 +116,6 @@ const ThemeTemplatesCard = ({
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="min-h-11 sm:min-h-0"
                   type="button"
                   onClick={() => handleApplyTemplate(template)}
                 >
@@ -125,7 +124,6 @@ const ThemeTemplatesCard = ({
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="min-h-11 sm:min-h-0"
                   type="button"
                   onClick={() => handleEditTemplate(template)}
                 >

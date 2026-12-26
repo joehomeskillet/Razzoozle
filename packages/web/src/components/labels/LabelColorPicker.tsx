@@ -11,7 +11,7 @@ const LabelColorPicker = ({ value, onChange }: LabelColorPickerProps) => {
 
   return (
     <div>
-      <label className="block text-sm font-medium text-[var(--ink)] mb-2">
+      <label className="block text-sm font-medium text-ink-muted mb-1">
         {t("manager:labels.colorLabel")}
       </label>
       <div className="flex flex-wrap gap-2">
@@ -28,13 +28,8 @@ const LabelColorPicker = ({ value, onChange }: LabelColorPickerProps) => {
               aria-pressed={value === c.slug}
             >
               <span
-                className="size-8 rounded-full border-2 transition-colors"
+                className={`size-8 rounded-full border-2 transition-colors ${c.dot} ${value === c.slug ? "border-ink ring-2 ring-surface" : "border-hairline"}`}
                 aria-hidden
-                style={{
-                  backgroundColor: `var(--label-${c.slug})`,
-                  borderColor: value === c.slug ? "var(--color-secondary)" : "var(--border-hairline)",
-                  boxShadow: value === c.slug ? "0 0 0 2px white" : "none",
-                }}
               />
             </button>
           )
