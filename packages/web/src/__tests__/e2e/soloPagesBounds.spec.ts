@@ -883,6 +883,35 @@ async function renderPage(page: Page, path: string, colorPrimary?: string, langu
   await page.evaluate(args => (window as unknown as { renderPage: (args: unknown) => Promise<void> }).renderPage(args), { path, subject, colorPrimary, language, liveRole })
 }
 
+test("an assignment shows a slider out of sight before it is sent", async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 })
+  await open(page, assignmentPath)
+  await page.route(`**${assignmentApi}/attempt`, route => route.fulfill({ json: {
+    ...examples.attempt.success[0].body,
+    questions: [{ ...choice, type: "slider", question: longQuestion, min: 0, max: 3000, step: 1, time: 60 }],
+  } }))
+  let answers = 0
+  await page.route(`**${assignmentApi}/answer`, route => {
+    answers += 1
+    return route.fulfill({ json: { questionIndex: 0, correct: true, points: 100, stored: false } })
+  })
+  await startAssignment(page)
+  const slider = page.getByTestId("solo-slider-input")
+  const submit = page.getByTestId("solo-slider-submit")
+  await expect(submit).toBeEnabled()
+  await expect(slider).not.toBeInViewport({ ratio: 1 })
+  const tap = async () => {
+    const at = (await submit.boundingBox())!
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
+  }
+  await tap()
+  await expect(slider).toBeInViewport({ ratio: 1 })
+  await page.waitForTimeout(100)
+  expect(answers).toBe(0)
+  await tap()
+  await expect.poll(() => answers).toBe(1)
+})
+
 test.describe("recap layout", () => {
   for (const [width, height] of [[667, 375], [667, 331], [640, 300]]) {
     test(`shared awards stay reachable by scrolling at ${width}x${height}`, async ({ page }) => {

@@ -125,6 +125,8 @@ beforeEach(() => {
         this.children.splice(this.children.indexOf(sibling), 0, child)
       },
       querySelector: () => null,
+      // Without a layout everything counts as on screen.
+      contains: () => true,
       getBoundingClientRect: () => ({
         width: 0,
         height: 0,
@@ -141,6 +143,7 @@ beforeEach(() => {
     return element
   }
   Object.assign(document, {
+    elementFromPoint: () => null,
     createElementNS: (_namespace: string, tag: string) => document.createElement(tag),
     createTextNode(text: string) {
       return {

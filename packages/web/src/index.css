@@ -987,13 +987,16 @@ button:not(:disabled, [aria-disabled="true"]),
   }
 }
 
-/* A phone held sideways. Upright phones stay below 30rem, also with the keyboard open.
+/* A child's phone held sideways. Upright phones stay below 30rem, also with the keyboard open.
+   A small window of the host or the beamer keeps its own layout.
    Nested, because Chrome 100 drops the single query the build would make of it. */
 @custom-variant phone-sideways {
   @media (height < 40rem) {
     @media (width >= 30rem) {
       @media (width < 64rem) {
-        @slot;
+        &:where(:not([data-audience="presenter"] *, [data-audience="display"] *)) {
+          @slot;
+        }
       }
     }
   }

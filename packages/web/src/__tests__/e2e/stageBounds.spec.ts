@@ -2863,6 +2863,61 @@ test.describe("answers on small phones and sideways", () => {
       })
     }
 
+    const rhine = { type: "slider", question: wordProblem.repeat(2), min: 0, max: 3000, step: 1, unit: "km" }
+    /** Answers that reached the server or, in solo, the check. */
+    const countAnswers = async (page: Page) => {
+      let checks = 0
+      await page.route(checkAnswerUrl, (route) => {
+        checks += 1
+        return route.fulfill({ json: { correct: true, points: 100 } })
+      })
+      return async () => mode === "solo" ? checks : (await sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).length
+    }
+
+    for (const viewport of [SMALL_PHONE, ...SIDEWAYS]) {
+      for (const input of ["touch", "keyboard"]) {
+        test(`a ${mode} slider out of sight is shown before it is sent by ${input} at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+          await openBoard(page, viewport, mode, rhine)
+          const answers = await countAnswers(page)
+          const slider = board.slider(page)
+          const submit = page.getByTestId("stage-action-row").getByRole("button")
+          await expect(submit).toBeEnabled()
+          expect(await hiddenEdges(slider)).not.toEqual([])
+
+          // A tap where the button is. `click()` would scroll first, which a finger does not.
+          const confirm = async () => {
+            const { x, right, y, bottom } = await box(submit)
+            return input === "touch" ? page.mouse.click((x + right) / 2, (y + bottom) / 2) : page.keyboard.press("Enter")
+          }
+          if (input === "keyboard") await submit.evaluate((el) => el.focus({ preventScroll: true }))
+          await confirm()
+          await shoot(page, `j4/regler-gezeigt-${mode}-${input}-${viewport.width}x${viewport.height}`)
+          expect(await hiddenEdges(slider)).toEqual([])
+          expect(await hiddenEdges(page.getByTestId("slider-value-display"))).toEqual([])
+          await page.waitForTimeout(100)
+          expect(await answers()).toBe(0)
+          await expect(submit).toBeEnabled()
+
+          await confirm()
+          await expect.poll(answers).toBe(1)
+        })
+      }
+    }
+
+    for (const height of [170, 200, 232]) {
+      test(`a ${mode} slider can be sent in a window ${height}px high`, async ({ page }) => {
+        await openBoard(page, { width: 568, height }, mode, rhine)
+        const answers = await countAnswers(page)
+        const submit = page.getByTestId("stage-action-row").getByRole("button")
+        await expect(submit).toBeEnabled()
+        await submit.click()
+        await page.waitForTimeout(100)
+        expect(await answers()).toBe(0)
+        await submit.click()
+        await expect.poll(answers).toBe(1)
+      })
+    }
+
     for (const locale of Object.keys(gameLocales)) {
       test(`${mode} answers fit a small phone upright and sideways in ${locale}`, async ({ page }) => {
         for (const viewport of [SMALL_PHONE, SIDEWAYS[0]!]) {
@@ -2932,6 +2987,50 @@ test.describe("answers on small phones and sideways", () => {
       expect(mark.bottom).toBeLessThanOrEqual(frame.bottom)
       expect(mark.y).toBeGreaterThanOrEqual((await box(tile.getByRole("img"))).bottom - 4)
     })
+  }
+
+  test("a solo slider out of sight is still sent when the time is up", async ({ page }) => {
+    await page.clock.install()
+    await openBoard(page, SIDEWAYS[0]!, "solo", { type: "slider", question: wordProblem.repeat(2), min: 0, max: 3000, step: 1 })
+    await page.route(checkAnswerUrl, (route) => route.fulfill({ json: { correct: true, points: 100 } }))
+    const slider = page.getByTestId("solo-slider-input")
+    await slider.fill("1230")
+    await page.getByTestId("question-text").evaluate((el) => el.scrollIntoView({ block: "start" }))
+    expect(await hiddenEdges(slider)).not.toEqual([])
+    const request = page.waitForRequest(checkAnswerUrl)
+    await page.clock.fastForward(31_000)
+    expect((await request).postDataJSON()).toMatchObject({ answerId: 1230 })
+  })
+
+  for (const beamer of [false, true]) {
+    for (const viewport of [{ width: 667, height: 375 }, { width: 844, height: 390 }]) {
+      test(`a small ${beamer ? "beamer" : "host"} window keeps its own layout at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+        const answers = ["Rhein", "Donau", "Rhone", "Aare"]
+        for (const question of [
+          { type: "slider", min: 0, max: 3000, step: 1, unit: "km" },
+          { type: "multiple-select", answers },
+          { type: "choice", answers },
+        ]) {
+          await openStage(page, viewport, {
+            status: "SELECT_ANSWER", manager: true, beamer,
+            data: { time: 30, totalPlayer: 30, question: "Wie lang ist der Rhein?", ...question },
+          })
+          await expect(page.getByTestId("question-text")).toBeVisible()
+          // What the classes for a phone held sideways change here.
+          expect(await page.evaluate(() => {
+            const all = [...document.querySelectorAll<HTMLElement>("#root *")]
+            const layout = () => all.map((el) => {
+              const { x, y, width, height } = el.getBoundingClientRect()
+              return [x, y, width, height].map(Math.round).join(" ")
+            })
+            const before = layout()
+            for (const el of all) el.classList.remove(...[...el.classList].filter((name) => name.startsWith("phone-sideways:")))
+            const after = layout()
+            return all.filter((_, i) => before[i] !== after[i]).map((el) => el.className)
+          }), question.type).toEqual([])
+        }
+      })
+    }
   }
 
   for (const viewport of SIDEWAYS) {

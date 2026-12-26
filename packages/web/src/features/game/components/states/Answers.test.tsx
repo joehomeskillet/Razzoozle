@@ -1059,6 +1059,8 @@ it("calls a slider answer submitted only once the server has it", () => {
     ...choiceQuestion, type: "slider", min: 0, max: 10,
   }
   const container = renderPage(slider)
+  // The slider is on screen.
+  Object.assign(document, { elementFromPoint: () => byTestId(container, "slider-input") })
   const label = () => byTestId(container, "slider-submit").textContent
   expect(label()).toBe("game:slider.submit")
 
