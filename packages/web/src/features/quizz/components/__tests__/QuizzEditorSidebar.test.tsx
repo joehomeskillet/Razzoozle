@@ -279,6 +279,23 @@ describe("card actions", () => {
     expect(c.id).not.toBe(b.id)
   })
 
+  it("moves the focus to the open card after a deletion and to a copy", () => {
+    mountEditor(
+      <QuizzEditorSidebar />,
+      ["A", "B", "C"].map((q) => choice(q)),
+    )
+    const [a, b] = editor.questions
+    perform(() => editor.setCurrentIndex(1))
+    deleteSlide(2)
+    expect(editor.currentQuestion.id).toBe(a.id)
+    expect(focused).toEqual([`slide-${a.id}`])
+
+    click(findAll((p) => p["aria-label"] === "quizz:question.duplicateQuestion")[0])
+    expect(editor.currentQuestion.id).not.toBe(a.id)
+    expect(focused.at(-1)).toBe(`slide-${editor.currentQuestion.id}`)
+    expect(b.id).not.toBe(editor.currentQuestion.id)
+  })
+
   it("does not steal the focus when the only question cannot be deleted", () => {
     mountEditor(<QuizzEditorSidebar />, [choice("A")])
     selectSlide(1)
@@ -398,6 +415,45 @@ describe("saving to the catalog", () => {
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       "quizz:slideLabel 2: errors:quizz.questionEmpty",
     )
+    expect(editor.currentIndex).toBe(1)
+  })
+
+  const items = [{ id: "a", label: "Ei" }, { id: "b", label: "Raupe" }]
+  const sequencing = choice("Falter", undefined, {
+    type: "sequencing", answers: undefined, solutions: undefined, items, correctOrder: ["a", "b"],
+  })
+
+  it("takes text along that was typed but not added yet", () => {
+    const sentence = choice("Satz", undefined, {
+      type: "sentence-builder", answers: undefined, solutions: undefined, chunks: ["Ich", "gehe", "heim"],
+    })
+    mountEditor(<QuizzEditorSidebar />, [sequencing, sentence])
+    perform(() => editor.updateQuestion(0, { sequencingDraft: "Puppe" }))
+    perform(() => editor.updateQuestion(1, { sentenceDraft: "Der Hund bellt" }))
+    selectSlide(1)
+    selectSlide(2)
+    saveSelected()
+    fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "1" })
+
+    const [first, second] = emitted(EVENTS.CATALOG.ADD).map(({ entry }) => entry.question)
+    expect(first.items).toEqual([...items, { id: expect.any(String), label: "Puppe" }])
+    expect(second.chunks).toEqual(["Der", "Hund", "bellt"])
+    // The editor shows what was saved.
+    expect(editor.questions[0]).toMatchObject({ items: first.items, sequencingDraft: undefined })
+  })
+
+  it.each([
+    [{ sequencingDraft: "Raupe" }, "errors:quizz.sequencingDuplicateLabel"],
+    [{ mediaUrlDraft: "https://example.org/a.png" }, "errors:quizz.mediaTypePending"],
+  ])("opens the question whose typed entry cannot be taken over (%j)", (typed, message) => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A"), sequencing])
+    perform(() => editor.updateQuestion(1, typed))
+    selectSlide(1)
+    selectSlide(2)
+    saveSelected()
+
+    expect(emitted(EVENTS.CATALOG.ADD)).toEqual([])
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(`quizz:slideLabel 2: ${message}`)
     expect(editor.currentIndex).toBe(1)
   })
 

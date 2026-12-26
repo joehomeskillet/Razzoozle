@@ -88,6 +88,8 @@ const editorField = (question: Question, { path, message }: FieldError, compacte
   if ((question.type as string) === "vokabelliste") {
     return { path: ["vokabel"], message: "quizz:vokabel.createFirst" }
   }
+  // Not chosen yet, as in a pair that took over its options.
+  if (message === "errors:quizz.slotCorrectIndex") return { path, message: "errors:quizz.noSolution" }
   if (!path.length) {
     path.push(({
       "errors:quizz.sliderMissing": question.min == null ? "min" : question.max == null ? "max" : "correct",

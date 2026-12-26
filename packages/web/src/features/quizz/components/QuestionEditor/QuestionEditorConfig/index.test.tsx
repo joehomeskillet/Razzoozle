@@ -53,6 +53,10 @@ vi.mock("@razzoozle/web/features/quizz/components/QuestionEditorAIAssist", () =>
   default: () => null,
 }))
 
+vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor/editorParts", () => ({
+  QUESTION_TEXT_ID: "question-text",
+}))
+
 // Now import the component after mocks are set up
 import QuestionEditorConfig from "./index"
 

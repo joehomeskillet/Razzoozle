@@ -72,6 +72,10 @@ interface CurrentQuestion {
   hotspotSpace?: "image" | "frame"
   vokabel?: VokabelDraft
   question?: string
+  media?: object
+  mediaUrlDraft?: string
+  sentenceDraft?: string
+  sequencingDraft?: string
 }
 
 /**
@@ -265,7 +269,7 @@ function specificFields(
     case "sequencing":
       return { type: "sequencing", items: [], correctOrder: [] }
     case "mathematik":
-      return { type: "mathematik", correct: 0, tolerance: 0.1, decimals: 2 }
+      return { type: "mathematik", tolerance: 0.1, decimals: 2 }
     case "wortarten":
       return {
         type: "wortarten",
@@ -382,6 +386,13 @@ function isUntouchedDraft(current: CurrentQuestion, seed: Partial<Question>): bo
   return true
 }
 
+/** Nothing was entered into the question yet, so there is nothing to bring back. */
+export function isBlankQuestion(current: CurrentQuestion, options?: TypePatchOptions): boolean {
+  const { question, media, mediaUrlDraft, sentenceDraft, sequencingDraft } = current
+  return isValueEmpty([question, media, mediaUrlDraft, sentenceDraft, sequencingDraft]) &&
+    isUntouchedDraft(current, projectType({}, current.type ?? "choice", options))
+}
+
 /**
  * Fields whose teacher-entered content the patch would discard.
  * A value counts when it is non-empty and, on an empty draft, it is not the
@@ -394,8 +405,7 @@ export function getClearedNonEmptyFields(
   options?: TypePatchOptions,
 ): string[] {
   const seed = projectType({}, current.type ?? "choice", options)
-  const untouched = isUntouchedDraft(current, seed) &&
-    (current.type !== "mathematik" || isValueEmpty(current.question))
+  const untouched = isUntouchedDraft(current, seed)
   const cleared: string[] = []
 
   for (const key of Object.keys(patch)) {

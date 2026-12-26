@@ -436,7 +436,7 @@ const TemplatePickerDialog = ({
         title={t("manager:templates.deleteConfirm.title", {
           defaultValue: "Template löschen",
         })}
-        description={t("manager:templates.deleteConfirm.body")}
+        description={t("manager:quizz.deleteConfirm", { name: templateToDelete?.name })}
         confirmLabel={t("common:delete", { defaultValue: "Löschen" })}
         onConfirm={handleConfirmDelete}
       />

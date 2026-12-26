@@ -1345,7 +1345,6 @@
     },
     "deleteConfirm": {
       "title": "Delete template?",
-      "body": "Template will be permanently deleted. This cannot be undone.",
       "confirm": "Delete"
     },
     "saved": "Template saved",
