@@ -109,7 +109,7 @@ const MediaEmptyCard = ({
         <p
           id={hintId}
           role={isMissing ? "alert" : undefined}
-          className={clsx("text-sm", isMissing ? "font-medium text-status-offline-text" : "text-ink-subtle")}
+          className={clsx("min-w-0 flex-1 basis-40 text-sm", isMissing ? "font-medium text-status-offline-text" : "text-ink-subtle")}
         >
           {imageRequired ? t("errors:quizz.dropPinMediaRequired") : t("quizz:question.addMediaHint")}
         </p>

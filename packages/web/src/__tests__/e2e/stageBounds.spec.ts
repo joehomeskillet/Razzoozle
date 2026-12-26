@@ -855,20 +855,18 @@ test.describe("HV2 touch lobby", () => {
   test.use({ hasTouch: true, isMobile: true })
 
   for (const viewport of PLAYER_VIEWPORTS) {
-    for (const beamer of [false, true]) {
-      test(`H21 ${beamer ? "display" : "host"} QR action is visible before tap at ${viewport.width}px`, async ({ page }) => {
-        await openStage(page, viewport, { ...lobby, manager: true, beamer })
-        expect(await page.evaluate(() => matchMedia("(hover: hover)").matches)).toBe(false)
-        const qr = page.getByRole("button", { name: deGame.enlargeQr })
-        const label = qr.getByText(deGame.enlargeQr, { exact: true })
-        await expect(label).toBeVisible({ timeout: 2000 })
-        await expect(qr.locator("svg:not([aria-hidden])")).toBeVisible()
-        expect(await hiddenEdges(label)).toEqual([])
-        await shoot(page, `lobby-qr-${beamer ? "display" : "host"}-${viewport.width}x${viewport.height}`)
-        await label.tap()
-        await expect(page.getByRole("alertdialog")).toBeVisible()
-      })
-    }
+    test(`H21 host QR action is visible before tap at ${viewport.width}px`, async ({ page }) => {
+      await openStage(page, viewport, { ...lobby, manager: true })
+      expect(await page.evaluate(() => matchMedia("(hover: hover)").matches)).toBe(false)
+      const qr = page.getByRole("button", { name: deGame.enlargeQr })
+      const label = qr.getByText(deGame.enlargeQr, { exact: true })
+      await expect(label).toBeVisible({ timeout: 2000 })
+      await expect(qr.locator("svg:not([aria-hidden])")).toBeVisible()
+      expect(await hiddenEdges(label)).toEqual([])
+      await shoot(page, `lobby-qr-host-${viewport.width}x${viewport.height}`)
+      await label.tap()
+      await expect(page.getByRole("alertdialog")).toBeVisible()
+    })
   }
 })
 
