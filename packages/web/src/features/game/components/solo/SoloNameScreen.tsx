@@ -44,10 +44,8 @@ const NameScreen = ({ subject, hint, studyAction, invalidName, onStart }: NameSc
   }
 
   const handleBlur = () => {
-    const validationError = parseName(name).errorKey
-    if (validationError) {
-      setErrorKey(validationError)
-    }
+    const parsed = parseName(name)
+    if (parsed.name) setErrorKey(parsed.errorKey)
   }
 
   const handleInputChange = (value: string) => {
@@ -91,6 +89,7 @@ const NameScreen = ({ subject, hint, studyAction, invalidName, onStart }: NameSc
               value={name}
               onChange={(e) => handleInputChange(e.target.value)}
               onBlur={handleBlur}
+              aria-label={t("game:solo.enterName")}
               placeholder={t("game:solo.enterName")}
               autoFocus
               autoComplete="off"

@@ -357,6 +357,7 @@ const ConfigProfile = () => {
                     </span>
                     <span
                       className={providerStatusClass(configured)}
+                      role="img"
                       aria-label={
                         configured
                           ? t("manager:profile.aiKeys.configured")

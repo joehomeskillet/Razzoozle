@@ -71,7 +71,7 @@ const RoundRecapCard = ({ award, highlight = false }: Props) => {
       </p>
 
       <Avatar src={award.winnerAvatar} name={award.winnerName} size={40} />
-      <p className="font-black text-[color:var(--color-field-ink)]">
+      <p className="max-w-full font-bold wrap-anywhere text-field-ink">
         {award.winnerName}
       </p>
 

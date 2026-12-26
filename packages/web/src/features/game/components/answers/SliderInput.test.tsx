@@ -53,9 +53,9 @@ describe("SliderInput Characterization & Parity Tests", () => {
     expect(html).toContain('aria-valuenow="50"')
   })
 
-  it("characterizes RED failure: missing midpoint tick mark rendering", () => {
+  it("renders the actual midpoint as its own label", () => {
     const html = renderToStaticMarkup(<SliderInput {...defaultProps} />)
-    expect(html).toContain("<span>50</span>")
+    expect(html).toMatch(/<span\b[^>]*>50<\/span>/)
   })
 
   it("renders disabled state on input and submit button", () => {

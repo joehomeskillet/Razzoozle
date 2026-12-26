@@ -7,6 +7,8 @@
     "copied": "Link kopiert",
     "loading": "Endstand wird geladen",
     "notFound": "Diesen Endstand gibt es nicht mehr. Vielleicht wurde er entfernt.",
+    "timeout": "Der Endstand konnte noch nicht geladen werden.",
+    "shareLink": "Teilen",
     "rank": "Platz {{rank}}",
     "points": "{{count}} Punkte",
     "playSelf": "Selbst spielen",

@@ -13,8 +13,8 @@ const SoloMessageCard = ({
   testId,
   children,
 }: PropsWithChildren<SoloMessageCardProps>) => (
-  <section className="flex min-h-dvh flex-col items-center justify-center bg-field-cream px-4 py-6">
-    <div className="w-full max-w-md rounded-[var(--radius-theme)] border border-hairline bg-surface p-5 text-center shadow-[var(--shadow-flat)] sm:p-8">
+  <section className="flex h-dvh touch-pan-y touch-pinch-zoom flex-col overflow-y-auto bg-field-cream px-4 py-6">
+    <div className="m-auto w-full max-w-md shrink-0 rounded-theme border border-hairline bg-surface p-4 text-center wrap-anywhere shadow-[var(--shadow-flat)] sm:p-8">
       <p role={role} data-testid={testId} className="text-xl font-bold text-field-ink">
         {message}
       </p>

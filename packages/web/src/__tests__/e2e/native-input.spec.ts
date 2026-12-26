@@ -98,6 +98,15 @@ test("shows the translated field error when Enter submits a short solo name", as
   await expect(page).toHaveTitle("Mi")
 })
 
+test("leaving an untouched solo name field does not show an error", async ({ page }) => {
+  const name = page.getByRole("textbox")
+  await expect(name).toHaveAccessibleName("Dein Name")
+  await name.focus()
+  await page.keyboard.press("Tab")
+  await expect(name).toHaveAttribute("aria-invalid", "false")
+  await expect(name).not.toHaveAttribute("aria-describedby")
+})
+
 test("keeps the hint of a focused button when the mouse leaves it", async ({
   page,
 }) => {

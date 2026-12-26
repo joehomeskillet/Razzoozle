@@ -147,9 +147,15 @@ const SharePage = ({ id }: Props) => {
   const { connect, isConnected, socket } = useSocket()
   const { t, i18n } = useTranslation()
   const reducedMotion = useReducedMotion()
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function"
 
-  const [result, setResult] = useState<SharedResult | null>(null)
-  const [notFound, setNotFound] = useState(false)
+  const [loaded, setLoaded] = useState<SharedResult | null>(null)
+  const [notFoundId, setNotFoundId] = useState<string | null>(null)
+  const [timedOutId, setTimedOutId] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const result = loaded?.id === id ? loaded : null
+  const notFound = !result && notFoundId === id
+  const timedOut = timedOutId === id
 
   // Post-game recap reveal — mirror the live Podium pattern: when the shared
   // result carries superlatives, play the RecapSequence overlay BEFORE the
@@ -169,23 +175,19 @@ const SharePage = ({ id }: Props) => {
     connect()
   }, [connect])
 
-  useEffect(() => {
-    if (isConnected) {
-      socket.emit(EVENTS.RESULTS.GET_SHARED, id)
-    }
-  }, [isConnected, socket, id])
-
   const handleSharedData = useCallback(
     (data: SharedResult) => {
       if (data && data.id === id) {
-        setResult(data)
-        setNotFound(false)
+        setLoaded(data)
       }
     },
     [id],
   )
 
   useEvent(EVENTS.RESULTS.SHARED_DATA, handleSharedData)
+  useEvent(EVENTS.RESULTS.SHARED_NOT_FOUND, (missingId) => {
+    if (missingId === id) setNotFoundId(id)
+  })
 
   // Award-reveal confetti — fires once via the shared celebration adapter
   // instead of mounting a persistent react-confetti canvas. `result` only
@@ -200,17 +202,12 @@ const SharePage = ({ id }: Props) => {
   }, [result, reducedMotion])
 
   useEffect(() => {
-    // Only arm the not-found timer once we're actually connected and still have
-    // no result — arming before connection would flash "not found" during the
-    // initial socket handshake. Cleared on unmount or when data arrives.
-    if (result || !isConnected) return
-
-    const timer = setTimeout(() => {
-      setNotFound(true)
-    }, 6000)
-
+    if (result || notFound) return
+    setTimedOutId(null)
+    if (isConnected) socket.emit(EVENTS.RESULTS.GET_SHARED, id)
+    const timer = setTimeout(() => setTimedOutId(id), 6000)
     return () => clearTimeout(timer)
-  }, [id, result, isConnected])
+  }, [id, result, notFound, isConnected, socket, attempt])
 
   const formattedDate = useMemo(() => {
     if (!result?.date) return ""
@@ -236,7 +233,7 @@ const SharePage = ({ id }: Props) => {
   }
 
   const handleShareClick = async () => {
-    if (navigator.share) {
+    if (canShare) {
       try {
         await navigator.share({
           title: result?.subject || t("results:share.shareTitle", { defaultValue: "Standings" }),
@@ -252,14 +249,21 @@ const SharePage = ({ id }: Props) => {
     }
   }
 
-  if (notFound) {
+  if (!result && (notFound || timedOut)) {
     return (
       <Background field="cream" scrollable>
         <div className="z-10 mx-auto flex w-full max-w-md flex-col items-center gap-4 rounded-[var(--radius-theme)] border border-hairline bg-surface p-8 text-center shadow-[var(--shadow-flat)]">
           <p role="alert" className="text-base font-semibold leading-relaxed text-field-ink">
-            {t("results:share.notFound")}
+            {t(notFound ? "results:share.notFound" : "results:share.timeout")}
           </p>
-          <Button onClick={() => navigate({ to: "/" })}>{t("common:home")}</Button>
+          {notFound ? (
+            <Button onClick={() => navigate({ to: "/" })}>{t("common:home")}</Button>
+          ) : (
+            <Button onClick={() => {
+              if (!isConnected) connect()
+              setAttempt((previous) => previous + 1)
+            }}>{t("common:offlinePage.retry")}</Button>
+          )}
         </div>
       </Background>
     )
@@ -426,7 +430,7 @@ const SharePage = ({ id }: Props) => {
             className="mt-8 rounded-2xl"
           >
             <Share2 className="size-5" aria-hidden />
-            <span>{t("results:share.copyLink")}</span>
+            <span>{t(canShare ? "results:share.shareLink" : "results:share.copyLink")}</span>
           </Button>
 
           {/* ── Host-conversion CTA ── A stranger landing on /r/:id can spin up

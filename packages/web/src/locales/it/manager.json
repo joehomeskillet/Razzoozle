@@ -443,6 +443,7 @@
       "saved": "Modello salvato"
     },
     "animatedBg": {
+      "uploadDisabled": "Sfondo animato attivo",
       "color": "Colore di sfondo",
       "mode": {
         "animated": "Animato",
@@ -1228,11 +1229,15 @@
       "confirm": "Questo codice verrà eseguito su ogni dispositivo connesso. Salva solo codice attendibile.",
       "title": "Override JavaScript",
       "description": "JavaScript libero eseguito su ogni dispositivo connesso.",
-      "placeholder": "// console.log(window.razzoozle.theme)",
+      "label": "Codice JavaScript",
+      "placeholder": "// Codice JavaScript\nconsole.log(window.razzoozle.theme)",
       "warning": "⚠ Questo JavaScript viene eseguito su ogni dispositivo del giocatore — incolla solo codice attendibile (rischio di XSS archiviato).",
       "save": "Salva JavaScript"
     },
     "transfer": {
+      "downloading": "Esportazione in corso …",
+      "uploading": "Importazione in corso …",
+      "resetting": "Ripristino in corso …",
       "title": "Trasferisci scheletro",
       "description": "Esporta il design completo (token, CSS, JS, risorse) come ZIP o importa uno scheletro preparato.",
       "download": "Scarica scheletro",
@@ -1247,10 +1252,13 @@
     "css": {
       "title": "Override CSS",
       "description": "CSS libero caricato oltre al tema su tutti i dispositivi.",
-      "placeholder": "/* :root { --team-red: #ff0000 } */",
+      "label": "Codice CSS",
+      "placeholder": "/* Codice CSS */\nbody {\n  font-weight: 400;\n}",
       "save": "Salva CSS"
     },
     "toast": {
+      "copyFailed": "Impossibile copiare il codice",
+      "exported": "Scheletro esportato",
       "cssSaved": "CSS salvato",
       "jsSaved": "JavaScript salvato",
       "reset": "Ripristinato alle impostazioni predefinite",
@@ -1279,6 +1287,12 @@
     "selectedOfTotal": "{{selected}} di {{total}} selezionati"
   },
   "templates": {
+    "categories": {
+      "language": "Lingue",
+      "science": "Scienze",
+      "history": "Storia",
+      "math": "Matematica"
+    },
     "title": "Modelli",
     "use": "Usa",
     "draft": "Bozza",
@@ -1301,6 +1315,11 @@
     "create": "Nuovo modello",
     "saveAsTemplate": "Salva come modello",
     "form": {
+      "rename": "Rinomina il modello",
+      "namePlaceholder": "Nome del modello",
+      "nameRequired": "Inserisci un nome.",
+      "descriptionPlaceholder": "Breve descrizione",
+      "tagsPlaceholder": "Per esempio, grammatica, livello A2",
       "name": "Nome",
       "category": "Categoria",
       "description": "Descrizione",
@@ -1327,6 +1346,7 @@
     "seasonInsufficientQuestions": "Le stagioni richiedono almeno 4 domande con punteggio. Questa partita si gioca senza stagioni."
   },
   "cap": {
+    "invalid": "Inserisci un numero intero da 1 a 200.",
     "title": "Limite di partecipanti",
     "subtitle": "Numero massimo di giocatori simultanei nella sessione",
     "unlimited": "Illimitato",

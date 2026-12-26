@@ -98,13 +98,14 @@ function GardenStaticFallback({
   fallback,
   reason,
 }: StaticFallbackProps) {
+  const { t } = useTranslation()
   return (
     <div
       data-testid="garden-static-fallback"
       data-fallback-reason={reason}
       className="bg-surface relative h-full w-full overflow-hidden"
       role="region"
-      aria-label="Flower Battle garden scene (static)"
+      aria-label={t("experience_hud:display.flowerGardenStatic")}
     >
       {fallback ?? (
         <FlowerGardenScene
@@ -324,7 +325,7 @@ export function GardenBattleCanvasHost({
     >
       testId="garden-battle-canvas-host"
       canvasTestId="garden-pixi-canvas"
-      ariaLabel="Flower Battle garden scene"
+      ariaLabel={t("experience_hud:display.flowerGardenScene")}
       className={className}
       quality={quality}
       seed={seed}

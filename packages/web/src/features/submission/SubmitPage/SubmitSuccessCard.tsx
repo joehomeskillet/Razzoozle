@@ -2,6 +2,7 @@ import Button from "@razzoozle/web/components/Button"
 import type { TFunction } from "i18next"
 import { CheckCircle2 } from "lucide-react"
 import { motion } from "motion/react"
+import { useEffect, useRef } from "react"
 
 interface SubmitSuccessCardProps {
   reducedMotion: boolean | null
@@ -14,6 +15,9 @@ const SubmitSuccessCard = ({
   t,
   handleReset,
 }: SubmitSuccessCardProps) => {
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => heading.current?.focus(), [])
+
   return (
     <motion.div
       initial={reducedMotion ? false : { opacity: 0, scale: 0.96, y: 12 }}
@@ -35,7 +39,7 @@ const SubmitSuccessCard = ({
       >
         <CheckCircle2 className="size-10" strokeWidth={2.5} />
       </motion.div>
-      <h2 className="text-2xl font-bold text-gray-800">
+      <h2 ref={heading} tabIndex={-1} className="text-2xl font-bold text-gray-800">
         {t("submit:success.title")}
       </h2>
       <p className="text-sm leading-6 text-gray-600">

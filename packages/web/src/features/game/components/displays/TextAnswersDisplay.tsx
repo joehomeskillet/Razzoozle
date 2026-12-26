@@ -38,7 +38,7 @@ const TextAnswersDisplay = ({
           {accepted.map((a) => (
             <span
               key={a}
-              className="text-field-ink rounded-full bg-[var(--state-correct-soft)] px-4 py-2 text-base font-semibold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
+              className="min-w-0 max-w-full rounded-full bg-state-correct-soft px-4 py-2 text-base font-semibold wrap-anywhere text-field-ink md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
             >
               {a}
             </span>
@@ -73,7 +73,7 @@ const TextAnswersDisplay = ({
                     : "border border-[var(--border-hairline)] bg-white text-[color:var(--color-field-ink)]/70",
                 )}
               >
-                <span className="font-semibold">{text}</span>
+                <span className="min-w-0 font-semibold wrap-anywhere">{text}</span>
                 <span className="ml-4 flex shrink-0 items-center gap-2 font-bold">
                   {count}
                   {isMatch && (

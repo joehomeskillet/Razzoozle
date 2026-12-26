@@ -271,7 +271,10 @@ test.beforeAll(async () => {
             if (status === "DISPLAY_REGISTER") await loadRouteTranslations("/display/")
             useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", players })
             if (options.manager) useManagerStore.getState().setStatus(status, options.data)
-            usePlayerStore.setState({ gameId: "game-1", player: { username: "Lena", points: 0 } })
+            usePlayerStore.setState({
+              gameId: "game-1",
+              player: options.player ?? { username: "Lena", points: 0 },
+            })
             if (status === "PARTY") {
               localStorage.setItem("player_token:game-1", "fixture-token")
               usePlayerStore.getState().setStatus("WAIT", { text: "game:waitingForPlayers" })
@@ -321,6 +324,7 @@ interface Stage {
   overlay?: boolean
   presenterLayout?: "normal" | "experience-immersive"
   players?: unknown[]
+  player?: { username: string; points: number }
   locale?: string
   /** Theme fields that differ from the default theme. */
   theme?: Partial<Theme>
@@ -430,6 +434,70 @@ const STAGE_VIEWPORTS = [
 const PHONE = { width: 375, height: 667 }
 const PHONE_390 = { width: 390, height: 844 }
 const PLAYER_VIEWPORTS = [PHONE, PHONE_390, { width: 440, height: 956 }]
+
+for (const viewport of [{ width: 320, height: 568 }, ...PLAYER_VIEWPORTS, STAGE_VIEWPORTS[0]!, STAGE_VIEWPORTS[2]!]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  test(`FB1 question wraps and a long player name leaves the score visible at ${size}`, async ({ page }) => {
+    await openStage(page, viewport, {
+      status: "SHOW_QUESTION",
+      data: { question: "W".repeat(60), cooldown: 5 },
+      player: { username: "W".repeat(20), points: 98765 },
+    })
+    const heading = page.getByTestId("question-text")
+    await expect(heading).toBeVisible()
+    expect(await heading.evaluate((element) =>
+      element.scrollWidth <= element.clientWidth + 1,
+    )).toBe(true)
+    const score = page.getByTestId("player-footer").getByText("98765", { exact: true })
+    await expect(score).toBeVisible()
+    expect(await hiddenEdges(score)).toEqual([])
+  })
+
+  test(`FB1 a long free-text response leaves its count visible at ${size}`, async ({ page }) => {
+    const text = "W".repeat(200)
+    await openStage(page, viewport, {
+      status: "SHOW_RESPONSES", manager: true, beamer: true,
+      data: { type: "type-answer", question: "Antwort?", acceptedAnswers: ["A".repeat(200)], textResponses: { [text]: 19 } },
+    })
+    const entry = page.getByText(text, { exact: true })
+    await expect(entry).toBeVisible()
+    expect(await entry.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+    const count = entry.locator("..").getByText("19", { exact: true })
+    expect((await box(count)).right).toBeLessThan(viewport.width)
+  })
+
+  test(`FB1 slider midpoint sits under the middle of its track at ${size}`, async ({ page }) => {
+    await openBoard(page, viewport, "live", {
+      ...choiceQuestion, question: "Zahl wählen", type: "slider", min: 0, max: 10000,
+    })
+    const track = await box(page.getByTestId("slider-input"))
+    const mid = page.getByText("5000", { exact: true }).last()
+    const center = await mid.evaluate((label) => {
+      const range = document.createRange()
+      range.selectNodeContents(label)
+      const rect = range.getBoundingClientRect()
+      return rect.left + rect.width / 2
+    })
+    expect(Math.abs(center - (track.x + track.width / 2))).toBeLessThan(2)
+  })
+}
+
+test("FB1 the word-class picker scrolls on a short screen", async ({ page }) => {
+  await openBoard(page, { width: 568, height: 240 }, "live", {
+    ...choiceQuestion,
+    type: "wortarten",
+    question: "Welche Wortart?",
+    tokens: ["Heute", "regnet", "es"],
+    posSet: ["Adverb", "Verb", "Nomen", "Artikel", "Adjektiv", "Pronomen", "Partikel", "Präposition"],
+  })
+  await page.getByTestId("wortarten-token-0").click()
+  const sheet = page.getByTestId("wortarten-sheet")
+  const option = sheet.getByRole("button").last()
+  expect((await box(sheet)).y).toBeGreaterThanOrEqual(0)
+  await option.click()
+  await expect(page.getByTestId("wortarten-token-0")).toHaveAccessibleName(/Heute.*Präposition/)
+})
 
 async function hoverInPlace(target: Locator) {
   await target.hover()
@@ -856,7 +924,13 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     await expect(selector).toBeVisible()
     await shoot(page, `vote-answered-${size}`)
     expect(await hiddenEdges(page.getByTestId("answer-submitted"))).toEqual([])
-    await selector.getByRole("radio", { name: deGame.pyramid.confidence.levels.high }).click()
+    const low = selector.getByRole("radio", { name: deGame.pyramid.confidence.levels.low })
+    const high = selector.getByRole("radio", { name: deGame.pyramid.confidence.levels.high })
+    await low.focus()
+    await page.keyboard.press("ArrowLeft")
+    await expect(high).toBeFocused()
+    await expect(high).toBeChecked()
+    expect(await sent(page, EVENTS.PLAYER.SELECT_CONFIDENCE)).toEqual([])
     await page.getByRole("button", { name: deGame.pyramid.confidence.submit }).click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECT_CONFIDENCE)).toEqual([
       { gameId: "game-1", playerToken: "fixture-token", confidence: "high" },
@@ -880,18 +954,23 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
   })
 
   const type = (["type-answer", "brainstorm", "word-cloud"] as const)[index]
-  test(`${type} validates UTF-8 length and retries a rejected answer at ${size}`, async ({ page }) => {
+  test(`${type} validates its length and retries a rejected answer at ${size}`, async ({ page }) => {
     await openBoard(page, viewport, "live", { ...choiceQuestion, type, answers: [] })
     const input = page.getByTestId(`${type}-input`)
     const submit = page.getByTestId(`${type}-submit`)
-    const oversized = "答".repeat(134)
+    const oversized = "答".repeat(type === "type-answer" ? 201 : 134)
     await input.fill(oversized)
-    await submit.click()
+    if (type === "type-answer") {
+      await expect(submit).toBeDisabled()
+      await input.press("Enter")
+    } else {
+      await submit.click()
+    }
     await expect(input).toHaveAccessibleDescription(deErrors.game.answerTextTooLong)
     await expect(input).toHaveValue(oversized)
     expect(await sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([])
 
-    const draft = `${"答".repeat(133)}a`
+    const draft = `${"答".repeat(type === "type-answer" ? 199 : 133)}a`
     await input.fill(draft)
     await submit.click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([
@@ -1312,8 +1391,7 @@ for (const viewport of STAGE_VIEWPORTS) {
           part.y < rect.bottom,
       )
       expect(covered, (await avatar.textContent()) ?? "").toEqual([])
-      // The idle bob lifts avatars by 9px (lobby-bob in index.css).
-      expect(rect.y - 9).toBeGreaterThanOrEqual(toolbar.bottom)
+      expect(rect.y).toBeGreaterThanOrEqual(toolbar.bottom)
       expect(rect.bottom).toBeLessThanOrEqual(viewport.height)
     }
   })
@@ -1816,6 +1894,7 @@ for (const viewport of PLAYER_VIEWPORTS) {
       await page.keyboard.press("Enter")
       const label = word.getByText("Nomen")
       await expect(label).toBeVisible()
+      await expect(word).toHaveAccessibleName(/Hund.*Nomen/)
       const before = await box(word)
       await page.getByTestId(`${prefix}wortarten-submit`).click()
       await expectLockedField(word, "span:last-child")

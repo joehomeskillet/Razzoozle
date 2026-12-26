@@ -400,33 +400,18 @@ for (const viewport of [{ width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
       expect(content[2]!.bottom).toBeLessThanOrEqual(viewport.height)
       const scroller = page.locator("[aria-disabled=false]")
       expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
-      for (const progress of toolbar ? [0, 0.5] : [0]) {
-        if (toolbar) {
-          await avatars.evaluateAll((cards, progress) => {
-            for (const card of cards) {
-              const bob = card.getAnimations().find((animation) =>
-                animation instanceof CSSAnimation && animation.animationName === "lobby-bob")
-              if (!bob?.effect) throw new Error("Lobby bob animation is missing")
-              const { delay = 0, duration } = bob.effect.getTiming()
-              bob.pause()
-              bob.currentTime = delay + Number(duration) * progress
-            }
-          }, progress)
-        }
-        const cards: Box[] = []
-        for (const avatar of await avatars.all()) {
-          const rect = await box(avatar)
-          const name = (await avatar.textContent()) ?? ""
-          // Card margins may touch, names and pictures may not.
-          const inner = { ...rect, y: rect.y + 12, bottom: rect.bottom - 12 }
-          expect(cards.filter((card) => overlaps(inner, card)), name).toEqual([])
-          cards.push(inner)
-          if (toolbar) expect(rect.y, name).toBeGreaterThanOrEqual(toolbar.bottom)
-          expect(rect.bottom, name).toBeLessThanOrEqual(viewport.height)
-          expect(content.filter((part) => overlaps(rect, part)), name).toEqual([])
-        }
+      const cards: Box[] = []
+      for (const avatar of await avatars.all()) {
+        const rect = await box(avatar)
+        const name = (await avatar.textContent()) ?? ""
+        // Card margins may touch, names and pictures may not.
+        const inner = { ...rect, y: rect.y + 12, bottom: rect.bottom - 12 }
+        expect(cards.filter((card) => overlaps(inner, card)), name).toEqual([])
+        cards.push(inner)
+        if (toolbar) expect(rect.y, name).toBeGreaterThanOrEqual(toolbar.bottom)
+        expect(rect.bottom, name).toBeLessThanOrEqual(viewport.height)
+        expect(content.filter((part) => overlaps(rect, part)), name).toEqual([])
       }
-      await shoot(page, `lobby-${screen}-${sizeOf(viewport)}`)
       if (viewport === FULL_HD) {
         expect((await box(code)).width).toBeGreaterThanOrEqual(340)
         const size = await page.getByText(deGame.joinInstruction).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
@@ -471,9 +456,8 @@ for (const viewport of [{ width: 1280, height: 720 }, LAPTOP]) {
         expect.soft(line.x, username).toBeGreaterThanOrEqual(Math.max(0, bounds.x) - 1)
         expect.soft(line.right, username).toBeLessThanOrEqual(Math.min(viewport.width, bounds.right) + 1)
         expect.soft(line.bottom, username).toBeLessThanOrEqual(bounds.bottom + 1)
-        // Another card may bob up by up to 9px while this name stays in place.
         const covering = pictures.flatMap((picture, j) =>
-          i !== j && overlaps(line, { ...picture, y: picture.y - 9 }) ? [roster[j]!.username] : [],
+          i !== j && overlaps(line, picture) ? [roster[j]!.username] : [],
         )
         expect.soft(covering, username).toEqual([])
       }
@@ -1006,9 +990,6 @@ async function assertClassSideColumns(
 
   const metrics = await avatars.evaluateAll((cards) =>
     cards.map((card) => {
-      const hasBob = card.getAnimations().some(
-        (animation) => animation instanceof CSSAnimation && animation.animationName === "lobby-bob",
-      )
       const avatar = card.querySelector("span > div")
       const avatarRect = avatar?.getBoundingClientRect()
       const name = card.querySelector("span:last-child") as HTMLElement | null
@@ -1024,7 +1005,7 @@ async function assertClassSideColumns(
       }
       return {
         name: card.getAttribute("data-username") ?? "",
-        hasBob,
+        moves: card.getAnimations().length > 0,
         avatarW: avatarRect?.width ?? 0,
         avatarH: avatarRect?.height ?? 0,
         fontSize: nameStyle ? parseFloat(nameStyle.fontSize) : 0,
@@ -1035,7 +1016,7 @@ async function assertClassSideColumns(
   )
   const scale = viewport.width >= 3840 ? 2 : 1
   for (const m of metrics) {
-    expect(m.hasBob, m.name).toBe(false)
+    expect(m.moves, m.name).toBe(false)
     expect(m.avatarW, m.name).toBeGreaterThanOrEqual(40 * scale - 0.5)
     expect(m.avatarW, m.name).toBeLessThanOrEqual(48 * scale + 0.5)
     expect(m.avatarH, m.name).toBeCloseTo(m.avatarW, 0)
@@ -1210,9 +1191,7 @@ test("class lobby latches side columns at 21 and preserves places when players l
   await openPage(page, LAPTOP, { path: HOST, players: classPlayers(20) })
   const avatars = page.locator('[data-testid^="roster-card-"]')
   await expect(avatars).toHaveCount(20)
-  expect(await avatars.first().evaluate((el) =>
-    el.getAnimations().some((a) => a instanceof CSSAnimation && a.animationName === "lobby-bob"),
-  )).toBe(true)
+  await expect(avatars.first()).not.toHaveAttribute("data-side")
 
   // The enlarged QR code stays open while the 21st player joins.
   await page.getByRole("button", { name: deGame.enlargeQr }).click()

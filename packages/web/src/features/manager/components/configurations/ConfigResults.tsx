@@ -29,14 +29,14 @@ import { useTranslation } from "react-i18next"
 
 import { type AckSummary, describeBatch, useAckQueue } from "./useAckQueue"
 
-const formatDate = (iso: string) => {
+const formatDate = (iso: string, locale?: string) => {
   const d = new Date(iso)
 
-  return `${d.toLocaleDateString(undefined, {
+  return `${d.toLocaleDateString(locale, {
     day: "2-digit",
     month: "short",
     year: "numeric",
-  })} · ${d.toLocaleTimeString([], {
+  })} · ${d.toLocaleTimeString(locale, {
     hour: "2-digit",
     minute: "2-digit",
   })}`
@@ -72,7 +72,7 @@ const ConfigResults = () => {
   const wantedDetailId = useRef<string | null>(null)
   const [bulkConfirm, setBulkConfirm] = useState(false)
   const [typeConfirmValue, setTypeConfirmValue] = useState("")
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { busy: bulkProcessing, enqueue } = useAckQueue(
     EVENTS.MANAGER.ERROR_MESSAGE,
     (message) => {
@@ -343,14 +343,14 @@ const ConfigResults = () => {
                           data-testid={`result-select-${r.id}`}
                           checked={selection.isSelected(r.id)}
                           onChange={() => selection.toggle(r.id)}
-                          ariaLabel={`Auswahl: ${r.subject} · ${formatDate(r.date)}`}
+                          ariaLabel={`Auswahl: ${r.subject} · ${formatDate(r.date, i18n?.language)}`}
                         />
                       }
                       leading={<BarChart3 className="size-5 shrink-0 text-[var(--ink-muted)]" aria-hidden />}
                       title={r.subject}
                       meta={
                         <>
-                          {formatDate(r.date)}
+                          {formatDate(r.date, i18n?.language)}
                           {" · "}
                           <span className="tabular-nums">
                             {t("manager:result.playerCount", {
@@ -418,7 +418,7 @@ const ConfigResults = () => {
         description={bulkConfirm && (
           <BulkNamePreview
             items={filteredResults.filter((r) => selection.isSelected(r.id))}
-            getName={(r) => `${r.subject} · ${formatDate(r.date)}`}
+            getName={(r) => `${r.subject} · ${formatDate(r.date, i18n?.language)}`}
           >
             {t("manager:result.bulkDeleteWarning")}
             {hasFilter && (

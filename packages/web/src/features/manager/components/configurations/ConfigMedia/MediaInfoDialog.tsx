@@ -19,14 +19,14 @@ import { ImageOff, Info, Plus, X } from "lucide-react"
 import { useCallback, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-const formatDate = (iso: string) => {
+const formatDate = (iso: string, locale?: string) => {
   const d = new Date(iso)
 
-  return `${d.toLocaleDateString(undefined, {
+  return `${d.toLocaleDateString(locale, {
     day: "2-digit",
     month: "short",
     year: "numeric",
-  })} · ${d.toLocaleTimeString([], {
+  })} · ${d.toLocaleTimeString(locale, {
     hour: "2-digit",
     minute: "2-digit",
   })}`
@@ -58,7 +58,7 @@ const MediaInfoDialog = ({
   onOpenChange: onControlledOpenChange,
   onCloseAutoFocus,
 }: MediaInfoDialogProps) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { socket } = useSocket()
   const config = useConfig()
   const { labels } = useLabelManager()
@@ -193,7 +193,7 @@ const MediaInfoDialog = ({
             {item.type === "image" && item.width && item.height
               ? ` · ${item.width}×${item.height}`
               : ""}
-            {` · ${formatDate(item.uploadedAt)}`}
+            {` · ${formatDate(item.uploadedAt, i18n?.language)}`}
           </p>
 
           {/* Usage Section — ALWAYS rendered */}

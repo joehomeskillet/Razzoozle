@@ -4,7 +4,7 @@ use crate::socket::items::{can_cast_pyramid_wager, maybe_advance_pyramid};
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::PlayerSelectConfidence;
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{AckSender, Data, SocketRef};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn now_ms() -> u64 {
@@ -12,10 +12,6 @@ fn now_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
-}
-
-fn emit_denied(socket: &SocketRef, reason_key: &str) {
-    socket.emit(constants::game::ERROR_MESSAGE, reason_key).ok();
 }
 
 /// Registers `player:selectConfidence` — pyramid confidence wager during
@@ -31,7 +27,7 @@ pub(super) fn register_select_confidence(socket: &SocketRef, ctx: HandlerCtx) {
         let registry = ctx.registry.clone();
         let client_id = ctx.client_id.clone();
 
-        move |socket: SocketRef, Data::<PlayerSelectConfidence>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<PlayerSelectConfidence>(payload)| {
             let registry = registry.clone();
             let client_id = client_id.clone();
             let game_id = payload.game_id.clone();
@@ -39,8 +35,7 @@ pub(super) fn register_select_confidence(socket: &SocketRef, ctx: HandlerCtx) {
             let player_token = payload.player_token.clone();
 
             tokio::spawn(async move {
-                handle_select_confidence(
-                    socket,
+                let accepted = handle_select_confidence(
                     registry,
                     client_id,
                     game_id,
@@ -48,19 +43,25 @@ pub(super) fn register_select_confidence(socket: &SocketRef, ctx: HandlerCtx) {
                     player_token,
                 )
                 .await;
+                if !accepted {
+                    // Cached clients still listen for the original denial event.
+                    socket
+                        .emit(constants::game::ERROR_MESSAGE, "errors:game.invalidAnswer")
+                        .ok();
+                }
+                ack.send(&accepted).ok();
             });
         }
     });
 }
 
 async fn handle_select_confidence(
-    socket: SocketRef,
     registry: std::sync::Arc<tokio::sync::RwLock<crate::state::GameRegistry>>,
     client_id: String,
     game_id: String,
     confidence: razzoozle_protocol::player::PyramidConfidenceLevel,
     player_token: String,
-) {
+) -> bool {
     let device = crate::http::logs::log_device_ref(&client_id);
     let game_opt = {
         let registry = registry.read().await;
@@ -69,8 +70,7 @@ async fn handle_select_confidence(
 
     let Some(game_ref) = game_opt else {
         tracing::warn!("selectConfidence denied: reason=game_not_found");
-        emit_denied(&socket, "errors:game.invalidAnswer");
-        return;
+        return false;
     };
 
     let mut game = game_ref.lock().unwrap();
@@ -81,8 +81,7 @@ async fn handle_select_confidence(
             game_id,
             device
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
-        return;
+        return false;
     }
 
     // Wager is cast before reveal (the client usually shows WAIT).
@@ -94,8 +93,7 @@ async fn handle_select_confidence(
             game_id,
             device
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
-        return;
+        return false;
     }
 
     if game.pyramid_confidence_resolved {
@@ -104,8 +102,7 @@ async fn handle_select_confidence(
             game_id,
             device
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
-        return;
+        return false;
     }
 
     let Some(player) = game.players.iter().find(|p| p.client_id == client_id) else {
@@ -114,8 +111,7 @@ async fn handle_select_confidence(
             game_id,
             device
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
-        return;
+        return false;
     };
 
     // SEC-01: token↔player match (mirrors powerup_vote / answer).
@@ -125,8 +121,7 @@ async fn handle_select_confidence(
             game_id,
             device
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
-        return;
+        return false;
     }
 
     if !can_cast_pyramid_wager(player) {
@@ -135,8 +130,7 @@ async fn handle_select_confidence(
             game_id,
             device
         );
-        emit_denied(&socket, "errors:game.invalidAnswer");
-        return;
+        return false;
     }
 
     // Store / overwrite with latest cast timestamp (timestamp-sorted at resolve).
@@ -151,6 +145,7 @@ async fn handle_select_confidence(
         game.pyramid_confidence_votes.len()
     );
     maybe_advance_pyramid(&game);
+    true
 }
 
 #[cfg(test)]
@@ -182,17 +177,22 @@ mod tests {
         );
         capture_logs();
         client
-            .emit(
+            .emit_with_ack(
                 constants::player::SELECT_CONFIDENCE,
-                serde_json::json!({
+                Some(serde_json::json!({
                     "gameId": "Zebrafink 482913",
                     "confidence": "low",
                     "playerToken": "token",
-                }),
+                })),
             )
             .await;
-        let events = client.poll_events().await;
-        assert_eq!(events[0].0, constants::game::ERROR_MESSAGE);
+        let mut packets = client.poll_packets().await;
+        if !packets.contains("431[") {
+            packets.push('\u{1e}');
+            packets.push_str(&client.poll_packets().await);
+        }
+        assert!(packets.contains(constants::game::ERROR_MESSAGE));
+        assert!(packets.split('\u{1e}').any(|packet| packet == "431[false]"));
         let logs = captured_logs();
         let expected = "selectConfidence denied: reason=game_not_found";
         assert!(logs.lines().any(|line| line.ends_with(expected)), "{logs}");

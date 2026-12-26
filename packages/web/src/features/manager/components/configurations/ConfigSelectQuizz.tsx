@@ -46,7 +46,7 @@ import {
   Waves,
   type LucideIcon,
 } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -169,6 +169,7 @@ export const ExperienceModeSection = ({
       />
       {/* Vorschau-Platzhalter — layout slot only, no artwork (WP-EXP-05). */}
       <div
+        role="group"
         aria-label={t("manager:selectQuizz.experienceMode.previewPlaceholder")}
         className="flex h-24 items-center justify-center rounded-[var(--radius-theme)] border border-dashed border-[var(--border-hairline)] bg-[var(--surface)]"
         data-testid="experience-mode-preview"
@@ -407,6 +408,23 @@ const ConfigSelectQuizz = () => {
   const handleSelect = (id: string) => () =>
     setSelected((current) => (current === id ? null : id))
 
+  const handleQuizListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const { key, currentTarget, target } = event
+    const forward = key === "ArrowRight" || key === "ArrowDown"
+    const backward = key === "ArrowLeft" || key === "ArrowUp"
+    if (!forward && !backward) return
+
+    const radios = Array.from(currentTarget.querySelectorAll<HTMLButtonElement>('button[role="radio"]'))
+    const index = radios.findIndex((radio) => radio === target)
+    if (index < 0) return
+
+    event.preventDefault()
+    const next = radios[(index + (forward ? 1 : -1) + radios.length) % radios.length]
+    if (next === target) return
+    next.focus()
+    next.click()
+  }
+
   // Unlocked experience modes from the global CSV allow-list (toggled in the
   // game-mode tab, WP-879 EXP-05). None unlocked → the RadioGroup stays hidden.
   const unlockedExperienceModes = useMemo(() => {
@@ -502,7 +520,7 @@ const ConfigSelectQuizz = () => {
   }, [committedOptions])
 
   const handleApplyOptions = useCallback(() => {
-    applyOptionsDraft(draft, {
+    const applied = applyOptionsDraft(draft, {
       setScoringMode,
       setTeamMode,
       setTeamAssignment,
@@ -512,6 +530,8 @@ const ConfigSelectQuizz = () => {
       setParticipantCap,
       setExperienceMode,
     })
+    if (!applied) return
+
     setShowDiscardWarning(false)
     setIsOptionsPanelOpen(false)
   }, [draft])
@@ -935,10 +955,11 @@ const ConfigSelectQuizz = () => {
           <div
             role="radiogroup"
             aria-label={t("manager:quizz.startGame")}
+            onKeyDown={handleQuizListKeyDown}
             className="min-h-0 flex-1 space-y-3 -mx-0.5 p-0.5"
             ref={listMotion("play", filteredList.length)}
           >
-            {filteredList.map((quizz) => (
+            {filteredList.map((quizz, index) => (
               <div key={quizz.id}>
                 <SelectableRow
                   data-testid={`quizz-row-${quizz.id}`}
@@ -951,6 +972,7 @@ const ConfigSelectQuizz = () => {
                       : undefined
                   }
                   selected={selected === quizz.id}
+                  tabIndex={(selected ? selected === quizz.id : index === 0) ? 0 : -1}
                   onClick={handleSelect(quizz.id)}
                 />
               </div>
@@ -983,6 +1005,7 @@ const ConfigSelectQuizz = () => {
               type="button"
               variant="primary"
               onClick={handleApplyOptions}
+              disabled={typeof draft.participantCap === "string"}
               data-testid="play-options-apply-btn"
             >
               {t("manager:selectQuizz.applyOptions")}
@@ -1020,6 +1043,7 @@ const ConfigSelectQuizz = () => {
               type="button"
               variant="primary"
               onClick={handleApplyFromDiscardWarning}
+              disabled={typeof draft.participantCap === "string"}
               data-testid="play-options-discard-apply-btn"
             >
               {t("manager:selectQuizz.discardChangesDialog.apply")}

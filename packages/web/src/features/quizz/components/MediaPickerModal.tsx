@@ -49,7 +49,8 @@ const MediaTile = ({
       title={name}
       className="flex min-h-11 flex-col overflow-hidden rounded-lg bg-surface text-left outline-2 -outline-offset-2 outline-hairline transition-colors duration-150 enabled:not-aria-disabled:hover:outline-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed aria-disabled:cursor-wait"
     >
-      <div className="flex aspect-video w-full items-center justify-center bg-surface-2">
+      <div className="relative flex aspect-video w-full items-center justify-center bg-surface-2">
+        {loading && <Loader className="absolute size-6 text-ink-subtle" />}
         {failed ? (
           <span role="status" className="flex flex-col items-center gap-1 p-2 text-center text-xs text-status-offline-text">
             <ImageOff aria-hidden className="size-6" />
@@ -61,7 +62,7 @@ const MediaTile = ({
             src={item.url}
             alt=""
             loading="lazy"
-            className="size-full object-cover"
+            className={loading ? "invisible size-full object-cover" : "size-full object-cover"}
             onLoad={() => setStatus("loaded")}
             onError={() => setStatus("failed")}
           />

@@ -15,6 +15,7 @@ const ui = vi.hoisted(() => ({
   end: undefined as undefined | (() => void),
   labelled: [] as string[],
   confirm: undefined as undefined | (() => void),
+  empty: vi.fn(),
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () =>
@@ -42,7 +43,7 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({
   },
 }))
 vi.mock("@razzoozle/web/features/manager/components/console", () => ({
-  EmptyState: () => null,
+  EmptyState: () => { ui.empty(); return null },
   ListRow: ({ actions }: { actions: { key: string; showLabel?: boolean; onClick: () => void }[] }) => {
     ui.labelled = actions.filter(({ showLabel }) => showLabel).map(({ key }) => key)
     ui.end = actions.find(({ key }) => key === "end")?.onClick
@@ -59,6 +60,18 @@ const endGame = async () => {
   await act(async () => ui.end?.())
   await act(async () => ui.confirm?.())
 }
+
+it("requests the running games once and shows empty only after a reply", async () => {
+  ui.empty.mockClear()
+  const container = await mount(<RunningGamesSection />)
+  expect(sent(EVENTS.MANAGER.LIST_GAMES)).toHaveLength(1)
+  expect(ui.empty).not.toHaveBeenCalled()
+  expect(container.children).toContainEqual(expect.objectContaining({
+    children: expect.arrayContaining([expect.objectContaining({ tagName: "P", textContent: "common:loading" })]),
+  }))
+  await reply(EVENTS.MANAGER.GAMES_DATA, [])
+  expect(ui.empty).toHaveBeenCalledOnce()
+})
 
 it("names the way back into the game, not the end action", async () => {
   await mount(<RunningGamesSection />)

@@ -754,7 +754,8 @@
     "pickerLabel": "Emoji 选择",
     "searchPlaceholder": "搜索表情…",
     "loading": "加载中 …",
-    "noResults": "未找到 emoji"
+    "noResults": "未找到 emoji",
+    "loadFailed": "无法加载表情符号。"
   },
   "nameSelect": {
     "searchLabel": "找到你的名字",
@@ -1077,7 +1078,10 @@
       },
       "status": {
         "selected": "已选择{{level}}",
-        "submitted": "已确认选择"
+        "submitted": "已确认选择",
+        "rejected": "选择被拒绝。",
+        "unconfirmed": "未收到确认。你可以重试。",
+        "missingToken": "你的玩家会话已丢失。请重新加入游戏。"
       }
     }
   },

@@ -7,11 +7,13 @@ import clsx from "clsx"
 import { Check } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { moveVoteRadio } from "./voteRadio"
 
 const LEVELS: readonly PyramidConfidenceLevel[] = ["low", "medium", "high"]
 
 const TITLE_ID = "pyramid-confidence-title"
 const DESCRIPTION_ID = "pyramid-confidence-description"
+const VOTE_ACK_TIMEOUT_MS = 4000
 
 export interface PyramidConfidenceSelectorProps {
   /** Optional override; defaults to player-store gameId. */
@@ -37,52 +39,60 @@ export function PyramidConfidenceSelector({
   const gameId = gameIdProp ?? storeGameId
 
   const [selected, setSelected] = useState<PyramidConfidenceLevel | null>(null)
-  const [locked, setLocked] = useState(false)
-  const [statusMessage, setStatusMessage] = useState("")
-  const votedForGameRef = useRef<string | null>(null)
+  const [status, setStatus] = useState<"idle" | "sending" | "confirmed" | "rejected" | "unconfirmed" | "missingToken">("idle")
+  const requestRef = useRef<symbol | null>(null)
 
   // Fresh SHOW_RESULT mount per question remounts Result — still reset if the
   // same component instance is reused across games.
   useEffect(() => {
     setSelected(null)
-    setLocked(false)
-    setStatusMessage("")
-    if (votedForGameRef.current !== gameId) {
-      votedForGameRef.current = null
-    }
+    setStatus("idle")
+    return () => { requestRef.current = null }
   }, [gameId])
 
   if (!gameId) return null
 
-  const cardsDisabled = locked
+  const cardsDisabled = status === "sending" || status === "confirmed"
+  const errorMessage =
+    status === "rejected" || status === "unconfirmed" || status === "missingToken"
+      ? t(`game:pyramid.confidence.status.${status}`)
+      : null
+  const submitLabel = status === "confirmed"
+    ? t("game:pyramid.confidence.submitted")
+    : status === "sending" ? t("game:sending") : t("game:pyramid.confidence.submit")
 
   const handleSelect = (level: PyramidConfidenceLevel) => {
     if (cardsDisabled) return
     setSelected(level)
-    setStatusMessage(
-      t("game:pyramid.confidence.status.selected", {
-        level: t(`game:pyramid.confidence.levels.${level}`),
-      }),
-    )
+    setStatus("idle")
   }
 
   const handleSubmit = () => {
-    if (!selected || cardsDisabled || !gameId) return
-    if (votedForGameRef.current === gameId && locked) return
+    if (!selected || cardsDisabled || requestRef.current) return
 
     // SEC-01: required on the wire — no token → no doomed emit.
     const playerToken = localStorage.getItem(`player_token:${gameId}`)
-    if (!playerToken) return
+    if (!playerToken) {
+      setStatus("missingToken")
+      return
+    }
+    if (!socket.connected) {
+      setStatus("unconfirmed")
+      return
+    }
 
-    votedForGameRef.current = gameId
-    setLocked(true)
-    setStatusMessage(t("game:pyramid.confidence.status.submitted"))
-
+    const request = Symbol("confidence vote")
+    requestRef.current = request
+    setStatus("sending")
     // Flat { gameId, confidence, playerToken } — PlayerSelectConfidence.
-    socket.emit(EVENTS.PLAYER.SELECT_CONFIDENCE, {
+    socket.timeout(VOTE_ACK_TIMEOUT_MS).emit(EVENTS.PLAYER.SELECT_CONFIDENCE, {
       gameId,
       confidence: selected,
       playerToken,
+    }, (error, accepted) => {
+      if (requestRef.current !== request) return
+      requestRef.current = null
+      setStatus(error ? "unconfirmed" : accepted ? "confirmed" : "rejected")
     })
   }
 
@@ -105,7 +115,11 @@ export function PyramidConfidenceSelector({
       </p>
 
       <div role="status" aria-live="polite" className="sr-only">
-        {statusMessage}
+        {status === "idle" && selected
+          ? t("game:pyramid.confidence.status.selected", {
+              level: t(`game:pyramid.confidence.levels.${selected}`),
+            })
+          : cardsDisabled ? submitLabel : null}
       </div>
 
       <div
@@ -113,8 +127,12 @@ export function PyramidConfidenceSelector({
         aria-labelledby={TITLE_ID}
         aria-describedby={DESCRIPTION_ID}
         className="mt-3 grid grid-cols-3 gap-2"
+        onKeyDown={(event) => {
+          const next = moveVoteRadio(event)
+          if (next !== undefined && LEVELS[next]) handleSelect(LEVELS[next])
+        }}
       >
-        {LEVELS.map((level) => {
+        {LEVELS.map((level, index) => {
           const isSelected = selected === level
           return (
             <button
@@ -122,6 +140,7 @@ export function PyramidConfidenceSelector({
               type="button"
               role="radio"
               aria-checked={isSelected}
+              tabIndex={isSelected || (!selected && index === 0) ? 0 : -1}
               data-testid={`pyramid-confidence-${level}`}
               disabled={cardsDisabled}
               onClick={() => handleSelect(level)}
@@ -147,6 +166,7 @@ export function PyramidConfidenceSelector({
         })}
       </div>
 
+      {errorMessage && <p role="alert" className="mt-3 text-center text-sm text-status-offline-text">{errorMessage}</p>}
       <div className="mt-3 flex justify-center">
         <Button
           type="button"
@@ -154,9 +174,7 @@ export function PyramidConfidenceSelector({
           disabled={!selected || cardsDisabled}
           onClick={handleSubmit}
         >
-          {locked
-            ? t("game:pyramid.confidence.submitted")
-            : t("game:pyramid.confidence.submit")}
+          {submitLabel}
         </Button>
       </div>
     </div>

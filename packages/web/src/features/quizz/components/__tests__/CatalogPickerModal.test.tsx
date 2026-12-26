@@ -1,4 +1,5 @@
 import { EVENTS, QUESTION_TYPES } from "@razzoozle/common/constants"
+import { ACK_TIMEOUT_MS } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
@@ -8,6 +9,7 @@ import {
   button,
   cleanup,
   click,
+  emit,
   find,
   fire,
   focused,
@@ -48,10 +50,17 @@ it("reports a load failure while keeping the last loaded entries usable", () => 
   fire(EVENTS.CATALOG.DATA, [{ id: "1", question }])
   fire(EVENTS.CATALOG.ERROR, "errors:catalog.loadFailed")
   expect(hasText("errors:catalog.loadFailed")).toBe(true)
+  expect(hasText("quizz:picker.lastLoaded")).toBe(true)
+  expect(hasText(question.question)).toBe(true)
+
+  click(button("common:offlinePage.retry"))
+  expect(emit.mock.calls.filter(([event]) => event === EVENTS.CATALOG.LIST)).toHaveLength(2)
+  expect(find((p) => p.role === "status")["aria-label"]).toBe("common:loading")
   expect(hasText(question.question)).toBe(true)
 
   fire(EVENTS.CATALOG.DATA, [])
   expect(hasText("errors:catalog.loadFailed")).toBe(false)
+  expect(hasText("quizz:picker.lastLoaded")).toBe(false)
 })
 
 it.each(QUESTION_TYPES)("names the question type %s", (type) => {
@@ -70,6 +79,20 @@ it("shows a loading state until the first reply, not an empty catalog", () => {
 
   fire(EVENTS.CATALOG.DATA, [])
   expect(hasText("manager:catalog.empty")).toBe(true)
+})
+
+it("offers a retry when the catalog never replies", () => {
+  vi.useFakeTimers()
+  try {
+    render(<CatalogPickerModal open onClose={() => {}} onPick={() => {}} />)
+    perform(() => vi.advanceTimersByTime(ACK_TIMEOUT_MS))
+    expect(hasText("errors:catalog.loadFailed")).toBe(true)
+    click(button("common:offlinePage.retry"))
+    expect(find((p) => p.role === "status")["aria-label"]).toBe("common:loading")
+  } finally {
+    cleanup()
+    vi.useRealTimers()
+  }
 })
 
 it.each([false, true])("clears a search without hits (load failure: %s)", (loadFailed) => {

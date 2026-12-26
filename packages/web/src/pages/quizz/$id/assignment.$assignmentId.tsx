@@ -50,34 +50,32 @@ const AssignmentErrorScreen = ({
   const navigate = useNavigate()
 
   return (
-    <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream px-6 text-center">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.3 }}
-        className="flex flex-col items-center gap-3"
-        role="alert"
-      >
-        <h1 className="text-3xl font-bold text-field-ink">{title}</h1>
-        {message && <p className="max-w-md text-lg text-field-ink/70">{message}</p>}
-      </motion.div>
+    <section className="flex h-dvh touch-pan-y touch-pinch-zoom flex-col overflow-y-auto bg-field-cream px-6 py-6 text-center">
+      <div className="m-auto flex w-full max-w-md shrink-0 flex-col items-center gap-4 wrap-anywhere">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.3 }}
+          className="flex flex-col items-center gap-3"
+          role="alert"
+        >
+          <h1 className="text-3xl font-bold text-field-ink">{title}</h1>
+          {message && <p className="max-w-md text-lg text-field-ink/70">{message}</p>}
+        </motion.div>
 
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-        {onRetry && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="rounded-xl bg-white px-6 py-3 font-bold text-black transition-all hover:bg-gray-100 active:scale-95"
-          >
-            {retryLabel}
-          </button>
-        )}
-        {onDiscard && (
-          <Button type="button" variant="secondary" size="md" onClick={onDiscard}>
-            {t("errors:game.submitDiscard")}
-          </Button>
-        )}
-        <Button onClick={() => navigate({ to: "/" })}>{t("common:home")}</Button>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
+          {onRetry && (
+            <Button type="button" variant="stage" onClick={onRetry}>
+              {retryLabel}
+            </Button>
+          )}
+          {onDiscard && (
+            <Button type="button" variant="secondary" size="md" onClick={onDiscard}>
+              {t("errors:game.submitDiscard")}
+            </Button>
+          )}
+          <Button onClick={() => navigate({ to: "/" })}>{t("common:home")}</Button>
+        </div>
       </div>
     </section>
   )

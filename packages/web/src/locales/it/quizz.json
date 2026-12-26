@@ -36,7 +36,7 @@
       "linkOrAi": "Link o immagine IA",
       "enhanceButton": "Migliora la descrizione",
       "enhancing": "Ottimizzazione in corso",
-      "enhancedLabel": "Come verrà generata",
+      "enhancedLabel": "Miglioramento suggerito",
       "rawLabel": "Il tuo testo",
       "editPromptPlaceholder": "Descrivi la modifica all'immagine",
       "editButton": "Modifica immagine con testo",
@@ -373,6 +373,7 @@
     "zoneCount_other": "{{count}} zone"
   },
   "picker": {
+    "lastLoaded": "Ultime voci del catalogo caricate",
     "clearSearch": "Cancella ricerca"
   }
 }

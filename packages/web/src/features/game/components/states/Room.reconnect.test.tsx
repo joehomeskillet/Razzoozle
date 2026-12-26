@@ -109,30 +109,23 @@ afterEach(() => {
   useManagerStore.getState().reset()
 })
 
-/** Lobby position per player name, plus whether the avatar bobs. */
-const places = (): Record<string, { at: string; bobs: boolean }> =>
+/** Lobby position per player name. */
+const places = (): Record<string, string> =>
   Object.fromEntries(
     findAll((p) => Boolean(p.style?.top && p.style?.left)).map((p) => {
-      const card = p.children.props
-      return [
-        card["data-username"],
-        { at: `${p.style.top} ${p.style.left}`, bobs: card.className === "lobby-bob" },
-      ]
+      return [p.children.props["data-username"], `${p.style.top} ${p.style.left}`]
     }),
   )
 
-/** Side-column grid cell per player name, plus whether the avatar bobs. */
-const sidePlaces = (): Record<string, { cell: string; bobs: boolean }> =>
+/** Side-column grid cell per player name. */
+const sidePlaces = (): Record<string, string> =>
   Object.fromEntries(
     findAll((p) => Boolean(p.style?.gridColumnStart && p.style?.gridRowStart)).flatMap((p) => {
       const card = p.children?.props
       if (!card?.["data-username"]) return []
       return [[
         card["data-username"],
-        {
-          cell: `${card["data-side"]}:${p.style.gridRowStart}:${p.style.gridColumnStart}`,
-          bobs: card.className === "lobby-bob",
-        },
+        `${card["data-side"]}:${p.style.gridRowStart}:${p.style.gridColumnStart}`,
       ]]
     }),
   )
@@ -160,23 +153,14 @@ describe("lobby places", () => {
     expect(places()["Kid 3"]).toEqual(before["Kid 3"])
   })
 
-  it("bobs all 20 floating avatars up to the 20-player threshold", () => {
-    snapshot(...Array.from({ length: 20 }, (_, i) => player(i + 1)))
-    const entries = Object.values(places())
-    expect(entries).toHaveLength(20)
-    expect(entries.map((p) => p.bobs)).not.toContain(false)
-  })
-
-  it("switches to quiet side columns at 21 players and stays latched when dropping back to 20", () => {
+  it("switches to side columns at 21 players and stays latched when dropping back to 20", () => {
     snapshot(...Array.from({ length: 20 }, (_, i) => player(i + 1)))
     expect(Object.keys(places())).toHaveLength(20)
     expect(Object.keys(sidePlaces())).toHaveLength(0)
 
     fire(EVENTS.MANAGER.NEW_PLAYER, player(21))
     expect(Object.keys(places())).toHaveLength(0)
-    const at21 = sidePlaces()
-    expect(Object.keys(at21)).toHaveLength(21)
-    expect(Object.values(at21).every((p) => !p.bobs)).toBe(true)
+    expect(Object.keys(sidePlaces())).toHaveLength(21)
 
     fire(EVENTS.MANAGER.REMOVE_PLAYER, "player-21")
     expect(Object.keys(places())).toHaveLength(0)

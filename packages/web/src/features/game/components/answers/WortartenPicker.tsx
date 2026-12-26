@@ -130,7 +130,7 @@ function PosOptionGrid({
           onClick={() => onSelect(tokenIndex, pos)}
           className={clsx(
             ANSWER_TILE_SURFACE,
-            "min-h-11 min-w-11 px-3 py-2 text-sm font-medium text-[color:var(--game-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
+            "min-h-11 min-w-11 px-3 py-2 text-sm font-medium wrap-anywhere text-[color:var(--game-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
             !isSolo && PRESS_FEEDBACK,
           )}
         >
@@ -210,7 +210,7 @@ function MobileBottomSheet({
           style={{ "--game-fg": "#0E1120" } as CSSProperties}
           className={clsx(
             ANSWER_TILE_SURFACE,
-            "fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-b-0 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-flat)] outline-none",
+            "fixed inset-x-0 bottom-0 z-50 max-h-dvh touch-pan-y overflow-y-auto rounded-t-2xl border-b-0 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-flat)] outline-none",
             "data-[state=open]:animate-sheet-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none!",
           )}
         >
@@ -511,13 +511,14 @@ export default function WortartenPicker({
           <Markdown>{sentence}</Markdown>
         </p>
       )}
-      <p className="text-center text-sm font-medium text-[color:var(--game-fg)]/80">
+      {!disabled && <p className="text-center text-sm font-medium text-[color:var(--game-fg)]/80">
         {t("quizz:wortarten.tapHint")}
-      </p>
+      </p>}
 
       <div className="flex flex-wrap items-start justify-center gap-2">
         {tokenList.map((token, i) => {
           const choice = choices[i] ?? null
+          const choiceLabel = choice ? t(`quizz:wortarten.pos.${choice}`, choice) : undefined
           const isOpen = pickerOpen && openTokenIndex === i
           const isDisabled = isTokenDisabled(i)
 
@@ -544,7 +545,9 @@ export default function WortartenPicker({
                 disabled={disabled || isDisabled}
                 aria-expanded={isOpen}
                 aria-haspopup="dialog"
-                aria-label={`${t("quizz:wortarten.selectLabel")}: ${token}`}
+                aria-label={disabled
+                  ? (choiceLabel ? `${token}, ${choiceLabel}` : token)
+                  : `${t("quizz:wortarten.selectLabel")}: ${token}${choiceLabel ? `, ${choiceLabel}` : ""}`}
                 className={clsx(
                   ANSWER_TILE_SURFACE,
                   "group flex min-h-11 flex-col items-center gap-0.5 px-3 py-2 font-semibold text-[color:var(--game-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100",
@@ -555,7 +558,7 @@ export default function WortartenPicker({
                 <span>{token}</span>
                 {choice && (
                   <span className="text-xs font-normal text-ink-subtle group-disabled:text-ink-muted">
-                    {t(`quizz:wortarten.pos.${choice}`, choice)}
+                    {choiceLabel}
                   </span>
                 )}
               </button>

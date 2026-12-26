@@ -17,9 +17,9 @@ interface StudentPickerProps {
 // Format a "YYYY-MM-DD" birthdate to a locale-friendly display string —
 // duplicated-per-file convention already used elsewhere in this codebase
 // (SoloLeaderboard, ConfigResults, MediaInfoDialog) rather than a shared util.
-const formatBirthdate = (birthdate: string): string => {
+const formatBirthdate = (birthdate: string, locale?: string): string => {
   try {
-    return new Date(`${birthdate}T00:00:00`).toLocaleDateString(undefined, {
+    return new Date(`${birthdate}T00:00:00`).toLocaleDateString(locale, {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
@@ -42,7 +42,7 @@ const StudentPicker = ({
   onClose,
   onSelect,
 }: StudentPickerProps) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [search, setSearch] = useState("")
 
   const filtered = useMemo(() => {
@@ -104,7 +104,7 @@ const StudentPicker = ({
                   {student.displayName}
                   {student.birthdate && (
                     <span className="ml-2 text-xs font-normal text-ink-medium">
-                      {formatBirthdate(student.birthdate)}
+                      {formatBirthdate(student.birthdate, i18n?.language)}
                     </span>
                   )}
                 </span>

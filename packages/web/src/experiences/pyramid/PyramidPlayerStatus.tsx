@@ -275,6 +275,7 @@ export function PyramidPlayerStatus({
         {/* Answered count ratio (for accessibility context) */}
         <span
           data-testid="pyramid-player-status-answered-count"
+          role="img"
           className="inline-flex items-center gap-1 text-xs text-ink-subtle tabular-nums"
           aria-label={answeredAria}
         >

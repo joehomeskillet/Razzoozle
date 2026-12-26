@@ -31,7 +31,7 @@ import { useDevTelemetry } from "./useDevTelemetry"
 
 /** Lightweight section header (no Accordion in repo — YAGNI). */
 const GroupHeader = ({ children }: { children: ReactNode }) => (
-  <p className="px-1 text-xs font-semibold tracking-wide text-[var(--ink-faint)] uppercase">
+  <p className="px-1 text-xs font-semibold tracking-wide text-ink-medium uppercase">
     {children}
   </p>
 )
