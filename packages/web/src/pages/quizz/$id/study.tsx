@@ -21,7 +21,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties 
 import { useTranslation } from "react-i18next"
 
 type StudyQuestion = Question & { explanation?: string }
-type StudyError = "statusError" | "networkError" | "game:study.assignmentOpen" | "game:study.gameLive" | "game:study.denied"
+type StudyError = "statusError" | "networkError" | "errors:assignments.assignment_open" | "game:study.gameLive" | "game:study.denied"
 
 const StudyPage = () => {
   const { id } = useParams({ from: "/quizz/$id/study" })
@@ -57,7 +57,7 @@ const StudyPage = () => {
         setIndex((i) => Math.min(i, Math.max(0, loaded.length - 1)))
       } else {
         const reason = res.status === 403 ? await res.text() : ""
-        nextError = reason === "assignment_open" ? "game:study.assignmentOpen"
+        nextError = reason === "assignment_open" ? "errors:assignments.assignment_open"
           : reason === "game_live" ? "game:study.gameLive"
           : res.status === 403 ? "game:study.denied"
           : "statusError"
@@ -67,7 +67,7 @@ const StudyPage = () => {
     }
     if (requestRef.current !== request) return
     // Any other failure of a silent check, such as a slow database, keeps the open page.
-    const lock = nextError === "game:study.assignmentOpen" || nextError === "game:study.gameLive"
+    const lock = nextError === "errors:assignments.assignment_open" || nextError === "game:study.gameLive"
     if (!quiet || !nextError || lock) setError(nextError)
     setLoading(false)
   }, [id])
@@ -100,6 +100,7 @@ const StudyPage = () => {
   const playSolo = () => void navigate({ to: "/quizz/$id/solo", params: { id } })
   if (error || !q) {
     const blocked = error && error !== "statusError" && error !== "networkError"
+    const offerSolo = blocked && error !== "errors:assignments.assignment_open"
     return (
       <SoloMessageCard
         message={blocked ? t(error) : error ? t(`errors:game.${error}`) : t("game:study.empty")}
@@ -111,8 +112,8 @@ const StudyPage = () => {
             {t(blocked ? "game:study.checkAgain" : "common:offlinePage.retry")}
           </Button>
         )}
-        <Button size="lg" variant="stage" onClick={blocked ? playSolo : () => void navigate({ to: "/" })}>
-          {t(blocked ? "game:solo.play" : "common:home")}
+        <Button size="lg" variant="stage" onClick={offerSolo ? playSolo : () => void navigate({ to: "/" })}>
+          {t(offerSolo ? "game:solo.play" : "common:home")}
         </Button>
       </SoloMessageCard>
     )

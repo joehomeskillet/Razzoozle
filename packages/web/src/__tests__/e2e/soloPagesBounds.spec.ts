@@ -17,6 +17,7 @@ import spanishGame from "../../locales/es/game.json" with { type: "json" }
 import italianGame from "../../locales/it/game.json" with { type: "json" }
 import chineseGame from "../../locales/zh/game.json" with { type: "json" }
 import manager from "../../locales/de/manager.json" with { type: "json" }
+import examples from "../../../../common/src/contracts/assignment-examples.json" with { type: "json" }
 import { DEFAULT_THEME } from "../../../../common/src/types/theme"
 import { contrastRatio } from "../../features/manager/components/console/contrast"
 
@@ -25,6 +26,7 @@ const ENTRY = "solo-pages-fixture"
 const SOCKET = "solo-pages-socket"
 const subject = "Winterlandschaften und Berufsbildungszusammenarbeit"
 const fixture = { js: "", css: "" }
+const assigned = examples.solo.errors.find(e => e.code === "assignment_open")!
 const choice = { type: "choice", question: "Wie heisst die Hauptstadt von Frankreich?", answers: ["Paris", "Rom", "Bern", "Wien"], time: 60, cooldown: 1 }
 const longQuestion = "Welche dieser Städte ist seit dem Mittelalter fast ohne Unterbruch die Hauptstadt von Frankreich und liegt an der Seine? ".repeat(2).trim()
 const study = [
@@ -301,6 +303,73 @@ test("practice links from an unlocked solo start and result, without showing poi
   await expect(practice).toHaveCount(0)
 })
 
+async function checkAssignmentNotice(page: Page, name: string) {
+  const message = page.getByRole("alert")
+  await expect(message).toHaveText(errors.assignments.assignment_open)
+  for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [1366, 768]]) {
+    await page.setViewportSize({ width, height })
+    await checkVisible(message)
+    await expect(message).toBeInViewport({ ratio: 1 })
+    await shoot(page, name)
+  }
+}
+
+for (const mode of ["solo", "practice", "study"]) {
+  test(`${mode} explains an open assignment on entry`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await open(page, `/quizz/assigned/${mode}`)
+    await checkAssignmentNotice(page, `${mode}-assigned`)
+    await expect(page.getByRole("button", { name: common.home })).toBeVisible()
+  })
+}
+
+test("study hides solutions if an assignment opens during review", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await open(page, "/quizz/demo/study")
+  await page.route("**/study", route => route.fulfill(assigned), { times: 1 })
+  await page.getByTestId("study-next").click()
+  await expect(page.getByRole("alert")).toHaveText(errors.assignments.assignment_open)
+  await expect(page.getByTestId("study-page")).toBeHidden()
+  await page.getByRole("button", { name: game.study.checkAgain }).click()
+  await expect(page.getByTestId("study-question")).toContainText(study[1].question)
+})
+
+for (const mode of ["solo", "practice"]) {
+  test(`${mode} keeps the question without scoring when an assignment opens`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await open(page, `/quizz/demo/${mode}`)
+    await page.getByRole("textbox").fill("Lena")
+    await page.getByRole("button", { name: game.startGame }).click()
+    const answer = page.getByTestId("solo-choice-tile-0").getByRole("button")
+    const next = page.getByRole("button", { name: game.solo.next, exact: true })
+    await answer.click()
+    await next.click()
+    await expect(page.getByText("2 / 2")).toBeVisible()
+    await expect(answer).toBeEnabled()
+    await page.route("**/check-answer", route => route.fulfill(assigned))
+    await answer.click()
+    await checkAssignmentNotice(page, `${mode}-interrupted`)
+    await expect(page.getByTestId("question-text")).toContainText(choice.question)
+    await expect(answer).toBeDisabled()
+    await expect(page.getByTestId("solo-score-toast")).toBeHidden()
+    await expect(page.getByRole("button", { name: game.solo.finish })).toBeHidden()
+    const progress = await page.evaluate(() => JSON.parse(sessionStorage.getItem("razzoozle_solo_progress")!))
+    expect(progress).toMatchObject({ currentIndex: 1, answers: [{ correct: true }], totalPoints: 100, streak: 1 })
+  })
+
+  test(`${mode} keeps the result when an assignment opens before submission`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await open(page, `/quizz/learn/${mode}`)
+    await page.getByRole("textbox").fill("Lena")
+    await page.getByRole("button", { name: game.startGame }).click()
+    await page.getByTestId("solo-choice-tile-0").click()
+    await page.route(`**/${mode}-score`, route => route.fulfill(assigned))
+    await page.getByRole("button", { name: game.solo.finish }).click()
+    await expect(page.getByRole("alert")).toContainText(errors.assignments.assignment_open)
+    await expect(page.getByTestId(mode === "solo" ? "solo-finished-recap" : "practice-finished")).toBeVisible()
+  })
+}
+
 test("study and practice labels fit at 320 pixels in all six languages", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   for (const [language, copy] of [["de", game], ["en", englishGame], ["es", spanishGame], ["fr", frenchGame], ["it", italianGame], ["zh", chineseGame]] as const) {
@@ -475,7 +544,8 @@ async function open(page: Page, path: string, colorPrimary?: string, language = 
     if (url.pathname === "/api/quizz/learn/check-answer") return route.fulfill({ json: { correct: false, points: 0, correctAnswer: "Paris" } })
     if (url.pathname === "/api/quizz/learn/solo-score") return route.fulfill({ json: { leaderboard: [], studyAllowed: true } })
     if (url.pathname === "/api/quizz/locked/solo") return route.fulfill({ json: { subject, questions: [choice], studyAllowed: false } })
-    if (url.pathname === "/api/quizz/locked/study") return route.fulfill({ status: 403, body: "assignment_open" })
+    if (url.pathname === "/api/quizz/locked/study") return route.fulfill({ status: 403, body: "study_denied" })
+    if (url.pathname.startsWith("/api/quizz/assigned/")) return route.fulfill(assigned)
     if (url.pathname === "/api/quizz/live/study") return route.fulfill({ status: 403, body: "game_live" })
     if (url.pathname === "/api/quizz/live/solo") return route.fulfill({ json: { subject, questions: [choice], studyAllowed: false } })
     if (url.pathname === "/api/assignment/example") return route.fulfill({ json: { id: "example", quizzId: "missing" } })
@@ -1042,7 +1112,7 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         })
       }
 
-      for (const [id, message] of [["locked", game.study.assignmentOpen], ["live", game.study.gameLive]]) {
+      for (const [id, message] of [["locked", game.study.denied], ["live", game.study.gameLive]]) {
         test(`study explains the ${id} restriction and hides the solo action`, async ({ page }) => {
           await open(page, `/quizz/${id}/study`)
           await expect(page.getByRole("alert")).toHaveText(message)
