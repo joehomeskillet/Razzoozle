@@ -49,14 +49,13 @@ export const useMediaSelection = ({
     setAnchor(id)
   }
 
-  const handleBulkDelete = () => {
+  const handleBulkDelete = (event?: MouseEvent) => {
+    event?.preventDefault()
     const ids = filtered.filter((item) => selected.has(item.id)).map((item) => item.id)
     if (ids.length === 0) return
     deleteMedia(ids, (summary) => {
-      if (summary.failed === 0) {
-        clearSelection()
-        setBulkDeleteOpen(false)
-      }
+      // Each acknowledged deletion already prunes its id via filtered.
+      if (summary.failed === 0) setBulkDeleteOpen(false)
     })
   }
 
