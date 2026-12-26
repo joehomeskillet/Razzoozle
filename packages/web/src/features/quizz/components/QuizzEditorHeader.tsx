@@ -149,13 +149,15 @@ export interface UnconfirmedCreate {
 export const EditorFeedbackContext = createContext<{
   issue: EditorFieldIssue | null
   setIssues: (issues: Map<QuestionWithId, EditorFieldIssue>, focus: boolean) => void
+  /** A form may name the exact field behind a general issue. */
+  setIssue: (issue: EditorFieldIssue | null) => void
   clearDraft: (saved?: boolean) => void
   persistDraft: () => boolean
   draftVersion: string | null | undefined
   draftOffered: boolean
   unconfirmedCreate: RefObject<UnconfirmedCreate | null>
 }>({
-  issue: null, setIssues: () => {}, clearDraft: () => {}, persistDraft: () => false,
+  issue: null, setIssues: () => {}, setIssue: () => {}, clearDraft: () => {}, persistDraft: () => false,
   draftVersion: undefined, draftOffered: false, unconfirmedCreate: { current: null },
 })
 

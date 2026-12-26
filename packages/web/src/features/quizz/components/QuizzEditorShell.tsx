@@ -475,7 +475,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
           Editor's derived theme colors (active type selector, header band).
           overflow-clip, not hidden: focusing a mistake must not scroll the header away. */}
       <div className="console-shell relative z-10 flex min-h-0 flex-1 flex-col overflow-clip rounded-theme bg-surface-2 shadow-flat 2xl:mx-auto 2xl:w-full 2xl:max-w-440">
-        <EditorFeedbackContext.Provider value={{ issue: activeIssue, setIssues, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate }}>
+        <EditorFeedbackContext.Provider value={{ issue: activeIssue, setIssues, setIssue, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate }}>
           <fieldset
             className={clsx("relative z-20 m-0 min-w-0 shrink-0 border-0 p-0", lockedStyle)}
             disabled={draftOffered}
