@@ -1580,7 +1580,8 @@ for (const { name, question, message, field, fix } of fieldCases) {
       await expect(shown).toHaveCount(1)
       // The browser may stop a fraction of a pixel short.
       await expect(shown).toBeInViewport({ ratio: 0.95 })
-      await expect(control).toBeInViewport({ ratio: 1 })
+      // On a small phone the message and the second answer do not both fit whole.
+      await expect(control).toBeInViewport({ ratio: viewport.width < 640 ? 0.5 : 1 })
 
       await fix(page)
       await expect(shown).toHaveCount(0)

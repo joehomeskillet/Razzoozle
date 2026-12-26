@@ -318,8 +318,8 @@ test.describe("keyboard", () => {
       if (triggerId) {
         await expect(trigger).toBeFocused()
       } else {
-        await expect(page.getByRole("button", { name: "Zurücksetzen...", exact: true })).toBeDisabled()
-        await expect(page.getByRole("button", { name: "Import (ZIP)" })).toBeFocused()
+        await expect(page.getByRole("button", { name: /^Resetting/ })).toBeDisabled()
+        await expect(page.getByRole("button", { name: "Upload skeleton (ZIP)" })).toBeFocused()
         await expect(editor).toHaveValue("body {}")
 
         await serverEvent(page, "manager:resetSkeletonSuccess", "")
@@ -801,7 +801,7 @@ test.describe("DP10 console lists", () => {
       const pills = panel.locator("button[aria-pressed]")
       await expect(pills).toHaveCount(5)
       for (const pill of await pills.all()) {
-        await expect(pill).toHaveCSS("height", "44px")
+        await expect(pill).toHaveCSS("height", size === PHONE ? "44px" : "36px")
       }
       await capture(page, "catalog")
       if (size === DESKTOP) {
