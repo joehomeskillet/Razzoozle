@@ -2,6 +2,7 @@ import {
   scaleIn,
   useReveal,
 } from "@razzoozle/web/features/game/animation/presets"
+import { STAGE_TITLE } from "@razzoozle/web/features/game/utils/answers"
 import { Pause } from "lucide-react"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
@@ -40,14 +41,14 @@ const Paused = () => {
         <motion.h2
           variants={reveal.item()}
           transition={reveal.spring}
-          className="mt-5 text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]"
+          className={`mt-5 ${STAGE_TITLE}`}
         >
           {t("game:pause.paused")}
         </motion.h2>
         <motion.p
           variants={reveal.item()}
           transition={reveal.spring}
-          className="mt-4 text-center text-xl font-semibold text-[color:var(--game-fg)]/80"
+          className="mt-4 text-center text-xl font-semibold text-balance text-game-fg/80 lg:text-stage-value"
         >
           {t("game:pause.resumeHint")}
         </motion.p>

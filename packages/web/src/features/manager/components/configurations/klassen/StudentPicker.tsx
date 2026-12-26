@@ -17,9 +17,9 @@ interface StudentPickerProps {
 // Format a "YYYY-MM-DD" birthdate to a locale-friendly display string —
 // duplicated-per-file convention already used elsewhere in this codebase
 // (SoloLeaderboard, ConfigResults, MediaInfoDialog) rather than a shared util.
-const formatBirthdate = (birthdate: string): string => {
+const formatBirthdate = (birthdate: string, locale?: string): string => {
   try {
-    return new Date(`${birthdate}T00:00:00`).toLocaleDateString(undefined, {
+    return new Date(`${birthdate}T00:00:00`).toLocaleDateString(locale, {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
@@ -42,7 +42,7 @@ const StudentPicker = ({
   onClose,
   onSelect,
 }: StudentPickerProps) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [search, setSearch] = useState("")
 
   const filtered = useMemo(() => {
@@ -75,11 +75,11 @@ const StudentPicker = ({
           onChange={(e) => setSearch(e.target.value)}
           aria-label={t("manager:classes.pickerSearchPlaceholder")}
           placeholder={t("manager:classes.pickerSearchPlaceholder")}
-          className="mt-4 min-h-11 w-full shrink-0 rounded-[var(--radius-theme)]"
+          className="mt-4 w-full shrink-0"
         />
       )}
 
-      <div className="mt-4 max-h-96 space-y-1 overflow-y-auto">
+      <div className="mt-4 max-h-96 space-y-3 overflow-y-auto">
         {allStudents.length === 0 ? (
           <p className="p-4 text-center text-sm text-[var(--ink-subtle)]">
             {t("manager:classes.pickerEmpty")}
@@ -95,21 +95,22 @@ const StudentPicker = ({
               <Button
                 key={student.id}
                 variant="secondary"
-                size="md"
+                size="sm"
                 disabled={alreadyIn}
                 onClick={() => onSelect(student.id, classId)}
-                className="w-full justify-between text-left text-sm px-3 py-2"
+                className="w-full text-left"
+                classNameContent="w-full justify-between"
               >
-                <span className="min-w-0 truncate text-[var(--ink)]">
+                <span className="min-w-0 wrap-anywhere">
                   {student.displayName}
                   {student.birthdate && (
                     <span className="ml-2 text-xs font-normal text-ink-medium">
-                      {formatBirthdate(student.birthdate)}
+                      {formatBirthdate(student.birthdate, i18n?.language)}
                     </span>
                   )}
                 </span>
                 {alreadyIn && (
-                  <span className="shrink-0 text-xs text-ink-medium">
+                  <span className="max-w-1/2 text-xs font-normal text-ink-medium">
                     {t("manager:classes.pickerAlreadyIn")}
                   </span>
                 )}

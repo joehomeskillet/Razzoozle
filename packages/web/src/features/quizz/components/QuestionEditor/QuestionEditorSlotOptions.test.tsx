@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it } from "vitest"
 
 import quizzDe from "@razzoozle/web/locales/de/quizz.json"
 
-import { choice, cleanup, findAll, mountEditor, setupDom } from "../__tests__/editorHarness"
+import { choice, cleanup, findAll, hasText, mountEditor, setupDom } from "../__tests__/editorHarness"
 import QuestionEditorFillBlank from "./QuestionEditorFillBlank"
 import QuestionEditorMatching from "./QuestionEditorMatching"
 
@@ -25,7 +25,7 @@ const forms = [
 beforeEach(setupDom)
 afterEach(cleanup)
 
-it.each(forms)("names every option control of the %s form", async (_type, Form, question) => {
+it.each(forms)("names the groups and option controls of the %s form", async (type, Form, question) => {
   const i18n = createInstance()
   await i18n.init({ lng: "de", resources: { de: { quizz: quizzDe } } })
   mountEditor(
@@ -37,6 +37,12 @@ it.each(forms)("names every option control of the %s form", async (_type, Form, 
 
   const names = (match: (_props: Record<string, unknown>) => boolean) =>
     findAll(match).map((props) => props["aria-label"])
+
+  expect(findAll((props) => typeof props.placeholder === "string").map((props) => props.placeholder))
+    .toEqual(type === "fill-blank"
+      ? ["Text vor Lücke 1", "Option", "Option", "Option", "Text nach der letzten Lücke"]
+      : ["Begriff", "Passt dazu", "Passt dazu", "Passt dazu"])
+  expect(hasText(type === "fill-blank" ? "Auswahl für Lücke 1" : "Paar 1")).toBe(true)
 
   expect(names((props) => props.type === "radio")).toEqual([
     "Richtige Option 1",

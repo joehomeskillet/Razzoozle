@@ -9,6 +9,9 @@ import type {
   SequencingItem,
   TeamStanding,
 } from "@razzoozle/common/types/game"
+import type { DisplayLobbyPlayer } from "../../../../../rust/protocol/bindings/DisplayLobbyPlayer"
+
+export type { DisplayLobbyPlayer }
 
 export const STATUS = {
   // NOTE: the literal type is widened to include "PAUSED" (runtime value is
@@ -22,9 +25,7 @@ export const STATUS = {
   SELECT_ANSWER: "SELECT_ANSWER",
   SHOW_RESULT: "SHOW_RESULT",
   SHOW_RESPONSES: "SHOW_RESPONSES",
-  // Manager-only interstitial: the per-round recap highlights get their OWN
-  // full-screen page (reusing RecapSequence) BETWEEN the answer reveal and the
-  // leaderboard. Players never receive it.
+  // Host and display interstitial between reveal and leaderboard or finale.
   SHOW_ROUND_RECAP: "SHOW_ROUND_RECAP",
   SHOW_LEADERBOARD: "SHOW_LEADERBOARD",
   FINISHED: "FINISHED",
@@ -186,7 +187,7 @@ export interface CommonStatusDataMap {
 }
 
 interface ManagerExtraStatus {
-  SHOW_ROOM: { text: string; inviteCode?: string; totalPlayers?: number }
+  SHOW_ROOM: { text: string; inviteCode?: string; totalPlayers?: number; lobbyPlayers?: DisplayLobbyPlayer[] }
   SHOW_RESPONSES: {
     question: string
     responses: Record<number, number>
@@ -226,9 +227,8 @@ interface ManagerExtraStatus {
     // OPTIONAL + additive.
     roundRecap?: RoundRecapAward[]
   }
-  // Manager-only per-round recap screen (its OWN full-screen page). Carries the
-  // same RoundRecapAward[] the players see inline on SHOW_RESULT.
-  SHOW_ROUND_RECAP: { roundRecap: RoundRecapAward[] }
+  // Full-screen interstitial on the host and display. Phones see inline awards.
+  SHOW_ROUND_RECAP: { roundRecap: RoundRecapAward[]; round?: number }
   SHOW_LEADERBOARD: {
     oldLeaderboard: Player[]
     leaderboard: Player[]

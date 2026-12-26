@@ -51,16 +51,16 @@ export const AnswerCounter = ({
   return (
     <div
       data-testid="hud-answer-counter"
-      className="inline-flex items-center gap-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-[var(--game-fg)] shadow-[var(--shadow-flat)]"
+      className="inline-flex items-center gap-2 rounded-theme border border-hairline bg-surface px-4 py-2 text-game-fg shadow-flat"
     >
       <span
         aria-hidden="true"
         className={`h-2.5 w-2.5 rounded-full ${DOT_BY_VARIANT[variant]}`}
       />
-      <span className="text-lg font-bold [font-variant-numeric:tabular-nums_slashed-zero]">
+      <span className="text-lg font-bold tabular-nums lg:text-stage-value lg:leading-tight">
         {`${safeAnswered}/${safeTotal}`}
       </span>
-      <span className="text-sm">{t("answerCounter.suffix")}</span>
+      <span className="text-sm lg:text-stage-label lg:leading-tight">{t("answerCounter.suffix")}</span>
     </div>
   )
 }

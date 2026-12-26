@@ -1,13 +1,16 @@
+import type { QuestionMediaType } from "@razzoozle/common/types/game"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
-import { Pencil, Upload } from "lucide-react"
+import { Disclosure } from "@razzoozle/web/features/quizz/components/QuestionEditor/editorParts"
+import { Pencil, Trash2, Upload } from "lucide-react"
 import type { Dispatch, SetStateAction } from "react"
 import { useTranslation } from "react-i18next"
 
 interface MediaEditPanelProps {
   /** A media request is running, possibly for another question. */
   busy?: boolean
+  mediaType: QuestionMediaType
   canEditImage: boolean
   editPrompt: string
   setEditPrompt: Dispatch<SetStateAction<string>>
@@ -20,6 +23,7 @@ interface MediaEditPanelProps {
 
 const MediaEditPanel = ({
   busy = false,
+  mediaType,
   canEditImage,
   editPrompt,
   setEditPrompt,
@@ -32,7 +36,40 @@ const MediaEditPanel = ({
   const { t } = useTranslation("quizz")
 
   return (
-    <div className="mt-2 flex w-full max-w-xl flex-col items-center gap-3">
+    <div className="flex min-w-48 flex-1 flex-col items-start gap-2">
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="secondary"
+          size="sm"
+          data-testid="media-upload"
+          className="aria-invalid:border-status-offline-text"
+          onClick={handleUploadClick}
+          disabled={busy || uploading || editing}
+          aria-busy={uploading}
+        >
+          {uploading ? (
+            <span aria-hidden="true">
+              <Loader className="size-5" />
+            </span>
+          ) : (
+            <Upload aria-hidden="true" />
+          )}
+          <p>
+            {uploading
+              ? t("quizz:question.media.uploading")
+              : t(mediaType === "image" ? "quizz:question.media.replaceImage" : "quizz:question.media.uploadButton")}
+          </p>
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={handleRemoveMedia}
+          disabled={uploading || editing}
+        >
+          <Trash2 aria-hidden="true" />
+          <p>{t(mediaType === "image" ? "quizz:question.media.removeImage" : "quizz:question.media.removeMedia")}</p>
+        </Button>
+      </div>
       {/*
         img2img edit — only when the current media is an image with a /media
         URL the server can resolve. The base bytes are read server-side from
@@ -40,77 +77,31 @@ const MediaEditPanel = ({
         editing happens here.
       */}
       {canEditImage && (
-        <div className="flex w-full max-w-md flex-col items-center gap-2 rounded-lg border border-gray-200 bg-white p-3 shadow-sm">
+        <Disclosure label={t("quizz:question.media.editButton")} open={editing || editPrompt !== ""}>
           <Input
-            variant="sm"
             className="w-full"
-            placeholder={t("quizz:question.media.editPromptPlaceholder", {
-              defaultValue: "Beschreibe die Änderung am Bild",
-            })}
+            aria-label={t("quizz:question.media.editPromptPlaceholder")}
+            placeholder={t("quizz:question.media.editPromptPlaceholder")}
             value={editPrompt}
             onChange={(e) => setEditPrompt(e.target.value)}
             disabled={editing}
           />
           <Button
+            variant="secondary"
             size="sm"
-            className="min-h-11"
+            className="self-start"
             onClick={handleEdit}
             disabled={busy || editing || uploading || !editPrompt.trim()}
-            classNameContent="gap-1.5"
           >
-            {editing ? (
-              <Loader className="size-5 text-white" />
-            ) : (
-              <Pencil className="size-5" />
-            )}
+            {editing ? <Loader className="size-5" /> : <Pencil aria-hidden="true" />}
             <p>
               {editing
-                ? t("quizz:question.media.editing", {
-                    defaultValue: "Wird bearbeitet",
-                  })
-                : t("quizz:question.media.editButton", {
-                    defaultValue: "Bild per Text ändern",
-                  })}
+                ? t("quizz:question.media.editing")
+                : t("quizz:question.media.applyEdit")}
             </p>
           </Button>
-        </div>
+        </Disclosure>
       )}
-
-      <Button
-        variant="secondary"
-        size="sm"
-        className="min-h-11"
-        classNameContent="gap-1.5"
-        data-testid="media-upload"
-        onClick={handleUploadClick}
-        disabled={busy || uploading || editing}
-        aria-busy={uploading}
-      >
-        {uploading ? (
-          <span aria-hidden="true">
-            <Loader className="size-5" />
-          </span>
-        ) : (
-          <Upload className="size-5" aria-hidden="true" />
-        )}
-        <p>
-          {uploading
-            ? t("quizz:question.media.uploading", {
-                defaultValue: "Wird hochgeladen",
-              })
-            : t("quizz:question.media.uploadButton", {
-                defaultValue: "Bild hochladen",
-              })}
-        </p>
-      </Button>
-
-      <Button
-        variant="secondary"
-        onClick={handleRemoveMedia}
-        disabled={uploading || editing}
-      >
-        {t("common:delete")}
-      </Button>
     </div>
   )
 }

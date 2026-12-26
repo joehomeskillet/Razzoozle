@@ -21,6 +21,7 @@
   "delete": "Supprimer",
   "exit": "Quitter",
   "language": {
+    "label": "Langue",
     "de": "Allemand",
     "en": "Anglais",
     "es": "Espagnol",

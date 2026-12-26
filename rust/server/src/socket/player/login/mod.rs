@@ -571,6 +571,9 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     }
                                 }
 
+                                crate::socket::display::broadcast_lobby_players(
+                                    &io_handle, &game_ref.lock().unwrap(),
+                                );
                                 io_handle
                                     .to(game_id_ret)
                                     .emit(constants::game::TOTAL_PLAYERS, &(total_players as i32))

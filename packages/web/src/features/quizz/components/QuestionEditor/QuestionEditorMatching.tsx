@@ -1,11 +1,13 @@
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import { Minus, Plus } from "lucide-react"
 import { useTranslation } from "react-i18next"
+import { AddButton, EditorCard, EntryInput, insertAt, RemoveButton, UndoNotice, useRemoved } from "./editorParts"
 import QuestionEditorSlotOptions, {
   type SlotDraft,
 } from "./QuestionEditorSlotOptions"
 
 type MatchDraft = SlotDraft & { label: string }
+
+const MAX_ITEMS = 12
 
 const defaultItem = (): MatchDraft => ({
   label: "",
@@ -25,6 +27,7 @@ const QuestionEditorMatching = () => {
           correctIndex: i.correctIndex,
         }))
       : [defaultItem()]
+  const [removed, setRemoved] = useRemoved<{ index: number; item: MatchDraft }>(leftItems.length)
 
   const persist = (next: MatchDraft[]) => {
     updateQuestion(currentIndex, {
@@ -42,46 +45,39 @@ const QuestionEditorMatching = () => {
   }
 
   const addItem = () => {
-    if (leftItems.length >= 12) return
     persist([...leftItems, defaultItem()])
   }
 
   const removeItem = (idx: number) => {
-    if (leftItems.length <= 1) return
+    const item = leftItems[idx]
+    setRemoved([item.label, ...item.options].some((text) => text.trim()) ? { index: idx, item } : null)
     persist(leftItems.filter((_, i) => i !== idx))
   }
 
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]">
+    <EditorCard title={t("quizz:type.matching")}>
       {leftItems.map((item, i) => (
-        <div key={i} className="flex flex-col gap-2 rounded-lg border border-line p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-ink-muted">
-              #{i + 1}
-            </span>
-            <button
-              type="button"
-              onClick={() => removeItem(i)}
-              disabled={leftItems.length <= 1}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border border-line bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover px-2 text-sm disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-              aria-label={t("quizz:matching.removeItem", {
-                defaultValue: "Remove pair",
-              })}
-            >
-              <Minus className="h-4 w-4" />
-            </button>
+        <div key={i} className="flex flex-col gap-3 rounded-lg border border-line p-3">
+          <div className="flex flex-col gap-1">
+            <p className="text-sm font-medium text-ink-muted">
+              {t("quizz:matching.groupLegend", { index: i + 1 })}
+            </p>
+            <div className="flex items-start gap-2">
+              <EntryInput
+                path={["leftItems", i, "label"]}
+                value={item.label}
+                onChange={(e) => setItem(i, { ...item, label: e.target.value })}
+                placeholder={t("quizz:matching.labelPlaceholder")}
+                data-testid={`matching-label-${i}`}
+              />
+              {leftItems.length > 1 && (
+                <RemoveButton label={t("quizz:matching.removeItem")} onClick={() => removeItem(i)} />
+              )}
+            </div>
           </div>
-          <input
-            type="text"
-            value={item.label}
-            onChange={(e) => setItem(i, { ...item, label: e.target.value })}
-            placeholder={t("quizz:matching.labelPlaceholder", {
-              defaultValue: "Left label",
-            })}
-            className="min-h-11 min-w-0 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-            data-testid={`matching-label-${i}`}
-          />
           <QuestionEditorSlotOptions
+            // An option removed here must not come back in the pair that moves up.
+            key={leftItems.length}
             slot={{ options: item.options, correctIndex: item.correctIndex }}
             groupIndex={i}
             onChange={(s) => setItem(i, { ...item, ...s })}
@@ -91,16 +87,18 @@ const QuestionEditorMatching = () => {
         </div>
       ))}
 
-      <button
-        type="button"
-        onClick={addItem}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-dashed border-line text-sm font-medium transition-colors enabled:hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-        data-testid="matching-add-item"
-      >
-        <Plus className="h-4 w-4" />
-        {t("quizz:matching.addItem", { defaultValue: "Add pair" })}
-      </button>
-    </div>
+      {removed && (
+        <UndoNotice
+          onUndo={() => {
+            persist(insertAt(leftItems, removed.index, removed.item))
+            setRemoved(null)
+          }}
+        />
+      )}
+      {leftItems.length < MAX_ITEMS && (
+        <AddButton label={t("quizz:matching.addItem")} onClick={addItem} data-testid="matching-add-item" />
+      )}
+    </EditorCard>
   )
 }
 

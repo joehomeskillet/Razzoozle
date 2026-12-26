@@ -16,20 +16,22 @@
 
 export type ListRowDensity = "compact" | "default"
 
-export const rowShellBase = "rounded-[var(--radius-theme)] outline-2 -outline-offset-2 transition-colors duration-150"
-export const rowRestState = "bg-[var(--surface)] outline-[var(--line)]"
+// Keep 2px for the focus outline without insetting the rows from the search field.
+export const rowListClass = "-mx-0.5 space-y-3 p-0.5"
+export const rowShellBase = "rounded-theme transition-colors"
+export const rowRestState = "bg-surface outline-1 -outline-offset-1 outline-line"
 export const rowShellDensity: Record<ListRowDensity, string> = { default: "p-4", compact: "px-4 py-2" }
 export const rowHoverState = "enabled:not-aria-disabled:hover:bg-surface-2"
-export const rowSelectedState = "bg-accent-tint outline-[var(--color-primary)]"
+export const rowSelectedState = "bg-accent-tint outline-2 -outline-offset-2 outline-brand-primary"
 export const rowDisabledState = "opacity-60"
-export const rowFocusState = "focus-visible:outline-[var(--color-primary)] focus-visible:outline-offset-2"
-export const rowBodyFocusState = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+export const rowFocusState = "focus-visible:outline-2 focus-visible:outline-brand-primary focus-visible:outline-offset-2"
+export const rowBodyFocusState = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary"
 // Below sm two similar names must stay distinguishable (design.md D13): wrap to two lines, truncate from sm.
-export const rowTitleClass = "min-w-0 max-sm:line-clamp-2 max-sm:break-words sm:truncate text-sm leading-5 font-semibold text-[var(--ink)]"
+export const rowTitleClass = "min-w-0 max-sm:line-clamp-2 max-sm:break-words sm:truncate text-sm font-semibold text-ink"
 // Title and meta stay together. Below sm the block reserves two title lines (min-h-10, with a meta
 // line min-h-14), so the row height does not depend on the title length.
 export const rowTextClass = "flex min-w-0 flex-1 flex-col justify-center"
-export const rowMetaClass = "text-xs leading-4 font-normal text-[var(--ink-subtle)]"
-export const rowLeadingClass = "flex shrink-0 items-center text-[var(--ink-muted)]"
-export const rowActionGroupClass = "flex shrink-0 items-center gap-1 max-sm:ml-auto"
+export const rowMetaClass = "text-xs font-normal text-ink-subtle"
+export const rowLeadingClass = "flex shrink-0 items-center text-ink-muted"
+export const rowActionGroupClass = "flex shrink-0 items-center gap-2 max-sm:ml-auto"
 export const rowActionBase = "shrink-0 text-ink-muted"

@@ -1,6 +1,6 @@
 import { createInstance } from "i18next"
 import { I18nextProvider } from "react-i18next"
-import { afterEach, beforeEach, expect, it } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import quizzDe from "@razzoozle/web/locales/de/quizz.json"
 
@@ -39,7 +39,7 @@ const mount = async (current = question) => {
 }
 
 const changeSentence = (value: string) => {
-  const field = find((props) => props.rows === 3)
+  const field = find((props) => typeof props.rows === "number")
   perform(() => field.onChange({ target: { value } }))
 }
 
@@ -95,6 +95,24 @@ it("reactivates the remaining words after deleting the last active word", async 
   expect(find((props) => props["data-testid"] === "wortarten-editor-pos-0").disabled).toBe(false)
 })
 
+it("gives each last-word warning its full three seconds", async () => {
+  await mount()
+  vi.useFakeTimers()
+  try {
+    const reject = () => click(find((props) => props["data-testid"] === "wortarten-editor-disable-0"))
+    const advance = (ms: number) => perform(() => vi.advanceTimersByTime(ms))
+    reject()
+    advance(2900)
+    reject()
+    advance(100)
+    expect(findAll((props) => props.role === "alert")).toHaveLength(1)
+    advance(2900)
+    expect(findAll((props) => props.role === "alert")).toHaveLength(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it("keeps Paul's assignment while typing and deleting a word before it", async () => {
   await mount()
 
@@ -110,7 +128,7 @@ it("keeps Paul's assignment while typing and deleting a word before it", async (
   expect(editor.currentQuestion).toMatchObject({ solutions: [0, -1, 1], disabledTokens: [2] })
 
   // Start the deletion from the updated list, as when returning to the field later.
-  perform(() => find((props) => props.rows === 3).onBlur())
+  perform(() => find((props) => typeof props.rows === "number").onBlur())
   for (let length = word.length - 1; length > 0; length--) edit(word.slice(0, length))
   changeSentence("Rennt Paul?")
   expect(editor.currentQuestion).toMatchObject({

@@ -268,8 +268,8 @@ test.describe("keyboard", () => {
 
   test("shows the focus ring on both skeleton editors", async ({ page }) => {
     await openTab(page, "dev")
-    for (const placeholder of [/Custom CSS/, /Custom JS/]) {
-      const editor = page.getByPlaceholder(placeholder)
+    for (const label of ["CSS code", "JavaScript code"]) {
+      const editor = page.getByLabel(label, { exact: true })
       await editor.focus()
       await expectFocusRing(editor)
     }
@@ -284,9 +284,9 @@ test.describe("keyboard", () => {
       await openTab(page, tab)
       const trigger = triggerId
         ? page.getByTestId(triggerId)
-        : page.getByRole("button", { name: "Alle Skripte zurücksetzen" })
+        : page.getByRole("button", { name: "Reset to defaults", exact: true }).last()
       const previous = tab === "dev"
-        ? page.getByPlaceholder(/Custom CSS/)
+        ? page.getByLabel("CSS code", { exact: true })
         : page.getByRole("spinbutton").first()
 
       await previous.focus()
@@ -306,7 +306,7 @@ test.describe("keyboard", () => {
       await expect(dialog).toBeHidden()
       await expect(trigger).toBeFocused()
 
-      const editor = page.getByPlaceholder(/Custom CSS/)
+      const editor = page.getByLabel("CSS code", { exact: true })
       if (!triggerId) await editor.fill("body {}")
       await trigger.click()
       await dialog.getByRole("button", {
@@ -318,8 +318,8 @@ test.describe("keyboard", () => {
       if (triggerId) {
         await expect(trigger).toBeFocused()
       } else {
-        await expect(page.getByRole("button", { name: "Zurücksetzen...", exact: true })).toBeDisabled()
-        await expect(page.getByRole("button", { name: "Import (ZIP)" })).toBeFocused()
+        await expect(page.getByRole("button", { name: /^Resetting/ })).toBeDisabled()
+        await expect(page.getByRole("button", { name: "Upload skeleton (ZIP)" })).toBeFocused()
         await expect(editor).toHaveValue("body {}")
 
         await serverEvent(page, "manager:resetSkeletonSuccess", "")
@@ -778,7 +778,7 @@ test.describe("DP10 console lists", () => {
       const toolbar = page.getByRole("toolbar")
       await capture(page, "quiz-bulk", toolbar)
       for (const action of await toolbar.getByRole("button").all()) {
-        await expect(action).toHaveCSS("height", size === PHONE ? "44px" : "36px")
+        await expect(action).toHaveCSS("height", "44px")
       }
       if (size === DESKTOP) {
         await page.setViewportSize(tablet)
@@ -916,7 +916,7 @@ test.describe("DP10 console lists", () => {
     const last = (await group.boundingBox())!
     expect((await empty.boundingBox())!.y).toBeGreaterThanOrEqual(last.y + last.height)
     await capture(page, "media-fr")
-    const upload = empty.getByRole("button", { name: "Importer" })
+    const upload = page.getByRole("button", { name: "Importer", exact: true })
     await upload.click({ trial: true })
     await expect(upload).toBeInViewport({ ratio: 1 })
     await capture(page, "media-fr-end", upload)
@@ -1122,7 +1122,7 @@ test.describe("DP17 console settings", () => {
       await expect(row).toHaveCSS("background-color", "rgb(255, 255, 255)")
       await expect(row).toHaveCSS("border-top-width", "1px")
     }
-    await page.locator("#anim-bg-playerGame-toggle").click()
+    await page.locator("#anim-bg-playerGame-toggle-switch").click()
     await expect(question.locator(".cream-backdrop")).toHaveCount(0)
     await expect(ranking.locator(".cream-backdrop")).toHaveCount(1)
   })
@@ -1246,7 +1246,7 @@ for (const viewport of PHONE_VIEWPORTS) {
       await openTab(page, "design", viewport)
       await expectSwitchTogglesAtEdges(
         page,
-        page.locator("#anim-bg-auth-toggle"),
+        page.locator("#anim-bg-auth-toggle-switch"),
       )
     })
 

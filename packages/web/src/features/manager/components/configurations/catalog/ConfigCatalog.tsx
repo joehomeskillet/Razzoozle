@@ -1,3 +1,4 @@
+import { rowListClass } from "../../console/rowStyles"
 import * as Select from "@radix-ui/react-select"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
@@ -34,7 +35,7 @@ import { formatDate } from "./utils"
 import { CatalogQuestionModal } from "./CatalogQuestionModal"
 
 const ConfigCatalog = () => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { labels } = useLabelManager()
 
   const {
@@ -72,7 +73,7 @@ const ConfigCatalog = () => {
   return (
     <>
       <div className="flex flex-1 flex-col">
-        <div className="mb-4 flex shrink-0 flex-col gap-3">
+        <div className="mb-4 flex shrink-0 flex-col gap-4">
           <PageHeader
             title={t("manager:catalog.title")}
             subtitle={t("manager:catalog.intro")}
@@ -130,7 +131,7 @@ const ConfigCatalog = () => {
               onClick={() => setBulkDeleteOpen(true)}
               data-testid="catalog-bulk-delete-btn"
             >
-              <Trash2 className="size-4" aria-hidden />
+              <Trash2 aria-hidden />
               {t("manager:bulk.deleteSelected")}
             </Button>
           </BulkActionToolbar>
@@ -175,7 +176,7 @@ const ConfigCatalog = () => {
             )}
 
             <div
-              className="flex min-h-0 flex-1 flex-col space-y-3 p-0.5"
+              className={`flex min-h-0 flex-1 flex-col ${rowListClass}`}
               ref={listMotion("catalog", filteredEntries.length)}
             >
               {filteredEntries.map((entry) => {
@@ -239,12 +240,12 @@ const ConfigCatalog = () => {
                           <Badge className="bg-[var(--surface-3)] text-[var(--ink-medium)]">
                             {t(`manager:catalog.source.${source}`)}
                           </Badge>
-                          <span>{formatDate(entry.addedAt)}</span>
+                          <span>{formatDate(entry.addedAt, i18n?.language)}</span>
                         </span>
                       }
                       footer={
                         hasFooter && (
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-6">
                             {klassenEnabled &&
                               assignedLabels.map((label) => (
                                 <LabelChip

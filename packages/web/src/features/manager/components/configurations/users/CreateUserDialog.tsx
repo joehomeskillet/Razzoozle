@@ -1,3 +1,4 @@
+import { dialogLabel, spacedFormActions } from "../../console/formStyles"
 import { PASSWORD_MIN_LENGTH } from "@razzoozle/common/validators/auth"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
@@ -79,7 +80,7 @@ export default function CreateUserDialog({
         <div>
           <label
             htmlFor="create-user-username"
-            className="text-ink mb-1 block text-sm font-semibold"
+            className={dialogLabel}
           >
             {t("manager:users.usernameLabel")}
           </label>
@@ -98,7 +99,7 @@ export default function CreateUserDialog({
         <div>
           <label
             htmlFor="create-user-password"
-            className="text-ink mb-1 block text-sm font-semibold"
+            className={dialogLabel}
           >
             {t("manager:users.passwordLabel")}
           </label>
@@ -118,7 +119,7 @@ export default function CreateUserDialog({
         <div>
           <label
             htmlFor="create-user-role"
-            className="text-ink mb-1 block text-sm font-semibold"
+            className={dialogLabel}
           >
             {t("manager:users.roleLabel")}
           </label>
@@ -137,7 +138,7 @@ export default function CreateUserDialog({
           </Select>
         </div>
 
-        <div className="mt-2 flex justify-end gap-3">
+        <div className={spacedFormActions}>
           <Button type="button" variant="secondary" onClick={onClose}>
             {t("common:cancel")}
           </Button>

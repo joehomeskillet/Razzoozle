@@ -41,7 +41,7 @@ Then the rest:
 
 - [ ] **4. In-game foreground text uses `var(--game-fg)`.** `--game-fg` is **STATIC (no theme field)** and is set by the **shell**. The shipped game shells — `GameWrapper` (player **and** manager) and `solo.tsx` — force `--game-fg: #0E1120` (dark ink) because manager/display/podium/recap are now cream-converted. The bare `:root` default is WHITE (`#ffffff`), so any NEW shell that shows text on cream and forgets to set `--game-fg` renders invisible white text. (This exact bug hit solo mode.) **Always set `--game-fg: #0E1120` on a new cream game shell.** A Radix portal renders outside the shell: a dialog whose content reads `--game-fg` (e.g. `CircularTimer`) sets it on its own `Content`.
 - [ ] **5. Pair the themeable primary fill with the contrast token.** Use `bg-brand-primary text-primary-contrast-text` for text and icons on the primary fill. Use `Button` or the shared `button-primary` styles for hover and press. `applyTheme` keeps the same foreground at **4.5:1 or higher** across those states, including browsers without `color-mix()`. On cream and white, use `text-primary-readable` for themed links, labels and icons. It uses the darker accent when the primary fails 4.5:1 against the darkest cream gradient stop, falling back to field ink if needed. On full state fills use `text-state-correct-text` / `text-state-wrong-text`; on their soft variants use `text-field-ink`. `--answer-text` follows the theme and may be white, so it never goes on a state fill. On tier gold/silver/diamant and amber accent fills, use ink for labels.
-- [ ] **6. No dark surfaces on the cream field.** On cream use `bg-white` + `--shadow-flat`; on ink use the stage surface. Never `bg-black/X` on an **in-flow cream surface/card**. **Carve-out:** `bg-black/X` is allowed on `position: fixed` full-screen **modal/dialog overlay scrims**.
+- [ ] **6. No dark surfaces on the cream field.** On cream use `bg-surface shadow-flat`; on ink use the stage surface. Never `bg-black/X` on an **in-flow cream surface/card**. **Carve-out:** `bg-black/X` is allowed on `position: fixed` full-screen **modal/dialog overlay scrims**.
 - [ ] **7. Scrim must be 0 in flat** (`--bg-scrim`). The legacy black scrim over a gradient murks the cream.
 
 ---
@@ -76,7 +76,7 @@ Components must read the CSS var — **never the literal**.
 | `--surface` | `#FFFFFF` | **STATIC (`:root`-only).** Cards / surfaces on cream. |
 | `--border-hairline` | `#E2DDD2` | **STATIC (`:root`-only).** The WCAG 1.4.11 separator (answer-tile ring). ⚠️ |
 | `--shadow-flat` | (recipe) | **STATIC (`:root`-only).** Single shadow rung — a recipe, **not** a ladder of elevations. |
-| `--radius-theme` | `16px` | **RUNTIME-themeable.** Standard corner radius. (Radius *utilities* across buttons/inputs are inconsistent — catalog-only, not mass-rewritten this pass; see §7.) |
+| `--radius-theme` | `16px` | **RUNTIME-themeable.** Standard corner radius. See D9. |
 | `--bg-scrim` | `0` (in flat) | **RUNTIME-themeable.** Keep at 0; legacy scrim murks cream. |
 | `--accent-contrast-text` | `#0E1120` | **STATIC (`:root`-only).** Ink text on accent fills. |
 
@@ -158,36 +158,50 @@ Derived from each team base in sRGB: `-ring` mixes in 32% black, `-text` mixes i
 
 Pre-planned components — **compose UI from these, never freehand.** Every class is
 a **Tailwind 4 utility bound to a §3 token** (no `tailwind.config`; tokens live in
-`index.css @theme` + `:root`). Read a token via arbitrary value
-(`bg-[var(--answer-1)]`), never a literal hex. All entries already obey §2.
+`index.css @theme` + `:root`). Use mapped names such as `bg-answer-1` (D2).
 
 **Buttons**
-- Primary CTA — `inline-flex items-center justify-center px-5 py-3 rounded-[var(--radius-theme)] bg-brand-primary text-primary-contrast-text shadow-[var(--shadow-flat)]`.
-- Accent — `… bg-[var(--color-accent)] text-[var(--accent-contrast-text)] …` · ink text on amber, never white-on-accent on cream.
-- Ghost — `… bg-[var(--surface)] text-[var(--game-fg)] border border-[var(--border-hairline)] shadow-[var(--shadow-flat)]`.
-- Shared `Button` sizes `md` and `lg` use `py-2` so wrapped labels keep their vertical padding.
 
-**Surface card (cream)** — `bg-[var(--surface)] rounded-[var(--radius-theme)] border border-[var(--border-hairline)] shadow-[var(--shadow-flat)] text-[var(--game-fg)]` · no `bg-black/X` in flow, no `backdrop-blur`.
+Use `Button` for `primary`, `secondary` (console), `stage` (game), `ghost` and `danger`. The component owns colour, hover (D4), radius, type and height. Callers set position and width. Buttons use `rounded-lg font-semibold`, `size-5` icons, `gap-2`, no shadow and no movement.
+
+| Size | Classes |
+|---|---|
+| `sm` | `min-h-11 px-3 py-2 text-sm` |
+| `md` | `min-h-11 px-4 py-2 text-base` |
+| `lg` | `min-h-12 px-6 py-2 text-lg` |
+| `icon` | `size-11 p-0` and an accessible name |
+
+A link that looks like a button stays a link and takes its classes from `buttonClass(variant, size)`. Each view has one `primary` action, buttons in a group share one size.
+
+**Cards and spacing**
+
+- Stage and editor `Card` uses `flex flex-col gap-4 rounded-theme border border-hairline bg-surface p-4 shadow-flat`. On stage use `text-game-fg`.
+- Console `SectionCard` uses `rounded-theme bg-surface p-4 outline-1 -outline-offset-1 outline-line` without a shadow. Inner surfaces use `p-3`.
+- One element owns each gap. Use `gap-4` below the page header, between cards and between fields, `gap-6` between titled groups, `mt-1` between a label and its field, and `gap-2` between buttons.
 
 **Toast / overlay card** — portal solo cards to `document.body`, fixed at the top centre. Below `sm`, `ScoreToast` is a 44px one-line card under the header row. `SoloShell` keeps that strip free so it covers neither the question counter, the mode badge nor the question. Trophy cards sit below it.
 
-**Answer tile** — `relative flex items-center gap-3 px-4 py-3 rounded-[var(--radius-theme)] bg-[var(--answer-N)] text-[var(--answer-text)] border border-[var(--border-hairline)]` + a shape icon (the non-color separator). On reveal: swap to `bg-state-correct text-state-correct-text` / `bg-state-wrong text-state-wrong-text` **in place**, keep the ring — never animate out. Long words break inside the tile and icons keep their size (`min-w-0 flex-1 wrap-anywhere`, icon `shrink-0`). `ConfidenceSelector` uses the same tiles in three equal columns.
+**Answer tile** — `relative flex items-center gap-3 px-4 py-3 rounded-theme bg-answer-N text-answer-text border border-hairline` + a shape icon (the non-color separator). On reveal: swap to `bg-state-correct text-state-correct-text` / `bg-state-wrong text-state-wrong-text` **in place**, keep the ring — never animate out. Long words break inside the tile and icons keep their size (`min-w-0 flex-1 wrap-anywhere`, icon `shrink-0`). `ConfidenceSelector` uses the same tiles in three equal columns.
 
-**Answer submit** — `SubmitButton` fills its `StageAction`; the width cap (`max-w-xl`) belongs to the `StageAction`, not to the button.
+**Answer submit** — every board sends with `SubmitButton`, also the two forms (`form` prop). It fills its `StageAction`, which owns the width cap (`max-w-xl`) and the side padding.
 
-**Input** — `w-full px-4 py-3 rounded-[var(--radius-theme)] bg-[var(--surface)] text-[var(--game-fg)] border border-[var(--border-hairline)]`; PIN/numerals add `[font-variant-numeric:tabular-nums_slashed-zero]`.
+**Field message** — `FIELD_ERROR` with a leading `AlertTriangle size-4`, so colour is not the only sign.
 
-**Modal / dialog** — `fixed inset-0` scrim `bg-black/40` (the **only** sanctioned dark fill — fixed overlays only) + centered panel = the surface card. No blur.
+**Input** uses the shared field rules in D15. Large game fields keep `text-lg`. Use `tabular-nums` for PINs.
 
-**Leaderboard row** — `flex items-center justify-between px-4 py-2 rounded-[var(--radius-theme)] bg-[var(--surface)] border border-[var(--border-hairline)] text-[var(--game-fg)]`; rank delta `text-[var(--rank-up)]` / `text-[var(--rank-down)]`; numerals tabular.
+**Dialogs and popovers** use `rounded-theme shadow-flat`. Dialogs use a fixed `bg-black/40` scrim, `p-6`, 1rem side clearance, `max-h-dvh` with the Chrome 100 fallback, and `console-scroll overflow-y-auto`. Leave 24px before the `flex flex-wrap justify-end gap-2` footer.
 
-**Tier badge** — `inline-flex px-2 py-0.5 rounded-full text-sm` + fill per §3 tier token: bronze → `text-white`; silver / gold / diamant → `text-[var(--answer-text)]` (ink, **never white**).
+**Loading screen** — `LoadingScreen` fills the page while a connection, a quiz or a score is on its way: loader `h-20`, text `text-xl font-bold`, from `lg` `text-stage-value`. Do not draw a second one.
 
-**Team chip** — `bg-[var(--team-…)] text-[var(--team-…-text)]` — the derived ink label, never the raw base for text. (Exact token names per §3 Teams / `index.css @theme`.)
+**Leaderboard row** — `flex items-center justify-between px-4 py-2 rounded-theme bg-surface border border-hairline text-game-fg tabular-nums`. A player's own row has `border-2 border-field-ink` instead, without a fill or a star. Rank deltas use the `--rank-up` and `--rank-down` tokens.
 
-**Timer** — `[font-variant-numeric:tabular-nums_slashed-zero]`; at urgency swap to `text-[var(--timer-urgent)]`.
+**Tier badge** — `inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold` + fill per §3 tier token: bronze → `text-white`; silver / gold / diamant → `text-answer-text` (ink, **never white**).
 
-**Footer** — `bg-[var(--footer-bg)] text-[var(--footer-text)]`.
+**Team chip** — Use the team fill and its derived ink label from §3 Teams.
+
+**Timer** uses `tabular-nums` and changes to the urgent timer colour when time runs short.
+
+**Footer** — Use the `--footer-bg` and `--footer-text` pair.
 
 > Mockups (`stack-plan` §4) compose **only** from this list, in Tailwind, using
 > these token-bound classes — so a wireframe is on-brand and on-spec by
@@ -200,8 +214,11 @@ a **Tailwind 4 utility bound to a §3 token** (no `tailwind.config`; tokens live
 
 ## 4. Typography
 
-- **Font: Rubik Variable** (`@fontsource-variable/rubik`), via `--font-display`. Body uses the Tailwind sans default; display/headings use Rubik; stage marquee uses Rubik weight 800. **No serif, no Inter/Roboto/Helvetica.**
-- **All numerals** (score, timer, rank, PIN) use `font-variant-numeric: tabular-nums slashed-zero` to prevent reflow on update.
+- Body and headings use Rubik Variable (`--font-display`). Preload only Latin. Local Arial and Roboto use adjusted metrics, followed by CJK system fonts.
+- Use 400 for body text, 500 for labels, 600 for buttons and card headings, 700 for titles, questions and scores, 800 for PINs, final scores and awards. Reserve uppercase for console group headings.
+- Counters, scores, timers, ranks and PINs use `tabular-nums`. Rubik lacks a slashed zero. Use `wrap-anywhere hyphens-auto text-balance` on questions and titles. Keep PINs together.
+- Host and projector text uses `text-stage-title` (2.5–6rem at 6vh, line height 1.2), `text-stage-value` (1.5–2.5rem at 3vh) and `text-stage-label` (1–1.75rem at 2.2vh). Nothing but the toolbar is smaller than 2.2 % of the screen height. Titles share `STAGE_TITLE`; beside a picture the question shrinks to 4.8vh before an answer leaves the screen. Keep the toolbar compact.
+- Components combining classes import `twMerge` from `@razzoozle/web/utils/twMerge` so theme radii, stage type sizes and flat shadows replace their defaults.
 
 ---
 
@@ -237,7 +254,7 @@ The violet liquid-glass theme system has been **fully removed** (2026-07-17, dee
 | Hardcoded hex in component | Bypasses theme engine; can't be retuned at runtime | Read the CSS var. `grep -rnE 'bg-\[#\|text-\[#\|#[0-9a-fA-F]{6}' packages/web/src/**/*.tsx` |
 | White label on gold/silver/diamant/state/coral | All fail WCAG | Ink label (`--answer-text: #0B0B12`); white only on bronze + violet primary. |
 | Missing hairline on answer tiles | Bright fills fail 1.4.11 against cream | `border: 1px solid var(--border-hairline)` + shape icon on every tile. |
-| Dark `bg-black/X` on an **in-flow cream surface/card** | Dark surface leaks onto flat field | `bg-white` + `--shadow-flat` on cream; stage surface on ink. **Carve-out:** `bg-black/X` IS allowed on `position: fixed` full-screen **modal/dialog overlay scrims** — forbidden only on in-flow cream surfaces/cards. `grep -rn 'bg-black/' packages/web/src` then exclude fixed full-screen overlay scrims. |
+| Dark `bg-black/X` on an **in-flow cream surface/card** | Dark surface leaks onto flat field | `bg-surface shadow-flat` on cream; stage surface on ink. **Carve-out:** `bg-black/X` IS allowed on `position: fixed` full-screen **modal/dialog overlay scrims** — forbidden only on in-flow cream surfaces/cards. `grep -rn 'bg-black/' packages/web/src` then exclude fixed full-screen overlay scrims. |
 | Unbound scrim | Legacy black scrim murks cream | `--bg-scrim: 0` in flat. |
 | `glass-*` class or `data-theme-style="glass"` | The glass system is **removed** (§6) | Zero glass in shipped code. The back-compat test's `style:"glass"` input remains valid. |
 | Meta/copy still saying "liquid-glass" | Stale brand language contradicts flat North Star | Describe the flat brand and its two eyes. |
@@ -246,7 +263,6 @@ The violet liquid-glass theme system has been **fully removed** (2026-07-17, dee
 
 **Accepted / future-work (not drift):**
 - **Podium / stage white-on-accent** is an accepted intentional **STAGE** convention (ink-text rule is for *cream* surfaces).
-- **Radius utilities** across buttons/inputs are inconsistent — catalogued, **not** mass-rewritten this pass.
 - **Emoji-as-icons** in recap / landing is **future work**, not a current guardrail failure.
 - **Modal/dialog overlay scrims** (`bg-black/X` on `position: fixed` full-screen overlays) are allowed — only in-flow cream surfaces/cards must avoid dark fills.
 
@@ -336,9 +352,9 @@ Pattern: always pair `-bg` with `-text`; never white text. `--status-*` replaces
 
 **D1 — Token-only colors.** Every color in the console flows via CSS custom property. Forbidden Tailwind classes in the manager tree (grep-gated in W0-3): `*-gray-*` · `*-red-*` · `*-green-*` · `*-amber-*` · `*-blue-*` · `bg-white` · `text-white` (except documented scrims, see D10). All palette remnants migrate to token names (`--surface-*`, `--ink-*`, `--status-*`). ⚠️
 
-**D2 — Gemappte Token-Utilities.** Verwende die semantischen Tailwind-Utilities aus `@theme`, etwa `bg-surface`, `text-ink` und `focus-visible:outline-primary`.
+**D2 — Gemappte Token-Utilities.** Verwende `bg-surface`, `text-ink`, `border-hairline`, `text-field-ink` und `text-game-fg`. Die Markennamen `brand-primary` und `brand-accent` gelten auch für Zustände wie `focus-visible:outline-brand-primary`.
 
-**D3 — Status-token family covers all state badges.** DisplayStatusCard, StatusBadge, ConfigAI, ResultModalAnswers, and any indicator replace hardcoded green/red/amber with `bg-[var(--status-online-bg)] text-[var(--status-online-text)]` (and offline/pending variants). Status indicators must always pair fill + text (never color-only).
+**D3 — Status-token family covers all state badges.** DisplayStatusCard, StatusBadge, ConfigAI, ResultModalAnswers, and any indicator replace hardcoded green/red/amber with `bg-status-online-bg text-status-online-text` (and offline/pending variants). Status indicators must always pair fill + text (never color-only).
 
 **D4 — Hover.** Ein aktivierbares Ziel hat genau eine optische Hover-Reaktion. Hover greift nur bei `@media (hover: hover)` und dauert 150 ms für Farben. Abmessungen, Konturstärke und Lage der Nachbarelemente bleiben stabil. Alle Aktionsknöpfe sind auf Touch sichtbar und bedienbar. Tastaturfokus behält einen eigenen `focus-visible`-Umriss. Auswahl, Fehler, Status und Sperre bleiben beim Überfahren erkennbar. Text erreicht auch im Hover mindestens 4,5:1.
 
@@ -361,25 +377,19 @@ Wenn eine Zeile und ihr Aktionsknopf getrennte Klickziele sind, reagiert das jew
 
 Bestätigungsknöpfe folgen derselben Absicht: `AlertDialog` ist standardmässig `danger`. Handlungen, die nichts löschen oder beenden (Ergebnis teilen, Quiz duplizieren, Sammel-Aktivieren, «Trotzdem starten»), setzen `confirmVariant="primary"`.
 
-**D5 — Surface hierarchy, never `bg-white`.** Use `bg-surface` (the white-level base, used sparingly), `bg-surface-2` (list row hover), `bg-surface-3` (card fills), and `bg-surface-4` (modals/popovers). **Carve-out:** fixed modal/dialog scrims (D10) are allowed `bg-black/40`.
+**D5 — Surface hierarchy, never `bg-white`.** Use `bg-surface` (cards, dialogs and popovers), `bg-surface-2` (list row hover), `bg-surface-3` (muted controls), and `bg-surface-4` (neutral chips). **Carve-out:** fixed modal/dialog scrims (D10) are allowed `bg-black/40`.
 
-Rückfragen im Kopf des Quiz-Editors verwenden wie `AlertDialog` die Fläche `bg-surface` mit `border-hairline`, `p-6` und `--shadow-flat`. Ihre Knöpfe stehen mobil gleich breit untereinander und ab `sm` rechts nebeneinander.
+Rückfragen im Kopf des Quiz-Editors verwenden wie `AlertDialog` die Fläche `bg-surface` mit `border-hairline`, `p-6` und `shadow-flat`. Ihre Knöpfe stehen mobil gleich breit untereinander und ab `sm` rechts nebeneinander.
 
 Die Hülle des Quiz-Editors schneidet mit `overflow-clip` ab, nicht mit `overflow-hidden`. Eine Fläche mit `overflow-hidden` rollt beim Fokussieren eines Fehlers trotzdem mit und schiebt den Kopf mit «Speichern» aus dem Bild. Scheitert das Speichern, liegt der Fokus auf dem Element, das den Fehler behebt, und dieses ist sichtbar markiert.
 
-**D6 — Ink-on-fill rule (Guardrail #5 adapted for console).** Never white text on colored fills. On status badges (green/red/amber) and accent fills, use `text-[var(--ink)]` or the dedicated status `-text` token. White text is allowed **only** on the pinned violet primary (`--color-primary: #7c3aed`), on `--accent-contrast` (darkened primary, intentionally lowered for AA white-text legibility; see Console Tokens table), or on stage (accepted STAGE convention, not console).
+**D6 — Ink-on-fill rule (Guardrail #5 adapted for console).** Never white text on colored fills. On status badges (green/red/amber) and accent fills, use `text-ink` or the dedicated status `-text` token. White text is allowed **only** on the pinned violet primary (`--color-primary: #7c3aed`), on `--accent-contrast` (darkened primary, intentionally lowered for AA white-text legibility; see Console Tokens table), or on stage (accepted STAGE convention, not console).
 
-**D7 — EINE Focus-Formel für ALLE interaktiv.** Every button, input, select, date, nav item, and icon button carries:
-```
-focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]
-```
-Legacy ring variants (`:ring`, `:ring-primary`, etc.) migrate to this outline formula. Scrims + date pickers + multi-select get the same treatment. One formula, tested on light + dark, keyboard-navigable.
+**D7 — Keyboard focus.** The shared `:focus-visible` rule in `index.css` (`@layer components`) draws a 2px primary outline with 2px offset. Form controls drop the plugin shadow. Leave the outline to this rule. Keep explicit focus utilities for existing rest, selection and error outlines, clipped controls with an inward offset, and surfaces that need a different focus colour or clearance. The skip link uses field ink. Check keyboard navigation with forced colours.
 
-The shared skip link keeps the 2 px outline and offset. It uses `focus:outline-field-ink` so a light primary colour stays visible against a light page, and `text-primary-contrast-text` on `bg-primary`.
+**D8 — Touch targets.** Provide at least 44×44px on mobile. Buttons including `sm` and bulk actions stay at least 44px tall at every width. Only filter pills may shrink to 36px from `sm` (`token-ok: toolbar-density-36`).
 
-**D8 — Touch-targets ≥44px on mobile.** `min-h-11 min-w-11` (44px) for all interactive elements in mobile viewports (<600px). Desktop-dense toolbars (NavBar, filter pills) may use 36px (`min-h-9`) only with documented exception (`token-ok: toolbar-density-36`). Label/FilterPill, close buttons, and select heights enforce minimum. ⚠️
-
-**D9 — Radius scale, 2 levels.** Primary surfaces (cards, dialogs, large buttons) use `rounded-[var(--radius-theme)]` (16px, pinned in console). Compact rows, chips, badges, and tightly-spaced UI use `rounded-lg` (8px). No xl/2xl. Migrate 161 existing lg/xl/2xl occurrences into this two-level system.
+**D9 — Radius.** Use `rounded-theme` for cards, dialogs, popovers, fields, list rows and answer tiles, `rounded-lg` for buttons, inner surfaces and notices, and `rounded-full` for chips, switches and avatars.
 
 **D10 — Dialog standard = Radix Dialog + uniform scrim.** All modal/dialog overlays use Radix Dialog (focus-trap, Escape-to-close, return-focus) with `bg-black/40` scrim (the only sanctioned dark fill, fixed overlay only). In nested `DialogPanel` dialogs, overlay and content share the same stacking level so DOM order puts the newer scrim above the underlying panel. Replaces custom div + manual escape handlers + scattered `bg-black/50` / `bg-black/30` inconsistency. (See §2 Guardrail #6 carve-out.)
 
@@ -431,8 +441,8 @@ The footer is a `shrink-0` sibling of the scrollable body. It must never cover c
 
 ##### AF-04 – Visual hierarchy
 
-- Footer surface: `bg-[var(--surface)]`
-- Top divider: `border-[var(--line)]`
+- Footer surface: `bg-surface`
+- Top divider: `border-line`
 - Optional light upward shadow via existing shadow tokens only
 - No inner card, no own radius, no glass, no blur
 - Shell clips both bottom corners
@@ -578,13 +588,13 @@ New manager tabs are created via a manager-tab generator (`pnpm g:manager-tab`).
 **Implementation track (not design text):** AF02 policy types → AF03 host → AF04 portal ActionFooter → AF05 zone API → AF06/07 Play → AF08.x migrations → AF09 cleanup → AF10 CI gate → AF11 generator. Parent issue #983.
 
 
-**D15 — Form standard.** All inputs, selects, date pickers follow D7-focus + hairline borders (`border border-[var(--line)]`) idle state. `Input`, `Select` and `NumberInput` share `rounded-[var(--radius-theme)]` and a 1 px border. Placeholders have normal weight, entered text is semibold. Native `<input type=date>` (no date-picker library). Error states use adjacent error message + `aria-invalid=true` on control + focus first invalid field. The field message is the only one: a note already standing at the field becomes that message instead of being repeated elsewhere; a toast reports a mistake only when no field can show it. Never color-only signals. Replaces custom focus-rings + divergent input heights.
+**D15 — Form standard.** `Input`, `Select`, `NumberInput` and `DateInput` use D7 focus and `min-h-11 rounded-theme border border-hairline bg-surface px-3 py-2 text-base font-semibold text-ink`. Keep at least 16px text to avoid iOS zoom. Reserve `pr-9` for the select arrow. Placeholders use normal weight. Labels use `block text-sm font-medium text-ink-muted`. Hints use `text-sm` or `text-xs` with `text-ink-subtle` on white and `surface-2`, or `text-ink-medium` on `surface-3`. Reserve `ink-faint` for decoration. Native `<input type=date>` (no date-picker library). Error states use adjacent error message + `aria-invalid=true` on control + focus first invalid field. The field message is the only one: a note already standing at the field becomes that message instead of being repeated elsewhere; a toast reports a mistake only when no field can show it. Never color-only signals. Replaces custom focus-rings + divergent input heights.
 
 **D16 — States (empty/loading/error).** Use EmptyState primitive (icon + headline + explanation + CTA) for zero-state, no results, and error screens. Loading screens carry `aria-live=polite` messaging (no dead-ends). Never leave a screen without state coverage.
 
 **D17 — Doku canonical.** The Console (Backstage) section in `design.md` (this document, inserted before §9 Reference Docs) becomes the single source of truth for console tokens + D1–D18. Never maintain a parallel console design in CLAUDE.md or elsewhere. Judge-suggestion to put it in CLAUDE.md was **overridden** — `design.md` is the app's design constitution.
 
-**D18 — Heading scale (linear, no skips).** Console headings follow: **h1** `lg` + `bold` · **h2** `base` + `semibold` · **h3** `sm` + `semibold`. No h1→h3 jumps (F17: SectionCard was h3, should be h2). Page titles = h1, section titles = h2, card/group titles = h3. Enables heading-based nav + screen-reader outline. **Carve-out:** Dialog/modal titles are a separate semantic layer (`text-lg font-semibold`, same as h1) — applied app-wide via the Radix Dialog title element, outside the page-section hierarchy. Dialog headings do not participate in outline navigation and do not reset the h-level count.
+**D18 — Heading scale (linear, no skips).** Console headings follow: **h1** `text-xl leading-7 font-bold` · **h2** `base` + `semibold` · **h3** `sm` + `semibold`. No h1→h3 jumps (F17: SectionCard was h3, should be h2). Page titles = h1, section titles = h2, card/group titles = h3. Enables heading-based nav + screen-reader outline. **Carve-out:** Dialog/modal titles are a separate semantic layer (`text-lg font-semibold`) — applied app-wide via the Radix Dialog title element, outside the page-section hierarchy. Dialog headings do not participate in outline navigation and do not reset the h-level count.
 
 ---
 
@@ -593,7 +603,7 @@ New manager tabs are created via a manager-tab generator (`pnpm g:manager-tab`).
 **Gate script** `scripts/check-manager-tokens.sh` (W0-3) enforces D1, D2, and D10 scrim whitelist via grep. Colors forbidden by D1 fail CI unless marked with inline `token-ok: <reason>` comment. Example:
 ```tsx
 // On a stage modal, white-on-primary is OK:
-<button className="… text-white bg-[var(--color-primary)] …" /> {/* token-ok: stage-white-on-primary */}
+<button className="… text-white bg-brand-primary …" /> {/* token-ok: stage-white-on-primary */}
 ```
 Documented exceptions (D8 toolbar-density, D4 destructive-intent, etc.) require 1-line rationale + reviewer sign-off.
 
@@ -607,7 +617,7 @@ Documented exceptions (D8 toolbar-density, D4 destructive-intent, etc.) require 
 
 **D28 — Scrollbar canon.** Every in-app scroll surface (console content, navigation rail, drawers, any `overflow-y-auto` panel) uses the themed scrollbar treatment (`.console-scroll` / `.nav-scroll`: `scrollbar-width: thin`, primary-tint rounded thumb, transparent track) — never the raw OS scrollbar. New scroll containers add the shared class; do not hand-roll per-container scrollbar CSS. `scrollbar-gutter: stable` only where layout-shift on overflow toggle matters (main content), not on narrow rails.
 
-*Follow-up note (not enforced yet):* list wrapper spacing drifts (`space-y-3` / `space-y-2` / `gap-2`) — recommendation is `space-y-2` as the standard; alignment is a future amendment.
+List wrappers use `space-y-3` between rows.
 
 ---
 
@@ -615,17 +625,17 @@ Documented exceptions (D8 toolbar-density, D4 destructive-intent, etc.) require 
 
 **Row-System-Kanon (SDD: docs/specs/manager-row-system.md R1–R27).** Vereinheitlichung aller Manager-Listenzeilen (9 Tabs) unter einheitlichen Design-Entscheidungen. Neue normative Punkte:
 
-1. **Hover nur am Klickziel.** Der aktivierbare Zeilenkörper erhält bei Hover `bg-surface-2`. Die Hülle und passive Metadaten bleiben stabil. Die Auswahl behält `bg-accent-tint`, `outline-primary` und ihren Indikator.
+1. **Hover nur am Klickziel.** Der aktivierbare Zeilenkörper erhält bei Hover `bg-surface-2`. Die Hülle und passive Metadaten bleiben stabil. Die Auswahl behält `bg-accent-tint`, `outline-brand-primary` und ihren Indikator.
 
 2. **`console/rowStyles.ts` = Single Source.** Zustandsfarben EXKLUSIV branchen. Tailwind v4 ordnet die Basis-Utilities unabhängig von der `clsx`-Reihenfolge.
 
-3. **Dichte-Kanon: genau 2 Varianten.** `default` p-4 / `compact` px-4 py-2; Typografie zentral (Titel text-sm/leading-5/font-semibold, Meta text-xs/leading-4). Beide teilen Radius, Outline, States.
+3. **Zeilendichte.** `default` verwendet `p-4`, `compact` verwendet `px-4 py-2`. Titel tragen `text-sm font-semibold`, Metadaten `text-xs`. Die Ruhekontur ist `outline-1 -outline-offset-1 outline-line`, die Auswahl `outline-2 -outline-offset-2 outline-brand-primary`. Beide bleiben ohne Schatten.
 
 4. **Leading-Icons und Aktions-Hover.** Leading-Icons verwenden `text-ink-muted` (D22a). Jeder Aktionsknopf verwendet die eigene Hover-Fläche gemäss D4.
 
-5. **`assignTriggerClass` kompakt.** ~24px statt früherer min-h-11; Touch ≥44 via `before:-inset-2.5` Pseudo-Element (unsichtbarer Hotspot). Ersetzt die alte Fassung aus D22c.
+5. **`assignTriggerClass` kompakt.** `before:-inset-y-3` erweitert die Trefferfläche auf mindestens 44 px. Bei einer Zeile reicht der freie Rand. Der Behälter nutzt `flex flex-wrap items-center gap-x-1.5 gap-y-6`, damit nur zwischen umgebrochenen Chip-Zeilen 24 px Platz bleiben. Die Chips haben keine vertikalen Aussenabstände.
 
-6. **FilterPill und Sammelaktionen.** Unter `sm` gilt `min-h-11` (D8), auch für Fachfilter. Ab `sm` ist die kompakte Höhe von 36 px erlaubt (`token-ok: toolbar-density-36`).
+6. **FilterPill und Sammelaktionen.** Sammelaktionen behalten `min-h-11` bei jeder Breite. Nur `FilterPill` darf ab `sm` auf 36 px schrumpfen (`token-ok: toolbar-density-36`).
 
 7. **`console/listMotion.ts` = Bewegungs-Kanon.** Der Reiterinhalt blendet zentral über 140 ms ein. Listen haben keinen eigenen Container-Fade. Nur die ersten Zeilen beim ersten Besuch je Reiter und Sitzung nutzen `console-enter` (Deckkraft und 8 px, 220 ms, `cubic-bezier(0.16,1,0.3,1)`, Verzögerung `min(index, 4) * 30 ms`). Suche, Filter, Rückkehr und reduzierte Bewegung zeigen Zeilen sofort.
 
@@ -651,7 +661,7 @@ Documented exceptions (D8 toolbar-density, D4 destructive-intent, etc.) require 
 
 ---
 
-**This section consolidates the manager console into the flat design system.** Read it alongside §1–7 (the stage guardrails apply equally). When in doubt, ask: "Is this token-driven? Is the focus formula D7? Are ink colors on fills?" — those three gates catch 80% of drift.
+**This section consolidates the manager console into the flat design system.** Read it alongside §1–7 (the stage guardrails apply equally). When in doubt, ask: "Is this token-driven? Does focus follow D7? Are ink colors on fills?" — those three gates catch 80% of drift.
 
 ---
 
@@ -667,19 +677,20 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 - TeamChip (§3·B, derived -text)
 - Timer (tabular numerals, §3·B)
 - Modal / Dialog (§3·B fixed scrim)
-- Button (primary, accent, ghost — stage versions)
+- Button (primary, stage, ghost, danger — stage versions)
 - EmptyState (stage version, cream field)
 
 ### Lobby
 
-- Up to 20 players: from `lg` and a viewport height of 720px, players float around the PIN and QR code below the toolbar (`LOBBY_SLOTS`). Floating cards allow two name lines and use smaller avatars so neighbouring names stay clear throughout the animation. On narrower or shorter viewports, or while a team warning or balancing control is visible, the scrollable roster grid follows the QR code. A paired display with balanced teams keeps its floating roster and shows the team counts beside the players. Avatars stay clear of the PIN, counter, QR code and team counts.
+- Up to 20 players: from `lg` and a viewport height of 720px, players float around the PIN and QR code below the toolbar (`LOBBY_SLOTS`). Floating cards allow two name lines and use smaller avatars so neighbouring names stay clear. Players stand still. On narrower or shorter viewports, or while a team warning or balancing control is visible, the scrollable roster grid follows the QR code. A paired display with balanced teams keeps its floating roster and shows the team counts beside the players. Avatars stay clear of the PIN, counter, QR code and team counts.
 - From the 21st player, and then until the room closes, the same stage sizes show two calm side columns left and right of the logo, PIN, counter and QR code: three cards per row, a `size-10` to `size-12` avatar above a name of at most two lines (at least 14px, growing with the height), no floating. 36 players fit without scrolling from 1280×720. With more players the last place shows `+ n`; on the host it opens the scrollable roster grid, so every player can be removed. Below 1280px (XGA projectors, tablets held sideways) the centre narrows to at most 28rem, with a smaller logo and the PIN below the address, so ordinary first names stay on one line. A host with unbalanced teams keeps the roster grid.
+- **Backdrop.** One idea on every presenter view: the two eyes of the wordmark, so large that they form the room (`StageEyes` in `CreamBackdrop.tsx`). Two light fields of view overlap in the middle, where the PIN and the QR code stand. Each half of the class sits inside one iris, `--color-primary` on the left and `--color-accent` on the right, both flat and faint. The irises wander together, a few pixels per second, without a stop, a turn back or a beat. Animate `transform` only. Add no stars, bubbles, glows or movement when somebody joins. Reduced motion shows the same picture at rest.
 - From `lg` the QR code, the join text and the PIN grow with the window height. At 1366×768 the floating layout fits without scrolling.
 
 ### Dialogs of the Host
 
 - All of them use the surface card and scrim from §3·B, `text-field-ink`, and the shared `Button`: `stage` to cancel, `danger` to remove or end.
-- The display status panel uses the same viewport height limit as the pairing panel and scrolls internally. On the pairing screen, the app title and fullscreen control share a header. The pairing content scrolls between this header and the waiting message when space runs out.
+- The display status panel uses the same viewport height limit as the pairing panel and scrolls internally. On the pairing screen, the app title and fullscreen control share a header. The pairing content scrolls between this header and the waiting message when space runs out. The address and the waiting message use `text-stage-label` in full ink. The pairing code gives back the letter spacing after its last letter, so it stands in the middle.
 
 ### Recaps
 
@@ -726,7 +737,7 @@ Player-facing game views use the same stage tokens and guardrails as the Present
 ### Allowed Component Families
 
 - Input (PIN, username — §3·B)
-- Button (primary, accent, ghost — stage)
+- Button (primary, stage, ghost, danger — stage)
 - AnswerTile (§3·B)
 - Modal / Dialog (§3·B)
 - TierBadge (§3·B)
@@ -747,7 +758,8 @@ Player-facing game views use the same stage tokens and guardrails as the Present
 - Join form text (`Username`, `PlayerNameSelect`, `EmojiPinInput`): `text-field-ink`, hints and placeholders `text-field-ink/70`, hover and active row `bg-field-cream`. A chosen class name stands in full above the search field; the join button only says «join» (`game:classJoin.submit` in both forms) and points at that line with `aria-describedby`. Choosing a name focuses the first empty PIN field and leaves the emoji picker closed. An empty class list shows one `role="status"` line and no controls; a search without a hit keeps the search field. With two fields both labels are visible. Only errors about the name set `aria-invalid` and sit under the name; every other error sits before the button.
 - **Solo result.** The footer button names what comes next: `game:solo.next`, on the last question `game:solo.finish` («Zum Ergebnis») or `game:solo.finishAssignment`. It does not move; the celebration belongs to `ScoreToast`. On phones the finished screen shows the quiz title at `text-xl`, below the weight of the score. An empty leaderboard says «no results» only after the server answered: it reads `common:loading` while the score is on its way and is left out after a failed submission. The result stays after a reload or a visit to the study or trophy page until «Nochmal spielen»; leaving a running round keeps it too. Unanswered questions get their own tile, and the rate then takes the full row, so no tile stands alone.
 - **Solo verdict.** When the answer is checked, verdict and solution scroll into view above the action row (`SoloAnswers`, `scrollIntoView` with `block: "nearest"`). Colour never carries the verdict alone: solo and assignments name it in `ScoreToast`, practice in the `solo-note` line, which holds its place from the start so the answers do not move. A slider value inside the tolerance is right, and the card still names the exact one. A missed pin shows the right zones, and the line above the picture says so.
-- **Solo messages.** Load errors and the study lock use `SoloMessageCard`: the message, then the primary way on (`common:offlinePage.retry` or `game:study.checkAgain`), then the `stage` button.
+- **Solo messages.** Load errors and the study lock use `SoloMessageCard`: the message, then the primary way on (`common:offlinePage.retry` or `game:study.checkAgain`), then the `stage` button. When an assignment could not be handed in, sending it again is the primary action.
+- **Shared result (`/r/:id`).** The three podium columns use the same type. Steps and medals show the rank, so shared places look alike.
 - The emoji picker focuses its search on opening, except when a slot is tapped on a touch screen (`pointer: coarse`): the keyboard would cover the symbols. When its data arrives, it scrolls into view only while focus remains inside or on a slot. The keyboard-active emoji keeps an inset `outline-field-ink` even when the pointer hovers over another symbol.
 
 ### Critical Prohibition: No Console or Presenter Cross-Leakage

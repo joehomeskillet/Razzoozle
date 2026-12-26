@@ -163,6 +163,7 @@ pub mod manager {
 }
 
 pub mod quizz {
+    pub const TYPE_ANSWER_MAX_CHARS: usize = 200;
     pub const GET: &str = "quizz:get";
     pub const DATA: &str = "quizz:data";
     pub const SAVE: &str = "quizz:save";
@@ -230,6 +231,7 @@ pub mod results {
     pub const BULK_DELETED: &str = "results:bulkDeleted";
     pub const GET_SHARED: &str = "results:getShared";
     pub const SHARED_DATA: &str = "results:sharedData";
+    pub const SHARED_NOT_FOUND: &str = "results:sharedNotFound";
 }
 
 pub mod display {
@@ -245,6 +247,7 @@ pub mod display {
     pub const PAUSED: &str = "display:paused";
     pub const SET_RECAP: &str = "display:setRecap";
     pub const RECAP: &str = "display:recap";
+    pub const LOBBY_PLAYERS: &str = "display:lobbyPlayers";
     pub const DISCONNECT: &str = "display:disconnect";
     pub const PING: &str = "display:ping";
     pub const STATUS: &str = "display:status";

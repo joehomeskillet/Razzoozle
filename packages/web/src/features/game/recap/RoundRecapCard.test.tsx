@@ -27,8 +27,8 @@ describe("RoundRecapCard value pill", () => {
     }
     const value = formatRoundRecapValue(award.key, award.value)
 
-    // The pill text is "1.5s" (1500ms → "X.Xs").
-    expect(value).toBe("1.5s")
+    // The pill text is "1.5 s" (1500 ms).
+    expect(value).toBe("1.5\u00a0s")
     // Non-empty → component renders the pill (value ? <pill/> : <placeholder/>).
     expect(value).not.toBe("")
   })

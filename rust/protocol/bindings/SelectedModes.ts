@@ -20,4 +20,4 @@ experienceMode?: ExperienceMode,
  * Team assignment mode (WP #952). Default `self` — players pick; `auto` assigns
  * each joiner to the smallest team (TEAMS order as tie-break).
  */
-teamAssignment: TeamAssignment, };
+teamAssignment: TeamAssignment, roundRecap?: boolean, };

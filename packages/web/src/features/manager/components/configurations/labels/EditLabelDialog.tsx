@@ -1,3 +1,4 @@
+import { fieldLabel, spacedFormActions } from "../../console/formStyles"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import LabelColorPicker from "@razzoozle/web/components/labels/LabelColorPicker"
@@ -49,7 +50,7 @@ const EditLabelDialog = ({ label, onClose, onUpdate }: EditLabelDialogProps) => 
     >
       <form onSubmit={handleSubmit} className="mt-4 space-y-4">
         <div>
-          <label htmlFor="label-name-edit" className="block text-sm font-medium text-[var(--ink)]">
+          <label htmlFor="label-name-edit" className={fieldLabel}>
             {t("manager:labels.namePlaceholder")}
           </label>
           <Input
@@ -57,12 +58,12 @@ const EditLabelDialog = ({ label, onClose, onUpdate }: EditLabelDialogProps) => 
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t("manager:labels.namePlaceholder")}
-            className="mt-2 w-full rounded-[var(--radius-theme)]"
+            className="mt-1 w-full"
             autoFocus
           />
         </div>
         <LabelColorPicker value={color} onChange={setColor} />
-        <div className="flex justify-end gap-2 pt-4">
+        <div className={spacedFormActions}>
           <Button type="button" variant="secondary" onClick={handleClose}>
             {t("common:cancel")}
           </Button>

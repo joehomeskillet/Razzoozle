@@ -142,7 +142,7 @@ for (const size of phones) {
       await prev.tap()
       await expect(prev).toBeDisabled()
       await next.tap()
-      await expect(next).toHaveText("Finish lesson")
+      await expect(next).toHaveText("Finish study note")
       // A second tap within 400 ms does not submit.
       await next.tap()
       expect(await emittedAnswers(page)).toHaveLength(0)

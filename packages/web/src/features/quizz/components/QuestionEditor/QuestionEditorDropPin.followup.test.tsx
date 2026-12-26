@@ -16,10 +16,6 @@ const editor = vi.hoisted(() => ({
   },
 }))
 
-vi.mock("lucide-react", () => ({
-  Minus: () => null,
-  Plus: () => null,
-}))
 
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({ default: () => null }))
 

@@ -43,7 +43,7 @@ const AnimatedPoints = ({ to, from = 0, className }: Props) => {
   }, [to, reduced, count])
 
   return (
-    <motion.span className={className ?? "tabular-nums drop-shadow-md"}>
+    <motion.span className={className ?? "tabular-nums"}>
       {display}
     </motion.span>
   )

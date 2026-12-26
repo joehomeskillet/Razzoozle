@@ -16,7 +16,7 @@ const quizSearchField = (page: Page) =>
 export const answerField = (page: Page, letter: string) =>
   page.getByRole("textbox", { name: `Antwort ${letter}`, exact: true })
 export const slide = (page: Page, index: number) =>
-  button(page, `Folie ${index}`)
+  button(page, `Frage ${index}`)
 export const editQuiz = (page: Page, title: string) =>
   button(page, `«${title}» bearbeiten`)
 export const typeTrigger = (page: Page) =>
@@ -83,7 +83,7 @@ export async function chooseType(page: Page, type: string) {
     .getByRole("option", { name: type, exact: true })
   await option.click()
   const confirm = page.getByRole("alertdialog").getByRole("button", {
-    name: "Wechsel bestätigen",
+    name: "Typ wechseln",
     exact: true,
   })
   if (await confirm.isVisible()) await confirm.click()

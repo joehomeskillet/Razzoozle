@@ -73,26 +73,13 @@ const TemplateMetaDialog = ({
 
   const isEditMode = !!template
 
-  const validate = (): boolean => {
-    const newErrors: FormErrors = {}
-
-    if (!form.name.trim()) {
-      newErrors.name = t("templates.form.nameRequired")
-    }
-
-    setErrors(newErrors)
-    return Object.keys(newErrors).length === 0
-  }
-
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setServerError("")
 
-    if (!validate()) {
-      // Focus first invalid field
-      if (errors.name) {
-        nameInputRef.current?.focus()
-      }
+    if (!form.name.trim()) {
+      setErrors({ name: t("templates.form.nameRequired") })
+      nameInputRef.current?.focus()
       return
     }
 
@@ -166,7 +153,7 @@ const TemplateMetaDialog = ({
       >
         {/* Name field */}
         <div className="space-y-1">
-          <label htmlFor="template-name" className="block text-sm font-semibold text-[var(--ink)]">
+          <label htmlFor="template-name" className="block text-sm font-medium text-ink-muted">
             {t("templates.form.name")}
             <span className="text-[var(--color-primary)]">*</span>
           </label>
@@ -179,16 +166,19 @@ const TemplateMetaDialog = ({
             placeholder={t("templates.form.namePlaceholder")}
             disabled={loading}
             aria-invalid={!!errors.name}
-            className={errors.name ? "border-[var(--state-wrong)]" : ""}
+            aria-describedby={errors.name ? "template-name-error" : undefined}
+            className={errors.name ? "border-status-offline-text" : ""}
           />
           {errors.name && (
-            <p className="text-xs text-[var(--state-wrong)]">{errors.name}</p>
+            <p id="template-name-error" role="alert" className="text-xs text-status-offline-text">
+              {errors.name}
+            </p>
           )}
         </div>
 
         {/* Category field */}
         <div className="space-y-1">
-          <label htmlFor="template-category" className="block text-sm font-semibold text-[var(--ink)]">
+          <label htmlFor="template-category" className="block text-sm font-medium text-ink-muted">
             {t("templates.form.category")}
           </label>
           <Select
@@ -207,7 +197,7 @@ const TemplateMetaDialog = ({
 
         {/* Description field */}
         <div className="space-y-1">
-          <label htmlFor="template-description" className="block text-sm font-semibold text-[var(--ink)]">
+          <label htmlFor="template-description" className="block text-sm font-medium text-ink-muted">
             {t("templates.form.description")}
           </label>
           <Input
@@ -222,7 +212,7 @@ const TemplateMetaDialog = ({
 
         {/* Tags field */}
         <div className="space-y-1">
-          <label htmlFor="template-tags" className="block text-sm font-semibold text-[var(--ink)]">
+          <label htmlFor="template-tags" className="block text-sm font-medium text-ink-muted">
             {t("templates.form.tags")}
           </label>
           <Input
@@ -244,10 +234,10 @@ const TemplateMetaDialog = ({
         )}
 
         {/* Action buttons */}
-        <div className="flex justify-end gap-2 pt-4">
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
           <Button
             type="button"
-            variant="ghost"
+            variant="secondary"
             size="md"
             onClick={() => onOpenChange(false)}
             disabled={loading}
@@ -260,7 +250,7 @@ const TemplateMetaDialog = ({
             data-testid="template-save-btn"
           >
             {loading && <LoaderCircle aria-hidden className="size-4 animate-spin" />}
-            {isEditMode ? t("templates.form.save") : t("templates.create")}
+            {isEditMode ? t("common:save") : t("templates.create")}
           </Button>
         </div>
       </form>

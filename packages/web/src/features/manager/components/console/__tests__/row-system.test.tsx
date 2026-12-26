@@ -45,22 +45,22 @@ import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import { Check as CheckIcon } from "lucide-react"
 
 describe("rowStyles Contract (SDD §3.1, R13)", () => {
-  it("rowShellBase contains radius, outline, and transition", () => {
-    expect(rowShellBase).toContain("rounded-[var(--radius-theme)]")
-    expect(rowShellBase).toContain("outline-2")
-    expect(rowShellBase).toContain("-outline-offset-2")
+  it("rowShellBase contains radius and transition", () => {
+    expect(rowShellBase).toContain("rounded-theme")
     expect(rowShellBase).toContain("transition-colors")
   })
 
   it("rowShellBase does NOT contain background or outline-color", () => {
     // State colors (BG/outline) branch exclusively per §3.1, not in base.
-    expect(rowShellBase).not.toMatch(/bg-\[var\(--/)
-    expect(rowShellBase).not.toMatch(/outline-\[var\(--(surface|color|line)/)
+    expect(rowShellBase).not.toContain("bg-")
+    expect(rowShellBase).not.toContain("outline-")
   })
 
   it("rowRestState contains surface bg and line outline", () => {
-    expect(rowRestState).toContain("bg-[var(--surface)]")
-    expect(rowRestState).toContain("outline-[var(--line)]")
+    expect(rowRestState).toContain("outline-1")
+    expect(rowRestState).toContain("-outline-offset-1")
+    expect(rowRestState).toContain("bg-surface")
+    expect(rowRestState).toContain("outline-line")
   })
 
   it("rowShellDensity has default and compact variants", () => {
@@ -73,8 +73,10 @@ describe("rowStyles Contract (SDD §3.1, R13)", () => {
   })
 
   it("rowSelectedState contains accent-tint bg and primary outline (exclusive, not additive)", () => {
-    expect(rowSelectedState.includes("bg-accent-tint") || rowSelectedState.includes("bg-[var(--accent-tint)]")).toBe(true)
-    expect(rowSelectedState).toContain("outline-[var(--color-primary)]")
+    expect(rowSelectedState).toContain("bg-accent-tint")
+    expect(rowSelectedState).toContain("outline-2")
+    expect(rowSelectedState).toContain("-outline-offset-2")
+    expect(rowSelectedState).toContain("outline-brand-primary")
     // Selected state is EXCLUSIVE, not layered on rowRestState.
     expect(rowSelectedState).not.toContain("hover:")
   })
@@ -84,12 +86,13 @@ describe("rowStyles Contract (SDD §3.1, R13)", () => {
   })
 
   it("rowFocusState and rowBodyFocusState handle focus ring (spec §5)", () => {
-    expect(rowFocusState).toContain("focus-visible:outline-[var(--color-primary)]")
+    expect(rowFocusState).toContain("focus-visible:outline-2")
+    expect(rowFocusState).toContain("focus-visible:outline-brand-primary")
     expect(rowFocusState).toContain("focus-visible:outline-offset-2")
 
     expect(rowBodyFocusState).toContain("focus-visible:outline-2")
     expect(rowBodyFocusState).toContain("focus-visible:-outline-offset-2")
-    expect(rowBodyFocusState).toContain("focus-visible:outline-[var(--color-primary)]")
+    expect(rowBodyFocusState).toContain("focus-visible:outline-brand-primary")
   })
 
   it("rowTitleClass wraps to two lines below sm and truncates from sm (design.md D13)", () => {
@@ -105,27 +108,27 @@ describe("rowStyles Contract (SDD §3.1, R13)", () => {
   it("rowTitleClass contains text size and color", () => {
     expect(rowTitleClass).toContain("text-sm")
     expect(rowTitleClass).toContain("font-semibold")
-    expect(rowTitleClass).toContain("text-[var(--ink)]")
+    expect(rowTitleClass).toContain("text-ink")
   })
 
   it("rowMetaClass contains text-xs and ink-subtle", () => {
     expect(rowMetaClass).toContain("text-xs")
     expect(rowMetaClass).toContain("font-normal")
-    expect(rowMetaClass).toContain("text-[var(--ink-subtle)]")
+    expect(rowMetaClass).toContain("text-ink-subtle")
   })
 
   it("rowLeadingClass contains flex, shrink-0, and ink-muted", () => {
     expect(rowLeadingClass).toContain("flex")
     expect(rowLeadingClass).toContain("shrink-0")
     expect(rowLeadingClass).toContain("items-center")
-    expect(rowLeadingClass).toContain("text-[var(--ink-muted)]")
+    expect(rowLeadingClass).toContain("text-ink-muted")
   })
 
-  it("rowActionGroupClass contains flex, shrink-0, and gap-1", () => {
+  it("rowActionGroupClass contains flex, shrink-0, and gap-2", () => {
     expect(rowActionGroupClass).toContain("flex")
     expect(rowActionGroupClass).toContain("shrink-0")
     expect(rowActionGroupClass).toContain("items-center")
-    expect(rowActionGroupClass).toContain("gap-1")
+    expect(rowActionGroupClass).toContain("gap-2")
   })
 
   it("rowActionBase contains shrink-0 and ink-muted", () => {
@@ -318,15 +321,15 @@ describe("Badge — Tone system & markup (SDD §7, R8)", () => {
     expect(markup).toContain("inline-flex")
     expect(markup).toContain("rounded-full")
     expect(markup.includes("bg-accent-tint") || markup.includes("bg-[var(--accent-tint)]")).toBe(true)
-    expect(markup.includes("text-accent-contrast") || markup.includes("text-[var(--accent-contrast)]")).toBe(true)
+    expect(markup).toContain("text-accent-contrast")
   })
 
   it("Badge renders with tone=neutral: surface-4 bg + ink-muted text", () => {
     const markup = renderToStaticMarkup(
       <Badge tone="neutral">Neutral</Badge>
     )
-    expect(markup.includes("bg-surface-4") || markup.includes("bg-[var(--surface-4)]")).toBe(true)
-    expect(markup.includes("text-ink-muted") || markup.includes("text-[var(--ink-muted)]")).toBe(true)
+    expect(markup).toContain("bg-surface-4")
+    expect(markup).toContain("text-ink-muted")
   })
 
   it("Badge renders with tone=success: status-online colors", () => {
@@ -349,8 +352,8 @@ describe("Badge — Tone system & markup (SDD §7, R8)", () => {
     const markup = renderToStaticMarkup(
       <Badge>Unspecified</Badge>
     )
-    expect(markup).toContain("bg-[var(--surface-4)]")
-    expect(markup).toContain("text-[var(--ink-muted)]")
+    expect(markup).toContain("bg-surface-4")
+    expect(markup).toContain("text-ink-muted")
   })
 
   it("Badge with className (and no tone) preserves className, ignores defaultTone", () => {
@@ -369,10 +372,10 @@ describe("FilterPill — Active/inactive markup (SDD §7, R10)", () => {
     )
     expect(markupActive).toContain('aria-pressed="true"')
     expect(markupActive.includes("bg-accent-tint") || markupActive.includes("bg-[var(--accent-tint)]")).toBe(true)
-    expect(markupActive.includes("text-accent-contrast") || markupActive.includes("text-[var(--accent-contrast)]")).toBe(true)
+    expect(markupActive).toContain("text-accent-contrast")
     expect(markupActive).toContain("outline-2")
     expect(markupActive).toContain("-outline-offset-2")
-    expect(markupActive).toContain("outline-[var(--color-primary)]")
+    expect(markupActive).toContain("outline-brand-primary")
   })
 
   it("FilterPill inactive renders surface-3 bg with surface-4 hover", () => {
@@ -380,9 +383,9 @@ describe("FilterPill — Active/inactive markup (SDD §7, R10)", () => {
       <FilterPill active={false} onClick={() => {}} count={0}>Inactive</FilterPill>
     )
     expect(markup).toContain('aria-pressed="false"')
-    expect(markup).toContain("bg-[var(--surface-3)]")
-    expect(markup).toContain("text-[var(--ink-medium)]")
-    expect(markup).toContain("hover:bg-[var(--surface-4)]")
+    expect(markup).toContain("bg-surface-3")
+    expect(markup).toContain("text-ink-medium")
+    expect(markup).toContain("hover:bg-surface-4")
   })
 
   it("FilterPill renders count in tabular-nums span when count is defined", () => {
@@ -410,9 +413,9 @@ describe("FilterPill — Active/inactive markup (SDD §7, R10)", () => {
 
   it("FilterPill custom activeClassName replaces default active colors", () => {
     const markup = renderToStaticMarkup(
-      <FilterPill active activeClassName="bg-[var(--surface-3)]" onClick={() => {}}>Custom</FilterPill>
+      <FilterPill active activeClassName="bg-surface-3" onClick={() => {}}>Custom</FilterPill>
     )
-    expect(markup).toContain("bg-[var(--surface-3)]")
+    expect(markup).toContain("bg-surface-3")
     // When activeClassName is set, it replaces the default accent colors.
   })
 })
@@ -429,8 +432,8 @@ describe("assignTriggerClass — Pseudo-element structure (SDD §7, R9)", () => 
     expect(assignTriggerClass).not.toContain("min-h-11")
   })
 
-  it("assignTriggerClass contains text-[var(--ink-medium)] and font-medium", () => {
-    expect(assignTriggerClass).toContain("text-[var(--ink-medium)]")
+  it("assignTriggerClass contains text-ink-medium and font-medium", () => {
+    expect(assignTriggerClass).toContain("text-ink-medium")
     expect(assignTriggerClass).toContain("font-medium")
   })
 
@@ -441,24 +444,22 @@ describe("assignTriggerClass — Pseudo-element structure (SDD §7, R9)", () => 
     expect(assignTriggerClass).toContain("gap-1")
     expect(assignTriggerClass).toContain("rounded-full")
     expect(assignTriggerClass).toContain("border")
-    expect(assignTriggerClass).toContain("border-[var(--border-hairline)]")
+    expect(assignTriggerClass).toContain("border-hairline")
     expect(assignTriggerClass).toContain("px-2")
     expect(assignTriggerClass).toContain("py-0.5")
     expect(assignTriggerClass).toContain("text-xs")
     expect(assignTriggerClass.includes("hover:bg-accent-tint") || assignTriggerClass.includes("hover:bg-[var(--accent-tint)]")).toBe(true)
-    expect(assignTriggerClass.includes("hover:text-accent-contrast") || assignTriggerClass.includes("hover:text-[var(--accent-contrast)]")).toBe(true)
+    expect(assignTriggerClass).toContain("hover:text-accent-contrast")
   })
 
-  it("assignTriggerClass contains before pseudo-element with -inset-2.5", () => {
-    // before:-inset-2.5 expands touch area 10px in all directions (R9).
+  it("assignTriggerClass extends the touch target without making a single row taller", () => {
     expect(assignTriggerClass).toContain("before:absolute")
-    expect(assignTriggerClass).toContain("before:-inset-2.5")
+    expect(assignTriggerClass).toContain("before:-inset-y-3")
+    expect(assignTriggerClass).not.toContain("my-3")
     expect(assignTriggerClass).toContain("before:content-['']")
   })
 
-  it("assignTriggerClass contains focus ring (focus-visible)", () => {
-    expect(assignTriggerClass).toContain("focus-visible:outline-2")
-    expect(assignTriggerClass).toContain("focus-visible:outline-offset-2")
-    expect(assignTriggerClass).toContain("focus-visible:outline-[var(--color-primary)]")
+  it("assignTriggerClass inherits the shared focus outline", () => {
+    expect(assignTriggerClass).not.toContain("focus-visible:outline")
   })
 })

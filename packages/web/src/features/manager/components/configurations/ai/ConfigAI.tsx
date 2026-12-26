@@ -12,6 +12,7 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
+import Button from "@razzoozle/web/components/Button"
 import { useNavigate } from "@tanstack/react-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
@@ -51,13 +52,15 @@ const NOT_A_QUIZ_MISTAKE = [
 const isQuizMistake = (error: string) =>
   error.startsWith("errors:quizz.") && !NOT_A_QUIZ_MISTAKE.includes(error)
 
-const ConfigAI = () => {
+const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) => {
+  const quizOnly = Boolean(onConfigureProfile)
   const { socket } = useSocket()
   const { t } = useTranslation()
   const navigate = useNavigate()
   // Shared with the import and the editor, whose replies use the same events.
   const { enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR)
   const [settings, setSettings] = useState<AISettingsPublic | null>(null)
+  const [personalKeys, setPersonalKeys] = useState<Record<string, boolean>>({})
   const [keyInput, setKeyInput] = useState("")
   const [testing, setTesting] = useState(false)
   const [lastTest, setLastTest] = useState<"ok" | "failed" | null>(null)
@@ -75,7 +78,10 @@ const ConfigAI = () => {
 
   useEffect(() => {
     socket.emit(EVENTS.AI.GET_SETTINGS)
-  }, [socket])
+    if (quizOnly) socket.emit(EVENTS.USER.GET_AI_KEY_STATUS)
+  }, [socket, quizOnly])
+
+  useEvent(EVENTS.USER.AI_KEY_STATUS, setPersonalKeys)
 
   useEffect(() => {
     setKeyInput("")
@@ -304,6 +310,7 @@ const ConfigAI = () => {
   }
 
   if (settings === null) {
+    if (onConfigureProfile) return <p role="status">{t("common:loading")}</p>
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <PageHeader
@@ -340,8 +347,40 @@ const ConfigAI = () => {
       }
     })()
   const textConfigured = Boolean(
-    selectedProvider && (selectedProvider.keyConfigured || isLocalProvider),
+    selectedProvider && (
+      selectedProvider.keyConfigured || isLocalProvider ||
+      (quizOnly && personalKeys[selectedProvider.id])
+    ),
   )
+  const quizGenerator = (
+    <QuizGenSection
+      t={t}
+      topic={topic}
+      count={count}
+      generating={generating}
+      generated={generated}
+      textConfigured={textConfigured}
+      setTopic={setTopic}
+      setCount={setCount}
+      generateQuiz={generateQuiz}
+    />
+  )
+  const setupNotice = (onConfigure: () => void) => (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="text-sm text-ink-muted">
+        {t(onConfigureProfile && !selectedProvider
+          ? "manager:quizz.aiNeedsAdmin"
+          : "manager:quizz.aiUnavailable")}
+      </p>
+      <Button variant="secondary" size="sm" onClick={onConfigure}>
+        {t("manager:ai.generate.configure")}
+      </Button>
+    </div>
+  )
+
+  if (onConfigureProfile) {
+    return textConfigured ? quizGenerator : setupNotice(onConfigureProfile)
+  }
 
   const textStatus: "off" | "ready" | "error" = !selectedProvider
     ? "off"
@@ -371,7 +410,7 @@ const ConfigAI = () => {
 
   return (
     <>
-      <div className="mb-4 flex shrink-0 flex-col gap-3">
+      <div className="mb-4">
         <PageHeader
           title={t("manager:ai.title")}
           subtitle={t("manager:ai.intro")}
@@ -379,6 +418,9 @@ const ConfigAI = () => {
       </div>
 
       <div className="flex flex-1 flex-col gap-4">
+        {textConfigured
+          ? quizGenerator
+          : setupNotice(() => document.getElementById("ai-text-provider")?.focus())}
         {/* ── Text-Provider ───────────────────────────────────────── */}
         <TextProviderSection
           t={t}
@@ -405,17 +447,7 @@ const ConfigAI = () => {
         />
 
         {/* ── Quiz-Generierung ────────────────────────────────────── */}
-        <QuizGenSection
-          t={t}
-          topic={topic}
-          count={count}
-          generating={generating}
-          generated={generated}
-          textConfigured={textConfigured}
-          setTopic={setTopic}
-          setCount={setCount}
-          generateQuiz={generateQuiz}
-        />
+        {!textConfigured && quizGenerator}
       </div>
 
       {/* ── Sticky save footer ──────────────────────────────────── */}

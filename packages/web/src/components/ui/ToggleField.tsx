@@ -92,10 +92,9 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
           id={titleId}
           htmlFor={switchId}
           className={clsx(
-            "shrink-0 text-sm font-medium text-[var(--ink-muted)]",
+            "shrink-0 text-sm font-medium text-ink-muted",
             "flex flex-wrap items-start gap-2",
-            cursorClass,
-            isInteractionDisabled && "opacity-50"
+            cursorClass
           )}
         >
           {label}
@@ -122,21 +121,21 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
               "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full",
               // Extends the 28px track to a 44px touch target (D8).
               "before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] max-sm:my-2",
-              "transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+              "transition-colors",
               cursorClass,
               isInteractionDisabled && "opacity-50",
-              checked ? "bg-[var(--color-primary)]" : "bg-[var(--surface-5)]"
+              checked ? "bg-brand-primary" : "bg-surface-5"
             )}
           >
             <span
               className={clsx(
-                "inline-block size-5 rounded-full bg-[var(--surface)] shadow transition-transform",
+                "inline-block size-5 rounded-full bg-surface shadow transition-transform",
                 checked ? "translate-x-6" : "translate-x-1"
               )}
             />
           </button>
           {reasonId && (
-            <span id={reasonId} className="text-xs text-[var(--ink-subtle)] max-sm:col-span-2">
+            <span id={reasonId} className="text-xs text-ink-medium max-sm:col-span-2">
               {activeReason}
             </span>
           )}

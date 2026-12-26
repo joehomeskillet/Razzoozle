@@ -9,6 +9,7 @@ import clsx from "clsx"
 import { Trophy } from "lucide-react"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
+import { competitionRanks } from "../utils/rank"
 
 interface Props {
   leaderboard: SoloScoreEntry[]
@@ -19,9 +20,9 @@ interface Props {
 }
 
 // Format date to a readable locale string (just date portion).
-const formatDate = (iso: string): string => {
+const formatDate = (iso: string, language: string): string => {
   try {
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString(language, {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
@@ -39,11 +40,12 @@ const MEDAL_COLORS = [
 ]
 
 const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false }: Props) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const reveal = useReveal()
 
   // Sort descending by score (the server should return them sorted, but be safe).
   const sorted = [...leaderboard].sort((a, b) => b.score - a.score)
+  const ranks = competitionRanks(sorted.map(({ score }) => ({ points: score })))
 
   // Find the best-match index for the current player.
   // On a tie (same name + score) we want the LAST matching entry, which
@@ -57,9 +59,9 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false
   )
 
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4">
-      <div className="flex items-center justify-center gap-2 text-2xl font-bold text-[color:var(--game-fg)] drop-shadow-lg">
-        <Trophy className="size-7 text-yellow-300" aria-hidden />
+    <div className="flex w-full flex-col gap-4">
+      <div className="flex items-center justify-center gap-2 text-xl font-bold text-game-fg">
+        <Trophy className="size-6 text-tier-gold-ink" aria-hidden />
         {t("game:solo.soloLeaderboard")}
       </div>
 
@@ -76,17 +78,18 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false
         >
           {sorted.map((entry, i) => {
             const isMe = i === myIndex
-            const isMedal = i < 3
+            const rank = ranks[i]
+            const isMedal = rank <= MEDAL_COLORS.length
             return (
               <motion.li
                 key={`${entry.playerName}-${entry.answeredAt}-${i}`}
+                value={rank}
                 variants={reveal.item()}
                 transition={reveal.spring}
                 className={clsx(
-                  "flex items-center gap-3 rounded-xl px-4 py-3 text-[color:var(--color-field-ink)]",
-                  isMe
-                    ? "bg-white ring-2 ring-[var(--color-accent)] shadow-sm"
-                    : "bg-white border border-[var(--border-hairline)] shadow-sm",
+                  "flex items-center gap-3 rounded-theme bg-surface px-4 py-3 text-field-ink",
+                  // Same ink border as the own row in the live results.
+                  isMe ? "border-2 border-field-ink" : "border border-hairline",
                 )}
                 aria-current={isMe ? "true" : undefined}
               >
@@ -95,12 +98,12 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false
                   className={clsx(
                     "shrink-0 text-center font-bold tabular-nums slashed-zero",
                     isMedal
-                      ? "flex size-8 items-center justify-center rounded-full text-base shadow"
-                      : "w-8 text-xl text-[color:var(--color-field-ink)]/50",
-                    isMedal && MEDAL_COLORS[i],
+                      ? "flex size-8 items-center justify-center rounded-full text-base"
+                      : "w-8 text-xl text-ink-medium",
+                    isMedal && MEDAL_COLORS[rank - 1],
                   )}
                 >
-                  {i + 1}{isMedal ? "" : "."}
+                  {rank}{isMedal ? "" : "."}
                 </span>
 
                 {/* Avatar */}
@@ -108,15 +111,8 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false
 
                 {/* Name + date */}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold">
-                    {entry.playerName}
-                    {isMe && (
-                      <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-[color:var(--color-field-ink)]">
-                        ★
-                      </span>
-                    )}
-                  </p>
-                  <p className="text-xs text-[color:var(--color-field-ink)]/50">{formatDate(entry.answeredAt)}</p>
+                  <p className="truncate font-bold">{entry.playerName}</p>
+                  <p className="text-xs text-ink-medium">{formatDate(entry.answeredAt, i18n.language)}</p>
                 </div>
 
                 {/* Score. Not on ink/5: Chrome 100 and iOS 16.0 paint it solid. */}

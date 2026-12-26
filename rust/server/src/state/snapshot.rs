@@ -225,6 +225,7 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
             "teamMode": game.selected_modes.team_mode,
             "klassen": game.selected_modes.klassen,
             "endScreen": game.selected_modes.end_screen,
+            "roundRecap": game.selected_modes.round_recap.unwrap_or(false),
             "participantCap": game.selected_modes.participant_cap,
             "experienceMode": game.selected_modes.experience_mode,
             "teamAssignment": game.selected_modes.team_assignment,
@@ -808,6 +809,7 @@ fn game_from_snapshot_with_version(
                 team_mode,
                 klassen,
                 end_screen,
+                round_recap: v.get("roundRecap").and_then(|value| value.as_bool()),
                 participant_cap: v.get("participantCap").and_then(|p| p.as_i64()),
                 experience_mode,
                 team_assignment,
@@ -818,6 +820,7 @@ fn game_from_snapshot_with_version(
             team_mode: None,
             klassen: None,
             end_screen: None,
+            round_recap: None,
             participant_cap: None,
             experience_mode: None,
             team_assignment: Default::default(),
@@ -2690,6 +2693,7 @@ mod tests {
             end_screen: None,
             participant_cap: None,
             experience_mode: Some(ExperienceMode::PyramidClimb),
+            round_recap: None,
             team_assignment: Default::default(),
         };
 

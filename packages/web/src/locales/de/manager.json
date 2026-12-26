@@ -47,12 +47,17 @@
   "mediaPicker": {
     "title": "Aus Bibliothek wählen",
     "search": "Suchen",
-    "searchPlaceholder": "Bilder durchsuchen …",
+    "searchPlaceholder": "Bilder durchsuchen …",
     "empty": "Noch keine Bilder in der Bibliothek. Lade welche im Medien-Tab hoch.",
     "noResults": "Keine passenden Bilder gefunden.",
-    "openButton": "Aus Bibliothek"
+    "openButton": "Bibliothek"
   },
   "quizz": {
+    "withAi": "Mit KI",
+    "aiUnavailable": "Für Quizze ist noch keine KI eingerichtet.",
+    "aiNeedsAdmin": "Ein Administrator muss zuerst einen KI-Anbieter aktivieren.",
+    "importErrors": "Fehler in der Datei",
+    "importMore": "Weitere Fragen ({{count}})",
     "create": "Quiz erstellen",
     "delete": "Quiz löschen",
     "deleteConfirm": "Möchtest du «{{name}}» wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
@@ -60,7 +65,7 @@
     "duplicate": "«{{name}}» duplizieren",
     "duplicated": "Quiz dupliziert",
     "edit": "«{{name}}» bearbeiten",
-    "import": "Quiz aus JSON oder CSV importieren",
+    "import": "Importieren",
     "export": "«{{name}}» als JSON exportieren",
     "exportMenu": "Exportieren",
     "exported": "Quiz als JSON exportiert",
@@ -81,7 +86,7 @@
     "showArchived": "Archiv anzeigen",
     "hideArchived": "Archiv ausblenden",
     "search": "Quiz suchen",
-    "searchPlaceholder": "Nach Thema suchen …",
+    "searchPlaceholder": "Quiz suchen …",
     "sort": "Sortieren",
     "sortNameAsc": "Name A–Z",
     "sortCountDesc": "Meiste Fragen",
@@ -104,6 +109,7 @@
     "imported": "Quiz importiert",
     "csv": {
       "title": "CSV-Import prüfen",
+      "instructions": "Bei Richtig zählt die erste ausgefüllte Antwort als 1. Du kannst auch den Antworttext eingeben. Ohne Zeitangabe gelten 20 s.",
       "ready_one": "{{count}} Frage wird importiert.",
       "ready_other": "{{count}} Fragen werden importiert.",
       "skipped_one": "{{count}} Zeile wird übersprungen:",
@@ -111,13 +117,17 @@
       "line": "Zeile {{line}}",
       "confirm": "Importieren",
       "emptyFile": "Die Datei ist leer.",
-      "missingHeaders": "Die Spalten question, answer1, answer2 und correctIndex werden benötigt.",
+      "missingHeaders": "Die Datei braucht Frage, Antwort 1, Antwort 2 und Richtig oder question, answer1, answer2 und correctIndex.",
       "unclosedQuote": "Ein Anführungszeichen wird nicht geschlossen. Ab hier wurde nichts gelesen.",
       "textAfterQuote": "Nach einem schliessenden Anführungszeichen steht weiterer Text.",
       "extraColumns": "Die Zeile enthält mehr Felder als die Kopfzeile.",
-      "invalidCorrectIndex": "correctIndex muss auf eine ausgefüllte Antwort zeigen. Gezählt werden nur ausgefüllte Antworten, ab 0.",
-      "invalidField": "Ungültiger Wert in «{{field}}»."
-    }
+      "invalidCorrectAnswer": "Richtig muss die Nummer einer ausgefüllten Antwort ab 1 oder den Antworttext enthalten.",
+      "invalidCorrectIndex": "Spalte correctIndex: Nummer der richtigen Antwort, die erste zählt als 0. Gezählt werden nur ausgefüllte Antworten.",
+      "invalidField": "Ungültiger Wert in «{{field}}».",
+      "sampleFile": "Beispieldatei"
+    },
+    "importPreviewTitle": "Importvorschau",
+    "sortLastEdited": "Zuletzt bearbeitet"
   },
   "result": {
     "delete": "Ergebnis löschen",
@@ -354,7 +364,7 @@
     "addManual": "Neue Frage anlegen",
     "saveToCatalog": "In Katalog speichern",
     "saved": "Frage im Katalog gespeichert",
-    "insert": "Aus Katalog einfügen",
+    "insert": "Einfügen",
     "insertTitle": "Frage aus Katalog wählen",
     "insertSuccess": "Frage eingefügt",
     "delete": "Aus Katalog entfernen",
@@ -364,9 +374,9 @@
     "view": "Ansehen",
     "updated": "Katalog-Frage aktualisiert",
     "tags": "Schlagwörter",
-    "tagsPlaceholder": "z. B. Geografie, leicht",
+    "tagsPlaceholder": "z. B. Geografie, leicht",
     "search": "Suchen",
-    "searchPlaceholder": "Katalog durchsuchen …",
+    "searchPlaceholder": "Katalog durchsuchen …",
     "noResults": "Keine passenden Fragen",
     "noResultsHint": "Suche oder Filter anpassen.",
     "count": "{{count}} Frage",
@@ -395,7 +405,9 @@
     "bulkDeleteConfirm_one": "{{count}} ausgewählte Frage wird dauerhaft aus dem Katalog entfernt.",
     "bulkDeleteConfirm_other": "{{count}} ausgewählte Fragen werden dauerhaft aus dem Katalog entfernt.",
     "savedCount": "{{count}} Fragen im Katalog gespeichert",
-    "discardDescription": "Deine Änderungen an dieser Frage gehen verloren."
+    "discardDescription": "Deine Änderungen an dieser Frage gehen verloren.",
+    "openPicker": "Aus Katalog",
+    "saveQuestionToCatalog": "Frage {{index}} in Katalog speichern"
   },
   "ai": {
     "title": "KI-Einstellungen",
@@ -438,34 +450,46 @@
     "save": "Speichern",
     "saved": "KI-Einstellungen gespeichert",
     "generate": {
-      "title": "Frage mit KI erstellen",
+      "title": "KI-Hilfe für diese Frage",
       "topic": "Thema",
-      "topicPlaceholder": "z. B. Schweizer Geografie",
-      "fromTopic": "Frage aus Thema",
-      "distractors": "Antworten vorschlagen",
+      "topicPlaceholder": "z. B. Schweizer Geografie",
+      "fromTopic": "Ganze Frage vorschlagen",
+      "distractors": "Falsche Antworten vorschlagen",
+      "requestQuestion": "Frage vorschlagen",
+      "requestDistractors": "Antworten vorschlagen",
+      "replaceHint": "Ersetzt den Fragetext, die Antworten und die Lösung.",
+      "noFreeSlots": "Alle Antwortplätze sind belegt.",
+      "distractorCount": "Anzahl Vorschläge",
+      "distractorsNeedAnswer": "Gib zuerst die Frage ein und markiere eine richtige Antwort.",
       "quiz": "Quiz generieren",
       "quizTitle": "Quiz aus Thema generieren",
-      "generating": "Generiere…",
+      "generating": "Generiere …",
       "generated": "Generiert",
       "applied": "Übernommen",
       "quizCreated": "Quiz erstellt",
       "quizDraft": "Entwurf im Editor geöffnet. Markiere die fehlenden richtigen Antworten.",
-      "notConfigured": "Kein Text-Anbieter konfiguriert. Richte zuerst die KI ein.",
+      "notConfigured": "Für Fragen ist noch keine KI eingerichtet.",
       "openInEditor": "Im Editor öffnen",
       "countValue": "Fragen: {{count}}",
       "help": {
-        "aria": "Hilfe zu den KI-Funktionen",
-        "text": "«Frage aus Thema» erzeugt eine komplette Frage mit Antworten. «Distraktoren» füllt leere Antwortfelder mit plausiblen falschen Optionen. Du siehst immer zuerst eine Vorschau und entscheidest mit «Übernehmen» oder «Verwerfen»."
+        "text": "Du prüfst jeden Vorschlag, bevor er übernommen wird."
       },
       "preview": {
         "label": "Vorschau",
         "noQuestion": "(Keine Fragestellung)",
         "emptyAnswer": "(leer)",
+        "replaceQuestion": "Frage und Lösung ersetzen",
+        "fillAnswers": "Freie Antworten ergänzen",
+        "noChanges": "Der Vorschlag ändert nichts.",
         "apply": "Übernehmen",
         "discard": "Verwerfen",
         "typeChanged": "Der Fragetyp wurde inzwischen geändert. Verwirf den Vorschlag und erzeuge ihn neu."
       },
-      "distractorsCountValue": "Antworten: {{count}}"
+      "configure": "KI einrichten",
+      "distractorsCountValue_one": "{{count}} falsche Antwort",
+      "distractorsCountValue_other": "{{count}} falsche Antworten",
+      "freeSlots_one": "{{count}} freier Platz",
+      "freeSlots_other": "{{count}} freie Plätze"
     },
     "privacy": {
       "local": "Lokales Modell auf deinem Server. Deine Eingaben verlassen den Server nicht.",
@@ -487,23 +511,12 @@
   },
   "satellite": {
     "title": "Anzeige",
-    "description": "Schliess einen Raspberry Pi oder einen Beamer-PC als grosse Anzeige an. Die Anzeige zeigt die Host-Ansicht (Warteraum, Fragen, Resultate) auf dem grossen Bildschirm – gesteuert wird das Spiel komplett von deinem Handy. Du brauchst keinen Laptop am Fest.",
     "howto": "Öffne diese Adresse auf dem Beamer oder scanne den QR-Code. Gib den angezeigten Kopplungscode unten ein.",
     "codePlaceholder": "ABC123",
     "codeLabel": "Kopplungscode",
     "pair": "Koppeln",
     "openHere": "Auf diesem Gerät öffnen",
-    "paired": "Anzeige gekoppelt",
-    "step1": "Verbinde den Pi oder Beamer mit dem Internet. Öffne dort die Adresse dieser Konsole, ersetze darin aber /manager und alles danach durch /display – der grosse Bildschirm zeigt dann einen Kopplungs-Code.",
-    "step3": "Dein Handy bleibt die Fernbedienung: Starten, Weiter und Auto-Modus steuerst du von hier.",
-    "hint": "Die Kopplung ist erst möglich, sobald ein Spiel läuft – der Code braucht das laufende Spiel und dein Manager-Passwort.",
-    "step1Result": "Du siehst dann auf dem grossen Bildschirm einen 6-stelligen Code wie «ABC123».",
-    "step2Enter": "Starte ein Spiel und tippe oben im Spielkopf auf «Anzeige». Gib dort den Code ein, der auf dem grossen Bildschirm steht.",
-    "step2Result": "Tippe auf «Koppeln», um die Verbindung zu testen. Klappt es, erscheint «Anzeige gekoppelt».",
-    "troubleCode": "«Ungültiger oder abgelaufener Code»: Der Code stimmt nicht oder ist zu alt (er gilt nur 5 Minuten). Lade die /display-Seite auf dem grossen Bildschirm neu – sie zeigt dann einen frischen Code – und tippe ihn genau so ab, wie er dort steht.",
-    "troubleNotConnected": "«Anzeige nicht verbunden»: Der Beamer oder Pi hat die Verbindung verloren. Prüfe, ob er noch im Internet ist, und lade die /display-Seite neu. Bei einem eigenen Netzwerk kann eine Firewall blockieren – dann müssen die Ports für den Razzoozle-Server freigegeben sein.",
-    "troubleGame": "«Spiel nicht gefunden» oder «Passwort ungültig»: Die Kopplung geht nur, solange dein Spiel läuft und du als Spielleiter angemeldet bist. Starte das Spiel neu oder melde dich erneut an und versuche es dann gleich noch einmal.",
-    "troubleTitle": "Wenn die Kopplung nicht klappt"
+    "paired": "Anzeige gekoppelt"
   },
   "sim": {
     "button": "Bots (Sim)",
@@ -644,6 +657,7 @@
       "saved": "Vorlage gespeichert"
     },
     "animatedBg": {
+      "uploadDisabled": "Animierter Hintergrund aktiv",
       "color": "Hintergrundfarbe",
       "mode": {
         "animated": "Animiert",
@@ -731,6 +745,8 @@
     "edited": "Vorschlag gespeichert"
   },
   "selectQuizz": {
+    "roundRecap": "Rückblick nach jeder Runde",
+    "roundRecapClassicOnly": "Der Rundenrückblick ist nur im klassischen Spiel verfügbar.",
     "copySoloLink": "Solo-Link kopieren",
     "copyStudyLink": "Lern-Link kopieren",
     "studyLinkHint": "Lern-Link: Kinder sehen keine Lösungen, solange ein bewerteter Auftrag offen ist oder ein Live-Spiel läuft.",
@@ -787,7 +803,6 @@
         }
       },
       "devicesOnlyHint": "Fragen erscheinen nur auf den Spieler-Geräten",
-      "previewPlaceholder": "Vorschau folgt",
       "teamsRequiredHint": "Dieser Modus funktioniert am besten mit mindestens zwei Teams.",
       "skippedQuestions": "{{count}} Fragen können in diesem Modus nicht verwendet werden und werden übersprungen",
       "lockedHint": "Gesperrt. Ein Admin kann Spielwelten im Tab «Modus» freischalten."
@@ -1228,11 +1243,15 @@
       "confirm": "Dieser Code wird auf jedem verbundenen Gerät ausgeführt. Nur vertrauenswürdigen Code speichern.",
       "title": "JavaScript-Override",
       "description": "Freies JavaScript, das auf jedem verbundenen Gerät ausgeführt wird.",
-      "placeholder": "// console.log(window.razzoozle.theme)",
+      "label": "JavaScript-Code",
+      "placeholder": "// JavaScript-Code\nconsole.log(window.razzoozle.theme)",
       "warning": "⚠ Dieses JavaScript läuft auf jedem Spieler-Gerät — nur vertrauenswürdigen Code einfügen (stored-XSS-Risiko).",
       "save": "JavaScript speichern"
     },
     "transfer": {
+      "downloading": "Export läuft …",
+      "uploading": "Import läuft …",
+      "resetting": "Wird zurückgesetzt …",
       "title": "Skeleton übertragen",
       "description": "Exportiere das komplette Design (Tokens, CSS, JS, Assets) als ZIP oder importiere ein vorbereitetes Skeleton.",
       "download": "Skeleton herunterladen",
@@ -1247,10 +1266,13 @@
     "css": {
       "title": "CSS-Override",
       "description": "Freies CSS, das zusätzlich zum Theme auf allen Geräten geladen wird.",
-      "placeholder": "/* :root { --team-red: #ff0000 } */",
+      "label": "CSS-Code",
+      "placeholder": "/* CSS-Code */\nbody {\n  font-weight: 400;\n}",
       "save": "CSS speichern"
     },
     "toast": {
+      "copyFailed": "Der Code konnte nicht kopiert werden",
+      "exported": "Skeleton exportiert",
       "cssSaved": "CSS gespeichert",
       "jsSaved": "JavaScript gespeichert",
       "reset": "Auf Standard zurückgesetzt",
@@ -1279,12 +1301,19 @@
     "selectedOfTotal": "{{selected}} von {{total}} ausgewählt"
   },
   "templates": {
+    "useTitle": "Quiz aus Vorlage erstellen",
+    "categories": {
+      "language": "Sprachen",
+      "science": "Naturwissenschaften",
+      "history": "Geschichte",
+      "math": "Mathematik"
+    },
     "title": "Vorlagen",
     "use": "Verwenden",
     "draft": "Entwurf",
     "open": "Aus Vorlage",
     "dialogTitle": "Vorlage wählen",
-    "searchPlaceholder": "Vorlage suchen …",
+    "searchPlaceholder": "Vorlage suchen …",
     "allCategories": "Alle",
     "categoryCustom": "Benutzerdefiniert",
     "questionCount_one": "{{count}} Frage",
@@ -1298,9 +1327,14 @@
     "loadError": "Vorlagen konnten nicht geladen werden.",
     "edit": "Bearbeiten",
     "delete": "Löschen",
-    "create": "Neue Vorlage",
+    "create": "Eigene Vorlage anlegen",
     "saveAsTemplate": "Als Vorlage speichern",
     "form": {
+      "rename": "Vorlage umbenennen",
+      "namePlaceholder": "Name der Vorlage",
+      "nameRequired": "Gib einen Namen ein.",
+      "descriptionPlaceholder": "Kurze Beschreibung",
+      "tagsPlaceholder": "Zum Beispiel Grammatik, Niveau A2",
       "name": "Name",
       "category": "Kategorie",
       "description": "Beschreibung",
@@ -1316,7 +1350,8 @@
     "deleted": "Vorlage gelöscht",
     "createError": "Vorlage konnte nicht erstellt werden.",
     "saveError": "Vorlage konnte nicht gespeichert werden.",
-    "deleteError": "Vorlage konnte nicht gelöscht werden."
+    "deleteError": "Vorlage konnte nicht gelöscht werden.",
+    "quizTitle": "Titel des Quiz"
   },
   "balanceTeams": "Teams ausgleichen",
   "startWarning": {
@@ -1327,8 +1362,8 @@
     "seasonInsufficientQuestions": "Jahreszeiten brauchen mindestens 4 gewertete Fragen. Dieses Spiel läuft ohne Jahreszeiten."
   },
   "cap": {
+    "invalid": "Gib eine ganze Zahl von 1 bis 200 ein.",
     "title": "Teilnehmer-Limit",
-    "subtitle": "Maximale Anzahl gleichzeitiger Spieler in der Session",
     "unlimited": "Unbegrenzt",
     "custom": "Benutzerdefiniert"
   },

@@ -204,7 +204,7 @@ describe("ConfigCatalog compact footer", () => {
     expect(html).toContain("h-11")
     expect(html).toContain("w-11")
     expect(html).toContain("rounded-lg")
-    expect(html).toContain("bg-[var(--color-primary)]")
+    expect(html).toContain("bg-brand-primary")
     expect(html).not.toContain("catalog-bulk-delete-btn")
   })
 

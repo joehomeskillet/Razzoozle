@@ -1,3 +1,4 @@
+import { fieldLabel } from "./formStyles"
 import { MEDIA_UPLOAD_MAX_BYTES } from "@razzoozle/common/constants"
 import clsx from "clsx"
 import { Image as ImageIcon, LoaderCircle, Upload } from "lucide-react"
@@ -126,9 +127,9 @@ const AssetPreview = ({
             )}
           />
         ) : (
-          <div className="flex size-full flex-col items-center justify-center gap-1.5 text-[var(--ink-faint)]">
+          <div className="flex size-full flex-col items-center justify-center gap-1.5 text-ink-medium">
             <ImageIcon className={clsx(compact ? "size-5" : "size-7")} aria-hidden />
-            <span className={clsx("font-medium", compact ? "text-[0.625rem]" : "text-xs")}>
+            <span className="text-xs font-medium">
               {defaultLabel}
             </span>
           </div>
@@ -139,7 +140,7 @@ const AssetPreview = ({
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           {!hideLabel && (
-            <p className="text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase">
+            <p className={fieldLabel}>
               {label}
             </p>
           )}
@@ -154,9 +155,9 @@ const AssetPreview = ({
             disabled={uploading || disabled}
           >
             {uploading ? (
-              <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
             ) : (
-              <Upload className="size-4" aria-hidden="true" />
+              <Upload aria-hidden="true" />
             )}
             {t("manager:theme.upload")}
           </Button>
@@ -183,14 +184,12 @@ const AssetPreview = ({
 
       {disabled && (
         <p className="text-sm font-medium text-[var(--ink-subtle)]">
-          {t("manager:theme.animatedBg.uploadDisabled", {
-            defaultValue: "Animierter Hintergrund aktiv",
-          })}
+          {t("manager:theme.animatedBg.uploadDisabled")}
         </p>
       )}
 
       {displayError && (
-        <p className="text-sm font-semibold text-[var(--state-wrong)]" role="alert">
+        <p className="text-sm font-semibold text-status-offline-text" role="alert">
           {displayError}
         </p>
       )}

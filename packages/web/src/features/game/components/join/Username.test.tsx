@@ -875,9 +875,28 @@ describe("PlayerAuthPage error messages", () => {
     press("ArrowDown")
     expect(search.getAttribute("aria-activedescendant")).toBe(dog?.getAttribute("id"))
     expect(document.activeElement).toBe(search)
+    act(() => reactHandler(search, "onKeyDown")({
+      key: "Enter", nativeEvent: { isComposing: true }, preventDefault() {},
+    }))
+    expect(pinSlots()[0]?.textContent).not.toBe("🐶")
     press("Enter")
     expect(pinSlots()[0]?.textContent).toBe("🐶")
     expect(document.activeElement).toBe(pinSlots()[0])
+  })
+
+  it("retries a malformed emoji response and populates the picker", async () => {
+    vi.mocked(fetchWithAuth)
+      .mockResolvedValueOnce(new Response(JSON.stringify([null])))
+      .mockResolvedValueOnce(new Response(JSON.stringify([{ emoji: "🐱", label: "cat" }])))
+    mountClassJoin()
+    await act(async () => reactHandler(pinSlots()[0]!, "onClick")({}))
+    const error = findNode(container!, (node) => node.getAttribute("role") === "alert")
+    expect(error?.textContent).toBe(gameDe.emojiPin.loadFailed)
+    expect(container?.textContent).not.toContain(gameDe.emojiPin.noResults)
+    const retry = findNode(container!, (node) => node.tagName === "BUTTON" && !!node.parentNode?.children.includes(error!))!
+    await act(async () => reactHandler(retry, "onClick")({}))
+    const option = findNode(container!, (node) => node.getAttribute("role") === "option")
+    expect(option?.textContent).toBe("🐱")
   })
 
   it("moves through the emoji grid by row and by symbol", async () => {

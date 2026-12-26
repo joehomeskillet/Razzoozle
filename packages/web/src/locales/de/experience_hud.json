@@ -94,6 +94,10 @@
   },
   "display": {
     "deepSeaTrenchScene": "Tiefsee-Graben Szene",
+    "pyramidScene": "Pyramidenaufstieg",
+    "pyramidStandings": "Rangliste des Pyramidenaufstiegs",
+    "flowerGardenScene": "Gartenszene der Blütenschlacht",
+    "flowerGardenStatic": "Statische Gartenansicht der Blütenschlacht",
     "pyramidClimbScene": "Pyramiden-Kletterszene",
     "flowerBattleGardenScene": "Blüten-Garten-Szene"
   }

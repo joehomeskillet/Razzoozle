@@ -47,14 +47,16 @@ describe("BrainstormBoard Component (Issue #468 / SDD #468)", () => {
     expect(html).toContain('data-testid="brainstorm-submit"')
   })
 
-  it("stacks the input and submit button on small screens", () => {
+  it("stacks the form on small screens and submits it from the action row", () => {
     const html = renderToStaticMarkup(
       <BrainstormBoard ideas={[]} onAddIdea={vi.fn()} />,
     )
 
     expect(html).toMatch(/<form[^>]*class="[^"]*\bflex-col\b[^"]*\bsm:flex-row\b/)
     expect(html).toMatch(/<input[^>]*class="[^"]*\bw-full\b/)
-    expect(html).toMatch(/<button[^>]*class="[^"]*\bw-full\b[^"]*\bsm:w-auto\b/)
+    const formId = /<form id="([^"]+)"/.exec(html)?.[1]
+    expect(formId).toBeDefined()
+    expect(html).toContain(`<button type="submit" form="${formId}"`)
   })
 
   it("supports testIdPrefix prop for custom test isolation", () => {

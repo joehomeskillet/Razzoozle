@@ -75,12 +75,12 @@ export function PyramidFinalResults({
       <header className="shrink-0 text-center">
         <h2
           id={headingId}
-          className="font-display text-4xl font-extrabold tracking-tight"
+          className="font-display text-4xl font-extrabold tracking-tight text-balance lg:text-stage-title"
         >
           {heading}
         </h2>
         {teams.length > 0 && (
-          <p className="mt-2 text-base font-semibold sm:text-xl">
+          <p className="mt-2 text-base font-semibold text-balance sm:text-xl lg:text-stage-value">
             {t("game:finalResults.pyramidRanking")}
           </p>
         )}
@@ -97,7 +97,7 @@ export function PyramidFinalResults({
           return (
             <li
               key={row.key}
-              className={`${stepWidth} border-primary/40 bg-primary/20 relative mx-auto flex shrink-0 items-center gap-2 overflow-hidden rounded-theme border px-3 py-3 text-start sm:gap-4 sm:px-5`}
+              className={`${stepWidth} relative mx-auto flex shrink-0 items-center gap-2 overflow-hidden rounded-theme border border-hairline bg-surface px-3 py-3 text-start text-field-ink sm:gap-4 sm:px-5`}
             >
               <span className="bg-brand-primary text-primary-contrast-text flex size-9 shrink-0 items-center justify-center rounded-lg text-lg font-extrabold tabular-nums sm:size-12 sm:text-2xl lg:size-16 lg:text-4xl">
                 <span className="sr-only">
@@ -112,7 +112,7 @@ export function PyramidFinalResults({
               >
                 {row.name}
               </span>
-              <span className="text-accent shrink-0 text-lg font-bold tabular-nums sm:text-xl lg:text-4xl">
+              <span className="shrink-0 text-lg font-bold tabular-nums sm:text-xl lg:text-4xl">
                 <span className="sr-only">
                   {t("game:podium.points")}: {row.points}
                 </span>

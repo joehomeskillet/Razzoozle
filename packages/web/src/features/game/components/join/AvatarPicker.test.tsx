@@ -38,6 +38,9 @@ vi.mock("react", async () => {
   const actual = await vi.importActual<typeof import("react")>("react")
   return {
     ...actual,
+    useEffect: (...args: Parameters<typeof actual.useEffect>) => {
+      if (!hookHarness.active) actual.useEffect(...args)
+    },
     useState<T>(initial: T | (() => T)) {
       if (!hookHarness.active) {
         return actual.useState(initial)
@@ -260,11 +263,12 @@ describe("AvatarPicker (AG-03)", () => {
   const tooLarge = "x".repeat(AVATAR_MAX_CHARS + 1)
   const small = "data:image/jpeg;base64,AAAA"
 
-  it.each([
+  it.each<[string, string[], string | undefined, boolean?]>([
     ["sends a small JPEG", [small], small],
     ["compresses a detailed photo further", [tooLarge, small], small],
     ["reports a photo that never fits", [tooLarge], undefined],
-  ])("scales a chosen photo to 192 px and %s", async (_name, encoded, sent) => {
+    ["keeps a newer avatar even after decoding", [small], undefined, true],
+  ])("scales a chosen photo to 192 px and %s", async (_name, encoded, sent, superseded = false) => {
     mockSocketEmit.mockClear()
     hookHarness.clear()
     hookHarness.active = true
@@ -300,9 +304,23 @@ describe("AvatarPicker (AG-03)", () => {
       const onChange = fileInput!.props.onChange as (
         e: ChangeEvent<HTMLInputElement>,
       ) => Promise<void>
-      await onChange({
+      const loading = onChange({
         target: { files: [{ size: 3_000_000 } as File], value: "photo.jpg" },
       } as unknown as ChangeEvent<HTMLInputElement>)
+      if (superseded) {
+        hookHarness.reset()
+        const reroll = findElement(AvatarPicker(), (el) =>
+          el.props.children === deGame.avatar.reroll && typeof el.props.onClick === "function",
+        )!
+        ;(reroll.props.onClick as () => void)()
+        await loading
+        expect(mockSocketEmit).toHaveBeenCalledExactlyOnceWith(EVENTS.PLAYER.SET_AVATAR, {
+          avatar: expect.stringMatching(/^dicebear:/),
+        })
+        expect(revokeObjectURL).toHaveBeenCalledWith("blob:photo")
+        return
+      }
+      await loading
       hookHarness.reset()
       const status = findElement(
         AvatarPicker(),

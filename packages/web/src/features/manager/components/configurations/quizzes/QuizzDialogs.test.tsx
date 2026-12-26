@@ -100,6 +100,7 @@ const renderDialog = async (selectedSubjects: readonly string[]) => {
     setPendingDuplicate: () => undefined,
     handleDuplicate: () => undefined,
     importPreview: null,
+    setImportTitle: vi.fn(),
     importPreviewId: "quizz-csv-preview",
     confirmImport: () => undefined,
     dismissImportPreview: () => undefined,
@@ -441,7 +442,7 @@ const rowsOf = (doc: HostDoc) => {
   const rows: HostNode[] = []
   walkElements(doc.body, (element) => {
     if (
-      element.className.includes("rounded-[var(--radius-theme)]") &&
+      element.className.includes("rounded-theme") &&
       element.className.includes("flex-col")
     ) {
       rows.push(element)
@@ -497,6 +498,7 @@ const dialogProps = (
   setPendingDuplicate: () => undefined,
   handleDuplicate: () => undefined,
   importPreview: null,
+  setImportTitle: vi.fn(),
   importPreviewId: "quizz-csv-preview",
   confirmImport: () => undefined,
   dismissImportPreview: () => undefined,

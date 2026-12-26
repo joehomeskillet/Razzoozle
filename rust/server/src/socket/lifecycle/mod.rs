@@ -70,10 +70,6 @@ const PREPARED_DWELL_SECS: u64 = 2;
 /// reveal if its time was already up. A device waits up to 7.5 s between two
 /// attempts to reconnect.
 const RECONNECT_GRACE: Duration = Duration::from_secs(10);
-/// WP #1366 (2026-08-10): Per-round recap phase disabled — recap only shown at game end.
-/// Code path preserved for future re-enablement. Set to `true` to restore.
-const PER_ROUND_RECAP_ENABLED: bool = false;
-
 /// END_GAME removes the game without waking its timers. Keep the original
 /// deadline and abort notification across checks, including a manual dwell.
 async fn wait_in_game<T>(
@@ -636,24 +632,13 @@ async fn show_round_leaderboard(
     classic: bool,
     abort_result: Arc<Notify>,
 ) -> Option<Arc<Notify>> {
-    // SHOW_ROUND_RECAP: per-round awards screen (manager-only), one per round except the last.
-    // Inserted between RESULT dwell and SHOW_LEADERBOARD, executed only if temp_round_recap
-    // is populated (done by reveal_helpers). After recap dwell, temp_round_recap is cleared.
     let should_show_recap = {
         let game = game_ref.lock().unwrap();
-        let is_last_round =
-            game.engine.current_question_index + 1 == game.engine.quiz.questions.len();
-        PER_ROUND_RECAP_ENABLED
-            && !is_last_round
-            && game.temp_round_recap.is_some()
-            && !game.temp_round_recap.as_ref().unwrap().is_empty()
+        classic && game.selected_modes.round_recap == Some(true)
     };
 
     if should_show_recap {
-        // Set phase to ShowRoundRecap and emit to manager (+ experience mirror).
-        // The abort for the recap dwell is armed under the same lock: a late
-        // click on the result screen would otherwise end the recap unseen.
-        let abort_recap = {
+        let (abort_recap, recap_secs) = {
             let (_active, mut game) = dwell_in_round(
                 registry,
                 game_ref,
@@ -666,20 +651,20 @@ async fn show_round_leaderboard(
             .await?;
             let abort = game.arm_abort();
             game.engine.phase = GamePhase::ShowRoundRecap;
-            game.last_show_result_data.clear();
-            game.last_show_result_data.clear();
+            game.display_recap = None;
             let recap_data = game.temp_round_recap.clone().unwrap_or_default();
-            drop(game);
-
-            send_status_to_manager(
+            // Four seconds per card and two for the cue, plus time for the host's command.
+            let recap_secs = recap_data.len().min(3) as i32 * 4 + 3;
+            send_locked_status_to_manager(
                 io,
-                game_ref,
+                &mut game,
                 game_id,
                 &GameStatus::ShowRoundRecap(ShowRoundRecapData {
                     round_recap: recap_data,
+                    round: Some(index + 1),
                 }),
             );
-            abort
+            (abort, recap_secs)
         };
 
         // WP-H gap 5: do NOT clear temp_round_recap here. Node's showLeaderboard()
@@ -696,11 +681,12 @@ async fn show_round_leaderboard(
                 index,
                 GamePhase::ShowRoundRecap,
                 abort_recap,
-                RESULT_DWELL_SECS,
+                recap_secs,
             )
             .await?;
             // Transition phase back to ShowResult so leaderboard_view() can proceed normally
             game.engine.phase = GamePhase::ShowResult;
+            game.display_recap = None;
         }
     }
 

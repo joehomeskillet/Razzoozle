@@ -9,6 +9,7 @@
  */
 
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
+import Button from "@razzoozle/web/components/Button"
 import { useRef, type RefObject } from "react"
 import {
   TARGET_TEAM_DESCRIPTION_ID,
@@ -117,15 +118,11 @@ export function PyramidItemTargetPicker({
             onSelect={handleSelect}
           />
           {/* A phone has no Escape key: without this the picker would cover the
-              answers until an item is spent. Stage ghost recipe (design.md 3·B);
-              outside the game shell --game-fg is white, so name the ink. */}
+              answers until an item is spent. */}
           <RadixAlertDialog.Cancel asChild>
-            <button
-              type="button"
-              className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-5 py-3 font-semibold text-[color:var(--color-field-ink)] shadow-[var(--shadow-flat)] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-            >
+            <Button type="button" variant="stage" className="mt-4 w-full">
               {t("common:cancel")}
-            </button>
+            </Button>
           </RadixAlertDialog.Cancel>
         </RadixAlertDialog.Content>
       </RadixAlertDialog.Portal>

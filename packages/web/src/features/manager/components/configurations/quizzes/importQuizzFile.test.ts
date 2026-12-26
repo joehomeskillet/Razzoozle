@@ -13,7 +13,7 @@ describe("prepareCsvImport", () => {
     expect(preview.quizz?.questions[0]).toMatchObject({
       question: "What, is 2+2?",
       solutions: [1],
-      time: 30,
+      time: 20,
     })
     expect(quizzValidator.safeParse(preview.quizz).success).toBe(true)
   })

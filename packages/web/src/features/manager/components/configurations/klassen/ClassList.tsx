@@ -1,3 +1,4 @@
+import { rowListClass } from "../../console/rowStyles"
 import * as Select from "@radix-ui/react-select"
 import LabelChip from "@razzoozle/web/components/labels/LabelChip"
 import { assignTriggerClass } from "@razzoozle/web/components/manager/Badge"
@@ -97,7 +98,7 @@ const ClassList = ({
   }
 
   return (
-    <div className="flex flex-1 flex-col space-y-3 p-0.5">
+    <div className={`flex flex-1 flex-col ${rowListClass}`}>
       {classes.map((classObj) => {
         const classLabels = (classObj.labelIds ?? [])
           .map((id) => labels.find((l) => l.id === id))
@@ -168,7 +169,7 @@ const ClassList = ({
 
         const footer =
           classLabels.length > 0 || labels.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-6">
               {classLabels.map((label) => (
                 <LabelChip
                   key={label.id}
@@ -319,7 +320,7 @@ const ClassList = ({
                     onClick={() => onAddStudent(classObj.id)}
                     className="w-full"
                   >
-                    <Plus className="size-4" />
+                    <Plus aria-hidden />
                     {t("manager:classes.addStudent")}
                   </Button>
                 </div>

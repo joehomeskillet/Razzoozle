@@ -5,6 +5,7 @@ import { SectionCard } from "@razzoozle/web/features/manager/components/console"
 import { LabelRow, ToggleField } from "@razzoozle/web/components/ui"
 import { RadioGroup, type RadioGroupOption } from "@razzoozle/web/components/Radio"
 import Select from "@razzoozle/web/components/Select"
+import { teamDot } from "@razzoozle/web/features/game/utils/teams"
 import { setLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatencyPref"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import {
@@ -24,12 +25,7 @@ import {
 } from "./useOptimisticConfigToggle"
 import { useAckQueue } from "./useAckQueue"
 
-const TEAM_COLOR_MAP: Record<string, string> = {
-  red: "bg-[var(--team-red)]",
-  blue: "bg-[var(--team-blue)]",
-  green: "bg-[var(--team-green)]",
-  yellow: "bg-[var(--team-yellow)]",
-}
+const sectionTitle = "text-base font-semibold wrap-anywhere hyphens-auto text-ink"
 
 const VALID_END_SCREEN_MODES = ["full", "top3", "private"] as const
 
@@ -483,17 +479,17 @@ const ConfigGameMode = () => {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="mb-4 flex shrink-0 flex-col gap-3">
+      <div className="shrink-0">
         <PageHeader
           title={t("manager:gameMode.title")}
           subtitle={t("manager:gameMode.intro")}
         />
       </div>
 
-      <div className="flex flex-1 flex-col gap-8 pb-4">
+      <div className="flex flex-1 flex-col gap-6 pb-4">
         {/* Section 1: Spielablauf (Team-Modus, Low-Latency, Lobby-Sperre, Antwortreihenfolge) */}
         <div className="flex flex-col gap-4">
-          <h2 className="text-base font-semibold text-[var(--ink)]">
+          <h2 className={sectionTitle}>
             {t("manager:gameMode.sections.flow")}
           </h2>
           <div className="flex flex-col gap-4">
@@ -519,7 +515,7 @@ const ConfigGameMode = () => {
                         className="gap-1.5 bg-[var(--surface-3)] text-[var(--ink-muted)]"
                       >
                         <span
-                          className={`size-3 rounded-full ${TEAM_COLOR_MAP[team] ?? ""}`}
+                          className={`size-3 rounded-full ${teamDot(team) ?? ""}`}
                           aria-hidden
                         />
                         {teamLabelMap[team]}
@@ -567,7 +563,7 @@ const ConfigGameMode = () => {
 
         {/* Section 2: Experience-Modi (Verfügbarkeits-Toggle, WP #879 EXP-05) */}
         <div className="flex flex-col gap-4">
-          <h2 className="text-base font-semibold text-[var(--ink)]">
+          <h2 className={sectionTitle}>
             {t("manager:gameMode.sections.experience")}
           </h2>
           <div className="flex flex-col gap-4">
@@ -718,7 +714,7 @@ const ConfigGameMode = () => {
 
         {/* Section 4: Wertung (Scoring Mode) */}
         <div className="flex flex-col gap-4">
-          <h2 className="text-base font-semibold text-[var(--ink)]">
+          <h2 className={sectionTitle}>
             {t("manager:gameMode.sections.scoring")}
           </h2>
           <LabelRow
@@ -743,7 +739,7 @@ const ConfigGameMode = () => {
 
         {/* Section 5: Schule (Klassen-Modus) */}
         <div className="flex flex-col gap-4">
-          <h2 className="text-base font-semibold text-[var(--ink)]">
+          <h2 className={sectionTitle}>
             {t("manager:gameMode.sections.school")}
           </h2>
           <ToggleField
@@ -759,7 +755,7 @@ const ConfigGameMode = () => {
 
         {/* Section 6: Endbildschirm (End Screen Modes as ToggleFields) */}
         <div className="flex flex-col gap-4">
-          <h2 className="text-base font-semibold text-[var(--ink)]">
+          <h2 className={sectionTitle}>
             {t("manager:gameMode.sections.endScreen")}
           </h2>
           <div className="flex flex-col gap-4">

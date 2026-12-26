@@ -43,11 +43,13 @@ it("releases an image for picking only once it has loaded", () => {
 
   // Still loading: it may yet turn out to be missing.
   expect(tile()["aria-disabled"]).toBe(true)
+  expect(findAll((p) => p.role === "status" && p["aria-label"] === "common:loading")).toHaveLength(1)
   perform(() => tile().onClick?.({}))
   expect(onSelect).not.toHaveBeenCalled()
 
   perform(() => find((p) => p.src === image.url).onLoad())
   expect(tile()["aria-disabled"]).toBeUndefined()
+  expect(findAll((p) => p.role === "status")).toHaveLength(0)
   click(tile())
   expect(onSelect).toHaveBeenCalledExactlyOnceWith(image.url)
 })

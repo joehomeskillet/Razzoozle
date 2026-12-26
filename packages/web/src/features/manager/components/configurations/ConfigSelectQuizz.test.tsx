@@ -11,7 +11,6 @@ import errorsDe from "@razzoozle/web/locales/de/errors.json"
 import ConfigSelectQuizz, {
   EndScreenModeField,
   ExperienceModeField,
-  ExperienceModeSection,
   getPlayActionDisabledReasons,
 } from "./ConfigSelectQuizz"
 import { mount, resetHarness } from "./testHarness"
@@ -205,135 +204,6 @@ vi.mock("react-dom", async () => {
   }
 })
 
-const ALL_UNLOCKED = new Set([
-  "classic",
-  "pyramidclimb",
-  "deepseaescape",
-  "flowerbattle",
-])
-
-describe("ExperienceModeSection — visibility gate (WP-EXP-05)", () => {
-  it("renders nothing when no mode is unlocked", () => {
-    const html = renderToStaticMarkup(
-      <ExperienceModeSection
-        unlockedExperienceModes={new Set()}
-        experienceMode="classic"
-        onExperienceModeChange={vi.fn()}
-      />,
-    )
-
-    expect(html).toBe("")
-  })
-
-  it("renders the fieldset once at least one mode is unlocked", () => {
-    const html = renderToStaticMarkup(
-      <ExperienceModeSection
-        unlockedExperienceModes={new Set(["classic"])}
-        experienceMode="classic"
-        onExperienceModeChange={vi.fn()}
-      />,
-    )
-
-    expect(html).toContain('data-testid="experience-mode-group"')
-  })
-})
-
-describe("ExperienceModeSection — exactly 4 options (WP-EXP-05, extended WP-FLB-18)", () => {
-  it("always renders all 4 catalog options, never more, never fewer", () => {
-    const html = renderToStaticMarkup(
-      <ExperienceModeSection
-        unlockedExperienceModes={ALL_UNLOCKED}
-        experienceMode="classic"
-        onExperienceModeChange={vi.fn()}
-      />,
-    )
-
-    expect(html.match(/type="radio"/g)).toHaveLength(4)
-    expect(html).toContain(
-      "manager:selectQuizz.experienceMode.options.classic.name",
-    )
-    expect(html).toContain(
-      "manager:selectQuizz.experienceMode.options.pyramid_climb.name",
-    )
-    expect(html).toContain(
-      "manager:selectQuizz.experienceMode.options.deep_sea_escape.name",
-    )
-    expect(html).toContain(
-      "manager:selectQuizz.experienceMode.options.flower_battle.name",
-    )
-  })
-
-  it("still renders all 4 radios when only one mode is unlocked, disabling the rest", () => {
-    const html = renderToStaticMarkup(
-      <ExperienceModeSection
-        unlockedExperienceModes={new Set(["classic"])}
-        experienceMode="classic"
-        onExperienceModeChange={vi.fn()}
-      />,
-    )
-
-    expect(html.match(/type="radio"/g)).toHaveLength(4)
-    // 3 of the 4 radios must carry the real disabled="" attribute (pyramid_climb,
-    // deep_sea_escape, flower_battle) — every option's static className also
-    // contains the literal substring "disabled:" (Tailwind variant prefix), so
-    // a bare /disabled/ match would count that too; disabled="" is unambiguous.
-    expect(html.match(/disabled=""/g)?.length).toBe(3)
-  })
-
-  it("flower_battle is unlockable independently and renders enabled once its token is present", () => {
-    const html = renderToStaticMarkup(
-      <ExperienceModeSection
-        unlockedExperienceModes={new Set(["classic", "flowerbattle"])}
-        experienceMode="classic"
-        onExperienceModeChange={vi.fn()}
-      />,
-    )
-
-    const inputTags = html.match(/<input[^/]*\/>/g) ?? []
-    const flowerBattleInput = inputTags.find((tag) =>
-      tag.includes('value="flower_battle"'),
-    )
-    expect(flowerBattleInput).toBeDefined()
-    expect(flowerBattleInput).not.toContain('disabled=""')
-  })
-
-  it("marks the currently selected mode as checked", () => {
-    const html = renderToStaticMarkup(
-      <ExperienceModeSection
-        unlockedExperienceModes={ALL_UNLOCKED}
-        experienceMode="pyramid_climb"
-        onExperienceModeChange={vi.fn()}
-      />,
-    )
-
-    // Attribute order in the SSR output isn't guaranteed, so match the whole
-    // <input> tag and check both attributes are present in it (any order).
-    const inputTags = html.match(/<input[^/]*\/>/g) ?? []
-    const pyramidInput = inputTags.find((tag) =>
-      tag.includes('value="pyramid_climb"'),
-    )
-    expect(pyramidInput).toContain("checked")
-  })
-
-  it("shows the devices-only hint and an accessible preview placeholder slot", () => {
-    const html = renderToStaticMarkup(
-      <ExperienceModeSection
-        unlockedExperienceModes={ALL_UNLOCKED}
-        experienceMode="classic"
-        onExperienceModeChange={vi.fn()}
-      />,
-    )
-
-    expect(html).toContain("manager:selectQuizz.experienceMode.devicesOnlyHint")
-    const previewMatch =
-      /<div\s+[^>]*data-testid="experience-mode-preview"[^>]*>/.exec(html)
-    expect(previewMatch).not.toBeNull()
-    expect(previewMatch?.[0]).toContain(
-      'aria-label="manager:selectQuizz.experienceMode.previewPlaceholder"',
-    )
-  })
-})
-
 const QUIZZ: QuizzMeta = {
   id: "q-1",
   subject: "Geography Bee",
@@ -515,6 +385,64 @@ it("drops a previous team choice when switching to Deep Sea", async () => {
     const modes = mockedEmit.mock.calls.find(([event]) => event === EVENTS.GAME.CREATE)?.[1].selectedModes
     expect(modes).toMatchObject({ experienceMode: "deepSeaEscape", teamMode: false })
     expect(modes).not.toHaveProperty("teamAssignment")
+  } finally {
+    await resetHarness()
+  }
+})
+
+it.each(["", "0", "201", "2.5"])("requires a valid custom cap before applying (%j)", async (invalid) => {
+  currentUseConfig.mockReturnValue(fullConfig)
+  mockedEmit.mockClear()
+  const container = await mount(<ConfigSelectQuizz />)
+  const byId = (id: string) =>
+    reactProps(findElement(container, (node) => node.getAttribute("data-testid") === id)!)
+  const change = (id: string, value: string) =>
+    React.act(async () => byId(id).onChange({ target: { value } }))
+  try {
+    await clickOn(container, "quizz-row-q-1")
+    await clickOn(container, "play-options-btn")
+    await change("select-quizz-participant-cap-select", "custom")
+    await change("select-quizz-participant-cap-input", invalid)
+    expect(String(byId("select-quizz-participant-cap-input").value)).toBe(invalid)
+    expect(byId("select-quizz-participant-cap-input")["aria-invalid"]).toBe(true)
+    expect(byId("play-options-apply-btn").disabled).toBe(true)
+    await clickOn(container, "play-options-cancel-btn")
+    expect(byId("play-options-discard-apply-btn").disabled).toBe(true)
+
+    await change("select-quizz-participant-cap-input", "73")
+    await clickOn(container, "play-options-discard-apply-btn")
+    await clickOn(container, "quizz-start-btn")
+    const modes = mockedEmit.mock.calls.find(([event]) => event === EVENTS.GAME.CREATE)?.[1].selectedModes
+    expect(modes.participantCap).toBe(73)
+  } finally {
+    await resetHarness()
+  }
+})
+
+it("moves the single quiz tab stop and selection with the arrow keys", async () => {
+  currentUseConfig.mockReturnValue({
+    ...fullConfig,
+    quizz: [{ ...QUIZZ, id: "q-2", subject: "Astronomy Bee" }, QUIZZ],
+  })
+  const container = await mount(<ConfigSelectQuizz />)
+  const row = (id: string) =>
+    findElement(container, (node) => node.getAttribute("data-testid") === `quizz-row-${id}`)!
+  const radios = [row("q-1"), row("q-2")]
+  const group = findElement(container, (node) => node.getAttribute("role") === "radiogroup")!
+  const focus = vi.fn()
+  const preventDefault = vi.fn()
+  Object.assign(group, { querySelectorAll: () => radios })
+  Object.assign(radios[1], { focus, click: () => reactProps(radios[1]).onClick() })
+  try {
+    await clickOn(container, "quizz-row-q-1")
+    expect(radios.map((node) => reactProps(node).tabIndex)).toEqual([0, -1])
+    await React.act(async () => reactProps(group).onKeyDown({
+      key: "ArrowDown", target: radios[0], currentTarget: group, preventDefault,
+    }))
+    expect(preventDefault).toHaveBeenCalledOnce()
+    expect(focus).toHaveBeenCalledOnce()
+    expect(radios.map((node) => reactProps(node).tabIndex)).toEqual([-1, 0])
+    expect(reactProps(radios[1])["aria-checked"]).toBe(true)
   } finally {
     await resetHarness()
   }
@@ -857,7 +785,7 @@ describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (star-brand.m
 
     const wrapperOpen = html.lastIndexOf("<div", cancelIndex)
     expect(html.slice(wrapperOpen, cancelIndex)).toContain(
-      "mt-6 flex items-center justify-end gap-2",
+      "mt-6 flex flex-wrap items-center justify-end gap-2",
     )
   })
 

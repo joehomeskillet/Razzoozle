@@ -210,10 +210,9 @@ pub async fn refresh_quiz(pool: &Option<PgPool>, registry: &RwLock<GameRegistry>
     }
 }
 
-/// Load quiz metadata from the database (id, subject, archived, questionCount, labelIds).
+/// Load quiz metadata from the database, including the last saved revision.
 /// Efficiently computes question count using jsonb_array_length without deserializing.
 /// Batch-aggregates label IDs via LEFT JOIN + array_agg (no N+1).
-/// Returns a vector of JSON objects with keys: id, subject, archived, questionCount, labelIds.
 /// Results are sorted by id (deterministic ordering, required for consistency).
 /// Returns empty vec if pool is None or DB query fails.
 /// `me`: None = unfiltered (admin); Some(id) = only that owner's rows.
@@ -223,12 +222,13 @@ pub async fn get_quizzes_meta(pool: &Option<PgPool>, me: Option<i64>) -> Vec<ser
         None => return Vec::new(),
     };
 
-    let rows: Vec<(String, String, Option<bool>, i32, Vec<i64>)> =
+    let rows: Vec<(String, String, Option<bool>, i32, Vec<i64>, DateTime<Utc>)> =
         match sqlx::query_as(
             "SELECT q.id, q.subject, q.archived, \
              CASE WHEN jsonb_typeof(q.questions) = 'array' \
                   THEN jsonb_array_length(q.questions) ELSE 0 END as question_count, \
-             COALESCE(array_agg(ql.label_id) FILTER (WHERE ql.label_id IS NOT NULL), ARRAY[]::bigint[]) as label_ids \
+             COALESCE(array_agg(ql.label_id) FILTER (WHERE ql.label_id IS NOT NULL), ARRAY[]::bigint[]) as label_ids, \
+             COALESCE(q.updated_at, q.created_at, 'epoch') \
              FROM quizzes q \
              LEFT JOIN quiz_labels ql ON q.id = ql.quiz_id \
              WHERE ($1::bigint IS NULL OR q.owner_id = $1) \
@@ -247,13 +247,14 @@ pub async fn get_quizzes_meta(pool: &Option<PgPool>, me: Option<i64>) -> Vec<ser
         };
 
     let mut result = Vec::new();
-    for (id, subject, archived, question_count, label_ids) in rows {
+    for (id, subject, archived, question_count, label_ids, updated_at) in rows {
         let quizz_obj = serde_json::json!({
             "id": id,
             "subject": subject,
             "archived": archived.unwrap_or(false),
             "questionCount": question_count,
             "labelIds": label_ids,
+            "updatedAt": updated_at,
         });
         result.push(quizz_obj);
     }
@@ -630,11 +631,12 @@ mod tests {
         let mut expected = Vec::new();
         for (name, questions, count) in quizzes {
             let id = format!("{prefix}-{name}");
-            create_quiz(&scoped, &id, name, questions, None, Some(owner))
+            let updated_at = create_quiz(&scoped, &id, name, questions, None, Some(owner))
                 .await
                 .unwrap();
             expected.push(serde_json::json!({
                 "id": id, "subject": name, "archived": false, "questionCount": count, "labelIds": [],
+                "updatedAt": updated_at,
             }));
         }
 

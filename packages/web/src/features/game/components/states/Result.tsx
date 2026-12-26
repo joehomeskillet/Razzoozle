@@ -43,6 +43,8 @@ interface Props {
 // always sees "changed" → re-render → re-select → infinite loop (React #185).
 // Default OUTSIDE the selector against a stable reference instead.
 const EMPTY_CHUNKS: string[] = []
+/** The solution panel under the verdict. */
+const REVEAL_ROW = "mx-auto mt-4 w-full max-w-3xl px-4"
 const tierSlots = { bronze: "tierBronze", silver: "tierSilver", gold: "tierGold", diamant: "tierDiamant" } as const
 
 // `gameId:questionNumber` of the last round with sound, haptics and confetti. A pause
@@ -163,7 +165,6 @@ const Result = ({
     )
 
   // Hide round recap for players; only managers/presenters see the highlights
-  const showRoundRecap = audience !== "player"
 
   const answerUrl = useSoundUrl(firstCorrect ? "podiumFirst" : correct ? "results" : "boump")
   const playAnswer = useSfx(neutral ? undefined : answerUrl, firstCorrect ? 0.6 : correct ? 0.2 : 0.3)
@@ -252,7 +253,7 @@ const Result = ({
           )} />
         </motion.div>
       )}
-      <h2 className="mt-1 text-center text-4xl font-bold text-[color:var(--game-fg)] md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]">
+      <h2 className="mt-1 text-center text-4xl font-bold text-balance text-game-fg md:text-5xl md:max-lg:leading-tight lg:text-stage-title">
         {t(partial ? "game:partlyCorrect" : message)}
       </h2>
       {audience === "player" && practice && (
@@ -365,7 +366,7 @@ const Result = ({
         )}
       {!poll && correctTokenPos && correctTokenPos.length > 0 ? (
         <motion.div
-          className="mx-auto mt-[var(--game-space-4)] w-full max-w-3xl px-4"
+          className={REVEAL_ROW}
           variants={reveal.pop()}
           initial="hidden"
           animate="visible"
@@ -377,7 +378,7 @@ const Result = ({
         // W1a fill-blank: one chip per blank slot. Preferred over the legacy
         // correctChunks leak (same labels, wrong sentence-builder title).
         <motion.div
-          className="mx-auto mt-[var(--game-space-4)] w-full max-w-3xl px-4"
+          className={REVEAL_ROW}
           variants={reveal.pop()}
           initial="hidden"
           animate="visible"
@@ -391,7 +392,7 @@ const Result = ({
         </motion.div>
       ) : !poll && matchingChips.length > 0 ? (
         <motion.div
-          className="mx-auto mt-[var(--game-space-4)] w-full max-w-3xl px-4"
+          className={REVEAL_ROW}
           variants={reveal.pop()}
           initial="hidden"
           animate="visible"
@@ -405,7 +406,7 @@ const Result = ({
         </motion.div>
       ) : !poll && correctChunks ? (
         <motion.div
-          className="mx-auto mt-[var(--game-space-4)] w-full max-w-3xl px-4"
+          className={REVEAL_ROW}
           variants={reveal.pop()}
           initial="hidden"
           animate="visible"
@@ -419,7 +420,7 @@ const Result = ({
         </motion.div>
       ) : !poll && correctOrder && correctOrder.length > 0 ? (
         <motion.div
-          className="mx-auto mt-[var(--game-space-4)] w-full max-w-3xl px-4"
+          className={REVEAL_ROW}
           variants={reveal.pop()}
           initial="hidden"
           animate="visible"
@@ -441,7 +442,7 @@ const Result = ({
       ) : !poll && correctHotspotIndex != null ? (
         // Index-only result from an older server.
         <motion.div
-          className="mx-auto mt-[var(--game-space-4)] w-full max-w-3xl px-4"
+          className={REVEAL_ROW}
           variants={reveal.pop()}
           initial="hidden"
           animate="visible"
@@ -459,7 +460,7 @@ const Result = ({
         (!correct || showNumericTarget) &&
         correctAnswer && (
           <motion.div
-            className="mx-auto mt-[var(--game-space-4)] w-full max-w-3xl px-4"
+            className={REVEAL_ROW}
             variants={reveal.pop()}
             initial="hidden"
             animate="visible"
@@ -484,7 +485,7 @@ const Result = ({
         // Points payoff: emphasised pop, delayed a touch behind the verdict so
         // the score reads as the reward beat. Opacity-only when reduced.
         <motion.span
-          className="text-field-ink mt-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white px-4 py-2 text-2xl font-bold tabular-nums md:text-4xl lg:text-[clamp(1.75rem,4vh,3.5rem)]"
+          className="text-field-ink mt-2 rounded-theme border border-hairline bg-surface px-4 py-2 text-2xl font-bold tabular-nums md:text-4xl lg:text-[clamp(1.75rem,4vh,3.5rem)]"
           variants={reveal.pop(0.7, 0.18)}
           initial="hidden"
           animate="visible"
@@ -504,7 +505,7 @@ const Result = ({
         bonusPoints={bonusPoints}
       />
       {textResponses && Object.keys(textResponses).length > 0 && (
-        <div className="mx-auto mt-[var(--game-space-4)] w-full max-w-3xl px-4">
+        <div className={REVEAL_ROW}>
           <WordCloudDisplay
             words={Object.entries(textResponses).map(([text, count]) => ({
               text,
@@ -514,7 +515,7 @@ const Result = ({
           />
         </div>
       )}
-      {showRoundRecap && <RoundRecapStrip awards={roundRecap ?? []} />}
+      {roundRecap && <RoundRecapStrip awards={roundRecap} />}
     </section>
   )
 }

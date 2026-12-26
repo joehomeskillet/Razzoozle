@@ -301,6 +301,8 @@
     "pause": "Pause"
   },
   "roundRecap": {
+    "noAwards": "There are no awards this round.",
+    "complete": "Recap complete",
     "title": "Round Highlights",
     "fastest_finger": "Fastest Finger",
     "first_correct": "First Correct Answer",
@@ -755,7 +757,8 @@
     "pickerLabel": "Emoji picker",
     "searchPlaceholder": "Search emoji…",
     "loading": "Loading …",
-    "noResults": "No emoji found"
+    "noResults": "No emoji found",
+    "loadFailed": "Could not load the emojis."
   },
   "nameSelect": {
     "searchLabel": "Find your name",
@@ -856,6 +859,8 @@
     "empty": "No questions"
   },
   "practice": {
+    "action": "Practice",
+    "studyHint": "Study shows the solutions. In practice, you answer questions without points or rankings.",
     "banner": "Practice without rankings",
     "finished": "Practice complete",
     "notRanked": "Not ranked — practice only"
@@ -1081,7 +1086,10 @@
       },
       "status": {
         "selected": "{{level}} selected",
-        "submitted": "Choice confirmed"
+        "submitted": "Choice confirmed",
+        "rejected": "The choice was rejected.",
+        "unconfirmed": "No confirmation received. You can try again.",
+        "missingToken": "Your player session is missing. Rejoin the game."
       }
     }
   },
@@ -1112,13 +1120,13 @@
     "low": "Guessed"
   },
   "microLesson": {
-    "slideCounter": "Slide {{current}} of {{total}}",
-    "goToSlide": "Go to slide {{index}}",
+    "slideCounter": "Section {{current}} of {{total}}",
+    "goToSlide": "Go to section {{index}}",
     "prev": "Back",
     "next": "Next",
-    "complete": "Finish lesson",
-    "done": "Lesson complete!",
-    "notCompleted": "Lesson not finished"
+    "complete": "Finish study note",
+    "done": "Study note read",
+    "notCompleted": "Study note not finished"
   },
   "lobby": {
     "showAll": "Show all",

@@ -49,7 +49,8 @@ const MediaTile = ({
       title={name}
       className="flex min-h-11 flex-col overflow-hidden rounded-lg bg-surface text-left outline-2 -outline-offset-2 outline-hairline transition-colors duration-150 enabled:not-aria-disabled:hover:outline-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed aria-disabled:cursor-wait"
     >
-      <div className="flex aspect-video w-full items-center justify-center bg-surface-2">
+      <div className="relative flex aspect-video w-full items-center justify-center bg-surface-2">
+        {loading && <Loader className="absolute size-6 text-ink-subtle" />}
         {failed ? (
           <span role="status" className="flex flex-col items-center gap-1 p-2 text-center text-xs text-status-offline-text">
             <ImageOff aria-hidden className="size-6" />
@@ -61,7 +62,7 @@ const MediaTile = ({
             src={item.url}
             alt=""
             loading="lazy"
-            className="size-full object-cover"
+            className={loading ? "invisible size-full object-cover" : "size-full object-cover"}
             onLoad={() => setStatus("loaded")}
             onError={() => setStatus("failed")}
           />
@@ -161,9 +162,7 @@ const MediaPickerModal = ({
       }}
       contentId="media-picker"
       titleId="media-picker-title"
-      title={t("manager:mediaPicker.title", {
-        defaultValue: "Aus Bibliothek wählen",
-      })}
+      title={t("manager:mediaPicker.title")}
       scrollable
       footer={
         <Button type="button" variant="secondary" onClick={onClose}>
@@ -173,16 +172,14 @@ const MediaPickerModal = ({
     >
       <div className="mt-4 flex flex-col gap-3">
         <label htmlFor="media-picker-search" className="sr-only">
-          {t("manager:mediaPicker.search", { defaultValue: "Suchen" })}
+          {t("manager:mediaPicker.search")}
         </label>
         <Input
           ref={searchRef}
           id="media-picker-search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder={t("manager:mediaPicker.searchPlaceholder", {
-            defaultValue: "Bilder durchsuchen …",
-          })}
+          placeholder={t("manager:mediaPicker.searchPlaceholder")}
           className="min-h-11 w-full bg-surface"
         />
         {search.trim() && (
@@ -212,17 +209,12 @@ const MediaPickerModal = ({
           <EmptyState
             icon={Images}
             headline={t("manager:media.emptyHeadline")}
-            hint={t("manager:mediaPicker.empty", {
-              defaultValue:
-                "Noch keine Bilder in der Bibliothek. Lade welche im Medien-Tab hoch.",
-            })}
+            hint={t("manager:mediaPicker.empty")}
           />
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={SearchX}
-            headline={t("manager:mediaPicker.noResults", {
-              defaultValue: "Keine passenden Bilder gefunden.",
-            })}
+            headline={t("manager:mediaPicker.noResults")}
           />
         ) : (
           <div className="grid auto-rows-min grid-cols-2 gap-3 p-0.5 sm:grid-cols-3">

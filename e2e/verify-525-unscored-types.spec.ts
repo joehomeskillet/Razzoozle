@@ -52,7 +52,7 @@ async function selectType(page: Page, typeLabel: string) {
     .catch(() => false)
 
   if (dialogVisible) {
-    const confirmButton = dialog.getByRole("button").filter({ hasText: "Wechsel bestätigen" }).first()
+    const confirmButton = dialog.getByRole("button").filter({ hasText: "Typ wechseln" }).first()
     await confirmButton.click()
     await expect(dialog).not.toBeVisible({ timeout: 5_000 })
   }
@@ -74,9 +74,12 @@ async function configureQuestion(page: Page, spec: TypeSpec) {
   await fillQuestionText(page, spec.questionText)
   if (spec.type === "micro-lesson") {
     const removeLine = page.getByRole("button", { name: "Zeile entfernen" })
-    const inputs = page.getByRole("textbox", { name: /^Lektionstext / })
-    for (let count = await inputs.count(); count > 1; count--) await removeLine.click()
+    const inputs = page.getByRole("textbox", { name: /^Merktext / })
+    for (let count = await inputs.count(); count > 1; count--) await removeLine.last().click()
     await expect(inputs).toHaveCount(1)
+  }
+  if (spec.type === "word-cloud" || spec.type === "brainstorm") {
+    await page.getByText("Beispiele (freiwillig)", { exact: true }).click()
   }
   for (const { label, text } of spec.lines ?? []) {
     await page.getByRole("textbox", { name: label, exact: true }).fill(text)
@@ -84,7 +87,7 @@ async function configureQuestion(page: Page, spec: TypeSpec) {
 }
 
 async function selectSlide(page: Page, n: number) {
-  await page.getByRole("button", { name: `Folie ${n}`, exact: true }).click()
+  await page.getByRole("button", { name: `Frage ${n}`, exact: true }).click()
 }
 
 async function assertQuestionMatches(page: Page, spec: TypeSpec) {
@@ -100,7 +103,7 @@ async function assertQuestionMatches(page: Page, spec: TypeSpec) {
       await expect(page.getByRole("textbox", { name: label, exact: true })).toHaveValue(text)
     }
     if (spec.type === "micro-lesson") {
-      await expect(page.getByRole("textbox", { name: /^Lektionstext / })).toHaveCount(1)
+      await expect(page.getByRole("textbox", { name: /^Merktext / })).toHaveCount(1)
     }
   } else {
     await expect(page.getByLabel(/^Antwort /)).toHaveCount(0)
@@ -123,8 +126,8 @@ test("WP-525: word-cloud / brainstorm / confidence / micro-lesson — create, sa
       typeLabel: "Wortwolke",
       questionText: "Welche Begriffe fallen dir zu Photosynthese ein?",
       lines: [
-        { label: "Startbegriff A", text: "Licht" },
-        { label: "Startbegriff B", text: "Chlorophyll" },
+        { label: "Beispiel A (freiwillig)", text: "Licht" },
+        { label: "Beispiel B (freiwillig)", text: "Chlorophyll" },
       ],
     },
     {
@@ -132,8 +135,8 @@ test("WP-525: word-cloud / brainstorm / confidence / micro-lesson — create, sa
       typeLabel: "Brainstorming",
       questionText: "Sammelt Ideen für ein nachhaltiges Klassenzimmer",
       lines: [
-        { label: "Idee A", text: "Mülltrennung" },
-        { label: "Idee B", text: "Pflanzen" },
+        { label: "Beispiel A (freiwillig)", text: "Mülltrennung" },
+        { label: "Beispiel B (freiwillig)", text: "Pflanzen" },
       ],
     },
     {
@@ -143,9 +146,9 @@ test("WP-525: word-cloud / brainstorm / confidence / micro-lesson — create, sa
     },
     {
       type: "micro-lesson",
-      typeLabel: "Mikro-Lektion",
+      typeLabel: "Merktext",
       questionText: "Kurzlektion: Der Wasserkreislauf",
-      lines: [{ label: "Lektionstext 1", text: "Verdunstung steigt auf" }],
+      lines: [{ label: "Merktext 1", text: "Verdunstung steigt auf" }],
     },
   ]
 

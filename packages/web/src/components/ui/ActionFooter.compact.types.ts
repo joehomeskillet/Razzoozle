@@ -21,13 +21,14 @@ export type CompactIconName =
   | "Reset"
   | "Import"
   | "Template"
+  | "Sparkles"
   | "Delete"
   | "Overflow"
   | "SlidersHorizontal"
 
 /**
- * One compact action. Secondary actions stay 44×44. A primary action shows
- * its label beside the icon at every width. `label` is required.
+ * One compact action. A primary action shows its label beside the icon
+ * at every width. Secondary labels can be enabled on laptops.
  */
 export interface CompactIconBarAction {
   /** Stable identity — also used for `data-action-key` and aria-controls. */
@@ -36,6 +37,7 @@ export interface CompactIconBarAction {
   iconName: CompactIconName
   /** Pre-translated label. Visible beside the icon when intent is primary. */
   label: string
+  showLabelOnLaptop?: boolean
   /** Visual hierarchy. Omitted keeps the legacy Users icon-button styling. */
   intent?: CompactActionIntent
   /** Optional stable selector for focused integration tests. */

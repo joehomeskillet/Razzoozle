@@ -80,10 +80,10 @@ describe("Bildzone auf Deutsch", () => {
     expect(hasText("Oben")).toBe(true)
     expect(hasText("Breite")).toBe(true)
     expect(hasText("Höhe")).toBe(true)
-    expect(percent("x")).toBe("20 %")
-    expect(percent("y")).toBe("30 %")
-    expect(percent("w")).toBe("40 %")
-    expect(percent("h")).toBe("50 %")
+    expect(percent("x")).toBe("20\u00a0%")
+    expect(percent("y")).toBe("30\u00a0%")
+    expect(percent("w")).toBe("40\u00a0%")
+    expect(percent("h")).toBe("50\u00a0%")
 
     const readX = () => find((props) => props["data-testid"] === "droppin-x-0")
     expect(readX().value).toBe("20")
@@ -96,7 +96,7 @@ describe("Bildzone auf Deutsch", () => {
     expect(stored).toEqual({ ...zone, x: 0.25 })
     expect(stored?.x).toBeGreaterThanOrEqual(0)
     expect(stored?.x).toBeLessThanOrEqual(1)
-    expect(percent("x")).toBe("25 %")
+    expect(percent("x")).toBe("25\u00a0%")
   })
 })
 
@@ -126,7 +126,7 @@ describe("Abgelehnte Bildzone", () => {
     expect(readX().value).toBe("90")
     expect(editor.currentQuestion.hotspots?.[0]).toEqual(tight)
     expect(hasText("0 bis 75")).toBe(true)
-    expect(percent("x")).toBe("20 %")
+    expect(percent("x")).toBe("20\u00a0%")
   })
 })
 

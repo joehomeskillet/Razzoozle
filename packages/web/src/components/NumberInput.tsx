@@ -1,7 +1,6 @@
-import clsx from "clsx"
 import type { InputHTMLAttributes } from "react"
 import { forwardRef } from "react"
-import { twMerge } from "tailwind-merge"
+import Input from "./Input"
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
   className?: string
@@ -17,20 +16,10 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
  */
 const NumberInput = forwardRef<HTMLInputElement, Props>(
   ({ className, ...otherProps }, ref) => (
-    <input
+    <Input
       ref={ref}
       type="number"
-      className={twMerge(
-        clsx(
-          "w-full min-h-11 px-4 py-3",
-          "rounded-[var(--radius-theme)]",
-          "bg-[var(--surface)] text-[var(--ink)]",
-          "border border-[var(--border-hairline)]",
-          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-          "disabled:cursor-not-allowed disabled:opacity-60",
-          className,
-        ),
-      )}
+      className={`w-full ${className ?? ""}`}
       {...otherProps}
     />
   ),

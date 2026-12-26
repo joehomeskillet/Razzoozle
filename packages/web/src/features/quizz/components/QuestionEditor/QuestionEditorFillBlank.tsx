@@ -1,9 +1,11 @@
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import { Minus, Plus } from "lucide-react"
 import { useTranslation } from "react-i18next"
+import { AddButton, EditorCard, EntryInput, insertAt, RemoveButton, UndoNotice, useRemoved } from "./editorParts"
 import QuestionEditorSlotOptions, {
   type SlotDraft,
 } from "./QuestionEditorSlotOptions"
+
+const MAX_SLOTS = 8
 
 const defaultSlot = (): SlotDraft => ({ options: ["", ""], correctIndex: 0 })
 
@@ -19,6 +21,7 @@ const QuestionEditorFillBlank = () => {
     currentQuestion.segments?.length === slots.length + 1
       ? currentQuestion.segments
       : Array.from({ length: slots.length + 1 }, () => "")
+  const [removed, setRemoved] = useRemoved<{ index: number; slot: SlotDraft; textAfter: string }>(slots.length)
 
   const persist = (nextSlots: SlotDraft[], nextSegments: string[]) => {
     updateQuestion(currentIndex, {
@@ -43,7 +46,6 @@ const QuestionEditorFillBlank = () => {
   }
 
   const addSlot = () => {
-    if (slots.length >= 8) return
     const nextSlots = [...slots, defaultSlot()]
     // insert empty segment before trailing
     const nextSegments = [
@@ -55,7 +57,9 @@ const QuestionEditorFillBlank = () => {
   }
 
   const removeSlot = (idx: number) => {
-    if (slots.length <= 1) return
+    const slot = slots[idx]
+    const textAfter = segments[idx + 1]
+    setRemoved([...slot.options, textAfter].some((text) => text.trim()) ? { index: idx, slot, textAfter } : null)
     const nextSlots = slots.filter((_, i) => i !== idx)
     // drop segment after removed slot (keep leading text of that slot)
     const nextSegments = segments.filter((_, i) => i !== idx + 1)
@@ -65,42 +69,29 @@ const QuestionEditorFillBlank = () => {
   }
 
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]">
-      <p className="text-sm text-ink-medium">
-        {t("quizz:fillBlank.placeholder", {
-          defaultValue: "Text or blank",
-        })}
-      </p>
-
+    <EditorCard title={t("quizz:type.fillBlank")} hint={t("quizz:fillBlank.placeholder")}>
       {slots.map((slot, i) => (
-        <div key={i} className="flex flex-col gap-2 rounded-lg border border-line p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-ink-muted">
-              #{i + 1}
-            </span>
-            <button
-              type="button"
-              onClick={() => removeSlot(i)}
-              disabled={slots.length <= 1}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border border-line bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover px-2 text-sm disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-              aria-label={t("quizz:fillBlank.removeSlot", {
-                defaultValue: "Remove blank",
-              })}
-            >
-              <Minus className="h-4 w-4" />
-            </button>
+        <div key={i} className="flex flex-col gap-3 rounded-lg border border-line p-3">
+          <div className="flex flex-col gap-1">
+            <p className="text-sm font-medium text-ink-muted">
+              {t("quizz:fillBlank.textBefore", { index: i + 1 })}
+            </p>
+            <div className="flex items-start gap-2">
+              <EntryInput
+                path={["segments", i]}
+                value={segments[i] ?? ""}
+                onChange={(e) => setSegment(i, e.target.value)}
+                placeholder={t("quizz:fillBlank.textBefore", { index: i + 1 })}
+                data-testid={`fillblank-segment-${i}`}
+              />
+              {slots.length > 1 && (
+                <RemoveButton label={t("quizz:fillBlank.removeSlot")} onClick={() => removeSlot(i)} />
+              )}
+            </div>
           </div>
-          <input
-            type="text"
-            value={segments[i] ?? ""}
-            onChange={(e) => setSegment(i, e.target.value)}
-            placeholder={t("quizz:fillBlank.placeholder", {
-              defaultValue: "Text before blank",
-            })}
-            className="min-h-11 min-w-0 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-            data-testid={`fillblank-segment-${i}`}
-          />
           <QuestionEditorSlotOptions
+            // An option removed here must not come back in the blank that moves up.
+            key={slots.length}
             slot={slot}
             groupIndex={i}
             onChange={(s) => setSlot(i, s)}
@@ -110,27 +101,32 @@ const QuestionEditorFillBlank = () => {
         </div>
       ))}
 
-      <input
-        type="text"
-        value={segments[slots.length] ?? ""}
-        onChange={(e) => setSegment(slots.length, e.target.value)}
-        placeholder={t("quizz:fillBlank.placeholder", {
-          defaultValue: "Text after last blank",
-        })}
-        className="min-h-11 min-w-0 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-        data-testid="fillblank-segment-trailing"
-      />
+      <div className="flex flex-col gap-1">
+        <p className="text-sm font-medium text-ink-muted">{t("quizz:fillBlank.textAfter")}</p>
+        <EntryInput
+          path={["segments", slots.length]}
+          value={segments[slots.length] ?? ""}
+          onChange={(e) => setSegment(slots.length, e.target.value)}
+          placeholder={t("quizz:fillBlank.textAfter")}
+          data-testid="fillblank-segment-trailing"
+        />
+      </div>
 
-      <button
-        type="button"
-        onClick={addSlot}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-dashed border-line text-sm font-medium transition-colors enabled:hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-        data-testid="fillblank-add-slot"
-      >
-        <Plus className="h-4 w-4" />
-        {t("quizz:fillBlank.addSlot", { defaultValue: "Add blank" })}
-      </button>
-    </div>
+      {removed && (
+        <UndoNotice
+          onUndo={() => {
+            persist(
+              insertAt(slots, removed.index, removed.slot),
+              insertAt(segments, removed.index + 1, removed.textAfter),
+            )
+            setRemoved(null)
+          }}
+        />
+      )}
+      {slots.length < MAX_SLOTS && (
+        <AddButton label={t("quizz:fillBlank.addSlot")} onClick={addSlot} data-testid="fillblank-add-slot" />
+      )}
+    </EditorCard>
   )
 }
 

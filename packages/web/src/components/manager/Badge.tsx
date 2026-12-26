@@ -18,7 +18,7 @@ export const chipBase =
 
 // Tone-Klassen für Badge-Komponente (SDD manager-row-system §7, R8)
 const TONES: Record<BadgeTone, string> = {
-  neutral: "bg-[var(--surface-4)] text-[var(--ink-muted)]",
+  neutral: "bg-surface-4 text-ink-muted",
   primary: "bg-accent-tint text-accent-contrast",
   success: "bg-status-online-bg text-status-online-text",
   warning: "bg-status-pending-bg text-status-pending-text",
@@ -27,15 +27,13 @@ const TONES: Record<BadgeTone, string> = {
 
 // Uniform "assign" trigger optics — one dedicated pill style for opening the
 // label/class assignment control everywhere it appears. Kompakte Pill ~24px,
-// Touch ≥44px via before-Pseudo. SDD manager-row-system §7 (R9)
+// The row gap reserves the expanded hit area only when chips wrap.
 export const assignTriggerClass =
-  "relative inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2 py-0.5 text-xs font-medium text-[var(--ink-medium)] hover:bg-accent-tint hover:text-accent-contrast focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] before:absolute before:-inset-2.5 before:content-['']"
-
-const defaultTone = "bg-[var(--surface-4)] text-[var(--ink-muted)]"
+  "relative inline-flex min-w-11 items-center gap-1 rounded-full border border-hairline px-2 py-0.5 text-xs font-medium text-ink-medium hover:bg-accent-tint hover:text-accent-contrast before:absolute before:-inset-x-px before:-inset-y-3 before:content-['']"
 
 const Badge = ({ children, tone, className }: BadgeProps) => {
   return (
-    <span className={clsx(chipBase, tone ? TONES[tone] : (className ? undefined : defaultTone), className)}>
+    <span className={clsx(chipBase, tone ? TONES[tone] : (className ? undefined : TONES.neutral), className)}>
       {children}
     </span>
   )

@@ -48,10 +48,9 @@ const ThemeTemplatesCard = ({
             value={templateName}
             maxLength={60}
             placeholder={t("manager:theme.templates.namePrompt")}
-            variant="sm"
             aria-label={t("manager:theme.templates.namePrompt")}
             onChange={(e) => setTemplateName(e.target.value)}
-            className="min-h-11 flex-1 rounded-lg"
+            className="min-w-0 flex-1"
           />
           <Button
             variant="primary"
@@ -69,7 +68,7 @@ const ThemeTemplatesCard = ({
             title={t("manager:theme.templates.import")}
             aria-label={t("manager:theme.templates.import")}
           >
-            <Upload className="size-4" aria-hidden />
+            <Upload aria-hidden />
           </Button>
           <input
             ref={templateFileInputRef}
@@ -116,7 +115,6 @@ const ThemeTemplatesCard = ({
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="min-h-11 sm:min-h-0"
                   type="button"
                   onClick={() => handleApplyTemplate(template)}
                 >
@@ -125,7 +123,6 @@ const ThemeTemplatesCard = ({
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="min-h-11 sm:min-h-0"
                   type="button"
                   onClick={() => handleEditTemplate(template)}
                 >
@@ -140,7 +137,7 @@ const ThemeTemplatesCard = ({
                     title={t("manager:theme.templates.export")}
                     onClick={() => handleExportTemplate(template)}
                   >
-                    <Download className="size-4" aria-hidden />
+                    <Download aria-hidden />
                   </Button>
                   <Button
                     variant="danger"
@@ -150,7 +147,7 @@ const ThemeTemplatesCard = ({
                     title={t("manager:theme.templates.delete")}
                     onClick={() => setPendingDeleteId(template.id)}
                   >
-                    <Trash2 className="size-4" aria-hidden />
+                    <Trash2 aria-hidden />
                   </Button>
                 </div>
               </div>

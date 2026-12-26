@@ -35,8 +35,10 @@ export function useSkeletonTransfer(onImportSuccess: () => void) {
       URL.revokeObjectURL(url)
 
       toast.success(t("manager:skeleton.toast.exported"))
-    } catch {
-      toast.error(t("manager:skeleton.toast.exportFailed"))
+    } catch (err) {
+      toast.error(t("manager:skeleton.toast.exportFailed", {
+        message: err instanceof Error ? err.message : String(err),
+      }))
     } finally {
       setDownloading(false)
     }
@@ -77,12 +79,9 @@ export function useSkeletonTransfer(onImportSuccess: () => void) {
       toast.success(t("manager:skeleton.toast.imported"))
       onImportSuccess()
     } catch (err) {
-      const msg = err instanceof Error ? err.message : ""
-      toast.error(
-        msg
-          ? t("manager:skeleton.toast.importFailedReason", { reason: msg })
-          : t("manager:skeleton.toast.importFailed"),
-      )
+      toast.error(t("manager:skeleton.toast.importFailed", {
+        message: err instanceof Error ? err.message : String(err),
+      }))
     } finally {
       setImporting(false)
       if (fileInputRef.current) {

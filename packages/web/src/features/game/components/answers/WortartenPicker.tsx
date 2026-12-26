@@ -1,5 +1,6 @@
 import Markdown from "@razzoozle/web/components/Markdown"
-import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
+import { useGameAudience } from "@razzoozle/web/features/game/audience"
+import { ANSWER_TILE_SURFACE, PRESS_FEEDBACK } from "@razzoozle/web/features/game/utils/answers"
 import * as Dialog from "@radix-ui/react-dialog"
 import clsx from "clsx"
 import { X } from "lucide-react"
@@ -16,12 +17,8 @@ import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
+import SubmitButton from "./SubmitButton"
 import type { AnswerViewProps } from "./types"
-
-// CSS-only tap scale-down. Solo intentionally omits this — pre-existing
-// per-variant drift, preserved as-is (not "fixed" here).
-const PRESS_FEEDBACK =
-  "transition-transform duration-150 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
 
 /**
  * Bottom sheet when the viewport is narrow or as short as an iPhone 8 (375×667).
@@ -98,7 +95,6 @@ interface PosOptionGridProps {
   tokenIndex: number
   posSet: string[]
   testIdPrefix: string
-  isSolo: boolean
   onSelect: (tokenIndex: number, pos: string) => void
   /** Set while the sheet fades out: Enter still reaches the focused option. */
   disabled?: boolean
@@ -111,7 +107,6 @@ function PosOptionGrid({
   tokenIndex,
   posSet,
   testIdPrefix,
-  isSolo,
   onSelect,
   disabled = false,
   className,
@@ -130,8 +125,8 @@ function PosOptionGrid({
           onClick={() => onSelect(tokenIndex, pos)}
           className={clsx(
             ANSWER_TILE_SURFACE,
-            "min-h-11 min-w-11 px-3 py-2 text-sm font-medium text-[color:var(--game-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
-            !isSolo && PRESS_FEEDBACK,
+            "min-h-11 min-w-11 px-3 py-2 text-sm font-medium wrap-anywhere text-game-fg",
+            PRESS_FEEDBACK,
           )}
         >
           {t(`quizz:wortarten.pos.${pos}`, pos)}
@@ -147,7 +142,6 @@ interface MobileSheetProps {
   tokenIndex: number
   posSet: string[]
   testIdPrefix: string
-  isSolo: boolean
   onRestoreFocus: () => void
   onClose: () => void
   onSelect: (tokenIndex: number, pos: string) => void
@@ -159,7 +153,6 @@ function MobileBottomSheet({
   tokenIndex,
   posSet,
   testIdPrefix,
-  isSolo,
   onRestoreFocus,
   onClose,
   onSelect,
@@ -210,7 +203,7 @@ function MobileBottomSheet({
           style={{ "--game-fg": "#0E1120" } as CSSProperties}
           className={clsx(
             ANSWER_TILE_SURFACE,
-            "fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-b-0 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-flat)] outline-none",
+            "fixed inset-x-0 bottom-0 z-50 max-h-dvh touch-pan-y overflow-y-auto rounded-b-none border-b-0 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] outline-none",
             "data-[state=open]:animate-sheet-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none!",
           )}
         >
@@ -225,7 +218,7 @@ function MobileBottomSheet({
               <button
                 type="button"
                 className={clsx(
-                  "flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] text-[color:var(--game-fg)]/70 hover:text-[color:var(--game-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+                  "flex min-h-11 min-w-11 items-center justify-center rounded-lg text-game-fg/70 hover:text-game-fg",
                   PRESS_FEEDBACK,
                 )}
                 aria-label={t("common:close")}
@@ -238,7 +231,6 @@ function MobileBottomSheet({
             tokenIndex={tokenIndex}
             posSet={posSet}
             testIdPrefix={testIdPrefix}
-            isSolo={isSolo}
             onSelect={onSelect}
             disabled={!open}
             firstOptionRef={firstOptionRef}
@@ -254,7 +246,6 @@ interface DesktopPopoverProps {
   tokenIndex: number
   posSet: string[]
   testIdPrefix: string
-  isSolo: boolean
   anchorRef: RefObject<HTMLButtonElement | null>
   onRestoreFocus: () => void
   onClose: () => void
@@ -265,7 +256,6 @@ function DesktopPopover({
   tokenIndex,
   posSet,
   testIdPrefix,
-  isSolo,
   anchorRef,
   onRestoreFocus,
   onClose,
@@ -381,7 +371,6 @@ function DesktopPopover({
         tokenIndex={tokenIndex}
         posSet={posSet}
         testIdPrefix={testIdPrefix}
-        isSolo={isSolo}
         onSelect={handleOptionSelect}
         firstOptionRef={firstOptionRef}
         className="flex flex-wrap justify-center gap-1"
@@ -398,7 +387,7 @@ function DesktopPopover({
  * local UI state only; `onSubmit` just signals intent — the caller builds
  * the wire payload via `buildWortartenAnswer`. `testIdPrefix` doubles as the
  * MP/Solo discriminator for the container/submit-button treatments that
- * genuinely differ between the two (feedback border, width, press-feedback).
+ * genuinely differ between the two (feedback border, width, submit label).
  *
  * Adaptive chrome (WP-3a / issue 316): mobile bottom-sheet (Radix Dialog portal)
  * and desktop fixed popover (createPortal). Token row never reflows.
@@ -417,6 +406,7 @@ export default function WortartenPicker({
   disabledTokens,
 }: Props) {
   const { t } = useTranslation()
+  const player = useGameAudience() === "player"
   const isSolo = testIdPrefix === "solo-"
   const prefersSheet = usePrefersSheet()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -507,17 +497,18 @@ export default function WortartenPicker({
       )}
     >
       {sentence && (
-        <p className="text-center text-lg font-semibold text-[color:var(--game-fg)]">
+        <p className="text-center text-lg font-semibold text-balance text-game-fg lg:text-stage-value lg:leading-tight">
           <Markdown>{sentence}</Markdown>
         </p>
       )}
-      <p className="text-center text-sm font-medium text-[color:var(--game-fg)]/80">
+      {!disabled && <p className="text-center text-sm font-medium text-game-fg/80">
         {t("quizz:wortarten.tapHint")}
-      </p>
+      </p>}
 
       <div className="flex flex-wrap items-start justify-center gap-2">
         {tokenList.map((token, i) => {
           const choice = choices[i] ?? null
+          const choiceLabel = choice ? t(`quizz:wortarten.pos.${choice}`, choice) : undefined
           const isOpen = pickerOpen && openTokenIndex === i
           const isDisabled = isTokenDisabled(i)
 
@@ -544,18 +535,22 @@ export default function WortartenPicker({
                 disabled={disabled || isDisabled}
                 aria-expanded={isOpen}
                 aria-haspopup="dialog"
-                aria-label={`${t("quizz:wortarten.selectLabel")}: ${token}`}
+                aria-label={disabled
+                  ? (choiceLabel ? `${token}, ${choiceLabel}` : token)
+                  : `${t("quizz:wortarten.selectLabel")}: ${token}${choiceLabel ? `, ${choiceLabel}` : ""}`}
                 className={clsx(
                   ANSWER_TILE_SURFACE,
-                  "group flex min-h-11 flex-col items-center gap-0.5 px-3 py-2 font-semibold text-[color:var(--game-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100",
+                  "group flex min-h-11 flex-col items-center gap-0.5 px-3 py-2 font-semibold text-game-fg disabled:cursor-not-allowed disabled:opacity-100 lg:text-stage-label",
+                  // The host and the projector show open words, which only their audience cannot tap.
+                  (player || isDisabled) && "disabled:bg-surface-3 disabled:text-ink-muted",
                   !disabled && !isDisabled && PRESS_FEEDBACK,
-                  choice && !isDisabled && "ring-2 ring-[var(--color-accent)]",
+                  choice && !isDisabled && "ring-2 ring-brand-accent",
                 )}
               >
                 <span>{token}</span>
                 {choice && (
                   <span className="text-xs font-normal text-ink-subtle group-disabled:text-ink-muted">
-                    {t(`quizz:wortarten.pos.${choice}`, choice)}
+                    {choiceLabel}
                   </span>
                 )}
               </button>
@@ -571,7 +566,6 @@ export default function WortartenPicker({
           tokenIndex={sheetTokenRef.current}
           posSet={posList}
           testIdPrefix={testIdPrefix}
-          isSolo={isSolo}
           onRestoreFocus={restoreTokenFocus}
           onClose={closePicker}
           onSelect={handleSelectPos}
@@ -583,7 +577,6 @@ export default function WortartenPicker({
             tokenIndex={openTokenIndex}
             posSet={posList}
             testIdPrefix={testIdPrefix}
-            isSolo={isSolo}
             anchorRef={openTokenRef}
             onRestoreFocus={restoreTokenFocus}
             onClose={closePicker}
@@ -592,21 +585,16 @@ export default function WortartenPicker({
         )
       )}
 
-      <StageAction className="max-w-3xl px-4">
-        <button
-          type="button"
-          data-testid={`${testIdPrefix}wortarten-submit`}
+      <StageAction>
+        <SubmitButton
           onClick={onSubmit}
           disabled={submitDisabled}
-          className={clsx(
-            "button-primary bg-brand-primary mx-auto rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-primary-contrast-text transition duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
-            !isSolo && "motion-safe:enabled:active:scale-[0.97] motion-reduce:transition-none",
-          )}
+          testId={`${testIdPrefix}wortarten-submit`}
         >
           {isSolo && disabled
             ? t(submitted ? "game:slider.submitted" : "game:sending")
             : t("game:submitAnswer")}
-        </button>
+        </SubmitButton>
       </StageAction>
     </div>
   )

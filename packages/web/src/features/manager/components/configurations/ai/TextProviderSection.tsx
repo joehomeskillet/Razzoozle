@@ -121,7 +121,6 @@ const TextProviderSection = ({
               {/* Group: Modell-Einstellungen */}
               <FormSection
                 title={t("manager:ai.model")}
-                className="mb-0"
               >
                 <LabelRow
                   label={t("manager:ai.model")}
@@ -160,7 +159,7 @@ const TextProviderSection = ({
                           temperature: Number(event.target.value),
                         })
                       }
-                      className="h-11 w-full cursor-pointer accent-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                      className="h-11 w-full cursor-pointer accent-brand-primary"
                     />
                     <span className="w-10 shrink-0 text-right text-lg font-bold tabular-nums text-[var(--ink)]">
                       {temperature.toFixed(1)}
@@ -191,7 +190,6 @@ const TextProviderSection = ({
               {/* Group: API-Schlüssel mit Test-Status inline */}
               <FormSection
                 title={t("manager:ai.apiKey")}
-                className="mb-0"
               >
                 <SubGroup className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
@@ -211,24 +209,6 @@ const TextProviderSection = ({
                   <LabelRow
                     label={t("manager:ai.apiKey")}
                     htmlFor="ai-api-key"
-                    statusMessage={
-                      testing
-                        ? {
-                            text: t("manager:ai.testing"),
-                            tone: "pending",
-                          }
-                        : lastTest === "ok"
-                          ? {
-                              text: lastTestMessage || t("manager:ai.testOk"),
-                              tone: "success",
-                            }
-                          : lastTest === "failed"
-                            ? {
-                                text: lastTestMessage || t("manager:ai.testFailed"),
-                                tone: "error",
-                              }
-                            : undefined
-                    }
                   >
                     <Input
                       id="ai-api-key"
@@ -239,12 +219,22 @@ const TextProviderSection = ({
                       disabled={testing}
                       className="w-full"
                     />
+                    <p
+                      role="status"
+                      className={clsx(
+                        "text-xs empty:hidden mt-1",
+                        testing ? "text-ink-medium"
+                          : lastTest === "ok" ? "text-status-online-text" : "text-status-offline-text",
+                      )}
+                    >
+                      {testing ? t("manager:ai.testing") : lastTest &&
+                        (lastTestMessage || (lastTest === "ok" ? t("manager:ai.testOk") : t("manager:ai.testFailed")))}
+                    </p>
                   </LabelRow>
                   <div className="flex flex-wrap gap-2 sm:pl-44">
                     <Button
                       type="button"
                       size="sm"
-                      className="min-h-11 sm:min-h-0"
                       onClick={() => saveKey(selectedProvider.id)}
                       disabled={!keyInput.trim() || testing}
                     >
@@ -254,7 +244,6 @@ const TextProviderSection = ({
                       type="button"
                       variant="secondary"
                       size="sm"
-                      className="min-h-11 sm:min-h-0"
                       onClick={() => clearKey(selectedProvider.id)}
                       disabled={testing}
                     >
@@ -264,7 +253,6 @@ const TextProviderSection = ({
                       type="button"
                       variant="secondary"
                       size="sm"
-                      className="min-h-11 sm:min-h-0"
                       onClick={testProvider}
                       disabled={testing}
                     >

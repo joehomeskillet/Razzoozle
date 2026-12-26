@@ -1,3 +1,4 @@
+import { fieldLabel } from "../../console/formStyles"
 import { SUBMISSION_CATEGORIES } from "@razzoozle/common/constants"
 import type { SubmissionCategory } from "@razzoozle/common/constants"
 import type { Question, QuizzMeta } from "@razzoozle/common/types/game"
@@ -83,7 +84,7 @@ const SubmissionCard = ({
   handleReject,
   handleTogglePreview,
 }: SubmissionCardProps) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
 
   const previewOpen = previewId === s.id
   const fullQuestion = fullById(s.id)
@@ -135,12 +136,11 @@ const SubmissionCard = ({
           autoFocus
           value={editValue}
           onChange={(e) => setEditValue(e.target.value)}
-          variant="sm"
-          className="min-h-11 w-full rounded-lg"
+          className="w-full"
           aria-label={t("manager:submissions.edit")}
         />
       ) : (
-        <p className="line-clamp-2 font-semibold text-[var(--ink)]">{s.question}</p>
+        <p className="line-clamp-2 font-semibold wrap-anywhere hyphens-auto text-ink">{s.question}</p>
       )}
 
       <p className="mt-1 text-sm text-[var(--ink-subtle)]">
@@ -149,7 +149,7 @@ const SubmissionCard = ({
         })}
         {" · "}
         {t("manager:submissions.submittedAt", {
-          date: formatDate(s.submittedAt),
+          date: formatDate(s.submittedAt, i18n?.language),
         })}
       </p>
 
@@ -159,7 +159,6 @@ const SubmissionCard = ({
             <Button
               variant="primary"
               size="sm"
-              className="min-h-11"
               onClick={handleOpenApprove(s.id)}
               aria-expanded={approvingId === s.id}
             >
@@ -170,7 +169,6 @@ const SubmissionCard = ({
               ref={editRef}
               variant="secondary"
               size="sm"
-              className="min-h-11"
               onClick={handleOpenEdit(s.id, s.question)}
               // One draft at a time: another card's Edit would replace it.
               disabled={editingId !== null}
@@ -183,17 +181,15 @@ const SubmissionCard = ({
         <Button
           variant="ghost"
           size="sm"
-          className="min-h-11"
           onClick={handleTogglePreview(s.id)}
           aria-expanded={previewOpen}
-          classNameContent="gap-1.5"
         >
           {previewOpen
             ? t("manager:submissions.hidePreview")
             : t("manager:submissions.preview")}
           <ChevronDown
             className={clsx(
-              "size-4 transition-transform",
+              "transition-transform",
               previewOpen && "rotate-180",
             )}
             aria-hidden
@@ -205,7 +201,6 @@ const SubmissionCard = ({
             <Button
               variant="primary"
               size="sm"
-              className="min-h-11"
               disabled={busy}
               onClick={handleSaveEdit(s.id)}
             >
@@ -214,7 +209,6 @@ const SubmissionCard = ({
             <Button
               variant="secondary"
               size="sm"
-              className="min-h-11"
               onClick={handleCancelEdit}
             >
               {t("common:cancel")}
@@ -227,7 +221,6 @@ const SubmissionCard = ({
             ref={rejectRef}
             variant="danger"
             size="sm"
-            className="min-h-11"
             onClick={handleOpenReject(s.id)}
             aria-expanded={false}
           >
@@ -247,7 +240,7 @@ const SubmissionCard = ({
 
       {isPending && approvingId === s.id && (
         <div className="mt-3 space-y-2 rounded-lg bg-[var(--surface-2)] p-3">
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-[var(--ink-muted)]">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-ink-muted">
             <Checkbox
               checked={approveToCatalog}
               onChange={(event) => setApproveToCatalog(event.target.checked)}
@@ -258,7 +251,7 @@ const SubmissionCard = ({
             {t("manager:catalog.approveToCatalogHint")}
           </p>
           {!approveToCatalog && (
-            <p className="text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase">
+            <p className={fieldLabel}>
               {t("manager:submissions.selectQuizz")}
             </p>
           )}
@@ -267,7 +260,7 @@ const SubmissionCard = ({
               variant="primary"
               size="sm"
               type="button"
-              className="min-h-11 w-full p-3 font-medium"
+              className="w-full"
               disabled={busy}
               onClick={handleApproveToCatalog(s.id)}
             >
@@ -284,12 +277,12 @@ const SubmissionCard = ({
                 variant="secondary"
                 size="sm"
                 type="button"
-                className="h-auto min-h-11 w-full p-3 font-medium"
+                className="w-full text-left"
                 classNameContent="w-full justify-start"
                 disabled={busy}
                 onClick={handleApprove(s.id, quizz.id)}
               >
-                <span className="min-w-0 text-left break-words text-[var(--ink)]">
+                <span className="min-w-0 wrap-anywhere">
                   {quizz.subject}
                 </span>
               </Button>
@@ -301,11 +294,11 @@ const SubmissionCard = ({
       {/* WP-17 — inline reject form: optional reason note + optional
           category override, then a confirm dialog. */}
       {isPending && rejectingId === s.id && (
-        <div className="mt-3 space-y-3 rounded-lg bg-[var(--surface-2)] p-3">
-          <div className="space-y-1.5">
+        <div className="mt-4 space-y-4 rounded-lg bg-surface-2 p-3">
+          <div className="space-y-1">
             <label
               htmlFor={`reject-reason-${s.id}`}
-              className="text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase"
+              className={fieldLabel}
             >
               {t("manager:submissions.rejectReason.label")}
             </label>
@@ -317,14 +310,14 @@ const SubmissionCard = ({
               rows={2}
               maxLength={500}
               placeholder={t("manager:submissions.rejectReason.placeholder")}
-              className="w-full resize-y rounded-lg bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)] outline-1 -outline-offset-1 outline-[var(--line)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              className="block w-full resize-y rounded-theme bg-surface px-3 py-2 text-base font-semibold text-ink outline-1 -outline-offset-1 outline-line placeholder:font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
             />
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <label
               htmlFor={`reject-category-${s.id}`}
-              className="text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase"
+              className={fieldLabel}
             >
               {t("manager:submissions.category.label")}
             </label>
@@ -334,7 +327,6 @@ const SubmissionCard = ({
               onChange={(event) =>
                 setRejectCategory(event.target.value as SubmissionCategory | "")
               }
-              className="text-sm"
             >
               <option value="">—</option>
               {SUBMISSION_CATEGORIES.map((cat) => (
@@ -353,7 +345,6 @@ const SubmissionCard = ({
                 <Button
                   variant="danger"
                   size="sm"
-                  className="min-h-11"
                   disabled={busy}
                 >
                   {t("manager:submissions.reject")}
@@ -367,7 +358,6 @@ const SubmissionCard = ({
             <Button
               variant="secondary"
               size="sm"
-              className="min-h-11"
               onClick={handleCancelReject}
             >
               {t("common:cancel")}

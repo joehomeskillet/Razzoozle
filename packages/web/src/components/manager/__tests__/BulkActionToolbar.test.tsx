@@ -7,7 +7,7 @@
 // 4. data-testid is passed through to container div.
 // 5. Clear-selection button is rendered (X icon + "Auswahl aufheben" text).
 //    NOTE: onClick handler cannot be tested in SSR; structure only.
-// 6. Container has shared classes: bg-[var(--surface-2)], rounded-lg.
+// 6. Container has shared classes: bg-surface-2, rounded-lg.
 //
 // NOTE: vitest env is 'node' (no jsdom). Uses React's server renderer.
 
@@ -113,7 +113,7 @@ describe("BulkActionToolbar — Shared Component", () => {
     // only confirms the button structure is present.
   })
 
-  it("container div has shared classes (bg-[var(--surface-2)], rounded-lg)", async () => {
+  it("container div has shared classes (bg-surface-2, rounded-lg)", async () => {
     const markup = await renderWithI18n(
       <BulkActionToolbar
         count={2}
@@ -123,7 +123,7 @@ describe("BulkActionToolbar — Shared Component", () => {
     )
 
     // Verify shared container classes
-    expect(markup).toContain("bg-[var(--surface-2)]")
+    expect(markup).toContain("bg-surface-2")
     expect(markup).toContain("rounded-lg")
   })
 })

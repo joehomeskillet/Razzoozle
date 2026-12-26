@@ -33,11 +33,12 @@ import {
 } from "@razzoozle/web/features/game/stores/answer"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
+import { FIELD_ERROR } from "@razzoozle/web/features/game/utils/answers"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { hapticTap } from "@razzoozle/web/features/game/utils/haptics"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
-import clsx from "clsx"
+import { AlertTriangle } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { v7 as uuid } from "uuid"
@@ -330,7 +331,7 @@ const AnswerQuestion = ({
     if (!trimmed) {
       return
     }
-    if (new TextEncoder().encode(trimmed).byteLength > MAX_ANSWER_TEXT_BYTES) {
+    if (!isTypeAnswer && new TextEncoder().encode(trimmed).byteLength > MAX_ANSWER_TEXT_BYTES) {
       setTextError("errors:game.answerTextTooLong")
       textInputRef.current?.focus()
       return
@@ -558,7 +559,8 @@ const AnswerQuestion = ({
       "aria-describedby": textError ? textErrorId : undefined,
     },
     error: textError && (
-      <p id={textErrorId} role="alert" className="mt-2 rounded-lg bg-state-wrong-soft p-2 text-sm font-semibold text-field-ink">
+      <p id={textErrorId} role="alert" className={FIELD_ERROR}>
+        <AlertTriangle aria-hidden className="size-4 shrink-0" />
         {t(textError, { limit: MAX_ANSWER_TEXT_BYTES })}
       </p>
     ),
@@ -599,7 +601,7 @@ const AnswerQuestion = ({
             }
           }}
           onSubmit={submitWortarten}
-          disabled={locked}
+          disabled={locked || !interactive}
           testIdPrefix=""
           sentence={sentence}
           tokens={tokens}
@@ -766,7 +768,7 @@ const AnswerQuestion = ({
         </p>
       )}
       {submittedBy && (
-        <p className="text-sm text-[color:var(--game-fg)]/60 text-center">
+        <p className="text-center text-sm font-medium text-field-ink/70 lg:text-stage-label lg:text-field-ink">
           {t("game:submittedBy", { name: submittedBy })}
         </p>
       )}
@@ -774,10 +776,7 @@ const AnswerQuestion = ({
         // Native disabled controls also work in Chrome 100, which lacks inert.
         <fieldset
           disabled
-          className={clsx(
-            "contents [&_button:disabled]:cursor-default [&_select:disabled]:cursor-default [&_select:disabled]:bg-surface [&_select:disabled]:text-field-ink",
-            isWortarten && "[&_button:not([disabled])]:bg-white [&_button:not([disabled])]:text-field-ink",
-          )}
+          className="contents [&_button:disabled]:cursor-default [&_select:disabled]:cursor-default [&_select:disabled]:bg-surface [&_select:disabled]:text-field-ink"
           ref={stage => {
             // Markdown links are not form controls and would still take focus.
             stage?.querySelectorAll("a[href]").forEach(link => link.removeAttribute("href"))

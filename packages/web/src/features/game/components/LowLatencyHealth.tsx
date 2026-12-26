@@ -1,5 +1,6 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { MetricsHealthSnapshot } from "@razzoozle/common/types/game/socket"
+import Button from "@razzoozle/web/components/Button"
 import {
   useEvent,
   useSocket,
@@ -42,12 +43,12 @@ interface RowProps {
 
 const MetricRow = ({ label, p50, p95, count }: RowProps) => (
   <div className="flex items-center justify-between gap-4 py-0.5">
-    <span className="text-white/70">{label}</span>
+    <span className="text-ink-medium">{label}</span>
     <span className="font-mono tabular-nums">
-      <span className="text-white">{fmtMs(p50)}</span>
-      <span className="px-1 text-white/40">/</span>
-      <span className="text-white/80">{fmtMs(p95)}</span>
-      <span className="ml-1.5 text-[10px] text-white/40">(n={count ?? 0})</span>
+      <span>{fmtMs(p50)}</span>
+      <span className="px-1 text-ink-medium">/</span>
+      <span>{fmtMs(p95)}</span>
+      <span className="ml-1.5 text-xs text-ink-medium">(n={count ?? 0})</span>
     </span>
   </div>
 )
@@ -175,24 +176,26 @@ const LowLatencyHealth = () => {
 
   return (
     <div className="sm:relative" ref={panelRef}>
-      <button
+      <Button
         ref={triggerRef}
         type="button"
+        variant="stage"
+        size="sm"
+        className="max-sm:px-2"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls="low-latency-health-popover"
         title={t("manager:lowLatency.title")}
         aria-label={t("manager:lowLatency.title")}
-        className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md bg-white px-3 py-2 text-sm font-bold text-black hover:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
       >
-        <Activity className="size-4" />
+        <Activity aria-hidden />
         <span
           className={clsx(
             "size-2 rounded-full",
             degraded ? "bg-amber-500" : "bg-green-500",
           )}
         />
-      </button>
+      </Button>
 
       {open && (
         <div
@@ -201,11 +204,11 @@ const LowLatencyHealth = () => {
           role="region"
           tabIndex={-1}
           aria-label={t("manager:lowLatency.title")}
-          className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-[var(--surface)] p-3 text-sm text-[color:var(--game-fg)] shadow-xl max-sm:inset-x-0 max-sm:top-full max-sm:mx-auto"
+          className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-surface p-3 text-sm text-field-ink shadow-xl outline-none max-sm:inset-x-0 max-sm:top-full max-sm:mx-auto"
         >
           <div className="mb-2 flex items-center justify-between">
             <span className="font-bold">{t("manager:lowLatency.title")}</span>
-            <span className="text-[10px] text-[color:var(--game-fg)]/40">
+            <span className="text-xs text-ink-medium">
               {t("manager:lowLatency.p50p95")}
             </span>
           </div>
@@ -229,22 +232,22 @@ const LowLatencyHealth = () => {
             count={ack?.count}
           />
 
-          <div className="mt-2 border-t border-[color:var(--game-fg)]/15 pt-2">
+          <div className="mt-2 border-t border-hairline pt-2">
             <div className="flex items-center justify-between py-0.5">
-              <span className="text-[color:var(--game-fg)]/70">
+              <span className="text-ink-medium">
                 {t("manager:lowLatency.reconnects")}
               </span>
               <span className="font-mono tabular-nums">{reconnectCount}</span>
             </div>
             <div className="flex items-center justify-between py-0.5">
-              <span className="text-[color:var(--game-fg)]/70">
+              <span className="text-ink-medium">
                 {t("manager:lowLatency.rejected")}
               </span>
               <span className="font-mono tabular-nums">{rejectedTotal}</span>
             </div>
 
             {rejectedEntries.length > 0 && (
-              <div className="mt-1 space-y-0.5 text-[11px] text-[color:var(--game-fg)]/50">
+              <div className="mt-1 space-y-0.5 text-xs text-ink-medium">
                 {rejectedEntries.map(([reason, n]) => (
                   <div
                     key={reason}

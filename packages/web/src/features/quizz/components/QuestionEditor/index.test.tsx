@@ -90,6 +90,7 @@ const typeInto = (placeholder: string, value: string) =>
   perform(() =>
     find((p) => p.placeholder === placeholder).onChange({ target: { value } }),
   )
+const openMoreMedia = () => click(button("quizz:question.media.more"))
 
 beforeEach(setupDom)
 afterEach(cleanup)
@@ -114,10 +115,9 @@ it("staggers only the opening slide and fades the next answer block immediately"
 
 it("keeps a running image generation while the question is a word list", () => {
   mountEditor(<QuestionEditor />, [choice("A")])
-  perform(() =>
-    find((p) => p.placeholder === PROMPT).onChange({ target: { value: "Igel" } }),
-  )
-  click(button("quizz:question.media.aiGenerate"))
+  openMoreMedia()
+  typeInto(PROMPT, "Igel")
+  click(button("quizz:question.media.generate"))
 
   perform(() =>
     editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
@@ -149,8 +149,9 @@ describe("media requested before the word list becomes questions", () => {
   const requests = {
     "generated image": {
       start: () => {
+        openMoreMedia()
         typeInto(PROMPT, "Igel")
-        click(button("quizz:question.media.aiGenerate"))
+        click(button("quizz:question.media.generate"))
       },
       answer: () => {
         const url = "/media/igel.webp"
@@ -263,7 +264,7 @@ it.each(["before", "after"])(
     ])
     click(button("manager:ai.generate.title"))
     typeInto(TOPIC, "Tiere")
-    click(button("manager:ai.generate.fromTopic"))
+    click(button("manager:ai.generate.requestQuestion"))
     if (arrives === "before") answer()
     perform(() =>
       editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
@@ -274,7 +275,7 @@ it.each(["before", "after"])(
     if (arrives === "after") answer()
 
     expect(findAll((p) => p.placeholder === TOPIC)).toHaveLength(1)
-    expect(findAll((p) => p.children === "manager:ai.generate.preview.apply")).toEqual([])
+    expect(findAll((p) => p.children === "manager:ai.generate.preview.replaceQuestion")).toEqual([])
     expect(editor.currentQuestion).toMatchObject({ question: "Igel", acceptedAnswers: ["hérisson"] })
   },
 )

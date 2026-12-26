@@ -1,7 +1,7 @@
 import * as AlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS, TEAMS } from "@razzoozle/common/constants"
 import type { Player } from "@razzoozle/common/types/game"
-import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
+import type { DisplayLobbyPlayer, ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import { Brand } from "@razzoozle/web/components/Background"
 import Avatar from "@razzoozle/web/components/Avatar"
 import Button from "@razzoozle/web/components/Button"
@@ -100,7 +100,8 @@ const Room = ({ data, controls = true }: Props) => {
   // Host override aware (desktop/relay) — falls back to window.location.origin.
   const webUrl = resolveJoinBase()
   const { players, totalPlayers } = useManagerStore()
-  const [playerList, setPlayerList] = useState<Player[]>(players)
+  const [hostPlayers, setPlayerList] = useState<Player[]>(players)
+  const playerList = !controls && data.lobbyPlayers ? data.lobbyPlayers : hostPlayers
   const [qrOpen, setQrOpen] = useState(false)
   const shortStage = useMedia(SHORT_STAGE_QUERY)
   const narrowStage = useMedia(NARROW_STAGE_QUERY)
@@ -110,7 +111,7 @@ const Room = ({ data, controls = true }: Props) => {
   const [showAllPlayers, setShowAllPlayers] = useState(false)
   // Single shared kick dialog — the targeted player. Mounting one
   // dialog subtree instead of one per roster card keeps a ~200-player lobby light.
-  const [kickTarget, setKickTarget] = useState<Player | null>(null)
+  const [kickTarget, setKickTarget] = useState<Pick<Player, "id" | "username"> | null>(null)
   // Separate from the target: the dialog still names the player while it fades out.
   const [kickOpen, setKickOpen] = useState(false)
   const kickTriggerRef = useRef<HTMLButtonElement | null>(null)
@@ -163,7 +164,7 @@ const Room = ({ data, controls = true }: Props) => {
     setPlayerList((prev) => prev.filter((p) => p.id !== playerId))
   })
 
-  const teamsUnbalanced = isTeamsUnbalanced(playerList)
+  const teamsUnbalanced = (controls || !data.lobbyPlayers) && isTeamsUnbalanced(hostPlayers)
   const hasTeams = playerList.some((p) => Boolean(p.teamId))
   const showTeamControls =
     controls && (hasTeams || teamsUnbalanced)
@@ -224,7 +225,8 @@ const Room = ({ data, controls = true }: Props) => {
     void sendCommand(EVENTS.MANAGER.BALANCE_TEAMS, { gameId })
   }
 
-  const displayedTotalPlayers = totalPlayers ?? snapshotTotal ?? playerList.length
+  const displayedTotalPlayers = (!controls ? data.lobbyPlayers?.length : undefined)
+    ?? totalPlayers ?? snapshotTotal ?? playerList.length
   const formattedPin =
     inviteCode?.length === 6 ? (
       <>
@@ -267,13 +269,13 @@ const Room = ({ data, controls = true }: Props) => {
     })
   }
 
-  const playerCard = (player: Player, place: number) => {
+  const playerCard = (player: Player | DisplayLobbyPlayer, place: number) => {
     const pos = LOBBY_SLOTS[place % LOBBY_SLOTS.length]
     const card = (
       <>
         <span className="relative">
           <Avatar
-            src={player.avatar}
+            src={player.avatar ?? undefined}
             name={player.username}
             size={sideColumns ? 48 : 72}
             className={
@@ -304,7 +306,7 @@ const Room = ({ data, controls = true }: Props) => {
       <motion.div
         key={player.id}
         className={clsx("min-w-0", floating && "max-lg:transform-none! lg:absolute lg:w-max lg:max-w-36")}
-        // The top inset clears half a card plus the 9px upward bob.
+        // The top inset clears half a card.
         style={
           sideColumns
             ? sideCell(place)
@@ -318,12 +320,9 @@ const Room = ({ data, controls = true }: Props) => {
         transition={reveal.tween()}
       >
         <div
-          // Players beyond the floating places stay still.
-          className={floating && place < LOBBY_SLOTS.length ? "lobby-bob" : undefined}
           data-testid={`roster-card-${player.id}`}
           data-username={player.username}
           data-side={sideColumns ? (place % 2 === 0 ? "left" : "right") : undefined}
-          style={{ animationDelay: `${(place % 7) * -0.7}s` }}
         >
           {controls ? (
             <button
@@ -499,11 +498,12 @@ const Room = ({ data, controls = true }: Props) => {
           )}
         </div>
 
-        <AlertDialog.Root open={qrOpen} onOpenChange={setQrOpen}>
+        {controls ? <AlertDialog.Root open={qrOpen} onOpenChange={setQrOpen}>
           <AlertDialog.Trigger asChild>
             <button
               ref={qrTriggerRef}
               type="button"
+              data-testid="join-qr"
               aria-label={t("game:enlargeQr")}
               className={clsx(
                 "flex w-50 shrink-0 cursor-pointer flex-col items-center gap-1 rounded-xl bg-surface p-3 text-field-ink shadow-sm transition-colors max-sm:p-2 duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
@@ -560,7 +560,14 @@ const Room = ({ data, controls = true }: Props) => {
               </div>
             </AlertDialog.Content>
           </AlertDialog.Portal>
-        </AlertDialog.Root>
+        </AlertDialog.Root> : (
+          <div data-testid="join-qr" className={clsx(
+            "w-50 shrink-0 rounded-theme border border-hairline bg-surface p-3",
+            useRosterGrid ? "lg:w-[clamp(10.5rem,40vh_-_8rem,26rem)]" : "lg:w-[clamp(12.5rem,46vh_-_8rem,28rem)]",
+          )}>
+            <QRCode size={448} value={buildJoinUrl(inviteCode, webUrl)} />
+          </div>
+        )}
       </div>
     </>
   )
@@ -674,7 +681,7 @@ const Room = ({ data, controls = true }: Props) => {
             }}
             className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
           >
-            <AlertDialog.Title className="text-xl font-bold">
+            <AlertDialog.Title className="text-lg font-semibold">
               {t("manager:kickPlayer.title")}
             </AlertDialog.Title>
             <AlertDialog.Description className="mt-2 text-field-ink/70">

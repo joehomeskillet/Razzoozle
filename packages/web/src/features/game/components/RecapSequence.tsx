@@ -103,7 +103,7 @@ const FOLLOW_GRACE_MS = 3000
  */
 function formatSuperlativeValue(key: SuperlativeKey, value: number): string {
   if (key === "fastest_finger") {
-    return `${(value / 1000).toFixed(1)} s`
+    return `${(value / 1000).toFixed(1)}\u00a0s`
   }
   if (key === "biggest_climber" || key === "comeback_kid") {
     return `+${value}`
@@ -267,7 +267,7 @@ const RecapSequence = ({
 
 
   const current = cards[step]
-  const awardsTitle = t("game:recap.awardsTitle", {
+  const awardsTitle = roundAwards ? t("game:roundRecap.title") : t("game:recap.awardsTitle", {
     defaultValue: "Auszeichnungen",
   })
 
@@ -341,7 +341,7 @@ const RecapSequence = ({
             // on the cream field, not bare floating text.
             <motion.div
               key={`card-${step}`}
-              className="relative my-auto flex w-full max-w-4xl [@media(height>=54rem)]:lg:max-w-7xl [@media(height>=54rem)]:lg:py-14 shrink-0 flex-col items-stretch justify-between gap-2 rounded-theme border border-hairline bg-surface px-4 py-3 text-center shadow-[var(--shadow-flat)] md:flex-row md:gap-8 md:px-12 md:py-8"
+              className="relative my-auto flex w-full max-w-4xl [@media(height>=54rem)]:lg:max-w-7xl [@media(height>=54rem)]:lg:py-14 shrink-0 flex-col items-stretch justify-between gap-2 rounded-theme border border-hairline bg-surface px-4 py-3 text-center text-balance shadow-flat md:flex-row md:gap-8 md:px-12 md:py-8"
               style={{ transformStyle: "preserve-3d", backfaceVisibility: "hidden" }}
               initial={flip.initial}
               animate={flip.animate}
@@ -384,7 +384,7 @@ const RecapSequence = ({
                     <path d={ICON_PATHS[current.glyph]} fill="currentColor" />
                   </motion.svg>
                 </span>
-                <p className="text-xl font-extrabold text-field-ink wrap-anywhere md:text-3xl lg:text-4xl [@media(height>=54rem)]:lg:text-6xl">
+                <p className="text-xl font-bold text-field-ink wrap-anywhere hyphens-auto md:text-3xl lg:text-4xl [@media(height>=54rem)]:lg:text-6xl">
                   {t(current.label, { defaultValue: current.labelFallback })}
                 </p>
               </div>
@@ -405,7 +405,7 @@ const RecapSequence = ({
                     className="mx-auto md:min-h-32 md:min-w-32 md:text-5xl! [@media(height>=54rem)]:lg:min-h-52 [@media(height>=54rem)]:lg:min-w-52 [@media(height>=54rem)]:lg:text-7xl!"
                   />
                 )}
-                <p className="text-xl font-black text-field-ink wrap-anywhere md:text-3xl lg:text-4xl [@media(height>=54rem)]:lg:text-6xl">
+                <p className="text-xl font-bold text-field-ink wrap-anywhere hyphens-auto md:text-3xl lg:text-4xl [@media(height>=54rem)]:lg:text-6xl">
                   {current.winnerName}
                 </p>
                 {current.value ? (
@@ -427,15 +427,15 @@ const RecapSequence = ({
             >
               <svg
                 viewBox={ICON_VIEWBOX}
-                className="text-primary-readable size-24 drop-shadow-lg md:size-28"
+                className="text-primary-readable size-24 md:size-28"
                 aria-hidden
               >
                 <path d={ICON_PATHS[RECAP_FINAL_GLYPH]} fill="currentColor" />
               </svg>
-              <p className="text-3xl font-black text-[color:var(--game-fg)] md:text-4xl">
-                {t("game:recap.podiumCue", {
-                  defaultValue: "Und jetzt: Das Podium",
-                })}
+              <p className="text-3xl font-bold text-field-ink md:text-4xl">
+                {roundAwards
+                  ? t(total ? "game:roundRecap.complete" : "game:roundRecap.noAwards")
+                  : t("game:recap.podiumCue", { defaultValue: "Und jetzt: Das Podium" })}
               </p>
             </motion.div>
           )}
@@ -445,28 +445,30 @@ const RecapSequence = ({
       {/* Controls: progress dots + buttons (per-card), or the final-cue advance */}
       {!isFinalCue ? (
         <div className="relative z-10 mx-6 mb-auto flex shrink-0 flex-col items-center gap-2 self-stretch rounded-theme bg-surface px-3 py-2 md:m-0 md:gap-5 md:self-auto md:bg-transparent md:p-0">
-          <div className="flex items-center gap-3">
-            {/* Progress dots — one per card, filling step-by-step as the index advances
-                (a dot lights only once its card has been reached). */}
-            <div className="flex items-center gap-2" aria-hidden="true">
-              {cards.map((c, i) => (
-                <span
-                  key={`${c.key}-${i}`}
-                  className={`size-3 rounded-full border-2 border-field-ink md:size-4 ${i <= step ? "bg-field-ink" : "bg-white"}`}
-                />
-              ))}
+          {total > 1 && (
+            <div className="flex items-center gap-3">
+              {/* Progress dots — one per card, filling step-by-step as the index advances
+                  (a dot lights only once its card has been reached). */}
+              <div className="flex items-center gap-2" aria-hidden="true">
+                {cards.map((c, i) => (
+                  <span
+                    key={`${c.key}-${i}`}
+                    className={`size-3 rounded-full border-2 border-field-ink md:size-4 ${i <= step ? "bg-field-ink" : "bg-white"}`}
+                  />
+                ))}
+              </div>
+              <p className="text-lg font-bold tabular-nums text-[color:var(--game-fg)] md:text-2xl [@media(height>=54rem)]:lg:text-4xl">
+                <span className="sr-only">
+                  {t("game:recap.awardProgress", { current: step + 1, total })}
+                </span>
+                <span aria-hidden="true">{step + 1} / {total}</span>
+              </p>
             </div>
-            <p className="text-lg font-bold tabular-nums text-[color:var(--game-fg)] md:text-2xl [@media(height>=54rem)]:lg:text-4xl">
-              <span className="sr-only">
-                {t("game:recap.awardProgress", { current: step + 1, total })}
-              </span>
-              <span aria-hidden="true">{step + 1} / {total}</span>
-            </p>
-          </div>
+          )}
 
           {/* Pause/Resume + Weiter buttons via shared Button component */}
           {controls && (
-            <div className="flex items-center gap-2 md:gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-2">
               <Button
                 variant="secondary"
                 size="md"
@@ -477,6 +479,11 @@ const RecapSequence = ({
                   ? t("game:recap.resume")
                   : t("game:recap.pause")}
               </Button>
+              {roundAwards && onComplete && (
+                <Button variant="ghost" size="md" onClick={fireComplete}>
+                  {t("common:skip")}
+                </Button>
+              )}
               <Button
                 variant="primary"
                 size="md"

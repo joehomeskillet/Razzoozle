@@ -45,9 +45,8 @@ const baseAction: CompactIconBarAction = {
 }
 
 const expectCanonicalFocus = (html: string) => {
-  expect(html).toContain("focus-visible:outline-2")
-  expect(html).toContain("focus-visible:outline-offset-2")
-  expect(html).toContain("focus-visible:outline-[var(--color-primary)]")
+  expect(html).not.toContain("focus-visible:outline")
+  expect(html).not.toContain("shadow-")
   expect(html).not.toContain("focus-visible:ring-")
 }
 
@@ -152,7 +151,7 @@ describe("IconBarButton", () => {
     expect(html).toContain("w-11")
     expect(html).toContain("hover:bg-accent-tint")
     expect(html).toContain("focus-visible:bg-accent-tint")
-    expect(html).toContain("text-[var(--ink)]")
+    expect(html).toContain("text-ink")
     expectCanonicalFocus(html)
   })
 
@@ -230,10 +229,10 @@ describe("IconBarButton", () => {
   })
 
   it.each([
-    ["primary", "bg-[var(--color-primary)]", "text-[var(--surface)]"],
-    ["secondary", "bg-[var(--surface)]", "border-[var(--border-hairline)]"],
+    ["primary", "bg-brand-primary", "text-primary-contrast-text"],
+    ["secondary", "bg-surface", "border-hairline"],
     ["danger", "bg-status-offline-bg", "text-status-offline-text"],
-    ["ghost", "hover:bg-accent-tint", "text-[var(--ink)]"],
+    ["ghost", "hover:bg-accent-tint", "text-ink"],
   ] as const)(
     "renders %s intent with canonical token classes",
     (intent, expectedSurface, expectedForeground) => {
@@ -258,14 +257,14 @@ describe("IconBarButton", () => {
     (intent) => {
       const html = render(<IconBarButton action={{ ...baseAction, intent }} />)
       const expectedSurface =
-        intent === "primary" ? "bg-[var(--color-primary)]" : "bg-status-offline-bg"
+        intent === "primary" ? "bg-brand-primary" : "bg-status-offline-bg"
       const expectedForeground =
-        intent === "primary" ? "text-[var(--surface)]" : "text-status-offline-text"
+        intent === "primary" ? "text-primary-contrast-text" : "text-status-offline-text"
 
       expect(html).toContain(expectedSurface)
       expect(html).toContain(expectedForeground)
-      expect(html).not.toContain("group-hover:text-[var(--ink)]")
-      expect(html).toContain("text-[var(--ink)]")
+      expect(html).not.toContain("group-hover:text-ink")
+      expect(html).toContain("text-ink")
       expect(html).toContain("bottom-full")
       expect(html).toContain("mb-2")
       expect(html).not.toContain("top-full")
@@ -278,8 +277,8 @@ describe("IconBarButton", () => {
       <IconBarButton action={{ ...baseAction, toggle: true, active: true }} />,
     )
 
-    expect(html).toContain("bg-[var(--accent-contrast)]")
-    expect(html).toContain("text-[var(--surface)]")
+    expect(html).toContain("bg-accent-contrast")
+    expect(html).toContain("text-surface")
     expect(html).not.toContain("text-[var(--accent-contrast-text)]")
     expectCanonicalFocus(html)
   })

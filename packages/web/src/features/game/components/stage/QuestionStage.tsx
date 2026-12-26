@@ -7,6 +7,7 @@ import { motion } from "motion/react"
 import Markdown from "@razzoozle/web/components/Markdown"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { STAGE_TITLE } from "@razzoozle/web/features/game/utils/answers"
 import { CompactTimerContext } from "./GameHud"
 
 const ActionRowContext = createContext<HTMLElement | null>(null)
@@ -19,12 +20,12 @@ export function useHasActionRowPortal(): boolean {
  * Submit row of an answer board. A stage with `fitContent` shows it in its fixed
  * action row, below the scrolling content; elsewhere it stays inside the board.
  */
-export function StageAction({ className, children }: { className?: string; children: ReactNode }): ReactNode {
+export function StageAction({ children }: { children: ReactNode }): ReactNode {
   const row = useContext(ActionRowContext)
   const audience = useGameAudience()
   if (audience !== "player") return null
   return row
-    ? createPortal(<div className={clsx("mx-auto flex w-full", className)}>{children}</div>, row)
+    ? createPortal(<div className="mx-auto flex w-full max-w-xl flex-col px-4">{children}</div>, row)
     : children
 }
 
@@ -78,8 +79,8 @@ export function QuestionStage({
   // player keeps compact mobile-first scaling.
   const headingClass =
     audience === "player"
-      ? "text-2xl font-bold md:text-4xl"
-      : "text-3xl font-bold md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]"
+      ? "max-w-full text-center text-2xl font-bold wrap-anywhere hyphens-auto text-balance text-game-fg md:text-4xl"
+      : STAGE_TITLE
 
   const sharedRow = fitContent && media && !wideHud
   // The live player layout shares rows on low screens to leave room for answers.
@@ -183,6 +184,8 @@ export function QuestionStage({
         animate="visible"
         className={clsx(
           "mx-auto inline-flex w-full max-w-7xl flex-1 flex-col items-center gap-(--game-space-5) lg:max-w-[85vw]",
+          // Beside a picture the title gives way before an answer leaves the screen.
+          media && audience !== "player" && "lg:[&>h2]:text-[clamp(2rem,4.8vh,5rem)]",
           !fitContent
             ? "min-h-0 justify-center"
             : media
@@ -220,7 +223,7 @@ export function QuestionStage({
           variants={reveal.item()}
           transition={reveal.spring}
           data-testid="question-text"
-          className={`text-center text-[color:var(--game-fg)] ${headingClass}`}
+          className={`min-w-0 ${headingClass}`}
         >
           <Markdown>{question}</Markdown>
         </motion.h2>

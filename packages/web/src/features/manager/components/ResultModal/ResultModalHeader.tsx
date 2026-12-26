@@ -63,11 +63,11 @@ const ResultModalHeader = () => {
   return (
     // Title and close button share the first row, the toolbar gets its own row.
     // Same order in the DOM and on screen, so the focus never jumps back up.
-    <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-[var(--line)] px-5 py-1">
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-line px-5 pt-3 pb-1">
       <RadixDialog.Title asChild>
         <h2
           id={RESULT_MODAL_TITLE_ID}
-          className="min-w-0 flex-1 truncate text-lg font-semibold text-[var(--ink)]"
+          className="min-w-0 flex-1 text-lg font-semibold wrap-anywhere hyphens-auto text-ink max-sm:line-clamp-2 sm:truncate"
         >
           {result.subject}
         </h2>
@@ -81,10 +81,10 @@ const ResultModalHeader = () => {
           aria-label={t("manager:result.aria.close")}
           className="shrink-0"
         >
-          <X className="size-5" />
+          <X aria-hidden />
         </Button>
       </RadixDialog.Close>
-      <div className="flex w-full items-center sm:gap-1">
+      <div className="flex w-full flex-wrap items-center sm:gap-2">
         {/* Whitespace-nowrap keeps the "1 von 5" counter on one line; the
             separator string already carries its own spaces, so we don't add
             extra ones. */}
@@ -100,7 +100,7 @@ const ResultModalHeader = () => {
           title={t("manager:result.export.csv", { defaultValue: "CSV" })}
           onClick={handleExportCsv}
         >
-          <Download className="size-5" />
+          <Download aria-hidden />
         </Button>
         <Button
           variant="ghost"
@@ -109,7 +109,7 @@ const ResultModalHeader = () => {
           title={t("manager:aria.exportQuestionsCsv")}
           onClick={handleExportQuestionsCsv}
         >
-          <FileText className="size-5" />
+          <FileText aria-hidden />
         </Button>
         <Button
           variant="ghost"
@@ -120,7 +120,7 @@ const ResultModalHeader = () => {
           title={t("manager:result.export.json", { defaultValue: "JSON" })}
           onClick={handleExportJson}
         >
-          <FileJson className="size-5" />
+          <FileJson aria-hidden />
         </Button>
         {/* aria-disabled, not disabled: a disabled button drops the focus when
             it is used to reach the first or last question. goPrev and goNext
@@ -131,9 +131,9 @@ const ResultModalHeader = () => {
           aria-label={t("manager:result.aria.prevQuestion")}
           aria-disabled={questionIndex === 0}
           onClick={goPrev}
-          className="aria-disabled:cursor-not-allowed aria-disabled:bg-transparent aria-disabled:opacity-60"
+          className="aria-disabled:opacity-60"
         >
-          <ChevronLeft className="size-5" />
+          <ChevronLeft aria-hidden />
         </Button>
         <Button
           variant="ghost"
@@ -141,9 +141,9 @@ const ResultModalHeader = () => {
           aria-label={t("manager:result.aria.nextQuestion")}
           aria-disabled={questionIndex === total - 1}
           onClick={goNext}
-          className="aria-disabled:cursor-not-allowed aria-disabled:bg-transparent aria-disabled:opacity-60"
+          className="aria-disabled:opacity-60"
         >
-          <ChevronRight className="size-5" />
+          <ChevronRight aria-hidden />
         </Button>
       </div>
     </div>

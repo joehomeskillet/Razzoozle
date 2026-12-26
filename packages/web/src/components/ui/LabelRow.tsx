@@ -77,7 +77,7 @@ const LabelRow = forwardRef<HTMLDivElement, LabelRowProps>(
       <div
         ref={ref}
         className={clsx(
-          "flex flex-col gap-2 sm:grid sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-start sm:gap-x-4 sm:gap-y-1",
+          "flex flex-col gap-1 sm:grid sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-start sm:gap-x-4",
           className
         )}
         id={id}
@@ -87,15 +87,14 @@ const LabelRow = forwardRef<HTMLDivElement, LabelRowProps>(
           {...(htmlFor ? { htmlFor } : {})}
           id={titleId}
           className={clsx(
-            "shrink-0 text-sm font-medium text-[var(--ink-muted)] sm:min-h-11 sm:py-2.5",
+            "shrink-0 text-sm font-medium text-ink-muted sm:min-h-11 sm:py-2.5",
             "flex flex-wrap items-start gap-2",
-            htmlFor && "cursor-pointer",
-            disabled && "opacity-50"
+            htmlFor && "cursor-pointer"
           )}
         >
           {Icon && (
             <Icon
-              className="mt-0.5 size-4 shrink-0 text-[var(--ink-muted)]"
+              className="mt-0.5 size-4 shrink-0 text-ink-muted"
               aria-hidden
             />
           )}

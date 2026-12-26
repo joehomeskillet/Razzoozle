@@ -14,6 +14,7 @@ export interface DialogPanelProps {
   contentId?: string
   contentTestId?: string
   maxWidth?: "md" | "lg"
+  /** @deprecated All panels scroll when their content exceeds the viewport. */
   scrollable?: boolean
   /** Optional 20px context icon rendered before the title. */
   headerIcon?: LucideIcon
@@ -21,7 +22,7 @@ export interface DialogPanelProps {
   subtitle?: ReactNode
   /**
    * Optional action row rendered below the body, wrapped in the
-   * `mt-6 flex items-center justify-end gap-2` shell.
+   * `mt-6 flex flex-wrap items-center justify-end gap-2` shell.
    * DialogPanel stays presentational — callers own draft/commit/rollback
    * logic for whatever the footer's actions do.
    */
@@ -67,7 +68,6 @@ const DialogPanel = ({
   contentTestId,
   children,
   maxWidth = "lg",
-  scrollable = false,
   headerIcon: HeaderIcon,
   subtitle,
   footer,
@@ -118,8 +118,7 @@ const DialogPanel = ({
           }
           className={clsx(
             // Portaled out of .console-shell: re-pin the console tokens here.
-            "console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-full rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]",
-            scrollable && "max-h-dvh overflow-y-auto",
+            "console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 console-scroll w-dialog max-h-dvh overflow-y-auto wrap-anywhere rounded-theme border border-hairline bg-surface p-6 shadow-flat",
             maxWidth === "md" ? "max-w-md" : "max-w-lg",
           )}
           id={contentId}
@@ -129,18 +128,18 @@ const DialogPanel = ({
             <div className="min-w-0">
               <Dialog.Title
                 id={titleId}
-                className="flex items-center gap-2 text-lg font-semibold text-[var(--ink)]"
+                className="flex items-start gap-2 text-lg font-semibold text-balance hyphens-auto text-ink"
               >
                 {HeaderIcon && (
                   <HeaderIcon
-                    className="size-5 shrink-0 text-[var(--ink-muted)]"
+                    className="mt-1 size-5 shrink-0 text-ink-muted"
                     aria-hidden
                   />
                 )}
                 {title}
               </Dialog.Title>
               {subtitle && (
-                <p className="mt-1 text-sm leading-6 text-[var(--ink-subtle)]">
+                <p className="mt-1 text-sm leading-6 text-ink-subtle">
                   {subtitle}
                 </p>
               )}
@@ -148,7 +147,7 @@ const DialogPanel = ({
             <Dialog.Close asChild>
               <button
                 data-dialog-close-button
-                className="-my-2 -mr-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                className="-my-2 -mr-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center text-ink-muted hover:text-ink"
                 aria-label={t("common:close")}
               >
                 <X className="size-5" />
@@ -159,7 +158,7 @@ const DialogPanel = ({
           {children}
 
           {footer && (
-            <div className="mt-6 flex items-center justify-end gap-2">{footer}</div>
+            <div className="mt-6 flex flex-wrap items-center justify-end gap-2">{footer}</div>
           )}
         </Dialog.Content>
       </Portal>

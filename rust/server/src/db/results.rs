@@ -51,9 +51,17 @@ pub async fn get_result_by_id(
     id: &str,
     me: Option<i64>,
 ) -> Option<serde_json::Value> {
+    try_get_result_by_id(pool, id, me).await.ok().flatten()
+}
+
+pub async fn try_get_result_by_id(
+    pool: &Option<PgPool>,
+    id: &str,
+    me: Option<i64>,
+) -> Result<Option<serde_json::Value>, sqlx::Error> {
     let pool = match pool {
         Some(p) => p,
-        None => return None,
+        None => return Ok(None),
     };
 
     let row: Option<(
@@ -70,11 +78,9 @@ pub async fn get_result_by_id(
     .bind(id)
     .bind(me)
     .fetch_optional(pool)
-    .await
-    .ok()
-    .flatten();
+    .await?;
 
-    row.map(|(id, subject, date, players, questions, recap)| {
+    Ok(row.map(|(id, subject, date, players, questions, recap)| {
         let mut obj = serde_json::json!({
             "id": id,
             "subject": subject,
@@ -86,7 +92,7 @@ pub async fn get_result_by_id(
             obj["recap"] = recap_val;
         }
         obj
-    })
+    }))
 }
 
 /// Insert a new game result with full player data, questions history, and optional recap.

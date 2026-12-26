@@ -130,13 +130,21 @@ export default defineConfig({
           const files = [...staticFiles("/src/pages/party/$gameId.tsx")]
             .filter((file) => !loaded.has(file))
             .map((file) => `/${file}`)
+          const font = Object.keys(bundle).find((file) => SHELL_FONT.test(file))
           // The name step fetches these files, see src/pages/(auth)/index.tsx.
-          return [{
-            tag: "script",
-            attrs: { type: "application/json", id: "game-files" },
-            children: JSON.stringify(files),
-            injectTo: "body",
-          }]
+          return [
+            ...(font ? [{
+              tag: "link",
+              attrs: { rel: "preload", as: "font", type: "font/woff2", href: `/${font}`, crossorigin: true },
+              injectTo: "head-prepend" as const,
+            }] : []),
+            {
+              tag: "script",
+              attrs: { type: "application/json", id: "game-files" },
+              children: JSON.stringify(files),
+              injectTo: "body",
+            },
+          ]
         },
       },
     },

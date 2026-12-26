@@ -136,28 +136,26 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="min-h-11"
                   type="button"
                   onClick={handleTest(slot)}
                   aria-label={t("manager:theme.sounds.test")}
                   title={t("manager:theme.sounds.test")}
                 >
-                  <Play className="size-4" aria-hidden />
+                  <Play aria-hidden />
                   {t("manager:theme.sounds.test")}
                 </Button>
 
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="min-h-11"
                   type="button"
                   onClick={() => fileInputRefs.current[slot]?.click()}
                   disabled={uploading}
                 >
                   {uploading ? (
-                    <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
+                    <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden />
                   ) : (
-                    <Upload className="size-4" aria-hidden />
+                    <Upload aria-hidden />
                   )}
                   {t("manager:theme.sounds.upload")}
                 </Button>
@@ -180,13 +178,12 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
                   <Button
                     variant="secondary"
                     size="sm"
-                    className="min-h-11"
                     type="button"
                     onClick={() => onSlotChange(slot, null)}
                     aria-label={t("manager:theme.sounds.reset")}
                     title={t("manager:theme.sounds.reset")}
                   >
-                    <RotateCcw className="size-4" aria-hidden />
+                    <RotateCcw aria-hidden />
                     {t("manager:theme.sounds.reset")}
                   </Button>
                 )}
@@ -194,7 +191,7 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
 
               {error && (
                 <p
-                  className="w-full text-sm font-semibold text-[var(--state-wrong)]"
+                  className="w-full text-sm font-semibold text-status-offline-text"
                   role="alert"
                 >
                   {error}

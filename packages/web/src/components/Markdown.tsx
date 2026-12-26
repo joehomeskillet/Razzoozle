@@ -2,7 +2,7 @@ import type { AnchorHTMLAttributes, ReactNode } from "react"
 import { Fragment, memo } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
-import { twMerge } from "tailwind-merge"
+import { twMerge } from "@razzoozle/web/utils/twMerge"
 
 /**
  * Restricted INLINE markdown renderer for question/answer text.

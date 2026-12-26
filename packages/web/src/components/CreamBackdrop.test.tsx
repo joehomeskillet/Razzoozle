@@ -25,8 +25,15 @@ describe("CreamBackdrop", () => {
     expect(html).not.toContain("animation-delay")
   })
 
-  it.each(["full", "stage"] as const)("starts every %s element inside its loop", (density) => {
-    const html = renderToStaticMarkup(<CreamBackdrop motif="brand" brandDensity={density} />)
+  it("fills the presenter stage with two eyes and nothing else", () => {
+    const html = renderToStaticMarkup(<CreamBackdrop motif="brand" brandDensity="stage" />)
+    expect(html.match(/class="cb-iris"/g)).toHaveLength(2)
+    expect(html).not.toContain("cb-brand-")
+    expect(html).not.toContain("<svg")
+  })
+
+  it("starts every element of the entry pages inside its loop", () => {
+    const html = renderToStaticMarkup(<CreamBackdrop motif="brand" />)
     const delays = [...html.matchAll(/animation-delay:([^;"]+)/g)].map((m) => parseFloat(m[1]))
     expect(delays.length).toBeGreaterThan(5)
     expect(Math.max(...delays)).toBeLessThanOrEqual(0)

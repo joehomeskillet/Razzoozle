@@ -2,6 +2,7 @@ import type {
   AnimatedBackgroundConfig,
   ThemeBackgrounds,
 } from "@razzoozle/common/types/theme"
+import ToggleField from "@razzoozle/web/components/ui/ToggleField"
 import LabelRow from "@razzoozle/web/components/ui/LabelRow"
 import AnimatedCssEditor from "@razzoozle/web/features/manager/components/configurations/AnimatedCssEditor"
 import {
@@ -89,7 +90,6 @@ const SLIDERS: Array<{
 // control on the light console surface instead of the raw browser default.
 const RANGE_CLASS = [
   "h-11 w-full cursor-pointer appearance-none bg-transparent",
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
   // WebKit / Blink track + thumb
   "[&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[var(--surface-4)]",
   "[&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[var(--color-primary)] [&::-webkit-slider-thumb]:shadow-sm",
@@ -140,45 +140,21 @@ const AnimatedBackgroundControls = ({
 
         return (
           <SubGroup key={slot.key}>
-            <div className="flex flex-col gap-3">
-              <p className="text-sm font-semibold text-[var(--ink-muted)]">
-                {t(slot.labelKey, { defaultValue: slot.fallback })}
-              </p>
-
+            <div className="flex flex-col gap-4">
               {/* ON/OFF toggle switch — animated ⇄ none. */}
-              <div className="flex items-center gap-3">
-                <button
-                  id={switchId}
-                  type="button"
-                  role="switch"
-                  aria-checked={animatedOn}
-                  aria-label={t("manager:theme.animatedBg.toggle")}
-                  onClick={() =>
-                    setField(slot.key, "type")(
-                      animatedOn ? "none" : "creamBackdrop",
-                    )
-                  }
-                  // before: extends the 24px track to a 44px touch target (D8).
-                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full before:absolute before:inset-x-0 before:-inset-y-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
-                    animatedOn ? "bg-[var(--color-primary)]" : "bg-[var(--surface-5)]"
-                  }`}
-                >
-                  <span
-                    aria-hidden
-                    className={`inline-block size-5 transform rounded-full bg-[var(--surface)] shadow-sm transition-transform ${
-                      animatedOn ? "translate-x-[22px]" : "translate-x-0.5"
-                    }`}
-                  />
-                </button>
-                <label
-                  htmlFor={switchId}
-                  className="text-sm font-medium text-[var(--ink-medium)]"
-                >
-                  {animatedOn
-                    ? t("manager:theme.animatedBg.mode.animated")
-                    : t("manager:theme.animatedBg.mode.none")}
-                </label>
-              </div>
+              {/* before: extends the 24px track to a 44px touch target (D8).
+                  ToggleField now handles the same target for its 28px track. */}
+              <ToggleField
+                id={switchId}
+                label={t(slot.labelKey, { defaultValue: slot.fallback })}
+                description={animatedOn
+                  ? t("manager:theme.animatedBg.mode.animated")
+                  : t("manager:theme.animatedBg.mode.none")}
+                checked={animatedOn}
+                onChange={(enabled) =>
+                  setField(slot.key, "type")(enabled ? "creamBackdrop" : "none")
+                }
+              />
 
               {animatedOn && (
                 <>

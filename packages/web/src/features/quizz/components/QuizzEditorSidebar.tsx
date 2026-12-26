@@ -5,12 +5,9 @@ import {
   type DropResult,
   type ResponderProvided,
 } from "@hello-pangea/dnd"
-import { EVENTS } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
-import type { ThemeTemplate } from "@razzoozle/common/types/theme"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
-import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import CatalogPickerModal from "@razzoozle/web/features/quizz/components/CatalogPickerModal"
 import {
   useCatalogSave,
@@ -26,7 +23,6 @@ import {
   type QuestionWithId,
 } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { projectQuestionForSave } from "@razzoozle/web/features/quizz/questionTypeTransition"
-import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import useScreenSize from "@razzoozle/web/hooks/useScreenSize"
 import clsx from "clsx"
 import { BookmarkPlus, BookOpen, Plus, Trash2, X } from "lucide-react"
@@ -40,10 +36,7 @@ import {
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
-const actionButtonClass =
-  "focus-visible:outline-primary flex min-h-11 w-36 shrink-0 items-center justify-center gap-1 self-center bg-gray-100 font-semibold text-gray-700 hover:bg-gray-200 md:mt-1 md:w-full"
-
-const QuizzEditorSidebar = () => {
+const QuizzEditorSidebar = ({ errors }: { errors?: ReadonlySet<string> }) => {
   const {
     questions,
     currentIndex,
@@ -55,15 +48,26 @@ const QuizzEditorSidebar = () => {
     removeQuestions,
     reorderQuestions,
     duplicateQuestion,
-    themeId,
+    isStartQuestion,
+    replaceQuestionWithMany,
   } = useQuizzEditor()
-  const { socket } = useSocket()
   const { t } = useTranslation("quizz")
   const { width } = useScreenSize()
-  const globalTheme = useThemeStore((s) => s.theme)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
-  const [templates, setTemplates] = useState<ThemeTemplate[]>([])
+  const adding = useRef(false)
+  const lastOpen = useRef(currentQuestion.id)
+  useLayoutEffect(() => {
+    // Scrolling on mount would start Tab navigation after the skip link and header.
+    if (lastOpen.current === currentQuestion.id) return
+    lastOpen.current = currentQuestion.id
+    const card = document.getElementById(slideElementId(currentQuestion.id))
+    card?.parentElement?.scrollIntoView?.({ block: "nearest", inline: "nearest" })
+    if (adding.current) {
+      adding.current = false
+      card?.closest("fieldset")?.querySelector("textarea")?.focus()
+    }
+  }, [currentQuestion.id])
   const [moveFeedback, setMoveFeedback] = useState<{
     focusId: string
     position: number
@@ -106,22 +110,7 @@ const QuizzEditorSidebar = () => {
 
   const isDragging = useRef(false)
 
-  // Request the saved templates once on mount.
-  useEffect(() => {
-    socket.emit(EVENTS.THEME_TEMPLATE.LIST)
-  }, [socket])
-
-  // Listen for template data from the server.
-  useEvent(EVENTS.THEME_TEMPLATE.DATA, setTemplates)
-
-  // Resolve the effective theme: if themeId is set and a matching template exists,
-  // use its theme; otherwise fall back to the global theme.
-  const effectiveTheme =
-    (themeId && templates.find((tpl) => tpl.id === themeId)?.theme) || globalTheme
-
-  // Derive background assets: image for the card and a gradient for color-only themes.
-  const bgImage = effectiveTheme.backgrounds.managerGame
-  const bgGradient = `linear-gradient(90deg, ${effectiveTheme.colorPrimary}, ${effectiveTheme.colorSecondary})`
+  const allSelected = selectedQuestions.length === questions.length
 
   const clearSelection = () => {
     setSelected(new Set())
@@ -236,7 +225,9 @@ const QuizzEditorSidebar = () => {
   }
 
   const handlePick = (question: Question) => {
-    insertQuestions(questions.length, [projectQuestionForSave(question)])
+    const picked = [projectQuestionForSave(question)]
+    if (isStartQuestion) replaceQuestionWithMany(currentQuestion.id, picked)
+    else insertQuestions(currentIndex + 1, picked)
     toast.success(t("manager:catalog.insertSuccess"))
   }
 
@@ -273,13 +264,9 @@ const QuizzEditorSidebar = () => {
   }
 
   const handleBulkDelete = () => {
+    if (allSelected || !selectionActive) return
     const indices = selectedQuestions.map((q) => questions.indexOf(q))
-
-    // The last remaining question is never deleted, so no card would change.
-    if (questions.length > 1) {
-      focusIndexRef.current = Math.min(...indices)
-    }
-
+    focusIndexRef.current = Math.min(...indices)
     removeQuestions(indices)
     clearSelection()
     setBulkDeleteOpen(false)
@@ -287,51 +274,50 @@ const QuizzEditorSidebar = () => {
 
   return (
     <>
-      <aside className="z-10 m-4 flex shrink-0 flex-row gap-2 overflow-x-auto overflow-y-hidden rounded-2xl bg-white p-3 shadow-sm md:max-h-[unset] md:w-72 md:flex-col md:overflow-x-hidden md:overflow-y-auto console-scroll">
+      <aside className="z-10 mx-2 mt-2 flex shrink-0 flex-col gap-2 rounded-theme border border-hairline bg-surface p-2 shadow-flat md:mx-4 md:mt-6 md:mb-4 md:min-h-0 md:w-84">
         {selectionActive && (
           <div
             role="toolbar"
-            aria-label={t("quizz:bulkSelected", {
-              count: selectedQuestions.length,
-            })}
-            className="order-first flex shrink-0 flex-col gap-2 rounded-xl bg-gray-50 p-2 md:sticky md:top-0 md:z-30"
+            aria-label={t("quizz:bulkSelected", { count: selectedQuestions.length })}
+            className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line pb-2"
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-gray-700">
-                {t("quizz:bulkSelected", { count: selectedQuestions.length })}
-              </span>
-              <button
-                type="button"
-                onClick={clearSelection}
-                aria-label={t("common:cancel")}
-                className="flex size-11 shrink-0 items-center justify-center rounded-lg text-[var(--ink-subtle)] hover:bg-[var(--surface-4)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-              >
-                <X className="size-4" aria-hidden />
-              </button>
-            </div>
+            <span className="flex-1 text-sm font-medium text-ink">
+              {t("quizz:bulkSelected", { count: selectedQuestions.length })}
+            </span>
             <Button
-              size="sm"
+              variant="ghost"
+              size="icon"
+              onClick={clearSelection}
+              aria-label={t("common:cancel")}
+            >
+              <X aria-hidden />
+            </Button>
+            <Button
+              size="icon"
               variant="secondary"
-              className="min-h-11"
               disabled={saving}
               onClick={() => saveToCatalog(selectedQuestions)}
-              classNameContent="min-w-0 gap-1"
+              aria-label={t("quizz:bulkToCatalog")}
+              title={t("quizz:bulkToCatalog")}
             >
-              <BookmarkPlus className="size-4 shrink-0" aria-hidden />
-              <span className="min-w-0 truncate">
-                {t("quizz:bulkToCatalog")}
-              </span>
+              <BookmarkPlus aria-hidden />
             </Button>
             <Button
-              size="sm"
+              size="icon"
               variant="danger"
-              className="min-h-11"
+              disabled={allSelected}
+              aria-describedby={allSelected ? "keep-one-question" : undefined}
+              aria-label={t("quizz:bulkDelete")}
+              title={t("quizz:bulkDelete")}
               onClick={() => setBulkDeleteOpen(true)}
-              classNameContent="min-w-0 gap-1"
             >
-              <Trash2 className="size-4 shrink-0" aria-hidden />
-              <span className="min-w-0 truncate">{t("quizz:bulkDelete")}</span>
+              <Trash2 aria-hidden />
             </Button>
+            {allSelected && (
+              <p id="keep-one-question" role="status" className="basis-full text-sm text-ink-muted">
+                {t("quizz:editor.keepOneQuestion")}
+              </p>
+            )}
           </div>
         )}
 
@@ -358,7 +344,7 @@ const QuizzEditorSidebar = () => {
               <div
                 ref={provided.innerRef}
                 {...provided.droppableProps}
-                className="flex flex-row gap-2 md:flex-col"
+                className="console-scroll flex min-h-0 gap-2 overflow-x-auto p-1 md:flex-1 md:flex-col md:overflow-x-hidden md:overflow-y-auto"
               >
                 {questions.map((q, index) => (
                   // The handle is a <button>, which the library would otherwise
@@ -374,7 +360,7 @@ const QuizzEditorSidebar = () => {
                         ref={draggableProvided.innerRef}
                         {...draggableProvided.draggableProps}
                         className={clsx(
-                          "w-48 shrink-0 md:w-auto",
+                          "w-78 shrink-0 md:w-auto",
                           snapshot.isDragging && "shadow-lg",
                         )}
                       >
@@ -391,8 +377,9 @@ const QuizzEditorSidebar = () => {
                           onDelete={handleDelete(index)}
                           onMove={(step) => handleMove(index, step)}
                           dragHandleProps={draggableProvided.dragHandleProps}
-                          backgroundImage={bgImage}
-                          backgroundGradient={bgGradient}
+                          saving={saving}
+                          onSaveToCatalog={() => saveToCatalog([q])}
+                          incomplete={errors?.has(q.id)}
                         />
                       </div>
                     )}
@@ -404,41 +391,28 @@ const QuizzEditorSidebar = () => {
           </Droppable>
         </DragDropContext>
 
-        <Button
-          size="sm"
-          onClick={addQuestion}
-          className={clsx(actionButtonClass, "md:mb-2")}
-          classNameContent="min-w-0 gap-1"
-        >
-          <Plus className="size-5 shrink-0" aria-hidden />
-          <span className="min-w-0 whitespace-normal text-center leading-tight">
+        <div className="flex shrink-0 gap-2 md:flex-col">
+          <Button
+            size="sm"
+            className="flex-1 md:w-full"
+            onClick={() => {
+              adding.current = true
+              addQuestion()
+            }}
+          >
+            <Plus aria-hidden />
             {t("quizz:addQuestion")}
-          </span>
-        </Button>
-        <Button
-          id="catalog-picker-trigger"
-          size="sm"
-          onClick={() => setPickerOpen(true)}
-          className={actionButtonClass}
-          classNameContent="min-w-0 gap-1"
-        >
-          <BookOpen className="size-5 shrink-0" aria-hidden />
-          <span className="min-w-0 whitespace-normal text-center leading-tight">
-            {t("manager:catalog.insert")}
-          </span>
-        </Button>
-        <Button
-          size="sm"
-          disabled={saving}
-          onClick={() => saveToCatalog([currentQuestion])}
-          className={clsx(actionButtonClass, "md:mb-2")}
-          classNameContent="min-w-0 gap-1"
-        >
-          <BookmarkPlus className="size-5 shrink-0" aria-hidden />
-          <span className="min-w-0 whitespace-normal text-center leading-tight">
-            {t("manager:catalog.saveToCatalog")}
-          </span>
-        </Button>
+          </Button>
+          <Button
+            id="catalog-picker-trigger"
+            size="sm"
+            variant="secondary"
+            onClick={() => setPickerOpen(true)}
+          >
+            <BookOpen aria-hidden />
+            {t("manager:catalog.openPicker")}
+          </Button>
+        </div>
       </aside>
 
       <div role="status" aria-atomic="true" className="sr-only">

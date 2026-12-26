@@ -836,6 +836,29 @@ describe("display/play reconnect", () => {
     expect(allText(container)).not.toContain("Alice")
   })
 
+  it("hides the invalidated pairing code and registers once per connection", () => {
+    vi.useFakeTimers()
+    const paintPairing = () => act(() => root.render(createElement(RegisterPage)))
+    paintPairing()
+    socket.connected = true
+    receive("connect")
+    paintPairing()
+    expect(sent(EVENTS.DISPLAY.REGISTER)).toHaveLength(1)
+    receive(EVENTS.DISPLAY.REGISTERED, { code: "ABC123" })
+    expect(allText(container)).toContain("ABC123")
+    socket.connected = false
+    if (handlers.get("disconnect")?.size) receive("disconnect")
+    paintPairing()
+    expect(allText(container)).not.toContain("ABC123")
+    socket.connected = true
+    receive("connect")
+    paintPairing()
+    expect(allText(container)).not.toContain("ABC123")
+    expect(sent(EVENTS.DISPLAY.REGISTER)).toHaveLength(2)
+    act(() => vi.advanceTimersByTime(9 * 60_000))
+    expect(sent(EVENTS.DISPLAY.REGISTER)).toHaveLength(3)
+  })
+
   it("does not use the previous phase for an incomplete status", () => {
     mount()
     receive(EVENTS.GAME.STATUS, finished)

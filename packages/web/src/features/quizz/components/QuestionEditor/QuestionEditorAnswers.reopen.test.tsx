@@ -52,8 +52,7 @@ describe("ungraded answer fields after save", () => {
       perform(() =>
         find((p) => p.value === "Baum").onChange({ target: { value: "Tanne" } }),
       )
-      const [removeLine] = findAll((p) => p.type === "button" && !!p.onClick)
-      click(removeLine)
+      click(findAll((p) => p.type === "button" && !!p.onClick).at(-1)!)
 
       expect(editor.currentQuestion.answers).toEqual(["Tanne", "Haus"])
       expect(editor.currentQuestion.solutions).toBeUndefined()

@@ -294,6 +294,8 @@
     "pause": "暂停"
   },
   "roundRecap": {
+    "noAwards": "本轮没有奖项。",
+    "complete": "回顾结束",
     "title": "本轮亮点",
     "fastest_finger": "手速最快",
     "first_correct": "率先答对",
@@ -754,7 +756,8 @@
     "pickerLabel": "Emoji 选择",
     "searchPlaceholder": "搜索表情…",
     "loading": "加载中 …",
-    "noResults": "未找到 emoji"
+    "noResults": "未找到 emoji",
+    "loadFailed": "无法加载表情符号。"
   },
   "nameSelect": {
     "searchLabel": "找到你的名字",
@@ -854,6 +857,8 @@
     "empty": "没有题目"
   },
   "practice": {
+    "action": "练习",
+    "studyHint": "学习模式会显示答案。练习模式可以答题，不计分，也不排名。",
     "banner": "练习，不排名",
     "finished": "练习完成",
     "notRanked": "不计排名 — 仅练习"
@@ -1077,7 +1082,10 @@
       },
       "status": {
         "selected": "已选择{{level}}",
-        "submitted": "已确认选择"
+        "submitted": "已确认选择",
+        "rejected": "选择被拒绝。",
+        "unconfirmed": "未收到确认。你可以重试。",
+        "missingToken": "你的玩家会话已丢失。请重新加入游戏。"
       }
     }
   },
@@ -1108,13 +1116,13 @@
     "low": "随便猜的"
   },
   "microLesson": {
-    "slideCounter": "第 {{current}} 张，共 {{total}} 张",
-    "goToSlide": "转到第 {{index}} 张",
+    "slideCounter": "第 {{current}} 节，共 {{total}} 节",
+    "goToSlide": "转到第 {{index}} 节",
     "prev": "上一张",
     "next": "下一张",
-    "complete": "完成课程",
-    "done": "课程完成！",
-    "notCompleted": "未完成课程"
+    "complete": "完成学习笔记",
+    "done": "已阅读学习笔记",
+    "notCompleted": "学习笔记未完成"
   },
   "lobby": {
     "showAll": "显示全部",

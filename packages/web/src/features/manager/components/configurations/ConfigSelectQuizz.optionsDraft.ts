@@ -1,4 +1,5 @@
 import type { ExperienceModeKey } from "./ConfigSelectQuizz"
+import type { ParticipantCapDraft } from "./ParticipantCapSetting"
 
 /**
  * Draft-state pure logic for the "Spieloptionen" dialog (star-brand.md
@@ -16,7 +17,8 @@ export interface OptionsDraft {
   klassenMode: boolean
   classId: string
   endScreen: string
-  participantCap: number | null
+  roundRecap: boolean
+  participantCap: ParticipantCapDraft
   experienceMode: ExperienceModeKey
 }
 
@@ -28,6 +30,7 @@ export const buildOptionsDraft = (committed: OptionsDraft): OptionsDraft => ({
   klassenMode: committed.klassenMode,
   classId: committed.classId,
   endScreen: committed.endScreen,
+  roundRecap: committed.roundRecap,
   participantCap: committed.participantCap,
   experienceMode: committed.experienceMode,
 })
@@ -47,6 +50,7 @@ export const hasOptionsDraftChanges = (
   draft.klassenMode !== committed.klassenMode ||
   draft.classId !== committed.classId ||
   draft.endScreen !== committed.endScreen ||
+  draft.roundRecap !== committed.roundRecap ||
   draft.participantCap !== committed.participantCap ||
   draft.experienceMode !== committed.experienceMode
 
@@ -85,6 +89,7 @@ export interface OptionsDraftSetters {
   setKlassenMode: (value: boolean) => void
   setClassId: (value: string) => void
   setEndScreen: (value: string) => void
+  setRoundRecap: (value: boolean) => void
   setParticipantCap: (value: number | null) => void
   setExperienceMode: (value: OptionsDraft["experienceMode"]) => void
 }
@@ -98,13 +103,17 @@ export interface OptionsDraftSetters {
 export const applyOptionsDraft = (
   draft: OptionsDraft,
   setters: OptionsDraftSetters,
-): void => {
+): boolean => {
+  if (typeof draft.participantCap === "string") return false
+
   setters.setScoringMode(draft.scoringMode)
   setters.setTeamMode(draft.teamMode)
   setters.setTeamAssignment(draft.teamAssignment)
   setters.setKlassenMode(draft.klassenMode)
   setters.setClassId(draft.classId)
   setters.setEndScreen(draft.endScreen)
+  setters.setRoundRecap(draft.roundRecap)
   setters.setParticipantCap(draft.participantCap)
   setters.setExperienceMode(draft.experienceMode)
+  return true
 }

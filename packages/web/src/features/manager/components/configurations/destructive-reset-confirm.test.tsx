@@ -197,6 +197,31 @@ describe("destructive resets wait for AlertDialog", () => {
     expect(mocks.emit).toHaveBeenCalledWith(EVENTS.MANAGER.RESET_SKELETON)
   })
 
+  it("waits for the clipboard and reports a rejected copy", async () => {
+    let reject!: (error: Error) => void
+    const writeText = vi.fn(() => new Promise<void>((_resolve, fail) => { reject = fail }))
+    vi.stubGlobal("navigator", { clipboard: { writeText } })
+    try {
+      const render = mount(() => ConfigSkeleton())
+      const tree = render()
+      const fields = findAll(tree, "textarea")
+      expect(fields.map((field) => field.id)).toEqual(["skeleton-css", "skeleton-js"])
+      expect(findAll(tree, "label").map((label) => label.htmlFor)).toEqual(fields.map((field) => field.id))
+      click(findAll(tree, Button).find((button) =>
+        Children.toArray(button.children).includes("common:copy"),
+      )?.onClick)
+      expect(writeText).toHaveBeenCalledOnce()
+      expect(mocks.toastSuccess).not.toHaveBeenCalled()
+
+      reject(new Error("Clipboard denied"))
+      await Promise.resolve()
+      expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith("manager:skeleton.toast.copyFailed")
+      expect(mocks.toastSuccess).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("does not overwrite achievement config until the dialog is confirmed", () => {
     const render = mount(() => ConfigAchievements())
     let tree = render()

@@ -11,9 +11,9 @@ export function toneToStatusClassName(
 ): string {
   return clsx(
     "text-xs",
-    tone === "error" && "text-[var(--state-wrong)]",
-    tone === "success" && "text-[var(--state-correct)]",
-    tone === "pending" && "text-[var(--ink-subtle)]"
+    tone === "error" && "text-status-offline-text",
+    tone === "success" && "text-status-online-text",
+    tone === "pending" && "text-ink-medium"
   )
 }
 
@@ -34,7 +34,7 @@ export function SettingRowRestartBadge({
 }: SettingRowRestartBadgeProps): ReactNode {
   const badgeLabel = restartBadgeLabel ?? t("restartRequired")
   return (
-    <Badge className="shrink-0 whitespace-nowrap bg-status-pending-bg text-status-pending-text">
+    <Badge tone="warning" className="shrink-0 whitespace-nowrap">
       {badgeLabel}
     </Badge>
   )
@@ -85,7 +85,7 @@ export function SettingRowDescription({
   return (
     <p
       id={descId}
-      className="text-xs text-[var(--ink-subtle)] max-sm:col-span-2"
+      className="max-w-prose text-xs leading-5 text-ink-medium max-sm:col-span-2"
     >
       {description}
     </p>

@@ -3363,6 +3363,7 @@ fn test_participant_cap_from_selected_modes_wiring() {
         empty_quiz.clone(),
     );
     let modes1 = SelectedModes {
+        round_recap: None,
         scoring_mode: None,
         team_mode: None,
         klassen: None,
@@ -3389,6 +3390,7 @@ fn test_participant_cap_from_selected_modes_wiring() {
         empty_quiz.clone(),
     );
     let modes2 = SelectedModes {
+        round_recap: None,
         scoring_mode: None,
         team_mode: None,
         klassen: None,
@@ -3414,6 +3416,7 @@ fn test_participant_cap_from_selected_modes_wiring() {
         empty_quiz,
     );
     let modes3 = SelectedModes {
+        round_recap: None,
         scoring_mode: None,
         team_mode: None,
         klassen: None,
@@ -3452,6 +3455,7 @@ fn test_participant_cap_snapshot_stores_clamped_value_not_raw_client_value() {
 
     // Simulate socket handler: client sends 250
     let client_modes = SelectedModes {
+        round_recap: None,
         scoring_mode: None,
         team_mode: None,
         klassen: None,
@@ -3466,6 +3470,7 @@ fn test_participant_cap_snapshot_stores_clamped_value_not_raw_client_value() {
     game.player_cap = crate::state::resolve_player_cap(requested_player_cap);
     // BUG FIX: snapshot must store clamped value, not raw
     game.selected_modes = SelectedModes {
+        round_recap: None,
         scoring_mode: None,
         team_mode: None,
         klassen: None,
@@ -3511,6 +3516,7 @@ fn test_participant_cap_snapshot_roundtrip_preserves_value() {
 
     // Set participant cap to 50 (below ceiling, will pass through unmodified)
     game.selected_modes = SelectedModes {
+        round_recap: None,
         scoring_mode: Some("speed".to_string()),
         team_mode: Some(true),
         klassen: None,

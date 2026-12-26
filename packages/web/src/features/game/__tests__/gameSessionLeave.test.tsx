@@ -605,7 +605,7 @@ describe("host route", () => {
     expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
     expect(sent(EVENTS.MANAGER.END_GAME)).toEqual([])
     expect(props.className).toContain("button-stage")
-    expect(props.className).toContain("focus-visible:outline-2")
+    expect(props.className).not.toContain("outline-none")
   })
 
   it("opens the login for this game once the session is confirmed lost", () => {
@@ -1060,9 +1060,9 @@ describe("display route", () => {
     act(() => useManagerStore.getState().setGameId("game-a"))
     receive(EVENTS.GAME.STATUS, {
       name: STATUS.SHOW_ROUND_RECAP,
-      data: { roundRecap: [] },
+      data: { round: 1, roundRecap: [] },
     })
-    expect(allText(container)).toContain("game:recap.podiumCue")
+    expect(allText(container)).toContain("game:roundRecap.noAwards")
     expect(Boolean(findNode(container, "BUTTON"))).toBe(false)
 
     act(() => vi.advanceTimersByTime(1500))
@@ -1108,9 +1108,9 @@ describe("satellite route", () => {
     openWithPin()
     // Even if a previous route left a game ID in the manager store.
     act(() => useManagerStore.getState().setGameId("game-a"))
-    joinSnapshot("game-a", STATUS.SHOW_ROUND_RECAP, { roundRecap: [] })
+    joinSnapshot("game-a", STATUS.SHOW_ROUND_RECAP, { round: 1, roundRecap: [] })
 
-    expect(allText(container)).toContain("game:recap.podiumCue")
+    expect(allText(container)).toContain("game:roundRecap.noAwards")
     expect(Boolean(findNode(container, "BUTTON"))).toBe(false)
 
     act(() => vi.advanceTimersByTime(1500))

@@ -1,7 +1,8 @@
 import { BONUS_MAX, type AchievementId } from "@razzoozle/common/achievements"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
+import { fieldLabel } from "../../console/formStyles"
 import Button from "@razzoozle/web/components/Button"
-import Input from "@razzoozle/web/components/Input"
+import Input, { fieldClasses } from "@razzoozle/web/components/Input"
 import NumberInput from "@razzoozle/web/components/NumberInput"
 import { type AchievementTier } from "@razzoozle/web/features/game/utils/achievements"
 import { type RowState } from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/types"
@@ -62,38 +63,38 @@ const BadgeRow = ({
 
   return (
     <div
-      className={`rounded-lg px-3 py-2.5 outline-2 -outline-offset-2 transition-[opacity,background-color] duration-160 ease-out ${
-        state.enabled ? "bg-[var(--surface)] outline-[var(--line)]" : "bg-[var(--surface-2)] outline-[var(--line)] opacity-60"
+      className={`rounded-theme p-4 outline-1 -outline-offset-1 outline-line transition-colors duration-150 ${
+        state.enabled ? "bg-surface" : "bg-surface-2"
       }`}
     >
       {/* Header: medal + name/description + enable toggle */}
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2">
         <AchievementMedal id={id} tier={tier} size="sm" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-[var(--ink)]">
+          <p className="text-base font-semibold wrap-anywhere hyphens-auto text-ink">
             {defaultName}
           </p>
           <p className="text-xs leading-snug text-[var(--ink-subtle)]">{defaultDesc}</p>
         </div>
         <Button
+          variant="ghost"
+          size="icon"
           type="button"
           role="switch"
           aria-checked={state.enabled}
           aria-label={t("manager:achievementsConfig.enabled")}
           onClick={() => onChange(id, { enabled: !state.enabled })}
-          variant="ghost"
-          size="icon"
-          className="rounded-full shrink-0"
+          className="w-12 shrink-0"
         >
           <span
             aria-hidden="true"
-            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-              state.enabled ? "bg-[var(--color-primary)]" : "bg-[var(--surface-5)]"
+            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors ${
+              state.enabled ? "bg-brand-primary" : "bg-surface-5"
             }`}
           >
             <span
-              className={`inline-block size-5 rounded-full bg-[var(--surface)] shadow transition-transform ${
-                state.enabled ? "translate-x-5" : "translate-x-0.5"
+              className={`inline-block size-5 rounded-full bg-surface shadow transition-transform ${
+                state.enabled ? "translate-x-6" : "translate-x-1"
               }`}
             />
           </span>
@@ -101,28 +102,27 @@ const BadgeRow = ({
       </div>
 
       {/* Compact name + description override inputs */}
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div className="min-w-0 space-y-1">
-          <label htmlFor={nameId} className="block text-xs text-ink-medium">
+          <label htmlFor={nameId} className={fieldLabel}>
             {t("manager:achievementsConfig.name")}
           </label>
           <Input
             id={nameId}
-            variant="sm"
-            className="min-h-11 w-full sm:min-h-0"
+            className="w-full"
             placeholder={defaultName}
             value={state.name}
             onChange={(e) => onChange(id, { name: e.target.value })}
           />
         </div>
         <div className="min-w-0 space-y-1">
-          <label htmlFor={descId} className="block text-xs text-ink-medium">
+          <label htmlFor={descId} className={fieldLabel}>
             {t("manager:achievementsConfig.description")}
           </label>
           <textarea
             id={descId}
             rows={2}
-            className="block min-h-11 w-full resize-y rounded-[var(--radius-theme)] border border-line px-3 py-2 text-sm font-semibold placeholder:font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
+            className={`${fieldClasses} block w-full resize-y px-3 placeholder:font-normal`}
             placeholder={defaultDesc || "—"}
             value={state.description}
             onChange={(e) => onChange(id, { description: e.target.value })}
@@ -132,7 +132,7 @@ const BadgeRow = ({
 
       {/* Threshold + explanation of what the value controls */}
       {hasThreshold && state.threshold !== null && (
-        <div className="mt-2">
+        <div className="mt-4">
           <div className="flex items-center gap-2">
             <NumberInput
               id={threshId}
@@ -176,7 +176,7 @@ const BadgeRow = ({
       )}
 
       {/* Bonus points awarded when the badge unlocks — shown for every badge */}
-      <div className="mt-2">
+      <div className="mt-4">
         <div className="flex items-center gap-2">
           <NumberInput
             id={bonusId}

@@ -1,6 +1,6 @@
 import type { Player, PlayerRecap } from "@razzoozle/common/types/game"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
-import Button from "@razzoozle/web/components/Button"
+import Button, { buttonClass } from "@razzoozle/web/components/Button"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
 import TrophyGallery, { readStoredAchievements } from "@razzoozle/web/features/game/components/TrophyGallery"
@@ -16,6 +16,7 @@ import {
   trophyCardClass,
   type AchievementTier,
 } from "@razzoozle/web/features/game/utils/achievements"
+import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
 import { competitionRanks, rankKeyFor } from "@razzoozle/web/features/game/utils/rank"
 import { safeHex } from "@razzoozle/web/features/game/utils/color"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
@@ -76,7 +77,7 @@ const TopThreeLeaderboard = ({
       animate="visible"
     >
       <motion.h3
-        className="mb-3 text-center text-lg font-bold text-[color:var(--game-fg)] drop-shadow"
+        className="mb-3 text-center text-lg font-bold text-game-fg"
         variants={reveal.item()}
         transition={reveal.spring}
       >
@@ -94,24 +95,24 @@ const TopThreeLeaderboard = ({
           return (
             <motion.div
               key={player.id}
-              className="flex items-center gap-3 rounded-xl bg-white px-4 py-3 shadow-sm"
+              className={`flex items-center gap-3 px-4 py-3 ${ANSWER_TILE_SURFACE}`}
               variants={reveal.item()}
               transition={reveal.spring}
             >
               <Trophy
-                className="size-6"
+                className="size-6 shrink-0"
                 style={{ color: tierColors[rank] }}
                 aria-hidden
               />
-              <div className="flex flex-1 flex-col">
-                <span className="font-semibold text-[color:var(--color-field-ink)]">
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span title={player.username} className="font-semibold text-field-ink max-sm:line-clamp-2 max-sm:wrap-anywhere sm:truncate">
                   {player.username}
                 </span>
-                <span className="text-sm text-[color:var(--color-field-ink)]/60">
+                <span className="text-sm text-field-ink/70">
                   {t("game:leaderboard.place", { rank })}
                 </span>
               </div>
-              <span className="font-bold tabular-nums text-[color:var(--color-field-ink)]">
+              <span className="shrink-0 font-bold tabular-nums text-field-ink">
                 {player.points}
               </span>
             </motion.div>
@@ -163,13 +164,14 @@ const MyRecapCard = ({ myRecap }: { myRecap: PlayerRecap["myRecap"] }) => {
         <motion.div
           key={s.label}
           className={clsx(
-            "flex flex-col items-center gap-0.5 rounded-2xl border border-hairline bg-white px-3 py-3 text-center shadow-sm",
+            ANSWER_TILE_SURFACE,
+            "flex flex-col items-center gap-0.5 p-3 text-center",
             i === 0 && partial > 0 && stats.length === 7 && "col-span-full",
           )}
           variants={reveal.item()}
           transition={reveal.spring}
         >
-          <span className="text-2xl font-extrabold text-[color:var(--color-field-ink)] tabular-nums">
+          <span className="text-2xl font-bold text-field-ink tabular-nums">
             {s.value}
           </span>
           <span className="text-xs font-medium text-field-ink/70">
@@ -191,20 +193,20 @@ const HighlightBadge = ({
 
   return (
     <motion.div
-      className="tier-gold-highlight flex w-full flex-col items-center gap-1 rounded-2xl border-2 px-5 py-4 text-center text-answer-text"
+      className="tier-gold-highlight flex w-full flex-col items-center gap-1 rounded-theme border-2 px-5 py-4 text-center text-answer-text"
       variants={reveal.pop()}
       initial="hidden"
       animate="visible"
       transition={reveal.spring}
     >
       <Trophy
-        className="size-7 text-tier-gold-ink drop-shadow"
+        className="size-7 text-tier-gold-ink"
         aria-hidden
       />
-      <span className="text-xs font-bold tracking-widest uppercase opacity-80">
+      <span className="text-sm font-medium opacity-80">
         {t("game:recap.highlight.title")}
       </span>
-      <span className="text-xl font-extrabold drop-shadow-sm">
+      <span className="text-xl font-extrabold text-balance">
         {t(`game:recap.highlight.${highlight.key}`)}
       </span>
     </motion.div>
@@ -249,7 +251,7 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
       animate="visible"
     >
       <motion.h3
-        className="text-lg font-extrabold text-[color:var(--game-fg)] drop-shadow"
+        className="text-lg font-bold text-game-fg"
         variants={reveal.item()}
         transition={reveal.spring}
       >
@@ -257,7 +259,7 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
       </motion.h3>
 
       {!hasAny && (
-        <p className="text-sm text-[color:var(--game-fg)]/60">
+        <p className="text-sm text-game-fg/70">
           {t("game:recap.trophies.empty")}
         </p>
       )}
@@ -274,7 +276,7 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
           >
             <span
               className={clsx(
-                "inline-block w-fit rounded-full px-2.5 py-0.5 text-[10px] font-bold tracking-widest uppercase",
+                "inline-block w-fit rounded-full px-2.5 py-0.5 text-xs font-semibold",
                 TIER_GRADIENT[tier],
                 TIER_TEXT[tier],
               )}
@@ -295,15 +297,14 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
                   <div
                     key={id}
                     title={name}
+                    role="group"
                     aria-label={aria}
                     className={clsx(trophyCardClass(tier), isNew && "ring-4", "px-1 py-3 text-xs")}
                   >
                     <AchievementMedal id={id} tier={tier} size="lg" label={name} />
                     {count > 1 && (
                       <span
-                        className={clsx(
-                          "absolute -top-1 -right-1 rounded-full border border-[var(--border-hairline)] bg-white px-1.5 py-0.5 text-[9px] font-extrabold text-[color:var(--color-field-ink)] tabular-nums shadow-sm",
-                        )}
+                        className="absolute -top-1 -right-1 rounded-full border border-hairline bg-surface px-1.5 py-0.5 text-xs font-bold text-field-ink tabular-nums"
                         aria-hidden
                       >
                         ×{count}
@@ -321,7 +322,7 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded((open) => !open)}
-        className="text-primary-readable focus-visible:ring-primary/40 mt-1 inline-flex min-h-11 w-fit items-center gap-1 rounded text-sm font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
+        className="text-primary-readable mt-1 inline-flex min-h-11 w-fit items-center rounded-lg text-sm font-semibold hover:underline"
         variants={reveal.item()}
         transition={reveal.spring}
       >
@@ -366,17 +367,12 @@ const ShareStickerButton = ({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={onShare}
-        disabled={isExporting}
-        className="button-primary bg-brand-primary text-primary-contrast-text focus-visible:ring-primary/60 inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-theme)] px-5 py-2.5 text-base font-bold shadow-lg drop-shadow-lg focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60"
-      >
-        <Share2 className="size-5" aria-hidden />
+      <Button type="button" size="lg" onClick={onShare} disabled={isExporting}>
+        <Share2 aria-hidden />
         {isExporting
           ? t("game:recap.sticker.creating")
           : t("game:recap.sticker.create")}
-      </button>
+      </Button>
 
       <div
         ref={captureRef}
@@ -434,12 +430,12 @@ const PlayerFinished = ({
     >
       {showResultCard && (
         <motion.div
-          className="flex w-full max-w-md flex-col items-center gap-3 rounded-2xl border border-[var(--border-hairline)] bg-white px-6 py-6 shadow-md"
+          className={`flex w-full max-w-md flex-col items-center gap-3 p-6 ${ANSWER_TILE_SURFACE}`}
           variants={reveal.pop()}
           transition={reveal.spring}
         >
           <motion.p
-            className="text-center text-lg font-semibold text-[color:var(--color-field-ink)]/70"
+            className="max-w-full text-center text-lg font-semibold wrap-anywhere hyphens-auto text-balance text-field-ink/70"
             variants={reveal.item()}
             transition={reveal.spring}
           >
@@ -447,7 +443,7 @@ const PlayerFinished = ({
           </motion.p>
 
           <motion.p
-            className="text-center text-4xl font-bold text-[color:var(--game-fg)] drop-shadow-lg"
+            className="text-center text-4xl font-extrabold tabular-nums text-game-fg"
             variants={reveal.item()}
             transition={reveal.spring}
           >
@@ -461,7 +457,7 @@ const PlayerFinished = ({
               transition={reveal.spring}
             >
               <Award
-                className="size-10 drop-shadow"
+                className="size-10"
                 style={{ color: tierColors[rank] }}
                 aria-hidden
               />
@@ -469,7 +465,7 @@ const PlayerFinished = ({
           )}
 
           <motion.p
-            className="text-center text-2xl font-bold text-[color:var(--color-field-ink)] tabular-nums"
+            className="text-center text-2xl font-bold text-field-ink tabular-nums"
             variants={reveal.item()}
             transition={reveal.spring}
           >
@@ -499,7 +495,7 @@ const PlayerFinished = ({
           animate="visible"
         >
           <motion.h2
-            className="text-center text-xl font-extrabold text-[color:var(--game-fg)] drop-shadow"
+            className="text-center text-xl font-bold text-game-fg"
             variants={reveal.item()}
             transition={reveal.spring}
           >
@@ -540,12 +536,7 @@ const PlayerFinished = ({
         <motion.a
           href="/"
           data-testid="player-finished-new-game"
-          className={clsx(
-            "focus-visible:ring-primary/60 inline-flex min-h-11 items-center justify-center rounded-[var(--radius-theme)] px-5 py-2.5 text-base font-bold focus-visible:ring-2 focus-visible:outline-none",
-            isTopThree !== null && playerRecap
-              ? "border border-[var(--border-hairline)] bg-white text-[color:var(--color-field-ink)] shadow-md hover:bg-field-cream"
-              : "button-primary bg-brand-primary text-primary-contrast-text shadow-lg drop-shadow-lg",
-          )}
+          className={buttonClass(isTopThree !== null && playerRecap ? "stage" : "primary", "lg")}
           variants={reveal.item()}
           transition={reveal.spring}
         >
@@ -554,7 +545,7 @@ const PlayerFinished = ({
 
         <motion.a
           href="/submit"
-          className="text-field-ink inline-flex min-h-11 items-center rounded px-3 py-2 text-center text-base font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
+          className="text-field-ink inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-center text-base font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
           variants={reveal.item()}
           transition={reveal.spring}
         >

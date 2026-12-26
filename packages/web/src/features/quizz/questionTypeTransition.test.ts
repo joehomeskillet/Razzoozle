@@ -869,6 +869,16 @@ describe("boolean solution mapping in singleSolution", () => {
     }
   })
 
+  it("leaves the answers of a true/false question behind, except in a poll", () => {
+    const current = { type: "boolean" as const, answers: ["Wahr", "Falsch"], solutions: [0] }
+    for (const type of ["choice", "multiple-select", "word-cloud", "brainstorm", "micro-lesson"] as const) {
+      expect(buildTypePatch(current, type), type).toMatchObject({ answers: ["", ""], solutions: [] })
+    }
+    expect(buildTypePatch(current, "poll")).toMatchObject({ answers: ["Wahr", "Falsch"] })
+    // The dialog names them once an answer was marked.
+    expect(getClearedNonEmptyFields(current, buildTypePatch(current, "choice"))).toContain("solutions")
+  })
+
   it("matches custom locale booleanAnswers options by text", () => {
     const patch = buildTypePatch(
       { type: "choice", answers: ["Non", "Oui"], solutions: [0] },

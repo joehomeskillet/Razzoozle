@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Save,
   SkipForward,
+  Sparkles,
   Trash2,
   Upload,
   type LucideIcon,
@@ -97,11 +98,11 @@ export function ActionFooterField({
       )}
     >
       {htmlFor ? (
-        <label htmlFor={htmlFor} className="text-ink-muted text-xs font-medium">
+        <label htmlFor={htmlFor} className="text-ink-muted text-sm font-medium">
           {label}
         </label>
       ) : (
-        <span id={labelId} className="text-ink-muted text-xs font-medium">
+        <span id={labelId} className="text-ink-muted text-sm font-medium">
           {label}
         </span>
       )}
@@ -170,14 +171,14 @@ export function ActionFooterActions({
     <div
       data-testid="action-footer-actions"
       className={clsx(
-        "flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end sm:gap-3",
+        "flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end",
         className,
       )}
     >
       {secondary != null && (
         <div
           data-testid="action-footer-secondary"
-          className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
+          className="flex flex-col gap-2 sm:flex-row sm:items-center"
         >
           {secondary}
         </div>
@@ -224,7 +225,7 @@ export function ActionFooterOptionsDisclosure({
     <details
       data-testid="action-footer-options-disclosure"
       className={clsx(
-        "group w-full rounded-[var(--radius-theme)] border border-[var(--line)] bg-[var(--surface)]",
+        "group w-full rounded-theme border border-line bg-surface",
         className,
       )}
       open={defaultOpen || undefined}
@@ -232,7 +233,7 @@ export function ActionFooterOptionsDisclosure({
       <summary
         className={clsx(
           "flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2",
-          "text-sm font-medium text-[var(--ink)]",
+          "text-sm font-medium text-ink",
           "marker:content-none [&::-webkit-details-marker]:hidden",
         )}
       >
@@ -241,18 +242,18 @@ export function ActionFooterOptionsDisclosure({
           {changedCount != null && changedCount > 0 && (
             <span
               data-testid="action-footer-options-changed"
-              className="bg-accent-tint text-accent-contrast rounded-full px-2 py-0.5 text-xs font-semibold"
+              className="bg-accent-tint text-accent-contrast rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums"
             >
               {changedCount}
             </span>
           )}
         </span>
         <ChevronDown
-          className="size-4 shrink-0 text-[var(--ink-muted)] transition-transform group-open:rotate-180"
+          className="size-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180"
           aria-hidden
         />
       </summary>
-      <div className="border-t border-[var(--line)] px-3 py-3">{children}</div>
+      <div className="border-t border-line px-3 py-3">{children}</div>
     </details>
   )
 }
@@ -276,6 +277,7 @@ const ICON_BAR_ICON_MAP: Record<CompactIconName, LucideIcon> = {
   Reset: RotateCcw,
   Import: ImportIcon,
   Template: LayoutTemplate,
+  Sparkles,
   Delete: Trash2,
   Overflow: Ellipsis,
   SlidersHorizontal,
@@ -283,12 +285,12 @@ const ICON_BAR_ICON_MAP: Record<CompactIconName, LucideIcon> = {
 
 const ICON_BAR_INTENT_CLASSES: Record<CompactActionIntent, string> = {
   primary:
-    "bg-[var(--color-primary)] text-[var(--surface)] shadow-[var(--shadow-flat)] hover:bg-primary-hover active:bg-primary-pressed",
+    "bg-brand-primary text-primary-contrast-text hover:bg-primary-hover active:bg-primary-pressed",
   secondary:
-    "border border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--ink-muted)] shadow-sm hover:bg-[var(--surface-2)] active:bg-[var(--surface-3)]",
+    "border border-hairline bg-surface text-ink-muted hover:bg-surface-2 active:bg-surface-3",
   danger:
     "bg-status-offline-bg text-status-offline-text hover:bg-danger-hover active:bg-danger-pressed",
-  ghost: "hover:bg-accent-tint focus-visible:bg-accent-tint text-[var(--ink)]",
+  ghost: "hover:bg-accent-tint focus-visible:bg-accent-tint text-ink",
 }
 
 /** What keeps a hint open. Keyboard focus and a tap count as focus. */
@@ -361,14 +363,13 @@ export function IconBarButton({
         // On phones the hint anchors to the dock, so it cannot leave the console.
         "inline-flex h-11 items-center justify-center rounded-lg sm:relative",
         // Primary keeps its label beside the icon at every width, including 390px.
-        // Secondary actions stay the compact 44×44 icon button.
         intent === "primary" ? "w-auto min-w-11 gap-2 px-3" : "w-11",
-        "transition-colors duration-150 motion-reduce:transition-none",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+        action.showLabelOnLaptop && "lg:w-auto lg:min-w-11 lg:gap-2 lg:px-3",
+        "transition-colors motion-reduce:transition-none",
         action.disabled
           ? "cursor-not-allowed bg-surface-3 text-ink-medium"
           : action.active
-            ? "bg-[var(--accent-contrast)] text-[var(--surface)]"
+            ? "bg-accent-contrast text-surface"
             : ICON_BAR_INTENT_CLASSES[intent],
         className,
       )}
@@ -378,10 +379,13 @@ export function IconBarButton({
         aria-hidden
         strokeWidth={2}
       />
-      {intent === "primary" && (
+      {(intent === "primary" || action.showLabelOnLaptop) && (
         <span
           data-footer-label="true"
-          className="whitespace-nowrap text-sm font-semibold"
+          className={clsx(
+            "whitespace-nowrap text-sm font-semibold",
+            intent !== "primary" && "hidden lg:inline",
+          )}
         >
           {action.label}
         </span>
@@ -392,9 +396,9 @@ export function IconBarButton({
           // The dock sits at the right console edge, so the hint grows leftwards
           // and wraps. Otherwise the shell's overflow-hidden cuts it off.
           "pointer-events-none absolute right-0 bottom-full mb-2 w-max max-w-48",
-          "z-10 rounded-[var(--radius-theme)] text-left wrap-break-word",
-          "border border-[var(--line)] bg-[var(--surface-2)] px-2 py-1 text-xs",
-          "text-[var(--ink)] transition-[opacity,visibility] duration-150 motion-reduce:transition-none",
+          "z-10 rounded-theme text-left wrap-break-word",
+          "border border-line bg-surface-2 px-2 py-1 text-xs",
+          "text-ink transition-[opacity,visibility] duration-150 motion-reduce:transition-none",
           hintOpen ? "visible opacity-100" : "invisible opacity-0",
         )}
       >
@@ -459,7 +463,7 @@ export function IconBarDock({
     <div
       role="group"
       aria-label={ariaLabel}
-      className={clsx("relative flex items-center gap-1", className)}
+      className={clsx("relative flex items-center gap-2", className)}
     >
       {actions.map((a) => (
         <IconBarButton

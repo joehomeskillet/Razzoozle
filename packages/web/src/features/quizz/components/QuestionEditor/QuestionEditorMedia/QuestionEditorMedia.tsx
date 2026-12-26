@@ -1,5 +1,4 @@
 import type { QuestionMediaType } from "@razzoozle/common/types/game"
-import { questionMediaValidator } from "@razzoozle/common/validators/quizz"
 import type { QuestionMedia as Media } from "@razzoozle/common/types/game"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import MediaPickerModal from "@razzoozle/web/features/quizz/components/MediaPickerModal"
@@ -7,6 +6,8 @@ import MediaEditPanel from "@razzoozle/web/features/quizz/components/QuestionEdi
 import MediaEmptyCard from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia/MediaEmptyCard"
 import { useMediaGeneration } from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia/useMediaGeneration"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { isYoutubePage, mediaUrlProblem } from "@razzoozle/web/features/quizz/pendingEntry"
+import clsx from "clsx"
 import { ImageOff } from "lucide-react"
 import { useRef, useState, type ChangeEvent } from "react"
 import { useTranslation } from "react-i18next"
@@ -57,25 +58,17 @@ export const QuestionEditorMediaView = ({
   }
 
   const hadnleChangeMediaType = (type: QuestionMediaType) => () => {
-    // mediaUrl is "" without input, so a missing URL hits the translated
-    // "invalidMediaUrl" message instead of zod's built-in type error.
-    const result = questionMediaValidator.safeParse({
-      type,
-      url: mediaUrl.trim(),
-    })
+    const url = mediaUrl.trim()
+    const message = mediaUrlProblem(url)
 
-    if (!result.success) {
-      setUrlError({
-        questionId: currentQuestion.id,
-        url: mediaUrl,
-        message: result.error.issues[0].message,
-      })
+    if (message) {
+      setUrlError({ questionId: currentQuestion.id, url: mediaUrl, message })
       urlInputRef.current?.focus()
 
       return
     }
 
-    updateQuestion(currentIndex, { media: result.data, mediaUrlDraft: undefined })
+    updateQuestion(currentIndex, { media: { type, url }, mediaUrlDraft: undefined })
     setUrlError(undefined)
   }
 
@@ -94,26 +87,38 @@ export const QuestionEditorMediaView = ({
     setUrlError(undefined)
   }
 
+  // The zones are drawn on the picture itself, so it is not shown a second time.
+  const shownBelow = currentQuestion.type === "drop-pin" && questionMedia?.type === "image"
+
   return (
-    <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-3 p-4">
-      {loadFailed ? (
+    <div className="relative z-10 flex flex-wrap items-center gap-4 p-4">
+      {questionMedia?.type && !shownBelow && (
         <div
-          role="alert"
-          className="flex flex-col items-center gap-2 text-center text-sm font-semibold text-status-offline-text"
+          // A player has no width of its own.
+          className={clsx("min-w-0 max-w-full sm:max-w-3/5", questionMedia.type === "audio" && "w-full sm:w-80")}
         >
-          <ImageOff className="size-10" aria-hidden />
-          <p>{t("quizz:question.media.loadError")}</p>
-        </div>
-      ) : (
-        // Only around the medium: the library dialog's errors bubble through React.
-        <div
-          className="contents"
-          onErrorCapture={() => setFailedMedia(questionMedia)}
-        >
-          <QuestionMedia
-            media={questionMedia}
-            alt={t("quizz:question.media.alt")}
-          />
+          {loadFailed ? (
+            <div
+              role="alert"
+              className="flex items-center gap-2 text-sm font-medium text-status-offline-text"
+            >
+              <ImageOff className="size-10 shrink-0" aria-hidden />
+              <p>
+                {t(isYoutubePage(questionMedia.url)
+                  ? "quizz:question.media.youtubeUnsupported"
+                  : "quizz:question.media.loadError")}
+              </p>
+            </div>
+          ) : (
+            // Only around the medium: the library dialog's errors bubble through React.
+            <div className="contents" onErrorCapture={() => setFailedMedia(questionMedia)}>
+              <QuestionMedia
+                media={questionMedia}
+                alt={t("quizz:question.media.alt")}
+                maxHeight="12rem"
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -153,7 +158,9 @@ export const QuestionEditorMediaView = ({
 
       {questionMedia?.type && (
         <MediaEditPanel
+          key={currentQuestion.id}
           busy={busy}
+          mediaType={questionMedia.type}
           canEditImage={canEditImage}
           editPrompt={editPrompt}
           setEditPrompt={setEditPrompt}

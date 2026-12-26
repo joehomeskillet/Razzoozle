@@ -502,7 +502,7 @@ pub async fn handle_create_from_template(
         .get("name")
         .and_then(|x| x.as_str())
         .unwrap_or("Template");
-    let subject = body.subject.unwrap_or_else(|| format!("(Vorlage: {name})"));
+    let subject = body.subject.unwrap_or_else(|| name.to_owned());
     let new_id = format!(
         "tpl-{}-{}",
         slugify_id(&body.template_id),
@@ -1237,10 +1237,13 @@ mod tests {
             .unwrap();
         assert_eq!(teacher_create.status(), StatusCode::FORBIDDEN);
 
-        let create_from = |token: &str, subject: &str| {
+        let create_from = |token: &str, subject: Option<&str>| {
             let app = app.clone();
             let token = token.to_owned();
-            let subject = subject.to_owned();
+            let mut payload = serde_json::json!({"templateId": "tpl-boolean-mathematik"});
+            if let Some(subject) = subject {
+                payload["subject"] = serde_json::json!(subject);
+            }
             async move {
                 let res = app
                     .oneshot(
@@ -1249,13 +1252,7 @@ mod tests {
                             .uri("/api/templates/create-from")
                             .header("content-type", "application/json")
                             .header("x-manager-token", token)
-                            .body(Body::from(
-                                serde_json::json!({
-                                    "templateId": "tpl-boolean-mathematik",
-                                    "subject": subject
-                                })
-                                .to_string(),
-                            ))
+                            .body(Body::from(payload.to_string()))
                             .unwrap(),
                     )
                     .await
@@ -1269,8 +1266,8 @@ mod tests {
             }
         };
 
-        let admin_quiz = create_from(&admin_session, "AW2 Admin Template Quiz").await;
-        let teacher_quiz = create_from(&teacher_session, "AW2 Teacher Template Quiz").await;
+        let admin_quiz = create_from(&admin_session, None).await;
+        let teacher_quiz = create_from(&teacher_session, Some("AW2 Teacher Template Quiz")).await;
         let admin_meta = db::get_quizzes_meta(&Some(pool.clone()), None).await;
         let teacher_meta = db::get_quizzes_meta(&Some(pool.clone()), Some(teacher)).await;
 
@@ -1285,7 +1282,13 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(admin_meta.iter().any(|q| q["id"] == admin_quiz));
+        let template_name = &admin_list
+            .iter()
+            .find(|template| template.id == "tpl-boolean-mathematik")
+            .unwrap()
+            .name;
+        assert!(admin_meta.iter().any(|q| q["id"] == admin_quiz
+            && q["subject"].as_str() == Some(template_name.as_str())));
         assert!(admin_meta.iter().any(|q| q["id"] == teacher_quiz));
         assert!(teacher_meta.iter().any(|q| q["id"] == teacher_quiz));
         assert!(!teacher_meta.iter().any(|q| q["id"] == admin_quiz));

@@ -58,14 +58,14 @@ export const CountdownDisplay = ({
       data-testid="hud-countdown-display"
       role="timer"
       aria-label={t("countdown.ariaLabel", { count: safeSeconds })}
-      className="inline-flex flex-col items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 shadow-[var(--shadow-flat)]"
+      className="inline-flex flex-col items-center rounded-theme border border-hairline bg-surface px-4 py-2 shadow-flat lg:py-1"
     >
       <span
-        className={`text-2xl leading-none font-bold [font-variant-numeric:tabular-nums_slashed-zero] ${TEXT_BY_VARIANT[variant]}`}
+        className={`text-2xl leading-none font-bold tabular-nums lg:text-stage-value ${TEXT_BY_VARIANT[variant]}`}
       >
         {safeSeconds}
       </span>
-      <span className="text-xs font-medium text-[var(--game-fg)]">
+      <span className="text-xs font-medium text-game-fg lg:text-stage-label lg:leading-none">
         {labelText}
       </span>
     </div>

@@ -5,6 +5,7 @@ import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import OverflowMenu from "@razzoozle/web/components/manager/OverflowMenu"
 import Input from "@razzoozle/web/components/Input"
+import { quizzValidator } from "@razzoozle/common/validators/quizz"
 import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
 import ListRow, { type ListRowAction } from "@razzoozle/web/features/manager/components/console/ListRow"
 import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
@@ -17,7 +18,7 @@ import {
 } from "@razzoozle/web/lib/templatesApi"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { Edit, Trash2, LayoutTemplate } from "lucide-react"
-import { Fragment, useEffect, useState, useCallback, useMemo } from "react"
+import { Fragment, useEffect, useState, useCallback, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "@tanstack/react-router"
 
@@ -40,11 +41,17 @@ const TemplatePickerDialog = ({
 
   const [templates, setTemplates] = useState<Awaited<ReturnType<typeof listTemplates>>>([])
   const [searchQuery, setSearchQuery] = useState("")
-  const [selectedCategory, setSelectedCategory] = useState("Alle")
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [templateToDelete, setTemplateToDelete] = useState<TemplateMeta | null>(null)
+  const [templateToUse, setTemplateToUse] = useState<TemplateMeta | null>(null)
+  const [subject, setSubject] = useState("")
+  const [createError, setCreateError] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+  const createLock = useRef(false)
+  const title = quizzValidator.shape.subject.safeParse(subject.trim())
 
   // Load templates on dialog open
   useEffect(() => {
@@ -71,14 +78,25 @@ const TemplatePickerDialog = ({
     const cats = new Set(templates.map((t) => t.category))
     return Array.from(cats).sort()
   }, [templates])
-  const categoryLabel = (category: string) =>
-    category === "custom" ? t("manager:templates.categoryCustom") : category
+  const activeCategory = selectedCategory && categories.includes(selectedCategory)
+    ? selectedCategory
+    : null
+  const categoryLabel = (category: string) => {
+    switch (category) {
+      case "custom": return t("manager:templates.categoryCustom")
+      case "language": return t("manager:templates.categories.language")
+      case "science": return t("manager:templates.categories.science")
+      case "history": return t("manager:templates.categories.history")
+      case "math": return t("manager:templates.categories.math")
+      default: return category
+    }
+  }
 
   // Filter templates by search query and category
   const filteredTemplates = useMemo(() => {
     return templates.filter((template) => {
       // Category filter
-      if (selectedCategory !== "Alle" && template.category !== selectedCategory) {
+      if (activeCategory !== null && template.category !== activeCategory) {
         return false
       }
 
@@ -92,21 +110,31 @@ const TemplatePickerDialog = ({
         template.tags.some((tag) => tag.toLowerCase().includes(query))
       )
     })
-  }, [templates, searchQuery, selectedCategory])
+  }, [templates, searchQuery, activeCategory])
 
-  // Create quiz from template
-  const handleUseTemplate = useCallback(
-    async (templateId: string) => {
-      try {
-        const result = await createQuizFromTemplate(templateId)
-        onOpenChange(false)
-        navigate({ to: `/manager/quizz/${result.id}` })
-      } catch (err) {
-        setError(formatTemplateApiError(err, t, "manager:templates.loadError"))
-      }
-    },
-    [navigate, onOpenChange, t],
-  )
+  const chooseTemplate = (template: TemplateMeta) => {
+    setTemplateToUse(template)
+    setSubject(template.name)
+    setCreateError(null)
+  }
+
+  const handleUseTemplate = async () => {
+    if (!templateToUse || !title.success || createLock.current) return
+    createLock.current = true
+    setCreating(true)
+    setCreateError(null)
+    try {
+      const result = await createQuizFromTemplate(templateToUse.id, title.data)
+      setTemplateToUse(null)
+      onOpenChange(false)
+      void navigate({ to: "/manager/quizz/$quizzId", params: { quizzId: result.id } })
+    } catch (err) {
+      setCreateError(formatTemplateApiError(err, t, "errors:quizz.failedToSave"))
+    } finally {
+      createLock.current = false
+      setCreating(false)
+    }
+  }
 
   // Confirm delete template
   const handleConfirmDelete = useCallback(async () => {
@@ -169,7 +197,7 @@ const TemplatePickerDialog = ({
           hint={
             error === t("manager:templates.loadError") ? undefined : error
           }
-          action={{ label: "Erneut versuchen", onClick: handleRetry }}
+          action={{ label: t("common:offlinePage.retry"), onClick: handleRetry }}
           className="mt-6"
         />
       )
@@ -181,11 +209,6 @@ const TemplatePickerDialog = ({
           icon={LayoutTemplate}
           headline={t("manager:templates.empty.title")}
           hint={t("manager:templates.empty.body")}
-          action={
-            role === "admin"
-              ? { label: t("manager:templates.create"), onClick: onCreate }
-              : undefined
-          }
           className="mt-6"
         />
       )
@@ -220,7 +243,10 @@ const TemplatePickerDialog = ({
           {!isLoading && !error && templates.length > 0 && (
             <>
               <Input
+                id="template-use-dialog-trigger"
                 type="text"
+                className="w-full"
+                aria-label={t("manager:templates.searchPlaceholder")}
                 placeholder={t("manager:templates.searchPlaceholder")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -228,24 +254,24 @@ const TemplatePickerDialog = ({
               />
 
               {/* Category filter pills */}
-              <div className="flex flex-wrap gap-2">
+              {categories.length > 1 && <div className="flex flex-wrap gap-2">
                 <FilterPill
-                  active={selectedCategory === "Alle"}
-                  onClick={() => setSelectedCategory("Alle")}
+                  active={activeCategory === null}
+                  onClick={() => setSelectedCategory(null)}
                 >
                   {t("manager:templates.allCategories")}
                 </FilterPill>
                 {categories.map((category) => (
                   <Fragment key={category}>
                     <FilterPill
-                      active={selectedCategory === category}
+                      active={activeCategory === category}
                       onClick={() => setSelectedCategory(category)}
                     >
                       {categoryLabel(category)}
                     </FilterPill>
                   </Fragment>
                 ))}
-              </div>
+              </div>}
             </>
           )}
 
@@ -276,7 +302,7 @@ const TemplatePickerDialog = ({
                     {
                       key: `template-rename-${template.id}`,
                       icon: Edit,
-                      label: "Umbenennen",
+                      label: t("manager:templates.form.rename"),
                       onClick: () => onRename(template),
                     },
                     {
@@ -296,22 +322,26 @@ const TemplatePickerDialog = ({
                   >
                     <ListRow
                       title={template.name}
-                      meta={`${categoryLabel(template.category)} · ${template.canUse
-                        ? t("manager:templates.questionCount", { count: template.questionCount })
-                        : t("manager:templates.draft")}`}
+                      bodyLabel={template.name}
+                      onClick={template.canUse ? () => chooseTemplate(template)
+                        : role === "admin" ? editAction.onClick : undefined}
                       density="compact"
                       actions={template.canUse ? [
                         {
                           key: `template-use-${template.id}`,
                           icon: LayoutTemplate,
                           label: t("manager:templates.use"),
-                          onClick: () => handleUseTemplate(template.id),
+                          showLabel: true,
+                          onClick: () => chooseTemplate(template),
                         },
                       ] : role === "admin" ? [editAction] : []}
                       overflow={role === "admin" ? <OverflowMenu actions={adminActions} /> : undefined}
-                      footer={
-                        template.tags.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
+                      meta={
+                        <span className="flex flex-col gap-1">
+                          <span>{`${categoryLabel(template.category)} · ${template.canUse
+                            ? t("manager:templates.questionCount", { count: template.questionCount })
+                            : t("manager:templates.draft")}`}</span>
+                          {template.tags.length > 0 && <span className="flex flex-wrap gap-1">
                             {template.tags.slice(0, 3).map((tag) => (
                               <Fragment key={tag}>
                                 <Badge tone="neutral">
@@ -322,8 +352,8 @@ const TemplatePickerDialog = ({
                             {template.tags.length > 3 && (
                               <Badge tone="neutral">+{template.tags.length - 3}</Badge>
                             )}
-                          </div>
-                        ) : undefined
+                          </span>}
+                        </span>
                       }
                     />
                   </li>
@@ -333,18 +363,71 @@ const TemplatePickerDialog = ({
           )}
 
           {/* Admin footer */}
-          {role === "admin" && !isLoading && !error && templates.length > 0 && (
-            <div className="mt-6 flex justify-end border-t border-[var(--line)] pt-4">
+          {role === "admin" && !isLoading && !error && (
+            <div className="mt-6 flex justify-end border-t border-line pt-4">
               <Button
-                variant="primary"
+                variant="ghost"
                 onClick={onCreate}
                 data-testid="template-create-btn"
               >
-                + {t("manager:templates.create")}
+                {t("manager:templates.create")}
               </Button>
             </div>
           )}
         </div>
+      </DialogPanel>
+
+      <DialogPanel
+        open={Boolean(templateToUse)}
+        onOpenChange={(next) => {
+          if (!next && !createLock.current) setTemplateToUse(null)
+        }}
+        contentId="template-use-dialog"
+        titleId="template-use-title"
+        title={t("manager:templates.useTitle")}
+        footer={
+          <>
+            <Button variant="secondary" disabled={creating} onClick={() => setTemplateToUse(null)}>
+              {t("common:cancel")}
+            </Button>
+            <Button
+              type="submit"
+              form="template-use-form"
+              disabled={creating || !title.success}
+            >
+              {t("manager:quizz.create")}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="template-use-form"
+          className="mt-4"
+          aria-busy={creating}
+          onSubmit={(event) => {
+            event.preventDefault()
+            void handleUseTemplate()
+          }}
+        >
+          <label htmlFor="template-quiz-title" className="block text-sm font-medium text-ink-muted">
+            {t("manager:templates.quizTitle")}
+          </label>
+          <Input
+            id="template-quiz-title"
+            className="mt-1 w-full"
+            value={subject}
+            disabled={creating}
+            aria-invalid={!title.success}
+            aria-describedby={!title.success ? "template-quiz-title-error" : undefined}
+            onChange={(event) => setSubject(event.target.value)}
+          />
+          {!title.success && (
+            <p id="template-quiz-title-error" className="mt-1 text-sm text-status-offline-text">
+              {t(title.error.issues[0].message)}
+            </p>
+          )}
+          {createError && <p role="alert" className="mt-2 text-sm text-status-offline-text">{createError}</p>}
+        </form>
       </DialogPanel>
 
       <AlertDialog

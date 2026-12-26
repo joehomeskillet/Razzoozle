@@ -1,10 +1,10 @@
-import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import clsx from "clsx"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ANSWERS_COLORS } from "@razzoozle/web/features/game/utils/answers"
+import { ANSWERS_COLORS, ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
+import SubmitButton from "./SubmitButton"
 import type { TextAnswerFieldProps } from "./TypeAnswerInput"
 
 export interface BrainstormIdea {
@@ -56,7 +56,8 @@ export function BrainstormBoard({
   return (
     <div
       className={clsx(
-        "mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-6 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface-1)] p-4 shadow-[var(--shadow-flat)] sm:p-6",
+        ANSWER_TILE_SURFACE,
+        "mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-6 p-4 sm:p-6",
         className,
       )}
       data-testid={`${testIdPrefix}brainstorm-board`}
@@ -71,7 +72,7 @@ export function BrainstormBoard({
         >
           <div className="min-w-0 flex-1">
             <Input
-              className="w-full"
+              className="w-full text-lg"
               type="text"
               value={newIdeaText}
               onChange={(e) => (textField?.onChange ?? setDraft)(e.target.value)}
@@ -84,29 +85,26 @@ export function BrainstormBoard({
             />
             {textField?.error}
           </div>
-          <StageAction className="max-w-4xl flex-col px-4">
-            <Button
-              className="w-full sm:w-auto sm:shrink-0"
-              type="submit"
+          <StageAction>
+            <SubmitButton
               form={formId}
-              variant="primary"
               disabled={disabled || !newIdeaText.trim()}
-              data-testid={`${testIdPrefix}brainstorm-submit`}
+              testId={`${testIdPrefix}brainstorm-submit`}
             >
               {t("game:brainstorm.addIdea", { defaultValue: "Idee abschicken" })}
-            </Button>
+            </SubmitButton>
           </StageAction>
         </form>
       )}
 
       {examples && sortedIdeas.length > 0 && (
-        <p className="text-sm font-semibold text-field-ink">{t("game:examples")}</p>
+        <p className="text-sm font-semibold text-field-ink lg:text-stage-label">{t("game:examples")}</p>
       )}
 
       {/* Ideas Grid */}
       {sortedIdeas.length === 0 ? !examples && (
         <p
-          className="py-8 text-center text-sm font-medium text-[color:var(--game-fg)]/70"
+          className="py-8 text-center text-sm font-medium text-game-fg/70 lg:text-stage-label"
           data-testid={`${testIdPrefix}brainstorm-empty`}
         >
           {t("game:brainstorm.emptyState", {
@@ -127,14 +125,14 @@ export function BrainstormBoard({
               <div
                 key={idea.id}
                 className={clsx(
-                  "flex min-w-0 flex-col justify-between rounded-xl p-4 shadow-sm",
+                  "flex min-w-0 flex-col justify-between rounded-theme p-4",
                   cardColor,
                 )}
                 data-testid={`${testIdPrefix}brainstorm-card-${idea.id}`}
               >
                 <p
                   className={clsx(
-                    "text-base font-semibold leading-snug wrap-anywhere",
+                    "text-base font-semibold leading-snug wrap-anywhere lg:text-stage-label",
                     idea.authorName && "mb-4",
                   )}
                 >

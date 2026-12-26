@@ -3,6 +3,7 @@ import type { RecapProgress } from "@razzoozle/common/types/game/socket"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 import Avatar from "@razzoozle/web/components/Avatar"
+import Button from "@razzoozle/web/components/Button"
 import { resolveThemeTokenColor } from "@razzoozle/web/experiences/_core/color/resolveThemeColor"
 import { pixiContrastRatio } from "@razzoozle/web/experiences/_core/color/contrast"
 import { dispatchCelebration } from "@razzoozle/web/experiences/shared/celebration/ConfettiAdapter"
@@ -385,18 +386,22 @@ const PodiumStickerButton = ({
         />
       </div>
 
-      <button
-        type="button"
-        onClick={handleClick}
-        disabled={isExporting}
-        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-white px-3 py-1.5 text-sm font-semibold text-[color:var(--color-field-ink)] shadow-sm transition-colors hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-[color:var(--color-accent)]/60 focus-visible:outline-none disabled:opacity-60"
-      >
-        <Sparkles className="size-4" aria-hidden />
+      <Button type="button" variant="stage" size="sm" onClick={handleClick} disabled={isExporting}>
+        <Sparkles aria-hidden />
         <span className="sr-only sm:not-sr-only">{label}</span>
-      </button>
+      </Button>
     </>
   )
 }
+
+// The three steps share one look; only their height and medal differ.
+const PEDESTAL =
+  "flex w-full flex-1 flex-col items-center gap-1 rounded-t-theme bg-brand-accent py-2 text-center shadow-flat"
+const PEDESTAL_NAME =
+  "min-h-12 max-w-full text-center text-base font-bold wrap-anywhere text-game-fg sm:min-h-0 sm:text-2xl lg:text-[clamp(1.75rem,3.4vh,3.5rem)]"
+const PEDESTAL_LABEL = "text-sm font-semibold lg:text-stage-label lg:leading-tight"
+const PEDESTAL_POINTS =
+  "text-xl font-bold tabular-nums sm:text-3xl md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]"
 
 // ─── Text on the accent blocks ───────────────────────────────────────────────
 // Read the same tokens as the CSS so this fallback stays local to the podium.
@@ -456,7 +461,7 @@ const SingleWinner = ({
       <Avatar src={p.avatar} name={p.username} size={128} className="mx-auto" />
 
       <div className="text-center">
-        <p className="mb-2 text-lg font-semibold text-[color:var(--color-accent)]">
+        <p className="mb-2 text-lg font-semibold text-field-ink lg:text-stage-value">
           {t("game:podium.firstPlace")}
         </p>
         <p className="text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-5xl">
@@ -466,11 +471,11 @@ const SingleWinner = ({
 
       <div
         className={clsx(
-          "flex flex-col items-center gap-2 rounded-lg bg-brand-accent px-6 py-4 text-center shadow-lg",
+          "flex flex-col items-center gap-2 rounded-theme bg-brand-accent px-6 py-4 text-center shadow-flat",
           accentText,
         )}
       >
-        <p className="text-sm font-semibold">
+        <p className={PEDESTAL_LABEL}>
           {t("game:podium.points")}
         </p>
         <p className="text-5xl font-bold tabular-nums">
@@ -630,7 +635,7 @@ const Podium = ({
               Behind the recap it would run unseen. */}
           <h2
             className={clsx(
-              "mb-2 max-w-full text-center text-xl font-bold wrap-anywhere hyphens-auto text-[color:var(--game-fg)] sm:mb-0 sm:text-3xl md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]",
+              "mb-2 max-w-full text-center text-xl font-bold wrap-anywhere hyphens-auto text-balance text-game-fg max-lg:leading-tight sm:mb-0 sm:text-3xl md:text-4xl lg:text-stage-title",
               !revisited && !recapPending && "anim-show",
             )}
           >
@@ -680,7 +685,8 @@ const Podium = ({
                     />
                     <p
                       className={clsx(
-                        "line-clamp-2 min-h-12 max-w-full text-center text-base font-bold wrap-anywhere text-[color:var(--game-fg)] sm:min-h-0 sm:text-2xl lg:text-[clamp(1.75rem,3.4vh,3.5rem)]",
+                        "line-clamp-2",
+                        PEDESTAL_NAME,
                         {
                           "anim-balanced": apparition >= 4 && !revisited,
                         },
@@ -688,7 +694,7 @@ const Podium = ({
                     >
                       {topThree[1].username}
                     </p>
-                    <div className="flex w-full flex-1 flex-col items-center gap-1 rounded-t-xl bg-brand-accent py-2 text-center shadow-2xl">
+                    <div className={PEDESTAL}>
                       <motion.div
                         variants={reveal.pop()}
                         initial="hidden"
@@ -698,12 +704,12 @@ const Podium = ({
                         <Medal rank={secondRank} />
                       </motion.div>
                       <div className="flex flex-col items-center">
-                        <p className={clsx("text-sm font-semibold", accentText)}>
+                        <p className={clsx(PEDESTAL_LABEL, accentText)}>
                           {t("game:podium.points")}
                         </p>
                         <p
                           className={clsx(
-                            "text-xl font-bold tabular-nums sm:text-3xl md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]",
+                            PEDESTAL_POINTS,
                             accentText,
                           )}
                         >
@@ -750,7 +756,7 @@ const Podium = ({
                   {/* The climax: same step as fanfare, haptics and confetti. */}
                   <motion.p
                     data-testid="podium-winner-name"
-                    className="min-h-12 max-w-full text-center text-base font-bold wrap-anywhere text-[color:var(--game-fg)] sm:min-h-0 sm:text-2xl lg:text-[clamp(1.75rem,3.4vh,3.5rem)]"
+                    className={PEDESTAL_NAME}
                     initial={{ opacity: 0 }}
                     animate={
                       apparition < 4
@@ -782,7 +788,7 @@ const Podium = ({
                       {topThree[0].username}
                     </span>
                   </motion.p>
-                  <div className="flex w-full flex-1 flex-col items-center gap-1 rounded-t-xl bg-brand-accent py-2 text-center shadow-2xl">
+                  <div className={PEDESTAL}>
                     <motion.div
                       variants={reveal.pop()}
                       initial="hidden"
@@ -792,12 +798,12 @@ const Podium = ({
                       <Medal rank={1} />
                     </motion.div>
                     <div className="flex flex-col items-center">
-                      <p className={clsx("text-sm font-semibold", accentText)}>
+                      <p className={clsx(PEDESTAL_LABEL, accentText)}>
                         {t("game:podium.points")}
                       </p>
                       <p
                         className={clsx(
-                          "text-xl font-bold tabular-nums sm:text-3xl md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]",
+                          PEDESTAL_POINTS,
                           accentText,
                         )}
                       >
@@ -837,7 +843,8 @@ const Podium = ({
                     />
                     <p
                       className={clsx(
-                        "line-clamp-2 min-h-12 max-w-full text-center text-base font-bold wrap-anywhere text-[color:var(--game-fg)] sm:min-h-0 sm:text-2xl lg:text-[clamp(1.75rem,3.4vh,3.5rem)]",
+                        "line-clamp-2",
+                        PEDESTAL_NAME,
                         {
                           "anim-balanced": apparition >= 4 && !revisited,
                         },
@@ -845,7 +852,7 @@ const Podium = ({
                     >
                       {topThree[2].username}
                     </p>
-                    <div className="flex w-full flex-1 flex-col items-center gap-1 rounded-t-xl bg-brand-accent py-2 text-center shadow-2xl">
+                    <div className={PEDESTAL}>
                       <motion.div
                         variants={reveal.pop()}
                         initial="hidden"
@@ -856,12 +863,12 @@ const Podium = ({
                       </motion.div>
 
                       <div className="flex flex-col items-center">
-                        <p className={clsx("text-sm font-semibold", accentText)}>
+                        <p className={clsx(PEDESTAL_LABEL, accentText)}>
                           {t("game:podium.points")}
                         </p>
                         <p
                           className={clsx(
-                            "text-xl font-bold tabular-nums sm:text-3xl md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]",
+                            PEDESTAL_POINTS,
                             accentText,
                           )}
                         >
@@ -896,7 +903,7 @@ const Podium = ({
                   }
                   className="relative mt-6 flex w-full flex-col px-4 lg:mt-0 lg:min-h-0 lg:max-w-md min-[1536px]:max-w-lg"
                 >
-                  <h3 className="mb-4 shrink-0 text-center text-lg font-semibold text-[color:var(--game-fg)]">
+                  <h3 className="mb-4 shrink-0 text-center text-lg font-semibold text-game-fg lg:text-stage-value">
                     {t("game:podium.ranking")}
                   </h3>
                   <div
@@ -925,7 +932,7 @@ const Podium = ({
                             name={player.username}
                             size={32}
                           />
-                          <span className="min-w-0 flex-1 font-bold text-[color:var(--game-fg)] lg:truncate" title={player.username}>
+                          <span className="min-w-0 flex-1 font-bold text-[color:var(--game-fg)] max-lg:line-clamp-2 max-lg:wrap-anywhere lg:truncate" title={player.username}>
                             {player.username}
                           </span>
                           <span className="shrink-0 font-bold tabular-nums text-[color:var(--game-fg)]">
@@ -941,7 +948,7 @@ const Podium = ({
                     </p>
                   )}
                   {!isDisplay && remaining > 0 && (
-                    <p data-testid="ranking-more" className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto hidden w-fit rounded-full border border-hairline bg-surface px-4 py-1 text-base font-semibold text-field-ink lg:block">
+                    <p data-testid="ranking-more" className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto hidden w-fit rounded-full border border-hairline bg-surface px-4 py-1 font-semibold text-field-ink lg:block lg:text-[clamp(1.125rem,2.2vh,1.75rem)]">
                       {t("game:leaderboard.andMore", { count: remaining })}
                     </p>
                   )}

@@ -266,16 +266,16 @@ const AnimatedErrorPage = ({
               id={headingId}
               ref={headingRef}
               tabIndex={-1}
-              className="text-2xl font-bold text-gray-800 outline-none"
+              className="text-2xl font-bold text-balance text-field-ink outline-none"
             >
               {resolvedTitle}
             </h1>
             {resolvedDescription && (
-              <p className="text-sm text-gray-500">{resolvedDescription}</p>
+              <p className="text-sm text-field-ink/70">{resolvedDescription}</p>
             )}
           </div>
 
-          <p className="text-base font-medium text-gray-600 italic">
+          <p className="text-base font-medium text-balance text-field-ink/70">
             {quote}
           </p>
 
@@ -286,7 +286,7 @@ const AnimatedErrorPage = ({
                 onClick={() => setDetailOpen((v) => !v)}
                 aria-expanded={detailOpen}
                 aria-controls={detailId}
-                className="mx-auto flex min-h-11 items-center gap-1 rounded-md px-3 text-sm text-gray-400 transition-colors hover:text-gray-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                className="mx-auto flex min-h-11 items-center gap-1 rounded-lg px-3 text-sm text-field-ink/70 transition-colors hover:text-field-ink"
               >
                 <ChevronDown
                   className={clsx(
@@ -299,7 +299,7 @@ const AnimatedErrorPage = ({
               {detailOpen && (
                 <pre
                   id={detailId}
-                  className="mt-2 max-h-48 overflow-auto rounded-md bg-gray-100 px-3 py-2 text-left font-mono text-xs break-words whitespace-pre-wrap text-gray-500"
+                  className="mt-2 max-h-48 overflow-auto rounded-lg bg-field-cream px-3 py-2 text-left font-mono text-xs break-words whitespace-pre-wrap text-field-ink/70"
                 >
                   {detail}
                 </pre>

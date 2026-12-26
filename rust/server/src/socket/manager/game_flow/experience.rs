@@ -154,6 +154,7 @@ pub fn build_selected_modes_snapshot(
         team_mode: Some(validated_team_mode),
         klassen: Some(validated_klassen),
         end_screen: Some(validated_end_screen),
+        round_recap: None,
         participant_cap: player_cap,
         experience_mode: validated_experience_mode,
         team_assignment,

@@ -1,7 +1,11 @@
+import Button from "@razzoozle/web/components/Button"
+import { fieldClasses } from "@razzoozle/web/components/Input"
+import Select from "@razzoozle/web/components/Select"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { reconcileWortartenTokens, tokensMatchSentence } from "@razzoozle/web/features/quizz/wortartenTokens"
-import { useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { EditorCard, FieldIssue } from "./editorParts"
 
 // Fixed German POS label set (v1). Matches rust/protocol/src/quizz.rs — the
 // server evaluates `answerText` against these EXACT strings via `posSet`, so
@@ -22,6 +26,8 @@ const QuestionEditorWortarten = () => {
   const { t } = useTranslation("quizz")
   const sentenceId = useId()
   const [toastError, setToastError] = useState<string>("")
+  const warningTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(warningTimer.current), [])
 
   const sentence = currentQuestion.sentence ?? ""
   const tokens = currentQuestion.tokens ?? []
@@ -66,7 +72,8 @@ const QuestionEditorWortarten = () => {
             "Mindestens ein Wort muss aktiv sein",
           ),
         )
-        setTimeout(() => setToastError(""), 3000)
+        clearTimeout(warningTimer.current)
+        warningTimer.current = setTimeout(() => setToastError(""), 3000)
         return
       }
 
@@ -86,9 +93,9 @@ const QuestionEditorWortarten = () => {
   }
 
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]">
-      <div className="flex flex-col gap-3">
-        <label htmlFor={sentenceId} className="text-sm font-semibold text-ink">
+    <EditorCard title={t("quizz:type.wortarten")}>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={sentenceId} className="block text-sm font-medium text-ink-muted">
           {t("quizz:wortarten.sentence")}
         </label>
         <textarea
@@ -101,121 +108,88 @@ const QuestionEditorWortarten = () => {
           }}
           onBlur={() => { sentenceEdit.current = null }}
           placeholder={t("quizz:wortarten.sentencePlaceholder")}
-          className="rounded-lg border border-hairline bg-surface px-3 py-2 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-          rows={3}
+          data-field-message={`${sentenceId}-issue`}
+          className={`px-3 placeholder:font-normal aria-invalid:border-status-offline-text ${fieldClasses}`}
+          rows={2}
         />
+        <FieldIssue id={`${sentenceId}-issue`} path={["sentence"]} />
       </div>
 
       {tokensOutdated && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-status-pending-bg px-3 py-2 text-sm text-status-pending-text">
           <p role="status">{t("quizz:wortarten.tokensOutdated")}</p>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => {
               sentenceEdit.current = null
               updateSentence(sentence)
             }}
-            className="min-h-11 rounded-lg border border-hairline bg-surface px-3 font-semibold text-ink hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
           >
             {t("quizz:wortarten.rebuildTokens")}
-          </button>
+          </Button>
         </div>
       )}
 
       {tokens.length > 0 && (
-        <div className="flex flex-col gap-3">
-          <p className="text-sm font-semibold text-ink">
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-medium text-ink-muted">
             {t("quizz:wortarten.tokensLabel")}
           </p>
 
           {toastError && (
-            <div
-              className="rounded-lg border border-hairline bg-status-offline-bg px-3 py-2 text-sm text-status-offline-text"
+            <p
+              className="rounded-lg bg-status-offline-bg px-3 py-2 text-sm text-status-offline-text"
               role="alert"
             >
               {toastError}
-            </div>
+            </p>
           )}
 
-          <div className="flex flex-col gap-2">
-            {tokens.map((token, i) => {
-              const isDisabled = disabledTokens.includes(i)
-              return (
-                <div
-                  key={i}
-                  className={`flex flex-wrap items-center gap-3 rounded-lg border border-hairline bg-surface px-3 py-2 ${
-                    isDisabled ? "opacity-50" : ""
+          {tokens.map((token, i) => {
+            const isDisabled = disabledTokens.includes(i)
+            const issueId = `${sentenceId}-word-${i}-issue`
+            return (
+              <div key={i} className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`min-w-0 basis-full font-semibold wrap-anywhere lg:flex-1 lg:basis-0 ${
+                    isDisabled ? "text-ink-subtle line-through" : "text-ink"
                   }`}
                 >
-                  <span
-                    className={`min-w-0 basis-full font-semibold wrap-anywhere lg:flex-1 lg:basis-0 ${
-                      isDisabled
-                        ? "text-ink-muted"
-                        : "text-ink"
-                    }`}
-                  >
-                    {token}
-                  </span>
-                  <select
-                    data-testid={`wortarten-editor-pos-${i}`}
-                    value={solutions[i] ?? -1}
-                    onChange={(e) => handlePosChange(i, Number(e.target.value))}
-                    aria-label={`${t("quizz:wortarten.selectLabel")}: ${token}`}
-                    disabled={isDisabled}
-                    className={`min-h-11 min-w-11 flex-1 rounded-lg border border-hairline bg-surface py-2 pr-9 pl-2 text-sm lg:flex-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] aria-invalid:border-status-offline-text ${
-                      isDisabled
-                        ? "cursor-not-allowed text-ink-muted"
-                        : "text-ink"
-                    }`}
-                  >
-                    <option value={-1}>{t("quizz:wortarten.selectLabel")}</option>
-                    {posOptions.map((label, idx) => (
-                      <option key={idx} value={idx}>
-                        {t(`quizz:wortarten.pos.${label}`, label)}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    data-testid={`wortarten-editor-disable-${i}`}
-                    onClick={() => handleToggleDisable(i)}
-                    aria-label={
-                      isDisabled
-                        ? t(
-                            "quizz:wortarten.enableTokenLabel",
-                            "Wort aktivieren",
-                          )
-                        : t(
-                            "quizz:wortarten.disableTokenLabel",
-                            "Wort deaktivieren",
-                          )
-                    }
-                    className={`flex size-11 shrink-0 items-center justify-center rounded-lg border border-hairline text-sm font-semibold transition-colors ${
-                      isDisabled
-                        ? "bg-surface-3 text-ink hover:bg-surface-4"
-                        : "bg-surface text-ink hover:bg-surface-2"
-                    } focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]`}
-                    title={
-                      isDisabled
-                        ? t(
-                            "quizz:wortarten.enableTokenLabel",
-                            "Wort aktivieren",
-                          )
-                        : t(
-                            "quizz:wortarten.disableTokenLabel",
-                            "Wort deaktivieren",
-                          )
-                    }
-                  >
-                    {isDisabled ? "✓" : "—"}
-                  </button>
-                </div>
-              )
-            })}
-          </div>
+                  {token}
+                </span>
+                <Select
+                  data-testid={`wortarten-editor-pos-${i}`}
+                  data-field-message={issueId}
+                  value={solutions[i] ?? -1}
+                  onChange={(e) => handlePosChange(i, Number(e.target.value))}
+                  aria-label={`${t("quizz:wortarten.selectLabel")}: ${token}`}
+                  disabled={isDisabled}
+                  className="min-w-0 flex-1 lg:w-48 lg:flex-none aria-invalid:border-status-offline-text"
+                >
+                  <option value={-1}>{t("quizz:wortarten.selectLabel")}</option>
+                  {posOptions.map((label, idx) => (
+                    <option key={idx} value={idx}>
+                      {t(`quizz:wortarten.pos.${label}`, label)}
+                    </option>
+                  ))}
+                </Select>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="shrink-0 lg:w-36"
+                  data-testid={`wortarten-editor-disable-${i}`}
+                  onClick={() => handleToggleDisable(i)}
+                >
+                  {t(isDisabled ? "quizz:wortarten.enableTokenLabel" : "quizz:wortarten.disableTokenLabel")}
+                </Button>
+                <FieldIssue id={issueId} path={["solutions", i]} className="basis-full text-status-offline-text" />
+              </div>
+            )
+          })}
         </div>
       )}
-    </div>
+    </EditorCard>
   )
 }
 

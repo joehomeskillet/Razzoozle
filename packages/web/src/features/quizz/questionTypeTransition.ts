@@ -313,9 +313,13 @@ function projectType(
   next: QuestionTypeKey,
   options?: TypePatchOptions,
 ): Partial<Question> {
+  // "True" and "False" are no answers to another type of question, except in a poll.
+  const source = current.type === "boolean" && next !== "boolean" && next !== "poll"
+    ? { ...current, answers: undefined, solutions: undefined }
+    : current
   return {
     ...clearedTypeFields(),
-    ...specificFields(current, next, options),
+    ...specificFields(source, next, options),
   }
 }
 

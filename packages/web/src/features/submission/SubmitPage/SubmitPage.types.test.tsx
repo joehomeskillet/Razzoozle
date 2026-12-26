@@ -8,7 +8,7 @@ import SubmitPage from "./SubmitPage"
 const config = vi.hoisted(() => ({ excludeTypes: [] as string[] }))
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "de" } }),
 }))
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => ({ socket: { emit: vi.fn() } }),
@@ -16,9 +16,6 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 }))
 vi.mock("@razzoozle/web/features/theme/store", () => ({
   useThemeStore: () => ({ theme: {} }),
-}))
-vi.mock("@razzoozle/web/components/LanguageSwitcher", () => ({
-  default: () => null,
 }))
 vi.mock("@razzoozle/web/features/submission/QuestionMarksField", () => ({
   default: () => null,
@@ -41,6 +38,11 @@ vi.mock(
 it("names the type section once, because the selector has no visible label", () => {
   const html = renderToStaticMarkup(<SubmitPage />)
   expect(html.split("quizz:question.config.questionType")).toHaveLength(2)
+})
+
+it("gives the language combobox a translated accessible name", () => {
+  const html = renderToStaticMarkup(<SubmitPage />)
+  expect(html).toMatch(/<button[^>]*role="combobox"[^>]*aria-label="common:language.label"/)
 })
 
 it("offers only the types with inputs and renders section labels without uppercase", () => {

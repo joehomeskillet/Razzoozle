@@ -124,7 +124,7 @@ describe("ConfigSchueler compact footer (WP wp-b-3)", () => {
     expect(html).toContain('aria-label="manager:schueler.create"')
     expect(html).toContain("h-11")
     expect(html).toContain("w-11")
-    expect(html).toContain("bg-[var(--color-primary)]")
+    expect(html).toContain("bg-brand-primary")
   })
 
   it("projects aria-haspopup + aria-controls pointing at the create dialog title", () => {
@@ -165,6 +165,6 @@ describe("ConfigSchueler compact footer (WP wp-b-3)", () => {
       "schueler-create-many",
       "schueler-create",
     ])
-    expect(html.match(/ bg-\[var\(--color-primary\)\]/g)).toHaveLength(1)
+    expect(html.match(/ bg-brand-primary/g)).toHaveLength(1)
   })
 })

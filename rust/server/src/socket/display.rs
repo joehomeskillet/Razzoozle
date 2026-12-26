@@ -8,7 +8,7 @@ use lazy_static::lazy_static;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::{ExperienceMode, GameUpdateQuestion};
-use razzoozle_protocol::results_display::DisplayPairSuccessPayload;
+use razzoozle_protocol::results_display::{DisplayLobbyPlayer, DisplayLobbyPlayers, DisplayPairSuccessPayload};
 use socketioxide::extract::{Data, SocketRef, TryData};
 use socketioxide::SocketIo;
 use std::collections::HashMap;
@@ -331,7 +331,11 @@ pub(super) fn emit_paused(socket: &SocketRef, game: &Game) {
 
 fn recap_payload(game: &Game) -> Option<serde_json::Value> {
     game.display_recap.map(|(step, paused)| {
-        serde_json::json!({ "gameId": game.game_id, "step": step, "paused": paused })
+        let mut data = serde_json::json!({ "gameId": game.game_id, "step": step, "paused": paused });
+        if game.engine.phase == GamePhase::ShowRoundRecap {
+            data["round"] = serde_json::json!(game.engine.current_question_index + 1);
+        }
+        data
     })
 }
 
@@ -346,12 +350,44 @@ pub(super) fn emit_recap(socket: &SocketRef, game: &Game) {
 /// Number of award cards in the finale the host has received, 0 before it.
 fn recap_card_count(game: &Game) -> usize {
     match &game.last_manager_status {
+        Some((razzoozle_protocol::status::Status::ShowRoundRecap, data)) => data
+            .get("roundRecap")
+            .and_then(|awards| awards.as_array())
+            .map_or(0, |awards| awards.len().min(3)),
         Some((razzoozle_protocol::status::Status::Finished, data)) => data
             .pointer("/recap/superlatives")
             .and_then(|awards| awards.as_array())
             .map_or(0, Vec::len),
         _ => 0,
     }
+}
+
+fn lobby_players(game: &Game) -> Option<DisplayLobbyPlayers> {
+    (game.engine.phase == GamePhase::ShowRoom).then(|| DisplayLobbyPlayers {
+        players: game.players.iter().map(|player| DisplayLobbyPlayer {
+            id: status_emit::display_player_id(&game.host_token, &player.client_id),
+            username: player.username.clone(),
+            avatar: Game::projector_avatar(player.avatar.as_deref()),
+            team_id: player.team_id.clone(),
+        }).collect(),
+    })
+}
+
+pub(super) fn emit_lobby_players(socket: &SocketRef, game: &Game) {
+    if let Some(roster) = lobby_players(game) {
+        socket.emit(constants::display::LOBBY_PLAYERS, &roster).ok();
+    }
+}
+
+pub(super) fn broadcast_lobby_players(io: &SocketIo, game: &Game) {
+    let Some(roster) = lobby_players(game) else { return };
+    let room = format!("display:{}", game.game_id);
+    let manager = game.manager_socket_id.parse().ok().and_then(|sid| io.get_socket(sid));
+    let displays = match manager {
+        Some(manager) => manager.to(room),
+        None => io.to(room),
+    };
+    displays.emit(constants::display::LOBBY_PLAYERS, &roster).ok();
 }
 
 /// Late-join hydration (WP-6): send the current game state to a display that has
@@ -409,6 +445,7 @@ fn emit_join_snapshot(socket: &SocketRef, game: &Game, was_display_member: bool)
                     &status_emit::classic_display_snapshot(game),
                 )
                 .ok();
+            emit_lobby_players(socket, game);
             // Displays already in the room got the Classic finale as a transition.
             if game.final_results_projection.is_some() {
                 let transition =
@@ -876,12 +913,21 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     warn!("display:setRecap denied: gameId={game_id} check=host_socket_or_proof");
                     return;
                 }
+                let round = (game.engine.phase == GamePhase::ShowRoundRecap)
+                    .then_some(game.engine.current_question_index as u64 + 1);
+                if payload.get("round").and_then(|value| value.as_u64()) != round {
+                    return;
+                }
                 let cards = recap_card_count(&game) as u64;
                 if cards == 0 {
                     return;
                 }
                 // After the cards come the final cue and then the podium.
+                let paused = paused && (round.is_none() || step < cards);
                 game.display_recap = Some((step.min(cards + 1), paused));
+                if round.is_some() {
+                    game.pause_resume.notify_waiters();
+                }
                 if let Some(payload) = recap_payload(&game) {
                     ctx.io
                         .to(format!("display:{game_id}"))
@@ -1701,11 +1747,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn paired_displays_receive_no_player_broadcast_or_private_experience_data() {
+    async fn paired_displays_receive_only_projected_lobby_players_and_public_experience_data() {
         use razzoozle_engine::state::GamePhase;
         use razzoozle_protocol::status::GameStatus;
+        use constants::display::LOBBY_PLAYERS;
 
-        let fixture = DisplayFixture::new(3, false).await;
+        let fixture = DisplayFixture::new(4, false).await;
         let player_socket_id = fixture.sockets[1].id.to_string();
         let game_ref = {
             let mut registry = fixture.registry.write().await;
@@ -1714,6 +1761,7 @@ mod tests {
         };
         {
             let mut game = game_ref.lock().unwrap();
+            game.selected_modes.team_mode = Some(true);
             game.add_player(
                 player_socket_id.clone(),
                 "private-client".into(),
@@ -1730,12 +1778,23 @@ mod tests {
             }
         }
         fixture.sockets[1].join(fixture.game_id.clone()).unwrap();
-        fixture.join_by_pin(2).await;
+        fixture.clients[2]
+            .emit(constants::display::PIN_JOIN, json!({ "pin": fixture.pin }))
+            .await;
+        let events = wait_for(&fixture.clients[2], constants::display::PAIR_SUCCESS).await;
+        let initial = &payload(&events, LOBBY_PLAYERS).unwrap()["players"][0];
+        let position_id = initial["id"].as_str().unwrap();
+        assert!(!position_id.is_empty());
+        assert_ne!(position_id, player_socket_id);
+        assert_ne!(position_id, "private-client");
+        assert_eq!(initial, &json!({
+            "id": position_id, "username": "Alice", "teamId": "red", "avatar": null
+        }));
 
         fixture.clients[1]
             .emit(
                 constants::player::SET_AVATAR,
-                json!({ "avatar": "dicebear:example" }),
+                json!({ "avatar": "dicebear:bottts:example" }),
             )
             .await;
         let events = wait_for(&fixture.clients[1], constants::player::UPDATE_LEADERBOARD).await;
@@ -1744,7 +1803,7 @@ mod tests {
             roster["leaderboard"],
             json!([{
                 "id": player_socket_id, "username": "Alice", "connected": true,
-                "points": 0, "streak": 0, "teamId": "red", "avatar": "dicebear:example"
+                "points": 0, "streak": 0, "teamId": "red", "avatar": "dicebear:bottts:example"
             }])
         );
         let events = wait_for(&fixture.clients[0], constants::manager::NEW_PLAYER).await;
@@ -1752,6 +1811,44 @@ mod tests {
             .unwrap()
             .get("identifierHash")
             .is_none());
+
+        fixture.sockets[2].emit("test:sentinel", &true).unwrap();
+        let events = wait_for(&fixture.clients[2], "test:sentinel").await;
+        assert_eq!(payload(&events, LOBBY_PLAYERS), Some(&json!({ "players": [{
+            "id": position_id, "username": "Alice", "teamId": "red", "avatar": "dicebear:bottts:example"
+        }] })));
+        assert!(payload(&events, constants::player::UPDATE_LEADERBOARD).is_none());
+
+        fixture.clients[1]
+            .emit(constants::player::SELECT_TEAM, json!({ "teamId": "blue" }))
+            .await;
+        let events = wait_for(&fixture.clients[2], LOBBY_PLAYERS).await;
+        assert_eq!(payload(&events, LOBBY_PLAYERS).unwrap()["players"][0]["teamId"], "blue");
+        let after_team_change = payload(&events, LOBBY_PLAYERS).unwrap().clone();
+
+        for name in ["Ben", "Beni"] {
+            fixture.clients[3].emit(constants::player::LOGIN, json!({
+                "gameId": fixture.game_id, "data": { "username": name }
+            })).await;
+            let events = wait_for(&fixture.clients[2], LOBBY_PLAYERS).await;
+            assert_eq!(payload(&events, LOBBY_PLAYERS).unwrap()["players"][1]["username"], name);
+            fixture.clients[3].emit(constants::player::LEAVE, json!({})).await;
+            let events = wait_for(&fixture.clients[2], LOBBY_PLAYERS).await;
+            assert_eq!(payload(&events, LOBBY_PLAYERS), Some(&after_team_change));
+        }
+        {
+            use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
+            let restored = game_from_snapshot(&game_to_snapshot(&game_ref.lock().unwrap())).unwrap();
+            emit_join_snapshot(&fixture.sockets[2], &restored, true);
+        }
+        let events = wait_for(&fixture.clients[2], LOBBY_PLAYERS).await;
+        assert_eq!(payload(&events, LOBBY_PLAYERS), Some(&after_team_change));
+
+        fixture.clients[2].emit(constants::display::PIN_JOIN, json!({
+            "gameId": fixture.game_id, "pin": fixture.pin,
+        })).await;
+        let events = wait_for(&fixture.clients[2], constants::display::PAIR_SUCCESS).await;
+        assert_eq!(payload(&events, LOBBY_PLAYERS), Some(&after_team_change));
 
         let question: GameStatus = serde_json::from_value(json!({
             "name": "SHOW_QUESTION",
@@ -1779,9 +1876,11 @@ mod tests {
                 experience_id = data["players"][0]["playerId"].as_str().unwrap().to_owned();
                 assert!(!experience_id.is_empty());
             } else {
-                assert_eq!(data["state"]["teams"][0]["members"], json!([experience_id]));
+                assert!(data["state"]["teams"].as_array().unwrap().iter()
+                    .any(|team| team["members"] == json!([experience_id])));
             }
             assert!(payload(&events, constants::player::UPDATE_LEADERBOARD).is_none());
+            assert!(payload(&events, LOBBY_PLAYERS).is_none());
             assert!(payload(&events, constants::game::STATUS).is_none());
             let wire = serde_json::to_string(&events).unwrap();
             for private in [
@@ -2239,6 +2338,7 @@ mod tests {
         });
         let round_recap = GameStatus::ShowRoundRecap(ShowRoundRecapData {
             round_recap: vec![],
+            round: None,
         });
         let finished = GameStatus::Finished(FinishedData {
             subject: "Subject".into(),
@@ -2302,7 +2402,7 @@ mod tests {
                 "SHOW_QUESTION",
                 None,
             ),
-            // The round recap goes to the manager alone.
+            // An old recap without a round number was manager-only.
             (
                 vec![(true, &question), (false, &round_recap)],
                 "SHOW_QUESTION",

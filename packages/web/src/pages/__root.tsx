@@ -31,8 +31,8 @@ const slotFromPath = (pathname: string): BackdropSlot => {
 }
 
 // Presenter surfaces (beamer/TV): the projected game stage at /party/manager
-// and the kiosk /display routes. These get the star-brand backdrop in its
-// calmer "stage" dosage; the admin console (/manager/*) keeps the academy
+// and the kiosk /display routes. These get the brand backdrop in its "stage"
+// form, the two large eyes; the admin console (/manager/*) keeps the academy
 // default — it is a working surface, not a brand stage.
 const isStagePath = (pathname: string) =>
   pathname.startsWith("/party/manager") || pathname.startsWith("/display")
@@ -89,6 +89,7 @@ export const ThemedBackdrop = () => {
         speed={cfg?.speed}
         intensity={cfg?.intensity}
         iconCount={cfg?.iconCount}
+        color={stage ? cfg?.color : undefined}
       />
       {safeCss && <style>{safeCss}</style>}
     </>

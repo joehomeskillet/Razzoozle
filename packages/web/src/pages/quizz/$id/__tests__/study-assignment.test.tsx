@@ -567,6 +567,9 @@ it("shows a sending status and blocks replay while an assignment retry is in fli
       readText(element).includes(errors.game.submitRetry),
   )
   expect(retry).toBeDefined()
+  // Sending again is the way on, so it carries the one primary button.
+  expect(retry!.getAttribute("class")).toContain("button-primary")
+  expect(button(common.home)!.getAttribute("class")).toContain("button-stage")
   await flushAct(() => reactClick(retry!))
 
   expect(readText(container)).toContain(game.sending)
@@ -578,10 +581,7 @@ it("shows a sending status and blocks replay while an assignment retry is in fli
   ok(sending)
   const sendingProps = reactProps(sending)
   ok(sendingProps)
-  expect(sendingProps.style).toEqual({
-    "--game-fg": "var(--color-field-ink)",
-    color: "var(--game-fg)",
-  })
+  expect(sendingProps.className).toContain("text-field-ink")
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
     "/api/quizz/quiz-a/solo-score",
   ])

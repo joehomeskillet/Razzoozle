@@ -2,6 +2,8 @@ import clsx from "clsx"
 import { useId } from "react"
 import { useTranslation } from "react-i18next"
 
+import { STAGE_TITLE } from "@razzoozle/web/features/game/utils/answers"
+
 export interface FinalStandingsRow {
   username: string
   points: number
@@ -33,7 +35,7 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
     >
       <h2
         id={headingId}
-        className="text-field-ink shrink-0 text-center text-3xl font-bold md:text-5xl"
+        className={`shrink-0 ${STAGE_TITLE}`}
       >
         {t("game:finalResults.overall")}
       </h2>
@@ -57,7 +59,11 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
           <li
             key={`${row.rank}-${row.username}`}
             data-testid={`final-standings-row-${row.rank}`}
-            className="text-field-ink flex min-h-11 items-center gap-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-2 text-base font-semibold sm:gap-4 sm:px-4 sm:text-xl"
+            className={clsx(
+              "flex min-h-11 items-center gap-2 rounded-theme border border-hairline bg-surface px-3 py-2 text-base font-semibold text-field-ink sm:gap-4 sm:px-4 sm:text-xl lg:leading-tight",
+              // Two columns of a whole class only fit a projector with the smallest readable size.
+              twoColumns ? "lg:text-[clamp(1.25rem,2.2vh,1.75rem)]" : "lg:text-stage-value",
+            )}
           >
             <span className="min-w-7 shrink-0 font-bold tabular-nums sm:min-w-10">
               <span className="sr-only">

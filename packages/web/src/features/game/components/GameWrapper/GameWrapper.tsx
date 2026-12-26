@@ -137,6 +137,11 @@ const GameWrapper = ({
     setStickyActionCount((count) => Math.max(0, count + (active ? 1 : -1)))
   }, [])
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const unlockNext = useCallback(() => {
+    if (timeoutRef.current !== null) clearTimeout(timeoutRef.current)
+    timeoutRef.current = null
+    setIsDisabled(false)
+  }, [])
 
   // Unlock audio on first user gesture (bypass browser autoplay policy)
   useAudioUnlock()
@@ -219,7 +224,7 @@ const GameWrapper = ({
 
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
     toast.error(t(message))
-    setIsDisabled(false)
+    unlockNext()
   })
 
   // In-game reconnect feedback: when a dropped player rejoins mid-quiz the
@@ -240,12 +245,12 @@ const GameWrapper = ({
   useEffect(() => {
     // Clear any pending timeout when status changes (action succeeded) or the
     // connection was replaced (a click lost with the old one can be repeated)
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current)
+    unlockNext()
+    return () => {
+      if (timeoutRef.current !== null) clearTimeout(timeoutRef.current)
       timeoutRef.current = null
     }
-    setIsDisabled(false)
-  }, [statusName, ready])
+  }, [statusName, ready, unlockNext])
 
   // Preload the "champions" sting while the players answer: the result that may
   // need it comes next, and the lobby stays light.
@@ -263,20 +268,16 @@ const GameWrapper = ({
   )
 
   const handleNext = (event: MouseEvent<HTMLButtonElement>) => {
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current)
-    }
+    if (timeoutRef.current !== null) return
 
     setIsDisabled(true)
     // Arm a timeout: if no new status arrives within ~5s, re-enable the button
     // so the host can retry instead of being permanently stuck. Clear the
     // timeout if statusName changes (status effect above handles it).
-    timeoutRef.current = setTimeout(() => {
-      setIsDisabled(false)
-      timeoutRef.current = null
-    }, 5000)
+    const timeout = setTimeout(unlockNext, 5000)
+    timeoutRef.current = timeout
     void onNext?.(event)?.then((sent) => {
-      if (!sent) setIsDisabled(false)
+      if (!sent && timeoutRef.current === timeout) unlockNext()
     })
   }
 
@@ -418,7 +419,7 @@ const GameWrapper = ({
                 >
                   <div className="flex shrink-0 justify-start">
                     {questionProgress && (
-                      <div className="flex items-center gap-1 text-sm font-semibold text-[color:var(--game-fg)]">
+                      <div className="flex items-center gap-1 text-sm font-semibold tabular-nums text-game-fg">
                         <span>{t("game:questionPrefix")}</span>
                         <span>{questionProgress}</span>
                       </div>
@@ -471,16 +472,16 @@ const GameWrapper = ({
                     )}
                   >
                     {questionProgress && (
-                      <div className="flex min-h-11 items-center rounded-lg bg-surface px-1 text-lg font-bold text-ink sm:px-4">
+                      <div className="flex min-h-11 items-center rounded-lg bg-surface px-1 text-lg font-bold tabular-nums text-field-ink sm:px-4">
                         {questionProgress}
                       </div>
                     )}
                     <Button
-                      variant="secondary"
+                      variant="stage"
                       size="sm"
                       onClick={toggleAuto}
                       aria-pressed={autoOn}
-                      className={clsx("min-h-11 duration-150 max-sm:px-2", {
+                      className={clsx("max-sm:px-2", {
                         "border-accent-tint bg-accent-tint! text-accent-contrast hover:border-accent-contrast":
                           autoOn,
                       })}
@@ -536,14 +537,14 @@ const GameWrapper = ({
                       <SimControl />
                     )}
                     <Button
-                      variant="secondary"
+                      variant="stage"
                       size="icon"
                       className="max-sm:hidden"
                       onClick={toggleFullscreen}
                       title={t("game:controls.fullscreen")}
                       aria-label={t("game:controls.fullscreen")}
                     >
-                      <Maximize className="size-5" aria-hidden />
+                      <Maximize aria-hidden />
                     </Button>
                   </div>
 
@@ -565,9 +566,8 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className={clsx("h-auto min-h-11 min-w-11 px-5 max-sm:px-2", {
-                            "pointer-events-none": isDisabled,
-                          })}
+                          className="max-sm:px-2 aria-disabled:opacity-60"
+                          aria-disabled={isDisabled}
                           onClick={handleNext}
                         >
                           {t(next)}
@@ -578,12 +578,12 @@ const GameWrapper = ({
                       <Button
                         ref={exitButtonRef}
                         aria-label={t("common:exit")}
-                        variant="secondary"
+                        variant="stage"
                         size="sm"
-                        className="min-h-11 min-w-11 shrink-0"
+                        className="shrink-0"
                         onClick={onBack}
                       >
-                        <LogOut className="size-5" aria-hidden />
+                        <LogOut aria-hidden />
                         <span className="sr-only sm:not-sr-only">
                           {t("common:exit")}
                         </span>
@@ -612,7 +612,7 @@ const GameWrapper = ({
                 >
                   <div className="flex shrink-0 justify-start p-0">
                     {questionProgress && (
-                      <div className="flex min-h-11 items-center rounded-lg bg-surface px-4 text-lg font-bold text-ink">
+                      <div className="flex min-h-11 items-center rounded-lg bg-surface px-4 text-lg font-bold tabular-nums text-field-ink">
                         {questionProgress}
                       </div>
                     )}
@@ -626,14 +626,14 @@ const GameWrapper = ({
                       />
                     )}
                     <Button
-                      variant="secondary"
+                      variant="stage"
                       size="icon"
                       className="max-sm:hidden"
                       onClick={toggleFullscreen}
                       title={t("game:controls.fullscreen")}
                       aria-label={t("game:controls.fullscreen")}
                     >
-                      <Maximize className="size-5" aria-hidden />
+                      <Maximize aria-hidden />
                     </Button>
                     {statusName !== STATUS.FINISHED &&
                       statusName !== STATUS.SHOW_ROUND_RECAP &&
@@ -642,9 +642,8 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className={clsx("min-h-11 px-5", {
-                            "pointer-events-none": isDisabled,
-                          })}
+                          className="aria-disabled:opacity-60"
+                          aria-disabled={isDisabled}
                           onClick={handleNext}
                         >
                           {t(next)}
@@ -654,12 +653,11 @@ const GameWrapper = ({
                       <Button
                         ref={exitButtonRef}
                         aria-label={t("common:exit")}
-                        variant="secondary"
+                        variant="stage"
                         size="sm"
-                        className="min-h-11"
                         onClick={onBack}
                       >
-                        <LogOut className="size-5" aria-hidden />
+                        <LogOut aria-hidden />
                         <span className="hidden sm:inline">
                           {t("common:exit")}
                         </span>
@@ -683,19 +681,17 @@ const GameWrapper = ({
                   >
                     {questionProgress && (
                       <div
-                        className={clsx(
-                          "flex min-h-11 items-center rounded-lg px-1 text-lg font-bold text-ink sm:px-4",
-                        )}
+                        className="flex min-h-11 items-center rounded-lg px-1 text-lg font-bold tabular-nums text-field-ink sm:px-4"
                       >
                         {questionProgress}
                       </div>
                     )}
                     <Button
-                      variant="secondary"
+                      variant="stage"
                       size="sm"
                       onClick={toggleAuto}
                       aria-pressed={autoOn}
-                      className={clsx("min-h-11 duration-150 max-sm:px-2", {
+                      className={clsx("max-sm:px-2", {
                         "border-accent-tint bg-accent-tint! text-accent-contrast hover:border-accent-contrast":
                           autoOn,
                       })}
@@ -749,14 +745,14 @@ const GameWrapper = ({
                       <SimControl />
                     )}
                     <Button
-                      variant="secondary"
+                      variant="stage"
                       size="icon"
                       className="max-sm:hidden"
                       onClick={toggleFullscreen}
                       title={t("game:controls.fullscreen")}
                       aria-label={t("game:controls.fullscreen")}
                     >
-                      <Maximize className="size-5" aria-hidden />
+                      <Maximize aria-hidden />
                     </Button>
                   </div>
 
@@ -777,9 +773,8 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className={clsx("h-auto min-h-11 min-w-11 px-5 max-sm:px-2", {
-                            "pointer-events-none": isDisabled,
-                          })}
+                          className="max-sm:px-2 aria-disabled:opacity-60"
+                          aria-disabled={isDisabled}
                           onClick={handleNext}
                         >
                           {t(next)}
@@ -790,12 +785,12 @@ const GameWrapper = ({
                       <Button
                         ref={exitButtonRef}
                         aria-label={t("common:exit")}
-                        variant="secondary"
+                        variant="stage"
                         size="sm"
-                        className="min-h-11 min-w-11 shrink-0"
+                        className="shrink-0"
                         onClick={onBack}
                       >
-                        <LogOut className="size-5" aria-hidden />
+                        <LogOut aria-hidden />
                         <span className="sr-only sm:not-sr-only">
                           {t("common:exit")}
                         </span>
@@ -888,11 +883,11 @@ const GameWrapper = ({
                   data-testid="player-footer"
                   className="sticky bottom-0 z-50 flex shrink-0 items-center justify-between bg-[var(--footer-bg)] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-lg font-bold text-[var(--footer-text)]"
                 >
-                  <p className="text-[var(--footer-text)]">
+                  <p className="min-w-0 flex-1 truncate text-[var(--footer-text)]" title={player.username}>
                     {player.username}
                   </p>
                   {!hidePlayerPoints && (
-                    <div className="rounded-lg border border-hairline bg-surface px-3 py-1 text-lg text-field-ink tabular-nums">
+                    <div className="shrink-0 rounded-lg border border-hairline bg-surface px-3 py-1 text-lg text-field-ink tabular-nums">
                       {player.points}
                     </div>
                   )}

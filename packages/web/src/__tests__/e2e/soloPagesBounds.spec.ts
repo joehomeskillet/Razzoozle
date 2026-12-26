@@ -12,6 +12,11 @@ import common from "../../locales/de/common.json" with { type: "json" }
 import errors from "../../locales/de/errors.json" with { type: "json" }
 import results from "../../locales/de/results.json" with { type: "json" }
 import frenchGame from "../../locales/fr/game.json" with { type: "json" }
+import englishGame from "../../locales/en/game.json" with { type: "json" }
+import spanishGame from "../../locales/es/game.json" with { type: "json" }
+import italianGame from "../../locales/it/game.json" with { type: "json" }
+import chineseGame from "../../locales/zh/game.json" with { type: "json" }
+import manager from "../../locales/de/manager.json" with { type: "json" }
 import { DEFAULT_THEME } from "../../../../common/src/types/theme"
 import { contrastRatio } from "../../features/manager/components/console/contrast"
 
@@ -61,15 +66,27 @@ test.beforeAll(async () => {
         load(id) {
           if (id === `\0${SOCKET}`) return `
             import { useEffect } from "react"
+            import { io } from "socket.io-client"
             import { EVENTS } from "@razzoozle/common/constants"
             const noop = () => {}
-            export const socketClient = { connected: true, emit: noop, on: noop, off: noop }
+            export let socketClient = { connected: true, emit: (...args) => window.emitted.push(args), on: noop, off: noop }
+            export function connectFixture(role) {
+              socketClient = io({ transports: ["polling"], auth: { role } })
+              window.fixtureSocket = socketClient
+              window.wire = []
+              socketClient.onAny((event, data) => window.wire.push({ event, data }))
+            }
             export const useSocket = () => ({ socket: socketClient, isConnected: true, connect: noop })
             export const useClockSync = noop
             export const getClientId = () => "local"
             export function useEvent(event, handler) {
               useEffect(() => {
+                if (window.fixtureSocket) {
+                  socketClient.on(event, handler)
+                  return () => socketClient.off(event, handler)
+                }
                 if (event === EVENTS.RESULTS.SHARED_DATA && window.shared) handler(window.shared)
+                if (event === EVENTS.RESULTS.SHARED_NOT_FOUND && window.sharedMissing) handler(window.sharedMissing)
                 if (event === EVENTS.GAME.START_COOLDOWN) window.countdown = handler
               }, [event, handler])
             }
@@ -78,7 +95,7 @@ test.beforeAll(async () => {
           return `
             import "@fontsource-variable/rubik/wght.css"
             import "@razzoozle/web/index.css"
-            import { createElement as h, Fragment } from "react"
+            import { createElement as h, Fragment, useState } from "react"
             import { createRoot } from "react-dom/client"
             import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
             import { Route as Study } from "@razzoozle/web/pages/quizz/$id/study"
@@ -96,6 +113,10 @@ test.beforeAll(async () => {
             import Leaderboard from "@razzoozle/web/features/game/components/states/Leaderboard"
             import Podium from "@razzoozle/web/features/game/components/states/Podium"
             import RoundRecap from "@razzoozle/web/features/game/components/states/RoundRecap"
+            import Result from "@razzoozle/web/features/game/components/states/Result"
+            import ConfigSelectQuizz from "@razzoozle/web/features/manager/components/configurations/ConfigSelectQuizz"
+            import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
+            import { ActionFooterHostProvider, ActionFooterHostSlot } from "@razzoozle/web/features/manager/contexts/action-footer-host-context"
             import { MicroLessonViewer } from "@razzoozle/web/features/game/components/answers/MicroLessonViewer"
             import MediaInfoDialog from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/MediaInfoDialog"
             import ResultModalStats from "@razzoozle/web/features/manager/components/ResultModal/ResultModalStats"
@@ -107,6 +128,9 @@ test.beforeAll(async () => {
             import { applyTheme } from "@razzoozle/web/features/theme/apply"
             import { useThemeStore } from "@razzoozle/web/features/theme/store"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+            import { EVENTS } from "@razzoozle/common/constants"
+            import { connectFixture, useEvent } from "${SOCKET}"
+            import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
             window.applyLightAnswerTheme = () => {
@@ -115,23 +139,64 @@ test.beforeAll(async () => {
               applyTheme(theme)
             }
 
-            window.renderPage = async ({ path, subject, colorPrimary, language }) => {
+            const options = (subject) => h("div", { className: "console-shell mx-auto mt-10 max-w-3xl" },
+              h(ConfigProvider, { data: { quizz: [{ id: "learn", subject }], results: [], submissions: [], experienceModesEnabled: "classic,pyramidclimb,deepseaescape,flowerbattle" } },
+                h(ActionFooterHostProvider, { activeKey: "play", variant: "compact", strict: false },
+                  h(ConfigSelectQuizz), h(ActionFooterHostSlot))))
+
+            function LiveStage({ role, subject }) {
+              const [gameId, setGameId] = useState(null)
+              const { status: stageStatus, CurrentComponent, roundRecapProgress } = useManagerGameSession(undefined, { shownGameId: gameId })
+              const [phoneStatus, setPhoneStatus] = useState(null)
+              useEvent(EVENTS.GAME.STATUS, (status) => { if (role === "phone") setPhoneStatus(status) })
+              useEvent(EVENTS.MANAGER.GAME_CREATED, (created) => {
+                if (role !== "host") return
+                useManagerStore.getState().setGameId(created.gameId)
+                useManagerStore.getState().setStatus("SHOW_ROOM", { text: "game:waitingForPlayers", inviteCode: created.inviteCode })
+                setGameId(created.gameId)
+              })
+              useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, (paired) => {
+                setGameId(paired.gameId)
+              })
+              if (role === "host" && !gameId) return options(subject)
+              const status = role === "phone" ? phoneStatus : stageStatus
+              return h("main", { className: "relative flex h-dvh flex-col px-4", style: { "--game-fg": "var(--color-field-ink)" }, "data-status": status?.name },
+                role === "phone" && status?.name === "SHOW_RESULT"
+                  ? h(Result, { audience: "player", data: status.data })
+                  : role !== "phone" && CurrentComponent && ["SHOW_ROOM", "SHOW_ROUND_RECAP", "SHOW_LEADERBOARD", "FINISHED"].includes(status?.name)
+                    ? h(CurrentComponent, { data: status.data, controls: role === "host", progress: roundRecapProgress })
+                    : status?.name)
+            }
+
+            window.renderPage = async ({ path, subject, colorPrimary, language, liveRole }) => {
+              window.emitted = []
               document.documentElement.lang = language
               await i18n.changeLanguage(language)
-              const host = ["/host-wait", "/podium-recap", "/round-recap"].includes(path)
+              const host = ["/host-wait", "/podium-recap", "/round-recap", "/display-recap", "/phone-recap"].includes(path) || path.startsWith("/display-lobby-")
               await loadRouteTranslations(host ? "/party/manager/fixture" : path)
+              if (liveRole) {
+                await loadRouteTranslations("/party/manager/fixture")
+                connectFixture(liveRole)
+              }
               if (colorPrimary) {
                 const theme = { ...DEFAULT_THEME, appTitle: "Schule West", colorPrimary }
                 useThemeStore.getState().setTheme(theme)
                 applyTheme(theme)
               }
               const players = ["Lena", "Anna", "Lukas"].map((username, i) => ({ username, points: 900 - i * 100, rank: i + 1 }))
-              const superlatives = [{ key: "fastest_finger", winnerName: "Lena", value: 604 }]
+              const superlatives = [{ key: "fastest_finger", winnerName: "Lena", winnerAvatar: "dicebear:people:lena", value: 604 }]
+              const lobbyPlayers = Array.from({ length: Number(path.split("-").at(-1)) || 0 }, (_, i) => ({
+                id: "position-" + i,
+                username: ["Lena", "Ada", "Nora", "Ben", "Lukas", "Mia", "Ella", "Noah", "Emil", "Sofia", "Ali", "Fatima", "Tim", "Lea", "Jan", "Anna", "Sami", "Aylin", "Nina", "Lin", "Tom", "Lina", "Sarah", "Max", "Yuna", "Leo", "Iman", "Lara"][i],
+                avatar: "dicebear:" + ["people", "fun", "thumbs", "bottts"][i % 4] + ":child-" + i,
+                teamId: null,
+              }))
               if (path === "/host-wait") useManagerStore.setState({ players: [{ id: "lena", username: "Lena", teamId: "red" }] })
               if (path === "/r/shared" || path === "/r/recap") window.shared = {
                 id: path.slice(3), subject, players, date: "2026-12-25",
                 recap: path === "/r/recap" ? { superlatives } : undefined,
               }
+              window.sharedMissing = path === "/r/missing" ? "missing" : null
               if (path === "/brand") useThemeStore.setState(({ theme }) => ({ theme: { ...theme, appTitle: subject } }))
               const stage = (component, data, props) => h("div", {
                 className: "flex min-h-dvh flex-col px-4", style: { "--game-fg": "var(--color-field-ink)" },
@@ -139,9 +204,9 @@ test.beforeAll(async () => {
               const fullRanking = Array.from({ length: 16 }, (_, index) => ({
                 id: String(index), username: "Rang " + (index + 1), points: 1600 - index * 100, streak: 0,
               }))
-              const rankingStage = (component, data, audience = "display") => h("div", { className: "h-dvh overflow-hidden" },
+              const rankingStage = (component, data, audience = "display", props) => h("div", { className: "h-dvh overflow-hidden" },
                 h("div", { className: "flex h-full flex-col px-4 pt-20 pb-4", style: { "--game-fg": "var(--color-field-ink)" } },
-                  h(GameAudienceContext.Provider, { value: audience }, h(component, { data }))))
+                  h(GameAudienceContext.Provider, { value: audience }, h(component, { data, ...props }))))
               const screens = {
                 "/brand": h(Background, { field: "cream", scrollable: true }),
                 "/404": h(AnimatedErrorPage, { variant: "notFound" }),
@@ -151,6 +216,9 @@ test.beforeAll(async () => {
                 "/podium-ranking": rankingStage(Podium, { subject, top: fullRanking, endScreen: "full" }),
                 "/podium-recap": rankingStage(Podium, { subject, top: players, recap: { superlatives } }, "presenter"),
                 "/round-recap": rankingStage(RoundRecap, { roundRecap: superlatives }, "presenter"),
+                "/display-recap": rankingStage(RoundRecap, { roundRecap: superlatives }, "display", { controls: false }),
+                "/phone-recap": stage(Result, { correct: true, points: 900, myPoints: 900, rank: 1, streak: 1, roundRecap: superlatives }, { audience: "player" }),
+                "/manager/play": liveRole ? h(LiveStage, { role: liveRole, subject }) : options(subject),
                 "/lesson": stage(MicroLessonViewer, undefined, { slides: [{
                   id: "one", title: language === "fr" ? "Compter jusqu’à six" : "Bis sechs zählen", type: "text",
                   content: language === "fr" ? "Compte jusqu’à **six**.\\n1. **Un**\\n- **Deux**" : "Zähle bis **sechs**.\\n1. **Eins**\\n- **Zwei**",
@@ -170,6 +238,9 @@ test.beforeAll(async () => {
                   subject, totalPoints: 900, playerName: "Lena", onReplay: () => {},
                   leaderboard: players.map(p => ({ playerName: p.username, score: p.points, answeredAt: "2026-12-25" })),
                 }),
+              }
+              if (path.startsWith("/display-lobby-")) {
+                screens[path] = rankingStage(Room, { text: "game:waitingForPlayers", inviteCode: "123456", lobbyPlayers }, "display", { controls: false })
               }
               const root = createRootRoute()
               const route = (value, path) => value.update({ id: path, path, getParentRoute: () => root })
@@ -197,6 +268,192 @@ test.beforeAll(async () => {
   for (const file of bundle.output) {
     if (file.type === "chunk") fixture.js += file.code
     else if (file.fileName.endsWith(".css")) fixture.css += String(file.source)
+  }
+})
+
+test("practice links from an unlocked solo start and result, without showing points", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await open(page, "/quizz/learn/solo")
+  const practice = page.getByRole("button", { name: "Üben", exact: true })
+  await expect(practice).toBeVisible()
+  if (process.env.SOLO_SHOTS_DIR) {
+    for (const [width, height] of [[390, 844], [1366, 768]]) {
+      await page.setViewportSize({ width, height })
+      await page.screenshot({ path: join(process.env.SOLO_SHOTS_DIR, `solo-start-${width}.png`), animations: "disabled" })
+    }
+  }
+  await page.getByRole("textbox").fill("Lena")
+  await page.getByRole("button", { name: game.startGame }).click()
+  await page.getByTestId("solo-choice-tile-1").click()
+  await page.getByRole("button", { name: game.solo.finish }).click()
+  await expect(practice).toBeEnabled()
+  await practice.click()
+  await expect(page.getByText(game.practice.banner)).toBeVisible()
+  await page.getByRole("textbox").fill("Lena")
+  await page.getByRole("button", { name: game.startGame }).click()
+  await page.getByTestId("solo-choice-tile-1").click()
+  await page.getByRole("button", { name: game.solo.finish }).click()
+  await expect(page.getByTestId("practice-finished")).toBeVisible()
+  await expect(page.getByTestId("practice-score")).toHaveCount(0)
+
+  await open(page, "/quizz/locked/solo")
+  await expect(page.getByRole("textbox")).toBeVisible()
+  await expect(practice).toHaveCount(0)
+})
+
+test("study and practice labels fit at 320 pixels in all six languages", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  for (const [language, copy] of [["de", game], ["en", englishGame], ["es", spanishGame], ["fr", frenchGame], ["it", italianGame], ["zh", chineseGame]] as const) {
+    await open(page, "/quizz/learn/solo", undefined, language)
+    for (const label of [copy.study.badge, copy.practice.action]) {
+      const button = page.getByRole("button", { name: label, exact: true })
+      await expect(button).toBeInViewport()
+      expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+})
+
+for (const count of [0, 6, 20, 28]) {
+  test(`paired lobby fits ${count} children on the projector`, async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await open(page, `/display-lobby-${count}`)
+    await expect(page.getByText(`${game.playersJoined}${count}`)).toBeVisible()
+    const names = page.locator("[data-username]")
+    await expect(names).toHaveCount(count)
+    await expect(page.locator("[data-username] img")).toHaveCount(count)
+    for (const name of await names.all()) await expect(name).toBeInViewport({ ratio: 1 })
+    await expect(page.getByTestId(/^kick-btn-/)).toHaveCount(0)
+    await expect(page.getByRole("button", { name: game.enlargeQr })).toHaveCount(0)
+    await shoot(page, `beamer-warteraum-${count}-1920x1080`)
+  })
+}
+
+test("round recap and advance controls on host, beamer and phone", async ({ page }) => {
+  for (const [surface, path, width, height] of [
+    ["host", "/round-recap", 1366, 768], ["beamer", "/display-recap", 1920, 1080],
+    ["handy", "/phone-recap", 375, 667], ["handy", "/phone-recap", 390, 844], ["handy", "/phone-recap", 440, 956],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await open(page, path)
+    await expect(page.getByText("Lena", { exact: true })).toBeInViewport()
+    const pause = page.getByRole("button", { name: game.recap.pause })
+    if (surface === "host") {
+      await pause.click()
+      await expect(page.getByRole("button", { name: game.recap.resume })).toBeInViewport()
+      await expect(page.getByRole("button", { name: common.skip })).toBeInViewport()
+    } else {
+      await expect(pause).toHaveCount(0)
+    }
+    await shoot(page, `rueckblick-${surface}-${width}x${height}`)
+  }
+})
+
+test("classic options apply round recap and explain the disabled world setting", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await open(page, "/manager/play")
+  await page.getByTestId("quizz-row-learn").click()
+  await page.getByTestId("play-options-btn").click()
+  const recap = page.getByRole("switch", { name: manager.selectQuizz.roundRecap })
+  await expect(recap).toHaveAttribute("aria-checked", "false")
+  await recap.click()
+  await expect(recap).toHaveAttribute("aria-checked", "true")
+  await shoot(page, "spieloptionen-1366x768")
+  const world = page.getByTestId("experience-mode-select")
+  await world.selectOption("pyramid_climb")
+  await expect(recap).toBeDisabled()
+  await expect(page.getByText(manager.selectQuizz.roundRecapClassicOnly)).toBeVisible()
+  await world.selectOption("classic")
+  await page.getByTestId("play-options-apply-btn").click()
+  await page.getByTestId("quizz-start-btn").click()
+  expect(await page.evaluate(() => (window as unknown as { emitted: unknown[][] }).emitted)).toContainEqual([
+    "game:create", { quizzId: "learn", selectedModes: { experienceMode: "classic", roundRecap: true } },
+  ])
+})
+
+test("live classic game reaches both round recaps on three browser pages", async ({ browser, request }) => {
+  const url = process.env.WZ1_BROWSER_URL
+  test.skip(!url, "requires the loopback Rust fixture")
+  test.setTimeout(90_000)
+  const context = await browser.newContext({ reducedMotion: "reduce" })
+  const base = new URL(url!)
+  expect(base.hostname).toBe("127.0.0.1")
+  try {
+    const openRole = async (role: string, width: number, height: number) => {
+      const page = await context.newPage()
+      await page.setViewportSize({ width, height })
+      await page.route(base.href, route => route.fulfill({
+        contentType: "text/html",
+        body: '<!doctype html><meta name="viewport" content="width=device-width"><body class="font-display"><div id="root"></div></body>',
+      }))
+      await page.goto(base.href)
+      await renderPage(page, "/manager/play", undefined, "de", role)
+      await page.waitForFunction(() => Reflect.get(window, "fixtureSocket")?.connected)
+      return page
+    }
+    const emit = (page: Page, event: string, payload: object) => page.evaluate(
+      ({ event, payload }) => { Reflect.get(window, "fixtureSocket").emit(event, payload) }, { event, payload })
+    const until = async <T,>(page: Page, event: string, filter: object = {}) => {
+      const found = await page.waitForFunction(({ event, filter }) =>
+        Reflect.get(window, "wire").find((message: { event: string; data: Record<string, unknown> }) =>
+          message.event === event && Object.entries(filter).every(([key, value]) => message.data?.[key] === value)),
+      { event, filter })
+      return (await found.jsonValue())!.data as T
+    }
+
+    const host = await openRole("host", 1366, 768)
+    const display = await openRole("display", 1920, 1080)
+    const phone = await openRole("phone", 390, 844)
+    await host.getByTestId("quizz-row-learn").click()
+    await host.getByTestId("play-options-btn").click()
+    await host.getByRole("switch", { name: manager.selectQuizz.roundRecap }).click()
+    await host.getByTestId("play-options-apply-btn").click()
+    await host.getByTestId("quizz-start-btn").click()
+    const { gameId, inviteCode } = await until<{ gameId: string; inviteCode: string }>(host, "manager:gameCreated")
+    await emit(display, "display:pinJoin", { gameId, pin: inviteCode })
+    await until(display, "display:pairSuccess")
+    await emit(phone, "player:login", { gameId, data: { username: "Lena", avatar: "dicebear:people:lena" } })
+    const { playerToken } = await until<{ playerToken: string }>(phone, "game:successJoin")
+    await expect(display.getByText("Lena", { exact: true })).toBeVisible()
+    await emit(host, "manager:startGame", { gameId })
+
+    const answer = async (index: number, answerKey: number) => {
+      await expect(phone.locator("main")).toHaveAttribute("data-status", "SELECT_ANSWER", { timeout: 20_000 })
+      await emit(phone, "player:selectedAnswer", { gameId, data: { answerKey, playerToken, questionIndex: index } })
+      await expect(phone.getByText(game.roundRecap.title)).toBeVisible({ timeout: 15_000 })
+      await expect(host.locator("main")).toHaveAttribute("data-status", "SHOW_RESPONSES")
+    }
+    await answer(0, 1)
+    await emit(host, "manager:showLeaderboard", { gameId })
+    await expect(host.getByTestId("round-recap")).toBeVisible()
+    await expect(display.getByTestId("round-recap")).toBeVisible()
+    await host.getByRole("button", { name: game.recap.pause }).click()
+    await until(display, "display:recap", { round: 1, paused: true })
+    await display.evaluate(() => Reflect.get(window, "fixtureSocket").disconnect().connect())
+    await display.waitForFunction(() => Reflect.get(window, "fixtureSocket").connected)
+    await display.evaluate(() => { Reflect.set(window, "wire", []) })
+    await emit(display, "display:pinJoin", { gameId, pin: inviteCode })
+    await until(display, "display:recap", { round: 1, paused: true })
+    await shoot(host, "live-rueckblick-host")
+    await shoot(display, "live-rueckblick-beamer")
+    const finalAward = phone.getByText(game.roundRecap.slowest_player)
+    expect((await phone.getByText(game.roundRecap.title).locator("..").boundingBox())!.height).toBeLessThan(240)
+    await finalAward.scrollIntoViewIfNeeded()
+    await expect(finalAward).toBeInViewport({ ratio: 1 })
+    await shoot(phone, "live-rueckblick-handy")
+    await host.getByRole("button", { name: game.recap.resume }).click()
+    await host.getByRole("button", { name: common.skip }).click()
+    await expect(host.getByTestId("round-recap")).toHaveCount(0)
+    await emit(host, "manager:nextQuestion", { gameId })
+    await answer(1, 2)
+    await emit(host, "manager:setAuto", { gameId, auto: true })
+    await expect(host.getByTestId("round-recap")).toBeVisible({ timeout: 12_000 })
+    await expect(display.getByTestId("round-recap")).toBeVisible()
+    for (const page of [host, display, phone]) {
+      await expect(page.locator("main")).toHaveAttribute("data-status", "FINISHED", { timeout: 20_000 })
+    }
+  } finally {
+    await context.close()
+    await request.post(new URL("/fixture/done", base).href)
   }
 })
 
@@ -232,11 +489,11 @@ async function open(page: Page, path: string, colorPrimary?: string, language = 
   await renderPage(page, path, colorPrimary, language)
 }
 
-async function renderPage(page: Page, path: string, colorPrimary?: string, language = "de") {
+async function renderPage(page: Page, path: string, colorPrimary?: string, language = "de", liveRole?: string) {
   await page.addStyleTag({ content: fixture.css })
   await page.addScriptTag({ type: "module", content: fixture.js })
   await page.waitForFunction(() => "renderPage" in window)
-  await page.evaluate(args => (window as unknown as { renderPage: (args: unknown) => Promise<void> }).renderPage(args), { path, subject, colorPrimary, language })
+  await page.evaluate(args => (window as unknown as { renderPage: (args: unknown) => Promise<void> }).renderPage(args), { path, subject, colorPrimary, language, liveRole })
 }
 
 test.describe("recap layout", () => {
@@ -258,7 +515,7 @@ test.describe("recap layout", () => {
     })
   }
 
-  for (const [width, height] of [[390, 844], [820, 1180], [1366, 768], [390, 664], [360, 640], [375, 667], [440, 956]]) {
+  for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [1366, 768], [1920, 1080], [820, 1180], [390, 664], [360, 640]]) {
     const size = `${width}x${height}`
     test(`shared awards and controls fit at ${size}`, async ({ page }) => {
       await page.setViewportSize({ width, height })
@@ -268,15 +525,20 @@ test.describe("recap layout", () => {
         const pause = recap.getByRole("button", { name: copy.recap.pause })
         const next = recap.getByRole("button", { name: copy.recap.advance })
         const winner = recap.getByText("Lena", { exact: true })
+        await pause.click()
+        await expect(recap.getByRole("button", { name: copy.recap.resume })).toHaveAttribute("aria-pressed", "true")
         await expect(winner).toBeVisible()
         await page.evaluate(() => document.fonts.ready)
+        await winner.scrollIntoViewIfNeeded()
         await shoot(page, `pk6-share-recap-${language}-${size}`)
         await expect.soft(winner).toBeInViewport({ ratio: 1 })
         const area = (await recap.boundingBox())!
         const winnerBox = (await winner.boundingBox())!
-        const progress = (await recap.getByText("1 / 1", { exact: true }).boundingBox())!
-        expect.soft(winnerBox.y + winnerBox.height).toBeLessThanOrEqual(progress.y)
-        for (const control of [pause, next]) {
+        // A single card shows no counter, so the controls follow the winner.
+        await expect(recap.getByText("1 / 1", { exact: true })).toHaveCount(0)
+        const controls = (await recap.getByRole("button", { name: copy.recap.resume }).boundingBox())!
+        expect.soft(winnerBox.y + winnerBox.height).toBeLessThanOrEqual(controls.y)
+        for (const control of [recap.getByRole("button", { name: copy.recap.resume }), next]) {
           const box = (await control.boundingBox())!
           expect.soft(box.height).toBeGreaterThanOrEqual(44)
           expect.soft(box.width).toBeGreaterThanOrEqual(44)
@@ -286,8 +548,6 @@ test.describe("recap layout", () => {
             return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
           })).toBe(true)
         }
-        await pause.click()
-        await expect(recap.getByRole("button", { name: copy.recap.resume })).toHaveAttribute("aria-pressed", "true")
         await next.click()
         await expect(recap).toBeHidden()
         await expect(page.getByRole("heading", { name: subject })).toBeVisible()
@@ -573,6 +833,15 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
             await checkVisible(field)
           }
         }
+        if (path === "/r/shared") {
+          // Shared places look alike: the steps and medals show the rank, not the type.
+          const looks = await Promise.all(["Lena", "Anna", "Lukas"].map(name =>
+            page.getByText(name, { exact: true }).first().evaluate(el => {
+              const points = el.nextElementSibling!.lastElementChild!
+              return [el, points].map(node => getComputedStyle(node).fontSize).join()
+            })))
+          expect(new Set(looks).size).toBe(1)
+        }
         if (path.endsWith("/solo")) await checkMargins(page.locator("h1").locator(".."))
         if (path === "/finished") {
           // A long title wraps, so its lines need their own height at every size.
@@ -582,8 +851,11 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           })).toBeGreaterThanOrEqual(1.1)
           const actions = page.getByTestId("solo-finished-restart").locator("..").locator("button, a")
           await expect(actions).toHaveCount(3)
-          const radii = await actions.evaluateAll(els => els.map(el => getComputedStyle(el).borderRadius))
-          expect(new Set(radii).size).toBe(1)
+          const looks = await actions.evaluateAll(els => els.map(el => {
+            const { borderRadius, boxShadow, fontSize } = getComputedStyle(el)
+            return [borderRadius, boxShadow, fontSize, el.getBoundingClientRect().height].join()
+          }))
+          expect(new Set(looks).size).toBe(1)
           const rows = page.getByTestId("solo-finished-leaderboard").locator("ol li")
           await expect(rows).toHaveCount(3)
           for (const row of await rows.all()) {
@@ -604,8 +876,14 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         if (path === "/finished") {
           const scroller = page.getByTestId("solo-finished-leaderboard").locator("..")
           await scroller.evaluate(el => el.scrollTo(0, el.scrollHeight))
-          await checkVisible(page.getByRole("link", { name: common.home }))
+          const home = page.getByRole("link", { name: common.home })
+          await checkVisible(home)
           await shoot(page, "finished-actions")
+          if (width === 1366) {
+            const rest = await home.evaluate(el => getComputedStyle(el).backgroundColor)
+            await home.hover()
+            await expect(home).not.toHaveCSS("background-color", rest)
+          }
         }
         if (path === "/start") {
           await page.evaluate(() => (window as unknown as { countdown: () => void }).countdown())

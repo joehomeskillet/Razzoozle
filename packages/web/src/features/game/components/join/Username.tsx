@@ -1,4 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import { isComposingKey } from "@razzoozle/web/features/game/utils/isComposingKey"
 import {
   playerNameScalarLength,
   trimWhiteSpace,
@@ -14,6 +15,7 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { FIELD_ERROR } from "@razzoozle/web/features/game/utils/answers"
 import { AVATAR_STYLES } from "@razzoozle/web/features/game/utils/dicebear"
 import EmojiPinInput from "./EmojiPinInput"
 import PlayerNameSelect from "./PlayerNameSelect"
@@ -212,7 +214,7 @@ const Username = () => {
   }
 
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && !isComposingKey(event)) {
       if (klassen) {
         handleLoginClassMode()
       } else {
@@ -275,7 +277,7 @@ const Username = () => {
   if (klassen) {
     const hasNames = roster.length > 0
     return (
-      <Card>
+      <Card className="max-w-80">
         <div className="space-y-4">
           {/* Heading */}
           {hasNames && (
@@ -337,7 +339,7 @@ const Username = () => {
             <p
               id={CLASS_ROSTER_ERROR_ID}
               role="alert"
-              className="mt-2 flex items-center gap-2 rounded-lg bg-state-wrong-soft p-3 text-sm font-medium text-field-ink"
+              className={FIELD_ERROR}
             >
               <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
               {klassError}
@@ -370,14 +372,15 @@ const Username = () => {
     <p
       id="username-error"
       role="alert"
-      className="mt-2 rounded-lg bg-state-wrong-soft px-3 py-2 text-sm font-semibold text-field-ink"
+      className={FIELD_ERROR}
     >
+      <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
       {t(errorKey)}
     </p>
   )
 
   return (
-    <Card>
+    <Card className="max-w-80 gap-0">
       {/* With two fields the placeholders alone no longer tell them apart once filled. */}
       <label
         htmlFor="username"
@@ -389,7 +392,7 @@ const Username = () => {
         data-testid="username-input"
         id="username"
         ref={inputRef}
-        className="text-center placeholder:text-field-ink/70"
+        className="text-center text-lg placeholder:text-field-ink/70"
         value={username}
         readOnly={isSubmitting}
         onChange={(e) => {
@@ -410,12 +413,12 @@ const Username = () => {
       {isNameError && errorAlert}
       {requireIdentifier && (
         <>
-          <label htmlFor="identifier" className="mt-3 mb-1 text-sm font-semibold text-field-ink">
+          <label htmlFor="identifier" className="mt-4 mb-1 text-sm font-semibold text-field-ink">
             {t("game:join.identifier")}
           </label>
           <Input
             id="identifier"
-            className="text-center placeholder:text-field-ink/70"
+            className="text-center text-lg placeholder:text-field-ink/70"
             value={identifier}
             readOnly={isSubmitting}
             onChange={(e) => setIdentifier(e.target.value)}

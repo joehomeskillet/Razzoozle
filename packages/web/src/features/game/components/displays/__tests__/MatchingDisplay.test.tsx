@@ -44,7 +44,7 @@ describe("MatchingDisplay", () => {
     expect(html).toContain("Paris")
     expect(html).toContain("London")
     expect(html).toContain("Berlin")
-    expect(html).toContain("bg-[var(--state-correct)]")
+    expect(html).toContain("bg-state-correct")
   })
 
   it("includes proper CSS classes for styling", () => {
@@ -53,8 +53,8 @@ describe("MatchingDisplay", () => {
     )
 
     expect(html).toContain("text-center")
-    expect(html).toContain("shadow-[var(--shadow-flat)]")
-    expect(html).toContain("rounded-[var(--radius-theme)]")
+    expect(html).toContain("shadow-flat")
+    expect(html).toContain("rounded-theme")
     expect(html).toContain("min-h-11")
   })
 

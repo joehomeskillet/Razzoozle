@@ -3,6 +3,7 @@ import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { storedNameIssues, trimWhiteSpace, USERNAME_MIN_LENGTH } from "@razzoozle/common/validators/storedName"
 import Button from "@razzoozle/web/components/Button"
+import Input from "@razzoozle/web/components/Input"
 
 // ---------------------------------------------------------------------------
 // Name entry screen
@@ -44,10 +45,8 @@ const NameScreen = ({ subject, hint, studyAction, invalidName, onStart }: NameSc
   }
 
   const handleBlur = () => {
-    const validationError = parseName(name).errorKey
-    if (validationError) {
-      setErrorKey(validationError)
-    }
+    const parsed = parseName(name)
+    if (parsed.name) setErrorKey(parsed.errorKey)
   }
 
   const handleInputChange = (value: string) => {
@@ -67,12 +66,12 @@ const NameScreen = ({ subject, hint, studyAction, invalidName, onStart }: NameSc
             ? { duration: 0.3 }
             : { type: "spring", stiffness: 300, damping: 30 }
         }
-        className="relative z-10 m-auto w-full max-w-md shrink-0 rounded-[var(--radius-theme)] border border-hairline bg-surface p-5 shadow-[var(--shadow-flat)] sm:p-8"
+        className="relative z-10 m-auto w-full max-w-md shrink-0 rounded-theme border border-hairline bg-surface p-4 shadow-flat sm:p-8"
       >
-        <h1 className="mb-2 max-w-full text-center text-3xl font-bold wrap-anywhere hyphens-auto text-field-ink sm:text-4xl">
+        <h1 className="mb-2 max-w-full text-center text-3xl font-bold text-balance wrap-anywhere hyphens-auto text-field-ink sm:text-4xl">
           {subject}
         </h1>
-        <p className="mb-6 text-center text-lg text-[color:var(--color-field-ink)]/70">
+        <p className="mb-6 text-center text-lg text-field-ink/70">
           {correcting ? t("game:solo.enterName") : hint ?? t("game:solo.play")}
         </p>
 
@@ -83,20 +82,20 @@ const NameScreen = ({ subject, hint, studyAction, invalidName, onStart }: NameSc
           className="flex flex-col gap-4"
         >
           <div className="flex flex-col gap-2">
-            <input
-              type="text"
+            <Input
               minLength={USERNAME_MIN_LENGTH}
               maxLength={40}
               ref={inputRef}
               value={name}
               onChange={(e) => handleInputChange(e.target.value)}
               onBlur={handleBlur}
+              aria-label={t("game:solo.enterName")}
               placeholder={t("game:solo.enterName")}
               autoFocus
               autoComplete="off"
               aria-invalid={errorKey !== null}
               aria-describedby={errorKey ? "name-error" : undefined}
-              className="w-full rounded-[var(--radius-theme)] border border-hairline bg-surface px-4 py-3 text-center text-2xl font-bold text-field-ink placeholder:text-ink-subtle supports-[color:color-mix(in_oklab,black,white)]:placeholder:text-field-ink/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              className="w-full py-3 text-center text-lg placeholder:text-field-ink/70"
             />
             {errorKey && (
               <p id="name-error" className="text-sm font-medium text-status-offline-text">

@@ -31,7 +31,7 @@ const EmptyState = ({
 }: EmptyStateProps) => (
   <div
     className={clsx(
-      "flex flex-col items-center justify-center gap-3 rounded-[var(--radius-theme)] px-6 py-10 text-center",
+      "flex flex-col items-center justify-center gap-3 rounded-theme px-6 py-10 text-center",
       className,
     )}
   >
@@ -41,14 +41,14 @@ const EmptyState = ({
     >
       <Icon className="size-7" strokeWidth={2} />
     </span>
-    <p className="text-lg font-bold text-[var(--ink)]">{headline}</p>
-    {hint && <p className="max-w-sm text-sm text-[var(--ink-subtle)]">{hint}</p>}
+    <p className="text-base font-semibold wrap-anywhere hyphens-auto text-balance text-ink">{headline}</p>
+    {hint && <p className="max-w-sm text-sm text-ink-subtle">{hint}</p>}
     {action && (
       <Button
         variant="primary"
         size="md"
         onClick={action.onClick}
-        className="mt-1 rounded-[var(--radius-theme)]"
+        className="mt-1"
       >
         {action.label}
       </Button>

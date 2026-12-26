@@ -1,3 +1,4 @@
+import { fieldLabel } from "../console/formStyles"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { AIProviderConfig } from "@razzoozle/common/types/ai"
 import {
@@ -241,11 +242,11 @@ const ConfigProfile = () => {
         title={t("manager:profile.changePassword.title")}
         description={t("manager:profile.changePassword.description")}
       >
-        <div className="space-y-3">
+        <div className="space-y-4">
           <div>
             <label
               htmlFor="current-password"
-              className="block text-sm font-medium text-[var(--ink-muted)]"
+              className={fieldLabel}
             >
               {t("manager:profile.changePassword.current")}
             </label>
@@ -257,14 +258,14 @@ const ConfigProfile = () => {
               value={currentPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="mt-1 min-h-11 w-full sm:min-h-0 sm:w-72"
+              className="mt-1 w-full sm:w-72"
             />
           </div>
 
           <div>
             <label
               htmlFor="new-password"
-              className="block text-sm font-medium text-[var(--ink-muted)]"
+              className={fieldLabel}
             >
               {t("manager:profile.changePassword.new")}
             </label>
@@ -277,14 +278,14 @@ const ConfigProfile = () => {
               value={newPassword}
               placeholder={t("manager:users.passwordPlaceholder")}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="mt-1 min-h-11 w-full sm:min-h-0 sm:w-72"
+              className="mt-1 w-full sm:w-72"
             />
           </div>
 
           <div>
             <label
               htmlFor="confirm-password"
-              className="block text-sm font-medium text-[var(--ink-muted)]"
+              className={fieldLabel}
             >
               {t("manager:profile.changePassword.confirm")}
             </label>
@@ -297,7 +298,7 @@ const ConfigProfile = () => {
               value={confirmPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="mt-1 min-h-11 w-full sm:min-h-0 sm:w-72"
+              className="mt-1 w-full sm:w-72"
             />
           </div>
         </div>
@@ -344,19 +345,20 @@ const ConfigProfile = () => {
             hint={t("manager:profile.aiKeys.empty")}
           />
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-4">
             {providers.map((provider) => {
               const configured = keyStatus?.[provider.id] === true
               const input = keyInputFor(provider.id)
 
               return (
-                <SubGroup key={provider.id} className="space-y-3">
+                <SubGroup key={provider.id} className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-ink">
                       {provider.label}
                     </span>
                     <span
                       className={providerStatusClass(configured)}
+                      role="img"
                       aria-label={
                         configured
                           ? t("manager:profile.aiKeys.configured")
@@ -398,12 +400,11 @@ const ConfigProfile = () => {
                           [provider.id]: event.target.value,
                         }))
                       }
-                      className="min-w-40 flex-1 min-h-11 sm:min-h-0"
+                      className="min-w-40 flex-1"
                     />
                     <Button
                       type="button"
                       size="sm"
-                      className="min-h-11 sm:min-h-0"
                       onClick={() => void changeKey(provider.id, input.trim())}
                       disabled={keyControlsDisabled || !input.trim()}
                       aria-describedby={keyControlsDescription}
@@ -417,11 +418,10 @@ const ConfigProfile = () => {
                             type="button"
                             variant="secondary"
                             size="sm"
-                            className="min-h-11 sm:min-h-0"
                             disabled={keyControlsDisabled}
                             aria-describedby={keyControlsDescription}
                           >
-                            <Trash2 className="size-4" aria-hidden />
+                            <Trash2 aria-hidden />
                             {t("manager:profile.aiKeys.remove")}
                           </Button>
                         }

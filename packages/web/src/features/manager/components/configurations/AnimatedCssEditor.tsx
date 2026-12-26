@@ -1,3 +1,4 @@
+import Button from "@razzoozle/web/components/Button"
 import { SubGroup } from "@razzoozle/web/features/manager/components/console"
 import { Copy } from "lucide-react"
 import toast from "react-hot-toast"
@@ -42,17 +43,19 @@ const AnimatedCssEditor = ({ value, onChange }: AnimatedCssEditorProps) => {
               {t("manager:theme.animatedBg.css.description")}
             </p>
           </div>
-          <button
+          <Button
+            variant="ghost"
+            size="icon"
             type="button"
             onClick={() => {
               void copyToClipboard()
             }}
             aria-label={t("common:copy")}
             title={t("common:copy")}
-            className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-[var(--ink-subtle)] hover:bg-[var(--surface)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+            className="shrink-0"
           >
-            <Copy className="size-4" aria-hidden />
-          </button>
+            <Copy aria-hidden />
+          </Button>
         </div>
         <label htmlFor="anim-bg-css" className="sr-only">
           {t("manager:theme.animatedBg.css.title")}
@@ -64,7 +67,7 @@ const AnimatedCssEditor = ({ value, onChange }: AnimatedCssEditorProps) => {
           spellCheck={false}
           rows={12}
           placeholder={t("manager:theme.animatedBg.css.placeholder")}
-          className="min-h-48 w-full resize-y rounded-lg bg-[var(--surface-muted)] p-3 font-mono text-sm text-[var(--surface)] outline-1 -outline-offset-1 outline-[var(--surface-4)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+          className="min-h-48 w-full resize-y rounded-theme bg-ink-muted p-3 font-mono text-base text-surface outline-1 -outline-offset-1 outline-surface-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
         />
       </div>
     </SubGroup>

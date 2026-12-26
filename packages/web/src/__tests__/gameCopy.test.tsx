@@ -53,3 +53,22 @@ it.each([
   const field = find((props) => props.id === "submit-submitted-by")
   expect(find((props) => props.role === "alert" && props.id === field["aria-describedby"]).children).toBe(message)
 })
+
+it("shows shared ranks and uses the game language for solo score dates", async () => {
+  const i18n = await language("fr")
+  const html = renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <SoloLeaderboard
+        leaderboard={["Ada", "Bea", "Celia"].map((playerName, index) => ({
+          playerName,
+          score: index < 2 ? 200 : 100,
+          answeredAt: "2026-09-02T12:00:00Z",
+        }))}
+        playerName="Celia"
+        totalPoints={100}
+      />
+    </I18nextProvider>,
+  )
+  expect([...html.matchAll(/<li[^>]* value="(\d+)"/g)].map(([, rank]) => rank)).toEqual(["1", "1", "3"])
+  expect(html).toContain("02/09/2026")
+})

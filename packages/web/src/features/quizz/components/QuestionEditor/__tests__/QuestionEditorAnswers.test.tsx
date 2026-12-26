@@ -418,19 +418,8 @@ describe("QuestionEditorAnswers", () => {
       <QuestionEditorAnswers />,
     )
 
-    const addBtn = container.querySelectorAll(
-      `[aria-label="${quizzDe.addAnswerCountLabel}"]`,
-    )[0]
-    const removeBtn = container.querySelectorAll(
-      `[aria-label="${quizzDe.removeAnswerCountLabel}"]`,
-    )[0]
-
-    expect(addBtn.disabled).toBe(true)
-    expect(removeBtn.disabled).toBe(true)
-
-    act(() => {
-      addBtn.click()
-    })
+    // Only the two marks: nothing to add or to remove.
+    expect(container.querySelectorAll("button")).toHaveLength(2)
     expect(container.querySelectorAll("input")).toHaveLength(2)
 
     const toggles = container.querySelectorAll("[aria-pressed]")
@@ -483,16 +472,16 @@ describe("QuestionEditorAnswers", () => {
       <QuestionEditorAnswers />,
     )
 
-    const remove = container.querySelectorAll(`[aria-label="${quizzDe.removeAnswerCountLabel}"]`)[0]
+    const removals = () => container.querySelectorAll("button").filter((button: HTMLButtonElement) =>
+      /^Antwort . entfernen$/.test(button.getAttribute("aria-label") ?? ""))
     const toggles = container.querySelectorAll("[aria-pressed]")
     expect(toggles[2].disabled).toBe(true)
-    expect(remove.disabled).toBe(false)
-    act(() => remove.click())
+    act(() => removals()[2].click())
     expect(container.querySelectorAll("input").map((input: HTMLInputElement) => input.value))
       .toEqual(["Wahr", "Falsch"])
     expect(container.querySelectorAll("[aria-pressed]").map((button: HTMLButtonElement) =>
       button.getAttribute("aria-pressed"))).toEqual(["false", "true"])
-    expect(remove.disabled).toBe(true)
+    expect(removals()).toHaveLength(0)
   })
 
   it("hides solution toggles for all unscored types and uses domain-specific labels", async () => {
@@ -522,8 +511,8 @@ describe("QuestionEditorAnswers", () => {
       },
       <QuestionEditorAnswers />,
     )
-    expect(wcHtml).toContain("Begriffe")
-    expect(wcHtml).toContain("Startbegriff")
+    expect(wcHtml).toContain("Beispiele (freiwillig)")
+    expect(wcHtml).toContain("Beispiel A (freiwillig)")
 
     const bsHtml = await renderSsr(
       {
@@ -536,8 +525,8 @@ describe("QuestionEditorAnswers", () => {
       },
       <QuestionEditorAnswers />,
     )
-    expect(bsHtml).toContain("Ideen")
-    expect(bsHtml).toContain("Idee")
+    expect(bsHtml).toContain("Beispiele (freiwillig)")
+    expect(bsHtml).toContain("Beispiel A (freiwillig)")
 
     const mlHtml = await renderSsr(
       {
@@ -550,8 +539,8 @@ describe("QuestionEditorAnswers", () => {
       },
       <QuestionEditorAnswers />,
     )
-    expect(mlHtml).toContain("Zeilen")
-    expect(mlHtml).toContain("Lektionstext")
+    expect(mlHtml).toContain("Zeile hinzufügen")
+    expect(mlHtml).toContain("Merktext")
   })
 
   it("serializes a micro-lesson with exactly one non-empty answer after removal", async () => {
@@ -572,17 +561,16 @@ describe("QuestionEditorAnswers", () => {
       <><QuestionEditorAnswers /><ReadSnapshot /></>,
     )
 
-    const removeBtn = container.querySelectorAll(
-      `[aria-label="${quizzDe.microLesson.removeLineCountLabel}"]`,
-    )[0]
-    expect(removeBtn.disabled).toBe(false)
+    const removals = () =>
+      container.querySelectorAll(`[aria-label="${quizzDe.microLesson.removeLineCountLabel}"]`)
+    expect(removals()).toHaveLength(2)
 
     act(() => {
-      removeBtn.click()
+      removals()[1].click()
     })
 
     expect(container.querySelectorAll("input")).toHaveLength(1)
-    expect(removeBtn.disabled).toBe(true)
+    expect(removals()).toHaveLength(0)
     act(() => container.querySelectorAll("button").at(-1).click())
     expect(capture).toHaveBeenCalledWith(expect.objectContaining({
       type: "micro-lesson",
@@ -614,7 +602,7 @@ describe("QuestionEditorAnswers", () => {
     expect(plainHtml).toContain("<strong>Fetter Text</strong>")
   })
 
-  it("renders unscored and micro-lesson editors even when solutions or micro-lesson answers are omitted, while hiding confidence", async () => {
+  it("renders unscored and micro-lesson editors even when solutions or micro-lesson answers are omitted, while confidence only explains itself", async () => {
     const pollHtml = await renderSsr(
       {
         type: "poll",
@@ -638,7 +626,7 @@ describe("QuestionEditorAnswers", () => {
       <QuestionEditorAnswers />,
     )
     expect(mlHtml).toContain("1")
-    expect(mlHtml).toContain("Lektionstext")
+    expect(mlHtml).toContain("Merktext")
 
     const confidenceHtml = await renderSsr(
       {
@@ -649,7 +637,8 @@ describe("QuestionEditorAnswers", () => {
       },
       <QuestionEditorAnswers />,
     )
-    expect(confidenceHtml).toBe("")
+    expect(confidenceHtml).toContain(quizzDe.noAnswers.confidence)
+    expect(confidenceHtml).not.toMatch(/<(input|button)/)
   })
 
   it("hides plain rendered answers and titles while keeping formatted previews visible", async () => {
@@ -701,44 +690,31 @@ describe("QuestionEditorTitle", () => {
 })
 
 describe("QuestionEditorAcceptedAnswers", () => {
-  it("associates labels via htmlFor and surfaces aria-invalid + aria-describedby when blurred empty", async () => {
+  it("offers the first field right away and stays calm about blank ones", async () => {
     await mountEditor(
       {
         type: "type-answer",
         question: "Hauptstadt?",
-        acceptedAnswers: ["Berlin"],
+        acceptedAnswers: [],
         matchMode: "normalized",
         cooldown: 5,
         time: 20,
       },
       <QuestionEditorAcceptedAnswers />,
     )
+    const inputs = () => container.querySelectorAll("input")
+    expect(inputs().map((input: HTMLInputElement) => input.getAttribute("aria-label")))
+      .toEqual(["Richtige Antwort 1"])
 
-    const labels = container.querySelectorAll("label")
-    const inputs = container.querySelectorAll("input")
-    expect(labels.length).toBeGreaterThanOrEqual(2)
-    expect(labels[0].getAttribute("for")).toBe(inputs[0].getAttribute("id"))
-
-    // Add a second empty accepted answer and blur it
-    const addBtn = container.querySelectorAll(
-      `[aria-label="${quizzDe.typeAnswer.addAcceptedAnswer}"]`,
-    )[0]
-    act(() => {
-      addBtn.click()
-    })
-
-    const updatedInputs = container.querySelectorAll("input")
-    expect(updatedInputs).toHaveLength(2)
+    const add = container.querySelectorAll("button").at(-1)
+    expect(add.textContent).toBe("Weitere Schreibweise")
+    act(() => add.click())
+    expect(inputs()).toHaveLength(2)
 
     act(() => {
-      updatedInputs[1].dispatchEvent({ type: "focusout", bubbles: true })
+      inputs()[1].dispatchEvent({ type: "focusout", bubbles: true })
     })
-
-    const afterBlurInputs = container.querySelectorAll("input")
-    expect(afterBlurInputs[1].getAttribute("aria-invalid")).toBe("true")
-    const describedBy = afterBlurInputs[1].getAttribute("aria-describedby")
-    expect(describedBy).toBeTruthy()
-    const alert = container.querySelectorAll('[role="alert"]')[0]
-    expect(alert.getAttribute("id")).toBe(describedBy)
+    expect(inputs()[1].getAttribute("aria-invalid")).toBeNull()
+    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(0)
   })
 })

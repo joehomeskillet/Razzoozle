@@ -145,7 +145,7 @@ const ListRow = ({
             disabled={disabled}
             className={clsx(
               // 1rem wider than the plain body: -m-2/p-2 take it back.
-              "-m-2 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left transition-colors duration-150 max-sm:min-w-40",
+              "-m-2 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left transition-colors max-sm:min-w-40",
               hoverable && !selected && rowHoverState,
               rowBodyFocusState,
             )}
@@ -182,15 +182,11 @@ const ListRow = ({
                   aria-expanded={ariaExpanded}
                   title={title ?? label}
                   className={clsx(
-                    showLabel
-                      ? "min-h-11 shrink-0"
-                      : destructive
-                        ? "shrink-0 shadow-none"
-                        : rowActionBase,
+                    showLabel || destructive ? "shrink-0" : rowActionBase,
                     actionClassName,
                   )}
                 >
-                  <Icon className="size-5" aria-hidden />
+                  <Icon aria-hidden />
                   {showLabel && <span>{label}</span>}
                 </Button>
               ),

@@ -94,6 +94,10 @@
   },
   "display": {
     "deepSeaTrenchScene": "深海沟渠场景",
+    "pyramidScene": "金字塔攀登场景",
+    "pyramidStandings": "金字塔攀登排名",
+    "flowerGardenScene": "花卉大战花园场景",
+    "flowerGardenStatic": "花卉大战花园静态视图",
     "pyramidClimbScene": "金字塔攀登场景",
     "flowerBattleGardenScene": "花卉战斗花园场景"
   }

@@ -2,6 +2,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { MediaMeta } from "@razzoozle/common/types/media"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
+import Loader from "@razzoozle/web/components/Loader"
 import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
 import BulkNamePreview from "@razzoozle/web/components/manager/BulkNamePreview"
 import FilterGroup from "@razzoozle/web/components/manager/FilterGroup"
@@ -235,9 +236,9 @@ const ConfigMedia = () => {
   ]
 
   const scopeFilters: Array<{ key: MediaScope; label: string }> = [
+    { key: "all", label: t("manager:media.scope.all") },
     { key: "own", label: t("manager:media.scope.own") },
     { key: "global", label: t("manager:media.scope.global") },
-    { key: "all", label: t("manager:media.scope.all") },
   ]
 
   return (
@@ -262,7 +263,7 @@ const ConfigMedia = () => {
           </span>
         </div>
       )}
-      <div className="mb-4 flex shrink-0 flex-col gap-3">
+      <div className="mb-4 flex shrink-0 flex-col gap-4">
         <PageHeader
           title={t("manager:media.title")}
           subtitle={t("manager:media.intro")}
@@ -325,7 +326,7 @@ const ConfigMedia = () => {
             disabled={queue.busy}
             onClick={() => setBulkDeleteOpen(true)}
           >
-            <Trash2 className="size-4" aria-hidden />
+            <Trash2 aria-hidden />
             {t("manager:bulk.deleteSelected")}
           </Button>
         </BulkActionToolbar>
@@ -342,19 +343,16 @@ const ConfigMedia = () => {
           }
         />
       ) : listUnavailable ? (
-        <p role="status" className="py-10 text-center text-sm text-ink-muted">
-          {t("common:loading")}
-        </p>
+        <div className="flex flex-col items-center gap-2 py-10 text-sm text-ink-muted">
+          <span aria-hidden><Loader className="size-8" /></span>
+          <p role="status">{t("common:loading")}</p>
+        </div>
       ) : items.length === 0 ? (
         <div className="flex flex-1 flex-col justify-center">
           <EmptyState
             icon={Images}
             headline={t("manager:media.emptyHeadline")}
             hint={t("manager:media.empty")}
-            action={{
-              label: t("manager:media.upload"),
-              onClick: openFilePicker,
-            }}
           />
         </div>
       ) : filtered.length === 0 ? (
@@ -371,7 +369,7 @@ const ConfigMedia = () => {
         <div
           ref={listMotion("media", filtered.length)}
           className={clsx(
-            "grid auto-rows-min grid-cols-2 gap-2 rounded-[var(--radius-theme)] p-0.5 transition-colors sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8",
+            "-mx-0.5 grid auto-rows-min grid-cols-2 gap-2 rounded-theme p-0.5 transition-colors sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8",
             dragActive &&
               "outline-2 -outline-offset-2 outline-dashed outline-[var(--color-primary)]",
           )}

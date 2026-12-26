@@ -4,6 +4,7 @@ import {
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { paint } from "@razzoozle/web/__tests__/legacyPaint"
+import { createInstance, type ResourceKey, type TFunction } from "i18next"
 import { act, type PropsWithChildren } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -18,21 +19,27 @@ const api = vi.hoisted(() => ({
   navigate: vi.fn(),
   role: "admin" as "admin" | "user",
 }))
-const t = (key: string) => key
-
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t }) }))
+let translate: ((key: string, ns: string, options?: object) => string) | undefined
+const translateIn = (ns: string) =>
+  (key: string, options?: object) => translate?.(key, ns, options) ?? key
+const tCommon = translateIn("common")
+const tManager = translateIn("manager")
+vi.mock("react-i18next", () => ({
+  useTranslation: (ns = "common") => ({
+    t: ns === "manager" ? tManager : tCommon,
+  }),
+}))
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => api.navigate }))
 vi.mock("@razzoozle/web/lib/templatesApi", () => api)
 vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
   default: ({ open, children }: PropsWithChildren<{ open: boolean }>) => open ? children : null,
 }))
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/components/manager/OverflowMenu", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
   useManagerStore: (pick: (state: { role: string }) => unknown) => pick({ role: api.role }),
 }))
 
-const template = { id: "draft", name: "Draft", category: "math", description: "", tags: [] }
+const template = { id: "draft", name: "Draft", category: "math", description: "", tags: [], questionCount: 0 }
 let root: Root
 let container: DomElement
 
@@ -46,6 +53,7 @@ const propsOf = (element: DomElement) => {
 }
 
 beforeEach(() => {
+  translate = undefined
   vi.clearAllMocks()
   api.role = "admin"
   const doc = createDomDocument()
@@ -111,6 +119,52 @@ it("shows a readable server error on phones without color-mix()", async () => {
   expect(border).toBe(color)
 })
 
+it("focuses the missing name on first submit", async () => {
+  await flushAct(() => root.render(<TemplateMetaDialog open onOpenChange={vi.fn()} onSaved={vi.fn()} />))
+  const input = descendants(container).find((node) => node.getAttribute("id") === "template-name")!
+  const form = descendants(container).find((node) => node.getAttribute("data-testid") === "template-meta-form")!
+  const focus = Reflect.get(input, "focus")
+  focus.mockClear()
+  await flushAct(() => propsOf(form).onSubmit({ preventDefault: vi.fn() }))
+  expect(focus).toHaveBeenCalledOnce()
+  expect(propsOf(input)["aria-invalid"]).toBe(true)
+})
+
+const localeFiles = import.meta.glob<ResourceKey>("../../../../locales/*/{common,manager,errors}.json", {
+  eager: true,
+  import: "default",
+})
+
+it.each(["de", "en", "es", "fr", "it", "zh"])("resolves the template dialogs' translations in %s", async (lng) => {
+  const i18n = createInstance()
+  const namespaces = ["common", "manager", "errors"]
+  const resources = Object.fromEntries(namespaces.map((ns) => [
+    ns, localeFiles[`../../../../locales/${lng}/${ns}.json`],
+  ]))
+  await i18n.init({ lng, ns: namespaces, resources: { [lng]: resources }, fallbackLng: false })
+  const missing = new Set<string>()
+  translate = (key, ns, options) => {
+    if (!i18n.exists(key, { ns, ...options })) missing.add(key)
+    return (i18n.t as TFunction)(key, { ns, ...options })
+  }
+  const callbacks = { onOpenChange: vi.fn(), onSaved: vi.fn() }
+  await flushAct(() => root.render(<TemplateMetaDialog open {...callbacks} />))
+  const form = descendants(container).find((node) => node.getAttribute("data-testid") === "template-meta-form")!
+  await flushAct(() => propsOf(form).onSubmit({ preventDefault: vi.fn() }))
+  await flushAct(() => root.render(<TemplateMetaDialog open {...callbacks} template={template} />))
+
+  api.listTemplates.mockResolvedValue([{ ...template, questionCount: 2, canUse: true }])
+  await flushAct(() => root.render(<TemplatePickerDialog open onOpenChange={vi.fn()} onRename={vi.fn()} onCreate={vi.fn()} />))
+  const row = descendants(container).find((node) => node.getAttribute("data-testid") === "template-row-draft")!
+  expect(descendants(row).some((node) => typeof propsOf(node)?.children === "string" &&
+    propsOf(node).children.includes(i18n.t("manager:templates.categories.math")))).toBe(true)
+  // DialogPanel and AlertDialog are mocked at the portal boundary in this harness.
+  for (const key of ["common:close", "common:cancel", "common:confirm"]) {
+    expect(i18n.exists(key)).toBe(true)
+  }
+  expect([...missing]).toEqual([])
+})
+
 it("offers Edit for drafts and Use only for templates the server can turn into quizzes", async () => {
   api.listTemplates.mockResolvedValue([
     { ...template, questionCount: 0, canUse: false },
@@ -131,22 +185,34 @@ it("offers Edit for drafts and Use only for templates the server can turn into q
     to: "/manager/template/$templateId", params: { templateId: "draft" },
   })
   await flushAct(() => propsOf(rowAction("ready", "use")!).onClick())
-  expect(api.createQuizFromTemplate).toHaveBeenCalledExactlyOnceWith("ready")
-  expect(api.navigate).toHaveBeenLastCalledWith({ to: "/manager/quizz/quiz-from-template" })
+  expect(api.createQuizFromTemplate).not.toHaveBeenCalled()
+  const field = descendants(container).find((node) => node.getAttribute("id") === "template-quiz-title")!
+  expect(propsOf(field).value).toBe("Draft")
+  act(() => propsOf(field).onChange({ target: { value: "Named copy" } }))
+  const form = descendants(container).find((node) => node.getAttribute("id") === "template-use-form")!
+  await flushAct(() => {
+    const event = { preventDefault: vi.fn() }
+    propsOf(form).onSubmit(event)
+    propsOf(form).onSubmit(event)
+  })
+  expect(api.createQuizFromTemplate).toHaveBeenCalledExactlyOnceWith("ready", "Named copy")
+  expect(api.navigate).toHaveBeenLastCalledWith({
+    to: "/manager/quizz/$quizzId", params: { quizzId: "quiz-from-template" },
+  })
 })
 
-it("localizes the custom category in the template filter and in the list", async () => {
+it("names a single category on the row and hides the category filters", async () => {
   api.listTemplates.mockResolvedValue([{ ...template, category: "custom", questionCount: 1, canUse: true }])
   await flushAct(() => root.render(<TemplatePickerDialog open onOpenChange={vi.fn()} onRename={vi.fn()} onCreate={vi.fn()} />))
   const texts = descendants(container).flatMap((node) => [propsOf(node)?.children].flat())
-  expect(texts).toContain("manager:templates.categoryCustom")
+  expect(texts).not.toContain("manager:templates.allCategories")
   expect(texts).toContain("manager:templates.categoryCustom · manager:templates.questionCount")
 })
 
 it("filters templates by category consistently and hides admin actions for teachers", async () => {
   api.role = "user"
   api.listTemplates.mockResolvedValue([
-    { ...template, id: "m1", name: "Algebra", category: "math", questionCount: 1, canUse: true },
+    { ...template, id: "m1", name: "Algebra", category: "custom", questionCount: 1, canUse: true },
     { ...template, id: "s1", name: "Bio", category: "science", questionCount: 1, canUse: true },
     { ...template, id: "d1", name: "Draft", category: "science", questionCount: 0, canUse: false },
   ])
@@ -166,11 +232,15 @@ it("filters templates by category consistently and hides admin actions for teach
   expect(rowAction("m1", "use")).toBeDefined()
   expect(rowAction("d1", "edit")).toBeUndefined()
   expect(descendants(container).find((node) => node.getAttribute("data-testid") === "template-create-btn")).toBeUndefined()
+  expect(descendants(container).some((node) =>
+    node.tagName === "BUTTON" &&
+    node.children.some((child) => (child as { nodeValue?: string }).nodeValue === "manager:templates.categoryCustom"),
+  )).toBe(true)
 
   const sciencePill = descendants(container).find(
     (node) =>
       node.tagName === "BUTTON" &&
-      node.children.some((child) => (child as { nodeValue?: string }).nodeValue === "science"),
+      node.children.some((child) => (child as { nodeValue?: string }).nodeValue === "manager:templates.categories.science"),
   )!
   act(() => propsOf(sciencePill).onClick())
   expect(rows().map((node) => node.getAttribute("data-testid"))).toEqual([

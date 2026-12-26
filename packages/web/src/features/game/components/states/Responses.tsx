@@ -7,7 +7,7 @@ import {
   resolveDisplay,
   type QuestionTypeDisplay,
 } from "@razzoozle/web/features/game/components/displays/questionTypeDisplays"
-import { answerLabel } from "@razzoozle/web/features/game/utils/answers"
+import { STAGE_TITLE, answerLabel } from "@razzoozle/web/features/game/utils/answers"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import type { QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
@@ -90,7 +90,7 @@ const Responses = ({
       className="flex h-full flex-1 flex-col justify-between"
     >
       <div className="mx-auto inline-flex h-full w-full max-w-7xl flex-1 flex-col items-center justify-center gap-5 lg:max-w-[85vw]">
-        <h2 className="text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]">
+        <h2 className={`min-w-0 ${STAGE_TITLE}`}>
           <Markdown>{question}</Markdown>
         </h2>
 
@@ -137,7 +137,7 @@ const Responses = ({
         type !== "micro-lesson" &&
         !isBrainstorm && (
           <div>
-            <div data-testid="response-tiles" className={`mx-auto mt-3 mb-4 grid w-full max-w-7xl gap-2 px-2 text-lg font-bold md:gap-3 md:text-xl lg:max-w-[85vw] lg:text-[clamp(1.25rem,3vh,2.5rem)] ${type === "confidence" ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"}`}>
+            <div data-testid="response-tiles" className={`mx-auto mt-3 mb-4 grid w-full max-w-7xl gap-2 px-2 font-bold md:gap-3 lg:max-w-[85vw] ${type === "confidence" ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"}`}>
               {answerList.map((answer, key) => {
                 const correct = hasSolutions && solutionList.includes(key)
                 const wrong = hasSolutions && !correct

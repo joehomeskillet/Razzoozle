@@ -42,6 +42,10 @@ interface QuizzEditorContextType {
   currentQuestion: QuestionWithId
   setCurrentIndex: (_index: number) => void
   addQuestion: () => void
+  isStartQuestion: boolean
+  restoreQuestions: (questions: Question[]) => void
+  undoKind?: "delete" | "deleteMany" | "type"
+  undo: () => void
   removeQuestion: (_index: number) => void
   removeQuestions: (_indices: number[]) => void
   reorderQuestions: (_from: number, _to: number) => void
@@ -155,6 +159,12 @@ const snapshotOf = (
 interface Deck {
   questions: QuestionWithId[]
   currentIndex: number
+  // Only edits and changes of selection carry this forward. Structural changes
+  // return a new deck, so the stored positions stay valid for exactly one undo.
+  previous?: {
+    kind: "delete" | "type"
+    entries: { index: number; question: QuestionWithId }[]
+  }
 }
 
 // Always yields a usable array index: fractions are cut like slice() does and
@@ -182,12 +192,13 @@ const QuizzEditorState = ({
   const initialSubject = initialData?.subject ?? ""
   const [subject, setSubject] = useState(initialSubject)
   const [themeId, setThemeId] = useState(initialData?.themeId ?? "")
-  const [{ questions, currentIndex }, setDeck] = useState<Deck>(() => ({
+  const [{ questions, currentIndex, previous }, setDeck] = useState<Deck>(() => ({
     questions: initialData?.questions.length
       ? initialData.questions.map(toQuestionWithId)
       : [defaultQuestion()],
     currentIndex: 0,
   }))
+  const [startQuestion] = useState(() => !initialData ? questions[0] : undefined)
 
   // Last-saved baseline. Seeded from initialData (or the default new-quizz
   // state) on first render and re-baselined on save-success via markSaved().
@@ -234,10 +245,31 @@ const QuizzEditorState = ({
   }, [])
 
   const addQuestion = () => {
-    setDeck((prev) => ({
-      questions: [...prev.questions, defaultQuestion()],
-      currentIndex: prev.questions.length,
-    }))
+    const fresh = defaultQuestion()
+    setDeck(({ questions: list, currentIndex }) => {
+      const at = clamp(currentIndex, list.length - 1) + 1
+      const { cooldown, time } = list[at - 1]
+      return {
+        questions: [...list.slice(0, at), { ...fresh, cooldown, time }, ...list.slice(at)],
+        currentIndex: at,
+      }
+    })
+  }
+
+  const restoreQuestions = (draft: Question[]) => {
+    if (draft.length) setDeck({ questions: draft.map(toQuestionWithId), currentIndex: 0 })
+  }
+
+  const undo = () => {
+    setDeck((prev) => {
+      if (!prev.previous) return prev
+      const { kind, entries } = prev.previous
+      const restored = [...prev.questions]
+      for (const { index, question } of entries) {
+        restored.splice(index, kind === "type" ? 1 : 0, question)
+      }
+      return { questions: restored, currentIndex: entries[0].index }
+    })
   }
 
   const insertQuestions = (index: number, added: Question[]) => {
@@ -313,7 +345,7 @@ const QuizzEditorState = ({
     setDeck((prev) => {
       const { questions: list, currentIndex: current } = prev
       const removalSet = new Set(
-        indices.filter((i) => i >= 0 && i < list.length),
+        indices.filter((i) => Number.isInteger(i) && i >= 0 && i < list.length),
       )
 
       // Never remove every question (quizzValidator requires >=1): if the
@@ -334,6 +366,10 @@ const QuizzEditorState = ({
       ).length
 
       return {
+        previous: {
+          kind: "delete",
+          entries: list.flatMap((question, index) => removalSet.has(index) ? [{ question, index }] : []),
+        },
         questions: list.filter((_, i) => !removalSet.has(i)),
         currentIndex: clamp(
           current - removedBeforeOrAt,
@@ -357,22 +393,19 @@ const QuizzEditorState = ({
     })
   }
 
-  const updateQuestion = (index: number, updates: Partial<QuestionWithId>) => {
-    setDeck((prev) => ({
-      ...prev,
-      questions: prev.questions.map((q, i) =>
-        i === index ? { ...q, ...updates } : q,
-      ),
-    }))
-  }
-
-  const updateQuestionById: QuizzEditorContextType["updateQuestionById"] = (id, patch) => {
-    setDeck((prev) => ({
-      ...prev,
-      questions: prev.questions.map((q) =>
-        q.id === id ? { ...q, ...patch, id } : q,
-      ),
-    }))
+  const updateQuestion = (target: number | string, updates: Partial<QuestionWithId>) => {
+    setDeck((prev) => {
+      const index = typeof target === "number" ? target : prev.questions.findIndex((q) => q.id === target)
+      const question = prev.questions[index]
+      if (!question) return prev
+      const next = { ...question, ...updates, id: question.id }
+      const changedType = (question.type ?? "choice") !== (next.type ?? "choice")
+      return {
+        ...prev,
+        previous: changedType ? { kind: "type", entries: [{ question, index }] } : prev.previous,
+        questions: prev.questions.map((q, i) => i === index ? next : q),
+      }
+    })
   }
 
   const silentUpdateQuestion = (index: number, updates: Partial<QuestionWithId>) => {
@@ -405,11 +438,15 @@ const QuizzEditorState = ({
         currentQuestion,
         setCurrentIndex,
         addQuestion,
+        isStartQuestion: !quizzId && questions.length === 1 && currentQuestion === startQuestion,
+        restoreQuestions,
+        undoKind: previous && previous.entries.length > 1 ? "deleteMany" : previous?.kind,
+        undo,
         removeQuestion,
         removeQuestions,
         reorderQuestions,
         updateQuestion,
-        updateQuestionById,
+        updateQuestionById: updateQuestion,
         insertQuestions,
         replaceQuestionWithMany,
         duplicateQuestion,

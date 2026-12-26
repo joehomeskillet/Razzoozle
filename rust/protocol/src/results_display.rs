@@ -458,3 +458,19 @@ mod tests {
         assert_eq!(reparsed.winner_name, superlative.winner_name);
     }
 }
+/// A projector lobby row carries only the fields needed to draw and place it.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayLobbyPlayer {
+    pub id: String,
+    pub username: String,
+    pub avatar: Option<String>,
+    pub team_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DisplayLobbyPlayers {
+    pub players: Vec<DisplayLobbyPlayer>,
+}

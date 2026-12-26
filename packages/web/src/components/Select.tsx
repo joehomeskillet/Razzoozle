@@ -1,7 +1,7 @@
-import clsx from "clsx"
+import { fieldClasses } from "./Input"
 import type { PropsWithChildren, SelectHTMLAttributes } from "react"
 import { forwardRef } from "react"
-import { twMerge } from "tailwind-merge"
+import { twMerge } from "@razzoozle/web/utils/twMerge"
 
 type Props = SelectHTMLAttributes<HTMLSelectElement> &
   PropsWithChildren & {
@@ -30,14 +30,9 @@ const Select = forwardRef<HTMLSelectElement, Props>(
     <select
       ref={ref}
       className={twMerge(
-        clsx(
-          "min-h-11 w-full sm:w-auto pl-3 pr-9 py-2 rounded-[var(--radius-theme)] " +
-            "bg-[var(--surface)] text-[var(--ink)] border border-[var(--border-hairline)] " +
-            "font-semibold focus:border-hairline focus:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 " +
-            "focus-visible:outline-[var(--color-primary)] enabled:cursor-pointer disabled:cursor-not-allowed " +
-            "disabled:opacity-60",
-          className,
-        ),
+        fieldClasses,
+        "w-full pl-3 pr-9 enabled:cursor-pointer sm:w-auto",
+        className,
       )}
       {...otherProps}
     >

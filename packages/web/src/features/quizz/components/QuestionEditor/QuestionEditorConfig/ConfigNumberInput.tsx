@@ -46,12 +46,10 @@ const ConfigNumberInput = ({
 
   const hint = belowMin
     ? t("quizz:question.config.rangeMin", {
-        defaultValue: "Mindestens {{min}} Sekunden.",
         min,
       })
     : aboveMax
       ? t("quizz:question.config.rangeMax", {
-          defaultValue: "Höchstens {{max}} Sekunden.",
           max,
         })
       : notInteger
@@ -118,7 +116,6 @@ const ConfigNumberInput = ({
       <Input
         id={id ?? field?.inputId}
         name={name}
-        variant="sm"
         type="number"
         min={min}
         max={max}
@@ -131,8 +128,8 @@ const ConfigNumberInput = ({
         onBlur={handleBlur}
         onKeyDown={handleKeyDown}
         className={clsx(
-          "min-h-11 w-full",
-          isInvalid && "border-[var(--danger-bg)]",
+          "w-full",
+          isInvalid && "border-status-offline-text",
         )}
       />
       {hint && (

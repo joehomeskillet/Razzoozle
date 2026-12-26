@@ -47,15 +47,20 @@
   "mediaPicker": {
     "title": "Elegir de la biblioteca",
     "search": "Buscar",
-    "searchPlaceholder": "Buscar imágenes …",
+    "searchPlaceholder": "Buscar imágenes…",
     "empty": "Aún no hay imágenes en la biblioteca. Sube algunas en la pestaña Medios.",
     "noResults": "No se encontraron imágenes que coincidan.",
-    "openButton": "De la biblioteca"
+    "openButton": "Biblioteca"
   },
   "quizz": {
+    "withAi": "Con IA",
+    "aiUnavailable": "Aún no se ha configurado la IA para los cuestionarios.",
+    "aiNeedsAdmin": "Un administrador debe activar primero un proveedor de IA.",
+    "importErrors": "Errores en el archivo",
+    "importMore": "Más preguntas ({{count}})",
     "create": "Crear cuestionario",
     "delete": "Eliminar cuestionario",
-    "deleteConfirm": "¿Estás seguro de que quieres eliminar \"{{name}}\"? Esta acción no se puede deshacer.",
+    "deleteConfirm": "¿Estás seguro de que quieres eliminar «{{name}}»? Esta acción no se puede deshacer.",
     "deleted": "Cuestionario eliminado",
     "duplicate": "Duplicar «{{name}}»",
     "duplicated": "Cuestionario duplicado",
@@ -63,7 +68,7 @@
     "exportMenu": "Exportar",
     "exported": "Cuestionario exportado como JSON",
     "edit": "Editar «{{name}}»",
-    "import": "Importar cuestionario desde JSON o CSV",
+    "import": "Importar",
     "invalidJson": "Archivo JSON inválido o incompleto",
     "none": "Aún no se ha creado ningún cuestionario",
     "notFound": "No se encontró ningún cuestionario",
@@ -81,7 +86,7 @@
     "showArchived": "Mostrar archivo",
     "hideArchived": "Ocultar archivo",
     "search": "Buscar cuestionarios",
-    "searchPlaceholder": "Buscar por tema …",
+    "searchPlaceholder": "Buscar cuestionarios…",
     "sort": "Ordenar",
     "sortNameAsc": "Nombre A–Z",
     "sortCountDesc": "Más preguntas",
@@ -104,6 +109,7 @@
     "imported": "Cuestionario importado",
     "csv": {
       "title": "Revisar importación CSV",
+      "instructions": "En correctIndex, la primera respuesta completada es la 0. Sin tiempo indicado, se asignan 20 segundos por pregunta.",
       "ready_one": "Se importará {{count}} pregunta.",
       "ready_other": "Se importarán {{count}} preguntas.",
       "skipped_one": "Se omitirá {{count}} línea:",
@@ -111,13 +117,17 @@
       "line": "Línea {{line}}",
       "confirm": "Importar",
       "emptyFile": "El archivo está vacío.",
-      "missingHeaders": "Se necesitan las columnas question, answer1, answer2 y correctIndex.",
+      "missingHeaders": "Incluye question, answer1, answer2 y correctIndex, o Frage, Antwort 1, Antwort 2 y Richtig.",
       "unclosedQuote": "Hay unas comillas sin cerrar. No se ha leído nada a partir de aquí.",
       "textAfterQuote": "Hay más texto después de unas comillas de cierre.",
       "extraColumns": "La fila tiene más campos que la cabecera.",
-      "invalidCorrectIndex": "correctIndex debe indicar una respuesta rellenada. Solo se cuentan las respuestas rellenadas, a partir de 0.",
-      "invalidField": "Valor no válido en «{{field}}»."
-    }
+      "invalidCorrectAnswer": "Richtig debe contener el número de una respuesta completada a partir del 1, o su texto.",
+      "invalidCorrectIndex": "Columna correctIndex: número de la respuesta correcta. La primera cuenta como 0. Solo se cuentan las respuestas rellenadas.",
+      "invalidField": "Valor no válido en «{{field}}».",
+      "sampleFile": "Archivo de ejemplo"
+    },
+    "importPreviewTitle": "Vista previa de la importación",
+    "sortLastEdited": "Última edición"
   },
   "result": {
     "aria": {
@@ -286,23 +296,12 @@
   },
   "satellite": {
     "title": "Pantalla satélite",
-    "description": "Conecta una Raspberry Pi o un PC con proyector como pantalla grande. El satélite muestra la vista del anfitrión (sala de espera, preguntas, resultados) en la pantalla grande, mientras tú controlas todo el juego desde tu teléfono. No necesitas portátil.",
     "howto": "Abre esta dirección en el proyector o escanea el código QR. Introduce abajo el código de emparejamiento que aparezca en la pantalla.",
     "codeLabel": "Código de vinculación",
     "codePlaceholder": "ABC123",
     "pair": "Vincular",
     "openHere": "Abrir en este dispositivo",
-    "paired": "Pantalla vinculada",
-    "step1": "Conecta la Pi o el proyector a internet. Abre allí la dirección de esta consola, pero sustituye /manager y todo lo que sigue por /display — la pantalla grande muestra entonces un código de vinculación.",
-    "step3": "Tu teléfono sigue siendo el mando: iniciar, siguiente y modo automático se controlan desde aquí.",
-    "hint": "La vinculación solo funciona con una partida en curso — el código necesita la partida activa y tu contraseña de manager.",
-    "step1Result": "Entonces la pantalla grande muestra un código de 6 dígitos como «ABC123».",
-    "step2Enter": "Inicia una partida y toca «Satélite» en la parte superior del encabezado del juego. Introduce ahí el código que aparece en la pantalla grande.",
-    "step2Result": "Toca «Vincular» para probar la conexión. Si funciona, aparece «Pantalla vinculada».",
-    "troubleCode": "«Código inválido o caducado»: el código es incorrecto o demasiado antiguo (solo es válido 5 minutos). Recarga la página /display en la pantalla grande —mostrará un código nuevo— y escríbelo exactamente como aparece.",
-    "troubleNotConnected": "«Pantalla no conectada»: el proyector o la Pi perdió la conexión. Comprueba que siga conectado a internet y recarga la página /display. En una red propia, un firewall puede bloquearlo; entonces deben abrirse los puertos para el servidor de Razzoozle.",
-    "troubleGame": "«Partida no encontrada» o «Contraseña inválida»: la vinculación solo funciona mientras tu partida está en curso y tú estás conectado como anfitrión. Reinicia la partida o vuelve a iniciar sesión y prueba de nuevo enseguida.",
-    "troubleTitle": "Si la vinculación no funciona"
+    "paired": "Pantalla vinculada"
   },
   "sim": {
     "button": "Bots (Sim)",
@@ -443,6 +442,7 @@
       "saved": "Plantilla guardada"
     },
     "animatedBg": {
+      "uploadDisabled": "Fondo animado activo",
       "color": "Color de fondo",
       "mode": {
         "animated": "Animado",
@@ -599,7 +599,7 @@
     "addManual": "Crear pregunta nueva",
     "saveToCatalog": "Guardar en el catálogo",
     "saved": "Pregunta guardada en el catálogo",
-    "insert": "Insertar desde el catálogo",
+    "insert": "Insertar",
     "insertTitle": "Elige una pregunta del catálogo",
     "insertSuccess": "Pregunta insertada",
     "delete": "Quitar del catálogo",
@@ -611,7 +611,7 @@
     "tags": "Etiquetas",
     "tagsPlaceholder": "p. ej. geografía, fácil",
     "search": "Buscar",
-    "searchPlaceholder": "Buscar en el catálogo …",
+    "searchPlaceholder": "Buscar en el catálogo…",
     "noResults": "No hay preguntas que coincidan",
     "noResultsHint": "Ajusta la búsqueda o los filtros.",
     "count": "{{count}} pregunta",
@@ -630,9 +630,9 @@
       "all": "Todas",
       "label": "Visibilidad"
     },
-    "selectEntry": "Seleccionar \"{{name}}\"",
-    "editEntry": "Editar \"{{name}}\"",
-    "viewEntry": "Ver \"{{name}}\"",
+    "selectEntry": "Seleccionar «{{name}}»",
+    "editEntry": "Editar «{{name}}»",
+    "viewEntry": "Ver «{{name}}»",
     "locked": "Solo puedes cambiar tus propias preguntas.",
     "bulkSelected": "{{count}} seleccionados",
     "bulkDelete": "Eliminar",
@@ -640,7 +640,9 @@
     "bulkDeleteConfirm_one": "Se eliminará permanentemente del catálogo {{count}} pregunta seleccionada.",
     "bulkDeleteConfirm_other": "Se eliminarán permanentemente del catálogo {{count}} preguntas seleccionadas.",
     "savedCount": "{{count}} preguntas guardadas en el catálogo",
-    "discardDescription": "Se perderán tus cambios en esta pregunta."
+    "discardDescription": "Se perderán tus cambios en esta pregunta.",
+    "openPicker": "Del catálogo",
+    "saveQuestionToCatalog": "Guardar la pregunta {{index}} en el catálogo"
   },
   "ai": {
     "title": "Ajustes de IA",
@@ -683,11 +685,17 @@
     "save": "Guardar",
     "saved": "Ajustes de IA guardados",
     "generate": {
-      "title": "Crear pregunta con IA",
+      "title": "Ayuda de IA para esta pregunta",
       "topic": "Tema",
       "topicPlaceholder": "p. ej. geografía de Suiza",
-      "fromTopic": "Pregunta a partir del tema",
-      "distractors": "Sugerir respuestas",
+      "fromTopic": "Sugerir una pregunta completa",
+      "distractors": "Sugerir respuestas incorrectas",
+      "requestQuestion": "Proponer pregunta",
+      "requestDistractors": "Proponer respuestas",
+      "replaceHint": "Sustituye el enunciado, las respuestas y la solución.",
+      "noFreeSlots": "Todos los espacios de respuesta están ocupados.",
+      "distractorCount": "Número de propuestas",
+      "distractorsNeedAnswer": "Escribe primero la pregunta y marca una respuesta correcta.",
       "quiz": "Generar cuestionario",
       "quizTitle": "Generar cuestionario a partir del tema",
       "generating": "Generando…",
@@ -695,22 +703,28 @@
       "applied": "Aplicado",
       "quizCreated": "Cuestionario creado",
       "quizDraft": "Borrador abierto en el editor. Marca las respuestas correctas que faltan.",
-      "notConfigured": "No hay proveedor de texto configurado. Configura primero la IA.",
+      "notConfigured": "La IA para preguntas aún no está configurada.",
       "openInEditor": "Abrir en el editor",
       "countValue": "Preguntas: {{count}}",
       "help": {
-        "aria": "Ayuda sobre las funciones de IA",
-        "text": "«Pregunta a partir del tema» crea una pregunta completa con respuestas. «Distractores» rellena los campos de respuesta vacíos con opciones falsas plausibles. Siempre ves primero una vista previa y decides con «Aplicar» o «Descartar»."
+        "text": "Revisas cada sugerencia antes de aplicarla."
       },
       "preview": {
         "label": "Vista previa",
         "noQuestion": "(Sin pregunta)",
         "emptyAnswer": "(vacío)",
+        "replaceQuestion": "Sustituir pregunta y solución",
+        "fillAnswers": "Rellenar espacios de respuesta",
+        "noChanges": "La propuesta no cambia nada.",
         "apply": "Aplicar",
         "discard": "Descartar",
         "typeChanged": "El tipo de pregunta ha cambiado. Descarta la propuesta y vuelve a generarla."
       },
-      "distractorsCountValue": "Respuestas: {{count}}"
+      "configure": "Configurar IA",
+      "distractorsCountValue_one": "{{count}} respuesta incorrecta",
+      "distractorsCountValue_other": "{{count}} respuestas incorrectas",
+      "freeSlots_one": "{{count}} espacio libre",
+      "freeSlots_other": "{{count}} espacios libres"
     },
     "privacy": {
       "local": "Modelo local en tu servidor. Tus entradas nunca salen del servidor.",
@@ -731,6 +745,8 @@
     }
   },
   "selectQuizz": {
+    "roundRecap": "Resumen después de cada ronda",
+    "roundRecapClassicOnly": "El resumen de ronda solo está disponible en el juego clásico.",
     "copySoloLink": "Copiar enlace solo",
     "copyStudyLink": "Copiar enlace de estudio",
     "studyLinkHint": "Enlace de estudio: los niños no ven las respuestas mientras haya una tarea con nota abierta o una partida en directo.",
@@ -787,7 +803,6 @@
         }
       },
       "devicesOnlyHint": "Las preguntas solo aparecen en los dispositivos de los jugadores",
-      "previewPlaceholder": "La vista previa llegará pronto",
       "teamsRequiredHint": "Este modo funciona mejor con al menos dos equipos.",
       "skippedQuestions": "{{count}} preguntas no se pueden usar en este modo y se omitirán",
       "lockedHint": "Bloqueado. Un admin puede activar los modos de experiencia en la pestaña Modo."
@@ -1228,11 +1243,15 @@
       "confirm": "Este código se ejecutará en cada dispositivo conectado. Guarda solo código de confianza.",
       "title": "Anulación JavaScript",
       "description": "JavaScript libre ejecutado en cada dispositivo conectado.",
-      "placeholder": "// console.log(window.razzoozle.theme)",
+      "label": "Código JavaScript",
+      "placeholder": "// Código JavaScript\nconsole.log(window.razzoozle.theme)",
       "warning": "⚠ Este JavaScript se ejecuta en cada dispositivo del jugador — pega solo código de confianza (riesgo de XSS almacenado).",
       "save": "Guardar JavaScript"
     },
     "transfer": {
+      "downloading": "Exportando …",
+      "uploading": "Importando …",
+      "resetting": "Restableciendo …",
       "title": "Transferir esqueleto",
       "description": "Exporta el diseño completo (tokens, CSS, JS, activos) como ZIP o importa un esqueleto preparado.",
       "download": "Descargar esqueleto",
@@ -1247,10 +1266,13 @@
     "css": {
       "title": "Anulación CSS",
       "description": "CSS libre cargado además del tema en todos los dispositivos.",
-      "placeholder": "/* :root { --team-red: #ff0000 } */",
+      "label": "Código CSS",
+      "placeholder": "/* Código CSS */\nbody {\n  font-weight: 400;\n}",
       "save": "Guardar CSS"
     },
     "toast": {
+      "copyFailed": "No se pudo copiar el código",
+      "exported": "Esqueleto exportado",
       "cssSaved": "CSS guardado",
       "jsSaved": "JavaScript guardado",
       "reset": "Restablecido a predeterminados",
@@ -1279,12 +1301,19 @@
     "selectedOfTotal": "{{selected}} de {{total}} seleccionados"
   },
   "templates": {
+    "useTitle": "Crear cuestionario desde plantilla",
+    "categories": {
+      "language": "Idiomas",
+      "science": "Ciencias",
+      "history": "Historia",
+      "math": "Matemáticas"
+    },
     "title": "Plantillas",
     "use": "Usar",
     "draft": "Borrador",
     "open": "Desde plantilla",
     "dialogTitle": "Seleccionar plantilla",
-    "searchPlaceholder": "Buscar plantillas …",
+    "searchPlaceholder": "Buscar plantillas…",
     "allCategories": "Todas",
     "categoryCustom": "Personalizada",
     "questionCount_one": "{{count}} pregunta",
@@ -1298,9 +1327,14 @@
     "loadError": "No se pudieron cargar las plantillas.",
     "edit": "Editar",
     "delete": "Eliminar",
-    "create": "Nueva plantilla",
+    "create": "Crear una plantilla propia",
     "saveAsTemplate": "Guardar como plantilla",
     "form": {
+      "rename": "Cambiar el nombre de la plantilla",
+      "namePlaceholder": "Nombre de la plantilla",
+      "nameRequired": "Introduce un nombre.",
+      "descriptionPlaceholder": "Descripción breve",
+      "tagsPlaceholder": "Por ejemplo, gramática, nivel A2",
       "name": "Nombre",
       "category": "Categoría",
       "description": "Descripción",
@@ -1316,7 +1350,8 @@
     "deleted": "Plantilla eliminada",
     "createError": "No se pudo crear la plantilla.",
     "saveError": "No se pudo guardar la plantilla.",
-    "deleteError": "No se pudo eliminar la plantilla."
+    "deleteError": "No se pudo eliminar la plantilla.",
+    "quizTitle": "Título del cuestionario"
   },
   "balanceTeams": "Equilibrar equipos",
   "startWarning": {
@@ -1327,8 +1362,8 @@
     "seasonInsufficientQuestions": "Las estaciones requieren al menos 4 preguntas puntuadas. Esta partida se juega sin estaciones."
   },
   "cap": {
+    "invalid": "Introduce un número entero del 1 al 200.",
     "title": "Límite de participantes",
-    "subtitle": "Número máximo de jugadores simultáneos en la sesión",
     "unlimited": "Ilimitado",
     "custom": "Personalizado"
   },

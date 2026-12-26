@@ -56,3 +56,16 @@ it("is locked with the field, and absent on the beamer", () => {
   )
   expect(findAll((p) => p["aria-label"] === "game:mathematik.toggleSign")).toEqual([])
 })
+
+it("reserves Enter for the input method until composition is finished", () => {
+  const onSubmit = vi.fn()
+  render(<MathematikInput value="4" onChange={() => {}} onSubmit={onSubmit} disabled={false} />)
+  const press = (extra: object = {}) => dispatchAt(
+    (p) => p["data-testid"] === "mathematik-input", "keydown", { key: "Enter", ...extra },
+  )
+  press({ nativeEvent: { isComposing: true } })
+  press({ keyCode: 229 })
+  expect(onSubmit).not.toHaveBeenCalled()
+  press()
+  expect(onSubmit).toHaveBeenCalledOnce()
+})

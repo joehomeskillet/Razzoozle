@@ -10,14 +10,24 @@ it("uses the game primary at rest and derives only interaction colours", () => {
   expect(html).toContain("button-primary")
 })
 
-describe("Button focus ring", () => {
+it("lets theme sizes override the default size without changing the colour", () => {
+  const html = renderToStaticMarkup(
+    <Button className="rounded-theme text-stage-title">Go</Button>,
+  )
+  expect(html).toContain("text-primary-contrast-text")
+  expect(html).toContain("text-stage-title")
+  expect(html).not.toContain("text-base")
+  expect(html).not.toContain("rounded-lg")
+})
+
+describe("Button surface", () => {
   it.each<ButtonVariant>(["primary", "secondary", "danger", "ghost", "stage"])(
-    "uses the shared accent outline for %s",
+    "keeps %s flat and inherits the shared outline",
     (variant) => {
       const html = renderToStaticMarkup(<Button variant={variant}>Go</Button>)
 
-      expect(html).toContain("focus-visible:outline-[var(--color-primary)]")
-      expect(html).not.toContain("focus-visible:outline-white")
+      expect(html).not.toContain("focus-visible:outline")
+      expect(html).not.toContain("shadow-")
     },
   )
 })

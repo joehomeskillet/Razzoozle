@@ -1,3 +1,5 @@
+export const TYPE_ANSWER_MAX_CHARS = 200
+
 export const EVENTS = {
   GAME: {
     STATUS: "game:status",
@@ -261,6 +263,7 @@ export const EVENTS = {
     // server replies with a SharedResult that STRIPS `questions`.
     GET_SHARED: "results:getShared",
     SHARED_DATA: "results:sharedData",
+    SHARED_NOT_FOUND: "results:sharedNotFound",
   },
   DISPLAY: {
     REGISTER: "display:register",
@@ -275,6 +278,7 @@ export const EVENTS = {
     PAUSED: "display:paused", // S2C pause of an experience mode, without content
     SET_RECAP: "display:setRecap", // C2S card of the final awards the host is on
     RECAP: "display:recap", // S2C the same card, to the displays of the game
+    LOBBY_PLAYERS: "display:lobbyPlayers",
     DISCONNECT: "display:disconnect",
     PING: "display:ping", // WP-15 C2S periodic heartbeat
     STATUS: "display:status", // WP-15 S2C manager-facing live status

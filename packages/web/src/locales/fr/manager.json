@@ -41,47 +41,52 @@
   "editor": {
     "unsavedChanges": "Modifications non enregistrées",
     "leaveTitle": "Modifications non enregistrées",
-    "leaveDescription": "Tu as des modifications qui n'ont pas encore été enregistrées. Veux-tu les enregistrer avant de quitter le quizz ?",
+    "leaveDescription": "Tu as des modifications qui n’ont pas encore été enregistrées. Veux-tu les enregistrer avant de quitter le quizz ?",
     "discard": "Ignorer"
   },
   "mediaPicker": {
     "title": "Choisir dans la bibliothèque",
     "search": "Rechercher",
-    "searchPlaceholder": "Rechercher des images …",
-    "empty": "Aucune image dans la bibliothèque pour l'instant. Importes-en dans l'onglet Médias.",
+    "searchPlaceholder": "Rechercher des images…",
+    "empty": "Aucune image dans la bibliothèque pour l’instant. Importes-en dans l’onglet Médias.",
     "noResults": "Aucune image correspondante trouvée.",
-    "openButton": "Depuis la bibliothèque"
+    "openButton": "Bibliothèque"
   },
   "quizz": {
+    "withAi": "Avec l’IA",
+    "aiUnavailable": "L’IA n’est pas encore configurée pour les quiz.",
+    "aiNeedsAdmin": "Un administrateur doit d’abord activer un fournisseur d’IA.",
+    "importErrors": "Erreurs dans le fichier",
+    "importMore": "Autres questions ({{count}})",
     "create": "Créer un quizz",
     "delete": "Supprimer le quizz",
-    "deleteConfirm": "Supprimer \"{{name}}\" ? Cette action est irréversible.",
+    "deleteConfirm": "Supprimer « {{name}} » ? Cette action est irréversible.",
     "deleted": "Quizz supprimé",
-    "duplicate": "Dupliquer « {{name}} »",
+    "duplicate": "Dupliquer « {{name}} »",
     "duplicated": "Quizz dupliqué",
-    "export": "Exporter « {{name}} » au format JSON",
+    "export": "Exporter « {{name}} » au format JSON",
     "exportMenu": "Exporter",
     "exported": "Quiz exporté en JSON",
-    "edit": "Modifier « {{name}} »",
-    "import": "Importer un quizz (JSON ou CSV)",
+    "edit": "Modifier « {{name}} »",
+    "import": "Importer",
     "invalidJson": "Fichier JSON invalide ou incomplet",
     "none": "Aucun quizz créé",
     "notFound": "Aucun quizz trouvé",
     "pleaseCreate": "Crée d’abord un quizz",
     "pleaseSelect": "Sélectionne un quizz",
     "startGame": "Démarrer la partie",
-    "openLobby": "Vers la salle d'attente",
+    "openLobby": "Vers la salle d’attente",
     "archive": "Archiver",
     "unarchive": "Restaurer",
     "archived": "Archivé",
     "archivedSection": "Archive",
     "archivedHint": "Les quizz archivés sont masqués de la liste de jeu, mais conservés et toujours modifiables.",
-    "archivedToast": "Quizz archivé. Tu le trouves en bas de la liste, sous « Archive ».",
+    "archivedToast": "Quizz archivé. Tu le trouves en bas de la liste, sous « Archive ».",
     "unarchivedToast": "Quizz restauré",
-    "showArchived": "Afficher l'archive",
-    "hideArchived": "Masquer l'archive",
+    "showArchived": "Afficher l’archive",
+    "hideArchived": "Masquer l’archive",
     "search": "Rechercher des quizz",
-    "searchPlaceholder": "Rechercher par thème …",
+    "searchPlaceholder": "Rechercher un quiz…",
     "sort": "Trier",
     "sortNameAsc": "Nom A–Z",
     "sortCountDesc": "Plus de questions",
@@ -89,35 +94,40 @@
     "noResults": "Aucun résultat",
     "noResultsHint": "Ajuste ton terme de recherche.",
     "duplicateTitle": "Dupliquer le quizz",
-    "duplicateConfirm": "Une copie de « {{name}} » sera créée avec le suffixe « (Copie) ».",
+    "duplicateConfirm": "Une copie de « {{name}} » sera créée avec le suffixe « (Copie) ».",
     "duplicateAction": "Dupliquer",
     "bulkSelected": "{{count}} sélectionnés",
     "bulkDelete": "Supprimer",
     "bulkDeleteTitle": "Supprimer les quizz",
     "bulkDeleteConfirm_one": "{{count}} quizz sélectionné sera définitivement supprimé.",
     "bulkDeleteConfirm_other": "{{count}} quizz sélectionnés seront définitivement supprimés.",
-    "selectQuiz": "Sélectionner « {{name}} »",
-    "moreActions": "Plus d'options",
+    "selectQuiz": "Sélectionner « {{name}} »",
+    "moreActions": "Plus d’options",
     "intro": "Crée, modifie et organise des quiz.",
     "readError": "Impossible de lire le fichier",
     "importTooLarge": "Le fichier est trop volumineux (max. {{limit, number}} Mo). Choisis un fichier plus petit.",
     "imported": "Quizz importé",
     "csv": {
       "title": "Vérifier l’import CSV",
+      "instructions": "Dans correctIndex, la première réponse remplie porte le numéro 0. Sans durée indiquée, chaque question dispose de 20 secondes.",
       "ready_one": "{{count}} question sera importée.",
       "ready_other": "{{count}} questions seront importées.",
-      "skipped_one": "{{count}} ligne sera ignorée :",
-      "skipped_other": "{{count}} lignes seront ignorées :",
+      "skipped_one": "{{count}} ligne sera ignorée :",
+      "skipped_other": "{{count}} lignes seront ignorées :",
       "line": "Ligne {{line}}",
       "confirm": "Importer",
       "emptyFile": "Le fichier est vide.",
-      "missingHeaders": "Les colonnes question, answer1, answer2 et correctIndex sont requises.",
+      "missingHeaders": "Indiquez question, answer1, answer2 et correctIndex, ou Frage, Antwort 1, Antwort 2 et Richtig.",
       "unclosedQuote": "Un guillemet n’est pas fermé. Rien n’a été lu à partir d’ici.",
       "textAfterQuote": "Du texte suit un guillemet fermant.",
       "extraColumns": "La ligne contient plus de champs que l’en-tête.",
-      "invalidCorrectIndex": "correctIndex doit désigner une réponse remplie. Seules les réponses remplies sont comptées, à partir de 0.",
-      "invalidField": "Valeur non valide dans « {{field}} »."
-    }
+      "invalidCorrectAnswer": "Richtig doit contenir le numéro d’une réponse remplie à partir de 1, ou son texte.",
+      "invalidCorrectIndex": "Colonne correctIndex : numéro de la bonne réponse. La première compte pour 0. Seules les réponses renseignées sont comptées.",
+      "invalidField": "Valeur non valide dans « {{field}} ».",
+      "sampleFile": "Fichier d’exemple"
+    },
+    "importPreviewTitle": "Aperçu de l’importation",
+    "sortLastEdited": "Dernière modification"
   },
   "result": {
     "aria": {
@@ -287,22 +297,11 @@
   "satellite": {
     "title": "Écran satellite",
     "codeLabel": "Code d'association",
-    "description": "Branche un Raspberry Pi ou un PC-vidéoprojecteur comme grand écran. Le satellite affiche la vue hôte (salle d’attente, questions, résultats) sur le grand écran, pendant que tu pilotes toute la partie depuis ton téléphone. Pas besoin d'ordinateur portable.",
     "howto": "Ouvre cette adresse sur le vidéoprojecteur ou scanne le code QR. Saisis ci-dessous le code de jumelage affiché à l’écran.",
     "codePlaceholder": "ABC123",
     "pair": "Associer",
     "openHere": "Ouvrir sur cet appareil",
-    "paired": "Écran associé",
-    "step1": "Connecte le Pi ou le vidéoprojecteur à internet. Ouvres-y l’adresse de cette console, mais remplace /manager et tout ce qui suit par /display — le grand écran affiche alors un code d’association.",
-    "step3": "Ton téléphone reste la télécommande : démarrer, suivant et le mode auto se pilotent d'ici.",
-    "hint": "L'association n'est possible qu'avec une partie en cours — le code a besoin de la partie active et de ton mot de passe manager.",
-    "step1Result": "Le grand écran affiche alors un code à 6 chiffres comme « ABC123 ».",
-    "step2Enter": "Lance une partie et touche « Satellite » en haut de l’en-tête du jeu. Saisis-y le code affiché sur le grand écran.",
-    "step2Result": "Touche « Associer » pour tester la connexion. Si ça marche, « Écran associé » apparaît.",
-    "troubleCode": "« Code invalide ou expiré » : le code est incorrect ou trop ancien (il n’est valable que 5 minutes). Recharge la page /display sur le grand écran — elle affiche alors un nouveau code — et saisis-le exactement comme indiqué.",
-    "troubleNotConnected": "« Écran non connecté » : le vidéoprojecteur ou le Pi a perdu la connexion. Vérifie qu’il est toujours en ligne et recharge la page /display. Sur ton propre réseau, un pare-feu peut bloquer ; il faut alors ouvrir les ports pour le serveur Razzoozle.",
-    "troubleGame": "« Partie introuvable » ou « Mot de passe invalide » : l’association ne fonctionne que tant que ta partie est en cours et que tu es connecté en tant qu’hôte. Relance la partie ou reconnecte-toi, puis réessaie aussitôt.",
-    "troubleTitle": "Si l’association ne fonctionne pas"
+    "paired": "Écran associé"
   },
   "sim": {
     "button": "Bots (Sim)",
@@ -443,6 +442,7 @@
       "saved": "Modèle enregistré"
     },
     "animatedBg": {
+      "uploadDisabled": "Arrière-plan animé actif",
       "color": "Couleur d’arrière-plan",
       "mode": {
         "animated": "Animé",
@@ -593,17 +593,17 @@
   },
   "catalog": {
     "title": "Catalogue de questions",
-    "intro": "Rassemble des questions réutilisables et insère-les dans n'importe quel quizz.",
+    "intro": "Rassemble des questions réutilisables et insère-les dans n’importe quel quizz.",
     "empty": "Enregistre ici tes meilleures questions et ajoute-les à n’importe quel quiz.",
     "emptyHeadline": "Le catalogue est vide",
     "addManual": "Créer une question",
     "saveToCatalog": "Enregistrer dans le catalogue",
     "saved": "Question enregistrée dans le catalogue",
-    "insert": "Insérer depuis le catalogue",
+    "insert": "Insérer",
     "insertTitle": "Choisis une question dans le catalogue",
     "insertSuccess": "Question insérée",
     "delete": "Retirer du catalogue",
-    "deleteConfirm": "Retirer la question « {{name}} » du catalogue ?",
+    "deleteConfirm": "Retirer la question « {{name}} » du catalogue ?",
     "deleted": "Question retirée",
     "edit": "Modifier",
     "view": "Voir",
@@ -611,7 +611,7 @@
     "tags": "Mots-clés",
     "tagsPlaceholder": "p. ex. géographie, facile",
     "search": "Rechercher",
-    "searchPlaceholder": "Rechercher dans le catalogue …",
+    "searchPlaceholder": "Rechercher dans le catalogue…",
     "noResults": "Aucune question correspondante",
     "noResultsHint": "Ajuste ta recherche ou les filtres.",
     "count": "{{count}} question",
@@ -630,9 +630,9 @@
       "all": "Toutes",
       "label": "Visibilité"
     },
-    "selectEntry": "Sélectionner \"{{name}}\"",
-    "editEntry": "Modifier \"{{name}}\"",
-    "viewEntry": "Voir \"{{name}}\"",
+    "selectEntry": "Sélectionner « {{name}} »",
+    "editEntry": "Modifier « {{name}} »",
+    "viewEntry": "Voir « {{name}} »",
     "locked": "Seules tes propres questions peuvent être modifiées.",
     "bulkSelected": "{{count}} sélectionnés",
     "bulkDelete": "Supprimer",
@@ -640,7 +640,9 @@
     "bulkDeleteConfirm_one": "{{count}} question sélectionnée sera définitivement retirée du catalogue.",
     "bulkDeleteConfirm_other": "{{count}} questions sélectionnées seront définitivement retirées du catalogue.",
     "savedCount": "{{count}} questions enregistrées dans le catalogue",
-    "discardDescription": "Tes modifications de cette question seront perdues."
+    "discardDescription": "Tes modifications de cette question seront perdues.",
+    "openPicker": "Depuis le catalogue",
+    "saveQuestionToCatalog": "Enregistrer la question {{index}} dans le catalogue"
   },
   "ai": {
     "title": "Paramètres IA",
@@ -683,11 +685,17 @@
     "save": "Enregistrer",
     "saved": "Paramètres IA enregistrés",
     "generate": {
-      "title": "Créer une question avec l’IA",
+      "title": "Aide de l’IA pour cette question",
       "topic": "Thème",
       "topicPlaceholder": "p. ex. géographie suisse",
-      "fromTopic": "Question à partir du thème",
-      "distractors": "Suggérer des réponses",
+      "fromTopic": "Proposer une question complète",
+      "distractors": "Proposer de mauvaises réponses",
+      "requestQuestion": "Proposer une question",
+      "requestDistractors": "Proposer des réponses",
+      "replaceHint": "Remplace le texte de la question, les réponses et la solution.",
+      "noFreeSlots": "Tous les emplacements de réponse sont occupés.",
+      "distractorCount": "Nombre de suggestions",
+      "distractorsNeedAnswer": "Saisis d’abord la question et indique une bonne réponse.",
       "quiz": "Générer un quizz",
       "quizTitle": "Générer un quizz à partir du thème",
       "generating": "Génération…",
@@ -695,22 +703,28 @@
       "applied": "Appliqué",
       "quizCreated": "Quizz créé",
       "quizDraft": "Brouillon ouvert dans l’éditeur. Indiquez les bonnes réponses manquantes.",
-      "notConfigured": "Aucun fournisseur de texte configuré. Configure d'abord l'IA.",
-      "openInEditor": "Ouvrir dans l'éditeur",
-      "countValue": "Questions : {{count}}",
+      "notConfigured": "L’IA pour les questions n’est pas encore configurée.",
+      "openInEditor": "Ouvrir dans l’éditeur",
+      "countValue": "Questions : {{count}}",
       "help": {
-        "aria": "Aide sur les fonctions IA",
-        "text": "« Question à partir du sujet » crée une question complète avec ses réponses. « Distracteurs » remplit les champs de réponse vides avec des options fausses plausibles. Tu vois toujours d’abord un aperçu et tu décides avec « Appliquer » ou « Ignorer »."
+        "text": "Tu vérifies chaque proposition avant de l’appliquer."
       },
       "preview": {
         "label": "Aperçu",
         "noQuestion": "(Pas de question)",
         "emptyAnswer": "(vide)",
+        "replaceQuestion": "Remplacer la question et sa solution",
+        "fillAnswers": "Remplir les réponses vides",
+        "noChanges": "La proposition ne change rien.",
         "apply": "Appliquer",
         "discard": "Ignorer",
         "typeChanged": "Le type de question a changé entre-temps. Ignore la proposition et génère-la à nouveau."
       },
-      "distractorsCountValue": "Réponses : {{count}}"
+      "configure": "Configurer l’IA",
+      "distractorsCountValue_one": "{{count}} mauvaise réponse",
+      "distractorsCountValue_other": "{{count}} mauvaises réponses",
+      "freeSlots_one": "{{count}} place libre",
+      "freeSlots_other": "{{count}} places libres"
     },
     "privacy": {
       "local": "Modèle local sur ton serveur. Tes saisies ne quittent jamais le serveur.",
@@ -731,6 +745,8 @@
     }
   },
   "selectQuizz": {
+    "roundRecap": "Bilan après chaque manche",
+    "roundRecapClassicOnly": "Le bilan de manche est réservé au jeu classique.",
     "copySoloLink": "Copier le lien solo",
     "copyStudyLink": "Copier le lien de révision",
     "studyLinkHint": "Lien de révision : les enfants ne voient pas les réponses tant qu’un devoir noté est ouvert ou qu’une partie est en cours.",
@@ -787,7 +803,6 @@
         }
       },
       "devicesOnlyHint": "Les questions n'apparaissent que sur les appareils des joueurs",
-      "previewPlaceholder": "Aperçu à venir",
       "teamsRequiredHint": "Ce mode fonctionne mieux avec au moins deux équipes.",
       "skippedQuestions": "{{count}} questions ne peuvent pas être utilisées dans ce mode et seront ignorées",
       "lockedHint": "Verrouillé. Un admin peut activer les modes d'expérience dans l'onglet Mode."
@@ -1228,11 +1243,15 @@
       "confirm": "Ce code s'exécutera sur chaque appareil connecté. Enregistre uniquement du code de confiance.",
       "title": "Substitution JavaScript",
       "description": "JavaScript libre exécuté sur chaque appareil connecté.",
-      "placeholder": "// console.log(window.razzoozle.theme)",
+      "label": "Code JavaScript",
+      "placeholder": "// Code JavaScript\nconsole.log(window.razzoozle.theme)",
       "warning": "⚠ Ce JavaScript s'exécute sur chaque appareil du joueur — colle uniquement du code de confiance (risque de XSS stocké).",
       "save": "Enregistrer JavaScript"
     },
     "transfer": {
+      "downloading": "Exportation en cours …",
+      "uploading": "Importation en cours …",
+      "resetting": "Réinitialisation en cours …",
       "title": "Transférer le squelette",
       "description": "Exporte le design complet (tokens, CSS, JS, actifs) en ZIP ou importe un squelette préparé.",
       "download": "Télécharger le squelette",
@@ -1247,10 +1266,13 @@
     "css": {
       "title": "Substitution CSS",
       "description": "CSS libre chargé en plus du thème sur tous les appareils.",
-      "placeholder": "/* :root { --team-red: #ff0000 } */",
+      "label": "Code CSS",
+      "placeholder": "/* Code CSS */\nbody {\n  font-weight: 400;\n}",
       "save": "Enregistrer CSS"
     },
     "toast": {
+      "copyFailed": "Impossible de copier le code",
+      "exported": "Squelette exporté",
       "cssSaved": "CSS enregistré",
       "jsSaved": "JavaScript enregistré",
       "reset": "Réinitialisé aux paramètres par défaut",
@@ -1279,12 +1301,19 @@
     "selectedOfTotal": "{{selected}} sur {{total}} sélectionnés"
   },
   "templates": {
+    "useTitle": "Créer un quiz à partir du modèle",
+    "categories": {
+      "language": "Langues",
+      "science": "Sciences",
+      "history": "Histoire",
+      "math": "Mathématiques"
+    },
     "title": "Modèles",
     "use": "Utiliser",
     "draft": "Brouillon",
     "open": "À partir d’un modèle",
     "dialogTitle": "Choisir un modèle",
-    "searchPlaceholder": "Rechercher des modèles …",
+    "searchPlaceholder": "Rechercher des modèles…",
     "allCategories": "Tous",
     "categoryCustom": "Personnalisée",
     "questionCount_one": "{{count}} question",
@@ -1298,9 +1327,14 @@
     "loadError": "Impossible de charger les modèles.",
     "edit": "Modifier",
     "delete": "Supprimer",
-    "create": "Nouveau modèle",
+    "create": "Créer ton propre modèle",
     "saveAsTemplate": "Enregistrer comme modèle",
     "form": {
+      "rename": "Renommer le modèle",
+      "namePlaceholder": "Nom du modèle",
+      "nameRequired": "Saisis un nom.",
+      "descriptionPlaceholder": "Courte description",
+      "tagsPlaceholder": "Par exemple, grammaire, niveau A2",
       "name": "Nom",
       "category": "Catégorie",
       "description": "Description",
@@ -1308,15 +1342,16 @@
       "tagsHint": "Séparés par des virgules"
     },
     "deleteConfirm": {
-      "title": "Supprimer le modèle ?",
+      "title": "Supprimer le modèle ?",
       "body": "Le modèle sera supprimé de manière permanente. Cette action ne peut pas être annulée.",
       "confirm": "Supprimer"
     },
     "saved": "Modèle enregistré",
     "deleted": "Modèle supprimé",
     "createError": "Impossible de créer le modèle.",
-    "saveError": "Impossible d'enregistrer le modèle.",
-    "deleteError": "Impossible de supprimer le modèle."
+    "saveError": "Impossible d’enregistrer le modèle.",
+    "deleteError": "Impossible de supprimer le modèle.",
+    "quizTitle": "Titre du quiz"
   },
   "balanceTeams": "Équilibrer les équipes",
   "startWarning": {
@@ -1327,8 +1362,8 @@
     "seasonInsufficientQuestions": "Les saisons nécessitent au moins 4 questions qui rapportent des points. Cette partie se joue sans saisons."
   },
   "cap": {
+    "invalid": "Saisis un nombre entier de 1 à 200.",
     "title": "Limite de participants",
-    "subtitle": "Nombre maximal de joueurs simultanés dans la session",
     "unlimited": "Illimité",
     "custom": "Personnalisé"
   },

@@ -1,8 +1,7 @@
 /**
  * RoundRecapCard — one compact award card for the per-round recap strip.
  * A smaller sibling of the end-game `RecapSequence` card:
- * same white card surface, emoji medal disc, ink label/name, and value
- * pill, but tighter padding for a horizontal strip.
+ * same surface, emoji medal, ink labels and value pill in a compact row.
  *
  * Motion: this card is a `motion.div` ONLY so it can own an optional re-emphasis
  * pulse via `highlight`. First-appearance reveal is owned by the parent Strip
@@ -55,32 +54,27 @@ const RoundRecapCard = ({ award, highlight = false }: Props) => {
     <motion.div
       animate={pulse ? { scale: [1, 1.06, 1] } : undefined}
       transition={pulse ? reveal.tween() : undefined}
-      className="flex h-full w-40 flex-col items-center gap-2 rounded-3xl border border-[var(--border-hairline)] bg-white px-4 py-4 text-center shadow-xl md:w-44 md:px-5 md:py-5"
+      className="flex w-full items-center gap-2 rounded-lg border border-hairline bg-surface p-2 text-field-ink"
     >
       <span
-        className="flex size-14 items-center justify-center rounded-full border-4 border-[var(--border-hairline)] bg-gray-100 text-3xl md:size-16 md:text-4xl"
+        className="flex size-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-2 text-xl"
         aria-hidden
       >
         {ROUND_RECAP_EMOJI[award.key]}
       </span>
 
-      <p className="text-base font-extrabold text-[color:var(--color-field-ink)] md:text-lg">
-        {t(roundRecapLabelKey(award.key), {
-          defaultValue: LABEL_FALLBACK[award.key],
-        })}
-      </p>
+      <Avatar src={award.winnerAvatar} name={award.winnerName} size={32} />
+      <div className="min-w-0 flex-1 wrap-anywhere text-left text-sm">
+        <p className="font-semibold">
+          {t(roundRecapLabelKey(award.key), { defaultValue: LABEL_FALLBACK[award.key] })}
+        </p>
+        <p>{award.winnerName}</p>
+      </div>
 
-      <Avatar src={award.winnerAvatar} name={award.winnerName} size={40} />
-      <p className="font-black text-[color:var(--color-field-ink)]">
-        {award.winnerName}
-      </p>
-
-      {value ? (
-        <p className="rounded-full border border-[var(--border-hairline)] bg-gray-100 px-3 py-1 text-sm font-bold text-[color:var(--color-field-ink)] tabular-nums md:text-base">
+      {value && (
+        <p className="shrink-0 rounded-full bg-surface-2 px-2 py-1 text-sm font-semibold tabular-nums">
           {value}
         </p>
-      ) : (
-        <span className="h-8" aria-hidden />
       )}
     </motion.div>
   )

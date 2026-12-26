@@ -301,6 +301,8 @@
     "pause": "Pausa"
   },
   "roundRecap": {
+    "noAwards": "No hay premios en esta ronda.",
+    "complete": "Resumen terminado",
     "title": "Aspectos destacados de la ronda",
     "fastest_finger": "Dedo más rápido",
     "first_correct": "Primera respuesta correcta",
@@ -755,7 +757,8 @@
     "pickerLabel": "Selector de emoji",
     "searchPlaceholder": "Buscar emoji…",
     "loading": "Cargando …",
-    "noResults": "No se ha encontrado ningún emoji"
+    "noResults": "No se ha encontrado ningún emoji",
+    "loadFailed": "No se pudieron cargar los emojis."
   },
   "nameSelect": {
     "searchLabel": "Encuentra tu nombre",
@@ -856,6 +859,8 @@
     "empty": "Sin preguntas"
   },
   "practice": {
+    "action": "Practicar",
+    "studyHint": "Al estudiar ves las soluciones. Al practicar respondes sin puntos ni clasificación.",
     "banner": "Práctica sin clasificación",
     "finished": "Práctica terminada",
     "notRanked": "Sin ranking — solo práctica"
@@ -1081,7 +1086,10 @@
       },
       "status": {
         "selected": "{{level}} seleccionado",
-        "submitted": "Elección confirmada"
+        "submitted": "Elección confirmada",
+        "rejected": "Se rechazó la elección.",
+        "unconfirmed": "No se recibió confirmación. Puedes volver a intentarlo.",
+        "missingToken": "Falta tu sesión de jugador. Vuelve a unirte a la partida."
       }
     }
   },
@@ -1112,13 +1120,13 @@
     "low": "Al azar"
   },
   "microLesson": {
-    "slideCounter": "Diapositiva {{current}} de {{total}}",
-    "goToSlide": "Ir a la diapositiva {{index}}",
+    "slideCounter": "Sección {{current}} de {{total}}",
+    "goToSlide": "Ir a la sección {{index}}",
     "prev": "Atrás",
     "next": "Siguiente",
-    "complete": "Terminar la lección",
-    "done": "¡Lección completada!",
-    "notCompleted": "Lección sin terminar"
+    "complete": "Terminar la nota de estudio",
+    "done": "Nota de estudio leída",
+    "notCompleted": "Nota de estudio sin terminar"
   },
   "lobby": {
     "showAll": "Ver todos",

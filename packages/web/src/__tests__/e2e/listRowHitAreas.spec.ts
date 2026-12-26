@@ -44,6 +44,8 @@ test.beforeAll(async () => {
     const { default: ListRow } = await load(
       "/src/features/manager/components/console/ListRow.tsx",
     )
+    const { SearchField } = await load("/src/features/manager/components/console/SearchField.tsx")
+    const { rowListClass } = await load("/src/features/manager/components/console/rowStyles.ts")
     const { default: RowSelectionControl } = await load(
       "/src/components/manager/RowSelectionControl.tsx",
     )
@@ -73,9 +75,10 @@ test.beforeAll(async () => {
       createElement(
         "main",
         { className: "console-shell m-2 p-4 sm:m-3 sm:p-6" }, // ConsoleShell.tsx insets
+        createElement(SearchField, { id: "search", value: "", onChange: () => {}, placeholder: "Suche" }),
         createElement(
           "div",
-          { className: "space-y-3 p-0.5" },
+          { className: rowListClass },
           row("Mathe"),
           row("Kinderquiz Tiere im Wasser und am Meer mit Bonusfragen"),
         ),
@@ -92,6 +95,13 @@ for (const width of [320, 375, 390, 440, 640]) {
   test(`controls keep separate hit areas at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 })
     await page.setContent(fixture.html)
+
+    const edges = (element: Element) => {
+      const { left, right } = element.getBoundingClientRect()
+      return [left, right]
+    }
+    expect(await page.locator("main > div > div").first().evaluate(edges))
+      .toEqual(await page.locator("#search").evaluate(edges))
 
     const rows = await page.evaluate(() =>
       [...document.querySelectorAll("main > div > div")].map((row) => {

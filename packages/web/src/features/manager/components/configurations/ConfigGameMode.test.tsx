@@ -132,7 +132,7 @@ describe("ConfigGameMode — Blüten-Battle mode card (WP-FLB-18)", () => {
       experienceModesEnabled: "",
     })
 
-    expect(html).toContain("<h2 class=\"text-base font-semibold text-[var(--ink)]\">manager:gameMode.flowerBattle.name</h2>")
+    expect(html).toContain("<h2 class=\"text-base font-semibold wrap-anywhere hyphens-auto text-balance text-ink\">manager:gameMode.flowerBattle.name</h2>")
     expect(html).not.toContain("manager:gameMode.sections.flowerBattle")
     expect(html).toContain("manager:gameMode.flowerBattle.description")
     expect(html).toContain("manager:selectQuizz.experienceMode.devicesOnlyHint")

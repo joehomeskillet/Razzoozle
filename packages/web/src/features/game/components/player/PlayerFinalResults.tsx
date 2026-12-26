@@ -120,7 +120,7 @@ export default function PlayerFinalResults({
                 </p>
               </div>
 
-              <p className="shrink-0 text-sm font-bold">{player.rank}.</p>
+              <p className="shrink-0 text-sm font-bold tabular-nums">{player.rank}.</p>
             </motion.div>
           ))}
         </motion.div>

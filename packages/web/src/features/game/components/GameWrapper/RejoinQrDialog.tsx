@@ -66,13 +66,12 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
     <AlertDialog.Root open={qrOpen} onOpenChange={setQrOpen}>
       <AlertDialog.Trigger asChild>
         <Button
-          variant="secondary"
+          variant="stage"
           size="icon"
-          className="min-h-11 min-w-11"
           title={t("game:rejoin")}
           aria-label={t("game:rejoin")}
         >
-          <QrCode className="size-5" aria-hidden />
+          <QrCode aria-hidden />
         </Button>
       </AlertDialog.Trigger>
 
@@ -81,29 +80,33 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
         <AlertDialog.Content
           ref={qrContentRef}
           aria-describedby={undefined}
-          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,28rem)] flex-col items-center gap-5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 text-[color:var(--color-field-ink)] shadow-[var(--shadow-flat)]"
+          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex max-h-dvh w-[min(92vw,28rem)] flex-col items-center gap-4 overflow-y-auto rounded-theme border border-hairline bg-surface p-6 text-field-ink shadow-flat"
         >
-          <AlertDialog.Title className="text-2xl font-bold">
-            {t("game:rejoin")}
-          </AlertDialog.Title>
-          {/* Cancel (not a bare button) so Radix moves focus here on open. */}
-          <AlertDialog.Cancel asChild>
-            <button
-              ref={closeRef}
-              type="button"
-              onClick={() => setQrOpen(false)}
-              className="absolute -top-3 -right-3 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-flat)] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-              aria-label={t("common:cancel")}
-            >
-              <X className="size-6 text-[color:var(--color-field-ink)]" aria-hidden />
-            </button>
-          </AlertDialog.Cancel>
+          <div className="flex w-full items-start justify-between gap-2">
+            <AlertDialog.Title className="text-lg font-semibold text-balance">
+              {t("game:rejoin")}
+            </AlertDialog.Title>
+            {/* Cancel (not a bare button) so Radix moves focus here on open. */}
+            <AlertDialog.Cancel asChild>
+              <Button
+                ref={closeRef}
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="-my-2 -mr-2 shrink-0"
+                onClick={() => setQrOpen(false)}
+                aria-label={t("common:close")}
+              >
+                <X aria-hidden />
+              </Button>
+            </AlertDialog.Cancel>
+          </div>
           <QRCode
             className="size-56 md:size-64"
             size={300}
             value={buildJoinUrl(inviteCode)}
           />
-          <div className="text-4xl font-extrabold tabular-nums slashed-zero">
+          <div className="text-4xl font-extrabold tabular-nums">
             {inviteCode.length === 6 ? (
               <>
                 {inviteCode.slice(0, 3)}
@@ -114,32 +117,27 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
             )}
           </div>
           {canChangePause && (
-            <div className="flex w-full justify-center gap-3">
+            <div className="flex w-full justify-center">
               {isPaused ? (
                 // Locked once closed: Enter still reaches it during the fade-out.
                 <Button
-                  variant="primary"
-                  size="sm"
-                  className="min-h-11 px-5"
                   disabled={!qrOpen}
                   aria-disabled={pausePending}
                   onClick={changePause}
                   onKeyDown={(event) => event.repeat && event.preventDefault()}
                 >
-                  <Play className="size-5" aria-hidden />
+                  <Play aria-hidden />
                   {t("game:pause.resumeGame")}
                 </Button>
               ) : (
                 <Button
-                  variant="secondary"
-                  size="sm"
-                  className="min-h-11 px-5"
+                  variant="stage"
                   disabled={!qrOpen}
                   aria-disabled={pausePending}
                   onClick={changePause}
                   onKeyDown={(event) => event.repeat && event.preventDefault()}
                 >
-                  <Pause className="size-5" aria-hidden />
+                  <Pause aria-hidden />
                   {t("game:pause.pauseGame")}
                 </Button>
               )}

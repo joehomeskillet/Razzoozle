@@ -76,17 +76,20 @@ describe("QuestionEditorConfig", () => {
     vi.clearAllMocks()
   })
 
-  it("renders sections in correct order: Fragetyp → Timings → Optionen → AI-Assist", () => {
+  it("renders sections in correct order: question type, time and scoring sections in order", () => {
+    mockQuestion = { ...mockQuestion, type: "slider" }
     const html = renderToStaticMarkup(<QuestionEditorConfig />)
 
-    const fragetyp = html.indexOf("Fragetyp")
+    const fragetyp = html.indexOf("question.config.questionType")
+    const slider = html.indexOf("slider.title")
     const timings = html.indexOf("timings")
-    const optionen = html.indexOf("Optionen")
+    const optionen = html.indexOf("question.config.scoring")
 
     expect(fragetyp).toBeGreaterThan(-1)
     expect(timings).toBeGreaterThan(-1)
     expect(optionen).toBeGreaterThan(-1)
-    expect(fragetyp).toBeLessThan(timings)
+    expect(fragetyp).toBeLessThan(slider)
+    expect(slider).toBeLessThan(timings)
     expect(timings).toBeLessThan(optionen)
   })
 
@@ -114,23 +117,25 @@ describe("QuestionEditorConfig", () => {
     expect(sliderCountSlider).toBeGreaterThan(sliderCountChoice)
   })
 
-  it("renders bonus and practice checkboxes", () => {
+  it("renders one points selection with the three scoring values", () => {
     const html = renderToStaticMarkup(<QuestionEditorConfig />)
 
-    expect(html).toContain("bonusQuestion")
-    expect(html).toContain("practiceQuestion")
-    expect(html).toContain('type="checkbox"')
+    expect(html).toContain("question.config.pointsNormal")
+    expect(html).toContain("question.config.pointsDouble")
+    expect(html).toContain("question.config.pointsNone")
+    expect(html).toContain("<select")
+    expect(html).not.toContain('type="checkbox"')
   })
 
   it.each(["poll", "word-cloud", "brainstorm", "confidence", "micro-lesson"] as const)(
-    "hides the scoring settings but keeps timing controls for %s",
+    "labels %s as unscored and keeps its timing controls",
     (type) => {
       mockQuestion = { ...mockQuestion, type, bonus: true }
       const html = renderToStaticMarkup(<QuestionEditorConfig />)
 
-      expect(html).not.toContain("bonusQuestion")
-      expect(html).not.toContain("practiceQuestion")
-      expect(html).not.toContain("Optionen")
+      expect(html).not.toContain("question.config.pointsDouble")
+      expect(html).not.toContain("question.config.pointsNone")
+      expect(html).toContain("question.config.unscored")
       expect(html).toContain("question.config.timings")
     },
   )
