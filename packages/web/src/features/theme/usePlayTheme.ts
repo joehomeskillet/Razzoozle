@@ -1,5 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import { themeValidator } from "@razzoozle/common/validators/theme"
+import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
 import { useRouterState } from "@tanstack/react-router"
@@ -47,9 +47,12 @@ export function usePlayTheme(path: string) {
     if (!ready) return
     const controller = new AbortController()
     let retry: ReturnType<typeof setTimeout> | undefined
-    const accept = (value: unknown) => {
-      if (controller.signal.aborted || !value) return
-      const parsed = themeValidator.safeParse(value)
+    const accept = async (value: unknown) => {
+      if (!value) return
+      // Loaded on demand like in apply.ts, so that joining stays without zod.
+      const { themeValidator } = await import("@razzoozle/common/validators/theme")
+      if (controller.signal.aborted) return
+      const parsed = themeValidator.safeParse({ ...DEFAULT_THEME, ...value })
       if (parsed.success) {
         useThemeStore.getState().setPlayTheme(parsed.data)
         applyTheme(useThemeStore.getState().theme)
@@ -65,7 +68,7 @@ export function usePlayTheme(path: string) {
         socket.timeout(5000).emit("game:theme", gameId, (error, theme) => {
           if (controller.signal.aborted) return
           if (error) retry = setTimeout(requestTheme, 1000)
-          else accept(theme)
+          else void accept(theme)
         })
       }
       requestTheme()
