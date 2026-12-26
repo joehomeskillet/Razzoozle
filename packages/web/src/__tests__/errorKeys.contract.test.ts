@@ -23,7 +23,9 @@ const templateKeys = new Map<string, string[]>([
   [`errors:\${variant}.title`, variants.map((variant) => `${variant}.title`)],
   [`errors:\${variant}.description`, variants.map((variant) => `${variant}.description`)],
   [`errors:quotes.\${variant}`, variants.map((variant) => `quotes.${variant}`)],
-  [`errors:assignment.\${assignment.error}`, ["notFound", "closed", "networkLoad", "quizMismatch"].map((error) => `assignment.${error}`)],
+  [`errors:assignments.\${failure}`, [
+    "invalid", "invalid_request", "internal", "not_found", "login_required", "attempt_not_found", "assignment_closed",
+  ].map((failure) => `assignments.${failure}`)],
   [`errors:game.\${error}`, ["statusError", "networkError"].map((error) => `game.${error}`)],
 ])
 

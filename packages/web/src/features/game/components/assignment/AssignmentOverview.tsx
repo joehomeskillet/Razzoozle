@@ -1,4 +1,4 @@
-import type { AssignmentOutcome, AssignmentStudentSession } from "@razzoozle/common/validators/assignment"
+import type { AssignmentOutcome, AssignmentStudentState } from "@razzoozle/common/validators/assignment"
 import Button from "@razzoozle/web/components/Button"
 import { FIELD_ERROR } from "@razzoozle/web/features/game/utils/answers"
 import type { TFunction } from "i18next"
@@ -7,11 +7,11 @@ import { useTranslation } from "react-i18next"
 import AssignmentCard, { AssignmentDeadline } from "./AssignmentCard"
 
 interface Props {
-  session: AssignmentStudentSession
+  session: AssignmentStudentState
   /** Why the last action did not work. */
   error: string | null
   onOpen: () => Promise<void>
-  onReview: () => void
+  onReview: () => Promise<void>
   onLogout: () => void
 }
 
@@ -28,13 +28,14 @@ const bestOf = (outcomes: AssignmentOutcome[]) =>
   outcomes.reduce((best, next) =>
     next.score > best.score || (next.score === best.score && next.number > best.number) ? next : best)
 
-function useOpen(onOpen: Props["onOpen"]) {
+/** One request at a time: both ways on ask the server first. */
+function useBusy() {
   const [busy, setBusy] = useState(false)
-  const open = () => {
+  const run = (action: () => Promise<void>) => () => {
     setBusy(true)
-    void onOpen().finally(() => setBusy(false))
+    void action().finally(() => setBusy(false))
   }
-  return { busy, open }
+  return { run, state: { disabled: busy, "aria-busy": busy } }
 }
 
 const ErrorLine = ({ error }: { error: string | null }) => {
@@ -47,7 +48,7 @@ const AssignmentOverview = ({
   quizSubject, questionCount, session, error, onOpen, onReview, onLogout,
 }: Props & { quizSubject: string; questionCount: number }) => {
   const { t } = useTranslation()
-  const { busy, open: start } = useOpen(onOpen)
+  const { run, state } = useBusy()
   const { open, outcomes, attempts, canStart, blockedReason, review } = session
   const closed = blockedReason === "closed"
   const answered = open?.answers.length ?? 0
@@ -117,9 +118,9 @@ const AssignmentOverview = ({
       {(action || review || error) && (
         <div className="flex flex-col gap-2">
           <ErrorLine error={error} />
-          {action && <Button size="lg" onClick={start} disabled={busy} aria-busy={busy}>{t(action)}</Button>}
+          {action && <Button size="lg" onClick={run(onOpen)} {...state}>{t(action)}</Button>}
           {review && (
-            <Button size="lg" variant={action ? "stage" : "primary"} onClick={onReview}>
+            <Button size="lg" variant={action ? "stage" : "primary"} onClick={run(onReview)} {...state}>
               {t("game:assignments.showReview")}
             </Button>
           )}
@@ -132,7 +133,7 @@ const AssignmentOverview = ({
 /** Right after handing in: only this attempt counts now. */
 export const AssignmentResult = ({ session, error, onOpen, onReview, onLogout }: Props) => {
   const { t } = useTranslation()
-  const { busy, open } = useOpen(onOpen)
+  const { run, state } = useBusy()
   const { outcomes, attempts, canStart, blockedReason, review } = session
   const outcome = outcomes.at(-1)
   const left = attempts.max === null ? null : attempts.max - attempts.used
@@ -156,9 +157,9 @@ export const AssignmentResult = ({ session, error, onOpen, onReview, onLogout }:
       </div>
       <div className="flex flex-col gap-2">
         <ErrorLine error={error} />
-        {canStart && <Button size="lg" onClick={open} disabled={busy} aria-busy={busy}>{t("game:assignments.tryAgain")}</Button>}
+        {canStart && <Button size="lg" onClick={run(onOpen)} {...state}>{t("game:assignments.tryAgain")}</Button>}
         {review && (
-          <Button size="lg" variant="stage" onClick={onReview}>{t("game:assignments.showReview")}</Button>
+          <Button size="lg" variant="stage" onClick={run(onReview)} {...state}>{t("game:assignments.showReview")}</Button>
         )}
         <Button size="lg" variant={canStart ? "stage" : "primary"} onClick={onLogout}>{t("game:assignments.done")}</Button>
       </div>

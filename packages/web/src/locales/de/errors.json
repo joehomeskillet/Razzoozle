@@ -392,7 +392,7 @@
     "emptyRoster": "In dieser Klasse ist noch niemand eingetragen.",
     "not_found": "Dieser Auftrag wurde nicht gefunden.",
     "rate_limited": "Warte einen Moment und versuche es nochmals.",
-    "login_required": "Bitte melde dich nochmals an. Deine Antworten sind gespeichert.",
+    "login_required": "Bitte melde dich nochmals an. Bestätigte Antworten sind gespeichert.",
     "assignment_closed": "Die Frist ist abgelaufen. Deine Antworten bis hierhin zählen.",
     "attempt_limit": "Du hast alle Versuche gebraucht.",
     "attempt_empty": "Beantworte zuerst eine Frage.",

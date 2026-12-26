@@ -226,7 +226,9 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   // ein richtig/falsch-Urteil (rust/engine/src/eval.rs: correct stets false,
   // nur Poll setzt zusaetzlich `poll: true`). Gemeinsames Merkmal fuer Ton,
   // Haptik und die Feedback-Faerbung der Antwortkacheln unten.
-  const isUnscored = isUnscoredQuestionType(question.type)
+  const isUnscoredType = isUnscoredQuestionType(question.type)
+  // The server can also leave a single question of any other type unscored.
+  const isUnscored = isUnscoredType || lastResult?.poll === true
   const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel | undefined>(
     () => (["high", "medium", "low"] as const)[restored?.answerId ?? -1],
   )
@@ -331,6 +333,8 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       if (outcome === "retryable" || outcome === "failed" || outcome === "refused") {
         setSubmitted(false)
         setCheckRetry(outcome)
+        // The server cannot read this entry, so open it for a correction.
+        if (outcome === "refused" && remainingSeconds(endsAt) > 0) setSentPayload(null)
       }
     })
   }
@@ -357,7 +361,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   const hasEntry = (): boolean => {
     if (isSlider) return sliderTouched
     if (isMultiSelect) return multiSelectedKeys.length > 0
-    if (isTypeAnswer) return textAnswer.trim() !== ""
+    if (isTypeAnswer || isWordCloud || isBrainstorm) return textAnswer.trim() !== ""
     if (isSentenceBuilder) return placedChips.length > 0
     if (isSequencing) return placedSequencingItems.length > 0
     if (isFillBlank || isMatching) return slotSelections.some((slot) => slot != null)
@@ -392,9 +396,10 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       if (!entryClosed()) apply(...args)
     }
 
-  // Retry sends the previously submitted payload.
+  // Retry sends the previously submitted payload, or the corrected entry after a refusal.
   const handleRetry = () => {
     if (sentPayload) sendAnswer(sentPayload)
+    else if (hasEntry()) sendAnswer(currentEntry())
   }
 
   const handleAnswer = (key: number) => () => {
@@ -524,19 +529,20 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     ? correctAnswer.split(", ").map((pos) => posLabel(pos, t)).join(", ")
     : correctAnswer
 
-  const boardFeedback = resultReady && !partial ? { correct: lastResult.correct } : undefined
+  const verdict = resultReady && !isUnscored ? { correct: lastResult.correct } : undefined
+  const boardFeedback = partial ? undefined : verdict
   // A poll verdict means the server took the word or idea.
   const ownText = resultReady && lastResult.poll ? sentPayload?.answerText : undefined
   // As in the live game, the result shows what was sent and no examples.
   const contributions = ownText ? [ownText] : question.answers ?? []
   // Solo and assignments give the verdict in the score toast, practice has none.
   // Its line keeps its place from the start, so the answers do not move.
-  const verdictLine = mode === "practice" && !isUnscored
+  const verdictLine = mode === "practice" && !isUnscoredType
   const note = ownText && isWordCloud
     ? t("game:wordCloud.thanks")
     : ownText && isBrainstorm
       ? t("game:brainstorm.thanks")
-      : !verdictLine || !resultReady
+      : !verdictLine || !resultReady || isUnscored
         ? undefined
         : partial
           ? `${t("game:partlyCorrect")} +${lastResult.points}`
@@ -600,7 +606,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             })}
             onSubmit={submitTextAnswer}
             disabled={locked || sentPayload !== null}
-            feedback={resultReady ? { correct: lastResult.correct } : undefined}
+            feedback={verdict}
             testIdPrefix="solo-"
           />
         ) : isMathematik ? (
@@ -609,7 +615,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             onChange={whileOpen(setMathematikAnswer)}
             onSubmit={submitMathematikAnswer}
             disabled={locked}
-            feedback={resultReady ? { correct: lastResult.correct } : undefined}
+            feedback={verdict}
             decimalsHint={decimalsHint}
             testIdPrefix="solo-"
           />
@@ -654,7 +660,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             })}
             onSubmit={submitSentenceBuilder}
             disabled={locked}
-            feedback={resultReady ? { correct: lastResult.correct } : undefined}
+            feedback={verdict}
             testIdPrefix="solo-"
           />
         ) : isDropPin ? (
@@ -666,7 +672,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           testIdPrefix="solo-"
           imageUrl={question.media!.url}
           coordSpace={question.hotspotSpace === "image" ? "image" : "frame"}
-          feedback={resultReady ? { correct: lastResult.correct } : undefined}
+          feedback={verdict}
           hotspots={revealed?.dropPin?.hotspots}
           showZones={revealed?.dropPin !== undefined}
         />
@@ -698,7 +704,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             })}
             onSubmit={submitSequencing}
             disabled={locked}
-            feedback={resultReady ? { correct: lastResult.correct } : undefined}
+            feedback={verdict}
             testIdPrefix="solo-"
           />
         ) : isMultiSelect ? (
@@ -711,7 +717,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             })}
             onSubmit={submitMultiSelect}
             disabled={locked}
-            feedback={resultReady ? { correct: lastResult.correct } : undefined}
+            feedback={verdict}
             testIdPrefix="solo-"
             answers={question.answers ?? []}
           />
@@ -730,7 +736,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             max={question.max ?? 100}
             step={question.step}
             unit={question.unit}
-            feedback={resultReady ? { correct: lastResult.correct } : undefined}
+            feedback={verdict}
             testIdPrefix="solo-"
           />
         ) : isWordCloud ? (
@@ -779,7 +785,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             }}
             onSubmit={() => {}}
             disabled={locked}
-            feedback={resultReady && !isUnscored ? { correct: lastResult.correct } : undefined}
+            feedback={verdict}
             testIdPrefix="solo-"
             answers={question.answers}
           />

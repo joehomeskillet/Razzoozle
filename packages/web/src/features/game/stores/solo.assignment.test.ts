@@ -3,10 +3,11 @@ import examples from "@razzoozle/common/contracts/assignment-examples.json"
 import { SOLO_CHECK_ANSWER_TIMEOUT_MS, useSoloStore } from "./solo"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-type Route = "get" | "login" | "attempt" | "answer" | "submit" | "logout"
+type Route = "get" | "login" | "session" | "attempt" | "answer" | "submit" | "logout"
 const ID = examples.get.request.params.id
-const [fresh, resumable, closed, exhausted] = examples.login.success.map(({ body }) => body)
+const [fresh, resumable, closed] = examples.login.success.map(({ body }) => body)
 const token = fresh.token
+const [, resumed, ended, usedUp] = examples.session.success.map(({ body }) => body)
 
 const reply = (status: number, body: unknown) => () =>
   Promise.resolve(status === 204 ? new Response(null, { status }) : Response.json(body, { status }))
@@ -19,15 +20,20 @@ const refused = (route: Exclude<Route, "logout">, code: string) => {
     .find((error) => error.code === code)!
   return reply(status, body)
 }
+// Like a real request: only its signal ends it.
+const hanging = (signal?: AbortSignal | null) => new Promise<Response>((_resolve, reject) => {
+  signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")))
+})
 const offline = () => Promise.reject(new TypeError("Failed to fetch"))
 
 const store = () => useSoloStore.getState()
 const storageAccess = vi.fn()
-let replies: Partial<Record<Route, (() => Promise<Response>)[]>>
+type Reply = (signal?: AbortSignal | null) => Promise<Response>
+let replies: Partial<Record<Route, Reply[]>>
 let requests: { route: string; body: Record<string, unknown> | undefined; authorization: string | null }[]
 
 /** Queues the next replies of a route. */
-const on = (route: Route, ...next: (() => Promise<Response>)[]) => (replies[route] ??= []).push(...next)
+const on = (route: Route, ...next: Reply[]) => (replies[route] ??= []).push(...next)
 const sent = (route: Route) => requests.filter((request) => request.route === route)
 
 beforeEach(() => {
@@ -47,7 +53,7 @@ beforeEach(() => {
     })
     const next = replies[route as Route]?.shift()
     if (!next) throw new Error(`Unexpected request to ${path}`)
-    return next()
+    return next(init.signal)
   })
 })
 
@@ -125,7 +131,7 @@ it.each([
 it("gives up on a hanging answer and can send it again", async () => {
   await play()
   vi.useFakeTimers()
-  on("answer", () => new Promise(() => {}))
+  on("answer", hanging)
   const pending = store().submitAnswer("bruchrechnen-1", { answerId: 0 })
   await vi.advanceTimersByTimeAsync(SOLO_CHECK_ANSWER_TIMEOUT_MS)
   expect(await pending).toBe("retryable")
@@ -163,17 +169,16 @@ it("shows another child the own overview after a session has ended", async () =>
 
 it("takes over the result of an attempt that was handed in elsewhere", async () => {
   await play()
-  on("answer", refused("answer", "attempt_submitted"), refused("answer", "attempt_submitted"))
-  on("submit", offline, good("submit"))
+  on("answer", refused("answer", "attempt_submitted"))
+  on("session", offline, reply(200, { ...usedUp, outcomes: usedUp.outcomes.slice(0, 1) }))
   // Without the result there is nothing to show yet.
-  expect(await store().submitAnswer("bruchrechnen-1", { answerId: 0 })).toBe("retryable")
-  expect(store().phase).toBe("answering")
-
   expect(await store().submitAnswer("bruchrechnen-1", { answerId: 0 })).toBe("ignored")
-  expect(store()).toMatchObject({
-    phase: "idle", answers: [],
-    assignment: { open: null, attempts: { used: 1, max: 2 }, outcomes: [{ attemptId: 19 }] },
-  })
+  expect(store()).toMatchObject({ phase: "answering", answers: [], error: "errors:assignments.answerNotSent" })
+
+  expect(await store().refreshAssignment()).toBe(true)
+  expect(store()).toMatchObject({ phase: "idle", error: null, assignment: { token, open: null, outcomes: [{ attemptId: 19 }] } })
+  expect(sent("session")[0].authorization).toBe(`Bearer ${token}`)
+  expect(sent("submit")).toEqual([])
 })
 
 describe("when the deadline comes during an attempt", () => {
@@ -185,55 +190,69 @@ describe("when the deadline comes during an attempt", () => {
       phase: "answering", error: "errors:assignments.assignment_closed", answers: [{ questionIndex: 0 }],
     })
   })
+  // Submitting would hand in for good what the teacher has just opened again.
+  afterEach(() => expect(sent("submit")).toEqual([]))
 
   it("shows the result and the solutions", async () => {
-    on("attempt", refused("attempt", "closed"))
-    on("submit", good("submit", 1))
-    await store().openAttempt(false)
+    on("session", reply(200, ended))
+    await store().refreshAssignment()
     expect(store()).toMatchObject({
       phase: "idle", error: null,
-      assignment: {
-        state: "closed", open: null, canStart: false, blockedReason: "closed",
-        outcomes: [{ attemptId: 19, endedByDeadline: true }],
-        review: { answers: [{ questionIndex: 0 }, { questionIndex: 1 }] },
-      },
+      assignment: { state: "closed", open: null, canStart: false, outcomes: [{ endedByDeadline: true }], review: ended.review },
     })
   })
 
-  it("does not hand the attempt in if the teacher has extended the deadline", async () => {
+  it("goes on if the teacher has extended the deadline", async () => {
     const deadline = fresh.deadline + 3_600_000
-    on("attempt", good("attempt", 1))
-    on("get", reply(200, { ...examples.get.success[0].body, deadline }))
-    await store().openAttempt(false)
-    expect(sent("submit")).toEqual([])
-    expect(store()).toMatchObject({
-      phase: "idle", error: null, assignment: { deadline, open: { attemptId: 19 }, outcomes: [] },
-    })
+    on("session", reply(200, { ...resumed, deadline }))
+    await store().refreshAssignment()
+    expect(store()).toMatchObject({ phase: "idle", error: null, assignment: { deadline, open: { attemptId: 19 }, outcomes: [] } })
   })
 
   it("stays there without a connection", async () => {
-    on("attempt", offline)
-    await store().openAttempt(false)
+    on("session", offline)
+    expect(await store().refreshAssignment()).toBe(false)
     expect(store()).toMatchObject({ phase: "answering", error: "errors:assignments.answerNotSent" })
   })
 })
 
-it("closes an attempt that has no answer at the deadline", async () => {
-  await login({ ...fresh, canStart: false, open: examples.attempt.success[0].body })
-  on("attempt", refused("attempt", "closed"))
-  on("submit", refused("submit", "assignment_closed"))
+it.each([
+  ["closed", { ...ended, outcomes: [], review: null }],
+  ["attempt_limit", usedUp],
+])("shows the current state when an attempt cannot start (%s)", async (code, state) => {
+  await login()
+  on("attempt", refused("attempt", code))
+  on("session", reply(200, state))
   await store().openAttempt()
-  expect(store()).toMatchObject({
-    phase: "idle", error: null, assignment: { open: null, blockedReason: "closed", outcomes: [] },
-  })
+  expect(store()).toMatchObject({ phase: "idle", error: null, assignment: { canStart: false, blockedReason: code } })
+  expect(sent("submit")).toEqual([])
 })
 
-it("fetches the current results when the limit was used up elsewhere", async () => {
-  await login({ ...exhausted, canStart: true, blockedReason: null, outcomes: exhausted.outcomes.slice(0, 1) })
-  on("attempt", refused("attempt", "attempt_limit"))
-  on("submit", reply(200, { ...examples.submit.success[0].body, canStart: false, blockedReason: "attempt_limit" }))
+it.each(["assignment_closed", "attempt_empty"])("shows the current state when nothing can be handed in (%s)", async (code) => {
+  await play(1)
+  useSoloStore.setState({ phase: "finished" })
+  on("submit", refused("submit", code))
+  on("session", reply(200, resumed))
+  await store().submitAttempt()
+  expect(store()).toMatchObject({ phase: "idle", isSubmittingScore: false, submitError: null, assignment: { open: { attemptId: 19 } } })
+})
+
+it("goes on with the next open question after a gap", async () => {
+  const [question] = examples.attempt.success[0].body.questions
+  await login()
+  on("attempt", reply(200, {
+    ...examples.attempt.success[0].body, questions: [question, question, question, question],
+    answers: [0, 2].map((questionIndex) => ({ questionIndex, correct: true, points: 1000 })),
+  }))
   await store().openAttempt()
-  expect(store()).toMatchObject({ phase: "idle", assignment: { canStart: false, blockedReason: "attempt_limit" } })
+  for (const questionIndex of [1, 3]) {
+    expect(store()).toMatchObject({ phase: "question", currentIndex: questionIndex })
+    useSoloStore.setState({ phase: "answering" })
+    on("answer", reply(200, { questionIndex, correct: true, points: 1000, stored: false }))
+    expect(await store().submitAnswer("bruchrechnen-1", { answerId: 0 })).toBe("scored")
+    store().nextQuestion()
+  }
+  expect(store().phase).toBe("finished")
 })
 
 it.each([

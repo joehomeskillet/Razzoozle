@@ -449,6 +449,7 @@ for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1366, 768]]
 
     // Overview with one way on.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hallo Mia Keller")
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused()
     await expect(page.getByText("Versuch 1 von 2")).toBeVisible()
     await step("4-uebersicht")
     replies.attempt = [{ json: { ...examples.attempt.success[0].body, questions: [choice, { type: "matching", question: "Ordne die Hauptstädte zu.", leftItems: [
@@ -512,11 +513,13 @@ for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1366, 768]]
     await expect(page.locator("#emoji-pin-1")).toHaveText("·")
     await chooseName(page, "Ben Kunz")
     await enterPin(page)
-    replies.login = [{ json: {
-      ...examples.login.success[2].body, student: { studentId: 3, displayName: "Ben Kunz" },
+    const ended = {
+      ...examples.session.success[2].body, student: { studentId: 3, displayName: "Ben Kunz" },
       outcomes: [{ ...outcome, attemptId: 30, endedByDeadline: true }],
       review: { questions: reviewed, answers: reviewAnswers },
-    } }]
+    }
+    replies.login = [{ json: { ...examples.login.success[2].body, ...ended } }]
+    replies.session = [{ json: ended }]
     await button(text.login).click()
     await expect(page.getByText(text.deadlineAnswersCount)).toBeVisible()
     await expect(page.getByText("Mia")).toHaveCount(0)
@@ -547,11 +550,11 @@ test("an assignment closes in the middle and shows what counts", async ({ page }
   await open(page, assignmentPath)
   await startAssignment(page)
   const tile = page.getByTestId("solo-choice-tile-0").getByRole("button")
-  const closed = (name: "answer" | "attempt", code: string) => {
-    const { status, body } = (examples[name].errors as { status: number; code: string; body: object }[]).find(error => error.code === code)!
+  const refused = (code: string) => {
+    const { status, body } = examples.answer.errors.find(error => error.code === code)!
     return { status, json: body }
   }
-  await page.route("**/answer", route => route.fulfill(closed("answer", "login_required")), { times: 1 })
+  await page.route("**/answer", route => route.fulfill(refused("login_required")), { times: 1 })
   await tile.click()
   await expect(page.getByRole("alert")).toHaveText(errors.assignments.login_required)
   await shoot(page, "auftrag-16-neu-anmelden")
@@ -565,15 +568,52 @@ test("an assignment closes in the middle and shows what counts", async ({ page }
   await page.getByRole("button", { name: game.assignments.login }).click()
   await expect(page.getByText("2 / 2")).toBeVisible()
   await expect(tile).toBeEnabled()
-  await page.route("**/answer", route => route.fulfill(closed("answer", "assignment_closed")), { times: 1 })
+  await page.route("**/answer", route => route.fulfill(refused("assignment_closed")), { times: 1 })
   await tile.click()
   await expect(page.getByRole("alert")).toHaveText(errors.assignments.assignment_closed)
   await shoot(page, "auftrag-17-frist")
-  await page.route("**/attempt", route => route.fulfill(closed("attempt", "closed")), { times: 1 })
-  await page.route("**/submit", route => route.fulfill({ json: examples.submit.success[1].body }), { times: 1 })
+  await page.route("**/session", route => route.fulfill({ json: examples.session.success[2].body }), { times: 1 })
   await page.getByRole("button", { name: game.assignments.overview }).click()
   await expect(page.getByText(game.assignments.deadlineAnswersCount)).toBeVisible()
   await expect(page.getByRole("button", { name: game.assignments.showReview })).toBeVisible()
+})
+
+test("a child can work through an assignment with the keyboard alone", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await open(page, assignmentPath)
+  const press = async (...keys: string[]) => { for (const key of keys) await page.keyboard.press(key) }
+  const tabTo = async (target: Locator) => {
+    for (let i = 0; i < 12 && !(await target.evaluate(el => el === document.activeElement)); i += 1) await press("Tab")
+    await expect(target).toBeFocused()
+  }
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+  await tabTo(page.getByRole("textbox", { name: game.nameSelect.searchLabel }))
+  await page.keyboard.type("Mia")
+  await press("Tab", "Enter")
+  await expect(page.locator("#emoji-pin-1")).toBeFocused()
+  await press("Enter")
+  for (let i = 0; i < 4; i += 1) await press("Enter")
+  await tabTo(button(game.assignments.login))
+  await press("Enter")
+
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused()
+  await tabTo(button(game.assignments.start))
+  await press("Enter")
+  await expect(page.getByTestId("question-text")).toBeFocused()
+  const tile = page.getByTestId("solo-choice-tile-0").getByRole("button")
+  await expect(tile).toBeEnabled()
+  await tabTo(tile)
+  await press("Enter")
+  await expect(page.getByTestId("solo-score-toast")).toBeVisible()
+  await page.route("**/submit", route => route.fulfill({ json: examples.submit.success[0].body }))
+  await tabTo(button(game.solo.finishAssignment))
+  await press("Enter")
+  // The whole result, so that it is read out at once.
+  await expect(page.getByRole("status").filter({ hasText: game.assignments.submitted })).toBeFocused()
+  await tabTo(button(game.assignments.done))
+  await press("Enter")
+  await expect(page.getByText(game.assignments.loggedOut)).toBeFocused()
+  await tabTo(button(game.assignments.login))
 })
 
 test("the assignment header fits at 320 pixels in all six languages", async ({ page }) => {
@@ -789,6 +829,7 @@ async function open(page: Page, path: string, colorPrimary?: string, language = 
         .map((displayName, studentId) => ({ studentId: studentId + 1, displayName })),
     } })
     if (url.pathname === assignmentApi + "/login") return route.fulfill({ json: child })
+    if (url.pathname === assignmentApi + "/session") return route.fulfill({ json: examples.session.success[0].body })
     if (url.pathname === assignmentApi + "/attempt") return route.fulfill({ json: {
       ...examples.attempt.success[0].body, questions: [{ ...choice, question: longQuestion }],
     } })

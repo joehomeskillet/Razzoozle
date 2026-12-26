@@ -14,10 +14,10 @@ import type {
   AssignmentErrorBody,
   AssignmentStudentSession,
 } from "@razzoozle/common/validators/assignment"
+import type { assignmentApi, AssignmentApiError } from "@razzoozle/web/features/game/api/assignment"
 import type { SequencingItem, SoloCheckAnswerResponse, SoloQuestion, SoloScoreEntry } from "@razzoozle/common/types/game"
 import { mergeAchievementsConfig } from "@razzoozle/common/achievements"
 import { storedNameIssues, trimWhiteSpace } from "@razzoozle/common/validators/storedName"
-import { assignmentApi, AssignmentApiError } from "@razzoozle/web/features/game/api/assignment"
 import { persistAchievements } from "@razzoozle/web/features/game/utils/achievementsStore"
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
 import { v4 as uuid } from "uuid"
@@ -180,8 +180,10 @@ interface SoloState {
   loadQuiz: (id: string, signal?: AbortSignal, mode?: StoredMode) => Promise<void>
   // Rejects with the error of the API client, for the form to show.
   loginAssignment: (id: string, quizzId: string, studentId: number, pin: string) => Promise<void>
-  // Starts or continues an attempt. With play=false it only refreshes the overview.
-  openAttempt: (play?: boolean) => Promise<void>
+  // Starts or continues an attempt.
+  openAttempt: () => Promise<void>
+  // Reads the current state for the overview. True if it is up to date now.
+  refreshAssignment: () => Promise<boolean>
   submitAttempt: () => Promise<void>
   logoutAssignment: () => void
   // Reopens a finished, unconfirmed score or a retained rejection, or else
@@ -695,15 +697,12 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     const timeoutId = setTimeout(() => timeout.abort(), SOLO_CHECK_ANSWER_TIMEOUT_MS)
     try {
       if (assignment?.open) {
-        const { correct, points } = await withTimeout(
-          assignmentApi.answer(assignment.id, assignment.token, {
-            attemptId: assignment.open.attemptId,
-            questionIndex: currentIndex,
-            // An empty entry looks different for every type. The review shows what was sent.
-            ...(!missed && entry),
-          }),
-          SOLO_CHECK_ANSWER_TIMEOUT_MS,
-        )
+        const { correct, points } = await api.answer(assignment.id, assignment.token, {
+          attemptId: assignment.open.attemptId,
+          questionIndex: currentIndex,
+          // An empty entry looks different for every type. The review shows what was sent.
+          ...(!missed && entry),
+        })
         if (isStaleAnswer()) return "ignored"
         const verdict = toVerdict(correct, points)
         set((s) => ({
@@ -800,12 +799,13 @@ export const useSoloStore = create<SoloState>((set, get) => ({
   },
 
   nextQuestion: () => {
-    const { currentIndex, questions, phase } = get()
+    const { currentIndex, questions, phase, mode, answers } = get()
     // Idempotency guard: only advance out of the result phase. Kills a
     // double-advance if the auto-advance timer fires in the same tick as a
     // manual Next click (a stale queued timer can't skip a question).
     if (phase !== "result") return
-    const next = currentIndex + 1
+    // An attempt that was continued can have stored answers further on.
+    const next = mode === "assignment" ? nextOpenQuestion(questions, answers) : currentIndex + 1
     if (next < questions.length) {
       set({
         currentIndex: next,
@@ -981,7 +981,10 @@ export const useSoloStore = create<SoloState>((set, get) => ({
 
   loginAssignment: async (id, quizzId, studentId, pin) => {
     const myRunSeq = ++runSeq
-    const session = await withTimeout(assignmentApi.login(id, { studentId, pin }), SOLO_SCORE_TIMEOUT_MS)
+    // The assignment page has loaded this module already. A static import would
+    // bring the contract check (zod) into the start page.
+    ;({ assignmentApi: api } = await import("@razzoozle/web/features/game/api/assignment"))
+    const session = await api.login(id, { studentId, pin })
     if (runSeq !== myRunSeq) return
     const { open, student } = session
     const resume = open && get().interruptedStudentId === student.studentId
@@ -994,50 +997,74 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     })
   },
 
-  openAttempt: async (play = true) => {
-    const { assignment } = get()
+  openAttempt: async () => {
+    const { assignment, refreshAssignment } = get()
     if (!assignment) return
     const myRunSeq = ++runSeq
     try {
-      const open = await withTimeout(assignmentApi.attempt(assignment.id, assignment.token), SOLO_SCORE_TIMEOUT_MS)
-      // An attempt that is open again after its deadline has a new one.
-      const { deadline } = play
-        ? assignment
-        : await withTimeout(assignmentApi.get(assignment.id), SOLO_SCORE_TIMEOUT_MS)
+      const open = await api.attempt(assignment.id, assignment.token)
       if (runSeq !== myRunSeq) return
-      set({
-        ...(play ? attemptOnScreen(open) : { phase: "idle", error: null }),
-        assignment: { ...assignment, state: "open", deadline, open, canStart: false, blockedReason: null },
-      })
+      set({ ...attemptOnScreen(open), assignment: { ...assignment, state: "open", open, canStart: false, blockedReason: null } })
     } catch (error) {
       if (runSeq !== myRunSeq) return
-      let failure = assignmentFailure(error)
-      if (failure === "closed" || failure === "attempt_limit") {
-        // Only a known attempt can fetch the current results and solutions.
-        const known = assignment.open ?? assignment.outcomes.at(-1)
-        if (!known) return blockAttempts(failure)
-        const unsettled = await settleAttempt(known.attemptId, "idle")
-        if (!unsettled) return
-        failure = unsettled
-      }
-      if (!endSession(failure)) set({ error: failureKey(failure) })
+      const failure = assignmentFailure(error)
+      // The overview was out of date.
+      if (failure === "closed" || failure === "attempt_limit") await refreshAssignment()
+      else if (!endSession(failure)) set({ error: failureKey(failure) })
+    }
+  },
+
+  refreshAssignment: async () => {
+    const { assignment } = get()
+    if (!assignment) return false
+    const myRunSeq = ++runSeq
+    try {
+      const state = await api.session(assignment.id, assignment.token)
+      if (runSeq !== myRunSeq) return false
+      set({ phase: "idle", error: null, submitError: null, isSubmittingScore: false, assignment: { ...assignment, ...state } })
+      return true
+    } catch (error) {
+      if (runSeq !== myRunSeq) return false
+      const failure = assignmentFailure(error)
+      if (!endSession(failure)) set({ error: failureKey(failure), isSubmittingScore: false })
+      return false
     }
   },
 
   submitAttempt: async () => {
-    const { assignment, isSubmittingScore } = get()
+    const { assignment, isSubmittingScore, refreshAssignment } = get()
     if (!assignment?.open || isSubmittingScore) return
-    set({ submitError: null, isSubmittingScore: true })
-    const failure = await settleAttempt(assignment.open.attemptId, "finished")
-    if (!failure || endSession(failure)) return
-    if (failure === "attempt_empty") set({ phase: "idle", error: failureKey(failure), isSubmittingScore: false })
-    else set({ submitError: { kind: "network" }, isSubmittingScore: false })
+    const { attemptId } = assignment.open
+    const myRunSeq = runSeq
+    set({ error: null, submitError: null, isSubmittingScore: true })
+    try {
+      const { outcome, ...availability } = await api.submit(assignment.id, assignment.token, { attemptId })
+      if (runSeq !== myRunSeq) return
+      set({
+        isSubmittingScore: false,
+        scoreSent: true,
+        assignment: {
+          ...assignment,
+          ...availability,
+          state: availability.blockedReason === "closed" ? "closed" : "open",
+          open: null,
+          outcomes: [...assignment.outcomes.filter((other) => other.attemptId !== attemptId), outcome],
+        },
+      })
+    } catch (error) {
+      if (runSeq !== myRunSeq) return
+      const failure = assignmentFailure(error)
+      if (endSession(failure === "not_found" ? "attempt_not_found" : failure)) return
+      // There is nothing to hand in, so only the overview can tell how it goes on.
+      if ((failure === "assignment_closed" || failure === "attempt_empty") && (await refreshAssignment())) return
+      if (get().assignment) set({ submitError: { kind: "network" }, isSubmittingScore: false })
+    }
   },
 
   logoutAssignment: () => {
     const { assignment, reset } = get()
     // This device forgets the child at once, also without a connection.
-    if (assignment) void assignmentApi.logout(assignment.id, assignment.token).catch(() => {})
+    if (assignment) void api.logout(assignment.id, assignment.token).catch(() => {})
     reset({ keepProgress: true })
   },
 }))
@@ -1046,47 +1073,49 @@ export const useSoloStore = create<SoloState>((set, get) => ({
 // Assignment runs
 // ---------------------------------------------------------------------------
 
+// Set by the login, before anything else can need it.
+let api: typeof assignmentApi
+
 type AssignmentFailure = AssignmentErrorBody["error"] | "network"
 
 // A reply outside the contract, such as an error page of the proxy, says as
 // little about the attempt as no reply at all.
 function assignmentFailure(error: unknown): AssignmentFailure {
-  return error instanceof AssignmentApiError ? error.body.error : "network"
+  return error instanceof Error && error.name === "AssignmentApiError"
+    ? (error as AssignmentApiError).body.error
+    : "network"
 }
 
 function failureKey(failure: AssignmentFailure) {
-  return `errors:assignments.${failure === "network" ? "answerNotSent" : failure}`
+  if (failure === "network") return "errors:assignments.answerNotSent"
+  return `errors:assignments.${failure}`
 }
 
 /** Text for an error of the assignment API. */
 export const assignmentErrorKey = (error: unknown) => failureKey(assignmentFailure(error))
 
-// The API client takes no signal. A late reply does no harm: every request here
-// can be repeated, and the server confirms what it has already stored.
-function withTimeout<T>(request: Promise<T>, ms: number): Promise<T> {
-  let timeoutId: ReturnType<typeof setTimeout>
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timeoutId = setTimeout(() => reject(new Error("timeout")), ms)
-  })
-  return Promise.race([request, timeout]).finally(() => clearTimeout(timeoutId))
-}
-
 function toVerdict(correct: boolean | null, points: number | null) {
   return { correct: correct === true, points: points ?? 0, ...(correct === null && { poll: true }) }
 }
 
-/** The first question without a stored answer, or the submission if there is none. */
+/** Index of the first question without a stored answer, or the length if there is none. */
+function nextOpenQuestion(questions: readonly unknown[], answers: { questionIndex: number }[]) {
+  const next = questions.findIndex((_, index) => !answers.some((answer) => answer.questionIndex === index))
+  return next < 0 ? questions.length : next
+}
+
+/** The first open question, or the submission if there is none. */
 function attemptOnScreen(open: AssignmentAttemptState) {
   const answers = open.answers.map(({ questionIndex, correct, points }) => ({
     questionIndex, achievements: [], ...toVerdict(correct, points),
   }))
-  const next = open.questions.findIndex((_, index) => !answers.some((a) => a.questionIndex === index))
+  const next = nextOpenQuestion(open.questions, answers)
   return {
     questions: open.questions as SoloQuestion[],
     answers,
     totalPoints: answers.reduce((sum, { points }) => sum + points, 0),
-    currentIndex: next < 0 ? open.questions.length - 1 : next,
-    phase: next < 0 ? "finished" as const : "question" as const,
+    currentIndex: next,
+    phase: next < open.questions.length ? "question" as const : "finished" as const,
     submissionId: String(open.attemptId),
     lastResult: null,
     error: null,
@@ -1096,24 +1125,9 @@ function attemptOnScreen(open: AssignmentAttemptState) {
   }
 }
 
-function blockAttempts(blockedReason: "closed" | "attempt_limit") {
-  useSoloStore.setState(({ assignment }) => ({
-    phase: "idle",
-    error: null,
-    isSubmittingScore: false,
-    assignment: assignment && {
-      ...assignment,
-      state: blockedReason === "closed" ? "closed" : assignment.state,
-      open: null,
-      canStart: false,
-      blockedReason,
-    },
-  }))
-}
-
 /** True if the server no longer knows the session or its attempt. The child then signs in again. */
 function endSession(failure: AssignmentFailure) {
-  if (failure !== "login_required" && failure !== "attempt_not_found" && failure !== "not_found") return false
+  if (failure !== "login_required" && failure !== "attempt_not_found") return false
   const { assignment } = useSoloStore.getState()
   runSeq += 1
   useSoloStore.setState({
@@ -1124,56 +1138,14 @@ function endSession(failure: AssignmentFailure) {
   return true
 }
 
-/**
- * Hands an attempt in, or fetches its result if it is final already. Returns
- * what went wrong, or null if the state is settled.
- */
-async function settleAttempt(attemptId: number, phase: "idle" | "finished"): Promise<AssignmentFailure | null> {
-  const myRunSeq = runSeq
-  const { assignment } = useSoloStore.getState()
-  if (!assignment) return null
-  try {
-    const { outcome, ...availability } = await withTimeout(
-      assignmentApi.submit(assignment.id, assignment.token, { attemptId }),
-      SOLO_SCORE_TIMEOUT_MS,
-    )
-    if (runSeq !== myRunSeq) return null
-    useSoloStore.setState({
-      phase,
-      error: null,
-      isSubmittingScore: false,
-      scoreSent: phase === "finished",
-      assignment: {
-        ...assignment,
-        ...availability,
-        state: availability.blockedReason === "closed" ? "closed" : "open",
-        open: null,
-        outcomes: [...assignment.outcomes.filter((o) => o.attemptId !== attemptId), outcome],
-      },
-    })
-    return null
-  } catch (error) {
-    if (runSeq !== myRunSeq) return null
-    const failure = assignmentFailure(error)
-    // The deadline came before the first answer.
-    if (failure === "assignment_closed") {
-      blockAttempts("closed")
-      return null
-    }
-    return failure === "not_found" ? "attempt_not_found" : failure
-  }
-}
-
 async function assignmentAnswerFailed(error: unknown): Promise<CheckAnswerOutcome> {
-  let failure = assignmentFailure(error)
-  const { open } = useSoloStore.getState().assignment ?? {}
-  if (failure === "attempt_submitted" && open) {
-    // Handed in on another device: go on with that result.
-    const unsettled = await settleAttempt(open.attemptId, "idle")
-    if (!unsettled) return "ignored"
-    failure = unsettled
-  }
+  const failure = assignmentFailure(error)
   if (endSession(failure)) return "ignored"
+  if (failure === "attempt_submitted") {
+    // Handed in on another device: the overview shows that result.
+    await useSoloStore.getState().refreshAssignment()
+    return "ignored"
+  }
   if (failure === "assignment_closed") {
     useSoloStore.setState({ error: failureKey(failure) })
     return "ignored"

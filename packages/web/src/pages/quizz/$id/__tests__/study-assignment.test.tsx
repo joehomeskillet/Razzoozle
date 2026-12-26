@@ -24,6 +24,7 @@ const fetchMock = vi.fn<typeof fetch>()
 const navigate = vi.fn()
 const holdReload = vi.hoisted(() => vi.fn())
 const assignment = { ...examples.get.success[0].body, quizzId: "quiz-a" }
+let focused: DomElement | null
 let params: { id: string; assignmentId: string }
 let container: DomElement
 let root: Root
@@ -40,7 +41,9 @@ vi.mock("motion/react", async (importOriginal) => ({
 }))
 vi.mock("@razzoozle/web/features/game/utils/swAutoReload", () => ({ holdReloadForAttempt: holdReload }))
 vi.mock("@razzoozle/web/features/game/components/solo/SoloShell", () => ({
-  default: ({ children, headerAction }: { children: ReactNode; headerAction: ReactNode }) => <div>{headerAction}{children}</div>,
+  default: ({ children, headerAction, footerAction }: Record<"children" | "headerAction" | "footerAction", ReactNode>) => (
+    <div>{headerAction}{children}{footerAction}</div>
+  ),
 }))
 // The real dialog and the real answer boards run in soloPagesBounds.spec.ts.
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
@@ -76,8 +79,13 @@ beforeEach(() => {
   navigate.mockClear()
   holdReload.mockClear()
   const document = createDomDocument()
+  focused = null
   const allowInsert = (element: DomElement) => {
     Object.assign(element, {
+      focus: () => { focused = element },
+      // Enough for a list of tags and roles.
+      querySelector: (selector: string) => findElement(element, (el) => selector.split(", ").some((part) =>
+        part === el.tagName.toLowerCase() || part === `[role=${el.getAttribute("role")}]`)) ?? null,
       insertBefore(node: unknown, before: unknown) {
         const index = before == null ? -1 : element.children.indexOf(before)
         if (node && typeof node === "object" && "parentNode" in node) {
@@ -293,14 +301,16 @@ describe("assignment page", () => {
   const [fresh, , closed] = examples.login.success.map(({ body }) => body)
   const storageAccess = vi.fn()
   const store = () => useSoloStore.getState()
-  let replies: Record<string, (Response | Error)[]>
+  const hanging = Symbol("a request without a reply")
+  let replies: Record<string, (Response | Error | typeof hanging)[]>
+  let windowListeners: Map<string, (event: object) => void>
 
   /** Queues the next replies of a route. A list means one of the contract errors. */
-  const on = (route: "get" | "login" | "attempt" | "answer" | "submit", ...next: (object | string | Error)[]) => {
+  const on = (route: "get" | "login" | "session" | "attempt" | "answer" | "submit", ...next: (object | string | Error | typeof hanging)[]) => {
     for (const reply of next) {
       const refusal = (examples[route].errors as { code: string; status: number; body: object }[])
         .find(({ code }) => code === reply)
-      ;(replies[route] ??= []).push(reply instanceof Error ? reply
+      ;(replies[route] ??= []).push(reply instanceof Error || typeof reply === "symbol" ? reply as Error | typeof hanging
         : refusal ? Response.json(refusal.body, { status: refusal.status }) : Response.json(reply))
     }
   }
@@ -311,13 +321,23 @@ describe("assignment page", () => {
     storageAccess.mockClear()
     const storage = { getItem: storageAccess, setItem: storageAccess, removeItem: storageAccess }
     Object.assign(window, { sessionStorage: storage, localStorage: storage })
-    fetchMock.mockImplementation(async (path) => {
+    windowListeners = new Map()
+    Object.assign(window, {
+      addEventListener: (type: string, listener: (event: object) => void) => windowListeners.set(type, listener),
+      removeEventListener: (type: string) => windowListeners.delete(type),
+      location: { reload: vi.fn() },
+    })
+    fetchMock.mockImplementation(async (path, init) => {
       const route = (path as string).split("/")[4] ?? "get"
       if (route === "logout") return new Response(null, { status: 204 })
       const reply = replies[route]?.shift()
       if (!reply) throw new Error(`Unexpected request to ${path as string}`)
       if (reply instanceof Error) throw reply
-      return reply
+      if (typeof reply !== "symbol") return reply
+      // Like a real request: only its signal ends it.
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")))
+      })
     })
   })
 
@@ -397,13 +417,38 @@ describe("assignment page", () => {
     for (const trace of ["Mia", "correct"]) expect(visibleText()).not.toContain(trace)
   })
 
+  it("hands the focus on to each new view, but does not take it on arrival", async () => {
+    const heard = () => focused && readText(focused).trim()
+    await open()
+    expect(heard()).toBeNull()
+    on("login", fresh)
+    await flushAct(() => store().loginAssignment(assignment.id, "quiz-a", 7, "🐱🐶🐭🐹"))
+    expect(heard()).toBe("Hi Mia Keller")
+    on("session", examples.session.success[2].body)
+    on("attempt", "closed")
+    await click(text.start)
+    // Same view, new state: the focus stays with the child.
+    expect(heard()).toBe("Hi Mia Keller")
+    on("session", examples.session.success[2].body)
+    await click(text.showReview)
+    expect(heard()).toBe("Was ist ½ + ¼?")
+    await click(text.back)
+    expect(heard()).toBe("Hi Mia Keller")
+    await click(text.logout)
+    expect(heard()).toBe(text.loggedOut)
+    on("get", assignment)
+    await click(text.login)
+    expect(heard()).toBe("Bruchrechnen 1 · Klasse 4b")
+  })
+
   it("asks for a new login and goes on with the open question", async () => {
     await open(fresh)
     on("attempt", examples.attempt.success[0].body)
     await click(text.start)
     on("answer", "login_required")
     await answer(0)
-    expect(visibleText()).toContain(errors.assignments.login_required)
+    // The last answer never arrived, so the text must not claim that everything is saved.
+    expect(visibleText()).toContain("Please sign in again. Confirmed answers are saved.")
     ok(button(text.login))
 
     on("login", examples.login.success[1].body)
@@ -416,7 +461,7 @@ describe("assignment page", () => {
     on("attempt", examples.attempt.success[0].body)
     await click(text.start)
     on("answer", "attempt_submitted")
-    on("submit", examples.submit.success[0].body)
+    on("session", { ...examples.session.success[3].body, attempts: { used: 1, max: 2 }, canStart: true, blockedReason: null })
     await answer(0)
     expect(visibleText()).toContain("Your best result: 1 of 1 correct")
     expect(visibleText()).toContain("Attempt 2 of 2")
@@ -431,16 +476,85 @@ describe("assignment page", () => {
     await answer(1)
     expect(visibleText()).toContain(errors.assignments.assignment_closed)
 
-    on("attempt", "closed")
-    on("submit", examples.submit.success[1].body)
+    const ended = examples.session.success[2].body
+    on("session", ended)
     await click(text.overview)
     expect(visibleText()).toContain(`${text.pastDeadline} ${text.deadlineAnswersCount}`)
     expect(button(text.start)).toBeUndefined()
 
+    on("session", ended)
     await click(text.showReview)
     expect(visibleText()).toContain("Your answer: ¾")
     await click(text.back)
     expect(visibleText()).toContain("Hi Mia Keller")
+    expect(requests()).not.toContain("/submit")
+  })
+
+  it("shows no solutions that the teacher has locked again", async () => {
+    await open(closed)
+    // Without an answer from the server nothing is shown either.
+    on("session", new Error("offline"))
+    await click(text.showReview)
+    expect(visibleText()).toContain(errors.assignments.answerNotSent)
+    expect(visibleText()).not.toContain("¾")
+
+    on("session", examples.session.success[1].body)
+    await click(text.showReview)
+    expect(visibleText()).not.toContain("¾")
+    expect(button(text.showReview)).toBeUndefined()
+    expect(JSON.stringify(store().assignment)).not.toContain("solutions")
+    ok(button(text.resume))
+  })
+
+  it("keeps no child in the page that the browser brings back", async () => {
+    await open(fresh)
+    on("attempt", examples.attempt.success[1].body)
+    await click(text.start)
+    await flushAct(() => windowListeners.get("pagehide")!({ persisted: true }))
+    expect(visibleText()).not.toContain("Wie sicher fühlst du dich?")
+    ok(button(text.login))
+    expect(store()).toMatchObject({ assignment: null, questions: [], answers: [] })
+    expect(requests().at(-1)).toBe("/logout")
+
+    await flushAct(() => windowListeners.get("pageshow")!({ persisted: false }))
+    expect(window.location.reload).not.toHaveBeenCalled()
+    await flushAct(() => windowListeners.get("pageshow")!({ persisted: true }))
+    expect(window.location.reload).toHaveBeenCalledOnce()
+  })
+
+  it("gives up on a hanging start and offers another try", async () => {
+    // Seconds pass at once. React and flushAct keep their short timers.
+    const realTimeout = setTimeout
+    vi.stubGlobal("setTimeout", (callback: () => void, ms = 0) => realTimeout(callback, ms >= 1000 ? 0 : ms))
+    on("get", hanging)
+    await flushAct(() => root.render(<AssignmentPage />))
+    await flushAct(() => {})
+    expect(visibleText()).toContain(errors.assignment.networkLoad)
+    ok(button(common.offlinePage.retry))
+  })
+
+  it("rejects a link to another quiz and opens the corrected one", async () => {
+    params.id = "wrong-quiz"
+    on("get", assignment, assignment)
+    await flushAct(() => root.render(<AssignmentPage />))
+    expect(visibleText()).toContain(errors.assignment.quizMismatch)
+    expect(button(text.login)).toBeUndefined()
+
+    params = { ...params, id: "quiz-a" }
+    await flushAct(() => root.render(<AssignmentPage />))
+    ok(button(text.login))
+    expect(visibleText()).not.toContain(errors.assignment.quizMismatch)
+  })
+
+  it("names the last step by what is still open", async () => {
+    await open(fresh)
+    const { questions } = examples.attempt.success[0].body
+    on("attempt", { ...examples.attempt.success[0].body, questions, answers: [{ questionIndex: 1, correct: null, points: null }] })
+    await click(text.start)
+    on("answer", examples.answer.success[0].body)
+    await answer(0)
+    ok(button(game.solo.finishAssignment))
+    expect(button(game.solo.next)).toBeUndefined()
   })
 
   it("does not promise anything for answers when there are none at the deadline", async () => {

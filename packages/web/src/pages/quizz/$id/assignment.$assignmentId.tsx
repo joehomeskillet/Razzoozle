@@ -54,9 +54,11 @@ const AssignmentPage = () => {
   const [reviewing, setReviewing] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const requestRef = useRef(0)
+  const viewRef = useRef<HTMLDivElement>(null)
+  const enteredRef = useRef(false)
   const {
     assignment, phase, error, questions, currentIndex, answers, lastResult, submitError, scoreSent, autoAdvance,
-    loginAssignment, openAttempt, submitAttempt, logoutAssignment, nextQuestion, toggleAutoAdvance,
+    loginAssignment, openAttempt, refreshAssignment, submitAttempt, logoutAssignment, nextQuestion, toggleAutoAdvance,
   } = useSoloStore()
 
   const load = useCallback(async () => {
@@ -81,6 +83,19 @@ const AssignmentPage = () => {
     }
   }, [load, logoutAssignment])
 
+  // Going back from another site can bring this page back as it was left.
+  useEffect(() => {
+    const reloadIfRestored = ({ persisted }: PageTransitionEvent) => {
+      if (persisted) window.location.reload()
+    }
+    window.addEventListener("pagehide", logoutAssignment)
+    window.addEventListener("pageshow", reloadIfRestored)
+    return () => {
+      window.removeEventListener("pagehide", logoutAssignment)
+      window.removeEventListener("pageshow", reloadIfRestored)
+    }
+  }, [logoutAssignment])
+
   // The last question, or a login after it, leads straight to handing in.
   useEffect(() => {
     if (phase === "finished") void submitAttempt()
@@ -93,160 +108,193 @@ const AssignmentPage = () => {
     return () => holdReloadForAttempt(false)
   }, [attemptOnShow])
 
+  const view = loggedOut ? "loggedOut"
+    : !loaded ? "loading"
+    : "error" in loaded ? "problem"
+    : !assignment ? "login"
+    : reviewing ? "review"
+    : phase === "idle" ? "overview"
+    : phase === "finished" ? (scoreSent ? "result" : submitError ? "unsent" : "loading")
+    : error ? "interrupted" : "questions"
+
+  // The pressed button goes with its view. Keyboard and screen reader continue
+  // at the new heading or message, but nothing takes the focus on arrival.
+  useEffect(() => {
+    if (view === "loading") return
+    const target = enteredRef.current
+      ? viewRef.current?.querySelector<HTMLElement>("h1, h2, [role=alert], [role=status]")
+      : null
+    enteredRef.current = true
+    if (!target) return
+    target.tabIndex = -1
+    target.focus({ preventScroll: true })
+  }, [view])
+
   const logout = () => {
     logoutAssignment()
     setReviewing(false)
     setLoggedOut(true)
   }
 
-  if (loggedOut) {
+  // The teacher may have opened the assignment again since the sign-in.
+  const showReview = async () => {
+    const current = await refreshAssignment()
+    if (current && useSoloStore.getState().assignment?.review) setReviewing(true)
+  }
+
+  const renderView = () => {
+    if (loggedOut) {
+      return (
+        <SoloMessageCard role="status" message={t("game:assignments.loggedOut")}>
+          {/* Fresh names: the next child may have joined the class meanwhile. */}
+          <Button size="lg" variant="stage" onClick={() => { setLoggedOut(false); void load() }}>
+            {t("game:assignments.login")}
+          </Button>
+        </SoloMessageCard>
+      )
+    }
+
+    if (!loaded) return <LoadingScreen text={t("common:connecting")} />
+
+    if ("error" in loaded) {
+      return (
+        <SoloMessageCard message={t(loaded.error)}>
+          {!loaded.final && (
+            <Button size="lg" onClick={() => void load()}>{t("common:offlinePage.retry")}</Button>
+          )}
+          <Button size="lg" variant="stage" onClick={() => void navigate({ to: "/" })}>{t("common:home")}</Button>
+        </SoloMessageCard>
+      )
+    }
+
+    const { data } = loaded
+    if (!assignment) {
+      return (
+        <AssignmentLogin
+          assignment={data}
+          notice={error}
+          onLogin={(studentId, pin) => loginAssignment(assignmentId, id, studentId, pin)}
+        />
+      )
+    }
+
+    if (reviewing && assignment.review) {
+      return <AssignmentReview review={assignment.review} onBack={() => setReviewing(false)} />
+    }
+
+    const pageProps = {
+      session: assignment, error, onOpen: openAttempt, onReview: showReview, onLogout: logout,
+    }
+    if (phase === "idle") {
+      return <AssignmentOverview {...pageProps} quizSubject={data.quizSubject} questionCount={data.questionCount} />
+    }
+
+    if (phase === "finished") {
+      if (scoreSent) return <AssignmentResult {...pageProps} />
+      if (!submitError) return <LoadingScreen text={t("game:assignments.submitting")} />
+      return (
+        <SoloMessageCard message={t("errors:assignments.notSubmitted")}>
+          <p className="mb-4 text-base text-field-ink">{t("errors:assignments.submitConnection")}</p>
+          <Button size="lg" onClick={() => void submitAttempt()}>{t("game:assignments.retrySending")}</Button>
+          <Button size="lg" variant="stage" onClick={logout}>{t("game:assignments.logout")}</Button>
+        </SoloMessageCard>
+      )
+    }
+
+    // The deadline came during the attempt.
+    if (error) {
+      const nothingCounts = error === "errors:assignments.assignment_closed" && answers.length === 0
+      return (
+        <SoloMessageCard message={t(nothingCounts ? "game:assignments.pastDeadline" : error)}>
+          <Button
+            size="lg"
+            disabled={refreshing}
+            aria-busy={refreshing}
+            onClick={() => {
+              setRefreshing(true)
+              void refreshAssignment().finally(() => setRefreshing(false))
+            }}
+          >
+            {t("game:assignments.overview")}
+          </Button>
+        </SoloMessageCard>
+      )
+    }
+
+    const currentQuestion = questions.at(currentIndex)
+    if (!currentQuestion) return null
+
+    const { question, media, cooldown } = currentQuestion
+    const { deadline } = assignment
+    const dueSoon = deadline !== null && deadline - Date.now() <= DEADLINE_NOTICE_MS
+
     return (
-      <SoloMessageCard role="status" message={t("game:assignments.loggedOut")}>
-        {/* Fresh names: the next child may have joined the class meanwhile. */}
-        <Button size="lg" variant="stage" onClick={() => { setLoggedOut(false); void load() }}>
-          {t("game:assignments.login")}
-        </Button>
-      </SoloMessageCard>
-    )
-  }
-
-  if (!loaded) return <LoadingScreen text={t("common:connecting")} />
-
-  if ("error" in loaded) {
-    return (
-      <SoloMessageCard message={t(loaded.error)}>
-        {!loaded.final && (
-          <Button size="lg" onClick={() => void load()}>{t("common:offlinePage.retry")}</Button>
-        )}
-        <Button size="lg" variant="stage" onClick={() => void navigate({ to: "/" })}>{t("common:home")}</Button>
-      </SoloMessageCard>
-    )
-  }
-
-  const { data } = loaded
-  if (!assignment) {
-    return (
-      <AssignmentLogin
-        assignment={data}
-        notice={error}
-        onLogin={(studentId, pin) => loginAssignment(assignmentId, id, studentId, pin)}
-      />
-    )
-  }
-
-  if (reviewing && assignment.review) {
-    return <AssignmentReview review={assignment.review} onBack={() => setReviewing(false)} />
-  }
-
-  const pageProps = {
-    session: assignment, error, onOpen: () => openAttempt(), onReview: () => setReviewing(true), onLogout: logout,
-  }
-  if (phase === "idle") {
-    return <AssignmentOverview {...pageProps} quizSubject={data.quizSubject} questionCount={data.questionCount} />
-  }
-
-  if (phase === "finished") {
-    if (scoreSent) return <AssignmentResult {...pageProps} />
-    if (!submitError) return <LoadingScreen text={t("game:assignments.submitting")} />
-    return (
-      <SoloMessageCard message={t("errors:assignments.notSubmitted")}>
-        <p className="mb-4 text-base text-field-ink">{t("errors:assignments.submitConnection")}</p>
-        <Button size="lg" onClick={() => void submitAttempt()}>{t("game:assignments.retrySending")}</Button>
-        <Button size="lg" variant="stage" onClick={logout}>{t("game:assignments.logout")}</Button>
-      </SoloMessageCard>
-    )
-  }
-
-  // The deadline came during the attempt.
-  if (error) {
-    const nothingCounts = error === "errors:assignments.assignment_closed" && answers.length === 0
-    return (
-      <SoloMessageCard message={t(nothingCounts ? "game:assignments.pastDeadline" : error)}>
-        <Button
-          size="lg"
-          disabled={refreshing}
-          aria-busy={refreshing}
-          onClick={() => {
-            setRefreshing(true)
-            void openAttempt(false).finally(() => setRefreshing(false))
-          }}
-        >
-          {t("game:assignments.overview")}
-        </Button>
-      </SoloMessageCard>
-    )
-  }
-
-  const currentQuestion = questions.at(currentIndex)
-  if (!currentQuestion) return null
-
-  const { question, media, cooldown } = currentQuestion
-  const { deadline } = assignment
-  const dueSoon = deadline !== null && deadline - Date.now() <= DEADLINE_NOTICE_MS
-
-  return (
-    <>
-      <SoloShell
-        questionCurrent={currentIndex + 1}
-        questionTotal={questions.length}
-        phaseKey={`${currentIndex}-${phase === "question" ? "question" : "answers"}`}
-        variant="assignment"
-        reserveToastSpace={phase !== "question"}
-        headerAction={
-          <div className="flex min-w-0 items-center gap-2 text-field-ink">
-            <p className="min-w-0 truncate text-sm font-semibold">{assignment.student.displayName}</p>
-            {dueSoon && (
-              // On phones in the lower padding of the bar, above the result toast: no width is left beside the name.
-              <p className="absolute right-4 bottom-0 text-xs leading-4 sm:static sm:shrink-0 sm:text-sm">
-                {t("game:assignments.dueAt", {
-                  time: new Date(deadline).toLocaleTimeString(i18n.resolvedLanguage ?? i18n.language, {
-                    hour: "2-digit", minute: "2-digit",
-                  }),
-                })}
-              </p>
-            )}
-            <AlertDialog
-              trigger={<Button size="sm" variant="stage" className="shrink-0">{t("game:assignments.logout")}</Button>}
-              title={t("game:assignments.confirmLogout")}
-              description={t("game:assignments.confirmLogoutHint")}
-              confirmLabel={t("game:assignments.logout")}
-              cancelLabel={t("game:assignments.keepPlaying")}
-              confirmVariant="primary"
-              onConfirm={logout}
-              gameTheme
+      <>
+        <SoloShell
+          questionCurrent={currentIndex + 1}
+          questionTotal={questions.length}
+          phaseKey={`${currentIndex}-${phase === "question" ? "question" : "answers"}`}
+          variant="assignment"
+          reserveToastSpace={phase !== "question"}
+          headerAction={
+            <div className="flex min-w-0 items-center gap-2 text-field-ink">
+              <p className="min-w-0 truncate text-sm font-semibold">{assignment.student.displayName}</p>
+              {dueSoon && (
+                // On phones in the lower padding of the bar, above the result toast: no width is left beside the name.
+                <p className="absolute right-4 bottom-0 text-xs leading-4 sm:static sm:shrink-0 sm:text-sm">
+                  {t("game:assignments.dueAt", {
+                    time: new Date(deadline).toLocaleTimeString(i18n.resolvedLanguage ?? i18n.language, {
+                      hour: "2-digit", minute: "2-digit",
+                    }),
+                  })}
+                </p>
+              )}
+              <AlertDialog
+                trigger={<Button size="sm" variant="stage" className="shrink-0">{t("game:assignments.logout")}</Button>}
+                title={t("game:assignments.confirmLogout")}
+                description={t("game:assignments.confirmLogoutHint")}
+                confirmLabel={t("game:assignments.logout")}
+                cancelLabel={t("game:assignments.keepPlaying")}
+                confirmVariant="primary"
+                onConfirm={logout}
+                gameTheme
+              />
+            </div>
+          }
+          footerAction={
+            <SoloFooterControls
+              visible={phase === "result"}
+              autoAdvance={autoAdvance}
+              toggleAutoAdvance={toggleAutoAdvance}
+              nextQuestion={nextQuestion}
+              // The button names the last step by what is open, not by the position.
+              currentIndex={answers.length - 1}
+              questions={questions}
+              assignment
             />
-          </div>
-        }
-        footerAction={
-          <SoloFooterControls
-            visible={phase === "result"}
-            autoAdvance={autoAdvance}
-            toggleAutoAdvance={toggleAutoAdvance}
-            nextQuestion={nextQuestion}
-            currentIndex={currentIndex}
-            questions={questions}
-            assignment
-          />
-        }
-      >
-        {phase === "question" ? (
-          <div className="flex flex-1 flex-col">
-            <Question data={{ question, media, cooldown }} />
-            <SoloAutoAdvance cooldown={cooldown} />
-          </div>
-        ) : (
-          <SoloAnswers key={currentIndex} quizzId={id} question={currentQuestion} />
-        )}
-        {phase === "result" && autoAdvance && <SoloResultAutoAdvance />}
-      </SoloShell>
+          }
+        >
+          {phase === "question" ? (
+            <div className="flex flex-1 flex-col">
+              <Question data={{ question, media, cooldown }} />
+              <SoloAutoAdvance cooldown={cooldown} />
+            </div>
+          ) : (
+            <SoloAnswers key={currentIndex} quizzId={id} question={currentQuestion} />
+          )}
+          {phase === "result" && autoAdvance && <SoloResultAutoAdvance />}
+        </SoloShell>
 
-      <ScoreToast
-        correct={lastResult?.correct ?? false}
-        points={lastResult?.points ?? 0}
-        visible={phase === "result" && lastResult !== null && !lastResult.poll}
-      />
-    </>
-  )
+        <ScoreToast
+          correct={lastResult?.correct ?? false}
+          points={lastResult?.points ?? 0}
+          visible={phase === "result" && lastResult !== null && !lastResult.poll}
+        />
+      </>
+    )
+  }
+
+  return <div ref={viewRef} className="contents">{renderView()}</div>
 }
 
 export const Route = createFileRoute("/quizz/$id/assignment/$assignmentId")({

@@ -392,7 +392,7 @@
     "emptyRoster": "Non c’è ancora nessuno in questa classe.",
     "not_found": "Questo compito non è stato trovato.",
     "rate_limited": "Aspetta un momento e riprova.",
-    "login_required": "Accedi di nuovo. Le tue risposte sono salvate.",
+    "login_required": "Accedi di nuovo. Le risposte confermate sono salvate.",
     "assignment_closed": "La scadenza è passata. Contano le risposte che hai salvato finora.",
     "attempt_limit": "Hai usato tutti i tentativi.",
     "attempt_empty": "Rispondi prima a una domanda.",

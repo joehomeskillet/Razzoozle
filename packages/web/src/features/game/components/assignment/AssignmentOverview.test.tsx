@@ -66,9 +66,9 @@ it("lists every result and names the best one, the later on a tie", () => {
   const page = overview({
     attempts: { used: 3, max: null },
     outcomes: [
-      { ...first, attemptId: 3, number: 3, score: 5000, maxScore: 9000, correctCount: 5, scoredCount: 9 },
       { ...first, attemptId: 1, number: 1, score: 5000, maxScore: 9000, correctCount: 4, scoredCount: 9 },
       { ...first, attemptId: 2, number: 2, score: 1000, maxScore: 9000, correctCount: 1, scoredCount: 9 },
+      { ...first, attemptId: 3, number: 3, score: 5000, maxScore: 9000, correctCount: 5, scoredCount: 9 },
     ],
   })
   expect(page.text).toContain("Dein bestes Ergebnis: 5 von 9 richtig")

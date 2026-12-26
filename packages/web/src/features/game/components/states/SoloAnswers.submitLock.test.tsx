@@ -181,7 +181,7 @@ afterEach(async () => {
   await flushAct(() => root.unmount())
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  Object.assign(solo, { phase: "answering", lastResult: null, mode: "ranked" })
+  Object.assign(solo, { phase: "answering", lastResult: null, mode: "ranked", answers: [] })
 })
 
 async function lockAnswer(prepare: () => void, submitTestId: string) {
@@ -230,6 +230,39 @@ it.each([
 
   await flushAct(() => (reactProps(byTestId("solo-check-retry"))!.onClick as () => void)())
   expect(submitAnswer.mock.calls.map(([, payload]) => payload)).toEqual([{ answerId: 0 }, { answerId: 0 }])
+})
+
+it("lets the child correct a text that the server refused", async () => {
+  solo.mode = "assignment"
+  submitAnswer.mockResolvedValue("refused")
+  const question = { question: "Q", type: "type-answer", time: 60, cooldown: 0 } as SoloQuestion
+  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={question} />))
+  const field = () => reactProps(findElement(container, (el) => el.tagName === "INPUT")!)!
+  const type = (value: string) => flushAct(() => (field().onChange as (event: object) => void)({ target: { value } }))
+  await type("Bern\0")
+  await lockAnswer(() => {}, "solo-type-answer-submit")
+  expect(field()).toMatchObject({ value: "Bern\0", disabled: false })
+
+  await type("Bern")
+  expect(field().value).toBe("Bern")
+  await flushAct(() => (reactProps(byTestId("solo-check-retry"))!.onClick as () => void)())
+  expect(submitAnswer.mock.calls.map(([, payload]) => payload)).toEqual([{ answerText: "Bern\0" }, { answerText: "Bern" }])
+})
+
+it.each([
+  ["choice", { answers: ["A", "B"] }, () => findElement(byTestId("solo-choice-tile-0"), (el) => el.tagName === "BUTTON")!],
+  ["type-answer", {}, () => findElement(container, (el) => el.tagName === "INPUT")!],
+])("gives no verdict on a %s question that the server does not score", async (type, fields, entry) => {
+  const question = { question: "Q", type, time: 5, cooldown: 0, ...fields } as SoloQuestion
+  const classes = async (lastResult: object) => {
+    Object.assign(solo, { mode: "assignment", phase: "result", lastResult, answers: [{ questionIndex: 0, answerId: 0, answerText: "A" }], currentIndex: 0 })
+    await flushAct(() => root.render(<SoloAnswers key={JSON.stringify(lastResult)} quizzId="quiz" question={question} />))
+    const all = (element: DomElement): string => [element.getAttribute("class") ?? "", ...element.children.map((child) =>
+      child && typeof child === "object" && "tagName" in child ? all(child as DomElement) : "")].join(" ")
+    return all(entry().parentNode as unknown as DomElement)
+  }
+  expect(await classes({ correct: false, points: 0 })).toContain("state-wrong")
+  expect(await classes({ correct: false, points: 0, poll: true })).not.toContain("state-wrong")
 })
 
 it("clears the confetti when the next question comes", async () => {
