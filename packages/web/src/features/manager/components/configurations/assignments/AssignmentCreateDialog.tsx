@@ -3,18 +3,14 @@ import type { QuizzWithId } from "@razzoozle/common/types/game"
 import type { AllStudentsData } from "@razzoozle/common/types/game/socket"
 import type { AssignmentCreateRequest, AssignmentSummary } from "@razzoozle/common/validators/assignment"
 import Button from "@razzoozle/web/components/Button"
-import DateInput from "@razzoozle/web/components/DateInput"
-import Input from "@razzoozle/web/components/Input"
-import { RadioGroup } from "@razzoozle/web/components/Radio"
 import Select from "@razzoozle/web/components/Select"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
-import { ToggleField } from "@razzoozle/web/components/ui"
 import { AssignmentApiError } from "@razzoozle/web/features/game/api/assignment"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { managerAssignmentsApi } from "@razzoozle/web/features/manager/api/assignments"
-import { defaultDeadline, parseDeadline } from "@razzoozle/web/features/manager/utils/deadline"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { useTranslation } from "react-i18next"
+import AssignmentFields, { type FieldError, settingsErrors, useAssignmentForm } from "./AssignmentFields"
 import AssignmentShareDialog from "./AssignmentShareDialog"
 
 interface AssignmentCreateDialogProps {
@@ -23,19 +19,13 @@ interface AssignmentCreateDialogProps {
   onClose: () => void
 }
 
-type Field = "quiz" | "class" | "deadline" | "attempts" | "form"
-type FieldError = { field: Field; message: string }
-
 const requestErrors = {
+  ...settingsErrors,
   class_empty: { field: "class", message: "errors:assignments.class_empty" },
   class_inactive: { field: "class", message: "errors:assignments.class_inactive" },
   class_not_found: { field: "class", message: "errors:assignments.class_not_found" },
-  deadline_in_past: { field: "deadline", message: "errors:assignments.deadline_in_past" },
-  attempts_out_of_range: { field: "attempts", message: "errors:assignments.attempts_out_of_range" },
   quiz_not_found: { field: "quiz", message: "errors:assignments.quiz_not_found" },
   id_conflict: { field: "form", message: "errors:assignments.id_conflict" },
-  unauthorized: { field: "form", message: "errors:assignments.unauthorized" },
-  not_found: { field: "form", message: "errors:assignments.not_found" },
 } satisfies Record<string, FieldError>
 const createFailed: FieldError = { field: "form", message: "errors:assignments.createFailed" }
 
@@ -51,11 +41,8 @@ export default function AssignmentCreateDialog({ quiz, classes, onClose }: Assig
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join(""),
   )
   const [classId, setClassId] = useState("")
-  const [hasDeadline, setHasDeadline] = useState(true)
-  const [deadline, setDeadline] = useState(defaultDeadline)
-  const [maxAttempts, setMaxAttempts] = useState<number | null>(1)
-  const [showSolutions, setShowSolutions] = useState(true)
-  const [error, setError] = useState<FieldError | null>(null)
+  const form = useAssignmentForm(formId)
+  const { setError, fieldError, errorMessage, clearError } = form
   const [pending, setPending] = useState(false)
   const busy = useRef(false)
   const [retry, setRetry] = useState<AssignmentCreateRequest | null>(null)
@@ -97,19 +84,6 @@ export default function AssignmentCreateDialog({ quiz, classes, onClose }: Assig
   }
   const unscored = questions?.filter((question) => question.practice || isUnscoredQuestionType(question.type)) ?? []
 
-  const fieldError = (field: Field) => error?.field === field ? {
-    "aria-invalid": true,
-    "aria-describedby": `${formId}-${field}-error`,
-  } : {}
-  const errorMessage = (field: Field) => error?.field === field && (
-    <p id={`${formId}-${field}-error`} role="alert" className="mt-1 rounded-lg bg-status-offline-bg p-2 text-sm text-status-offline-text">
-      {t(error.message)}
-    </p>
-  )
-  const clearError = (field: Field) => {
-    if (error?.field === field) setError(null)
-  }
-
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (busy.current || (!retry && (loading || loadError || !isConnected))) return
@@ -121,10 +95,9 @@ export default function AssignmentCreateDialog({ quiz, classes, onClose }: Assig
       if (selectedClass.active === false) return setError(requestErrors.class_inactive)
       if (!roster.length) return setError(requestErrors.class_empty)
 
-      const timestamp = hasDeadline ? parseDeadline(deadline.date, deadline.time) : null
-      if (hasDeadline && timestamp === null) return setError({ field: "deadline", message: "errors:assignments.invalidTime" })
-      if (timestamp !== null && timestamp <= Date.now()) return setError(requestErrors.deadline_in_past)
-      request = { id, quizzId: quiz.id, classId: selectedClass.id, deadline: timestamp, maxAttempts, showSolutions }
+      const settings = form.readSettings()
+      if (!settings) return
+      request = { id, quizzId: quiz.id, classId: selectedClass.id, ...settings }
     }
 
     busy.current = true
@@ -210,57 +183,7 @@ export default function AssignmentCreateDialog({ quiz, classes, onClose }: Assig
               </p>
             )}
           </div>
-          <div>
-            <p id={`${formId}-deadline`} className={fieldLabel}>{t("manager:assignments.deadline")}</p>
-            <RadioGroup
-              aria-labelledby={`${formId}-deadline`}
-              name={`${formId}-has-deadline`}
-              value={hasDeadline ? "until" : "none"}
-              onChange={(value) => { setHasDeadline(value === "until"); clearError("deadline") }}
-              options={[
-                { value: "none", label: t("manager:assignments.noDeadlineOption") },
-                { value: "until", label: t("manager:assignments.until") },
-              ]}
-              className="flex-row flex-wrap gap-x-4"
-            />
-            {hasDeadline && (
-              <div className="grid grid-cols-2 gap-2">
-                <label className={fieldLabel}>
-                  {t("manager:assignments.date")}
-                  <DateInput value={deadline.date} onChange={(event) => { setDeadline({ ...deadline, date: event.target.value }); clearError("deadline") }}
-                    {...fieldError("deadline")} required className="mt-1 min-w-0" />
-                </label>
-                <label className={fieldLabel}>
-                  {t("manager:assignments.time")}
-                  <Input type="time" value={deadline.time} onChange={(event) => { setDeadline({ ...deadline, time: event.target.value }); clearError("deadline") }}
-                    {...fieldError("deadline")} required className="mt-1 w-full min-w-0" />
-                </label>
-              </div>
-            )}
-            {errorMessage("deadline")}
-          </div>
-          <div>
-            <label htmlFor={`${formId}-attempts`} className={fieldLabel}>{t("manager:assignments.attemptsPerChild")}</label>
-            <Select
-              id={`${formId}-attempts`}
-              value={maxAttempts ?? ""}
-              onChange={(event) => { setMaxAttempts(event.target.value ? Number(event.target.value) : null); clearError("attempts") }}
-              {...fieldError("attempts")}
-              className="mt-1 w-full"
-            >
-              {[1, 2, 3, 5].map((value) => <option key={value} value={value}>{value}</option>)}
-              <option value="">{t("manager:assignments.unlimited")}</option>
-            </Select>
-            {errorMessage("attempts")}
-          </div>
-          <ToggleField
-            label={t("manager:assignments.showSolutions")}
-            description={t(showSolutions
-              ? hasDeadline ? "manager:assignments.showSolutionsHint" : "manager:assignments.showOnClose"
-              : "manager:assignments.neverShowSolutions")}
-            checked={showSolutions}
-            onChange={setShowSolutions}
-          />
+          <AssignmentFields form={form} />
           <p className={helpText}>{t("manager:assignments.snapshotHint")}</p>
         </fieldset>
         {!retry && (loadError || !isConnected) && (

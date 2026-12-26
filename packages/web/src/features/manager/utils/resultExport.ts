@@ -7,7 +7,7 @@ import type { TFunction } from "i18next"
 // embedded quote, so commas/quotes/newlines in a username can't break the grid.
 // Also neutralise CSV/formula injection: a value beginning with =,+,-,@,tab or
 // CR is treated as a formula by Excel/Sheets, so prefix it with a single quote.
-const csvField = (value: string | number) => {
+export const csvField = (value: string | number) => {
   let s = String(value)
   if (/^[=+\-@\t\r]/.test(s)) {
     s = `'${s}`
