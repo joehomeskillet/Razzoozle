@@ -57,7 +57,16 @@ export const isAnswerCorrect = (
       if (decimal !== decimal.trim() || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(decimal)) return false
 
       const number = Number(decimal)
-      return Number.isFinite(number) && Math.abs(number - question.correct) <= question.tolerance
+      if (!Number.isFinite(number) || !Number.isFinite(question.correct)) return false
+
+      const { correct, tolerance } = question
+      const diff = Math.abs(number - correct)
+      // Match the Rust rounding allowance for a positive tolerance.
+      const margin = Math.min(
+        2 * Number.EPSILON * Math.max(Math.abs(number), Math.abs(correct)),
+        tolerance * 1e-6,
+      )
+      return diff <= tolerance || (tolerance > 0 && diff - tolerance <= margin)
     }
     case "sentence-builder":
       return answerText != null && !!question.chunks?.length &&

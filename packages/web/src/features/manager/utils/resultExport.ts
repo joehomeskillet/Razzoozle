@@ -51,12 +51,12 @@ export interface ResultCsvLabels {
 export const buildResultCsv = (
   result: GameResult,
   labels: ResultCsvLabels,
-  displayName: (_name: string) => string,
+  displayName: (_name: string, _playerId?: string) => string,
 ) => {
   const header = [labels.rank, labels.player, labels.points]
   const rows = [...result.players]
     .sort((a, b) => a.rank - b.rank)
-    .map((p) => [p.rank, displayName(p.username), p.points])
+    .map((p) => [p.rank, displayName(p.username, p.playerId), p.points])
 
   const lines = [header, ...rows].map((cols) => cols.map(csvField).join(","))
 
@@ -95,7 +95,7 @@ export const downloadResultJson = (json: string, subject: string, date: string) 
 
 export const exportResultJson = (
   result: GameResult,
-  displayName: (_name: string) => string,
+  displayName: (_name: string, _playerId?: string) => string,
   showNames: boolean,
 ) => {
   // The result ID opens the public ranking and is not needed in a download.
@@ -105,15 +105,15 @@ export const exportResultJson = (
   const exported: Omit<GameResult, "id"> = showNames ? named : {
     subject: result.subject,
     date: resultDay(result.date),
-    players: result.players.map(({ username, rank, points }) => ({
-      username: displayName(username), rank, points,
+    players: result.players.map(({ username, playerId, rank, points }) => ({
+      username: displayName(username, playerId), rank, points,
     })),
     questions: result.questions.map(({ submittedBy: _, ...question }) => ({
       ...question,
       playerAnswers: question.playerAnswers.map(({
-        playerName, answerId, answerIds, answerText, answerOrder, responseMs, correct,
+        playerName, playerId, answerId, answerIds, answerText, answerOrder, responseMs, correct,
       }) => ({
-        playerName: displayName(playerName), answerId, answerIds, answerText, answerOrder, responseMs, correct,
+        playerName: displayName(playerName, playerId), answerId, answerIds, answerText, answerOrder, responseMs, correct,
       })),
     })),
     recap: result.recap && {
@@ -146,7 +146,7 @@ export interface QuestionsCsvLabels {
 export const buildQuestionsCsv = (
   result: GameResult,
   labels: QuestionsCsvLabels,
-  displayName: (_name: string) => string,
+  displayName: (_name: string, _playerId?: string) => string,
   t: TFunction,
 ): string => {
   const header = [
@@ -173,7 +173,7 @@ export const buildQuestionsCsv = (
       rows.push([
         qi + 1,
         question.question,
-        displayName(pa.playerName),
+        displayName(pa.playerName, pa.playerId),
         answer,
         correct,
         pa.responseMs ?? "",
@@ -190,7 +190,7 @@ export const buildQuestionsCsv = (
 export const exportQuestionsCsv = (
   result: GameResult,
   labels: QuestionsCsvLabels,
-  displayName: (_name: string) => string,
+  displayName: (_name: string, _playerId?: string) => string,
   t: TFunction,
 ) => {
   const csv = buildQuestionsCsv(result, labels, displayName, t)
@@ -213,7 +213,7 @@ export const exportQuestionsCsv = (
 export const exportResultCsv = (
   result: GameResult,
   labels: ResultCsvLabels,
-  displayName: (_name: string) => string,
+  displayName: (_name: string, _playerId?: string) => string,
 ) => {
   const csv = buildResultCsv(result, labels, displayName)
   downloadResultCsv(csv, result.subject, result.date)

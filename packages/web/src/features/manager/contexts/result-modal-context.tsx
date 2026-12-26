@@ -24,16 +24,13 @@ interface ResultModalContextType {
   correctPct: number
   maxAnswerCount: number
   isAnswerCorrect: (_pa: PlayerAnswerRecord) => boolean
-  getPlayerPoints: (_name: string) => number
+  getPlayerPoints: (_answer: PlayerAnswerRecord) => number | undefined
   // Privacy toggle (default OFF → anonymized). When off, `displayName` masks the
   // real player name as "Spieler N"; when on, it returns the real name.
   showNames: boolean
   toggleShowNames: () => void
-  // Maps a real player name to its display label, honoring `showNames`. The index
-  // is stable across the whole result (derived once from the canonical roster),
-  // so the same player reads as the same "Spieler N" in the table AND the
-  // per-question answer breakdown.
-  displayName: (_name: string) => string
+  // Anonymized labels use the same roster position across all questions.
+  displayName: (_name: string, _playerId?: string) => string
   goNext: () => void
   goPrev: () => void
   onClose: () => void
@@ -106,58 +103,41 @@ export const ResultModalProvider = ({ children, result, onClose }: Props) => {
     ),
   )
 
-  // O(1) per-player points lookup. Built once per result instead of an O(n)
-  // Array.find per call, so the table (one lookup per row) stays O(players)
-  // rather than O(players^2) per render.
-  const pointsByName = useMemo(() => {
-    const map = new Map<string, number>()
+  const { byId, byName } = useMemo(() => {
+    type RosterEntry = { index: number; points: number }
+    const byId = new Map<string, RosterEntry>()
+    const byName = new Map<string, RosterEntry | null>()
+    result.players.forEach(({ playerId, username, points }, index) => {
+      const entry = { index: index + 1, points }
+      if (playerId != null) byId.set(playerId, entry)
+      byName.set(username, byName.has(username) ? null : entry)
+    })
 
-    for (const player of result.players) {
-      map.set(player.username, player.points)
-    }
-
-    return map
-  }, [result])
-
-  const getPlayerPoints = (name: string) => pointsByName.get(name) ?? 0
-
-  // Stable real-name → 1-based index, derived once from the canonical roster so
-  // every view masks the same player to the same "Spieler N". Any name that
-  // only shows up in per-question answers (not in the roster) is appended so the
-  // masking stays total and collision-free.
-  const nameIndex = useMemo(() => {
-    const map = new Map<string, number>()
-
-    for (const player of result.players) {
-      if (!map.has(player.username)) {
-        map.set(player.username, map.size + 1)
-      }
-    }
-
+    // A player may have left the roster after answering with a duplicate name.
     for (const question of result.questions) {
-      for (const pa of question.playerAnswers) {
-        if (!map.has(pa.playerName)) {
-          map.set(pa.playerName, map.size + 1)
-        }
+      const seen = new Set<string>()
+      for (const { playerName } of question.playerAnswers) {
+        if (seen.has(playerName)) byName.set(playerName, null)
+        seen.add(playerName)
       }
     }
 
-    return map
+    return { byId, byName }
   }, [result])
 
+  const getPlayer = (playerName: string, playerId?: string) =>
+    playerId == null ? byName.get(playerName) : byId.get(playerId)
+  const getPlayerPoints = ({ playerName, playerId }: PlayerAnswerRecord) =>
+    getPlayer(playerName, playerId)?.points
   const toggleShowNames = () => setShowNames((v) => !v)
 
-  const displayName = (name: string) => {
+  const displayName = (name: string, playerId?: string) => {
     if (showNames) {
       return name
     }
 
-    const index = nameIndex.get(name) ?? nameIndex.size + 1
-
-    return t("manager:result.anonymizedPlayer", {
-      defaultValue: "Spieler {{index}}",
-      index,
-    })
+    const index = getPlayer(name, playerId)?.index
+    return index == null ? "—" : t("manager:result.anonymizedPlayer", { index })
   }
 
   const goNext = () => setQuestionIndex((i) => Math.min(i + 1, total - 1))

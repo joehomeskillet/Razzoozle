@@ -38,7 +38,7 @@
   "startGame": "Start Game",
   "streak": {
     "bonus": "Bonus ×2",
-    "firstCorrect": "Fastest +100",
+    "firstCorrect": "Fastest",
     "streakTitle": "Streak",
     "streakValue": "+{{percent}}%"
   },

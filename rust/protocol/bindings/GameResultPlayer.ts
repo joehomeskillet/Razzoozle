@@ -4,4 +4,4 @@
  * Player rank entry in game results.
  * Emitted via RESULTS.DATA and RESULTS.SHARED_DATA.
  */
-export type GameResultPlayer = { username: string, points: number, rank: number, };
+export type GameResultPlayer = { username: string, playerId?: string, points: number, rank: number, };

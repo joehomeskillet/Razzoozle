@@ -63,7 +63,7 @@
   "pollNoVote": "Keine Stimme abgegeben",
   "streak": {
     "bonus": "Bonus ×2",
-    "firstCorrect": "Schnellste +100",
+    "firstCorrect": "Schnellste",
     "streakTitle": "Serie",
     "streakValue": "+{{percent}} %"
   },
