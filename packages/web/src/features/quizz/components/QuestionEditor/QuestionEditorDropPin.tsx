@@ -1,5 +1,7 @@
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
+import Button from "@razzoozle/web/components/Button"
 import NumberInput from "@razzoozle/web/components/NumberInput"
+import { EditorFeedbackContext } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import {
   frameZoneToImage,
@@ -10,8 +12,7 @@ import {
   type PinSpace,
 } from "@razzoozle/web/features/game/components/answers/imageContain"
 import clsx from "clsx"
-import { Minus, Plus } from "lucide-react"
-import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
+import { useContext, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 import { useTranslation } from "react-i18next"
 import {
   MIN_ZONE,
@@ -31,6 +32,7 @@ import {
   type Hotspot,
   type ResizeHandle,
 } from "./dropPinGeometry"
+import { AddButton, Disclosure, EditorCard, insertAt, RemoveButton, UndoNotice, useRemoved } from "./editorParts"
 
 const HANDLES: ResizeHandle[] = ["nw", "ne", "sw", "se", "n", "s", "e", "w"]
 
@@ -126,10 +128,15 @@ const QuestionEditorDropPin = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
   const { t } = useTranslation("quizz")
   const frameRef = useRef<HTMLDivElement>(null)
-  const mediaUrl = currentQuestion.media?.url
+  const { issue } = useContext(EditorFeedbackContext)
+  const { media } = currentQuestion
+  // Older questions name no media type. Video and audio leave nothing to draw on.
+  const mediaUrl = media && media.type !== "video" && media.type !== "audio" ? media.url : undefined
+  const [failedUrl, setFailedUrl] = useState<string>()
   const { content, frame, ready, measure } = useObjectContainBox(frameRef, mediaUrl ?? "")
   const space: PinSpace = currentQuestion.hotspotSpace === "image" ? "image" : "frame"
   const persisted = currentQuestion.hotspots ?? []
+  const [removed, setRemoved] = useRemoved<{ index: number; zone: Hotspot }>(persisted.length)
   const rangeErrorId = useId()
   const [live, setLive] = useState<Live | null>(null)
   const [keyDraft, setKeyDraft] = useState<Hotspot[] | null>(null)
@@ -306,8 +313,14 @@ const QuestionEditorDropPin = () => {
   const switchToImageSpace = () => {
     setDraft(null)
     setRejected(null)
+    setRemoved(null)
     setRawFields({})
     updateQuestion(currentIndex, imageSpacePatch(persisted, content, frame).patch)
+  }
+
+  const removeZone = (index: number) => {
+    setRemoved({ index, zone: persisted[index] })
+    apply((list) => list.filter((_, item) => item !== index))
   }
 
   const zoneLabel = (zone: Hotspot, index: number) =>
@@ -319,18 +332,23 @@ const QuestionEditorDropPin = () => {
       h: fmt(zone.h),
     })
 
+  if (!mediaUrl) {
+    return <EditorCard title={t("type.dropPin")} hint={t("noAnswers.dropPin")} />
+  }
+
+  const loadFailed = failedUrl === mediaUrl
+
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-surface-3 p-4 shadow-[var(--shadow-flat)]">
-      <p className="text-sm text-ink-medium">
-        {t("dropPin.editorHint")}
-      </p>
-      <p className="text-xs text-ink-medium">
-        {t("dropPin.keyboardHint")}
-      </p>
+    <EditorCard title={t("type.dropPin")} hint={t("dropPin.editorHint")}>
       <div className="sr-only" aria-live="polite">
         {announce}
       </div>
-      {mediaUrl && (
+      {loadFailed && (
+        <p role="alert" className="text-sm font-medium text-status-offline-text">
+          {t("question.media.loadError")}
+        </p>
+      )}
+      {!loadFailed && (
         // Room for the grips of a zone at the picture edge.
         <div className="p-5">
           <div
@@ -354,6 +372,7 @@ const QuestionEditorDropPin = () => {
               className="pointer-events-none h-full w-full rounded-lg object-contain"
               draggable={false}
               onLoad={measure}
+              onError={() => setFailedUrl(mediaUrl)}
             />
             {ready &&
               zones.map((zone, index) => {
@@ -434,15 +453,18 @@ const QuestionEditorDropPin = () => {
           </div>
         </div>
       )}
+      {/* Only a zone moved by keyboard waits for Enter or Escape. */}
+      {keptDraft && <p className="text-sm text-ink-medium">{t("dropPin.keyboardHint")}</p>}
       {space !== "image" && ready && (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
+          className="self-start"
           data-testid="drop-pin-use-image-space"
           onClick={() => (dropped.length > 0 ? setConfirmSwitch(true) : switchToImageSpace())}
-          className="inline-flex min-h-11 items-center justify-center rounded-md border border-line px-3 text-sm font-medium text-ink transition-colors enabled:hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         >
           {t("dropPin.useImageSpace")}
-        </button>
+        </Button>
       )}
       <AlertDialog
         open={confirmSwitch}
@@ -455,117 +477,122 @@ const QuestionEditorDropPin = () => {
         confirmLabel={t("dropPin.dropZonesConfirm")}
         onConfirm={switchToImageSpace}
       />
-      {zones.map((zone, index) => (
-        <div key={index} className="grid grid-cols-2 gap-2 rounded-lg border border-line p-3 lg:grid-cols-5">
-          {(["x", "y", "w", "h"] as const).map((key) => {
-            const fieldId = `${index}-${key}`
-            const raw = rawFields[fieldId]
-            const side = key === "x" ? "w" : key === "y" ? "h" : null
-            const min = side ? 0 : MIN_ZONE
-            // A resized draft must keep room for the value as well.
-            const max = side
-              ? clampZone({ ...zone, [key]: 1, [side]: Math.max(zone[side], persisted[index]?.[side] ?? 0) })[key]
-              : 1
-            const invalid = rejected?.id === fieldId && raw !== undefined
-            const shownMin = percentNumber(min)
-            const shownMax = percentNumber(max)
-            const coordinate =
-              raw === undefined
-                ? null
-                : nextCoordinateText(fractionTextFromPercent(raw), min, max)
-            // Rejected text is not stored. The percent stays on the zone that still applies.
-            const percentSource =
-              coordinate === null || coordinate.rejected ? zone[key] : coordinate.value
-            const label = t(`dropPin.${FIELD_LABEL[key]}`)
-            return (
-              <div key={key} className="flex min-w-0 flex-col gap-1">
-                <label className="flex flex-col gap-1 text-xs font-medium text-ink-medium">
-                  <span className="flex items-baseline justify-between gap-2">
-                    <span>{label}</span>
-                    {percentSource !== null && (
-                      <span
-                        data-testid={`droppin-percent-${key}-${index}`}
-                        className="whitespace-nowrap tabular-nums"
-                      >
-                        {t("dropPin.percent", { value: percentText(percentSource) })}
-                      </span>
-                    )}
-                  </span>
-                  <NumberInput
-                    min={shownMin}
-                    max={shownMax}
-                    step={1}
-                    aria-invalid={invalid || undefined}
-                    aria-describedby={invalid ? rangeErrorId : undefined}
-                    value={raw ?? percentText(zone[key])}
-                    onChange={(event) => {
-                      const typed = event.target.value
-                      const fractionText = fractionTextFromPercent(typed)
-                      const { text, value, rejected: outOfRange } = nextCoordinateText(
-                        fractionText,
-                        min,
-                        max,
-                      )
-                      const display =
-                        text === fractionText || value === null ? typed : percentText(value)
-                      setRawFields((prev) => ({ ...prev, [fieldId]: display }))
-                      if (value === null) {
-                        setRejected(outOfRange ? { id: fieldId, min, max } : null)
-                        return
-                      }
-                      apply(
-                        (list) =>
-                          zonesAfterEdit(list, index, (current) =>
-                            clampZone({ ...current, [key]: value }),
-                          ),
-                        true,
-                      )
-                    }}
-                    // Leaving the field shows the stored value again.
-                    onBlur={() =>
-                      setRawFields(({ [fieldId]: _left, ...rest }) => rest)
-                    }
-                    data-testid={`droppin-${key}-${index}`}
-                  />
-                </label>
-                {rejected?.id === fieldId && (
-                  <p
-                    id={rangeErrorId}
-                    role="alert"
-                    data-testid={`droppin-range-error-${fieldId}`}
-                    className="text-xs text-status-offline-text"
-                  >
-                    {t("dropPin.outOfRange", {
-                      field: label,
-                      min: percentNumber(rejected.min),
-                      max: percentNumber(rejected.max),
-                    })}
-                  </p>
-                )}
-              </div>
-            )
-          })}
-          <button
-            type="button"
-            onClick={() => apply((list) => list.filter((_, item) => item !== index))}
-            disabled={zones.length <= 1}
-            className="inline-flex h-11 items-center justify-center self-end rounded-lg border border-line bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-            aria-label={t("dropPin.removeZone")}
-          >
-            <Minus className="h-4 w-4" />
-          </button>
+      {zones.length > 0 && (
+        <div className="flex flex-col gap-2">
+          {zones.map((zone, index) => (
+            <div key={index} className="flex items-start gap-2">
+              <Disclosure
+                label={t("dropPin.zonePosition", { index: index + 1 })}
+                open={issue?.path[0] === "hotspots" && issue.path[1] === index}
+              >
+                <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                  {(["x", "y", "w", "h"] as const).map((key) => {
+                    const fieldId = `${index}-${key}`
+                    const raw = rawFields[fieldId]
+                    const side = key === "x" ? "w" : key === "y" ? "h" : null
+                    const min = side ? 0 : MIN_ZONE
+                    // A resized draft must keep room for the value as well.
+                    const max = side
+                      ? clampZone({ ...zone, [key]: 1, [side]: Math.max(zone[side], persisted[index]?.[side] ?? 0) })[key]
+                      : 1
+                    const invalid = rejected?.id === fieldId && raw !== undefined
+                    const shownMin = percentNumber(min)
+                    const shownMax = percentNumber(max)
+                    const coordinate =
+                      raw === undefined
+                        ? null
+                        : nextCoordinateText(fractionTextFromPercent(raw), min, max)
+                    // Rejected text is not stored. The percent stays on the zone that still applies.
+                    const percentSource =
+                      coordinate === null || coordinate.rejected ? zone[key] : coordinate.value
+                    const label = t(`dropPin.${FIELD_LABEL[key]}`)
+                    return (
+                      <div key={key} className="flex min-w-0 flex-col gap-1">
+                        <label className="flex flex-col gap-1 text-xs font-medium text-ink-medium">
+                          <span className="flex items-baseline justify-between gap-2">
+                            <span>{label}</span>
+                            {percentSource !== null && (
+                              <span
+                                data-testid={`droppin-percent-${key}-${index}`}
+                                className="whitespace-nowrap tabular-nums"
+                              >
+                                {t("dropPin.percent", { value: percentText(percentSource) })}
+                              </span>
+                            )}
+                          </span>
+                          <NumberInput
+                            min={shownMin}
+                            max={shownMax}
+                            step={1}
+                            aria-invalid={invalid || undefined}
+                            aria-describedby={invalid ? rangeErrorId : undefined}
+                            value={raw ?? percentText(zone[key])}
+                            onChange={(event) => {
+                              const typed = event.target.value
+                              const fractionText = fractionTextFromPercent(typed)
+                              const { text, value, rejected: outOfRange } = nextCoordinateText(
+                                fractionText,
+                                min,
+                                max,
+                              )
+                              const display =
+                                text === fractionText || value === null ? typed : percentText(value)
+                              setRawFields((prev) => ({ ...prev, [fieldId]: display }))
+                              if (value === null) {
+                                setRejected(outOfRange ? { id: fieldId, min, max } : null)
+                                return
+                              }
+                              apply(
+                                (list) =>
+                                  zonesAfterEdit(list, index, (current) =>
+                                    clampZone({ ...current, [key]: value }),
+                                  ),
+                                true,
+                              )
+                            }}
+                            // Leaving the field shows the stored value again.
+                            onBlur={() =>
+                              setRawFields(({ [fieldId]: _left, ...rest }) => rest)
+                            }
+                            data-testid={`droppin-${key}-${index}`}
+                          />
+                        </label>
+                        {rejected?.id === fieldId && (
+                          <p
+                            id={rangeErrorId}
+                            role="alert"
+                            data-testid={`droppin-range-error-${fieldId}`}
+                            className="text-xs text-status-offline-text"
+                          >
+                            {t("dropPin.outOfRange", {
+                              field: label,
+                              min: percentNumber(rejected.min),
+                              max: percentNumber(rejected.max),
+                            })}
+                          </p>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </Disclosure>
+              {zones.length > 1 && (
+                <RemoveButton label={t("dropPin.removeZone")} onClick={() => removeZone(index)} />
+              )}
+            </div>
+          ))}
         </div>
-      ))}
-      <button
-        type="button"
-        onClick={() => apply(zonesAfterAdd)}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-dashed border-line text-sm font-medium text-ink transition-colors enabled:hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-        data-testid="droppin-add-zone"
-      >
-        <Plus className="h-4 w-4" />
-        {t("dropPin.addZone")}
-      </button>
-    </div>
+      )}
+      {removed && (
+        <UndoNotice
+          onUndo={() => {
+            apply((list) => insertAt(list, removed.index, removed.zone))
+            setRemoved(null)
+          }}
+        />
+      )}
+      <AddButton label={t("dropPin.addZone")} onClick={() => apply(zonesAfterAdd)} data-testid="droppin-add-zone" />
+    </EditorCard>
   )
 }
 

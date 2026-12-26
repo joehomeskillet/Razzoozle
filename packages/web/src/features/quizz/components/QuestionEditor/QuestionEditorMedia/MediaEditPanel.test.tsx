@@ -44,7 +44,7 @@ type PanelProps = React.ComponentProps<typeof MediaEditPanel>
 
 const UPLOAD_LABEL = "Bild ersetzen"
 const UPLOADING_LABEL = quizzDe.question.media.uploading
-const EDIT_LABEL = quizzDe.question.media.editButton
+const EDIT_LABEL = quizzDe.question.media.applyEdit
 const EDITING_LABEL = quizzDe.question.media.editing
 const DELETE_LABEL = "Bild entfernen"
 

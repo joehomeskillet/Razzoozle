@@ -1,11 +1,12 @@
 import type { Question } from "@razzoozle/common/types/game"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
+import Button from "@razzoozle/web/components/Button"
+import Select from "@razzoozle/web/components/Select"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import type { VokabelDraft } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { X, Plus } from "lucide-react"
-import clsx from "clsx"
+import { AddButton, EditorCard, EntryInput, FieldIssue, insertAt, RemoveButton, UndoNotice, useRemoved } from "./editorParts"
 
 const EMPTY_DRAFT: VokabelDraft = {
   rows: [{ word: "", translation: "" }],
@@ -61,8 +62,10 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
   const [incompleteRow, setIncompleteRow] = useState<number | null>(null)
   const [confirmReplace, setConfirmReplace] = useState(false)
   const createButtonId = useId()
+  const directionId = useId()
   const draft = currentQuestion.vokabel ?? EMPTY_DRAFT
   const { rows, direction } = draft
+  const [removed, setRemoved] = useRemoved<{ index: number; row: VokabelDraft["rows"][number] }>(rows.length)
 
   const updateDraft = (changes: Partial<VokabelDraft>) => {
     updateQuestion(currentIndex, { vokabel: { ...draft, ...changes } })
@@ -78,9 +81,9 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
   }
 
   const removeRow = (index: number) => {
-    if (rows.length > 1) {
-      setRows(rows.filter((_, i) => i !== index))
-    }
+    const row = rows[index]
+    setRemoved(row.word.trim() || row.translation.trim() ? { index, row } : null)
+    setRows(rows.filter((_, i) => i !== index))
   }
 
   const updateRow = (
@@ -134,110 +137,77 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
   )
 
   return (
-    <div className="flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]">
-      <div className="flex flex-col gap-2">
-        <label className="text-sm font-semibold text-ink-muted">
-          {t("quizz:vokabel.direction", "Direction")}
+    <EditorCard title={t("quizz:vokabel.wordList")}>
+      <div className="flex flex-col items-start gap-1">
+        <label htmlFor={directionId} className="block text-sm font-medium text-ink-muted">
+          {t("quizz:vokabel.direction")}
         </label>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => updateDraft({ direction: "word-to-translation" })}
-            className={clsx(
-              "min-h-11 flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-              direction === "word-to-translation"
-                ? "bg-accent-tint text-accent-contrast"
-                : "bg-surface-2 text-ink-muted hover:bg-surface-3",
-            )}
-          >
-            {t("quizz:vokabel.wordToTranslation", "Word → Translation")}
-          </button>
-          <button
-            type="button"
-            onClick={() => updateDraft({ direction: "translation-to-word" })}
-            className={clsx(
-              "min-h-11 flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-              direction === "translation-to-word"
-                ? "bg-accent-tint text-accent-contrast"
-                : "bg-surface-2 text-ink-muted hover:bg-surface-3",
-            )}
-          >
-            {t("quizz:vokabel.translationToWord", "Translation → Word")}
-          </button>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3">
-        <label className="text-sm font-semibold text-ink-muted">
-          {t("quizz:vokabel.wordList", "Word List")}
-        </label>
-        <div className="flex flex-col gap-2">
-          {rows.map((row, index) => (
-            <div key={index} className="flex gap-2">
-              <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row">
-                <input
-                  type="text"
-                  value={row.word}
-                  onChange={(e) => updateRow(index, "word", e.target.value)}
-                  placeholder={t("quizz:vokabel.wordPlaceholder", "Word")}
-                  aria-label={t("quizz:vokabel.wordPlaceholder", "Word")}
-                  className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--border-hairline)] bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-                />
-                <input
-                  type="text"
-                  value={row.translation}
-                  onChange={(e) =>
-                    updateRow(index, "translation", e.target.value)
-                  }
-                  placeholder={t(
-                    "quizz:vokabel.translationPlaceholder",
-                    "Translation",
-                  )}
-                  aria-label={t(
-                    "quizz:vokabel.translationPlaceholder",
-                    "Translation",
-                  )}
-                  className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--border-hairline)] bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => removeRow(index)}
-                disabled={rows.length <= 1}
-                className="flex size-11 shrink-0 items-center justify-center self-center rounded-lg bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-                aria-label={t("quizz:vokabel.removeRow", "Remove row")}
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={addRow}
-          className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm font-semibold text-ink-muted transition-colors hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+        <Select
+          id={directionId}
+          value={direction}
+          onChange={(e) => updateDraft({ direction: e.target.value as VokabelDraft["direction"] })}
         >
-          <Plus className="size-4" />
-          {t("quizz:vokabel.addRow", "Add row")}
-        </button>
+          <option value="word-to-translation">{t("quizz:vokabel.wordToTranslation")}</option>
+          <option value="translation-to-word">{t("quizz:vokabel.translationToWord")}</option>
+        </Select>
       </div>
+
+      <div className="flex flex-col gap-2">
+        {rows.map((row, index) => (
+          <div key={index} className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row">
+              <EntryInput
+                path={["vokabel", "rows", index, "word"]}
+                value={row.word}
+                onChange={(e) => updateRow(index, "word", e.target.value)}
+                placeholder={t("quizz:vokabel.wordPlaceholder")}
+                aria-label={t("quizz:vokabel.wordPlaceholder")}
+              />
+              <EntryInput
+                path={["vokabel", "rows", index, "translation"]}
+                value={row.translation}
+                onChange={(e) => updateRow(index, "translation", e.target.value)}
+                placeholder={t("quizz:vokabel.translationPlaceholder")}
+                aria-label={t("quizz:vokabel.translationPlaceholder")}
+              />
+            </div>
+            {rows.length > 1 && (
+              <RemoveButton label={t("quizz:vokabel.removeRow")} onClick={() => removeRow(index)} />
+            )}
+          </div>
+        ))}
+      </div>
+      {removed && (
+        <UndoNotice
+          onUndo={() => {
+            setRows(insertAt(rows, removed.index, removed.row))
+            setRemoved(null)
+          }}
+        />
+      )}
+      <AddButton label={t("quizz:vokabel.addRow")} onClick={addRow} />
 
       {incompleteRow !== null && (
         <p role="alert" className="text-sm font-medium text-status-offline-text">
           {t("quizz:vokabel.incompleteRow", { row: incompleteRow })}
         </p>
       )}
-      <button
-        id={createButtonId}
-        data-testid="vokabel-create"
-        type="button"
-        onClick={createQuestions}
-        disabled={!hasInput}
-        className="min-h-11 rounded-lg bg-surface-3 px-4 py-2 text-sm font-semibold text-ink transition-colors enabled:hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] aria-invalid:outline-2 aria-invalid:outline-offset-2 aria-invalid:outline-status-offline-text"
-      >
-        {t("quizz:vokabel.createQuestions", "Create Questions")}
-      </button>
+      <div className="flex flex-col items-start gap-2">
+        <Button
+          id={createButtonId}
+          data-testid="vokabel-create"
+          data-field-message={`${createButtonId}-issue`}
+          variant="secondary"
+          size="sm"
+          onClick={createQuestions}
+          disabled={!hasInput}
+          className="aria-invalid:border-status-offline-text"
+        >
+          {t("quizz:vokabel.createQuestions")}
+        </Button>
+        {/* Without words the button is locked and the first field takes the focus. */}
+        {hasInput && <FieldIssue id={`${createButtonId}-issue`} path={["vokabel"]} />}
+      </div>
 
       <AlertDialog
         open={confirmReplace}
@@ -255,7 +225,7 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
           document.getElementById(createButtonId)?.focus()
         }}
       />
-    </div>
+    </EditorCard>
   )
 }
 

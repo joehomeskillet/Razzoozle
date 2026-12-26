@@ -1,14 +1,20 @@
 import { autoGenerateChunks } from "@razzoozle/common/utils/chunks"
+import Button from "@razzoozle/web/components/Button"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import { ArrowDown, ArrowUp, Minus, Plus } from "lucide-react"
-import { useState } from "react"
+import { ArrowDown, ArrowUp } from "lucide-react"
+import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { AddButton, EditorCard, EntryInput, insertAt, RemoveButton, UndoNotice, useRemoved } from "./editorParts"
+
+const MAX_CHUNKS = 16
 
 const QuestionEditorSentence = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
   const { t } = useTranslation("quizz")
 
+  const sentenceId = useId()
   const chunks = currentQuestion.chunks ?? []
+  const [removed, setRemoved] = useRemoved<{ index: number; text: string }>(chunks.length)
   const [localSentence, setLocalSentence] = useState(currentQuestion.sentenceDraft ?? chunks.join(" "))
 
   const changeSentence = (sentence: string) => {
@@ -24,16 +30,11 @@ const QuestionEditorSentence = () => {
   }
 
   const addChunk = () => {
-    if (chunks.length >= 16) {
-      return
-    }
     updateQuestion(currentIndex, { chunks: [...chunks, ""] })
   }
 
   const removeChunk = (index: number) => {
-    if (chunks.length <= 2) {
-      return
-    }
+    setRemoved(chunks[index].trim() ? { index, text: chunks[index] } : null)
     const next = chunks.filter((_, i) => i !== index)
     updateQuestion(currentIndex, { chunks: next, sentenceDraft: undefined })
   }
@@ -63,136 +64,101 @@ const QuestionEditorSentence = () => {
   const handleAutoGenerate = () => {
     if (localSentence.trim()) {
       const generated = autoGenerateChunks(localSentence)
+      setRemoved(null)
       updateQuestion(currentIndex, { chunks: generated, sentenceDraft: undefined })
     }
   }
 
+  const filledChunks = chunks.filter((chunk) => chunk.trim())
+
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]">
-      <div className="flex flex-col gap-3">
-        <label className="text-sm font-semibold text-ink-muted">
-          {t("quizz:sentenceBuilder.sentenceLabel", {
-            defaultValue: "Correct sentence",
-          })}
+    <EditorCard title={t("quizz:type.sentenceBuilder")} hint={t("quizz:sentenceBuilder.minChunksRequired")}>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={sentenceId} className="block text-sm font-medium text-ink-muted">
+          {t("quizz:sentenceBuilder.sentenceLabel")}
         </label>
-        <div className="flex flex-wrap gap-2">
-          <input
-            type="text"
+        <div className="flex flex-wrap items-start gap-2">
+          <EntryInput
+            path={["sentenceDraft"]}
+            id={sentenceId}
+            className="basis-48"
             data-testid="sentence-builder-sentence"
             value={localSentence}
             onChange={(e) => changeSentence(e.target.value)}
-            className="min-h-11 min-w-0 flex-1 basis-48 rounded-lg border border-[var(--border-hairline)] bg-surface px-3 py-2 text-ink placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-            placeholder={t("quizz:sentenceBuilder.sentencePlaceholder", {
-              defaultValue: "Type the correct sentence...",
-            })}
+            placeholder={t("quizz:sentenceBuilder.sentencePlaceholder")}
           />
-          <button
-            type="button"
-            onClick={handleAutoGenerate}
-            disabled={!localSentence.trim()}
-            className="bg-surface-3 enabled:hover:bg-surface-2 flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold text-ink transition-colors disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-          >
+          <Button variant="secondary" size="sm" onClick={handleAutoGenerate} disabled={!localSentence.trim()}>
             {t("quizz:sentenceBuilder.autoGenerate")}
-          </button>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <div className="text-sm font-semibold text-ink-muted">
-            {t("quizz:sentenceBuilder.chunksLabel", {
-              defaultValue: "Chunks",
-            })}
-          </div>
-          <button
-            type="button"
-            onClick={addChunk}
-            disabled={chunks.length >= 16}
-            aria-label={t("quizz:sentenceBuilder.addChunk", {
-              defaultValue: "Add chunk",
-            })}
-            className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-ink-medium transition-colors enabled:hover:bg-surface-5 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-          >
-            <Plus className="size-5" />
-          </button>
-        </div>
-
-        <div className="flex flex-col gap-3">
-          {chunks.map((chunk, i) => (
-            <div key={i} className="flex flex-wrap items-stretch gap-2">
-              <input
-                className="min-h-11 min-w-0 flex-1 basis-full sm:basis-0 rounded-lg border border-[var(--border-hairline)] bg-surface px-3 py-2 text-ink placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-                placeholder={t("quizz:sentenceBuilder.chunkPlaceholder", {
-                  defaultValue: "Chunk",
-                })}
-                value={chunk}
-                onChange={(e) => updateChunk(i, e.target.value)}
-              />
-              <button
-                type="button"
-                onClick={() => moveChunkUp(i)}
-                disabled={i === 0}
-                aria-label={t("quizz:sentenceBuilder.moveUp", {
-                  defaultValue: "Move up",
-                })}
-                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-ink-medium transition-colors enabled:hover:bg-surface-5 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-              >
-                <ArrowUp className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => moveChunkDown(i)}
-                disabled={i === chunks.length - 1}
-                aria-label={t("quizz:sentenceBuilder.moveDown", {
-                  defaultValue: "Move down",
-                })}
-                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-ink-medium transition-colors enabled:hover:bg-surface-5 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-              >
-                <ArrowDown className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => removeChunk(i)}
-                disabled={chunks.length <= 2}
-                aria-label={t("quizz:sentenceBuilder.removeChunk", {
-                  index: i + 1,
-                  defaultValue: "Remove chunk",
-                })}
-                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-surface-2 in-[.console-shell]:enabled:hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-              >
-                <Minus className="size-5" />
-              </button>
-            </div>
-          ))}
+          </Button>
         </div>
       </div>
 
       <div className="flex flex-col gap-2">
-        <p className="text-xs font-semibold text-ink-medium">
-          {t("quizz:sentenceBuilder.preview", {
-            defaultValue: "Players will see these chips shuffled",
-          })}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {chunks.map((chunk, i) => (
-            <span
-              key={i}
-              className="inline-flex max-w-full items-center rounded-full wrap-anywhere bg-surface-3 px-3 py-1 text-sm text-ink-muted"
+        <p className="text-sm font-medium text-ink-muted">{t("quizz:sentenceBuilder.chunksLabel")}</p>
+        {chunks.map((chunk, i) => (
+          <div key={i} className="flex flex-wrap items-start gap-2">
+            <EntryInput
+              path={["chunks", i]}
+              className="basis-full sm:basis-0"
+              placeholder={t("quizz:sentenceBuilder.chunkPlaceholder")}
+              value={chunk}
+              onChange={(e) => updateChunk(i, e.target.value)}
+            />
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => moveChunkUp(i)}
+              disabled={i === 0}
+              aria-label={t("quizz:sentenceBuilder.moveUp")}
             >
-              {chunk || "—"}
-            </span>
-          ))}
-        </div>
+              <ArrowUp aria-hidden />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => moveChunkDown(i)}
+              disabled={i === chunks.length - 1}
+              aria-label={t("quizz:sentenceBuilder.moveDown")}
+            >
+              <ArrowDown aria-hidden />
+            </Button>
+            {chunks.length > 2 && (
+              <RemoveButton
+                label={t("quizz:sentenceBuilder.removeChunk", { index: i + 1 })}
+                onClick={() => removeChunk(i)}
+              />
+            )}
+          </div>
+        ))}
+        {removed && (
+          <UndoNotice
+            onUndo={() => {
+              updateQuestion(currentIndex, { chunks: insertAt(chunks, removed.index, removed.text), sentenceDraft: undefined })
+              setRemoved(null)
+            }}
+          />
+        )}
+        {chunks.length < MAX_CHUNKS && (
+          <AddButton label={t("quizz:sentenceBuilder.addChunk")} onClick={addChunk} />
+        )}
       </div>
 
-      {chunks.length < 2 && (
-        <p className="text-sm text-status-pending-text">
-          {t("quizz:sentenceBuilder.minChunksRequired", {
-            defaultValue: "At least 2 chunks required",
-          })}
-        </p>
+      {filledChunks.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm text-ink-subtle">{t("quizz:sentenceBuilder.preview")}</p>
+          <div className="flex flex-wrap gap-2">
+            {filledChunks.map((chunk, i) => (
+              <span
+                key={i}
+                className="inline-flex max-w-full items-center rounded-full wrap-anywhere bg-surface-3 px-3 py-1 text-sm text-ink-muted"
+              >
+                {chunk}
+              </span>
+            ))}
+          </div>
+        </div>
       )}
-    </div>
+    </EditorCard>
   )
 }
 

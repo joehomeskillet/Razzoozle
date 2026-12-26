@@ -1,5 +1,5 @@
 {
-  "addAnswerPlaceholder": "Add an answer…",
+  "addAnswerPlaceholder": "Enter an answer",
   "addQuestion": "Add question",
   "answerInputLabel": "Answer {{label}}",
   "answersCountSuffix": " answers",
@@ -55,7 +55,10 @@
       "replaceImage": "Replace image",
       "removeImage": "Remove image",
       "removeMedia": "Remove media",
-      "youtubeUnsupported": "YouTube links can’t be played here. Enter the direct address of a video file."
+      "youtubeUnsupported": "YouTube links can’t be played here. Enter the direct address of a video file.",
+      "more": "More",
+      "generate": "Generate",
+      "applyEdit": "Apply change"
     },
     "mediaUrlPlaceholder": "Address (https://…)",
     "placeholder": "Enter question",
@@ -136,19 +139,15 @@
       "fuzzy": "Allow minor typos"
     },
     "minAnswersRequired": "At least one answer required",
-    "acceptedAnswerItemLabel": "Correct answer {{index}}",
-    "emptyAcceptedAnswer": "Answer cannot be empty"
+    "acceptedAnswerItemLabel": "Correct answer {{index}}"
   },
   "microLesson": {
-    "linesCount_one": "{{count}} line",
-    "linesCount_other": "{{count}} lines",
     "addLinePlaceholder": "Enter a study note",
     "lineInputLabel": "Study note {{label}}",
     "addLineCountLabel": "Add line",
     "removeLineCountLabel": "Remove line"
   },
   "addAnswerCountLabel": "Add answer",
-  "removeAnswerCountLabel": "Remove answer",
   "bulkSelected": "{{count}} selected",
   "bulkDelete": "Delete",
   "bulkDeleteConfirm": "Really delete the selected questions?",
@@ -253,7 +252,8 @@
     "undo": "Undo",
     "keepOneQuestion": "At least one question must remain",
     "answerRemoved": "Answer removed",
-    "emptyMarkedAnswer": "Answer {{label}} is marked correct but is empty."
+    "emptyMarkedAnswer": "Answer {{label}} is marked correct but is empty.",
+    "entryRemoved": "Entry removed"
   },
   "sequencing": {
     "itemsLabel": "Items in the correct order",
@@ -312,7 +312,8 @@
     "top": "Top",
     "width": "Width",
     "height": "Height",
-    "percent": "{{value}} %"
+    "percent": "{{value}} %",
+    "zonePosition": "Zone {{index}}: exact position"
   },
   "typeCategory": {
     "basic": "Choice",

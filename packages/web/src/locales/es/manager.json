@@ -50,7 +50,7 @@
     "searchPlaceholder": "Buscar imágenes…",
     "empty": "Aún no hay imágenes en la biblioteca. Sube algunas en la pestaña Medios.",
     "noResults": "No se encontraron imágenes que coincidan.",
-    "openButton": "De la biblioteca"
+    "openButton": "Biblioteca"
   },
   "quizz": {
     "create": "Crear cuestionario",

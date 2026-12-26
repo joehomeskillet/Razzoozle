@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest"
+import { adoptPendingEntry, isYoutubePage } from "./pendingEntry"
+
+const question = { question: "Q", cooldown: 5, time: 20 }
+
+describe("a typed media link", () => {
+  it.each([
+    ["https://www.youtube.com/watch?v=abc", true],
+    ["http://youtube.com/embed/abc", true],
+    ["https://www.youtube-nocookie.com/embed/abc", true],
+    [" https://youtu.be/abc ", true],
+    ["https://img.youtube.com/vi/abc/0.jpg", false],
+    ["https://notyoutube.com/a.mp4", false],
+    ["https://example.org/youtube.com/a.mp4", false],
+  ])("%s is a YouTube page: %s", (url, expected) => {
+    expect(isYoutubePage(url)).toBe(expected)
+  })
+
+  it("names the reason when the question is saved with it", () => {
+    const issueOf = (mediaUrlDraft: string) => adoptPendingEntry({ ...question, mediaUrlDraft }).issue
+    expect(issueOf("https://youtu.be/abc")).toEqual({
+      path: ["media"], message: "quizz:question.media.youtubeUnsupported",
+    })
+    expect(issueOf("https://example.org/a.mp4")?.message).toBe("errors:quizz.mediaTypePending")
+    expect(issueOf("abc")?.message).toBe("errors:quizz.invalidMediaUrl")
+  })
+
+  it("is taken over as the image of a drop-pin question, which allows nothing else", () => {
+    const dropPin = { ...question, type: "drop-pin" as const, mediaUrlDraft: "https://example.org/a.png" }
+    const { question: adopted, issue } = adoptPendingEntry(dropPin)
+    expect(issue).toBeUndefined()
+    expect(adopted).toMatchObject({ media: { type: "image", url: "https://example.org/a.png" }, mediaUrlDraft: undefined })
+  })
+})

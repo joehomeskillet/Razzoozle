@@ -1,5 +1,5 @@
 {
-  "addAnswerPlaceholder": "Antwort hinzufügen …",
+  "addAnswerPlaceholder": "Antwort eingeben",
   "addQuestion": "Frage hinzufügen",
   "answerInputLabel": "Antwort {{label}}",
   "answersCountSuffix": " Antworten",
@@ -55,7 +55,10 @@
       "replaceImage": "Bild ersetzen",
       "removeImage": "Bild entfernen",
       "removeMedia": "Medium entfernen",
-      "youtubeUnsupported": "YouTube-Links lassen sich hier nicht abspielen. Füge die direkte Adresse einer Videodatei ein."
+      "youtubeUnsupported": "YouTube-Links lassen sich hier nicht abspielen. Füge die direkte Adresse einer Videodatei ein.",
+      "more": "Mehr",
+      "generate": "Erzeugen",
+      "applyEdit": "Ändern"
     },
     "mediaUrlPlaceholder": "Adresse (https://…)",
     "placeholder": "Frage eingeben",
@@ -136,19 +139,15 @@
       "fuzzy": "Kleine Tippfehler erlaubt"
     },
     "minAnswersRequired": "Mindestens eine Antwort erforderlich",
-    "acceptedAnswerItemLabel": "Richtige Antwort {{index}}",
-    "emptyAcceptedAnswer": "Antwort darf nicht leer sein"
+    "acceptedAnswerItemLabel": "Richtige Antwort {{index}}"
   },
   "microLesson": {
-    "linesCount_one": "{{count}} Zeile",
-    "linesCount_other": "{{count}} Zeilen",
     "addLinePlaceholder": "Merktext eingeben",
     "lineInputLabel": "Merktext {{label}}",
     "addLineCountLabel": "Zeile hinzufügen",
     "removeLineCountLabel": "Zeile entfernen"
   },
   "addAnswerCountLabel": "Antwort hinzufügen",
-  "removeAnswerCountLabel": "Antwort entfernen",
   "bulkSelected": "{{count}} ausgewählt",
   "bulkDelete": "Löschen",
   "bulkDeleteConfirm": "Die ausgewählten Fragen wirklich löschen?",
@@ -253,7 +252,8 @@
     "undo": "Rückgängig",
     "keepOneQuestion": "Mindestens eine Frage muss bleiben",
     "answerRemoved": "Antwort entfernt",
-    "emptyMarkedAnswer": "Die als richtig markierte Antwort {{label}} ist leer."
+    "emptyMarkedAnswer": "Die als richtig markierte Antwort {{label}} ist leer.",
+    "entryRemoved": "Eintrag entfernt"
   },
   "sequencing": {
     "itemsLabel": "Elemente in der richtigen Reihenfolge",
@@ -312,7 +312,8 @@
     "top": "Oben",
     "width": "Breite",
     "height": "Höhe",
-    "percent": "{{value}} %"
+    "percent": "{{value}} %",
+    "zonePosition": "Zone {{index}}: genaue Position"
   },
   "typeCategory": {
     "basic": "Auswahl",

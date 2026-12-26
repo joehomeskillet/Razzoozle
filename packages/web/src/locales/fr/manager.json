@@ -50,7 +50,7 @@
     "searchPlaceholder": "Rechercher des images…",
     "empty": "Aucune image dans la bibliothèque pour l’instant. Importes-en dans l’onglet Médias.",
     "noResults": "Aucune image correspondante trouvée.",
-    "openButton": "Depuis la bibliothèque"
+    "openButton": "Bibliothèque"
   },
   "quizz": {
     "create": "Créer un quizz",

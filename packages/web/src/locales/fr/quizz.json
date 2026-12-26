@@ -1,5 +1,5 @@
 {
-  "addAnswerPlaceholder": "Ajouter une réponse…",
+  "addAnswerPlaceholder": "Saisir une réponse",
   "addQuestion": "Ajouter une question",
   "answerInputLabel": "Réponse {{label}}",
   "answersCountSuffix": " réponses",
@@ -55,7 +55,10 @@
       "replaceImage": "Remplacer l’image",
       "removeImage": "Retirer l’image",
       "removeMedia": "Retirer le média",
-      "youtubeUnsupported": "Les liens YouTube ne peuvent pas être lus ici. Saisis l’adresse directe d’un fichier vidéo."
+      "youtubeUnsupported": "Les liens YouTube ne peuvent pas être lus ici. Saisis l’adresse directe d’un fichier vidéo.",
+      "more": "Plus",
+      "generate": "Générer",
+      "applyEdit": "Modifier"
     },
     "mediaUrlPlaceholder": "Adresse (https://…)",
     "placeholder": "Saisir la question",
@@ -136,19 +139,15 @@
       "fuzzy": "Accepter les petites fautes de frappe"
     },
     "minAnswersRequired": "Au moins une réponse requise",
-    "acceptedAnswerItemLabel": "Réponse correcte {{index}}",
-    "emptyAcceptedAnswer": "La réponse ne peut pas être vide"
+    "acceptedAnswerItemLabel": "Réponse correcte {{index}}"
   },
   "microLesson": {
-    "linesCount_one": "{{count}} ligne",
-    "linesCount_other": "{{count}} lignes",
     "addLinePlaceholder": "Saisir une fiche mémo",
     "lineInputLabel": "Fiche mémo {{label}}",
     "addLineCountLabel": "Ajouter une ligne",
     "removeLineCountLabel": "Supprimer une ligne"
   },
   "addAnswerCountLabel": "Ajouter une réponse",
-  "removeAnswerCountLabel": "Supprimer une réponse",
   "bulkSelected": "{{count}} sélectionnées",
   "bulkDelete": "Supprimer",
   "bulkDeleteConfirm": "Vraiment supprimer les questions sélectionnées ?",
@@ -253,7 +252,8 @@
     "undo": "Annuler",
     "keepOneQuestion": "Une question au moins doit rester",
     "answerRemoved": "Réponse retirée",
-    "emptyMarkedAnswer": "La réponse {{label}}, marquée comme correcte, est vide."
+    "emptyMarkedAnswer": "La réponse {{label}}, marquée comme correcte, est vide.",
+    "entryRemoved": "Entrée retirée"
   },
   "sequencing": {
     "itemsLabel": "Éléments dans le bon ordre",
@@ -312,7 +312,8 @@
     "top": "Haut",
     "width": "Largeur",
     "height": "Hauteur",
-    "percent": "{{value}} %"
+    "percent": "{{value}} %",
+    "zonePosition": "Zone {{index}} : position exacte"
   },
   "typeCategory": {
     "basic": "Choix",

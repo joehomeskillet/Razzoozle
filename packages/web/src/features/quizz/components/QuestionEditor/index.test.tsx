@@ -90,6 +90,7 @@ const typeInto = (placeholder: string, value: string) =>
   perform(() =>
     find((p) => p.placeholder === placeholder).onChange({ target: { value } }),
   )
+const openMoreMedia = () => click(button("quizz:question.media.more"))
 
 beforeEach(setupDom)
 afterEach(cleanup)
@@ -114,10 +115,9 @@ it("staggers only the opening slide and fades the next answer block immediately"
 
 it("keeps a running image generation while the question is a word list", () => {
   mountEditor(<QuestionEditor />, [choice("A")])
-  perform(() =>
-    find((p) => p.placeholder === PROMPT).onChange({ target: { value: "Igel" } }),
-  )
-  click(button("quizz:question.media.generateImage"))
+  openMoreMedia()
+  typeInto(PROMPT, "Igel")
+  click(button("quizz:question.media.generate"))
 
   perform(() =>
     editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
@@ -149,8 +149,9 @@ describe("media requested before the word list becomes questions", () => {
   const requests = {
     "generated image": {
       start: () => {
+        openMoreMedia()
         typeInto(PROMPT, "Igel")
-        click(button("quizz:question.media.generateImage"))
+        click(button("quizz:question.media.generate"))
       },
       answer: () => {
         const url = "/media/igel.webp"
