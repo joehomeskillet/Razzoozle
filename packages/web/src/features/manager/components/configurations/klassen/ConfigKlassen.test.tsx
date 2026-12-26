@@ -199,6 +199,7 @@ function openStudent(render: ReturnType<typeof mountClasses>, data: Student) {
   propsOf(renderList(), ListRow, (row) => row.title === "5a").actions?.find(
     (action) => action.label === "common:expand",
   )?.onClick()
+  renderList()
   expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.GET_STUDENTS, 1)
   receive(EVENTS.CLASS.STUDENTS_DATA, { classId: 1, students: [data] })
   const details = propsOf(renderList(), ListRow, (row) => row.title === "5a").details
@@ -402,6 +403,31 @@ describe("class management", () => {
     expect(renderToStaticMarkup(row().details)).toContain("common:loading")
   })
 
+  it("reloads a cached roster only when its count changes and the class is open", () => {
+    const render = mountClasses()
+    const state = createState()
+    const row = (page = render()) =>
+      propsOf(renderComponent(state, () => ClassList(propsOf(page, ClassList))), ListRow)
+    const empty = { ...class5a, studentCount: 0 }
+    receive(EVENTS.CLASS.DATA, [empty])
+    receive(EVENTS.CLASS.STUDENTS_DATA, { classId: 1, students: [] })
+    mocks.socket.emit.mockClear()
+    receive(EVENTS.CLASS.DATA, [class5a])
+    expect(renderToStaticMarkup(row().meta)).toContain("manager:classes.studentCount#1")
+    expect(mocks.socket.emit).not.toHaveBeenCalledWith(EVENTS.CLASS.GET_STUDENTS, 1)
+    row().actions?.find((a) => a.label === "common:expand")?.onClick()
+    expect(renderToStaticMarkup(row().details)).toContain("common:loading")
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.GET_STUDENTS, 1)
+
+    receive(EVENTS.CLASS.STUDENTS_DATA, { classId: 1, students: [student] })
+    receive(EVENTS.CLASS.DATA, [class5a])
+    expect(propsOf(row().details, ListRow).title).toBe(student.displayName)
+    mocks.socket.emit.mockClear()
+    receive(EVENTS.CLASS.DATA, [empty])
+    expect(renderToStaticMarkup(row().meta)).toContain("manager:classes.studentCount#0")
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.GET_STUDENTS, 1)
+  })
+
   it("attributes a delayed roster error to the requested class", () => {
     const render = mountClasses()
     receive(EVENTS.CLASS.DATA, [class5a, { ...class5a, id: 2, name: "6a" }])
@@ -421,12 +447,14 @@ describe("class management", () => {
       propsOf(renderComponent(state, () => ClassList(propsOf(page, ClassList))), ListRow)
     const toggle = (label: string) => row().actions?.find((a) => a.label === label)?.onClick()
     toggle("common:expand")
+    row()
     receive(EVENTS.CLASS.ERROR, "errors:class.studentsFailed", 1)
     receive(EVENTS.CLASS.STUDENT_MOVED, { studentId: student.id, classId: 1, joinedAt: class5a.createdAt })
     expect(renderToStaticMarkup(row().meta)).toContain("manager:classes.studentCount#2")
     toggle("common:collapse")
     mocks.socket.emit.mockClear()
     toggle("common:expand")
+    row()
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.GET_STUDENTS, 1)
     expect(renderToStaticMarkup(row().details)).toContain("common:loading")
   })

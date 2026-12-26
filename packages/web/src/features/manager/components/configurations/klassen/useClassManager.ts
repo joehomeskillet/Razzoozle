@@ -85,10 +85,11 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
     setClasses((prev) =>
       data.map((c) => {
         const previous = prev.find((p) => p.id === c.id)
+        const countChanged = c.studentCount !== undefined && c.studentCount !== previous?.students?.length
         return {
           ...c,
           // The list has a count only. Keep a roster that already arrived.
-          students: c.students ?? previous?.students,
+          students: c.students ?? (countChanged ? undefined : previous?.students),
           studentsError: previous?.studentsError,
         }
       }),

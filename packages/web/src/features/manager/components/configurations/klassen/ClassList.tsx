@@ -24,7 +24,7 @@ import {
   Trash2,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useLabelManager } from "../labels/useLabelManager"
 import Button from "@razzoozle/web/components/Button"
 
@@ -81,6 +81,10 @@ const ClassList = ({
   const { labels } = useLabelManager()
   const [expandedClassId, setExpandedClassId] = useState<number | null>(null)
   const [pendingLabelPickerId, setPendingLabelPickerId] = useState<number | null>(null)
+  const rosterToLoad = classes.find((c) => c.id === expandedClassId && c.students === undefined)?.id
+  useEffect(() => {
+    if (rosterToLoad !== undefined) onFetchStudents?.(rosterToLoad)
+  }, [rosterToLoad, onFetchStudents])
 
   if (classes.length === 0) {
     return (
@@ -109,11 +113,7 @@ const ClassList = ({
         )
 
         const handleToggleExpand = () => {
-          const newId = expandedClassId === classObj.id ? null : classObj.id
-          setExpandedClassId(newId)
-          if (newId !== null && classObj.students === undefined) {
-            onFetchStudents?.(classObj.id)
-          }
+          setExpandedClassId(expandedClassId === classObj.id ? null : classObj.id)
         }
 
         const expandAction: ListRowAction = {
