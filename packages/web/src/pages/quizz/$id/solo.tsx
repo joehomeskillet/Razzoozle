@@ -196,10 +196,12 @@ const SoloPlayPage = () => {
   }, [confirmDiscard, discardTarget, id, submissionId, submitError, isSubmittingScore])
 
   // ---- Error state ----
-  if (error) {
+  const assignmentOpen = error === "errors:assignments.assignment_open"
+  const interrupted = assignmentOpen && (phase === "answering" || phase === "finished")
+  if (error && !interrupted) {
     return (
       <SoloMessageCard message={t(error)}>
-        <Button size="lg" onClick={load}>{t("common:offlinePage.retry")}</Button>
+        <Button size="lg" onClick={load}>{t(assignmentOpen ? "game:study.checkAgain" : "common:offlinePage.retry")}</Button>
         <Button size="lg" variant="stage" onClick={() => navigate({ to: "/" })}>{t("common:home")}</Button>
       </SoloMessageCard>
     )
@@ -259,9 +261,9 @@ const SoloPlayPage = () => {
 
   // ---- Finished ----
   if (phase === "finished") {
-    const submitErrorContent = submitError
-      ? getSoloSubmitErrorContent(submitError)
-      : null
+    const submitErrorContent = assignmentOpen
+      ? { titleKey: "errors:game.submitRejectedTitle", messageKey: error, canRetry: false }
+      : submitError ? getSoloSubmitErrorContent(submitError) : null
     const replay = () => {
       discardPendingScore()
       reset()
@@ -307,7 +309,7 @@ const SoloPlayPage = () => {
           answers={answers}
           replayDisabled={isSubmittingScore}
           leaderboardStatus={
-            submitError ? "failed"
+            submitErrorContent ? "failed"
               : scoreSent ? undefined
               // The first paint comes before the effect above sends the score.
               : isSubmittingScore || !finishedRef.current ? "loading"
@@ -374,7 +376,12 @@ const SoloPlayPage = () => {
         phaseKey={`${currentIndex}-${phase === "question" ? "question" : "answers"}`}
         variant="solo"
         reserveToastSpace={phase !== "question"}
-        footerAction={
+        footerAction={assignmentOpen ? (
+          <div className="flex items-center gap-2">
+            <p role="alert" className="text-sm font-semibold">{t(error)}</p>
+            <Button variant="stage" onClick={() => navigate({ to: "/" })}>{t("common:home")}</Button>
+          </div>
+        ) : (
           <SoloFooterControls
             visible={phase === "result"}
             autoAdvance={autoAdvance}
@@ -383,7 +390,7 @@ const SoloPlayPage = () => {
             currentIndex={currentIndex}
             questions={questions}
           />
-        }
+        )}
       >
         {phase === "question" && (
           <div className="flex flex-1 flex-col">

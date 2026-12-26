@@ -53,10 +53,12 @@ const PracticePage = () => {
   }, [phase, id, finishPractice])
 
   const goHome = () => void navigate({ to: "/" })
-  if (error) {
+  const assignmentOpen = error === "errors:assignments.assignment_open"
+  const interrupted = assignmentOpen && (phase === "answering" || phase === "finished")
+  if (error && !interrupted) {
     return (
       <SoloMessageCard message={t(error)}>
-        <Button size="lg" onClick={load}>{t("common:offlinePage.retry")}</Button>
+        <Button size="lg" onClick={load}>{t(assignmentOpen ? "game:study.checkAgain" : "common:offlinePage.retry")}</Button>
         <Button size="lg" variant="stage" onClick={goHome}>{t("common:home")}</Button>
       </SoloMessageCard>
     )
@@ -84,7 +86,12 @@ const PracticePage = () => {
       phaseKey={currentIndex}
       questionCurrent={currentIndex + 1}
       questionTotal={questions.length}
-      footerAction={phase !== "finished" && (
+      footerAction={assignmentOpen ? (
+        <div className="flex items-center gap-2">
+          <p role="alert" className="text-sm font-semibold">{t(error)}</p>
+          {phase !== "finished" && <Button variant="stage" onClick={goHome}>{t("common:home")}</Button>}
+        </div>
+      ) : phase !== "finished" && (
         <SoloFooterControls
           visible={phase === "result"}
           autoAdvance={autoAdvance}
