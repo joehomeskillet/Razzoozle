@@ -59,11 +59,12 @@ run_db_ignored_tests() {
   unset DATABASE_URL
   DATABASE_URL="$TEST_DATABASE_URL" cargo run -q -p razzoozle-server -- migrate || return 1
   if command -v cargo-nextest >/dev/null 2>&1; then
-    cargo nextest run --workspace --no-fail-fast --test-threads=1 --run-ignored only -E 'not test(health_readiness)' || return 1
+    cargo nextest run --workspace --no-fail-fast --test-threads=1 --run-ignored only -E 'not test(health_readiness) and not test(round_recap_browser_fixture)' || return 1
   else
-    cargo test --workspace -- --ignored --skip health_readiness --test-threads=1 || return 1
+    cargo test --workspace -- --ignored --skip health_readiness --skip round_recap_browser_fixture --test-threads=1 || return 1
   fi
   say "info: deliberately red tests (REL-023: health_readiness) kept separate and non-blocking"
+  say "info: round_recap_browser_fixture waits for a browser and is not part of this gate"
 }
 
 if [[ -n "${RUST_GATE_DATABASE_URL:-}" ]]; then
