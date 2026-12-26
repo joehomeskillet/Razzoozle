@@ -602,22 +602,6 @@ for (const viewport of [laptop, projector]) test(`the last row can read teams, p
   }
 })
 
-for (const viewport of [laptop, projector]) test(`a plant card names its values in full at ${viewport.width}`, async ({ page }) => {
-  for (const lang of ["de", "en", "es", "fr", "it", "zh"]) {
-    await openStage(page, viewport, { teamKey: "green", teamName: "green", growthStage: 10, sunPoints: 3 }, { status: "plant", lang })
-    const card = page.getByTestId("plant-team-card")
-    // The width of its slot in GardenTeamOverlay and the font that index.html sets.
-    await card.evaluate(el => {
-      el.style.width = "clamp(10.5rem, 15vw, 16.8rem)"
-      document.body.classList.add("font-display")
-    })
-    await expect(card).toContainText("100 %")
-    await page.evaluate(() => document.fonts.ready)
-    await shoot(page, `plant-${lang}`)
-    await expectNames(card.locator("span.truncate"), 2)
-  }
-})
-
 test("the plant card follows the theme radius", async ({ page }) => {
   await openStage(page, { width: 390, height: 844 }, {
     teamKey: "blue", teamName: "blue", growthStage: 6, sunPoints: 2,

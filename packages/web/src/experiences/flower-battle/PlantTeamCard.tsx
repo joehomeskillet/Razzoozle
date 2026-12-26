@@ -269,7 +269,7 @@ export const PlantTeamCard = ({
         data-testid="plant-team-card-effects"
         role="status"
         aria-live="polite"
-        className="mt-1.5 flex min-h-5 min-w-0 flex-wrap items-center gap-1.5"
+        className="mt-1 flex min-h-5 min-w-0 flex-wrap items-center gap-1.5"
       >
         {effectsSummary ? <span className="sr-only">{effectsSummary}</span> : null}
         {activeEffects.map((effect, index) => {
@@ -290,7 +290,7 @@ export const PlantTeamCard = ({
         })}
       </div>
 
-      <div className="mt-1.5 flex min-w-0 items-center justify-between gap-1 text-xs lg:text-stage-label lg:leading-tight">
+      <div className="mt-1 flex min-w-0 items-center justify-between gap-1 text-xs lg:text-stage-label lg:leading-tight">
         <span className="min-w-0 truncate text-ink-muted">
           {t("flowerBattlePresenter.sunPoints.label", {
             defaultValue: "Sonnenpunkte",

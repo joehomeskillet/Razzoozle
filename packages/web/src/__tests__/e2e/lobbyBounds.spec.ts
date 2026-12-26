@@ -619,7 +619,7 @@ async function expectWholeCards(cards: Locator) {
   }
 }
 
-for (const viewport of [{ width: 1280, height: 720 }, FULL_HD, UHD]) {
+for (const viewport of [{ width: 1280, height: 720 }, LAPTOP, FULL_HD, UHD]) {
   for (const lang of ["de", "fr", "es"]) {
     test(`garden team cards are large and whole at ${sizeOf(viewport)} (${lang})`, async ({ page }) => {
       await openPage(page, viewport, { path: BEAMER, lang })
