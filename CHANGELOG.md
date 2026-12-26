@@ -18,6 +18,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
+## [Release 9.2] — 2026-12-27
+
+### Added
+
+- A design chosen for a quiz applies to its games and solo runs, for the children, the host and the projector alike.
+- The catalog shows the solution of each question and finds questions by it.
+- The projector explains why quiz points decide a flower battle when no team reaches stage 10.
+
+### Changed
+
+- The question editor puts the cursor into a new field, or into an empty question after the type is chosen. A new matching pair takes over the choices of the last one.
+- "Undo" in the editor appears only when something was lost. It never removes what was typed afterwards.
+- Phones held sideways show the question beside the timer and all answers without scrolling. Long questions are no longer cut off.
+- The projector keeps all four answers in view with long questions, shows the whole podium with four teams and up to 36 children in the overall ranking.
+- The deep sea keeps the whole class in the picture, in the order of the points.
+- The dialogs for deleting children say that their assignment attempts go as well.
+
+### Fixed
+
+- Ending a game early keeps the results of the rounds that were already scored. Awards and bonus rules survive a server restart.
+- Children with very short or long names can join in class mode. Deactivated children no longer appear in the list.
+- Two children with the same name keep their own points in the results.
+- Maths answers exactly at the allowed tolerance count as correct. The typo mode also accepts one letter too many.
+- The host keeps the controls after reloading the page, and a double click no longer skips a view. The answer counter follows children who join late.
+- Practice and solo no longer overwrite each other. Reloading does not give more time, and open study solutions close when a game or an assignment starts.
+- A lost connection while joining keeps the game PIN, the name and the emoji PIN.
+- AI help keeps the right answers and no longer invents numbers. Imports report an ambiguous row instead of guessing.
+- Two tabs with the same quiz or template no longer overwrite each other. The mouse wheel never changes a number.
+- The media library names every use of a picture before it is deleted. A new logo replaces the old one only when it is saved.
+- Deleting several items keeps the selection of those that could not be deleted.
+- The host can resume a paused classic game from the pause view.
+
+### Removed
+
+- The map template, because its picture was missing.
+
 ## [Release 9.1] — 2026-12-26
 
 ### Added

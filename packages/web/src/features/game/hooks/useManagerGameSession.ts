@@ -52,6 +52,12 @@ const canRecoverWithoutHandoff = (gameId: string) => {
   }
 }
 
+// A tab that once hosted, copied before the original handed its seat on. A tab
+// that never hosted, as after a crash or on another device, is no copy: it asks
+// until the old connection is gone.
+const isStaleCopy = (gameId: string) =>
+  hadControl(gameId) && !canRecoverWithoutHandoff(gameId)
+
 const rememberControl = (gameId: string) => {
   try {
     window.sessionStorage.setItem(handoffKey(gameId), handoffCount(gameId))
@@ -129,7 +135,7 @@ export const useManagerGameSession = (
       if (data === "probe" && confirmed.has(gameId)) channel.postMessage("held")
       if (data === "held" && !confirmed.has(gameId)) readOnlyGamesRef.current.add(gameId)
     })
-    if (!confirmed.has(gameId) && canRecoverWithoutHandoff(gameId)) channel?.postMessage("probe")
+    if (!confirmed.has(gameId) && !isStaleCopy(gameId)) channel?.postMessage("probe")
 
     // Duplicating a running tab copies its sessionStorage. Hand off the ID
     // only when this document goes away. A cached document keeps its ref.
@@ -185,7 +191,7 @@ export const useManagerGameSession = (
     if (!gameId || !socket.connected) return
     const previousSocketId = confirmedByGameRef.current.get(gameId)
     const displayOnly = readOnlyGamesRef.current.has(gameId)
-    if (retry && (displayOnly || (!previousSocketId && !canRecoverWithoutHandoff(gameId)))) return
+    if (retry && (displayOnly || (!previousSocketId && isStaleCopy(gameId)))) return
     socket.emit(EVENTS.MANAGER.RECONNECT, {
       gameId,
       ...(previousSocketId ? { previousSocketId } : {}),
@@ -220,7 +226,7 @@ export const useManagerGameSession = (
         readOnlyGamesRef.current.delete(reconnectGameId)
         rememberControl(reconnectGameId)
       } else if (requestControl && !hasControl && !confirmedByGameRef.current.has(reconnectGameId)
-        && !canRecoverWithoutHandoff(reconnectGameId)) {
+        && isStaleCopy(reconnectGameId)) {
         readOnlyGamesRef.current.add(reconnectGameId)
       }
       setAwaitingSync(Boolean(requestControl && !hasControl))
@@ -240,7 +246,7 @@ export const useManagerGameSession = (
   // After a crash the host may need to wait out a half-open connection.
   useEffect(() => {
     if (!requestControl || !gameId || !awaitingSync || readOnlyGamesRef.current.has(gameId)) return
-    if (!confirmedByGameRef.current.has(gameId) && !canRecoverWithoutHandoff(gameId)) return
+    if (!confirmedByGameRef.current.has(gameId) && isStaleCopy(gameId)) return
     const timer = setInterval(() => reconnect(true), 5_000)
     return () => clearInterval(timer)
   }, [requestControl, gameId, awaitingSync, reconnect])

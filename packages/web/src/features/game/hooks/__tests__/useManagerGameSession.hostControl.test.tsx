@@ -180,6 +180,34 @@ it("recovers after a crash without pagehide once the old connection goes away", 
   expect(sent()).toHaveLength(1)
 })
 
+it("lets a new tab take over once the crashed host's connection is gone", async () => {
+  // Another browser or a fresh tab: nothing in sessionStorage, no living host.
+  await renderHost()
+  expect(sent()).toEqual([[EVENTS.MANAGER.RECONNECT, { gameId: "game-a" }]])
+  await reply(false)
+  h.socket.emit.mockClear()
+
+  await act(async () => vi.advanceTimersByTimeAsync(5_000))
+  expect(sent()).toEqual([[EVENTS.MANAGER.RECONNECT, { gameId: "game-a" }]])
+  await reply(true)
+  expect(useManagerStore.getState().awaitingSync).toBe(false)
+})
+
+it("keeps a new tab read-only while the host runs in the same browser", async () => {
+  await renderHost()
+  await reply(true)
+  storage.clear()
+  const originalRoot = root
+  root = createRoot(doc.createElement("div") as unknown as HTMLElement)
+  h.socket.id = "socket-second"
+  h.socket.emit.mockClear()
+  await renderHost()
+  await act(async () => originalRoot.unmount())
+  await reply(false)
+  await act(async () => vi.advanceTimersByTimeAsync(10_000))
+  expect(sent()).toHaveLength(1)
+})
+
 it("keeps a duplicate read-only while the original reloads", async () => {
   await renderHost()
   await reply(true)
