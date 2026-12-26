@@ -31,7 +31,10 @@ pub async fn resolve_votes_before_reveal(
 ) {
     let need_target_wait = {
         let mut game = game_ref.lock().unwrap();
-        if !is_flower_battle(&game) || game.flower_battle_effects.victory_resolved {
+        if game.removal_signal.is_none()
+            || !is_flower_battle(&game)
+            || game.flower_battle_effects.victory_resolved
+        {
             return;
         }
         let opened = evaluate_all_votes(io, &mut game, game_id, /*allow_open_target=*/ true);
@@ -42,9 +45,12 @@ pub async fn resolve_votes_before_reveal(
     };
 
     if need_target_wait {
-        tokio::time::sleep(Duration::from_millis(TARGET_VOTE_TIMEOUT_MS as u64)).await;
+        let wait = tokio::time::sleep(Duration::from_millis(TARGET_VOTE_TIMEOUT_MS as u64));
+        if super::wait_in_game(game_ref, wait).await.is_none() {
+            return;
+        }
         let mut game = game_ref.lock().unwrap();
-        if game.flower_battle_effects.victory_resolved {
+        if game.removal_signal.is_none() || game.flower_battle_effects.victory_resolved {
             return;
         }
         let _ = evaluate_all_votes(io, &mut game, game_id, /*allow_open_target=*/ false);

@@ -59,7 +59,7 @@ const SubmittedPart = ({ right, children }: { right?: boolean; children: ReactNo
   return (
     <span
       className={clsx(
-        "relative inline-flex max-w-full items-center gap-1 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-2 py-2 font-medium",
+        "relative inline-flex max-w-full items-center gap-1 rounded-theme border border-hairline px-2 py-2 font-medium",
         right === undefined
           ? "bg-surface-3 text-ink-muted"
           : right
@@ -228,7 +228,7 @@ const Result = ({
   return (
     <section
       data-testid="answer-result"
-      className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center rounded-[var(--radius-theme)]"
+      className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center rounded-theme"
     >
 
       {!poll && (
@@ -266,12 +266,12 @@ const Result = ({
       {(submittedNumber != null || submittedText) && (
         <div className="mx-auto mb-4 flex w-full max-w-3xl flex-col items-center justify-center gap-2 px-4 text-center">
           {submittedNumber != null && (
-            <div className="text-[color:var(--game-fg)] tabular-nums">
+            <div className="text-game-fg tabular-nums">
               {t("game:reveal.yourValue", { value: [submittedNumber, ...unit].join(" ") })}
             </div>
           )}
           {submittedText && (
-            <div className="max-w-full text-lg text-[color:var(--game-fg)] wrap-anywhere">
+            <div className="max-w-full text-lg text-game-fg wrap-anywhere">
               {t("game:reveal.yourAnswer", { answer: submittedText })}
             </div>
           )}
@@ -473,7 +473,7 @@ const Result = ({
 
       {showRank && (
         <p className={clsx(
-          "mt-1 text-center font-bold text-[color:var(--game-fg)]",
+          "mt-1 text-center font-bold text-game-fg",
           audience === "player" ? "text-lg sm:text-xl" : "text-xl",
         )}>
           {t("game:resultTop")}

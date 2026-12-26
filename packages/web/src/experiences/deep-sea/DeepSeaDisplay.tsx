@@ -129,7 +129,7 @@ export function DeepSeaDisplay({
       aria-label={t("display.deepSeaTrenchScene")}
     >
       <ol
-        className="absolute inset-x-8 z-20 space-y-1 overflow-y-auto text-[var(--game-fg)]"
+        className="absolute inset-x-8 z-20 space-y-1 overflow-y-auto text-game-fg"
         data-testid="deep-sea-standings"
         tabIndex={players.length > 0 ? 0 : undefined}
         style={{
@@ -143,7 +143,7 @@ export function DeepSeaDisplay({
             key={p.playerId}
             data-progress={p.progress}
             data-rank={p.rank}
-            className="flex items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2"
+            className="flex items-center gap-3 rounded-theme border border-hairline bg-surface px-4 py-2"
           >
             <span className="shrink-0 tabular-nums">{`${p.rank}.`}</span>
             <span className="min-w-0 flex-1 wrap-anywhere font-semibold">{p.name}</span>

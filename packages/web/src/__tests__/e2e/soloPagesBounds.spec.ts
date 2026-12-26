@@ -390,7 +390,7 @@ const reviewAnswers = [
   { answer: {}, correct: false, points: 0 },
 ].map((answer, questionIndex) => ({ questionIndex, ...answer }))
 
-for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1366, 768]]) {
+for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [768, 1024], [1366, 768]]) {
   test(`a child works through an assignment at ${width}x${height}`, async ({ page }) => {
     test.setTimeout(90_000)
     const text = game.assignments
@@ -451,6 +451,8 @@ for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1366, 768]]
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hallo Mia Keller")
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused()
     await expect(page.getByText("Versuch 1 von 2")).toBeVisible()
+    await expect(page.getByText(text.reviewAfterDeadline)).toBeInViewport({ ratio: 1 })
+    await expect(button(text.start)).toBeInViewport({ ratio: 1 })
     await step("4-uebersicht")
     replies.attempt = [{ json: { ...examples.attempt.success[0].body, questions: [choice, { type: "matching", question: "Ordne die Hauptstädte zu.", leftItems: [
       { label: "Frankreich", options: ["Rom", "Paris"], correctIndex: 0 }, { label: "Italien", options: ["Rom", "Paris"], correctIndex: 0 },
@@ -475,7 +477,7 @@ for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1366, 768]]
 
     // Signing out in the middle asks first.
     await button(text.logout).click()
-    await expect(page.getByRole("alertdialog")).toContainText(text.confirmLogoutHint)
+    await expect(page.getByRole("alertdialog")).toContainText("Bestätigte Antworten sind gespeichert.")
     await step("8-rueckfrage")
     await button(text.keepPlaying).click()
     await expect(page.getByRole("alertdialog")).toHaveCount(0)
@@ -492,11 +494,14 @@ for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1366, 768]]
     // The attempt waits until it is handed in.
     await expect(page.getByRole("alert")).toHaveText(failures.notSubmitted)
     await step("10-nicht-abgegeben")
-    const outcome = { ...examples.submit.success[0].body.outcome, score: 1500, maxScore: 2000, scoredCount: 2 }
+    const outcome = { ...examples.submit.success[0].body.outcome, score: 1500, maxScore: 2000, scoredCount: 2, partialCount: 1 }
     replies.submit = [{ json: { ...examples.submit.success[0].body, outcome } }]
     await button(text.retrySending).click()
     await expect(page.getByText("1 von 2 richtig · 75 %")).toBeVisible()
+    await expect(page.getByText("1 · Teilweise richtig", { exact: true })).toBeInViewport({ ratio: 1 })
     await expect(page.getByText("Noch 1 Versuch")).toBeVisible()
+    await expect(page.getByText(text.reviewAfterDeadline)).toBeInViewport({ ratio: 1 })
+    await expect(button(text.done)).toBeInViewport({ ratio: 1 })
     await step("11-ergebnis")
     expect(requests.filter(({ route }) => route === "answer").map(({ body }) => body)).toEqual([
       { attemptId: 19, questionIndex: 0, answerId: 0 }, { attemptId: 19, questionIndex: 0, answerId: 0 },
@@ -522,6 +527,8 @@ for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1366, 768]]
     replies.session = [{ json: ended }]
     await button(text.login).click()
     await expect(page.getByText(text.deadlineAnswersCount)).toBeVisible()
+    await expect(page.getByText("Dein bestes Ergebnis: 1 von 2 richtig · 75 %")).toBeVisible()
+    await expect(page.getByText("1 · Teilweise richtig", { exact: true })).toBeInViewport({ ratio: 1 })
     await expect(page.getByText("Mia")).toHaveCount(0)
     await step("13-geschlossen")
 

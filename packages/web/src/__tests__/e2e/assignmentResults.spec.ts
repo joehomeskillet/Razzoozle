@@ -24,7 +24,7 @@ const details = {
   questions: [{ ...report.questions[0], type: "slider" }, report.questions[1]],
   students: [
     { ...mia, attemptsUsed: 2, attempts: [
-      { ...first, score: 600, correctCount: 0, answers: [{ questionIndex: 0, points: 600, correct: false }] },
+      { ...first, score: 600, correctCount: 0, partialCount: 1, answers: [{ questionIndex: 0, points: 600, correct: false }] },
       { ...first, attemptId: 20, number: 2, score: 600, submittedAt: first.submittedAt + 1000,
         answers: [first.answers[1], { questionIndex: 0, points: 600, correct: true }] },
     ] },
@@ -73,12 +73,13 @@ test.beforeAll(async () => {
           import { createInstance } from "i18next"
           import { I18nextProvider } from "react-i18next"
           import common from "/src/locales/de/common.json"
+          import game from "/src/locales/de/game.json"
           import manager from "/src/locales/de/manager.json"
           import errors from "/src/locales/de/errors.json"
           import ConfigResults from "/src/features/manager/components/configurations/ConfigResults"
           import { SelectConsoleTabProvider } from "/src/features/manager/contexts/select-console-tab"
           const i18n = createInstance()
-          await i18n.init({ lng: "de", resources: { de: { common, manager, errors } }, ns: ["common", "manager", "errors"] })
+          await i18n.init({ lng: "de", resources: { de: { common, game, manager, errors } }, ns: ["common", "game", "manager", "errors"] })
           createRoot(document.getElementById("root")).render(createElement(I18nextProvider, { i18n },
             createElement(SelectConsoleTabProvider, { onSelect: key => document.body.dataset.tab = key }, createElement(ConfigResults))))
         `
@@ -216,7 +217,7 @@ test("keeps the lock on failure and shows a wrong verdict, missing answers and u
   await expect(page.getByText(/%/)).toHaveCount(0)
 })
 
-for (const [width, height] of [[390, 844], [1366, 768]]) {
+for (const [width, height] of [[320, 568], [390, 844], [1366, 768]]) {
   test(`assignment states, results and reopening at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     const capture = async (name: string) => {
@@ -269,6 +270,10 @@ for (const [width, height] of [[390, 844], [1366, 768]]) {
     }
     await expect(page.getByText(/Versuch 1 · Montag/)).toBeVisible()
     await expect(page.getByText(/Versuch 2 · Montag.*1 von 1 richtig/)).toBeVisible()
+    await expect(page.getByText("1 · Teilweise richtig", { exact: true })).toHaveCount(1)
+    await expect(page.getByText("1 · Teilweise richtig", { exact: true })).toBeVisible()
+    await expect(page.getByText("falsch", { exact: true })).toHaveCount(0)
+    await capture("attempts")
     await page.route(`**/api/assignment/${summary.id}/unlock`, async (route) => {
       expect(route.request().method()).toBe("POST")
       expect(route.request().postDataJSON()).toEqual({ studentId: 9 })

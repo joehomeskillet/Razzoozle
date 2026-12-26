@@ -169,7 +169,7 @@ const SimControl = () => {
             </p>
           )}
           {windowOpen && (
-            <p className="mt-2 text-xs leading-snug text-[var(--ink-medium)]">
+            <p className="mt-2 text-xs leading-snug text-ink-medium">
               {t("manager:sim.windowHint")}
             </p>
           )}

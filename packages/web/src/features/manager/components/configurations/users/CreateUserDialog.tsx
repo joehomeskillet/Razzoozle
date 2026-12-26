@@ -69,7 +69,7 @@ export default function CreateUserDialog({
         <span className="flex items-center gap-2">
           <UserPlus
             aria-hidden="true"
-            className="size-5 text-[var(--ink-muted)]"
+            className="size-5 text-ink-muted"
           />
           <span>{title}</span>
         </span>

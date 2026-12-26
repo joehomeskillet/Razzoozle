@@ -41,6 +41,18 @@ struct Client {
 
 impl Client {
     async fn send(&self, route: &str, token: &str, body: Value, status: u16) -> Value {
+        self.send_with_student_state(route, token, body, status, true)
+            .await
+    }
+
+    async fn send_with_student_state(
+        &self,
+        route: &str,
+        token: &str,
+        body: Value,
+        status: u16,
+        extended: bool,
+    ) -> Value {
         let base = "/api/assignment";
         let (method, path) = match route {
             "list" => (
@@ -57,6 +69,9 @@ impl Client {
             _ => ("POST", format!("{base}/{}/{route}", self.id)),
         };
         let mut req = Request::builder().method(method).uri(path);
+        if extended && matches!(route, "login" | "session" | "submit" | "results") {
+            req = req.header("x-assignment-state", "2");
+        }
         if !token.is_empty() {
             req = if matches!(route, "list" | "patch" | "unlock") {
                 req.header("x-manager-token", token)

@@ -210,7 +210,7 @@ function MobileBottomSheet({
           <div className="mb-3 flex items-center justify-between gap-2">
             <Dialog.Title
               id={titleId}
-              className="truncate text-base font-semibold text-[color:var(--game-fg)]"
+              className="truncate text-base font-semibold text-game-fg"
             >
               {tokenLabel}
             </Dialog.Title>
@@ -486,11 +486,11 @@ export default function WortartenPicker({
         "mx-auto mb-4 flex w-full flex-col gap-4 px-4",
         isSolo
           ? [
-              "max-w-3xl rounded-[var(--radius-theme)] border p-4",
+              "max-w-3xl rounded-theme border p-4",
               feedback
                 ? feedback.correct
-                  ? "border-[var(--state-correct)]"
-                  : "border-[var(--state-wrong)]"
+                  ? "border-state-correct"
+                  : "border-state-wrong"
                 : "border-transparent",
             ]
           : "max-w-4xl",

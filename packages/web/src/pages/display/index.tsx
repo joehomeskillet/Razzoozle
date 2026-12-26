@@ -196,8 +196,8 @@ const DisplayRegisterPage = () => {
 
       <p className="flex shrink-0 items-center gap-[1.2vh] text-stage-label font-semibold text-field-ink">
         <span className="relative flex h-[1.6vh] w-[1.6vh]">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/40" />
-          <span className="relative inline-flex h-[1.6vh] w-[1.6vh] rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/40" />
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/40" />
+          <span className="relative inline-flex h-[1.6vh] w-[1.6vh] rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/40" />
         </span>
         {t("display:waitingForManager", {
           defaultValue: "Waiting for manager to pair…",

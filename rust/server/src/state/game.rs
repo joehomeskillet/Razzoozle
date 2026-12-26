@@ -207,9 +207,10 @@ pub struct Game {
     pub cooldown_abort: Option<Arc<tokio::sync::Notify>>,
     // Pause state: when true, the game is paused; paused_state holds the pre-pause status to resume from
     pub paused: bool,
-    // Status to replay and remaining reading time, if paused before answers open.
+    // Status to replay and remaining reading or auto-leaderboard time.
     pub paused_state: Option<(GameStatus, Option<Duration>)>,
     pub paused_at_ms: Option<i64>,
+    pub leaderboard_deadline: Option<tokio::time::Instant>,
     // Last status broadcast to the manager room (mirrors Node's lastBroadcastStatus),
     // replayed on manager:reconnect so status.data is not an empty object.
     pub last_manager_status: Option<(Status, serde_json::Value)>,
@@ -241,6 +242,8 @@ pub struct Game {
     // During ShowQuestion this holds the reading deadline. SelectAnswer sets
     // it alongside `deadline_ms`, and adjustTimer shifts both answer clocks.
     pub deadline_instant: Option<tokio::time::Instant>,
+    /// Removed with the registry entry to cancel any lifecycle wait.
+    pub removal_signal: Option<tokio::sync::watch::Sender<()>>,
     // Wall-clock moment (ms since UNIX epoch) the CURRENT question's answer
     // window opened. Immutable for the life of the question — unlike
     // `deadline_ms`, adjustTimer does NOT shift this — so a resync payload
@@ -277,9 +280,7 @@ pub struct Game {
     // resolve_player_cap. `None` = not configured, i.e. use the hard
     // MAX_PLAYERS_PER_GAME ceiling (see effective_player_cap()).
     pub player_cap: Option<usize>,
-    /// In-memory FlowerBattle power-up / target vote sessions (WP #931).
-    /// Keyed by attacker `team_id`. Not snapshotted — reconnect keeps the
-    /// process-local map until evaluation (#933 lifecycle tick).
+    /// FlowerBattle power-up / target votes keyed by attacker team until evaluation.
     pub flower_battle_votes: HashMap<String, VoteState>,
     /// Victim team_id → last successful acid_rain attacker team_id (WP #931).
     /// Mirrors `FlowerBattleTeamState.previous_attacker_team_id` in-memory.
@@ -441,6 +442,7 @@ impl Game {
             paused: false,
             paused_state: None,
             paused_at_ms: None,
+            leaderboard_deadline: None,
             last_manager_status: None,
             last_display_status: None,
             terminal_view: None,
@@ -448,6 +450,7 @@ impl Game {
             experience_revision: AtomicI32::new(0),
             deadline_ms: 0,
             deadline_instant: None,
+            removal_signal: Some(tokio::sync::watch::Sender::new(())),
             question_start_at_server_ms: 0,
             interrupted_question: None,
             window_participants: None,
@@ -948,6 +951,23 @@ impl Game {
         }
     }
 
+    /// A pause or restart freezes the vote and its matching offer at the same instant.
+    pub(crate) fn resume_flower_votes(&mut self, frozen_at: i64, now: i64) {
+        for vote in self.flower_battle_votes.values_mut() {
+            let remaining = vote.deadline_ms.saturating_sub(frozen_at);
+            vote.deadline_ms = now.saturating_add(remaining);
+        }
+        for ((_, team_id, _), offer) in &mut self.flower_battle_offers {
+            if let Some(vote) = self.flower_battle_votes.get(team_id) {
+                if vote.kind == razzoozle_engine::flower_battle::VoteKind::Powerup
+                    && vote.offer_id == offer.id
+                {
+                    offer.expires_at = vote.deadline_ms;
+                }
+            }
+        }
+    }
+
     /// Arm a fresh abort signal for a new abortable wait, returning the handle
     /// the waiting task should select on. Replaces any prior (stale) handle.
     pub fn arm_abort(&mut self) -> Arc<tokio::sync::Notify> {
@@ -997,7 +1017,8 @@ impl Game {
     /// SelectAnswer while a FlowerBattle target vote delays the reveal. Check it
     /// under the same lock that records the answer.
     pub fn answer_window_open(&self) -> bool {
-        self.engine.phase == GamePhase::SelectAnswer
+        self.removal_signal.is_some()
+            && self.engine.phase == GamePhase::SelectAnswer
             && self
                 .deadline_instant
                 .is_some_and(|deadline| tokio::time::Instant::now() < deadline)
@@ -1046,6 +1067,9 @@ impl Game {
         self.deadline_ms = self.deadline_ms.saturating_add(delta_seconds * 1000).max(0);
 
         if let Some(instant) = self.deadline_instant {
+            if self.engine.phase == GamePhase::SelectAnswer {
+                self.engine.answer_time_adjustment_secs += delta_seconds;
+            }
             let shifted = if delta_seconds >= 0 {
                 instant.checked_add(Duration::from_secs(delta_seconds as u64))
             } else {

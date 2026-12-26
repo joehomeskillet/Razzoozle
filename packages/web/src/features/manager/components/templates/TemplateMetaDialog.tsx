@@ -155,7 +155,7 @@ const TemplateMetaDialog = ({
         <div className="space-y-1">
           <label htmlFor="template-name" className="block text-sm font-medium text-ink-muted">
             {t("templates.form.name")}
-            <span className="text-[var(--color-primary)]">*</span>
+            <span className="text-primary">*</span>
           </label>
           <Input
             ref={nameInputRef}
@@ -223,12 +223,12 @@ const TemplateMetaDialog = ({
             placeholder={t("templates.form.tagsPlaceholder")}
             disabled={loading}
           />
-          <p className="text-xs text-[var(--ink-medium)]">{t("templates.form.tagsHint")}</p>
+          <p className="text-xs text-ink-medium">{t("templates.form.tagsHint")}</p>
         </div>
 
         {/* Server error */}
         {serverError && (
-          <div role="alert" className="rounded-[var(--radius-theme)] border border-status-offline-text bg-status-offline-bg p-3 text-xs text-status-offline-text">
+          <div role="alert" className="rounded-theme border border-status-offline-text bg-status-offline-bg p-3 text-xs text-status-offline-text">
             {serverError}
           </div>
         )}

@@ -381,7 +381,7 @@ export function verifyOldPhoneCss(css) {
   // color-mix guard. Retain solid fallbacks only where the fill is still useful.
   const solidFills = new Set([
     '.bg-accent-tint\\/10', '.bg-accent-tint\\/90',
-    '.bg-\\[var\\(--surface\\)\\]\\/40', '.bg-\\[var\\(--surface\\)\\]\\/90',
+    '.bg-surface\\/40', '.bg-surface\\/90',
   ]);
   for (const [selector, declarations] of ruleDeclarations) {
     if (!selector.includes('\\/') || solidFills.has(selector)) continue;

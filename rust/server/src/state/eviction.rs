@@ -117,8 +117,10 @@ impl GameRegistry {
         self.empty_games.retain(|e| e.game_id != game_id);
 
         // Try to find the game by id and remove it
-        if let Some(game_ref) = self.games_by_id.remove(game_id) {
-            let game = Self::lock_game_recover(&game_ref);
+        if let Some(game_ref) = self.games_by_id.get(game_id).cloned() {
+            let mut game = Self::lock_game_recover(&game_ref);
+            game.removal_signal.take();
+            self.games_by_id.remove(game_id);
             Self::queue_finished_result(&mut self.result_outbox, &game);
             if self.result_outbox.get(game_id).is_some_and(Option::is_none) {
                 self.result_outbox.remove(game_id);

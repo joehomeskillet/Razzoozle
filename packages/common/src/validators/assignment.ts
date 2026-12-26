@@ -104,6 +104,7 @@ export const assignmentOutcomeValidator = z.strictObject({
   score: count,
   maxScore: count,
   correctCount: count,
+  partialCount: count,
   scoredCount: count,
   answeredCount: count,
   questionCount: count,
@@ -142,6 +143,7 @@ export const assignmentStudentSessionValidator = attemptAvailability.extend({
   student,
   state: assignmentState,
   deadline,
+  showSolutions: z.boolean(),
   outcomes: z.array(assignmentOutcomeValidator),
   open: assignmentAttemptStateValidator.nullable(),
 })

@@ -31,4 +31,4 @@ pyramidPlayerStatus?: PyramidPlayerStatus,
  * built from live game state + the reconnecting player's own
  * `client_id` (never guessed). Absent otherwise (WP-1307/dsws-1).
  */
-deepSeaPlayerStatus?: DeepSeaPlayerStatus, };
+deepSeaPlayerStatus?: DeepSeaPlayerStatus, flowerBattleVote?: { "powerup": string } | { "targetTeam": string }, };

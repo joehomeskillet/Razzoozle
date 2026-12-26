@@ -96,7 +96,7 @@ const ActionFooter = ({
         role="status"
         aria-live="polite"
         data-testid="action-footer-dirty"
-        className="text-sm font-medium text-[var(--ink-muted)]"
+        className="text-sm font-medium text-ink-muted"
       >
         {t("editor.unsavedChanges")}
       </span>
@@ -218,8 +218,8 @@ const ActionFooter = ({
     <div
       data-testid="action-footer-fallback"
       className={clsx(
-        "shrink-0 border-t border-[var(--line)] bg-[var(--surface)]",
-        "shadow-[var(--shadow-flat)]",
+        "shrink-0 border-t border-line bg-surface",
+        "shadow-flat",
         "px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6",
       )}
     >

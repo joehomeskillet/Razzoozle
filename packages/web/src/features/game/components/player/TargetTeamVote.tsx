@@ -132,12 +132,12 @@ export function TargetTeamChips({
                 data-testid={`flb-target-option-${team.teamId}`}
                 onClick={() => onSelect(team.teamId)}
                 className={clsx(
-                  "flex min-h-16 w-full items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-3 text-left transition-colors",
+                  "flex min-h-16 w-full items-center gap-3 rounded-theme border border-hairline bg-surface p-3 text-left transition-colors",
                   "disabled:cursor-not-allowed disabled:opacity-60",
                   // Selection is never color-only: the accent ring plus the
                   // checkmark badge below are the non-color signals — same
                   // pattern as FlowerPowerupVoteCards.
-                  isSelected ? "ring-2 ring-accent" : "hover:bg-[var(--surface-2)]",
+                  isSelected ? "ring-2 ring-accent" : "hover:bg-surface-2",
                 )}
               >
                 <span
@@ -150,7 +150,7 @@ export function TargetTeamChips({
                 {isSelected && (
                   <span
                     aria-hidden="true"
-                    className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-[color:var(--accent-contrast-text)]"
+                    className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast-text"
                   >
                     <Check className="size-3.5" />
                   </span>
@@ -265,7 +265,7 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
           onCloseAutoFocus={returnFocusToGame}
           // The portal is outside the game shell, which sets the ink otherwise.
           style={{ "--game-fg": "var(--color-field-ink)" } as CSSProperties}
-          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 outline-none w-[min(92vw,26rem)] rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
+          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 outline-none w-[min(92vw,26rem)] rounded-theme border border-hairline bg-surface p-5 shadow-flat"
         >
           <TargetTeamChips
             candidates={candidates}

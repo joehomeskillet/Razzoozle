@@ -9,7 +9,7 @@ import { useRef, useState, type UIEvent } from "react"
 import { useTranslation } from "react-i18next"
 
 const answerBadge =
-  "inline-flex max-w-full items-center gap-1.5 rounded-lg bg-[var(--surface-3)] px-2 py-1 text-xs text-[var(--ink)]"
+  "inline-flex max-w-full items-center gap-1.5 rounded-lg bg-surface-3 px-2 py-1 text-xs text-ink"
 
 // Head and body are separate boxes, so both use the same fixed column tracks.
 // Name and points stay pinned and leave room for the middle columns at 375 px.
@@ -26,10 +26,10 @@ const columns = (
 )
 
 const headCell = "px-3 py-2.5 wrap-anywhere sm:px-4"
-const bodyCell = "border-b border-[var(--line)] px-3 py-2.5 sm:px-4"
-const pinnedHeadCell = "sticky bg-[var(--surface-2)]"
+const bodyCell = "border-b border-line px-3 py-2.5 sm:px-4"
+const pinnedHeadCell = "sticky bg-surface-2"
 const pinnedBodyCell =
-  "sticky bg-[var(--surface)] group-hover:bg-[var(--surface-2)]"
+  "sticky bg-surface group-hover:bg-surface-2"
 
 const ResultModalTable = () => {
   const {
@@ -66,7 +66,7 @@ const ResultModalTable = () => {
       {/* Privacy toggle — masks player names as "Spieler N" across the table and
           answer breakdown. Default OFF; the manager opts in to reveal real
           names. role=switch so screen readers announce the on/off state. */}
-      <div className="flex items-center justify-end border-b border-[var(--line)] px-5 py-2">
+      <div className="flex items-center justify-end border-b border-line px-5 py-2">
         <Button
           type="button"
           role="switch"
@@ -108,14 +108,14 @@ const ResultModalTable = () => {
         aria-label={t("manager:result.table.label")}
         // The pinned cells would cover the scroller's own focus outline.
         className={clsx(
-          "relative after:pointer-events-none after:absolute after:inset-0 after:z-30 after:-outline-offset-2 after:outline-[var(--color-primary)]",
+          "relative after:pointer-events-none after:absolute after:inset-0 after:z-30 after:-outline-offset-2 after:outline-brand-primary",
           scrollerFocusVisible && "after:outline-2",
         )}
       >
         <div
           ref={headRef}
           role="rowgroup"
-          className="sticky top-0 z-20 overflow-hidden bg-[var(--surface-2)] shadow-[var(--shadow-flat)]"
+          className="sticky top-0 z-20 overflow-hidden bg-surface-2 shadow-flat"
         >
           <table role="presentation" className={tableClass}>
             {columns}
@@ -183,14 +183,14 @@ const ResultModalTable = () => {
                   <tr
                     key={pa.playerName}
                     role="row"
-                    className="group hover:bg-[var(--surface-2)]"
+                    className="group hover:bg-surface-2"
                   >
                     <td
                       role="cell"
                       className={clsx(
                         bodyCell,
                         pinnedBodyCell,
-                        "left-0 font-medium wrap-anywhere text-[var(--ink)]",
+                        "left-0 font-medium wrap-anywhere text-ink",
                       )}
                     >
                       {displayName(pa.playerName)}
@@ -217,13 +217,13 @@ const ResultModalTable = () => {
                               </span>
                             ))
                           ) : (
-                            <span className="text-xs text-[var(--ink-subtle)]">
+                            <span className="text-xs text-ink-subtle">
                               —
                             </span>
                           )}
                         </div>
                       ) : pa.answerId === null ? (
-                        <span className="text-xs text-[var(--ink-subtle)]">
+                        <span className="text-xs text-ink-subtle">
                           —
                         </span>
                       ) : label ? (
@@ -235,14 +235,14 @@ const ResultModalTable = () => {
                           </span>
                         </span>
                       ) : (
-                        <span className="text-xs text-[var(--ink-subtle)]">
+                        <span className="text-xs text-ink-subtle">
                           —
                         </span>
                       )}
                     </td>
                     <td role="cell" className={bodyCell}>
                       {isUnscored ? (
-                        <span className="text-[var(--ink-subtle)]">—</span>
+                        <span className="text-ink-subtle">—</span>
                       ) : isCorrect ? (
                         <span className="bg-status-online-bg text-status-online-text inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs">
                           <Check className="size-3.5" />{" "}
@@ -260,7 +260,7 @@ const ResultModalTable = () => {
                       className={clsx(
                         bodyCell,
                         pinnedBodyCell,
-                        "right-0 text-right font-semibold text-[var(--ink-muted)] tabular-nums",
+                        "right-0 text-right font-semibold text-ink-muted tabular-nums",
                       )}
                     >
                       {getPlayerPoints(pa.playerName)}

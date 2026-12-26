@@ -583,6 +583,8 @@ export interface ServerToClientEvents {
     skipped?: boolean
     /** Optional personalized FlowerBattle state for reconnect-capable clients. */
     flowerBattlePlayerStatus?: FlowerBattlePlayerStatus
+    /** Only this player's confirmed choice in the current vote. */
+    flowerBattleVote?: { powerup: string } | { targetTeam: string }
     /** Optional personalized PyramidClimb state for reconnect-capable clients. */
     pyramidPlayerStatus?: PyramidPlayerStatus
     /** Optional personalized DeepSeaEscape state for reconnect-capable clients. */

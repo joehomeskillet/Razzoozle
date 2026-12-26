@@ -75,8 +75,8 @@ it("uses dark ink on green/yellow rank circles and formats points without locale
 
   expect(html).toContain(">25000<")
   expect(html).not.toContain("25,000")
-  expect(html).toContain("bg-[var(--team-red)] text-white")
-  expect(html).toContain("bg-[var(--team-blue)] text-white")
-  expect(html).toContain("bg-[var(--team-green)] text-[color:var(--color-field-ink)]")
-  expect(html).toContain("bg-[var(--team-yellow)] text-[color:var(--color-field-ink)]")
+  expect(html).toContain("bg-team-red text-white")
+  expect(html).toContain("bg-team-blue text-white")
+  expect(html).toContain("bg-team-green text-field-ink")
+  expect(html).toContain("bg-team-yellow text-field-ink")
 })

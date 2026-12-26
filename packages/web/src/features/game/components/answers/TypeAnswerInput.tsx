@@ -75,8 +75,8 @@ export default function TypeAnswerInput({
           "h-14 w-full px-5 py-4 text-center text-lg text-game-fg placeholder:text-ink-subtle focus:ring-0 disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100 disabled:placeholder:text-ink-muted md:text-xl",
           showFeedback &&
             (feedback.correct
-              ? "ring-2 ring-[var(--state-correct)]"
-              : "ring-2 ring-[var(--state-wrong)]"),
+              ? "ring-2 ring-state-correct"
+              : "ring-2 ring-state-wrong"),
         )}
       />
       {tooLong && (

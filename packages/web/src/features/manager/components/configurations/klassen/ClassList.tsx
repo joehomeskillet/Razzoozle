@@ -223,7 +223,7 @@ const ClassList = ({
                             </Select.Item>
                           ))
                         ) : (
-                          <div className="px-3 py-1.5 text-sm text-[var(--ink-subtle)]">
+                          <div className="px-3 py-1.5 text-sm text-ink-subtle">
                             {t("manager:labels.noLabels")}
                           </div>
                         )}
@@ -254,7 +254,7 @@ const ClassList = ({
                   )
                 : undefined
             }
-            leading={<GraduationCap className="size-5 shrink-0 text-[var(--ink-muted)]" aria-hidden />}
+            leading={<GraduationCap className="size-5 shrink-0 text-ink-muted" aria-hidden />}
             title={classObj.name}
             meta={
               <div className="flex items-center gap-2">
@@ -306,8 +306,8 @@ const ClassList = ({
                       ))}
                     </>
                   ) : (
-                    <div className="rounded-lg bg-[var(--surface-2)] px-3 py-2 text-center">
-                      <p className="text-xs text-[var(--ink-subtle)]">
+                    <div className="rounded-lg bg-surface-2 px-3 py-2 text-center">
+                      <p className="text-xs text-ink-subtle">
                         {t("manager:classes.noStudents")}
                       </p>
                     </div>

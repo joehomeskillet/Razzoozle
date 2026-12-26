@@ -82,7 +82,7 @@ const resolveView = (playerState: DeepSeaPlayerState | undefined, playerStatus: 
  */
 const CHIP_BASE =
   "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold [font-variant-numeric:tabular-nums_slashed-zero]"
-const CHIP_CLASS = `${CHIP_BASE} border border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--game-fg)]`
+const CHIP_CLASS = `${CHIP_BASE} border border-hairline bg-surface text-game-fg`
 
 /**
  * DeepSeaPlayerStatus — compact mobile player HUD for the Deep Sea race.
@@ -135,7 +135,7 @@ export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayer
       {view.name && (
         <div className="flex items-center justify-between">
           <span
-            className="min-w-0 max-w-[12rem] truncate text-sm font-semibold text-[var(--game-fg)]"
+            className="min-w-0 max-w-[12rem] truncate text-sm font-semibold text-game-fg"
             title={displayName}
             data-testid="deep-sea-player-status-name"
           >
@@ -148,14 +148,14 @@ export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayer
           The ink border keeps the empty track visible on the cream field. */}
       <div
         data-testid="deep-sea-player-status-progress-bar"
-        className="h-2 w-full overflow-hidden rounded-full border border-[var(--game-fg)] bg-[var(--surface)]"
+        className="h-2 w-full overflow-hidden rounded-full border border-game-fg bg-surface"
         role="progressbar"
         aria-valuenow={Math.round(view.progress * 100)}
         aria-valuemin={0}
         aria-valuemax={100}
       >
         <div
-          className="h-full bg-[var(--game-fg)] transition-all duration-300 ease-out"
+          className="h-full bg-game-fg transition-all duration-300 ease-out"
           style={{ width: `${view.progress * 100}%` }}
           aria-hidden="true"
         />

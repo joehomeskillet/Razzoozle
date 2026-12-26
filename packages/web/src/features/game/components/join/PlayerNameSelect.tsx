@@ -326,12 +326,12 @@ const PlayerNameSelect = ({
                 onFocus={(event) => handleOptionFocus(event, entry.studentId)}
                 onClick={() => handleRowClick(entry.studentId, entry.alreadyJoined)}
                 className={clsx(
-                  "flex items-center gap-3 rounded-lg border border-[var(--border-hairline)] px-4 py-3 transition-colors",
+                  "flex items-center gap-3 rounded-lg border border-hairline px-4 py-3 transition-colors",
                   isActive && !isDisabledRow ? "bg-field-cream" : "bg-surface",
                   isActive && "outline-2 -outline-offset-2 outline-field-ink",
                   isDisabledRow ? "cursor-not-allowed" : "cursor-pointer hover:bg-field-cream",
                   isDisabledRow && !isActive && "opacity-50",
-                  isSelected && !isDisabledRow && "ring-2 ring-[var(--color-primary)]",
+                  isSelected && !isDisabledRow && "ring-2 ring-primary",
                 )}
                 tabIndex={-1}
               >
@@ -373,7 +373,7 @@ const PlayerNameSelect = ({
         <div
           role="status"
           aria-live="polite"
-          className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-8 text-center text-sm text-field-ink/70"
+          className="rounded-lg border border-hairline bg-surface px-4 py-8 text-center text-sm text-field-ink/70"
         >
           {t("game:nameSelect.noMatch", {
             defaultValue: "No name matches. Check the spelling or clear the search.",

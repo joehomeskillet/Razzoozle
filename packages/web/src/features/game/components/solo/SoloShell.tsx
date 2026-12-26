@@ -74,7 +74,7 @@ const SoloShell = ({
             )}
           </div>
           {headerAction ?? (
-            <div className="shrink-0 rounded-lg bg-[var(--surface)] px-4 py-2 text-sm font-semibold text-[color:var(--color-field-ink)]/70">
+            <div className="shrink-0 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-field-ink/70">
               {variant === "solo"
                 ? t("game:badge.solo")
                 : t("game:badge.assignment")}
@@ -103,13 +103,13 @@ const SoloShell = ({
         </div>
 
         {/* Bottom bar: player name + (optional next action) + points */}
-        <div className="z-50 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--border-hairline)] bg-white px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-lg font-bold text-[color:var(--color-field-ink)] sm:flex-nowrap">
-          {playerName !== undefined && <p className="min-w-0 flex-1 truncate text-[var(--game-fg)]">{playerName}</p>}
+        <div className="z-50 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-hairline bg-white px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-lg font-bold text-field-ink sm:flex-nowrap">
+          {playerName !== undefined && <p className="min-w-0 flex-1 truncate text-game-fg">{playerName}</p>}
           {totalPoints !== undefined && <div
             className={
               variant === "solo"
-                ? "shrink-0 rounded-lg bg-white border border-[var(--border-hairline)] px-3 py-1 text-lg tabular-nums text-[var(--game-fg)] sm:order-last"
-                : "shrink-0 rounded-lg bg-white border border-[var(--border-hairline)] px-3 py-1 text-lg tabular-nums text-[var(--game-fg)] shadow-[var(--shadow-flat)] sm:order-last"
+                ? "shrink-0 rounded-lg bg-white border border-hairline px-3 py-1 text-lg tabular-nums text-game-fg sm:order-last"
+                : "shrink-0 rounded-lg bg-white border border-hairline px-3 py-1 text-lg tabular-nums text-game-fg shadow-flat sm:order-last"
             }
           >
             {totalPoints}

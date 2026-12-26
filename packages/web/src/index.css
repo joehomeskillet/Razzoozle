@@ -114,23 +114,12 @@
   --surface-5: #d1d5db;
   --line: #e5e7eb;
   --ring-selected: rgb(255 255 255 / 0.8);
-  --color-surface-cream: var(--surface-cream);
 
   /* Dynamic Accent Utilities */
   --color-accent-tint: var(--accent-tint);
   --color-accent-contrast: var(--accent-contrast);
   --color-podium-light: var(--color-white);
   --color-podium-dark: var(--color-black);
-
-  /* Team Base Colors */
-  --color-team-red: var(--team-red);
-  --color-team-blue: var(--team-blue);
-  --color-team-green: var(--team-green);
-  --color-team-yellow: var(--team-yellow);
-  --color-team-red-soft: var(--team-red-soft);
-  --color-team-blue-soft: var(--team-blue-soft);
-  --color-team-green-soft: var(--team-green-soft);
-  --color-team-yellow-soft: var(--team-yellow-soft);
 
   /* Flower-Battle Presenter Palette (WP-PRESENTER-3 / SDD §1.7) */
   --flower-battle-sky: #c9eaef;
@@ -191,26 +180,6 @@
   --brand-star-bubble-coral: #FD996E;
   --brand-star-bubble-pink: #ED9FF5;
 
-  /* Tier Base Colors */
-  --color-tier-bronze: var(--tier-bronze);
-  --color-tier-silver: var(--tier-silver);
-  --color-tier-gold: var(--tier-gold);
-  --color-tier-diamant: var(--tier-diamant);
-  --color-tier-gold-ink: var(--tier-gold-ink);
-
-  /* Game State Colors */
-  --color-state-correct: var(--state-correct);
-  --color-state-wrong: var(--state-wrong);
-  --color-state-correct-text: var(--state-correct-text);
-  --color-state-wrong-text: var(--state-wrong-text);
-  --color-state-correct-soft: var(--state-correct-soft);
-  --color-state-wrong-soft: var(--state-wrong-soft);
-
-  /* Rank Delta Colors */
-  --color-rank-up: var(--rank-up);
-  --color-rank-up-soft: var(--rank-up-soft);
-  --color-rank-down-soft: var(--rank-down-soft);
-
   /* Status Colors */
   --color-status-online-bg: var(--status-online-bg);
   --color-status-online-text: var(--status-online-text);
@@ -268,6 +237,29 @@
   --color-surface-5: var(--surface-5);
   --color-line: var(--line);
   --color-hairline: var(--border-hairline);
+  --color-surface-cream: var(--surface-cream);
+  --color-team-red: var(--team-red);
+  --color-team-blue: var(--team-blue);
+  --color-team-green: var(--team-green);
+  --color-team-yellow: var(--team-yellow);
+  --color-team-red-soft: var(--team-red-soft);
+  --color-team-blue-soft: var(--team-blue-soft);
+  --color-team-green-soft: var(--team-green-soft);
+  --color-team-yellow-soft: var(--team-yellow-soft);
+  --color-tier-bronze: var(--tier-bronze);
+  --color-tier-silver: var(--tier-silver);
+  --color-tier-gold: var(--tier-gold);
+  --color-tier-diamant: var(--tier-diamant);
+  --color-tier-gold-ink: var(--tier-gold-ink);
+  --color-state-correct: var(--state-correct);
+  --color-state-wrong: var(--state-wrong);
+  --color-state-correct-text: var(--state-correct-text);
+  --color-state-wrong-text: var(--state-wrong-text);
+  --color-state-correct-soft: var(--state-correct-soft);
+  --color-state-wrong-soft: var(--state-wrong-soft);
+  --color-rank-up: var(--rank-up);
+  --color-rank-up-soft: var(--rank-up-soft);
+  --color-rank-down-soft: var(--rank-down-soft);
 }
 
 /* Front-of-house field → bg-field-cream / text-field-ink. The values are static

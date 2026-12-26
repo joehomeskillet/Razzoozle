@@ -124,7 +124,7 @@ export function HotspotImage({
   return (
     // The 16:9 frame shrinks first, so frame and submit stay in view together.
     <div className="@container mx-auto flex h-full w-full max-w-4xl flex-col gap-2 px-2 pb-0 sm:gap-3 sm:px-4 sm:pb-2">
-      <p className="shrink-0 text-center text-sm text-[color:var(--game-fg)]/70">
+      <p className="shrink-0 text-center text-sm text-game-fg/70">
         {showZones
           ? t("game:dropPin.correctLocation")
           : t("game:dropPin.clickImage", { defaultValue: "Place the pin" })}
@@ -187,7 +187,7 @@ export function HotspotImage({
             return (
               <div
                 key={i}
-                className="pointer-events-none absolute border-2 border-[var(--state-correct)] bg-state-correct-soft"
+                className="pointer-events-none absolute border-2 border-state-correct bg-state-correct-soft"
                 style={{
                   left: box.left,
                   top: box.top,
@@ -201,10 +201,10 @@ export function HotspotImage({
         {value && ready && (
           <div
             className={clsx(
-              "pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--answer-text)] shadow",
-              feedback?.correct === true && "bg-[var(--state-correct)]",
-              feedback?.correct === false && "bg-[var(--state-wrong)]",
-              feedback == null && "bg-[var(--color-primary)]",
+              "pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-answer-text shadow",
+              feedback?.correct === true && "bg-state-correct",
+              feedback?.correct === false && "bg-state-wrong",
+              feedback == null && "bg-primary",
             )}
             style={{
               left: pinBoxToFrame(coordSpace, content, frame, value).left,
@@ -240,7 +240,7 @@ export function HotspotImage({
       {/* Hidden from visual flow until keyboard-focused so touch screens keep room for controls. */}
       <p
         id={hintId}
-        className="sr-only shrink-0 text-center text-sm text-[color:var(--game-fg)]/70 peer-focus-visible:not-sr-only"
+        className="sr-only shrink-0 text-center text-sm text-game-fg/70 peer-focus-visible:not-sr-only"
       >
         {t("game:dropPin.keyboardHint", {
           defaultValue: "Arrow keys move the pin, with Shift in larger steps.",

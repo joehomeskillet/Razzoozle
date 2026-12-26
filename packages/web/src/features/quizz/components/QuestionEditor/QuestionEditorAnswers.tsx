@@ -238,13 +238,13 @@ const AnswerTiles = () => {
             <div
               key={i}
               className={clsx(
-                "grid grid-cols-[1fr_auto] content-start items-center gap-x-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] p-3 shadow-[var(--shadow-flat)]",
+                "grid grid-cols-[1fr_auto] content-start items-center gap-x-2 rounded-theme border border-hairline p-3 shadow-flat",
                 ANSWERS_COLORS[i % ANSWERS_COLORS.length],
               )}
             >
               <span
                 aria-hidden="true"
-                className="flex h-8 w-fit items-center gap-1.5 rounded-md bg-[var(--surface)]/40 px-2 text-sm font-bold text-answer-text md:text-base"
+                className="flex h-8 w-fit items-center gap-1.5 rounded-md bg-surface/40 px-2 text-sm font-bold text-answer-text md:text-base"
               >
                 <AnswerShapeIcon index={i} />
                 <span>{label}</span>
@@ -260,7 +260,7 @@ const AnswerTiles = () => {
                   data-testid={`answer-input-${i}`}
                   aria-labelledby={labelId}
                   data-field-message={issueId}
-                  className="min-h-11 w-full rounded-lg border-0 bg-[var(--surface)]/40 px-3 py-2 font-semibold text-answer-text placeholder:font-normal placeholder:text-answer-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                  className="min-h-11 w-full rounded-lg border-0 bg-surface/40 px-3 py-2 font-semibold text-answer-text placeholder:font-normal placeholder:text-answer-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
                   placeholder={t("quizz:addAnswerPlaceholder")}
                   value={answer}
                   onChange={(e) => updateAnswer(i, e.target.value)}
@@ -282,7 +282,7 @@ const AnswerTiles = () => {
                     aria-describedby={rule ? ruleId : undefined}
                     data-field-message={rule && i === firstToMark ? ruleId : undefined}
                     className={clsx(
-                      "group flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] aria-invalid:outline-2 aria-invalid:outline-offset-2 aria-invalid:outline-answer-text disabled:cursor-not-allowed disabled:opacity-40",
+                      "group flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary aria-invalid:outline-2 aria-invalid:outline-offset-2 aria-invalid:outline-answer-text disabled:cursor-not-allowed disabled:opacity-40",
                       // On a phone, the rule stays in view above the second tile.
                       isSolutionError && "scroll-mt-52",
                     )}
@@ -290,10 +290,10 @@ const AnswerTiles = () => {
                     <span
                       aria-hidden="true"
                       className={clsx(
-                        "flex size-7 items-center justify-center rounded-full border-2 transition group-enabled:group-hover:shadow-[var(--shadow-flat)]",
+                        "flex size-7 items-center justify-center rounded-full border-2 transition group-enabled:group-hover:shadow-flat",
                         isSelected
-                          ? "border-answer-text bg-[var(--surface)] text-status-online-text"
-                          : "border-answer-text supports-[color:color-mix(in_oklab,black,white)]:border-answer-text/70 bg-transparent supports-[color:color-mix(in_oklab,black,white)]:bg-[var(--surface)]/30 group-aria-invalid:border-status-offline-text group-aria-invalid:bg-status-offline-bg",
+                          ? "border-answer-text bg-surface text-status-online-text"
+                          : "border-answer-text supports-[color:color-mix(in_oklab,black,white)]:border-answer-text/70 bg-transparent supports-[color:color-mix(in_oklab,black,white)]:bg-surface/30 group-aria-invalid:border-status-offline-text group-aria-invalid:bg-status-offline-bg",
                       )}
                     >
                       {isSelected && <Check className="size-4 stroke-5" />}
@@ -304,7 +304,7 @@ const AnswerTiles = () => {
                   <RemoveButton
                     label={t("quizz:typeAnswer.removeAcceptedAnswer", { index: label })}
                     onClick={() => removeAnswer(i)}
-                    className="text-answer-text supports-[color:color-mix(in_oklab,black,white)]:enabled:hover:bg-[var(--surface)]/40"
+                    className="text-answer-text supports-[color:color-mix(in_oklab,black,white)]:enabled:hover:bg-surface/40"
                   />
                 )}
               </div>

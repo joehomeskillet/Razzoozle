@@ -110,7 +110,7 @@ const AssetPreview = ({
     >
       <div
         className={clsx(
-          "relative w-full overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface-2)] outline-1 -outline-offset-1 outline-[var(--line)]",
+          "relative w-full overflow-hidden rounded-theme bg-surface-2 outline-1 -outline-offset-1 outline-line",
           aspect,
           compact && "max-h-28",
         )}
@@ -144,7 +144,7 @@ const AssetPreview = ({
               {label}
             </p>
           )}
-          {hint && <p className="truncate text-sm text-[var(--ink-subtle)]">{hint}</p>}
+          {hint && <p className="truncate text-sm text-ink-subtle">{hint}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Button
@@ -183,7 +183,7 @@ const AssetPreview = ({
       </div>
 
       {disabled && (
-        <p className="text-sm font-medium text-[var(--ink-subtle)]">
+        <p className="text-sm font-medium text-ink-subtle">
           {t("manager:theme.animatedBg.uploadDisabled")}
         </p>
       )}

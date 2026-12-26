@@ -71,7 +71,7 @@ it("does not cover the picture under a revealed drop-pin zone", async () => {
   const zone = await paint(classOf(map, /<div[^>]*data-testid="drop-pin-reveal-zone-0"[^>]*>/))
   const fill = await paint(classOf(map, /<span[^>]*>/))
   expect(zone["background-color"]).toBeUndefined()
-  expect(zone["border-color"]).toBe("var(--color-state-correct)")
+  expect(zone["border-color"]).toBe("var(--state-correct)")
   expect(fill["background-color"]).toBe(zone["border-color"])
   const alpha = parseFloat(fill.opacity) / (fill.opacity.endsWith("%") ? 100 : 1)
   expect(alpha).toBeGreaterThan(0)

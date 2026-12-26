@@ -21,6 +21,7 @@ use crate::db;
 use crate::question_type_wire;
 use crate::state::{Game, GameRegistry};
 use razzoozle_engine::chunks::shuffle_chunks_with_guard;
+use razzoozle_engine::flower_battle::VoteKind;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
@@ -32,7 +33,7 @@ use razzoozle_protocol::status::{
 use socketioxide::SocketIo;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::sync::{Notify, RwLock};
+use tokio::sync::{Notify, RwLock, RwLockReadGuard};
 use tracing::{info, warn};
 
 use super::cooldown::{run_cooldown, run_cooldown_with_deadline};
@@ -70,22 +71,46 @@ const PREPARED_DWELL_SECS: u64 = 2;
 /// reveal if its time was already up. A device waits up to 7.5 s between two
 /// attempts to reconnect.
 const RECONNECT_GRACE: Duration = Duration::from_secs(10);
-/// END_GAME removes the game without waking its timers. Keep the original
-/// deadline and abort notification across checks, including a manual dwell.
+
+fn vote_time_left(game: &Game, kind: VoteKind) -> Option<Duration> {
+    let end = game
+        .flower_battle_votes
+        .values()
+        .filter(|vote| vote.kind == kind)
+        .map(|vote| vote.deadline_ms)
+        .max()?;
+    Some(Duration::from_millis(
+        end.saturating_sub(timing::now_ms()).max(0) as u64,
+    ))
+}
+
+/// Removal closes the channel and wakes any countdown, dwell or vote.
 async fn wait_in_game<T>(
-    registry: &RwLock<GameRegistry>,
-    game_id: &str,
+    game_ref: &Arc<Mutex<Game>>,
     wait: impl std::future::Future<Output = T>,
 ) -> Option<T> {
-    tokio::pin!(wait);
-    loop {
-        if let Ok(result) = tokio::time::timeout(Duration::from_secs(1), &mut wait).await {
-            return Some(result);
-        }
-        if registry.read().await.get_game_by_id(game_id).is_none() {
-            return None;
-        }
+    let mut removed = game_ref
+        .lock()
+        .unwrap()
+        .removal_signal
+        .as_ref()?
+        .subscribe();
+    tokio::select! {
+        biased;
+        _ = removed.changed() => None,
+        result = wait => Some(result),
     }
+}
+
+/// Keep this guard through the transition and its emits. Removal takes the
+/// registry write lock before the game lock.
+async fn registered_game<'a>(
+    registry: &'a RwLock<GameRegistry>,
+    game_ref: &Arc<Mutex<Game>>,
+    game_id: &str,
+) -> Option<RwLockReadGuard<'a, GameRegistry>> {
+    let registry = registry.read().await;
+    Arc::ptr_eq(&registry.get_game_by_id(game_id)?, game_ref).then_some(registry)
 }
 
 /// Check the registry and the round again after a wait, under the same locks
@@ -104,10 +129,7 @@ async fn active_round<'a>(
     loop {
         let wake = resumed.notified();
         {
-            let registry = registry.read().await;
-            if !Arc::ptr_eq(&registry.get_game_by_id(game_id)?, game_ref) {
-                return None;
-            }
+            let registry = registered_game(registry, game_ref, game_id).await?;
             let game = game_ref.lock().unwrap();
             if game.engine.phase != phase || game.engine.current_question_index != index {
                 return None;
@@ -116,7 +138,7 @@ async fn active_round<'a>(
                 return Some((registry, game));
             }
         }
-        wait_in_game(registry, game_id, wake).await?;
+        wait_in_game(game_ref, wake).await?;
     }
 }
 
@@ -135,8 +157,7 @@ async fn dwell_in_round<'a>(
 )> {
     loop {
         let manual = wait_in_game(
-            registry,
-            game_id,
+            game_ref,
             dwell_auto_or_manual(game_ref, auto_secs, abort.clone()),
         )
         .await?;
@@ -170,6 +191,7 @@ async fn open_question(
     if reading_was_announced {
         return open_answer_window(io, registry, game_ref, game_id, index).await;
     }
+    let active = registered_game(registry, game_ref, game_id).await?;
     let show_data = {
         let mut game = game_ref.lock().unwrap();
         // Fresh question → clear per-round confidence votes/outcomes (WP conf-1).
@@ -245,8 +267,13 @@ async fn open_question(
         question_type,
     });
     broadcast_status(io, game_ref, game_id, &prepared_status);
+    drop(active);
 
-    tokio::time::sleep(Duration::from_secs(PREPARED_DWELL_SECS)).await;
+    wait_in_game(
+        game_ref,
+        tokio::time::sleep(Duration::from_secs(PREPARED_DWELL_SECS)),
+    )
+    .await?;
 
     {
         let (_active, mut game) =
@@ -292,12 +319,15 @@ async fn open_answer_window(
                     _ => break (active, game),
                 }
             };
-            wait_in_game(registry, game_id, tokio::time::sleep_until(deadline)).await?;
+            wait_in_game(game_ref, tokio::time::sleep_until(deadline)).await?;
         };
         let server_now_ms = timing::now_ms();
         game.engine.set_clock_ms(server_now_ms);
         let question = game.engine.current_question().clone();
         let question_ms = i64::from(question.time.max(0)) * 1000;
+        if game.interrupted_question.is_none() {
+            game.engine.answer_time_adjustment_secs = 0;
+        }
         let (elapsed_ms, left_ms, extra_ms) = game
             .interrupted_question
             .take()
@@ -373,6 +403,7 @@ async fn open_answer_window(
         (question, abort)
     };
 
+    let _active = registered_game(registry, game_ref, game_id).await?;
     let (bot_manager, bots) = {
         let game = game_ref.lock().unwrap();
         let bots: Vec<_> = game
@@ -434,30 +465,41 @@ async fn run_lifecycle_from(
             None => return,
         }
     };
+    let emit_cooldown = |count| {
+        let game = game_ref.lock().unwrap();
+        if game.removal_signal.is_some() {
+            io.to(game_id.clone())
+                .emit(constants::game::COOLDOWN, &count)
+                .ok();
+        }
+    };
 
     if run_intro {
         // SHOW_START was broadcast by manager:startGame before this lifecycle
         // was spawned. Personalized FlowerBattle status is the next domain
         // event, before START_COOLDOWN opens the question flow.
-        {
+        let intro_abort = {
+            let Some(_active) = registered_game(&registry, &game_ref, &game_id).await else {
+                return;
+            };
             let mut game = game_ref.lock().unwrap();
             flower_battle_emit::emit_player_statuses(&io, &game_id, &mut game);
-        }
 
-        // Pre-Q1 3-2-1 intro (node: game:startCooldown then cooldown.start(3)).
-        io.to(game_id.clone())
-            .emit(constants::game::START_COOLDOWN, &())
-            .ok();
-        let intro_abort = { game_ref.lock().unwrap().arm_abort() };
-        let io_intro = io.clone();
-        let gid_intro = game_id.clone();
-        run_cooldown(INTRO_COOLDOWN_SECS, intro_abort, move |count| {
-            io_intro
-                .to(gid_intro.clone())
-                .emit(constants::game::COOLDOWN, &count)
+            // Pre-Q1 3-2-1 intro (node: game:startCooldown then cooldown.start(3)).
+            io.to(game_id.clone())
+                .emit(constants::game::START_COOLDOWN, &())
                 .ok();
-        })
-        .await;
+            game.arm_abort()
+        };
+        if wait_in_game(
+            &game_ref,
+            run_cooldown(INTRO_COOLDOWN_SECS, intro_abort, emit_cooldown),
+        )
+        .await
+        .is_none()
+        {
+            return;
+        }
     }
 
     let mut index = start_index;
@@ -466,6 +508,9 @@ async fn run_lifecycle_from(
         // A restart found the time already up: no new answers, straight to the
         // reveal. Give the devices time to come back and see it.
         let (time_was_up, restored) = {
+            let Some(_active) = registered_game(&registry, &game_ref, &game_id).await else {
+                return;
+            };
             let mut game = game_ref.lock().unwrap();
             let time_was_up = game.engine.phase == GamePhase::SelectAnswer;
             let restored = time_was_up || game.interrupted_question.is_some();
@@ -476,8 +521,21 @@ async fn run_lifecycle_from(
             (time_was_up, restored)
         };
         let abort = if time_was_up {
-            let abort = game_ref.lock().unwrap().arm_abort();
-            let _ = tokio::time::timeout(RECONNECT_GRACE, abort.notified()).await;
+            let (abort, wait) = {
+                let mut game = game_ref.lock().unwrap();
+                // A restored target vote keeps its own deadline. If it ran out
+                // before the restart, the devices still get time to reconnect.
+                let wait = vote_time_left(&game, VoteKind::Target)
+                    .filter(|left| !left.is_zero())
+                    .unwrap_or(RECONNECT_GRACE);
+                (game.arm_abort(), wait)
+            };
+            if wait_in_game(&game_ref, tokio::time::timeout(wait, abort.notified()))
+                .await
+                .is_none()
+            {
+                return;
+            }
             abort
         } else if let Some(abort) = open_question(&io, &registry, &game_ref, &game_id, index).await
         {
@@ -491,60 +549,55 @@ async fn run_lifecycle_from(
         // (manager:skipQuestion / manager:revealAnswer / all-answered).
         // FIX L105: use the signal armed with the answer window, including any pending click.
         let seconds = { game_ref.lock().unwrap().engine.current_question().time };
-        let game_ref_cooldown = game_ref.clone();
         let reconnect_until = tokio::time::Instant::now() + RECONNECT_GRACE;
-        let io_tick = io.clone();
-        let gid_tick = game_id.clone();
-        run_cooldown_with_deadline(
-            seconds,
-            abort,
-            move |count| {
-                io_tick
-                    .to(gid_tick.clone())
-                    .emit(constants::game::COOLDOWN, &count)
-                    .ok();
-            },
-            move || {
-                // Drive the tick loop off tokio's clock (`Game::remaining_answer_secs`),
-                // NOT wall-clock `SystemTime`/`deadline_ms`: under `tokio::time::pause()`
-                // (the whole test suite) `SystemTime::now()` never advances even as
-                // virtual time does, so a wall-clock remaining-time computation here
-                // would desync from the tick interval and the loop would spin/hang.
-                // `deadline_ms` stays wall-clock — it's only for the client-facing
-                // `answer_deadline_at_server_ms` payload field.
-                let mut game = game_ref_cooldown.lock().unwrap();
-                // Recheck once even if a missing device never sends another event.
-                if game.window_participants.is_some()
-                    && game.selected_modes.experience_mode
-                        == Some(razzoozle_protocol::game::ExperienceMode::PyramidClimb)
-                    && tokio::time::Instant::now() >= reconnect_until
-                {
-                    game.window_participants = None;
-                    super::items::maybe_advance_pyramid(&game);
-                }
-                game.remaining_answer_secs()
-            },
-        )
-        .await;
-
-        game_ref.lock().unwrap().close_answer_window();
-
-        {
-            let bm = game_ref.lock().unwrap().bot_manager.clone();
-            if let Some(bm) = bm {
-                bm.cancel_pending(None).await;
+        let cooldown = run_cooldown_with_deadline(seconds, abort, emit_cooldown, || {
+            // Drive the tick loop off tokio's clock (`Game::remaining_answer_secs`),
+            // NOT wall-clock `SystemTime`/`deadline_ms`: under `tokio::time::pause()`
+            // (the whole test suite) `SystemTime::now()` never advances even as
+            // virtual time does, so a wall-clock remaining-time computation here
+            // would desync from the tick interval and the loop would spin/hang.
+            // `deadline_ms` stays wall-clock — it's only for the client-facing
+            // `answer_deadline_at_server_ms` payload field.
+            let mut game = game_ref.lock().unwrap();
+            // Recheck once even if a missing device never sends another event.
+            if game.window_participants.is_some()
+                && game.selected_modes.experience_mode
+                    == Some(razzoozle_protocol::game::ExperienceMode::PyramidClimb)
+                && tokio::time::Instant::now() >= reconnect_until
+            {
+                game.window_participants = None;
+                super::items::maybe_advance_pyramid(&game);
             }
+            game.remaining_answer_secs()
+        });
+        if wait_in_game(&game_ref, cooldown).await.is_none() {
+            return;
+        }
+
+        let bot_manager = {
+            let Some(_active) = registered_game(&registry, &game_ref, &game_id).await else {
+                return;
+            };
+            let mut game = game_ref.lock().unwrap();
+            game.close_answer_window();
+            game.bot_manager.clone()
+        };
+        if let Some(bm) = bot_manager {
+            bm.cancel_pending(None).await;
         }
 
         // FlowerBattle: evaluate open power-up/target votes BEFORE reveal
         // (L-04: after vote-loop wait, before reveal). Non-FLB is a no-op.
         flower_battle_tick::resolve_votes_before_reveal(&io, &game_ref, &game_id).await;
+
+        let Some(active) = registered_game(&registry, &game_ref, &game_id).await else {
+            return;
+        };
         // For either kind of restart, growth uses the roster at window close.
         if !restored {
             // Without a restart, whoever is connected at the reveal counts.
             game_ref.lock().unwrap().window_participants = None;
         }
-
         // Reveal now — safe to call regardless of WHY the wait ended (timeout,
         // skip, revealAnswer, all-answered): engine.reveal() is phase-guarded,
         // so a reveal already performed by a racing path is a silent no-op.
@@ -575,6 +628,7 @@ async fn run_lifecycle_from(
                 g.flower_battle_effects.victory_resolved && g.engine.phase == GamePhase::Finished,
             )
         };
+        drop(active);
 
         let should_finish = match game_mode {
             Some(ExperienceMode::FlowerBattle) if flower_finished => {
@@ -592,7 +646,12 @@ async fn run_lifecycle_from(
             return;
         }
         // The first resolution already includes the wager and item grants.
-        emit_post_reveal_resolution(&io, &game_ref, &game_id);
+        {
+            let Some(_active) = registered_game(&registry, &game_ref, &game_id).await else {
+                return;
+            };
+            emit_post_reveal_resolution(&io, &game_ref, &game_id);
+        }
         result_resolution_window.complete();
 
         let classic = matches!(game_mode, None | Some(ExperienceMode::Classic));
@@ -695,8 +754,8 @@ async fn show_round_leaderboard(
     // Leaderboard-Notify unter demselben Lock wie den phase-flip armen (L105-Race:
     // ein request_abort der phase==ShowLeaderboard sieht, landet garantiert auf DIESEM
     // Notify, ein verspaeteter Klick auf den Ergebnisbildschirm nie).
-    let (abort_leaderboard, leaderboard_result, phase_after_leaderboard) = {
-        let (_active, mut game) = if should_show_recap {
+    let (active, abort_leaderboard, leaderboard_result, phase_after_leaderboard) = {
+        let (active, mut game) = if should_show_recap {
             active_round(registry, game_ref, game_id, index, GamePhase::ShowResult).await?
         } else {
             dwell_in_round(
@@ -713,7 +772,7 @@ async fn show_round_leaderboard(
         let abort = game.arm_abort();
         let result = game.engine.leaderboard_view();
         let phase = game.engine.phase;
-        (abort, result, phase)
+        (active, abort, result, phase)
     };
     let leaderboard_data = match leaderboard_result {
         Ok(data) => data,
@@ -736,6 +795,7 @@ async fn show_round_leaderboard(
     // no next_or_finish() call (which would reject: phase is no longer
     // ShowLeaderboard).
     if phase_after_leaderboard == GamePhase::Finished {
+        drop(active);
         flower_battle_tick::finish_once(io, game_ref, game_id, Some(registry)).await;
         return None;
     }
@@ -805,6 +865,7 @@ async fn advance_from_leaderboard(
             )
             .await?
         };
+        game.leaderboard_deadline = None;
         game.engine
             .next_or_finish()
             .map(|phase| (phase, game.engine.current_question_index))
@@ -963,13 +1024,9 @@ async fn finish_with(
     // snapshot worker moves the saved result to the database.
     if let Some(registry) = registry {
         save_finished_result(registry, game_id).await;
-        let registry = registry.read().await;
         // Removal and RESET hold the registry write guard. Keep the read guard
         // through the synchronous emit so RESET cannot overtake the finale.
-        if registry
-            .get_game_by_id(game_id)
-            .is_some_and(|current| Arc::ptr_eq(&current, game_ref))
-        {
+        if let Some(_active) = registered_game(registry, game_ref, game_id).await {
             broadcast_finale(io, game_ref, game_id, before_broadcast);
         }
     } else {
@@ -1060,7 +1117,7 @@ pub async fn resume_game_lifecycle(
         return;
     }
 
-    let (phase, abort, classic) = {
+    let (phase, abort, classic, powerup_left) = {
         let game = game_ref.lock().unwrap();
         (
             game.engine.phase,
@@ -1069,6 +1126,16 @@ pub async fn resume_game_lifecycle(
                 game.selected_modes.experience_mode,
                 None | Some(ExperienceMode::Classic)
             ),
+            if game.engine.current_question_index < plan.start_index
+                || matches!(
+                    game.last_manager_status,
+                    Some((razzoozle_protocol::status::Status::ShowPrepared, _))
+                )
+            {
+                vote_time_left(&game, VoteKind::Powerup)
+            } else {
+                None
+            },
         )
     };
     let mut index = plan.start_index;
@@ -1106,6 +1173,13 @@ pub async fn resume_game_lifecycle(
             return;
         };
         index = next;
+    } else if let Some(left) = powerup_left {
+        // A post-reveal restart skips the result dwell. SHOW_PREPARED still
+        // allows voting, but SHOW_QUESTION closes the dialog on every device.
+        let prepared = Duration::from_secs(PREPARED_DWELL_SECS);
+        if left > prepared {
+            tokio::time::sleep(left - prepared).await;
+        }
     }
 
     info!(

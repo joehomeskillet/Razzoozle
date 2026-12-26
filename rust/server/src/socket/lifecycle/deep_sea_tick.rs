@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::RwLock;
 use tracing::info;
 
-use super::finish_with;
+use super::{finish_with, registered_game};
 
 /// Owner-decision 2026-08-13: disable DeepSea GameFailed trigger.
 /// Codepath remains for future re-enable. When false, game continues despite low performance.
@@ -59,6 +59,14 @@ pub async fn after_reveal_tick(
     registry: Option<&RwLock<GameRegistry>>,
 ) -> bool {
     let outcome = {
+        let _active = if let Some(registry) = registry {
+            let Some(active) = registered_game(registry, game_ref, game_id).await else {
+                return false;
+            };
+            Some(active)
+        } else {
+            None
+        };
         let game = game_ref.lock().unwrap();
         if game.selected_modes.experience_mode != Some(ExperienceMode::DeepSeaEscape) {
             return false;

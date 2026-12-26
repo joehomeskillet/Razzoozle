@@ -51,7 +51,7 @@ export const RoundProgress = ({
 
   return (
     <div data-testid="hud-round-progress" className="w-full">
-      <div className="mb-1 flex items-center justify-between gap-2 text-sm font-medium text-[var(--game-fg)]">
+      <div className="mb-1 flex items-center justify-between gap-2 text-sm font-medium text-game-fg">
         <span>{labelText}</span>
         <span className="[font-variant-numeric:tabular-nums_slashed-zero]">
           {`${safeValue} ${t("roundProgress.unit")}`}
@@ -63,7 +63,7 @@ export const RoundProgress = ({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={labelText}
-        className="h-3 w-full overflow-hidden rounded-full border border-[var(--border-hairline)] bg-[var(--surface)]"
+        className="h-3 w-full overflow-hidden rounded-full border border-hairline bg-surface"
       >
         <div
           className={`h-full rounded-full ${FILL_BY_VARIANT[variant]}`}

@@ -366,7 +366,7 @@ const DisplayPlayPage = () => {
         onSubmit={handlePinSubmit}
         className="flex h-full w-full flex-col items-center justify-center gap-[3vh] text-center"
       >
-        <h1 className="text-[4vh] font-bold text-[color:var(--color-field-ink)]">
+        <h1 className="text-[4vh] font-bold text-field-ink">
           {t("game:pinLabel")}
         </h1>
         {pinError && (

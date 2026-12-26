@@ -21,6 +21,80 @@ async fn registered_game() -> (Arc<RwLock<GameRegistry>>, String, Arc<Mutex<Game
     (Arc::new(RwLock::new(registry)), id, game_ref)
 }
 
+#[tokio::test]
+async fn r92a_timer_changes_score_every_answer_at_reveal_even_after_restore() {
+    use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
+    use razzoozle_protocol::status::ScoringMode;
+
+    for (mode, changes, elapsed, points) in [
+        (ScoringMode::Accuracy, [15, -5], 12_000, [1100, 1000]),
+        (ScoringMode::Speed, [15, -5], 12_000, [1000, 400]),
+        (ScoringMode::Speed, [15, -5], 20_000, [1000, 0]),
+        (ScoringMode::Speed, [-6, 1], 4_000, [900, 600]),
+    ] {
+        let (_, id, game_ref) = registered_game().await;
+        let mut snapshot = {
+            let mut game = game_ref.lock().unwrap();
+            game.engine.quiz.questions[0].time = 10;
+            for name in ["Ada", "Ben"] {
+                game.add_player(name.into(), name.into(), name.into(), None)
+                    .unwrap();
+            }
+            game.players[1].is_bot = Some(true);
+            game.engine.players[1].is_bot = Some(true);
+            game.engine.scoring_mode = mode;
+            game.selected_modes.scoring_mode = serde_json::to_value(mode)
+                .unwrap()
+                .as_str()
+                .map(str::to_owned);
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            let start = timing::now_ms();
+            game.engine.set_clock_ms(start);
+            game.engine.open_answers().unwrap();
+            game.deadline_ms = start + 10_000;
+            game.deadline_instant = Some(tokio::time::Instant::now() + Duration::from_secs(10));
+
+            game.engine.set_clock_ms(start + 2_000);
+            game.engine
+                .record_answer("Ada", Some(1), None, None)
+                .unwrap();
+            for delta in changes {
+                game.shift_deadline(delta);
+            }
+            game.engine.set_clock_ms(start + elapsed);
+            game.engine
+                .record_answer("Ben", Some(1), None, None)
+                .unwrap();
+            game.close_answer_window();
+            game.last_manager_status = Some((
+                razzoozle_protocol::status::Status::SelectAnswer,
+                serde_json::json!({"questionStartAtServerMs": start}),
+            ));
+            game_to_snapshot(&game)
+        };
+        let restored = Arc::new(Mutex::new(game_from_snapshot(&snapshot).unwrap()));
+        snapshot
+            .as_object_mut()
+            .unwrap()
+            .remove("answerTimeAdjustmentSecs");
+        let legacy = Arc::new(Mutex::new(game_from_snapshot(&snapshot).unwrap()));
+        let (_, io) = SocketIo::builder().build_layer();
+        io.ns("/", || {});
+        for game_ref in [game_ref, restored, legacy] {
+            perform_reveal_and_broadcast(game_ref.clone(), id.clone(), io.clone(), true).await;
+            let game = game_ref.lock().unwrap();
+            for (name, expected) in ["Ada", "Ben"].into_iter().zip(points) {
+                assert_eq!(
+                    game.engine.result_for(name).unwrap().points,
+                    expected,
+                    "{name}, {mode:?}, {changes:?}"
+                );
+            }
+        }
+    }
+}
+
 /// Serve the real socket handlers on loopback for the WZ1 Playwright flow.
 #[tokio::test]
 #[ignore = "loopback fixture for the interactive browser test"]

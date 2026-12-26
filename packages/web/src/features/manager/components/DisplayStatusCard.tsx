@@ -160,7 +160,7 @@ const DisplayStatusCard = () => {
           </p>
 
           {displays.length === 0 ? (
-            <p className="mt-2 text-xs leading-snug text-[var(--ink-medium)]">
+            <p className="mt-2 text-xs leading-snug text-ink-medium">
               {t("manager:display.status.empty")}
             </p>
           ) : (
@@ -181,7 +181,7 @@ const DisplayStatusCard = () => {
                             defaultValue: "Beamer",
                           })}
                       </p>
-                      <p className="text-xs text-[var(--ink-subtle)]">
+                      <p className="text-xs text-ink-subtle">
                         {t("manager:display.status.lastSeen", {
                           seconds: ageSeconds,
                         })}

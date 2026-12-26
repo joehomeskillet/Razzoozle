@@ -306,6 +306,26 @@ async fn ben_answers_and_both_score(restarted: &Restarted, resumed: &Resumed) {
     assert_eq!(game.engine.questions_history.len(), 1);
 }
 
+#[tokio::test]
+async fn r92a_reopening_a_snapshot_keeps_the_hosts_time_extension() {
+    let restarted = Restarted::after_with(12, true, ExperienceMode::Classic, |game| {
+        game.shift_deadline(10);
+    })
+    .await;
+    let resumed = restarted.resume().await;
+    ben_answers_and_both_score(&restarted, &resumed).await;
+    let game = restarted.game().await;
+    assert_eq!(
+        game.lock()
+            .unwrap()
+            .engine
+            .result_for("ada")
+            .unwrap()
+            .points,
+        800
+    );
+}
+
 async fn wager(restarted: &Restarted, resumed: &Resumed, index: usize) {
     resumed.clients[index]
         .emit(
@@ -486,6 +506,47 @@ async fn reconnects_after_the_time_was_up_do_not_change_the_team_growth() {
         // Ada's ratio alone is 0.8. With Ben it would be 0.4, too little to grow.
         assert_eq!(game.flower_battle_effects.growth_stage["red"], 2);
     }
+}
+
+#[tokio::test]
+async fn restart_keeps_the_target_vote_open_only_for_its_remaining_time() {
+    use razzoozle_engine::flower_battle::{VoteChoice, VoteState, OPTION_ACID_RAIN};
+
+    let restarted = Restarted::after_with(12, false, ExperienceMode::FlowerBattle, |game| {
+        let now = get_now_ms() as i64;
+        let mut vote = VoteState::new_target(
+            now + 3000,
+            7,
+            vec!["blue".into()],
+            "red",
+            Default::default(),
+            OPTION_ACID_RAIN,
+        );
+        vote.vote("ada", VoteChoice::TargetTeam("blue".into()), now)
+            .unwrap();
+        game.flower_battle_votes.insert("red".into(), vote);
+    })
+    .await;
+    let _resumed = restarted.resume().await;
+    let game_ref = restarted.game().await;
+    wait_until(&game_ref, "target wait", |game| {
+        game.cooldown_abort.is_some()
+    })
+    .await;
+    tokio::time::pause();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(
+        game_ref.lock().unwrap().engine.phase,
+        GamePhase::SelectAnswer
+    );
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let game = game_ref.lock().unwrap();
+    assert_eq!(game.engine.phase, GamePhase::ShowResult);
+    assert_eq!(
+        game.flower_battle_previous_attacker["blue"].as_deref(),
+        Some("red")
+    );
+    assert!(game.flower_battle_votes.is_empty());
 }
 
 #[tokio::test]

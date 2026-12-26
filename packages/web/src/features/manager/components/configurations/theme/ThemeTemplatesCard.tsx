@@ -91,12 +91,12 @@ const ThemeTemplatesCard = ({
           {templates.map((template) => (
             <div
               key={template.id}
-              className="flex flex-col gap-3 rounded-[var(--radius-theme)] bg-[var(--surface-2)] p-3 outline-1 -outline-offset-1 outline-[var(--border-hairline)]"
+              className="flex flex-col gap-3 rounded-theme bg-surface-2 p-3 outline-1 -outline-offset-1 outline-hairline"
             >
-              <p className="min-w-0 truncate text-sm font-semibold text-[var(--ink-muted)]">
+              <p className="min-w-0 truncate text-sm font-semibold text-ink-muted">
                 {template.name}
               </p>
-              <div className="flex h-6 overflow-hidden rounded-lg outline-1 -outline-offset-1 outline-[var(--border-hairline)]">
+              <div className="flex h-6 overflow-hidden rounded-lg outline-1 -outline-offset-1 outline-hairline">
                 {[
                   template.theme.colorPrimary,
                   template.theme.accentColor,

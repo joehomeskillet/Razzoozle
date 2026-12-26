@@ -160,11 +160,11 @@ describe("the player's own word or idea", () => {
 })
 
 it.each([
-  [true, "--state-correct"],
-  [false, "--state-wrong"],
+  [true, "ring-state-correct"],
+  [false, "ring-state-wrong"],
 ])("rings the number field after the verdict (%s)", (correct, colour) => {
   showResult(ask("mathematik", {}), { correct, answerText: "42" }, "practice")
-  expect(byTestId("mathematik-input")?.className).toContain(`ring-[var(${colour})]`)
+  expect(byTestId("mathematik-input")?.className).toContain(colour)
 })
 
 it("names the exact value beside an accepted slider value", () => {

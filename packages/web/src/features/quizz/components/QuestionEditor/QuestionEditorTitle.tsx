@@ -129,7 +129,7 @@ const QuestionEditorTitle = () => {
   }
 
   return (
-    <div className="z-10 min-w-0 max-w-full rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]">
+    <div className="z-10 min-w-0 max-w-full rounded-theme border border-hairline bg-surface shadow-flat">
       <label htmlFor={inputId} className="sr-only">
         {inputLabel}
       </label>
@@ -138,7 +138,7 @@ const QuestionEditorTitle = () => {
         id={inputId}
         aria-label={inputLabel}
         rows={1}
-        className="field-sizing-content min-h-12 w-full min-w-0 resize-none break-words rounded-[var(--radius-theme)] border-0 bg-transparent p-4 text-center text-xl font-semibold text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+        className="field-sizing-content min-h-12 w-full min-w-0 resize-none break-words rounded-theme border-0 bg-transparent p-4 text-center text-xl font-semibold text-ink placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
         placeholder={t("quizz:question.placeholder")}
         value={currentQuestion.question}
         onChange={handleChangeQuestion}
@@ -148,7 +148,7 @@ const QuestionEditorTitle = () => {
         <div
           hidden
           ref={(preview) => syncMarkdownPreview(preview, currentQuestion.question)}
-          className="px-4 pb-3 text-center text-sm text-[var(--ink-subtle)]"
+          className="px-4 pb-3 text-center text-sm text-ink-subtle"
         >
           <Markdown>{currentQuestion.question}</Markdown>
         </div>

@@ -106,7 +106,7 @@ const ConfigLabels = () => {
                   density="compact"
                   leading={
                     <div
-                      className="h-6 w-6 rounded-full border border-[var(--border-hairline)]"
+                      className="h-6 w-6 rounded-full border border-hairline"
                       style={{
                         backgroundColor: `var(--label-${label.color}, var(--label-gray))`,
                       }}

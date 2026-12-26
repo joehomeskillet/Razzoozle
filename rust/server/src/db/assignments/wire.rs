@@ -111,6 +111,7 @@ pub struct Outcome {
     pub score: i32,
     pub max_score: i32,
     pub correct_count: usize,
+    pub partial_count: usize,
     pub scored_count: usize,
     pub answered_count: usize,
     pub question_count: usize,
@@ -186,6 +187,7 @@ pub struct StudentState {
     pub student: RosterEntry,
     pub state: &'static str,
     pub deadline: Option<i64>,
+    pub show_solutions: bool,
     pub outcomes: Vec<Outcome>,
     pub open: Option<OpenAttempt>,
     #[serde(flatten)]

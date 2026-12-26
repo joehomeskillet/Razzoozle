@@ -26,7 +26,7 @@ const Ended = ({ onResume }: Props) => {
       animate="visible"
     >
       <motion.div variants={reveal.pop()} transition={reveal.spring}>
-        <DoorOpen className="h-24 w-24 text-[color:var(--game-fg)]" aria-hidden />
+        <DoorOpen className="h-24 w-24 text-game-fg" aria-hidden />
       </motion.div>
       <motion.h2
         className={`mt-5 ${STAGE_TITLE}`}

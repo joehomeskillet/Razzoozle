@@ -317,7 +317,7 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
           title={t("manager:ai.title")}
           subtitle={t("manager:ai.intro")}
         />
-        <p role="status" className="text-sm text-[var(--ink-subtle)]">
+        <p role="status" className="text-sm text-ink-subtle">
           {t("common:loading")}
         </p>
       </div>
@@ -393,18 +393,18 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
   const textStatusBadge = {
     off: {
       label: t("manager:ai.status.off"),
-      pill: "bg-[var(--surface-3)] text-[var(--ink-medium)]",
-      dot: "bg-[var(--ink-faint)]",
+      pill: "bg-surface-3 text-ink-medium",
+      dot: "bg-ink-faint",
     },
     ready: {
       label: t("manager:ai.status.ready"),
       pill: "bg-status-online-bg text-status-online-text",
-      dot: "bg-[var(--state-correct)]",
+      dot: "bg-state-correct",
     },
     error: {
       label: t("manager:ai.status.error"),
       pill: "bg-status-offline-bg text-status-offline-text",
-      dot: "bg-[var(--state-wrong)]",
+      dot: "bg-state-wrong",
     },
   }[textStatus]
 

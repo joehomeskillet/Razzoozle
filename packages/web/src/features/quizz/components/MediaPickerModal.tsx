@@ -47,7 +47,7 @@ const MediaTile = ({
       disabled={failed}
       aria-disabled={loading || undefined}
       title={name}
-      className="flex min-h-11 flex-col overflow-hidden rounded-lg bg-surface text-left outline-2 -outline-offset-2 outline-hairline transition-colors duration-150 enabled:not-aria-disabled:hover:outline-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed aria-disabled:cursor-wait"
+      className="flex min-h-11 flex-col overflow-hidden rounded-lg bg-surface text-left outline-2 -outline-offset-2 outline-hairline transition-colors duration-150 enabled:not-aria-disabled:hover:outline-brand-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary disabled:cursor-not-allowed aria-disabled:cursor-wait"
     >
       <div className="relative flex aspect-video w-full items-center justify-center bg-surface-2">
         {loading && <Loader className="absolute size-6 text-ink-subtle" />}

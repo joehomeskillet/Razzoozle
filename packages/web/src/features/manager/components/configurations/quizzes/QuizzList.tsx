@@ -383,7 +383,7 @@ const QuizzList = ({
                 />
               }
               leading={
-                <ListChecks className="size-5 shrink-0 text-[var(--ink-muted)]" />
+                <ListChecks className="size-5 shrink-0 text-ink-muted" />
               }
               title={q.subject}
               bodyLabel={q.subject}
@@ -472,11 +472,11 @@ const QuizzList = ({
         <div className="space-y-3 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-sm font-semibold text-[var(--ink-muted)]">
+              <p className="text-sm font-semibold text-ink-muted">
                 {t("manager:quizz.archivedSection")}
               </p>
               {showArchived && (
-                <p className="mt-1 text-sm text-[var(--ink-subtle)]">
+                <p className="mt-1 text-sm text-ink-subtle">
                   {t("manager:quizz.archivedHint")}
                 </p>
               )}
@@ -513,7 +513,7 @@ const QuizzList = ({
                       <span aria-hidden className="block size-11 shrink-0" />
                     }
                     leading={
-                      <ListChecks className="size-5 shrink-0 text-[var(--ink-muted)]" />
+                      <ListChecks className="size-5 shrink-0 text-ink-muted" />
                     }
                     title={q.subject}
                     bodyLabel={q.subject}

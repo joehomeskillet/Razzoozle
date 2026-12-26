@@ -62,15 +62,15 @@ const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
 
   return (
     <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 z-30">
-      <div className="flex min-w-48 flex-col items-center gap-1 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white px-4 py-2 shadow-md">
-        <span className="text-sm font-semibold text-[color:var(--color-field-ink)] tabular-nums">
+      <div className="flex min-w-48 flex-col items-center gap-1 rounded-theme border border-hairline bg-white px-4 py-2 shadow-md">
+        <span className="text-sm font-semibold text-field-ink tabular-nums">
           {t("manager:auto.nextIn", {
             seconds,
             defaultValue: "Weiter in {{seconds}}s",
           })}
         </span>
         <div
-          className="h-1.5 w-full overflow-hidden rounded-full bg-surface-4 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/10"
+          className="h-1.5 w-full overflow-hidden rounded-full bg-surface-4 supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/10"
           role="progressbar"
           aria-label={t("manager:auto.countdownLabel", {
             defaultValue: "Auto-advance countdown",
@@ -83,7 +83,7 @@ const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
               the seconds. */}
           <div
             key={ms}
-            className="animate-countdown-bar h-full origin-left rounded-full bg-[var(--color-accent)] motion-reduce:animate-none"
+            className="animate-countdown-bar h-full origin-left rounded-full bg-accent motion-reduce:animate-none"
             style={{
               animationDuration: `${ms}ms`,
               transform: `scaleX(${fraction})`,
@@ -457,7 +457,7 @@ const ManagerGamePage = () => {
               restoreManagerFocus(exitOpenerRef.current)
               exitOpenerRef.current = null
             }}
-            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,37rem)] rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
+            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,37rem)] rounded-theme border border-hairline bg-surface p-6 text-field-ink shadow-flat"
           >
             <AlertDialog.Title className="text-lg font-semibold">
               {t("manager:exit.title", {

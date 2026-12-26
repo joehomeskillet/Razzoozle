@@ -104,7 +104,7 @@ const SoloRecapCard = ({ answers }: { answers: SoloQuestionResult[] }) => {
               i === 0 && stats.length % 2 === 1 && "col-span-full",
             )}
           >
-            <span className="text-2xl font-extrabold text-[color:var(--color-field-ink)] tabular-nums">
+            <span className="text-2xl font-extrabold text-field-ink tabular-nums">
               {s.value}
             </span>
             <span className="text-xs font-medium text-field-ink/70">

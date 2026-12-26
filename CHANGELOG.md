@@ -18,6 +18,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
+## [Release 9.1] — 2026-12-26
+
+### Added
+
+- Children see in an assignment when the solutions become available. A new deadline and released solutions appear without another sign-in.
+- Partly correct answers have their own line in the results of an assignment.
+
+### Fixed
+
+- A correct answer in extended time now scores. The points follow the time the class really had.
+- An ended game no longer sends anything into the next waiting room.
+- A child without a team who reconnects joins a team and counts for it.
+- Removing a child from the waiting room works while the child is reconnecting.
+- Votes in the flower battle and the remaining time of a paused leaderboard survive a server restart.
+
+### Changed
+
+- One spelling for colours and sizes in the web client. Nothing looks different.
+
 ## [Release 9] — 2026-12-26
 
 ### Added

@@ -81,11 +81,11 @@ const StudentPicker = ({
 
       <div className="mt-4 max-h-96 space-y-3 overflow-y-auto">
         {allStudents.length === 0 ? (
-          <p className="p-4 text-center text-sm text-[var(--ink-subtle)]">
+          <p className="p-4 text-center text-sm text-ink-subtle">
             {t("manager:classes.pickerEmpty")}
           </p>
         ) : filtered.length === 0 ? (
-          <p className="p-4 text-center text-sm text-[var(--ink-subtle)]">
+          <p className="p-4 text-center text-sm text-ink-subtle">
             {t("manager:classes.pickerNoResults")}
           </p>
         ) : (

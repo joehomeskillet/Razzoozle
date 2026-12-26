@@ -304,7 +304,7 @@ const PrintCredentialsDialog = ({
           </fieldset>
 
           {isLoadingPins && (
-            <p className="text-sm text-[var(--ink-subtle)]">{t("common:loading")}</p>
+            <p className="text-sm text-ink-subtle">{t("common:loading")}</p>
           )}
         </div>
         )}

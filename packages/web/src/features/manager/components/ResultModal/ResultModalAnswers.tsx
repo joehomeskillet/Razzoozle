@@ -31,16 +31,16 @@ const MediaPreview = ({ media }: { media?: QuestionResult["media"] }) => {
 
   if (media?.type === MEDIA_TYPES.VIDEO) {
     return (
-      <div className="flex h-12 w-24 items-center justify-center rounded-lg bg-[var(--surface-4)] md:h-38 md:w-full">
-        <Video className="size-6 text-[var(--ink-faint)] md:size-10" />
+      <div className="flex h-12 w-24 items-center justify-center rounded-lg bg-surface-4 md:h-38 md:w-full">
+        <Video className="size-6 text-ink-faint md:size-10" />
       </div>
     )
   }
 
   if (media?.type === MEDIA_TYPES.AUDIO) {
     return (
-      <div className="flex h-12 w-24 items-center justify-center rounded-lg bg-[var(--surface-4)] md:h-38 md:w-full">
-        <Music className="size-6 text-[var(--ink-faint)] md:size-10" />
+      <div className="flex h-12 w-24 items-center justify-center rounded-lg bg-surface-4 md:h-38 md:w-full">
+        <Music className="size-6 text-ink-faint md:size-10" />
       </div>
     )
   }
@@ -129,10 +129,10 @@ const ResultModalAnswers = () => {
   const maxRowCount = Math.max(...rows.map((row) => row.count))
 
   return (
-    <div className={clsx("flex flex-col border-b border-[var(--line)]", questionResult.media && "md:flex-row")}>
+    <div className={clsx("flex flex-col border-b border-line", questionResult.media && "md:flex-row")}>
       <div
         className={clsx(
-          "flex shrink-0 flex-row items-center gap-4 border-b border-[var(--line)] bg-[var(--surface-2)] px-4 py-2",
+          "flex shrink-0 flex-row items-center gap-4 border-b border-line bg-surface-2 px-4 py-2",
           questionResult.media && "md:w-66 md:flex-col md:justify-center md:border-r md:border-b-0 md:py-4",
         )}
       >
@@ -147,7 +147,7 @@ const ResultModalAnswers = () => {
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 overflow-hidden px-4 py-3 md:gap-2 md:px-5 md:py-4">
-        <p className="mb-1 text-base font-semibold text-[var(--ink)]">
+        <p className="mb-1 text-base font-semibold text-ink">
           <Markdown>{questionResult.question}</Markdown>
         </p>
 
@@ -171,17 +171,17 @@ const ResultModalAnswers = () => {
             {textBuckets.map(({ display, count, isMatch }) => (
               <div
                 key={`${isMatch}:${display}`}
-                className="flex items-center gap-3 rounded-lg border border-[var(--line)] px-3 py-2"
+                className="flex items-center gap-3 rounded-lg border border-line px-3 py-2"
               >
                 {!isUnscored && (isMatch ? (
                   <Check className="size-5 shrink-0 rounded-full bg-status-online-bg p-0.5 text-status-online-text" />
                 ) : (
                   <X className="size-5 shrink-0 rounded-full bg-status-offline-bg p-0.5 text-status-offline-text" />
                 ))}
-                <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--ink)]">
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
                   {display}
                 </span>
-                <span className="shrink-0 text-sm font-semibold text-[var(--ink-medium)]">
+                <span className="shrink-0 text-sm font-semibold text-ink-medium">
                   {count}
                 </span>
               </div>
@@ -201,18 +201,18 @@ const ResultModalAnswers = () => {
           </div>
         ) : isSlider ? (
           <div className="flex flex-col gap-1 text-sm">
-            <div className="font-semibold text-[var(--ink)]">
+            <div className="font-semibold text-ink">
               {t("manager:result.slider.correctAnswer")}{" "}
               {questionResult.correct}
               {unit}
             </div>
             {sliderAvg !== null && (
-              <div className="text-[var(--ink-medium)]">
+              <div className="text-ink-medium">
                 {t("manager:result.slider.average")} {sliderAvg}
                 {unit}
               </div>
             )}
-            <div className="text-[var(--ink-subtle)]">
+            <div className="text-ink-subtle">
               {t("manager:result.slider.guessSummary", {
                 count: answeredCount,
                 noAnswer: noAnswerCount,
@@ -255,19 +255,19 @@ const ResultModalAnswers = () => {
             const barColor = row.isCorrect
               ? "bg-status-online-text"
               : row.answerLabel
-                ? "bg-[var(--ink-subtle)]"
-                : "bg-[var(--ink-faint)]"
+                ? "bg-ink-subtle"
+                : "bg-ink-faint"
 
             return (
               <div key={`${questionIndex}:${i}`} className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-3">
                   {row.answerLabel ? (
-                    <div className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-4)] text-xs font-bold text-[var(--ink)]">
+                    <div className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-xs font-bold text-ink">
                       {row.answerLabel}
                     </div>
                   ) : (
-                    <div className="flex size-6 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--surface)]">
-                      <X className="size-3 text-[var(--ink-faint)]" />
+                    <div className="flex size-6 shrink-0 items-center justify-center rounded-lg border border-line bg-surface">
+                      <X className="size-3 text-ink-faint" />
                     </div>
                   )}
 
@@ -290,13 +290,13 @@ const ResultModalAnswers = () => {
                   )}
 
                   <div className="flex shrink-0 items-center gap-2">
-                    <span className="text-center text-sm font-semibold text-[var(--ink-medium)]">
+                    <span className="text-center text-sm font-semibold text-ink-medium">
                       {row.count}
                     </span>
                   </div>
                 </div>
 
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-4)]">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-surface-4">
                   <div
                     className={clsx("h-full w-full animate-result-bar rounded-full", barColor)}
                     style={{ transform: `translateX(${barFillPercent - 100}%)` }}

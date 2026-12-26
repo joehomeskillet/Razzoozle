@@ -44,7 +44,7 @@ const LanguageSwitcher = ({ consoleTheme = false, entry = false }: { consoleThem
               ? "entry-languages rounded-lg bg-surface p-1 shadow-sm"
               : consoleTheme
                 ? popoverContentClass
-                : "rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]",
+                : "rounded-lg border border-hairline bg-surface shadow-flat",
           )}
         >
           <Select.Viewport className="p-1">

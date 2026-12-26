@@ -40,9 +40,9 @@ const Checkbox = forwardRef<HTMLInputElement, Props>(
 
     const inputClasses = twMerge(
       clsx(
-        "size-5 rounded border border-[var(--border-hairline)] text-brand-primary accent-brand-primary cursor-pointer focus:ring-0 focus:ring-offset-0",
+        "size-5 rounded border border-hairline text-brand-primary accent-brand-primary cursor-pointer focus:ring-0 focus:ring-offset-0",
         "disabled:cursor-not-allowed disabled:opacity-60",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
         className,
       ),
     )

@@ -1,7 +1,5 @@
 {
   "assignment": {
-    "notFound": "未找到作业",
-    "closed": "此作业已关闭",
     "networkLoad": "无法加载作业。请检查网络连接后重试。",
     "quizMismatch": "此作业链接指向了错误的测验。"
   },

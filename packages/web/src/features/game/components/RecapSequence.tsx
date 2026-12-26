@@ -320,7 +320,7 @@ const RecapSequence = ({
 
       {/* Title + progress */}
       <motion.h2
-        className="relative z-10 mt-auto shrink-0 text-2xl font-bold text-[color:var(--game-fg)]/90 md:mt-0 md:text-3xl [@media(height>=54rem)]:lg:text-5xl"
+        className="relative z-10 mt-auto shrink-0 text-2xl font-bold text-game-fg/90 md:mt-0 md:text-3xl [@media(height>=54rem)]:lg:text-5xl"
         variants={reveal.item()}
         initial="hidden"
         animate="visible"
@@ -361,7 +361,7 @@ const RecapSequence = ({
                         viewBox="0 0 24 24"
                         aria-hidden
                         className={clsx(
-                          "absolute animate-twinkle text-[color:var(--color-accent)]",
+                          "absolute animate-twinkle text-accent",
                           s.size,
                         )}
                         // Negative delay: every star starts inside its loop.
@@ -457,7 +457,7 @@ const RecapSequence = ({
                   />
                 ))}
               </div>
-              <p className="text-lg font-bold tabular-nums text-[color:var(--game-fg)] md:text-2xl [@media(height>=54rem)]:lg:text-4xl">
+              <p className="text-lg font-bold tabular-nums text-game-fg md:text-2xl [@media(height>=54rem)]:lg:text-4xl">
                 <span className="sr-only">
                   {t("game:recap.awardProgress", { current: step + 1, total })}
                 </span>

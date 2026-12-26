@@ -219,7 +219,7 @@ const StudentList = ({
               />
             ) : undefined}
             leading={
-              <Users className="size-5 shrink-0 text-[var(--ink-muted)]" />
+              <Users className="size-5 shrink-0 text-ink-muted" />
             }
             title={title}
             meta={meta}

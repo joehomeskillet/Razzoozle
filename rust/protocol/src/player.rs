@@ -90,6 +90,14 @@ pub struct AnswerAck {
 // FIXME cross-module: status.rs not yet written
 pub type StatusValue = serde_json::Value;
 
+/// A single player's confirmed choice, never the team's ballots.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum FlowerBattleVote {
+    Powerup(String),
+    TargetTeam(String),
+}
+
 /// Player reconnect payload emitted on `player:successReconnect`.
 ///
 /// `flower_battle_player_status` is present only for FlowerBattle games and is
@@ -129,6 +137,9 @@ pub struct PlayerSuccessReconnect {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub deep_sea_player_status: Option<DeepSeaPlayerStatus>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, inline)]
+    pub flower_battle_vote: Option<FlowerBattleVote>,
 }
 
 /// Minimal player info in reconnect.
@@ -469,6 +480,7 @@ mod tests {
             already_answered: Some(true),
             skipped: None,
             flower_battle_player_status: None,
+            flower_battle_vote: None,
             pyramid_player_status: None,
             deep_sea_player_status: None,
         };

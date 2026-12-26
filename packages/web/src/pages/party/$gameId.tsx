@@ -374,6 +374,7 @@ const PlayerGamePage = () => {
       alreadyAnswered,
       skipped,
       flowerBattlePlayerStatus,
+      flowerBattleVote,
       pyramidPlayerStatus,
       deepSeaPlayerStatus,
     }) => {
@@ -417,8 +418,16 @@ const PlayerGamePage = () => {
         reconnectStatus.name === STATUS.WAIT &&
         (reconnectStatus.data as CommonStatusDataMap["WAIT"]).text ===
           "game:waitingForAnswers"
-      if (!answersClosed || usePlayerStore.getState().flowerBattlePowerup.offer) {
+      if (flowerBattleVote || !answersClosed || usePlayerStore.getState().flowerBattlePowerup.offer) {
         receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
+      }
+      if (flowerBattleVote) {
+        const confirmation = "powerup" in flowerBattleVote
+          ? [t("game:flowerBattle.powerupVote.status.submitted"),
+              t(`game:flowerBattle.powerupVote.options.${flowerBattleVote.powerup}.name`)]
+          : [t("game:flowerBattle.targetVote.status.submitted"),
+              t(`game:teams.${flowerBattleVote.targetTeam}`)]
+        toast.success(confirmation.join(" · "), { id: `flower-vote-${gameIdParam}` })
       }
 
       setPlayer(player)

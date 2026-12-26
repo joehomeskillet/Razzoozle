@@ -28,7 +28,7 @@ export function ExperiencePauseNotice({ onResume }: Props) {
 
   return (
     <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-4">
-      <div className="pointer-events-auto flex max-w-4xl flex-col items-center gap-5 rounded-theme border border-hairline bg-surface p-6 text-center text-field-ink shadow-[var(--shadow-flat)] [@media(height<34rem)]:p-4 md:p-10">
+      <div className="pointer-events-auto flex max-w-4xl flex-col items-center gap-5 rounded-theme border border-hairline bg-surface p-6 text-center text-field-ink shadow-flat [@media(height<34rem)]:p-4 md:p-10">
         <div role="status" className="flex flex-col items-center gap-4">
           <Pause className="size-14 [@media(height<34rem)]:hidden md:size-20" aria-hidden />
           <p className="text-3xl font-bold wrap-anywhere md:text-4xl lg:text-5xl">

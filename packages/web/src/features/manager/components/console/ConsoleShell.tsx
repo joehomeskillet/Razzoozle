@@ -464,13 +464,13 @@ const ConsoleShell = ({
           // `console-shell` pins the brand tokens to fixed values (tokens.css) so an
           // active skeleton/theme never recolors the admin console — it stays a
           // stable workspace regardless of the player-facing theme.
-          "console-shell animate-shell-in z-10 m-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface-2)] shadow-lg sm:m-3",
+          "console-shell animate-shell-in z-10 m-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-theme bg-surface-2 shadow-lg sm:m-3",
           className,
         )}
       >
         {/* ── Branded header band (spec §2 differentiation move) ───────────── */}
         <header
-          className="flex shrink-0 items-center gap-x-2 gap-y-2 border-b border-[var(--line)] bg-surface px-3 py-3 sm:flex-wrap sm:gap-x-4 sm:px-6"
+          className="flex shrink-0 items-center gap-x-2 gap-y-2 border-b border-line bg-surface px-3 py-3 sm:flex-wrap sm:gap-x-4 sm:px-6"
         >
           {!isDesktop && (
             <Dialog.Trigger asChild>
@@ -488,7 +488,7 @@ const ConsoleShell = ({
             </Dialog.Trigger>
           )}
           <div className="flex min-w-0 items-center gap-3 max-sm:flex-1">
-            <div className="flex min-w-0 items-center gap-2 font-bold text-[var(--ink)]">
+            <div className="flex min-w-0 items-center gap-2 font-bold text-ink">
               {brand}
             </div>
           </div>
@@ -554,12 +554,12 @@ const ConsoleShell = ({
                       onPointerDown={() => setMenuPointer(true)}
                       onKeyDownCapture={() => setMenuPointer(false)}
                       // Portaled out of the shell: re-pin the console tokens.
-                      className="console-shell animate-menu-in z-50 min-w-52 overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]"
+                      className="console-shell animate-menu-in z-50 min-w-52 overflow-hidden rounded-lg border border-hairline bg-surface p-1 shadow-flat"
                     >
                       {adminSections.map((section, index) => (
                         <div
                           key={section.labelKey ?? `admin-group-${index}`}
-                          className={clsx(index > 0 && "mt-1 border-t border-[var(--line)] pt-1")}
+                          className={clsx(index > 0 && "mt-1 border-t border-line pt-1")}
                         >
                           {section.labelKey && (
                             <DropdownMenu.Label className="px-2 py-1.5 text-xs font-semibold tracking-wide text-ink-medium uppercase">
@@ -617,7 +617,7 @@ const ConsoleShell = ({
             // scrollPaddingBottom / pb-20 clearance for ActionFooter overlay.
             className={clsx(
               "console-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-4 sm:p-6",
-              "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+              "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary",
             )}
           >
             <div key={activeKey} className="flex min-h-0 flex-1 animate-tab-in flex-col">
@@ -634,10 +634,10 @@ const ConsoleShell = ({
         <Dialog.Content
           aria-describedby={undefined}
           // Portaled out of the shell: re-pin the console tokens.
-          className="console-shell data-[state=open]:animate-drawer-in data-[state=closed]:animate-drawer-out fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col gap-3 bg-[var(--surface)] p-3 shadow-xl focus-visible:outline-none"
+          className="console-shell data-[state=open]:animate-drawer-in data-[state=closed]:animate-drawer-out fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col gap-3 bg-surface p-3 shadow-xl focus-visible:outline-none"
         >
           <div className="flex items-center justify-between px-1">
-            <Dialog.Title className="text-sm font-semibold text-[var(--ink-muted)]">
+            <Dialog.Title className="text-sm font-semibold text-ink-muted">
               {t("manager:aria.navTitle", { defaultValue: "Navigation" })}
             </Dialog.Title>
             <Dialog.Close asChild>

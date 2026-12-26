@@ -133,7 +133,7 @@ describe("ActionFooterHostSlot (SSR markup)", () => {
     )
     const headerClass = /<header[^>]*class="([^"]+)"/.exec(shellHtml)?.[1]
 
-    expect(footerHtml).toContain("bg-[var(--surface)]")
+    expect(footerHtml).toContain("bg-surface")
     expect(footerHtml).not.toContain("bg-gradient-to-r")
     expect(headerClass?.split(" ")).toContain("bg-surface")
     expect(headerClass).not.toContain("gradient")
@@ -141,8 +141,8 @@ describe("ActionFooterHostSlot (SSR markup)", () => {
     expect(shellHtml).toContain('aria-label="Manager"')
     expect(shellHtml).not.toContain(">Manager<")
     expect(footerHtml).toContain("border-t")
-    expect(footerHtml).toContain("border-[var(--line)]")
-    expect(footerHtml).toContain("shadow-[var(--shadow-flat)]")
+    expect(footerHtml).toContain("border-line")
+    expect(footerHtml).toContain("shadow-flat")
     expect(footerHtml).toContain("env(safe-area-inset-bottom)")
     // Empty slot is display:none, so it takes no space. min-h still sizes a
     // populated row.

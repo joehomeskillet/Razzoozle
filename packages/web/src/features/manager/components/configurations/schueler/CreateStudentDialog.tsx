@@ -83,7 +83,7 @@ const CreateStudentDialog = ({
       scrollable
     >
       <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-            <p className="text-sm text-[var(--ink-subtle)]">
+            <p className="text-sm text-ink-subtle">
               {t("manager:schueler.createDescription")}
             </p>
 
@@ -151,19 +151,19 @@ const CreateStudentDialog = ({
             </div>
 
             <div>
-              <p className="text-sm font-medium text-[var(--ink-muted)]">
+              <p className="text-sm font-medium text-ink-muted">
                 {t("manager:schueler.selectClasses")}
               </p>
               {classes.length === 0 ? (
-                <p className="mt-1 text-sm text-[var(--ink-subtle)]">
+                <p className="mt-1 text-sm text-ink-subtle">
                   {t("manager:schueler.noClasses")}
                 </p>
               ) : (
-                <div className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-[var(--radius-theme)] border border-[var(--border-hairline)] p-2">
+                <div className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-theme border border-hairline p-2">
                   {classes.map((c) => (
                     <label
                       key={c.id}
-                      className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-sm text-[var(--ink-muted)] hover:bg-[var(--surface-2)]"
+                      className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-sm text-ink-muted hover:bg-surface-2"
                     >
                       <Checkbox
                         checked={selectedClassIds.includes(c.id)}

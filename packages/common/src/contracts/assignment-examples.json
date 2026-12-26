@@ -74,6 +74,9 @@
   },
   "login": {
     "request": {
+      "headers": {
+        "x-assignment-state": "2"
+      },
       "params": {
         "id": "0123456789abcdef0123456789abcdef"
       },
@@ -101,6 +104,7 @@
           },
           "state": "open",
           "deadline": 1800291600000,
+          "showSolutions": true,
           "outcomes": [],
           "open": null
         },
@@ -126,6 +130,7 @@
           },
           "state": "open",
           "deadline": 1800291600000,
+          "showSolutions": true,
           "outcomes": [],
           "open": {
             "attemptId": 19,
@@ -227,6 +232,7 @@
           },
           "state": "closed",
           "deadline": 1800291600000,
+          "showSolutions": true,
           "outcomes": [
             {
               "attemptId": 19,
@@ -234,6 +240,7 @@
               "score": 1000,
               "maxScore": 1000,
               "correctCount": 1,
+              "partialCount": 0,
               "scoredCount": 1,
               "answeredCount": 2,
               "questionCount": 2,
@@ -265,6 +272,7 @@
           },
           "state": "open",
           "deadline": 1800291600000,
+          "showSolutions": true,
           "outcomes": [
             {
               "attemptId": 19,
@@ -272,6 +280,7 @@
               "score": 1000,
               "maxScore": 1000,
               "correctCount": 1,
+              "partialCount": 0,
               "scoredCount": 1,
               "answeredCount": 2,
               "questionCount": 2,
@@ -284,6 +293,7 @@
               "score": 1000,
               "maxScore": 1000,
               "correctCount": 1,
+              "partialCount": 0,
               "scoredCount": 1,
               "answeredCount": 2,
               "questionCount": 2,
@@ -342,6 +352,9 @@
   },
   "session": {
     "request": {
+      "headers": {
+        "x-assignment-state": "2"
+      },
       "params": {
         "id": "0123456789abcdef0123456789abcdef"
       }
@@ -363,6 +376,7 @@
           },
           "state": "open",
           "deadline": 1800291600000,
+          "showSolutions": true,
           "outcomes": [],
           "open": null
         },
@@ -386,6 +400,7 @@
           },
           "state": "open",
           "deadline": 1800291600000,
+          "showSolutions": true,
           "outcomes": [],
           "open": {
             "attemptId": 19,
@@ -485,6 +500,7 @@
           },
           "state": "closed",
           "deadline": 1800291600000,
+          "showSolutions": true,
           "outcomes": [
             {
               "attemptId": 19,
@@ -492,6 +508,7 @@
               "score": 1000,
               "maxScore": 1000,
               "correctCount": 1,
+              "partialCount": 0,
               "scoredCount": 1,
               "answeredCount": 2,
               "questionCount": 2,
@@ -521,6 +538,7 @@
           },
           "state": "open",
           "deadline": 1800291600000,
+          "showSolutions": true,
           "outcomes": [
             {
               "attemptId": 19,
@@ -528,6 +546,7 @@
               "score": 1000,
               "maxScore": 1000,
               "correctCount": 1,
+              "partialCount": 0,
               "scoredCount": 1,
               "answeredCount": 2,
               "questionCount": 2,
@@ -540,6 +559,7 @@
               "score": 1000,
               "maxScore": 1000,
               "correctCount": 1,
+              "partialCount": 0,
               "scoredCount": 1,
               "answeredCount": 2,
               "questionCount": 2,
@@ -777,6 +797,9 @@
       "params": {
         "id": "0123456789abcdef0123456789abcdef"
       },
+      "headers": {
+        "x-assignment-state": "2"
+      },
       "body": {
         "attemptId": 19
       }
@@ -798,6 +821,7 @@
             "score": 1000,
             "maxScore": 1000,
             "correctCount": 1,
+            "partialCount": 0,
             "scoredCount": 1,
             "answeredCount": 2,
             "questionCount": 2,
@@ -866,6 +890,7 @@
             "score": 1000,
             "maxScore": 1000,
             "correctCount": 1,
+            "partialCount": 0,
             "scoredCount": 1,
             "answeredCount": 2,
             "questionCount": 2,
@@ -1100,6 +1125,9 @@
     "request": {
       "params": {
         "id": "0123456789abcdef0123456789abcdef"
+      },
+      "headers": {
+        "x-assignment-state": "2"
       }
     },
     "success": [
@@ -1153,6 +1181,7 @@
                   "score": 1000,
                   "maxScore": 1000,
                   "correctCount": 1,
+                  "partialCount": 0,
                   "scoredCount": 1,
                   "answeredCount": 2,
                   "questionCount": 2,
