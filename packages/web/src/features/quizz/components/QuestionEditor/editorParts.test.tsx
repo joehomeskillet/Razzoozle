@@ -218,6 +218,12 @@ it.each([["correct", "0,75", 0.75], ["tolerance", "0,5", 0.5]] as const)("reads 
   expect(input().value).toBe(String(value))
 })
 
+it("shows a tiny stored tolerance as the decimal number the field accepts", () => {
+  mountEditor(<QuestionEditorMathe />, [stored("mathematik", { correct: -0.75, tolerance: 1e-7 })])
+  expect(find((p) => p["data-testid"] === "mathe-correct")).toMatchObject({ value: "-0.75", "aria-invalid": false })
+  expect(find((p) => p["data-testid"] === "mathe-tolerance")).toMatchObject({ value: "0.0000001", "aria-invalid": false })
+})
+
 it.each([
   ["the field that was not there before", ["a"], ["a", "b", "c"], "b"],
   ["the entry field, which is used again", ["entry"], ["a", "entry"], "entry"],

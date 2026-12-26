@@ -10,14 +10,17 @@ const REJECT_DECIMALS = -1
 
 export type MatheFieldError = "required" | "negative" | "range" | null
 
-/** Empty stays empty. A finite number is stored; anything else is rejected. */
+/** Number() alone would also take 0x10 or 1e3, which nobody types as a solution. */
+const parseDecimal = (text: string) =>
+  /^[+-]?(\d+\.?\d*|\.\d+)$/.test(text) ? Number(text) : Number.NaN
+
+/** Empty stays empty. A decimal number is stored; anything else is rejected. */
 export function parseMatheCorrect(raw: string): {
   value: number | undefined
   error: MatheFieldError
 } {
   const trimmed = raw.trim()
-  if (trimmed === "") return { value: undefined, error: "required" }
-  const value = Number(trimmed)
+  const value = parseDecimal(trimmed)
   if (!Number.isFinite(value)) return { value: undefined, error: "required" }
   return { value, error: null }
 }
@@ -28,8 +31,7 @@ export function parseMatheTolerance(raw: string): {
   error: MatheFieldError
 } {
   const trimmed = raw.trim()
-  if (trimmed === "") return { value: undefined, error: "required" }
-  const value = Number(trimmed)
+  const value = parseDecimal(trimmed)
   if (!Number.isFinite(value)) return { value: undefined, error: "required" }
   if (value < 0) return { value, error: "negative" }
   return { value, error: null }
@@ -50,8 +52,9 @@ export function parseMatheDecimals(raw: string): {
   return { value, error: null }
 }
 
+/** String() writes very small and very large numbers with an exponent. */
 const fieldText = (value: number | undefined) =>
-  value == null ? "" : String(value)
+  value == null ? "" : value.toLocaleString("en", { useGrouping: false, maximumFractionDigits: 20 })
 
 const QuestionEditorMathe = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
