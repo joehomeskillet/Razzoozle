@@ -4,7 +4,7 @@ import type { ButtonHTMLAttributes } from "react"
 
 export interface NavItemProps
   extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> {
-  /** Lucide icon component (rendered filled-ish when active via stroke weight). */
+  /** Drawer icon, with the same stroke in every state. */
   icon: LucideIcon
   /** Visible label (already translated by the caller). */
   label: string
@@ -12,20 +12,22 @@ export interface NavItemProps
   count?: number
   /** Active = the currently shown tab/section. */
   active?: boolean
-  /**
-   * Horizontal layout = top tab-bar (mobile). Vertical (default) = left rail.
-   * Controls where the active accent marker sits (left-border vs underline).
-   */
+  /** Horizontal = desktop header. Vertical (default) = mobile drawer. */
   orientation?: "vertical" | "horizontal"
 }
+
+// Override the ghost button hover fill on the gear and profile too.
+export const navItemState = (active: boolean) =>
+  active
+    ? "console-nav-current bg-surface-4 text-ink hover:bg-surface-4"
+    : "text-ink-medium hover:bg-transparent not-disabled:not-aria-disabled:hover:text-ink"
 
 /**
  * A single console-nav entry. Used by `ConsoleShell` inside a roving
  * `role="tablist"` — so it is a `role="tab"` and the parent owns arrow-key focus
  * management (this component only reflects state + fires onClick).
  *
- * Active treatment (spec §2/§3): accent left-border (rail) or underline (tabs) +
- * `--accent-tint` background + accent-colored, heavier-stroked icon.
+ * Only the current destination gets a neutral surface. Hover darkens the ink.
  * Presentational only; all strings are passed in.
  */
 const NavItem = ({
@@ -50,48 +52,21 @@ const NavItem = ({
       // item is active.
       tabIndex={active ? 0 : -1}
       className={clsx(
-        "relative flex min-h-11 items-center gap-3 rounded-[var(--radius-theme)] text-sm font-semibold transition-colors duration-150",
-        "focus-visible:outline-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2",
+        "relative flex min-h-11 items-center gap-3 rounded-theme text-sm font-semibold transition-colors duration-150",
+        "focus-visible:outline-brand-primary focus-visible:outline-2 focus-visible:-outline-offset-2",
         isVertical
           ? "w-full px-3 py-2.5 text-left"
           : "shrink-0 flex-col justify-center px-2.5 py-2 sm:flex-row",
-        active
-          ? "bg-accent-tint text-accent-contrast"
-          : "text-ink-medium enabled:not-aria-disabled:hover:bg-surface-2",
+        navItemState(active),
         className,
       )}
       {...buttonProps}
     >
-      {/* Active accent marker — left-border on the rail, underline on the tab-bar.
-          Decorative (state is conveyed by aria-selected + color + weight). */}
-      {active && (
-        <span
-          aria-hidden
-          className={clsx(
-            "absolute rounded-full bg-[var(--accent-contrast)]",
-            isVertical
-              ? "top-1.5 bottom-1.5 left-0 w-1"
-              : "inset-x-2 bottom-0 h-0.5 animate-tab-marker",
-          )}
-        />
-      )}
-
       {/* Icons only on the vertical rail/drawer. The horizontal top strip is
           labels-only: seven icon+label tabs overflowed the 1280px header with
           German labels, and a text tab strip reads calmer in the header band.
           The Drawer keeps its icons for scanability. */}
-      {isVertical && (
-        <Icon
-          aria-hidden
-          className={clsx(
-            "size-5 shrink-0",
-            active
-              ? "text-accent-contrast"
-              : "text-ink-medium",
-          )}
-          strokeWidth={active ? 2.6 : 2}
-        />
-      )}
+      {isVertical && <Icon aria-hidden className="size-5 shrink-0" />}
 
       <span className={clsx("min-w-0 flex-1 truncate", !isVertical && "sm:flex-none")}>
         {label}
@@ -104,10 +79,7 @@ const NavItem = ({
       <span
         aria-live="polite"
         className={clsx(
-          "inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-bold tabular-nums",
-          active
-            ? "bg-[var(--accent-contrast)] text-white" // token-ok: white-on-accent-contrast, AA per tokens.css §design.md
-            : "bg-surface-4 text-ink-muted",
+          "inline-flex min-w-5 items-center justify-center rounded-full bg-surface-3 px-1.5 py-0.5 text-xs font-semibold text-ink-muted tabular-nums",
           !isVertical && hasBadge && "absolute -top-0.5 -right-0.5 sm:static",
           !hasBadge && "sr-only",
         )}

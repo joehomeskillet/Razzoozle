@@ -17,7 +17,7 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 import Button from "@razzoozle/web/components/Button"
-import NavItem from "@razzoozle/web/features/manager/components/console/NavItem"
+import NavItem, { navItemState } from "@razzoozle/web/features/manager/components/console/NavItem"
 import SubGroup from "@razzoozle/web/features/manager/components/console/SubGroup"
 import "@razzoozle/web/features/manager/components/console/tokens.css"
 import {
@@ -252,6 +252,9 @@ const ConsoleShell = ({
   const panelRef = useRef<HTMLDivElement>(null)
   const isDesktop = useIsDesktopNav()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  // Radix moves focus on pointer hover and restores it on close. Both can match :focus-visible.
+  const [menuPointer, setMenuPointer] = useState(false)
+  const menuFocus = menuPointer && "focus-visible:outline-none"
 
   useEffect(() => useManagerStore.subscribe((state, previous) => {
     if (previous.token && !state.token) resetListMotion()
@@ -478,7 +481,7 @@ const ConsoleShell = ({
                 aria-label={t("manager:aria.openNav", {
                   defaultValue: "Open navigation",
                 })}
-                className="text-[var(--ink-subtle)] hover:text-[var(--ink)]"
+                className={navItemState(false)}
               >
                 <Menu className="size-5" aria-hidden />
               </Button>
@@ -533,28 +536,23 @@ const ConsoleShell = ({
                       type="button"
                       aria-label={adminMenuLabel}
                       title={adminMenuLabel}
+                      onPointerDown={() => setMenuPointer(true)}
+                      onKeyDown={() => setMenuPointer(false)}
+                      onBlur={() => setMenuPointer(false)}
                       aria-current={isAdminActive ? "page" : undefined}
                       data-active={isAdminActive ? "true" : undefined}
-                      className={
-                        isAdminActive
-                          ? // Match Profile / NavItem active treatment.
-                            "bg-accent-tint text-accent-contrast " +
-                              "hover:bg-accent-tint active:bg-accent-tint " +
-                              "ring-2 ring-[var(--accent-contrast)]/35"
-                          : undefined
-                      }
+                      className={clsx(navItemState(isAdminActive), menuFocus)}
                     >
-                      <Settings
-                        className="size-5"
-                        strokeWidth={isAdminActive ? 2.6 : 2}
-                        aria-hidden
-                      />
+                      <Settings className="size-5" aria-hidden />
                     </Button>
                   </DropdownMenu.Trigger>
                   <DropdownMenu.Portal>
                     <DropdownMenu.Content
                       align="end"
                       sideOffset={4}
+                      onPointerMove={menuPointer ? undefined : () => setMenuPointer(true)}
+                      onPointerDown={() => setMenuPointer(true)}
+                      onKeyDownCapture={() => setMenuPointer(false)}
                       // Portaled out of the shell: re-pin the console tokens.
                       className="console-shell animate-menu-in z-50 min-w-52 overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]"
                     >
@@ -577,19 +575,14 @@ const ConsoleShell = ({
                                 // Radix closes the menu on select; do not
                                 // manage open state manually.
                                 onSelect={() => onSelect(item.key)}
+                                aria-current={itemActive ? "page" : undefined}
                                 className={clsx(
-                                  "flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
-                                  "focus:bg-[var(--surface-3)] data-[highlighted]:bg-[var(--surface-3)]",
-                                  itemActive
-                                    ? "bg-accent-tint text-accent-contrast"
-                                    : "text-[var(--ink-medium)]",
+                                  "flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary",
+                                  navItemState(itemActive),
+                                  menuFocus,
                                 )}
                               >
-                                <Icon
-                                  className="size-4 shrink-0"
-                                  strokeWidth={itemActive ? 2.6 : 2}
-                                  aria-hidden
-                                />
+                                <Icon className="size-4 shrink-0" aria-hidden />
                                 <span className="min-w-0 flex-1 truncate">
                                   {item.label}
                                 </span>
@@ -653,7 +646,7 @@ const ConsoleShell = ({
                 variant="ghost"
                 size="icon"
                 aria-label={t("common:close")}
-                className="text-[var(--ink-subtle)] hover:text-[var(--ink)]"
+                className={navItemState(false)}
               >
                 <X className="size-5" aria-hidden />
               </Button>

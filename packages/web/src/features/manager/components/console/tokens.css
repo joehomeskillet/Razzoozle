@@ -1,15 +1,11 @@
 /*
  * Admin-console derived theme tokens (2026 redesign).
  *
- * These are NOT a parallel theming system: they are *derived* from the existing
- * runtime-themed `--color-primary` (set on <html> by features/theme/apply.ts).
- * `color-mix()` re-evaluates at paint time, so when the Design tab changes the
- * primary, these track it automatically — no JS, no duplicated source of truth.
+ * ConsoleShell.tsx imports these tokens for the shell and its portals.
+ * The console derives its accents from the pinned primary below.
  *
- * Import side-effect from ConsoleShell.tsx. Consumed via the Tailwind arbitrary
- * value classes `bg-[var(--accent-tint)]` / `text-[var(--accent-contrast)]`.
- *
- *   --accent-tint     : soft wash for active nav rows + the header band.
+ *   --accent-tint     : bg-accent-tint for selected rows and in-page tabs.
+ *                       Main navigation uses neutral surfaces and ink (D4).
  *   --accent-contrast : the accent darkened just enough that white text and the
  *                       filled icons/checks stay AA-legible even when the themed
  *                       primary is a light color (e.g. #ff9900 ~2.6:1 on white).
@@ -19,7 +15,7 @@
  *   --status-online-bg / --status-online-text : player present (WCAG AA ≥4.5:1).
  *   --status-offline-bg / --status-offline-text : player absent (WCAG AA ≥4.5:1).
  *   --status-pending-bg / --status-pending-text : session initializing (WCAG AA ≥4.5:1).
- *   Consumed via `bg-[var(--status-online-bg)] text-[var(--status-online-text)]` etc.
+ *   Consumed via `bg-status-online-bg text-status-online-text` etc.
  *   Note: --state-wrong-soft (used in D4 destructive hover) is pinned in index.css:71.
  */
 /*
@@ -68,5 +64,19 @@
   .console-shell {
     --accent-tint: rgb(239 231 253);
     --accent-contrast: rgb(76 39 144);
+  }
+}
+
+/* Keep selection distinct from the keyboard outline in the user's palette. */
+@media (forced-colors: active) {
+  .console-nav-current {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+    color: Canvas;
+    /* The pending count keeps the normal system contrast. */
+    --surface-3: Canvas;
+    --ink-muted: CanvasText;
+    outline-color: Canvas;
+    outline-offset: -4px;
   }
 }

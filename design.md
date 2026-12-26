@@ -286,7 +286,7 @@ The admin console is the **backstage manifestation** of the same flat design lan
 
 **RUNTIME-themeable vs PINNED.** Two classes of token within the console:
 
-- **RUNTIME-themeable (elsewhere in app):** `--accent-tint`, `--accent-contrast` auto-derive from the themed `--color-primary` on the stage. **Inside `.console-shell`**, these re-derive from the **pinned primary `#7c3aed`** instead, staying amber even when the design tab recolors the game.
+- **RUNTIME-themeable (elsewhere in app):** `--accent-tint`, `--accent-contrast` auto-derive from the themed `--color-primary` on the stage. **Inside `.console-shell`**, these derive from the **pinned primary** and stay violet even when the design tab recolors the game.
 - **STATIC (`:root`-only, never themed):** Ink family, surface family, line, ring-selected, state colors. The `.console-shell` mechanism does NOT re-pin these — they remain the console's light palette everywhere.
 
 #### Brand / Fields (Console-Pinned)
@@ -297,8 +297,8 @@ The admin console is the **backstage manifestation** of the same flat design lan
 | `--primary-contrast-text` (pinned) | white | Label on the console's pinned primary fill. |
 | `--color-secondary` (pinned) | `#2e1065` (fixed in `.console-shell`) | Dark ink, headings. **NOT themed.** |
 | `--color-accent` (pinned) | `#ff9900` (fixed in `.console-shell`) | Amber accent default. **NOT themed.** Use ink/contrast text on fills; white-on-amber violates §2 Guardrail #5. ⚠️ |
-| `--accent-tint` | `color-mix(in srgb, var(--color-primary), white 88%)` | Soft wash for active nav rows. Header and footer stay flat on `--surface`. Re-derived from pinned primary. |
-| `--accent-contrast` | `color-mix(in srgb, color-mix(in srgb, var(--color-primary), black 34%), #1f2937 12%)` | Darkened primary for white text + icon legibility on nav fills. Re-derived from pinned primary. |
+| `--accent-tint` | `color-mix(in srgb, var(--color-primary), white 88%)` | Soft wash for selected list rows, filters and in-page tabs. Main navigation uses neutral surfaces (D4). Header and footer stay flat on `--surface`. |
+| `--accent-contrast` | `color-mix(in srgb, color-mix(in srgb, var(--color-primary), black 34%), #1f2937 12%)` | Darkened primary for legible text and icons on accent fills. Re-derived from pinned primary. |
 
 #### Surfaces / Line (Console Palette)
 
@@ -351,7 +351,8 @@ Pattern: always pair `-bg` with `-text`; never white text. `--status-*` replaces
 | Textlink | Unterstreichung `hover:underline`. |
 | Destruktive Konsolenaktion | Im Normalzustand `bg-status-offline-bg text-status-offline-text`, im Hover `hover:bg-danger-hover` im Konsolenscope. |
 | Destruktive Aktion auf der Spielbühne | `bg-button-danger` mit geprüftem Textkontrast, im Hover `hover:bg-danger-hover` im Spielscope. |
-| Listenzeile, Tab und auswählbarer Knopf | Unausgewählt neutraler `hover:bg-surface-2`. Ausgewählt bleibt `bg-accent-tint` mit persistentem Indikator. |
+| Listenzeile, Tab und auswählbarer Knopf ausserhalb der Hauptnavigation | Unausgewählt neutraler `hover:bg-surface-2`. Ausgewählt bleibt `bg-accent-tint` mit persistentem Indikator. |
+| Hauptnavigation der Konsole (Kopfleiste, Profil, Zahnrad mit Menü und mobile Schublade) | Ohne Auswahl `text-ink-medium` auf transparenter Fläche. Beim Überfahren wird nur die Schrift oder das Symbol dunkler (`hover:text-ink`). Die Auswahl behält `bg-surface-4 text-ink`, auch beim Überfahren. Keine Balken, Ringe oder Schatten. Die Zahl bleibt `bg-surface-3 text-ink-muted`. Bei erzwungenen Farben kehrt die Auswahl die Systemfarben von Text und Fläche um. |
 | Spielantwort | `hover:shadow-flat` bei unveränderten Antwortfarben und Antwortindikatoren. |
 | Statusknopf | Statusfarben beibehalten, im Hover nur den Rahmen hervorheben, zum Beispiel mit `hover:border-status-online-text`. |
 | Gesperrter Knopf | Feste Darstellung und `cursor-not-allowed`. In der Konsole sind gesperrte Primär- und Fussleistenknöpfe ruhig grau (`bg-surface-3 text-ink-medium`), ohne gestrichelten Rahmen. Grund bei Bedarf per Fokus oder Tap zeigen. |
