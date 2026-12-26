@@ -138,12 +138,12 @@ async fn roster_login_refusals_pin_lock_and_teacher_unlock() {
         "invalid_request",
     )
     .await;
-    for _ in 0..5 {
+    for code in ["invalid", "invalid", "invalid", "invalid", "locked"] {
         c.error(
             "login",
             "",
             json!({"studentId": f.student, "pin": "wrong"}),
-            "invalid",
+            code,
         )
         .await;
     }
