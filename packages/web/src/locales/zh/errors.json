@@ -370,5 +370,38 @@
   "themeRevision": {
     "notFound": "找不到此主题版本。",
     "restoreFailed": "无法恢复此主题版本。"
+  },
+  "assignments": {
+    "classRequired": "请选择班级。",
+    "class_empty": "这班还没有学生。",
+    "class_inactive": "该班级已停用。",
+    "class_not_found": "找不到该班级。",
+    "quiz_not_found": "找不到此测验。",
+    "deadline_in_past": "截止时间必须晚于当前时间。",
+    "invalidTime": "该日期不存在此时刻。",
+    "attempts_out_of_range": "请选择 1 到 20 次尝试，或选“不限”。",
+    "id_conflict": "此作业编号已在使用。",
+    "createFailed": "无法创建作业。",
+    "saveFailed": "无法保存更改。",
+    "listFailed": "无法加载作业。",
+    "hasAssignments": "此测验下有作业。请先在“结果 › 作业”中删除作业。",
+    "assignment_open": "此测验目前已布置为作业。",
+    "invalid": "登录失败，请检查姓名和 PIN。",
+    "locked": "尝试次数过多。请等待 {{seconds}} 秒，或询问老师。",
+    "unavailable": "此作业暂不可用，请询问老师。",
+    "emptyRoster": "此班级尚未添加学生。",
+    "not_found": "找不到此作业。",
+    "rate_limited": "请稍等片刻后重试。",
+    "login_required": "请重新登录。你的答案已保存。",
+    "assignment_closed": "已截止。你此前保存的答案仍然有效。",
+    "attempt_limit": "你已用完所有尝试次数。",
+    "attempt_empty": "请先回答一道题。",
+    "attempt_not_found": "找不到这次尝试。",
+    "invalid_request": "操作未成功。",
+    "internal": "操作未成功。",
+    "unauthorized": "请登录控制台。",
+    "answerNotSent": "发送失败，请检查网络连接。",
+    "notSubmitted": "尚未提交",
+    "submitConnection": "答案已保存，请检查网络连接。"
   }
 }

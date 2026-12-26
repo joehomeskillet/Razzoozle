@@ -370,5 +370,38 @@
   "themeRevision": {
     "notFound": "This design revision was not found.",
     "restoreFailed": "Could not restore the design revision."
+  },
+  "assignments": {
+    "classRequired": "Choose a class.",
+    "class_empty": "There are no students in this class yet.",
+    "class_inactive": "This class is inactive.",
+    "class_not_found": "This class could not be found.",
+    "quiz_not_found": "This quiz could not be found.",
+    "deadline_in_past": "The deadline must be in the future.",
+    "invalidTime": "This time does not exist on that date.",
+    "attempts_out_of_range": "Choose 1 to 20 attempts or Unlimited.",
+    "id_conflict": "This assignment ID is already in use.",
+    "createFailed": "The assignment could not be created.",
+    "saveFailed": "The change could not be saved.",
+    "listFailed": "Assignments could not be loaded.",
+    "hasAssignments": "This quiz has assignments. Delete them first under Results › Assignments.",
+    "assignment_open": "This quiz is currently assigned to a class.",
+    "invalid": "That didn’t work. Check your name and PIN.",
+    "locked": "Too many attempts. Wait {{seconds}} seconds or ask your teacher.",
+    "unavailable": "This assignment is unavailable right now. Ask your teacher.",
+    "emptyRoster": "Nobody has been added to this class yet.",
+    "not_found": "This assignment could not be found.",
+    "rate_limited": "Wait a moment and try again.",
+    "login_required": "Please sign in again. Your answers are saved.",
+    "assignment_closed": "The deadline has passed. The answers you’ve saved so far count.",
+    "attempt_limit": "You’ve used all your attempts.",
+    "attempt_empty": "Answer a question first.",
+    "attempt_not_found": "This attempt could not be found.",
+    "invalid_request": "That didn’t work.",
+    "internal": "That didn’t work.",
+    "unauthorized": "Please sign in to the console.",
+    "answerNotSent": "Not sent. Check your connection.",
+    "notSubmitted": "Not submitted yet",
+    "submitConnection": "Your answers are saved. Check your connection."
   }
 }

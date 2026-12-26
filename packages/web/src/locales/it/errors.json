@@ -370,5 +370,38 @@
   "themeRevision": {
     "notFound": "Questa versione del tema non è stata trovata.",
     "restoreFailed": "Impossibile ripristinare questa versione del tema."
+  },
+  "assignments": {
+    "classRequired": "Scegli una classe.",
+    "class_empty": "Non ci sono ancora alunni in questa classe.",
+    "class_inactive": "Questa classe è disattivata.",
+    "class_not_found": "Questa classe non è stata trovata.",
+    "quiz_not_found": "Questo quiz non è stato trovato.",
+    "deadline_in_past": "La scadenza deve essere futura.",
+    "invalidTime": "Questo orario non esiste in quella data.",
+    "attempts_out_of_range": "Scegli da 1 a 20 tentativi oppure Illimitati.",
+    "id_conflict": "Questo identificativo del compito è già in uso.",
+    "createFailed": "Impossibile creare il compito.",
+    "saveFailed": "Impossibile salvare la modifica.",
+    "listFailed": "Impossibile caricare i compiti.",
+    "hasAssignments": "Questo quiz ha dei compiti. Eliminali prima in Risultati › Compiti.",
+    "assignment_open": "Questo quiz è attualmente assegnato come compito.",
+    "invalid": "Non ha funzionato. Controlla il nome e il PIN.",
+    "locked": "Troppi tentativi. Aspetta {{seconds}} secondi o chiedi a chi ti insegna.",
+    "unavailable": "Questo compito non è al momento disponibile. Chiedi a chi ti insegna.",
+    "emptyRoster": "Non c’è ancora nessuno in questa classe.",
+    "not_found": "Questo compito non è stato trovato.",
+    "rate_limited": "Aspetta un momento e riprova.",
+    "login_required": "Accedi di nuovo. Le tue risposte sono salvate.",
+    "assignment_closed": "La scadenza è passata. Contano le risposte che hai salvato finora.",
+    "attempt_limit": "Hai usato tutti i tentativi.",
+    "attempt_empty": "Rispondi prima a una domanda.",
+    "attempt_not_found": "Questo tentativo non è stato trovato.",
+    "invalid_request": "Non ha funzionato.",
+    "internal": "Non ha funzionato.",
+    "unauthorized": "Accedi alla console.",
+    "answerNotSent": "Non inviato. Controlla la connessione.",
+    "notSubmitted": "Non ancora consegnato",
+    "submitConnection": "Le tue risposte sono salvate. Controlla la connessione."
   }
 }

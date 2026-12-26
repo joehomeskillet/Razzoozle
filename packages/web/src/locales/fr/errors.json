@@ -370,5 +370,38 @@
   "themeRevision": {
     "notFound": "Cette version du thème est introuvable.",
     "restoreFailed": "Impossible de restaurer cette version du thème."
+  },
+  "assignments": {
+    "classRequired": "Choisis une classe.",
+    "class_empty": "Il n’y a encore aucun élève dans cette classe.",
+    "class_inactive": "Cette classe est désactivée.",
+    "class_not_found": "Cette classe est introuvable.",
+    "quiz_not_found": "Ce quiz est introuvable.",
+    "deadline_in_past": "La date limite doit être dans le futur.",
+    "invalidTime": "Cette heure n’existe pas à cette date.",
+    "attempts_out_of_range": "Choisis entre 1 et 20 tentatives ou Illimité.",
+    "id_conflict": "Cet identifiant de devoir est déjà utilisé.",
+    "createFailed": "Impossible de créer le devoir.",
+    "saveFailed": "Impossible d’enregistrer la modification.",
+    "listFailed": "Impossible de charger les devoirs.",
+    "hasAssignments": "Ce quiz a des devoirs. Supprime-les d’abord dans Résultats › Devoirs.",
+    "assignment_open": "Ce quiz est actuellement distribué comme devoir.",
+    "invalid": "Ça n’a pas marché. Vérifie ton nom et ton code PIN.",
+    "locked": "Trop de tentatives. Attends {{seconds}} secondes ou demande à ton enseignant.",
+    "unavailable": "Ce devoir est indisponible pour le moment. Demande à ton enseignant.",
+    "emptyRoster": "Personne n’est encore inscrit dans cette classe.",
+    "not_found": "Ce devoir est introuvable.",
+    "rate_limited": "Attends un instant et réessaie.",
+    "login_required": "Reconnecte-toi. Tes réponses sont enregistrées.",
+    "assignment_closed": "La date limite est passée. Tes réponses enregistrées jusqu’ici comptent.",
+    "attempt_limit": "Tu as utilisé toutes tes tentatives.",
+    "attempt_empty": "Réponds d’abord à une question.",
+    "attempt_not_found": "Cette tentative est introuvable.",
+    "invalid_request": "Ça n’a pas marché.",
+    "internal": "Ça n’a pas marché.",
+    "unauthorized": "Connecte-toi à la console.",
+    "answerNotSent": "Non envoyé. Vérifie ta connexion.",
+    "notSubmitted": "Pas encore rendu",
+    "submitConnection": "Tes réponses sont enregistrées. Vérifie ta connexion."
   }
 }

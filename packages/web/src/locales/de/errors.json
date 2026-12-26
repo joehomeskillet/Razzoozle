@@ -370,5 +370,38 @@
   "themeRevision": {
     "notFound": "Diese Designversion wurde nicht gefunden.",
     "restoreFailed": "Die Designversion konnte nicht wiederhergestellt werden."
+  },
+  "assignments": {
+    "classRequired": "Wähle eine Klasse.",
+    "class_empty": "In dieser Klasse ist noch kein Kind.",
+    "class_inactive": "Diese Klasse ist deaktiviert.",
+    "class_not_found": "Diese Klasse wurde nicht gefunden.",
+    "quiz_not_found": "Dieses Quiz wurde nicht gefunden.",
+    "deadline_in_past": "Die Frist muss in der Zukunft liegen.",
+    "invalidTime": "Diese Uhrzeit gibt es an diesem Tag nicht.",
+    "attempts_out_of_range": "Wähle 1 bis 20 Versuche oder «Unbegrenzt».",
+    "id_conflict": "Diese Auftragskennung wird bereits verwendet.",
+    "createFailed": "Auftrag konnte nicht erstellt werden.",
+    "saveFailed": "Änderung konnte nicht gespeichert werden.",
+    "listFailed": "Aufträge konnten nicht geladen werden.",
+    "hasAssignments": "Dieses Quiz hat Aufträge. Lösche zuerst die Aufträge unter Ergebnisse › Aufträge.",
+    "assignment_open": "Dieses Quiz ist gerade als Auftrag ausgeteilt.",
+    "invalid": "Das hat nicht geklappt. Prüfe Namen und PIN.",
+    "locked": "Zu viele Versuche. Warte {{seconds}} Sekunden oder frag deine Lehrperson.",
+    "unavailable": "Dieser Auftrag ist zurzeit nicht verfügbar. Frag deine Lehrperson.",
+    "emptyRoster": "In dieser Klasse ist noch niemand eingetragen.",
+    "not_found": "Dieser Auftrag wurde nicht gefunden.",
+    "rate_limited": "Warte einen Moment und versuche es nochmals.",
+    "login_required": "Bitte melde dich nochmals an. Deine Antworten sind gespeichert.",
+    "assignment_closed": "Die Frist ist abgelaufen. Deine Antworten bis hierhin zählen.",
+    "attempt_limit": "Du hast alle Versuche gebraucht.",
+    "attempt_empty": "Beantworte zuerst eine Frage.",
+    "attempt_not_found": "Dieser Versuch wurde nicht gefunden.",
+    "invalid_request": "Das hat nicht geklappt.",
+    "internal": "Das hat nicht geklappt.",
+    "unauthorized": "Bitte melde dich in der Konsole an.",
+    "answerNotSent": "Nicht gesendet. Prüfe die Verbindung.",
+    "notSubmitted": "Noch nicht abgegeben",
+    "submitConnection": "Deine Antworten sind gespeichert. Prüfe die Verbindung."
   }
 }
