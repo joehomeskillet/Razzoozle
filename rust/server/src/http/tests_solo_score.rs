@@ -679,7 +679,6 @@ async fn parallel_submissions_cannot_exceed_the_limit() {
     fx.cleanup().await;
 }
 
-/// An anonymous caller cannot bypass the assignment by leaving its ID out.
 #[tokio::test]
 #[ignore]
 async fn assignment_metadata_throttles_misses_and_keeps_school_links_open() {
@@ -733,6 +732,7 @@ async fn assignment_metadata_throttles_misses_and_keeps_school_links_open() {
     fx.cleanup().await;
 }
 
+/// An anonymous caller cannot bypass the assignment by leaving its ID out.
 #[tokio::test]
 #[ignore]
 async fn check_answer_keeps_the_solution_back_while_an_assignment_is_open() {
