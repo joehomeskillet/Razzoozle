@@ -16,8 +16,9 @@ import { describe, expect, it, vi } from "vitest"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { value: string }) => {
+    t: (key: string, options?: { value: string; index: number }) => {
       if (key === "manager:result.stats.median") return german.result.stats.median.replace("{{value}}", options!.value)
+      if (key === "manager:result.anonymizedPlayer") return german.result.anonymizedPlayer.replace("{{index}}", String(options?.index))
       if (key === "manager:result.table.answer") {
         return (german.result.table as Record<string, string>)[key.split(".").at(-1)!]
       }
@@ -219,9 +220,11 @@ it("removes result lookup data and masks names from downloads by default", async
   })
   const avatars = { avatar: "avatar-for-Ada", clientId: "ada-id", studentId: "school-id", playerId: "player-id" }
   Object.assign(result.players[0], avatars, { username: "Ada Beispiel" })
+  result.players.push({ username: "Ada Beispiel", playerId: "other-id", rank: 2, points: 0 })
   const [question] = result.questions
   question.submittedBy = "Private submitter"
   Object.assign(question.playerAnswers[0], avatars, { playerName: "Ada Beispiel", answerId: -1, answerText: "[1]" })
+  question.playerAnswers.unshift({ playerName: "Ada Beispiel", playerId: "other-id", answerId: -1, answerText: "[0]" })
   Object.assign(question, { type: "fill-blank", slots: [{ options: ["rot", "blau"], correctIndex: 1 }] })
   result.questions.push({
     ...question,
@@ -261,20 +264,24 @@ it("removes result lookup data and masks names from downloads by default", async
     expect(masked).not.toContain("source-quiz-id")
     expect(masked).not.toContain("school-id")
     expect(masked).not.toContain("player-id")
+    expect(masked).not.toContain("other-id")
     const exported = JSON.parse(masked) as GameResult
     expect(exported.date).toBe("2026-12-24")
-    const alias = exported.players[0].username
-    expect(exported.questions[0].playerAnswers[0].playerName).toBe(alias)
-    expect(exported.recap?.superlatives.map((award) => award.winnerName)).toEqual([alias, "#1"])
+    expect(exported.players.map(({ username }) => username)).toEqual(["Spieler 1", "Spieler 2"])
+    expect(exported.questions[0].playerAnswers.map(({ playerName }) => playerName)).toEqual(["Spieler 2", "Spieler 1"])
+    expect(exported.recap?.superlatives.map((award) => award.winnerName)).toEqual(["—", "#1"])
 
     await click(byLabel("manager:aria.exportQuestionsCsv"))
     const csv = await (createUrl.mock.calls[1][0] as Blob).text()
     expect(csv).not.toContain("Private submitter")
-    expect(csv).toContain('"blau","manager:result.table.yes"')
+    expect(csv).toContain('"Spieler 1","blau","manager:result.table.yes"')
     expect(csv).toContain('"game:confidence.medium",""')
 
     await click(byLabel("manager:result.export.csv"))
-    expect(await (createUrl.mock.calls[2][0] as Blob).text()).not.toContain("Private submitter")
+    const ranking = await (createUrl.mock.calls[2][0] as Blob).text()
+    expect(ranking).not.toContain("Private submitter")
+    expect(ranking).toContain('"Spieler 1"')
+    expect(ranking).toContain('"Spieler 2"')
     expect(filenames).toEqual(["quiz-2026-12-24.json", "quiz-2026-12-24-fragen.csv", "quiz-2026-12-24.csv"])
 
     await click(byLabel("Toggle names"))

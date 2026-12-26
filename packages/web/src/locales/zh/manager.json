@@ -144,6 +144,7 @@
     "noResultsHint": "请调整搜索或日期筛选条件。",
     "showNames": "显示名称",
     "anonymizedPlayer": "玩家 {{index}}",
+    "unassignedPoints": "无法归属",
     "stats": {
       "correctAnswers": "正确答案",
       "playersAnswered": "已作答玩家",

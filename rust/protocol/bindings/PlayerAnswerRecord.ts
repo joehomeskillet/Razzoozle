@@ -4,7 +4,7 @@
  * Per-answer record for a single player on a single question.
  * Part of QuestionResult; tracked during gameplay.
  */
-export type PlayerAnswerRecord = { playerName: string, 
+export type PlayerAnswerRecord = { playerName: string, playerId?: string, 
 /**
  * Single-choice answer index or slider value (may be fractional), or null
  * for no answer / type-answer.
