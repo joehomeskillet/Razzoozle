@@ -67,7 +67,7 @@ const QuizGenSection = ({
             onChange={(event) =>
               setCount(clampQuizCount(Number(event.target.value)))
             }
-            className="h-11 w-full cursor-pointer accent-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+            className="h-11 w-full cursor-pointer accent-brand-primary"
           />
         </LabelRow>
       </div>

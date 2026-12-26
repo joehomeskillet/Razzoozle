@@ -1,3 +1,4 @@
+import { dialogLabel, spacedFormActions } from "../../console/formStyles"
 import { PASSWORD_MIN_LENGTH } from "@razzoozle/common/validators/auth"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
@@ -55,7 +56,7 @@ export default function ResetPasswordDialog({
         <div>
           <label
             htmlFor="reset-user-password"
-            className="mb-1 block text-sm font-medium text-ink-muted"
+            className={dialogLabel}
           >
             {t("manager:users.passwordLabel")}
           </label>
@@ -72,7 +73,7 @@ export default function ResetPasswordDialog({
           />
         </div>
 
-        <div className="mt-2 flex flex-wrap justify-end gap-2">
+        <div className={spacedFormActions}>
           <Button type="button" variant="secondary" onClick={onClose}>
             {t("common:cancel")}
           </Button>

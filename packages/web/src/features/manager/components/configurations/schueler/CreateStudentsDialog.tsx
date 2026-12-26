@@ -1,3 +1,4 @@
+import { fieldLabel, spacedFormActions } from "../../console/formStyles"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import Select from "@razzoozle/web/components/Select"
@@ -139,7 +140,7 @@ const CreateStudentsDialog = ({
             <div>
               <label
                 htmlFor="schueler-create-many-class"
-                className="block text-sm font-medium text-ink-muted"
+                className={fieldLabel}
               >
                 {t("manager:selectQuizz.selectClass")}
               </label>
@@ -181,7 +182,7 @@ const CreateStudentsDialog = ({
             <div>
               <label
                 htmlFor="schueler-create-many-names"
-                className="block text-sm font-medium text-ink-muted"
+                className={fieldLabel}
               >
                 {t("manager:schueler.createManyNames")}
               </label>
@@ -238,7 +239,7 @@ const CreateStudentsDialog = ({
           </>
         )}
 
-        <div className="flex flex-wrap justify-end gap-2 pt-2">
+        <div className={spacedFormActions}>
           {unfinished && !saving && (
             <Button
               type="button"

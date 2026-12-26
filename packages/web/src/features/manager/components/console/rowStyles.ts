@@ -16,6 +16,8 @@
 
 export type ListRowDensity = "compact" | "default"
 
+// Keep 2px for the focus outline without insetting the rows from the search field.
+export const rowListClass = "-mx-0.5 space-y-3 p-0.5"
 export const rowShellBase = "rounded-theme transition-colors"
 export const rowRestState = "bg-surface outline-1 -outline-offset-1 outline-line"
 export const rowShellDensity: Record<ListRowDensity, string> = { default: "p-4", compact: "px-4 py-2" }

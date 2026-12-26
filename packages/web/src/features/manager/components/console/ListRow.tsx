@@ -186,7 +186,7 @@ const ListRow = ({
                     actionClassName,
                   )}
                 >
-                  <Icon className="size-5" aria-hidden />
+                  <Icon aria-hidden />
                   {showLabel && <span>{label}</span>}
                 </Button>
               ),

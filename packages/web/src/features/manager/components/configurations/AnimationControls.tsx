@@ -38,7 +38,6 @@ const SLIDERS: Array<{
 // global CSS), `accent-color` is dropped since we paint the thumb ourselves.
 const RANGE_CLASS = [
   "h-11 w-full cursor-pointer appearance-none bg-transparent",
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
   // WebKit / Blink track + thumb
   "[&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[var(--surface-4)]",
   "[&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[var(--color-primary)] [&::-webkit-slider-thumb]:shadow-sm",
@@ -124,7 +123,7 @@ const AnimationControls = ({ value, onChange }: AnimationControlsProps) => {
           type="button"
           onClick={replay}
         >
-          <RefreshCw className="size-4" aria-hidden />
+          <RefreshCw aria-hidden />
           {t("manager:theme.animation.replay")}
         </Button>
       </div>

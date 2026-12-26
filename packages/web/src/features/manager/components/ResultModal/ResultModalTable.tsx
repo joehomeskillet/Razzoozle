@@ -74,12 +74,11 @@ const ResultModalTable = () => {
           onClick={toggleShowNames}
           variant="secondary"
           size="md"
-          className="font-medium text-[var(--ink-medium)]"
         >
           {showNames ? (
-            <Eye className="size-4 text-[var(--ink-subtle)]" aria-hidden />
+            <Eye aria-hidden />
           ) : (
-            <EyeOff className="size-4 text-[var(--ink-faint)]" aria-hidden />
+            <EyeOff aria-hidden />
           )}
           <span>
             {t("manager:result.showNames", { defaultValue: "Namen anzeigen" })}
@@ -87,14 +86,14 @@ const ResultModalTable = () => {
           <span
             aria-hidden
             className={clsx(
-              "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
-              showNames ? "bg-[var(--color-primary)]" : "bg-[var(--surface-5)]",
+              "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors",
+              showNames ? "bg-brand-primary" : "bg-surface-5",
             )}
           >
             <span
               className={clsx(
-                "inline-block size-4 rounded-full bg-[var(--surface)] shadow-[var(--shadow-flat)] transition-transform",
-                showNames ? "translate-x-4" : "translate-x-0.5",
+                "inline-block size-5 rounded-full bg-surface shadow transition-transform",
+                showNames ? "translate-x-6" : "translate-x-1",
               )}
             />
           </span>
@@ -123,7 +122,7 @@ const ResultModalTable = () => {
             <thead>
               <tr
                 role="row"
-                className="text-left text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase"
+                className="text-left text-sm font-medium text-ink-muted"
               >
                 <th
                   role="columnheader"

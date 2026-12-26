@@ -1,3 +1,4 @@
+import { rowListClass } from "../../console/rowStyles"
 import Loader from "@razzoozle/web/components/Loader"
 import { EmptyState } from "@razzoozle/web/features/manager/components/console"
 import type { ManagedUser } from "./userManagementApi"
@@ -72,7 +73,7 @@ export default function UserManagementList({
   }
 
   return (
-    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-0.5">
+    <div className={`min-h-0 flex-1 overflow-y-auto ${rowListClass}`}>
       {/* Header select-all + BulkActionToolbar live in ConfigUsers (above). */}
       {filteredUsers.map((user) => (
         <UserManagementRow

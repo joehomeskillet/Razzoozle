@@ -1,3 +1,4 @@
+import { rowListClass } from "../console/rowStyles"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { GameResult } from "@razzoozle/common/types/game"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
@@ -249,7 +250,7 @@ const ConfigResults = () => {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="mb-4 flex shrink-0 flex-col gap-3">
+      <div className="mb-4">
         <PageHeader
           title={t("manager:tabs.results")}
           subtitle={t("manager:result.intro")}
@@ -270,7 +271,7 @@ const ConfigResults = () => {
         </div>
       ) : (
         <>
-          <div className="mb-4 flex shrink-0 flex-col gap-3 sm:flex-row">
+          <div className="mb-4 flex shrink-0 flex-col gap-4 sm:flex-row">
             <SearchField
               id="results-search"
               value={search}
@@ -331,7 +332,7 @@ const ConfigResults = () => {
               />
 
               <div
-                className="-mx-0.5 min-h-0 flex-1 space-y-3 p-0.5"
+                className={`min-h-0 flex-1 ${rowListClass}`}
                 ref={listMotion("results", filteredResults.length)}
               >
                 {filteredResults.map((r) => (
