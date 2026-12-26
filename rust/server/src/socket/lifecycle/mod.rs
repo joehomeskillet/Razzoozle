@@ -909,8 +909,8 @@ pub(crate) struct PendingGameResult {
 }
 
 impl PendingGameResult {
-    pub(crate) fn from_game(game: &Game) -> Self {
-        let standings = game.engine.sorted_leaderboard();
+    pub(crate) fn from_game(game: &Game, end_reason: Option<&str>) -> Self {
+        let standings = payloads::final_standings(game);
         let ranks =
             razzoozle_engine::scoring::competition_ranks(standings.iter().map(|p| p.points));
         let players: Vec<_> = standings
@@ -924,7 +924,11 @@ impl PendingGameResult {
                 },
             )
             .collect();
-        let (recap, questions) = payloads::build_recap_and_questions(&game.engine);
+        let (mut recap, questions) = payloads::build_recap_and_questions(&game.engine);
+        if let Some(reason) = end_reason {
+            recap.get_or_insert_with(|| serde_json::json!({"superlatives": []}))["endReason"] =
+                reason.into();
+        }
         Self {
             game_id: game.game_id.clone(),
             result_id: uuid::Uuid::new_v4(),

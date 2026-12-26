@@ -391,6 +391,13 @@ impl GameState {
         })
     }
 
+    /// Shortening the timer must not penalize an answer already accepted.
+    pub fn scoring_seconds(&self, question_time: i32) -> i32 {
+        i64::from(question_time)
+            .saturating_add(self.answer_time_adjustment_secs.max(0))
+            .clamp(1, i64::from(i32::MAX)) as i32
+    }
+
     pub fn reveal(&mut self, scoring_mode: ScoringMode) -> Result<Vec<RoundResult>, GameError> {
         if self.phase != GamePhase::SelectAnswer {
             return Err(GameError::InvalidTransition {
@@ -401,11 +408,7 @@ impl GameState {
 
         self.scoring_mode = scoring_mode;
         let question = self.current_question().clone();
-        // All answers use the same window at reveal. A shorter window must
-        // never lower the points for an answer the server already accepted.
-        let scoring_secs = i64::from(question.time)
-            .saturating_add(self.answer_time_adjustment_secs.max(0))
-            .clamp(1, i64::from(i32::MAX)) as i32;
+        let scoring_secs = self.scoring_seconds(question.time);
 
         let scored = is_scored_question(&question);
 
@@ -559,7 +562,7 @@ impl GameState {
                 // lucky_guess: a correct answer landing in the last ~10% of the timer.
                 if result.answered
                     && result.correct
-                    && (result.response_time_ms as f64) >= 0.9 * question.time as f64 * 1000.0
+                    && (result.response_time_ms as f64) >= 0.9 * f64::from(scoring_secs) * 1000.0
                 {
                     stat.lucky_guess = true;
                 }
@@ -676,6 +679,7 @@ impl GameState {
             is_last_scored,
             total_scored,
             &question,
+            scoring_secs,
         );
 
         // Fold bonus into player.points and results

@@ -33,7 +33,7 @@ async fn r92a_timer_changes_score_every_answer_at_reveal_even_after_restore() {
         (ScoringMode::Speed, [-6, 1], 4_000, [900, 600]),
     ] {
         let (_, id, game_ref) = registered_game().await;
-        let mut snapshot = {
+        let snapshot = {
             let mut game = game_ref.lock().unwrap();
             game.engine.quiz.questions[0].time = 10;
             for name in ["Ada", "Ben"] {
@@ -74,14 +74,9 @@ async fn r92a_timer_changes_score_every_answer_at_reveal_even_after_restore() {
             game_to_snapshot(&game)
         };
         let restored = Arc::new(Mutex::new(game_from_snapshot(&snapshot).unwrap()));
-        snapshot
-            .as_object_mut()
-            .unwrap()
-            .remove("answerTimeAdjustmentSecs");
-        let legacy = Arc::new(Mutex::new(game_from_snapshot(&snapshot).unwrap()));
         let (_, io) = SocketIo::builder().build_layer();
         io.ns("/", || {});
-        for game_ref in [game_ref, restored, legacy] {
+        for game_ref in [game_ref, restored] {
             perform_reveal_and_broadcast(game_ref.clone(), id.clone(), io.clone(), true).await;
             let game = game_ref.lock().unwrap();
             for (name, expected) in ["Ada", "Ben"].into_iter().zip(points) {
@@ -93,6 +88,53 @@ async fn r92a_timer_changes_score_every_answer_at_reveal_even_after_restore() {
             }
         }
     }
+}
+
+#[tokio::test]
+async fn r93a_old_snapshot_does_not_score_reconnect_grace_as_host_time() {
+    use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
+    use razzoozle_protocol::status::{ScoringMode, Status};
+
+    let (_, id, game_ref) = registered_game().await;
+    let mut snapshot = {
+        let mut game = game_ref.lock().unwrap();
+        game.engine.quiz.questions[0].time = 30;
+        game.add_player("ada".into(), "ada".into(), "Ada".into(), None)
+            .unwrap();
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        let start = timing::now_ms() - 28_000;
+        game.engine.set_clock_ms(start);
+        game.engine.open_answers().unwrap();
+        game.engine.set_clock_ms(start + 28_000);
+        game.engine
+            .record_answer("ada", Some(1), None, None)
+            .unwrap();
+        game.deadline_ms = start + 38_000;
+        game.last_manager_status = Some((
+            Status::SelectAnswer,
+            serde_json::json!({
+                "questionStartAtServerMs": start,
+            }),
+        ));
+        game_to_snapshot(&game)
+    };
+    snapshot
+        .as_object_mut()
+        .unwrap()
+        .remove("answerTimeAdjustmentSecs");
+    let restored = Arc::new(Mutex::new(game_from_snapshot(&snapshot).unwrap()));
+    let (_, io) = SocketIo::builder().build_layer();
+    io.ns("/", || {});
+
+    perform_reveal_and_broadcast(restored.clone(), id, io, true).await;
+
+    let game = restored.lock().unwrap();
+    assert_eq!(game.engine.scoring_mode, ScoringMode::Speed);
+    assert_eq!(game.engine.answer_time_adjustment_secs, 0);
+    let result = game.engine.result_for("ada").unwrap();
+    assert!(result.correct);
+    assert_eq!(result.points, 167);
 }
 
 /// Serve the real socket handlers on loopback for the WZ1 Playwright flow.
