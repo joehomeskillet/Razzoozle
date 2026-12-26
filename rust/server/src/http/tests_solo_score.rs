@@ -130,11 +130,12 @@ impl Fixture {
         let mut tx = self.pool.begin().await.unwrap();
         for (sql, ids) in [
             ("DELETE FROM solo_results WHERE quiz_id = ANY($1)", &quizzes),
+            ("DELETE FROM assignments WHERE quiz_id = ANY($1)", &quizzes),
             ("DELETE FROM quizzes WHERE id = ANY($1)", &quizzes),
         ] {
             sqlx::query(sql).bind(ids).execute(&mut *tx).await.unwrap();
         }
-        // Quizzes cascade to assignments and their tokens. Users cascade to rosters and sessions.
+        // Assignments cascade to their tokens. Users cascade to rosters and sessions.
         sqlx::query("DELETE FROM users WHERE id = ANY($1)")
             .bind([Some(self.owner), self.other_owner])
             .execute(&mut *tx)

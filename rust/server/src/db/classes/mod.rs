@@ -224,6 +224,66 @@ pub async fn update_class(
     Ok(result.rows_affected())
 }
 
+/// Locks what deleting these classes touches, in the order of all assignment paths:
+/// class, assignment, student, membership. The cascade alone takes memberships before
+/// students and deadlocks with a student deletion.
+pub(super) async fn lock_class_deletion(
+    conn: &mut sqlx::PgConnection,
+    class_ids: &[i64],
+    me: Option<i64>,
+) -> Result<(), sqlx::Error> {
+    let class_ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM classes WHERE id = ANY($1) AND ($2::bigint IS NULL OR owner_id = $2) \
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(class_ids)
+    .bind(me)
+    .fetch_all(&mut *conn)
+    .await?;
+    for sql in [
+        "SELECT 1 FROM assignments WHERE class_id = ANY($1) ORDER BY id FOR UPDATE",
+        "SELECT 1 FROM students WHERE class_id = ANY($1) \
+           OR id IN (SELECT student_id FROM class_students WHERE class_id = ANY($1)) \
+         ORDER BY id FOR UPDATE",
+        "SELECT 1 FROM class_students WHERE class_id = ANY($1) ORDER BY id FOR UPDATE",
+    ] {
+        sqlx::query(sql)
+            .bind(&class_ids)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
+/// The same for deleting students: student, membership, assignment access, attempt.
+/// Taking the membership first deadlocks with a student who is answering.
+pub(super) async fn lock_student_deletion(
+    conn: &mut sqlx::PgConnection,
+    student_ids: &[i64],
+    me: Option<i64>,
+) -> Result<(), sqlx::Error> {
+    let student_ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM students WHERE id = ANY($1) AND ($2::bigint IS NULL OR owner_id = $2) \
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(student_ids)
+    .bind(me)
+    .fetch_all(&mut *conn)
+    .await?;
+    for sql in [
+        "SELECT 1 FROM class_students WHERE student_id = ANY($1) ORDER BY id FOR UPDATE",
+        "SELECT 1 FROM assignment_access WHERE student_id = ANY($1) \
+         ORDER BY assignment_id, student_id FOR UPDATE",
+        "SELECT 1 FROM assignment_attempts WHERE student_id = ANY($1) ORDER BY id FOR UPDATE",
+    ] {
+        sqlx::query(sql)
+            .bind(&student_ids)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
 /// Delete a class by id (cascades to class_students junction rows). Since
 /// migration 022 dropped the orphan-delete trigger, students left without
 /// any class membership are NOT deleted — they simply survive with zero
@@ -239,16 +299,22 @@ pub async fn delete_class(
         None => return Err("no database configured".to_string()),
     };
 
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    lock_class_deletion(&mut tx, &[class_id], me)
+        .await
+        .map_err(|e| e.to_string())?;
+
     let result = sqlx::query(
         "DELETE FROM classes \
          WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2)",
     )
     .bind(class_id)
     .bind(me)
-    .execute(pool)
+    .execute(&mut *tx)
     .await
     .map_err(|e| e.to_string())?;
 
+    tx.commit().await.map_err(|e| e.to_string())?;
     Ok(result.rows_affected())
 }
 
@@ -418,6 +484,9 @@ pub async fn remove_student(
     };
 
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    lock_student_deletion(&mut tx, &[student_id], me)
+        .await
+        .map_err(|e| e.to_string())?;
 
     // Owner or admin only. Class ownership is not enough: that teacher unlinks
     // one class and must not erase the student from every other class.

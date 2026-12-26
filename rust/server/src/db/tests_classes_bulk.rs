@@ -55,13 +55,18 @@ mod tests {
         }
     }
 
-    /// Deletes exactly the quiz (assignments cascade) created by `create_assignment`.
+    /// Deletes exactly the quiz and assignment created by `create_assignment`.
     async fn cleanup_quiz(pool: &sqlx::PgPool, quiz_id: &str) {
-        sqlx::query("DELETE FROM quizzes WHERE id = $1")
-            .bind(quiz_id)
-            .execute(pool)
-            .await
-            .expect("clean up own quiz");
+        for sql in [
+            "DELETE FROM assignments WHERE quiz_id = $1",
+            "DELETE FROM quizzes WHERE id = $1",
+        ] {
+            sqlx::query(sql)
+                .bind(quiz_id)
+                .execute(pool)
+                .await
+                .expect("clean up own quiz");
+        }
     }
 
     /// Minimal quiz + assignment so `validate_student_pin` can pass the assignment gate.

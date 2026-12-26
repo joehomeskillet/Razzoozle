@@ -1,0 +1,357 @@
+//! A teacher withdraws access while an answer is on its way. Locks order the two, so
+//! the answer is either saved or refused. Nothing may hang or deadlock.
+
+use super::super::student::answer_once;
+use super::*;
+use crate::db::{
+    bulk_delete_classes, bulk_delete_students, delete_class, move_student_to_class, remove_student,
+    remove_student_from_class, set_class_active, set_student_active,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Withdrawal {
+    DeactivateStudent,
+    LeaveClass,
+    LeaveAndRejoin,
+    NewPin,
+    DeactivateClass,
+    DeleteClass,
+    DeleteClasses,
+    DeleteStudent,
+    DeleteStudents,
+    DeleteAssignment,
+    CloseNow,
+}
+
+impl Withdrawal {
+    const ALL: [Self; 11] = [
+        Self::DeactivateStudent,
+        Self::LeaveClass,
+        Self::LeaveAndRejoin,
+        Self::NewPin,
+        Self::DeactivateClass,
+        Self::DeleteClass,
+        Self::DeleteClasses,
+        Self::DeleteStudent,
+        Self::DeleteStudents,
+        Self::DeleteAssignment,
+        Self::CloseNow,
+    ];
+
+    /// The first row this withdrawal locks.
+    fn first_row(self) -> Row {
+        match self {
+            Self::DeactivateStudent | Self::NewPin | Self::DeleteStudent | Self::DeleteStudents => {
+                Row::Student
+            }
+            Self::LeaveClass | Self::LeaveAndRejoin => Row::Membership,
+            Self::DeactivateClass | Self::DeleteClass | Self::DeleteClasses => Row::Class,
+            Self::DeleteAssignment | Self::CloseNow => Row::Assignment,
+        }
+    }
+
+    fn refusal(self) -> &'static str {
+        match self {
+            Self::CloseNow => "assignment_closed",
+            _ => "login_required",
+        }
+    }
+
+    async fn run(self, f: Fixture, assignment: String) {
+        let me = Some(f.teacher.user_id);
+        let student = f.students[0].0;
+        match self {
+            Self::DeactivateStudent => {
+                let changed = set_student_active(&f.db, student, false, me).await;
+                assert_eq!(changed, Ok(1));
+            }
+            Self::LeaveClass => {
+                let left = remove_student_from_class(&f.db, student, f.class_id, me).await;
+                assert_eq!(left, Ok(()));
+            }
+            Self::LeaveAndRejoin => {
+                let left = remove_student_from_class(&f.db, student, f.class_id, me).await;
+                assert_eq!(left, Ok(()));
+                let back = move_student_to_class(&f.db, student, f.class_id, me).await;
+                assert_eq!(back, Ok(()));
+            }
+            Self::NewPin => {
+                f.new_pin().await;
+            }
+            Self::DeactivateClass => {
+                assert_eq!(set_class_active(&f.db, f.class_id, false, me).await, Ok(1));
+            }
+            Self::DeleteClass => assert_eq!(delete_class(&f.db, f.class_id, me).await, Ok(1)),
+            Self::DeleteClasses => {
+                let deleted = bulk_delete_classes(&f.db, vec![f.class_id], me, 10).await;
+                assert_eq!(deleted.unwrap().succeeded, [f.class_id]);
+            }
+            Self::DeleteStudent => assert_eq!(remove_student(&f.db, student, me).await, Ok(1)),
+            Self::DeleteStudents => {
+                let deleted = bulk_delete_students(&f.db, vec![student], me, 10).await;
+                assert_eq!(deleted.unwrap().succeeded, [student]);
+            }
+            Self::DeleteAssignment => delete(&f.pool, &f.teacher, &assignment).await.unwrap(),
+            Self::CloseNow => assert_eq!(f.close(&assignment).await.state, "closed"),
+        }
+    }
+}
+
+/// A student in an attempt, ready to answer question 0.
+struct Scene {
+    f: Fixture,
+    assignment: String,
+    token: String,
+    attempt: i64,
+}
+
+impl Scene {
+    async fn new() -> Self {
+        let f = Fixture::new(json!([choice(), poll()])).await;
+        let assignment = f.assign(None, None).await;
+        let (token, attempt) = f.begin(&assignment, &[]).await;
+        Self {
+            f,
+            assignment,
+            token,
+            attempt,
+        }
+    }
+
+    /// Without the retry, so that a deadlock shows.
+    fn spawn_answer(&self) -> tokio::task::JoinHandle<Result<AnswerResult>> {
+        let (pool, assignment, token) = (
+            self.f.pool.clone(),
+            self.assignment.clone(),
+            self.token.clone(),
+        );
+        let request = AnswerRequest {
+            attempt_id: self.attempt,
+            answer_id: Some(0.0),
+            ..Default::default()
+        };
+        tokio::spawn(async move { answer_once(&pool, &assignment, &token, &request).await })
+    }
+
+    fn spawn(&self, withdrawal: Withdrawal) -> tokio::task::JoinHandle<()> {
+        tokio::spawn(withdrawal.run(self.f.clone(), self.assignment.clone()))
+    }
+
+    async fn saved_answers(&self) -> Option<i32> {
+        sqlx::query_scalar(
+            "SELECT jsonb_array_length(answers) FROM assignment_attempts WHERE id = $1",
+        )
+        .bind(self.attempt)
+        .fetch_optional(&self.f.pool)
+        .await
+        .unwrap()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires disposable PostgreSQL"]
+async fn an_answer_behind_a_withdrawal_is_refused() {
+    for withdrawal in Withdrawal::ALL {
+        let scene = Scene::new().await;
+        let gate = scene
+            .f
+            .hold(withdrawal.first_row(), &scene.assignment)
+            .await;
+        let teacher = scene.spawn(withdrawal);
+        scene.f.blocked(1).await;
+        let answer = scene.spawn_answer();
+        scene.f.blocked(2).await;
+        gate.commit().await.unwrap();
+
+        within(teacher).await.expect("withdrawal");
+        let answer = within(answer).await.unwrap();
+        assert_eq!(
+            code(&answer),
+            withdrawal.refusal(),
+            "{withdrawal:?}: {answer:?}"
+        );
+        assert!(
+            matches!(scene.saved_answers().await, None | Some(0)),
+            "{withdrawal:?}: refused and saved"
+        );
+        scene.f.cleanup().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires disposable PostgreSQL"]
+async fn an_answer_ahead_of_a_withdrawal_is_saved() {
+    for withdrawal in Withdrawal::ALL {
+        let scene = Scene::new().await;
+        // The answer now holds everything up to its access row.
+        let gate = scene.f.hold(Row::Access, &scene.assignment).await;
+        let answer = scene.spawn_answer();
+        scene.f.blocked(1).await;
+        let teacher = scene.spawn(withdrawal);
+        scene.f.blocked(2).await;
+        gate.commit().await.unwrap();
+
+        let answer = within(answer).await.unwrap();
+        assert_eq!(code(&answer), "ok", "{withdrawal:?}: {answer:?}");
+        within(teacher).await.expect("withdrawal");
+        assert!(
+            matches!(scene.saved_answers().await, None | Some(1)),
+            "{withdrawal:?}: confirmed and lost"
+        );
+        // From now on the same access is worth nothing.
+        let next = scene
+            .f
+            .answer(&scene.assignment, &scene.token, scene.attempt, 1, 0.0)
+            .await;
+        assert_eq!(code(&next), withdrawal.refusal(), "{withdrawal:?}");
+        scene.f.cleanup().await;
+    }
+}
+
+/// The answer was on its way before the teacher closed, but had to wait. What counts is
+/// the time after the wait, not the start of its transaction.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires disposable PostgreSQL"]
+async fn an_answer_that_waits_while_the_teacher_closes_is_refused() {
+    let scene = Scene::new().await;
+    let gate = scene.f.hold(Row::Class, &scene.assignment).await;
+    let answer = scene.spawn_answer();
+    scene.f.blocked(1).await;
+    assert_eq!(scene.f.close(&scene.assignment).await.state, "closed");
+    gate.commit().await.unwrap();
+    let answer = within(answer).await.unwrap();
+    assert_eq!(code(&answer), "assignment_closed", "{answer:?}");
+    assert_eq!(scene.saved_answers().await, Some(0));
+    scene.f.cleanup().await;
+}
+
+/// The deletion must already hold the student when it gets to the membership.
+/// Taking the membership first deadlocks with the answer, which holds the student.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires disposable PostgreSQL"]
+async fn deleting_a_student_and_an_answer_meet_at_the_membership() {
+    for withdrawal in [Withdrawal::DeleteStudent, Withdrawal::DeleteStudents] {
+        let scene = Scene::new().await;
+        let gate = scene.f.hold(Row::Membership, &scene.assignment).await;
+        let teacher = scene.spawn(withdrawal);
+        scene.f.blocked(1).await;
+        let answer = scene.spawn_answer();
+        scene.f.blocked(2).await;
+        gate.commit().await.unwrap();
+
+        let (teacher, answer) = within(async { (teacher.await, answer.await.unwrap()) }).await;
+        assert_eq!(
+            code(&answer),
+            "login_required",
+            "{withdrawal:?}: {answer:?}"
+        );
+        teacher.expect("withdrawal");
+        scene.f.cleanup().await;
+    }
+}
+
+/// Class, assignment and student deletions reach the same rows from different sides.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires disposable PostgreSQL"]
+async fn deletions_from_two_sides_do_not_deadlock() {
+    for (first, row, second) in [
+        (
+            Withdrawal::DeleteClass,
+            Row::Membership,
+            Withdrawal::DeleteStudent,
+        ),
+        (
+            Withdrawal::DeleteClasses,
+            Row::Membership,
+            Withdrawal::DeleteStudents,
+        ),
+        (
+            Withdrawal::DeleteStudent,
+            Row::Membership,
+            Withdrawal::DeleteClass,
+        ),
+        (
+            Withdrawal::DeleteAssignment,
+            Row::Access,
+            Withdrawal::DeleteStudent,
+        ),
+        (
+            Withdrawal::DeleteStudent,
+            Row::Access,
+            Withdrawal::DeleteAssignment,
+        ),
+        (
+            Withdrawal::DeleteClass,
+            Row::Assignment,
+            Withdrawal::DeleteAssignment,
+        ),
+    ] {
+        let scene = Scene::new().await;
+        // As class:addStudent still writes it. Deleting the class then also changes the student.
+        sqlx::query("UPDATE students SET class_id = $1 WHERE owner_id = $2")
+            .bind(scene.f.class_id)
+            .bind(scene.f.teacher.user_id)
+            .execute(&scene.f.pool)
+            .await
+            .unwrap();
+        let gate = scene.f.hold(row, &scene.assignment).await;
+        let first_run = scene.spawn(first);
+        scene.f.blocked(1).await;
+        let second_run = scene.spawn(second);
+        scene.f.blocked(2).await;
+        gate.commit().await.unwrap();
+        let (a, b) = within(async { (first_run.await, second_run.await) }).await;
+        assert!(
+            a.is_ok() && b.is_ok(),
+            "{first:?} / {second:?}: {a:?} {b:?}"
+        );
+        scene.f.cleanup().await;
+    }
+}
+
+/// PostgreSQL may still pick the student's request as the victim of a deadlock with a
+/// path that locks in another order.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires disposable PostgreSQL"]
+async fn a_student_request_survives_one_deadlock() {
+    let scene = Scene::new().await;
+    let mut backwards = scene.f.hold(Row::Membership, &scene.assignment).await;
+    let (f, assignment, token, attempt) = (
+        scene.f.clone(),
+        scene.assignment.clone(),
+        scene.token.clone(),
+        scene.attempt,
+    );
+    let answer = tokio::spawn(async move { f.answer(&assignment, &token, attempt, 0, 0.0).await });
+    scene.f.blocked(1).await;
+    // The answer has waited longer, so its check finds the cycle first.
+    within(
+        sqlx::query("SELECT 1 FROM students WHERE id = $1 FOR UPDATE")
+            .bind(scene.f.students[0].0)
+            .execute(&mut *backwards),
+    )
+    .await
+    .expect("the answer gives way");
+    backwards.commit().await.unwrap();
+    assert!(!within(answer).await.unwrap().unwrap().stored);
+    assert_eq!(scene.saved_answers().await, Some(1));
+    scene.f.cleanup().await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn a_rejoined_student_continues_after_a_new_login() {
+    let scene = Scene::new().await;
+    let f = &scene.f;
+    f.answer(&scene.assignment, &scene.token, scene.attempt, 0, 0.0)
+        .await
+        .unwrap();
+    Withdrawal::LeaveAndRejoin
+        .run(f.clone(), scene.assignment.clone())
+        .await;
+    let old = submit(&f.pool, &scene.assignment, &scene.token, scene.attempt).await;
+    assert_eq!(code(&old), "login_required");
+    let open = f.login(&scene.assignment).await.open.unwrap();
+    assert_eq!((open.attempt_id, open.answers.len()), (scene.attempt, 1));
+    scene.f.cleanup().await;
+}

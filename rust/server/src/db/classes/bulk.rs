@@ -109,6 +109,9 @@ pub async fn bulk_delete_classes(
     }
 
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    super::lock_class_deletion(&mut tx, &ids, me)
+        .await
+        .map_err(|e| e.to_string())?;
 
     // class_students CASCADE; legacy students.class_id SET NULL by FK
     let deleted: Vec<(i64,)> = sqlx::query_as(
@@ -238,6 +241,9 @@ pub async fn bulk_delete_students(
     }
 
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    super::lock_student_deletion(&mut tx, &ids, me)
+        .await
+        .map_err(|e| e.to_string())?;
 
     // $1 = ids, $2 = me. Class ownership is not enough (see remove_student).
     let deleted: Vec<(i64,)> = sqlx::query_as(
