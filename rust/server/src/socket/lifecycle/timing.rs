@@ -32,7 +32,8 @@ pub(crate) async fn dwell_auto_or_manual(
         let wake = changed.notified();
         let (paused, auto) = {
             let game = game_ref.lock().unwrap();
-            let recap_paused = game.engine.phase == razzoozle_engine::state::GamePhase::ShowRoundRecap
+            let recap_paused = game.engine.phase
+                == razzoozle_engine::state::GamePhase::ShowRoundRecap
                 && game.display_recap.is_some_and(|(_, paused)| paused);
             (game.paused || recap_paused, game.auto_mode)
         };

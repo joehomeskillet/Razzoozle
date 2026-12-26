@@ -120,8 +120,13 @@ impl HandlerCtx {
                 None => return Ok(None),
             },
         };
-        let claim = crate::db::users::session_cap_for(user_id).read_owned().await;
-        let user = self.recheck_user().await?.filter(|user| user.user_id == user_id);
+        let claim = crate::db::users::session_cap_for(user_id)
+            .read_owned()
+            .await;
+        let user = self
+            .recheck_user()
+            .await?
+            .filter(|user| user.user_id == user_id);
         Ok(user.map(|user| (user, claim)))
     }
 

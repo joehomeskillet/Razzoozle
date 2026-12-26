@@ -330,7 +330,10 @@ mod tests {
         });
         let retry_id = format!("g2-retry-{}", Uuid::new_v4());
         let corrected_id = format!("g2-cat-{}", Uuid::new_v4());
-        let submit = |submitted_by: &str, question: serde_json::Value, id: Option<String>, category: Option<String>| {
+        let submit = |submitted_by: &str,
+                      question: serde_json::Value,
+                      id: Option<String>,
+                      category: Option<String>| {
             store_submission(
                 token.clone(),
                 db_pool.clone(),
@@ -437,8 +440,7 @@ mod tests {
         text: &str,
         id: Option<String>,
         category: Option<String>,
-    ) -> impl std::future::Future<Output = Result<StatusCode, (StatusCode, String)>> + Send
-    {
+    ) -> impl std::future::Future<Output = Result<StatusCode, (StatusCode, String)>> + Send {
         let token = token.to_string();
         let pool = pool.clone();
         let text = text.to_string();
@@ -535,14 +537,13 @@ mod tests {
         };
         let texts_a = texts(&list_a);
         let texts_b = texts(&list_b);
-        let shared_rows: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM submissions WHERE id = $1 OR id = $2",
-        )
-        .bind(db::storage_submission_id(Some(owner_a), shared))
-        .bind(db::storage_submission_id(Some(owner_b), shared))
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+        let shared_rows: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM submissions WHERE id = $1 OR id = $2")
+                .bind(db::storage_submission_id(Some(owner_a), shared))
+                .bind(db::storage_submission_id(Some(owner_b), shared))
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         let old_rows: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM submissions WHERE owner_id = $1 AND question->>'question' IN ('Old client one', 'Old client two')",
         )
@@ -595,8 +596,14 @@ mod tests {
             .await
             .unwrap();
         let token = db::users::get_submit_token(&db_pool, owner).await.unwrap();
-        let stored = submit_for(&token, &db_pool, "Last free slot", Some("slot-id".into()), None)
-            .await;
+        let stored = submit_for(
+            &token,
+            &db_pool,
+            "Last free slot",
+            Some("slot-id".into()),
+            None,
+        )
+        .await;
         // The other rows belong to nobody, so that only the global cap is reached.
         let prefix = format!("fill{}", Uuid::new_v4().simple());
         sqlx::query(
@@ -642,9 +649,10 @@ mod tests {
         let mut tokens = Vec::new();
         let mut owners = Vec::new();
         for name in ["full", "free"] {
-            let owner = db::users::create_user(&pool, &format!("{name}-{run}"), "test-only", "user")
-                .await
-                .unwrap();
+            let owner =
+                db::users::create_user(&pool, &format!("{name}-{run}"), "test-only", "user")
+                    .await
+                    .unwrap();
             owners.push(owner);
             tokens.push(db::users::get_submit_token(&db_pool, owner).await.unwrap());
         }
@@ -667,11 +675,12 @@ mod tests {
         };
         let (a, b, c, d) = tokio::join!(request(), request(), request(), request());
         let other = submit_for(&tokens[1], &db_pool, "Other teacher", None, None).await;
-        let stored: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM submissions WHERE owner_id = $1")
-            .bind(owners[0])
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+        let stored: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM submissions WHERE owner_id = $1")
+                .bind(owners[0])
+                .fetch_one(&pool)
+                .await
+                .unwrap();
 
         sqlx::query("DELETE FROM submissions WHERE owner_id = ANY($1)")
             .bind(&owners)
@@ -704,9 +713,16 @@ mod tests {
             .unwrap();
         let token = db::users::get_submit_token(&db_pool, owner).await.unwrap();
         let quiz_id = format!("rr2q{}", Uuid::new_v4().simple());
-        db::create_quiz(&db_pool, &quiz_id, "Moderation", json!([]), None, Some(owner))
-            .await
-            .unwrap();
+        db::create_quiz(
+            &db_pool,
+            &quiz_id,
+            "Moderation",
+            json!([]),
+            None,
+            Some(owner),
+        )
+        .await
+        .unwrap();
 
         let approved_client = "approved-client";
         let pending_client = "pending-client";
@@ -760,20 +776,18 @@ mod tests {
         .fetch_all(&pool)
         .await
         .unwrap();
-        let approved_row: (String, String) = sqlx::query_as(
-            "SELECT status, question->>'question' FROM submissions WHERE id = $1",
-        )
-        .bind(&approved_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        let pending_row: (String, String) = sqlx::query_as(
-            "SELECT status, question->>'question' FROM submissions WHERE id = $1",
-        )
-        .bind(&pending_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+        let approved_row: (String, String) =
+            sqlx::query_as("SELECT status, question->>'question' FROM submissions WHERE id = $1")
+                .bind(&approved_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let pending_row: (String, String) =
+            sqlx::query_as("SELECT status, question->>'question' FROM submissions WHERE id = $1")
+                .bind(&pending_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
 
         sqlx::query("DELETE FROM submissions WHERE owner_id = $1")
             .bind(owner)
@@ -804,7 +818,10 @@ mod tests {
                 "Edited before release".to_string()
             ]
         );
-        assert_eq!(approved_row, ("approved".to_string(), "Approved text".to_string()));
+        assert_eq!(
+            approved_row,
+            ("approved".to_string(), "Approved text".to_string())
+        );
         assert_eq!(
             pending_row,
             ("approved".to_string(), "Edited before release".to_string())

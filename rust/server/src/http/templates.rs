@@ -1277,7 +1277,7 @@ mod tests {
             .await
             .unwrap();
         sqlx::query("DELETE FROM users WHERE id = ANY($1)")
-            .bind(&[admin, teacher])
+            .bind([admin, teacher])
             .execute(&pool)
             .await
             .unwrap();
@@ -1287,8 +1287,9 @@ mod tests {
             .find(|template| template.id == "tpl-boolean-mathematik")
             .unwrap()
             .name;
-        assert!(admin_meta.iter().any(|q| q["id"] == admin_quiz
-            && q["subject"].as_str() == Some(template_name.as_str())));
+        assert!(admin_meta.iter().any(
+            |q| q["id"] == admin_quiz && q["subject"].as_str() == Some(template_name.as_str())
+        ));
         assert!(admin_meta.iter().any(|q| q["id"] == teacher_quiz));
         assert!(teacher_meta.iter().any(|q| q["id"] == teacher_quiz));
         assert!(!teacher_meta.iter().any(|q| q["id"] == admin_quiz));

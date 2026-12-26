@@ -16,7 +16,7 @@ mod wire;
 
 pub use console::{create, delete, list, unlock, update};
 pub use report::report;
-pub use student::{answer, login, logout, public_view, start_attempt, submit};
+pub use student::{answer, login, logout, public_view, session, start_attempt, submit};
 pub use wire::*;
 
 use chrono::{DateTime, Utc};

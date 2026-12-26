@@ -1486,7 +1486,10 @@ mod tests {
         assert_eq!(same[0]["symbols"].as_array().unwrap().len(), 4);
         assert_eq!(same[0]["classes"][0]["id"], class_id);
         assert_ne!(other[0]["id"], same[0]["id"]);
-        assert_ne!(again[0]["id"], same[0]["id"], "a deleted student is created again");
+        assert_ne!(
+            again[0]["id"], same[0]["id"],
+            "a deleted student is created again"
+        );
         assert_eq!(stored, 2);
     }
 }

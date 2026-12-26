@@ -446,7 +446,10 @@ mod tests {
 
         let mut swap_order = StepRng::new(0, 0);
         let reversed: Vec<_> = chunks.iter().rev().cloned().collect();
-        assert_eq!(shuffle_chunks_with_guard(&chunks, &mut swap_order), reversed);
+        assert_eq!(
+            shuffle_chunks_with_guard(&chunks, &mut swap_order),
+            reversed
+        );
     }
 
     #[test]

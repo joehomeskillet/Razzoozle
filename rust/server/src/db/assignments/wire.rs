@@ -176,6 +176,13 @@ pub struct Availability {
 pub struct StudentSession {
     pub token: String,
     pub expires_at: i64,
+    #[serde(flatten)]
+    pub student_state: StudentState,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StudentState {
     pub student: RosterEntry,
     pub state: &'static str,
     pub deadline: Option<i64>,

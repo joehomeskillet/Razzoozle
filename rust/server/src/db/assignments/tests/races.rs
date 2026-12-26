@@ -566,7 +566,7 @@ async fn a_rejoined_student_continues_after_a_new_login() {
         .await;
     let old = submit(&f.pool, &scene.assignment, &scene.token, scene.attempt).await;
     assert_eq!(code(&old), "login_required");
-    let open = f.login(&scene.assignment).await.open.unwrap();
+    let open = f.login(&scene.assignment).await.student_state.open.unwrap();
     assert_eq!((open.attempt_id, open.answers.len()), (scene.attempt, 1));
     scene.f.cleanup().await;
 }

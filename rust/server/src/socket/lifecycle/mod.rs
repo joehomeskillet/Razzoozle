@@ -175,7 +175,9 @@ async fn open_question(
         // Fresh question → clear per-round confidence votes/outcomes (WP conf-1).
         // Cumulative pyramid_confidence_points persist for the session.
         if game.interrupted_question.is_none() {
-            crate::socket::manager::game_flow::pyramid_confidence::begin_confidence_round(&mut game);
+            crate::socket::manager::game_flow::pyramid_confidence::begin_confidence_round(
+                &mut game,
+            );
         }
         // `next_or_finish()` (engine/state.rs) already performs the exact
         // ShowLeaderboard -> ShowQuestion transition for `index` when advancing

@@ -116,6 +116,91 @@ async fn open_attempt_resume_submit_limit_and_delete() {
 
 #[tokio::test]
 #[ignore = "requires disposable PostgreSQL"]
+async fn session_reports_the_contract_without_changing_access_or_attempts() {
+    let f = Fixture::new().await;
+    let c = &f.client;
+    let request = f.create_body();
+    c.send("create", &f.teacher, request.clone(), 200).await;
+    let login = f.login().await;
+    let token = login["token"].as_str().unwrap();
+    let mut login_state = login.clone();
+    let fields = login_state.as_object_mut().unwrap();
+    fields.remove("token");
+    fields.remove("expiresAt");
+    let expiry = || {
+        sqlx::query_scalar::<_, chrono::DateTime<chrono::Utc>>(
+            "SELECT token_expires_at FROM assignment_access WHERE assignment_id = $1 AND student_id = $2",
+        )
+        .bind(&c.id)
+        .bind(f.student)
+        .fetch_one(&f.pool)
+    };
+    let before = expiry().await.unwrap();
+    assert_eq!(
+        c.success("session", token, body("session"), 0).await,
+        login_state
+    );
+    assert_eq!(expiry().await.unwrap(), before);
+
+    let open = c.success("attempt", token, json!({}), 0).await;
+    let mut answer = body("answer");
+    answer["attemptId"] = open["attemptId"].clone();
+    c.success("answer", token, answer.clone(), 0).await;
+    let before = expiry().await.unwrap();
+    let answered = c.success("session", token, body("session"), 1).await;
+    assert_eq!(answered["open"]["attemptId"], open["attemptId"]);
+    for _ in 0..3 {
+        assert_eq!(
+            c.send("session", token, body("session"), 200).await,
+            answered
+        );
+    }
+    assert_eq!(expiry().await.unwrap(), before);
+
+    answer["questionIndex"] = json!(1);
+    answer["answerId"] = json!(1);
+    c.success("answer", token, answer, 2).await;
+    let before = expiry().await.unwrap();
+    let closed = c.send("patch", &f.teacher, body("patch"), 200).await;
+    let ended = c.success("session", token, body("session"), 2).await;
+    assert_eq!(ended["outcomes"][0]["submittedAt"], closed["deadline"]);
+    c.send(
+        "patch",
+        &f.teacher,
+        json!({"deadline":request["deadline"]}),
+        200,
+    )
+    .await;
+    let reopened = c.send("session", token, body("session"), 200).await;
+    assert_eq!(reopened["open"]["attemptId"], open["attemptId"]);
+    assert_eq!(reopened["open"]["questions"], answered["open"]["questions"]);
+    assert_eq!(reopened["open"]["answers"].as_array().unwrap().len(), 2);
+    assert_eq!(reopened["outcomes"], json!([]));
+    assert_eq!(reopened["review"], Value::Null);
+    assert_eq!(expiry().await.unwrap(), before);
+
+    c.success("submit", token, json!({"attemptId":open["attemptId"]}), 0)
+        .await;
+    let next = c.send("attempt", token, json!({}), 200).await;
+    for (index, choice) in [(0, 0), (1, 1)] {
+        c.send(
+            "answer",
+            token,
+            json!({
+                "attemptId":next["attemptId"], "questionIndex":index, "answerId":choice
+            }),
+            200,
+        )
+        .await;
+    }
+    c.send("submit", token, json!({"attemptId":next["attemptId"]}), 200)
+        .await;
+    c.success("session", token, body("session"), 3).await;
+    f.cleanup().await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
 async fn deadline_distinguishes_empty_and_answered_attempts() {
     let f = Fixture::new().await;
     let c = &f.client;
