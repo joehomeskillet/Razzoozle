@@ -21,8 +21,8 @@ use crate::question_type_wire;
 use crate::socket::reveal_helpers::{drop_pin_reveal, format_correct_answer};
 use crate::state::safe_asset_id;
 
-/// Well below the 5 s after which the browser gives up on check-answer.
-const SOLO_ACCESS_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
+/// Below the 5 s after which the browser gives up on check-answer.
+const SOLO_ACCESS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
 // ── Solo play types ─────────────────────────────────────────────────────────
 
@@ -738,19 +738,21 @@ async fn require_solo_access(
         // A database-free server has no assignments and cannot disclose solutions.
         return Ok(SoloAccess::default());
     };
-    let denied = || (StatusCode::FORBIDDEN, "assignment_open".to_string());
+    // Without an answer from the database nothing is granted, but it is no lock
+    // either: the browser offers to send the answer again.
+    let unavailable = || (StatusCode::SERVICE_UNAVAILABLE, "unavailable".to_string());
     let (locked, privileged, visibility) = tokio::time::timeout(
         SOLO_ACCESS_TIMEOUT,
         solo_quiz_access(pool, quiz_id, crate::auth::manager_token(headers)),
     )
     .await
-    .map_err(|_| denied())?
+    .map_err(|_| unavailable())?
     .map_err(|error| {
         warn!(%error, "Failed to check solo access");
-        denied()
+        unavailable()
     })?;
     if locked && !privileged {
-        return Err(denied());
+        return Err((StatusCode::FORBIDDEN, "assignment_open".to_string()));
     }
     Ok(SoloAccess {
         privileged,
@@ -1861,7 +1863,10 @@ mod tests {
         .expect("the rejection must precede the browser timeout")
         .err()
         .unwrap();
-        assert_eq!(response, (StatusCode::FORBIDDEN, "assignment_open".into()));
+        assert_eq!(
+            response,
+            (StatusCode::SERVICE_UNAVAILABLE, "unavailable".into())
+        );
     }
 
     #[tokio::test]

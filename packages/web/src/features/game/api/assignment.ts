@@ -66,6 +66,8 @@ export const assignmentApi = {
   get: (id: string) => requestAssignment("get", childFetch(), undefined, { id }),
   login: (id: string, body: AssignmentRequest<"login">) =>
     requestAssignment("login", childFetch(), body, { id }),
+  session: (id: string, token: string) =>
+    requestAssignment("session", childFetch(token), undefined, { id }),
   attempt: (id: string, token: string) =>
     requestAssignment("attempt", childFetch(token), {}, { id }),
   answer: (id: string, token: string, body: AssignmentRequest<"answer">) =>

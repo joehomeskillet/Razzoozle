@@ -71,12 +71,13 @@ Der PIN-Zähler ist dauerhaft und zählt nur Fehler pro Kind und Auftrag. Fehler
 
 Die [Schemas](../../packages/common/src/validators/assignment.ts) und [JSON-Beispiele](../../packages/common/src/contracts/assignment-examples.json) sind der gemeinsame Vertrag. Die Beispiele dokumentieren die Erfolgsformen und je Route alle Fehler mit Status und Körper. Zeiten im Auftrags-API sind ganzzahlige UTC-Epochenmillisekunden. Erforderliche nullable Felder erscheinen auch bei null. Auftragskennungen bestehen aus 32 Hex-Zeichen. Die PIN ist eine Zeichenfolge aus vier Symbolen des bestehenden PIN-Sets. Im `Review` verwendet `answer` die Eingabefelder `answerId`, `answerIds` oder `answerText` mit den gespeicherten Werten, bei Reihenfolge-Fragen also mit den IDs aus der festgehaltenen Fassung.
 
-Die Auftragsrouten liefern JSON-Fehler als `{"error":"code"}`. Nur `locked` ergänzt `retryAfterSeconds`. Ein Erfolg mit Status 204 hat keinen Körper. Geschützte Kinderrouten nutzen `Authorization: Bearer <token>`. Die Konsole nutzt Bearer oder `X-Manager-Token`. Die Namensliste beschränkt sich auf `studentId` und `displayName` aktiver Mitglieder. GET und Login antworten mit `Cache-Control: no-store`.
+Die Auftragsrouten liefern JSON-Fehler als `{"error":"code"}`. Nur `locked` ergänzt `retryAfterSeconds`. Ein Erfolg mit Status 204 hat keinen Körper. Geschützte Kinderrouten nutzen `Authorization: Bearer <token>`. Die Konsole nutzt Bearer oder `X-Manager-Token`. Die Namensliste beschränkt sich auf `studentId` und `displayName` aktiver Mitglieder. GET, Login und Stand antworten mit `Cache-Control: no-store`.
 
 | Methode und Pfad | Anmeldung | Anfrage | Erfolg | Fehler |
 |---|---|---|---|---|
 | GET `/api/assignment/:id` | frei | — | 200 `AssignmentPublic` mit `version: 2` | 404 `not_found`, 429 `rate_limited`, 500 `internal` |
 | POST `/api/assignment/:id/login` | frei | `{studentId, pin}` | 200 `AssignmentStudentSession` | 400 `invalid_request`, 403 `invalid`, 404 `not_found`, 429 `locked`, 500 `internal` |
+| GET `/api/assignment/:id/session` | Kind | — | 200 `AssignmentStudentState`: derselbe Stand wie bei der Anmeldung, ohne Token und Ablauf. Liest nur, verlängert den Zugang nicht und gibt nie einen Versuch ab | 401 `login_required`, 500 `internal` |
 | POST `/api/assignment/:id/attempt` | Kind | `{}` | 200 `AssignmentAttemptState` | 401 `login_required`, 409 `closed`, 409 `attempt_limit`, 500 `internal` |
 | POST `/api/assignment/:id/answer` | Kind | `AssignmentAnswerRequest` | 200 `AssignmentAnswerResponse` | 400 `invalid_request`, 401 `login_required`, 404 `attempt_not_found`, 409 `attempt_submitted`, 409 `assignment_closed`, 500 `internal` |
 | POST `/api/assignment/:id/submit` | Kind | `{attemptId}` | 200 `AssignmentSubmitResponse` | 400 `invalid_request`, 401 `login_required`, 404 `not_found`, 409 `assignment_closed`, 409 `attempt_empty`, 500 `internal` |
@@ -117,7 +118,7 @@ Die zentrale Abfrage `quiz_locked_by_assignment` prüft je Quiz, ob mindestens e
 | Auftragslösungen | Gültiger Kinderzugang, eigenes bestes Ergebnis und `showSolutions: true` | Gesperrt | Gesperrt |
 | Live-Spiel | Bestand | Bestand | Bestand. Die Lehrperson bestimmt die Anzeige |
 
-Bei mehreren Aufträgen werden Lösungen erst frei, wenn alle geschlossen sind. Im Auftragsquiz enthält die Frage nur Spieldaten. Das Urteil ist bei teilbewerteten Antworten separat von den Punkten abrufbar. Die Lösungsansicht enthält die festgehaltenen Fragen, die Lösung und die eigenen Antworten des besten Versuchs.
+Antwortet die Datenbank nicht rechtzeitig, liefern die fünf Solo-Wege 503 `unavailable`. Das gibt nichts frei und gilt nicht als Sperre, der Browser bietet das erneute Senden an. Bei mehreren Aufträgen werden Lösungen erst frei, wenn alle geschlossen sind. Im Auftragsquiz enthält die Frage nur Spieldaten. Das Urteil ist bei teilbewerteten Antworten separat von den Punkten abrufbar. Die Lösungsansicht enthält die festgehaltenen Fragen, die Lösung und die eigenen Antworten des besten Versuchs.
 
 ## Konsole und Kinderseite
 
