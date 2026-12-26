@@ -330,8 +330,3 @@ async fn unlock(
     db::unlock(pool, &user, &id, request.student_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
-
-#[cfg(test)]
-mod legacy;
-#[cfg(test)]
-pub(super) use legacy::*;

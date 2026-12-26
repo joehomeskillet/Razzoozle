@@ -95,9 +95,6 @@ pub const SUBMISSION_GLOBAL_WINDOW_MS: u64 = 60_000; // 60 seconds
 // ── Student PIN validation rate limiting ──────────────────────────────────────
 pub const PIN_RATE_MAX_PER_CLIENT: i32 = 3; // throttle once failures exceed 3 in 60s per key
 pub const PIN_RATE_WINDOW_MS: u64 = 60_000; // 60 seconds
-/// PIN checks per client key and window, apart from the solo budget. A class sharing one
-/// school IP needs at most 35 × 5 = 175, so three classes can start at the same time.
-pub const PIN_CHECK_RATE_MAX_PER_CLIENT: i32 = 600;
 /// Hard limit for the entries of each PIN table.
 pub const PIN_RATE_MAX_KEYS: usize = 10_000;
 
@@ -136,4 +133,3 @@ impl QuizFixture {
 // ── Solo-score payload structure caps ─────────────────────────────────────
 pub const SOLO_SCORE_PLAYER_NAME_MAX: usize = 100; // Characters: solo_results.player_name VARCHAR(100)
 pub const SOLO_SCORE_ANSWER_TEXT_MAX: usize = 10_000; // Max single answer text
-pub const SOLO_SCORE_ASSIGNMENT_ID_MAX: usize = 255; // Max assignment ID length

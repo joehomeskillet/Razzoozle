@@ -19,6 +19,36 @@ async fn misses_are_throttled_and_the_old_pin_route_is_gone() {
 
 #[tokio::test]
 #[ignore = "requires disposable PostgreSQL"]
+async fn a_school_can_reload_a_valid_link_after_the_miss_budget_is_spent() {
+    let f = Fixture::new().await;
+    f.create().await;
+    let peer = ConnectInfo(SocketAddr::from(([198, 51, 100, 195], 40003)));
+    let get = |id: &str| {
+        let request = Request::get(format!("/api/assignment/{id}"))
+            .extension(peer)
+            .body(Body::empty())
+            .unwrap();
+        f.client.app.clone().oneshot(request)
+    };
+    for _ in 0..crate::state::ASSIGNMENT_MISS_RATE_MAX_PER_CLIENT {
+        assert_eq!(get(&unique()).await.unwrap().status(), 404);
+    }
+    let limited = get(&unique()).await.unwrap();
+    assert_eq!(limited.status(), 429);
+    let retry_after: u64 = limited.headers()[header::RETRY_AFTER]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((1..=60).contains(&retry_after));
+    for _ in 0..600 {
+        assert_eq!(get(&f.client.id).await.unwrap().status(), 200);
+    }
+    f.cleanup().await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
 async fn console_roles_and_ownership_cover_every_route() {
     let f = Fixture::new().await;
     let c = &f.client;
