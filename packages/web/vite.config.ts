@@ -434,6 +434,7 @@ export default defineConfig({
                   id.includes("/features/game/stores/manager") ||
                   id.includes("/features/game/utils/createStatus") ||
                   id.includes("/features/game/utils/monoNow") ||
+                  id.includes("/features/game/utils/rank") ||
                   id.includes("/features/game/utils/sfx") ||
                   id.includes("/features/game/utils/teams") ||
                   id.includes(

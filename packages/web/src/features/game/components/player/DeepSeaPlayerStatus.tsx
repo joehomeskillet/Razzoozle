@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import type { DeepSeaPlayerState } from "@razzoozle/common/types/game/experience"
 import type { DeepSeaPlayerStatus as DeepSeaPlayerStatusData } from "@razzoozle/common/types/game/socket"
+import { rankKeyFor } from "@razzoozle/web/features/game/utils/rank"
 
 export interface DeepSeaPlayerStatusProps {
   /**
@@ -17,6 +18,8 @@ export interface DeepSeaPlayerStatusProps {
    * Preferred over playerState when available (reconnect hydration).
    */
   playerStatus?: DeepSeaPlayerStatusData
+  /** Own name for the spoken summary, playerStatus does not carry it. */
+  playerName?: string
 }
 
 /** Clamp rank into [1, ∞). */
@@ -94,7 +97,7 @@ const CHIP_CLASS = `${CHIP_BASE} border border-hairline bg-surface text-game-fg`
  * role="status" + aria-live="polite" for accessible live updates.
  * A single sr-only sentence carries the full accessible summary.
  */
-export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayerStatusProps) {
+export function DeepSeaPlayerStatus({ playerState, playerStatus, playerName }: DeepSeaPlayerStatusProps) {
   const { t } = useTranslation("game")
 
   const view = resolveView(playerState, playerStatus)
@@ -102,8 +105,7 @@ export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayer
     return null
   }
 
-  // Display player name; fallback to unknown (broadcast only; personalized has no name)
-  const displayName = view.name || t("deepsea.playerStatus.unknownPlayer", {
+  const displayName = view.name || playerName || t("deepsea.playerStatus.unknownPlayer", {
     defaultValue: "Unbekannter Fisch",
   })
 
@@ -116,7 +118,7 @@ export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayer
     score: view.score,
   })
 
-  const rankLabel = t(`rank.${view.rank}`, {
+  const rankLabel = t(rankKeyFor(view.rank), {
     defaultValue: "{{rank}}. Platz",
     rank: view.rank,
   })

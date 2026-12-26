@@ -20,6 +20,8 @@ test("built packages/web/dist CSS and JS have no unbacked Chrome 100 / Safari 16
 test("verifyOldPhoneCss rejects unbacked :has, safe center, lh, cqw, dvh, oklab gradients, standalone rotate/scale, and opaque color-mix fallbacks", () => {
   const baseH = "@supports not (height:100dvh){.h-dvh{height:100vh}}";
   assert.ok(verifyOldPhoneCss(`${baseH}.a:has(.b){color:red}`).length > 0);
+  assert.ok(verifyOldPhoneCss(`${baseH}@media (not (min-height:40rem)) and (min-width:30rem){.a{color:red}}`).length > 0);
+  assert.equal(verifyOldPhoneCss(`${baseH}@media not all and (min-height:40rem){@media (min-width:30rem){.a{color:red}}}`).length, 0);
   assert.ok(verifyOldPhoneCss(`${baseH}.a{justify-content:safe center}`).length > 0);
   assert.ok(verifyOldPhoneCss(`${baseH}.a{max-height:5lh}`).length > 0);
   assert.ok(verifyOldPhoneCss(`${baseH}.a{font-size:34cqw}`).length > 0);

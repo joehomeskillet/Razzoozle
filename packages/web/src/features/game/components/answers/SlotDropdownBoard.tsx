@@ -80,7 +80,7 @@ export function SlotDropdownBoard({
         ANSWER_TILE_SURFACE,
         // Without focus:ring-0 the shadow utility shows the blue ring of the forms plugin.
         "min-h-11 py-2 pr-10 pl-3 text-base font-medium text-game-fg focus:ring-0 lg:text-stage-label",
-        fillRow ? "min-w-0 flex-1" : "min-w-[10rem]",
+        fillRow ? "min-w-0 flex-1" : "max-w-full min-w-[10rem]",
         "disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100",
         feedback && (feedback.correct ? "border-state-correct" : "border-state-wrong"),
       )}
@@ -118,7 +118,7 @@ export function SlotDropdownBoard({
         {segments && segments.length > 0 ? (
           <p className="flex flex-wrap items-center gap-x-1 gap-y-2 text-base leading-relaxed text-game-fg md:text-lg lg:text-stage-label">
             {slotOptions.map((options, i) => (
-              <span key={i} className="inline-flex flex-wrap items-center gap-1">
+              <span key={i} className="inline-flex max-w-full flex-wrap items-center gap-1">
                 <span>{segments[i] ?? ""}</span>
                 {punctuation && i === slotOptions.length - 1 ? (
                   <span className="inline-flex max-w-full items-center gap-1">

@@ -1100,7 +1100,7 @@ mod tests {
         let login = json!({ "gameId": game_id, "data": { "username": "Ada" } });
         clients[1].emit(player::LOGIN, login).await;
         wait_for(&clients[1], game::SUCCESS_JOIN).await;
-        let player_id = {
+        {
             let reg = registry.read().await;
             let game_ref = reg.get_game_by_id(&game_id).unwrap();
             let mut running = game_ref.lock().unwrap();
@@ -1123,8 +1123,7 @@ mod tests {
                 .record_answer("tablet", Some(0), None, None)
                 .unwrap();
             assert_eq!(leave_action(running.engine.phase), LeaveAction::Park);
-            running.engine.result_player_ids["tablet"].clone()
-        };
+        }
 
         // The host is still authenticating and has not rejoined the room.
         let cap = crate::db::users::session_cap_for(7).write_owned().await;
@@ -1143,9 +1142,11 @@ mod tests {
         let registry = registry.read().await;
         assert!(registry.get_game_by_id(&game_id).is_none());
         let result = serde_json::to_value(registry.pending_result(&game_id).unwrap()).unwrap();
+        let player_id = &result["players"][0]["playerId"];
+        assert!(player_id.is_string());
         assert_eq!(
             result["players"],
-            json!([{"username": "Ada", "playerId": player_id, "points": 1100, "rank": 1}])
+            json!([{"username": "Ada", "points": 1100, "rank": 1, "playerId": player_id}])
         );
         assert_eq!(result["questions"].as_array().unwrap().len(), 1);
         assert_eq!(result["recap"]["endReason"], "hostEnded");

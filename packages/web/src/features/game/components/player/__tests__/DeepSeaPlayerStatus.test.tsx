@@ -51,6 +51,17 @@ describe("DeepSeaPlayerStatus (Player Client)", () => {
     expect(html).toContain("deep-sea-player-status")
   })
 
+  it("names the child instead of an unknown fish in the spoken summary", () => {
+    const { name: _name, ...playerStatus } = playerState()
+    const html = renderToStaticMarkup(
+      createElement(DeepSeaPlayerStatus, { playerStatus: { ...playerStatus, gameId: "game-1" } as never, playerName: "Mia" }),
+    )
+    expect(html).toContain("Mia: 65")
+    expect(html).not.toContain("Unbekannter Fisch")
+    // The name bar already shows it, so only the summary carries it.
+    expect(html).not.toContain("deep-sea-player-status-name")
+  })
+
   it("displays rank pill with rank value", () => {
     const html = renderToStaticMarkup(
       createElement(DeepSeaPlayerStatus, { playerState: playerState() }),

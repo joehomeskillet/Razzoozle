@@ -585,10 +585,12 @@
       "heading": "Utilizado en",
       "empty": "Aún no se utiliza",
       "questionLabel": "Pregunta {{index}}: {{label}}",
-      "deleteWarning": "Se utiliza en 1 pregunta — eliminarlo no lo eliminará allí.",
-      "deleteWarning_other": "Se utiliza en {{count}} preguntas — eliminarlo no las eliminará allí.",
-      "count": "Se utiliza en 1 pregunta",
-      "count_other": "Se utiliza en {{count}} preguntas"
+      "deleteWarning": "Un uso. Si eliminas el archivo, el enlace dejará de funcionar.",
+      "deleteWarning_other": "{{count}} usos. Si eliminas el archivo, los enlaces dejarán de funcionar.",
+      "count": "Un uso",
+      "count_other": "{{count}} usos",
+      "restricted": "Otros usos sin acceso: {{count}}",
+      "revision": "Historial de diseños"
     },
     "usageBadge": "{{count}}×",
     "unsupported": "{{name}}: formato no compatible (PNG, JPEG, WebP, MP3, WAV, OGG)"

@@ -350,10 +350,12 @@
       "heading": "Used in",
       "empty": "Not used yet",
       "questionLabel": "Question {{index}}: {{label}}",
-      "deleteWarning": "Used in 1 question — deleting it will not remove it there.",
-      "deleteWarning_other": "Used in {{count}} questions — deleting it will not remove it there.",
-      "count": "Used in 1 question",
-      "count_other": "Used in {{count}} questions"
+      "deleteWarning": "Used once. Deleting the file leaves a broken reference.",
+      "deleteWarning_other": "Used {{count}} times. Deleting the file leaves broken references.",
+      "count": "Used once",
+      "count_other": "Used {{count}} times",
+      "restricted": "Other uses you cannot view: {{count}}",
+      "revision": "Design history"
     },
     "usageBadge": "{{count}}×",
     "unsupported": "{{name}}: unsupported format (PNG, JPEG, WebP, MP3, WAV, OGG)"
