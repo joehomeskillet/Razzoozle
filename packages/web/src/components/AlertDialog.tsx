@@ -10,6 +10,8 @@ interface Props {
   title: string
   description: ReactNode
   confirmLabel?: string
+  /** What stays as it is, where "Cancel" could be read both ways. */
+  cancelLabel?: string
   confirmVariant?: "primary" | "danger"
   onConfirm: () => void
   /** Controlled open state. When provided, the dialog is driven by the caller. */
@@ -32,6 +34,7 @@ const AlertDialog = ({
   title,
   description,
   confirmLabel,
+  cancelLabel,
   confirmVariant = "danger",
   onConfirm,
   open: controlledOpen,
@@ -91,7 +94,7 @@ const AlertDialog = ({
 
           <div className="mt-6 flex flex-wrap justify-end gap-2">
             <RadixAlertDialog.Cancel asChild>
-              <Button variant={gameTheme ? "stage" : "secondary"}>{t("common:cancel")}</Button>
+              <Button variant={gameTheme ? "stage" : "secondary"}>{cancelLabel ?? t("common:cancel")}</Button>
             </RadixAlertDialog.Cancel>
 
             <RadixAlertDialog.Action asChild>
