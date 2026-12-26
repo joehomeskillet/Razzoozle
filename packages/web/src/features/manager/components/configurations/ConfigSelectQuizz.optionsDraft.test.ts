@@ -16,6 +16,7 @@ const BASE: OptionsDraft = {
   klassenMode: true,
   classId: "7",
   endScreen: "full",
+  roundRecap: false,
   participantCap: null,
   experienceMode: "classic",
 }
@@ -89,6 +90,7 @@ describe("hasOptionsDraftChanges — only warn when draft differs (mgr-1)", () =
       { ...BASE, klassenMode: false },
       { ...BASE, classId: "99" },
       { ...BASE, endScreen: "top3" },
+      { ...BASE, roundRecap: true },
       { ...BASE, participantCap: 40 },
       { ...BASE, experienceMode: "pyramid_climb" },
     ]
@@ -119,6 +121,7 @@ describe("applyOptionsDraft — Übernehmen writes the draft into committed stat
     setKlassenMode: vi.fn(),
     setClassId: vi.fn(),
     setEndScreen: vi.fn(),
+    setRoundRecap: vi.fn(),
     setParticipantCap: vi.fn(),
     setExperienceMode: vi.fn(),
   })
@@ -131,6 +134,7 @@ describe("applyOptionsDraft — Übernehmen writes the draft into committed stat
       teamMode: true,
       teamAssignment: "auto",
       endScreen: "top3",
+      roundRecap: true,
       participantCap: 50,
       experienceMode: "pyramid_climb",
     }
@@ -143,6 +147,7 @@ describe("applyOptionsDraft — Übernehmen writes the draft into committed stat
     expect(setters.setKlassenMode).toHaveBeenCalledExactlyOnceWith(true)
     expect(setters.setClassId).toHaveBeenCalledExactlyOnceWith("7")
     expect(setters.setEndScreen).toHaveBeenCalledExactlyOnceWith("top3")
+    expect(setters.setRoundRecap).toHaveBeenCalledExactlyOnceWith(true)
     expect(setters.setParticipantCap).toHaveBeenCalledExactlyOnceWith(50)
     expect(setters.setExperienceMode).toHaveBeenCalledExactlyOnceWith(
       "pyramid_climb",

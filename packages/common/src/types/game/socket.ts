@@ -28,6 +28,7 @@ import type {
 } from "@razzoozle/common/types/game/experience"
 import type { Status, StatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DeepSeaPlayerStatus } from "../../../../../rust/protocol/bindings/DeepSeaPlayerStatus"
+import type { DisplayLobbyPlayers } from "../../../../../rust/protocol/bindings/DisplayLobbyPlayers"
 import type { LeaderboardPlayer } from "../../../../../rust/protocol/bindings/LeaderboardPlayer"
 import type { PlayerItemGranted } from "../../../../../rust/protocol/bindings/PlayerItemGranted"
 import type { StartWarningReason } from "../../../../../rust/protocol/bindings/StartWarningReason"
@@ -61,6 +62,7 @@ export interface MessageWithoutStatus<T = unknown> {
  * the final cue, then the podium.
  */
 export interface RecapProgress {
+  round?: number
   step: number
   paused: boolean
 }
@@ -114,6 +116,7 @@ export interface SelectedModes {
   teamMode?: boolean
   klassen?: boolean
   endScreen?: EndScreen
+  roundRecap?: boolean
   /** Per-game participant cap. None or 0 = unlimited (up to server ceiling of 200). Validated and clamped server-side. */
   participantCap?: number
   /** Experience presentation mode (WP #876). Omitted = classic default on server. */
@@ -732,6 +735,7 @@ export interface ServerToClientEvents {
   [EVENTS.DISPLAY.MUTED]: (_data: { gameId: string; muted: boolean }) => void
   [EVENTS.DISPLAY.PAUSED]: (_data: { gameId: string; paused: boolean }) => void
   [EVENTS.DISPLAY.RECAP]: (_data: RecapProgress & { gameId: string }) => void
+  [EVENTS.DISPLAY.LOBBY_PLAYERS]: (_data: DisplayLobbyPlayers) => void
 
   // WP-15 — display live status (manager-facing). lastPingAt is epoch seconds
   // (dayjs().unix()), matching DisplayPairing.createdAt; manager renders relative.

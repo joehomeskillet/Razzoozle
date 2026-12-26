@@ -298,6 +298,7 @@ fn register_with_leaderboard(
                     }
                     // Publish before another team choice can change the roster.
                     emit_leaderboard(&ctx.io, &game_id, &game.players);
+                    crate::socket::display::broadcast_lobby_players(&ctx.io, &game);
                 }
                 Ok(())
             });

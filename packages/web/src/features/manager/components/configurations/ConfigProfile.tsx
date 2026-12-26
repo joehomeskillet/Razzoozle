@@ -1,3 +1,4 @@
+import { fieldLabel } from "../console/formStyles"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { AIProviderConfig } from "@razzoozle/common/types/ai"
 import {
@@ -241,11 +242,11 @@ const ConfigProfile = () => {
         title={t("manager:profile.changePassword.title")}
         description={t("manager:profile.changePassword.description")}
       >
-        <div className="space-y-3">
+        <div className="space-y-4">
           <div>
             <label
               htmlFor="current-password"
-              className="block text-sm font-medium text-[var(--ink-muted)]"
+              className={fieldLabel}
             >
               {t("manager:profile.changePassword.current")}
             </label>
@@ -264,7 +265,7 @@ const ConfigProfile = () => {
           <div>
             <label
               htmlFor="new-password"
-              className="block text-sm font-medium text-[var(--ink-muted)]"
+              className={fieldLabel}
             >
               {t("manager:profile.changePassword.new")}
             </label>
@@ -284,7 +285,7 @@ const ConfigProfile = () => {
           <div>
             <label
               htmlFor="confirm-password"
-              className="block text-sm font-medium text-[var(--ink-muted)]"
+              className={fieldLabel}
             >
               {t("manager:profile.changePassword.confirm")}
             </label>
@@ -344,13 +345,13 @@ const ConfigProfile = () => {
             hint={t("manager:profile.aiKeys.empty")}
           />
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-4">
             {providers.map((provider) => {
               const configured = keyStatus?.[provider.id] === true
               const input = keyInputFor(provider.id)
 
               return (
-                <SubGroup key={provider.id} className="space-y-3">
+                <SubGroup key={provider.id} className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-ink">
                       {provider.label}
@@ -420,7 +421,7 @@ const ConfigProfile = () => {
                             disabled={keyControlsDisabled}
                             aria-describedby={keyControlsDescription}
                           >
-                            <Trash2 className="size-4" aria-hidden />
+                            <Trash2 aria-hidden />
                             {t("manager:profile.aiKeys.remove")}
                           </Button>
                         }

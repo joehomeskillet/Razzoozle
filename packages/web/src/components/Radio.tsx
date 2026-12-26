@@ -1,7 +1,7 @@
 import clsx from "clsx"
 import type { HTMLAttributes, InputHTMLAttributes, ReactNode } from "react"
 import { forwardRef } from "react"
-import { twMerge } from "tailwind-merge"
+import { twMerge } from "@razzoozle/web/utils/twMerge"
 
 /**
  * Radio — native radio input with optional label wrapper.

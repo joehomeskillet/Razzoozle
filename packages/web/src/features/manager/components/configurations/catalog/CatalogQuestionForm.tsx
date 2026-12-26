@@ -1,5 +1,6 @@
+import { fieldLabel } from "../../console/formStyles"
 import Button from "@razzoozle/web/components/Button"
-import Input from "@razzoozle/web/components/Input"
+import Input, { fieldClasses } from "@razzoozle/web/components/Input"
 import LabelChip from "@razzoozle/web/components/labels/LabelChip"
 import QuestionEditor from "@razzoozle/web/features/quizz/components/QuestionEditor"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
@@ -92,11 +93,11 @@ export const CatalogQuestionForm = ({
           }
         >
           <QuestionEditor excludeTypes={["vokabelliste"]}>
-            <section className="flex flex-col gap-2">
+            <section className="flex flex-col gap-1">
               <label
                 id="catalog-tags-label"
                 htmlFor="catalog-tags"
-                className="w-fit text-sm font-semibold text-[var(--ink)]"
+                className={fieldLabel}
               >
                 {t("manager:catalog.tags")}
               </label>
@@ -113,7 +114,7 @@ export const CatalogQuestionForm = ({
                   onFocus={(e) =>
                     window.getSelection()?.selectAllChildren(e.currentTarget)
                   }
-                  className="min-h-11 w-full rounded-[var(--radius-theme)] border-2 border-[var(--border-hairline)] bg-[var(--surface)] p-2 text-lg font-semibold break-words text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                  className={`${fieldClasses} w-full px-3 wrap-anywhere`}
                 >
                   {tagsValue}
                 </div>
@@ -131,17 +132,17 @@ export const CatalogQuestionForm = ({
                   readOnly={locked}
                   disabled={saving}
                   placeholder={t("manager:catalog.tagsPlaceholder")}
-                  className="min-h-11 w-full rounded-[var(--radius-theme)] bg-[var(--surface)]"
+                  className="w-full"
                 />
               )}
             </section>
 
             {klassenEnabled && labels.length > 0 && (
-              <section className="flex flex-col gap-2">
-                <label className="w-fit text-sm font-semibold text-[var(--ink)]">
+              <section className="flex flex-col gap-1">
+                <label className={fieldLabel}>
                   {t("manager:labels.assignLabel")}
                 </label>
-                <div className="rounded-[var(--radius-theme)] bg-[var(--surface)] p-4 shadow-sm">
+                <div className="rounded-theme border border-hairline bg-surface p-4 shadow-flat">
                   <div className="flex flex-wrap gap-2">
                     {labels.length === 0 ? (
                       <p className="text-sm text-[var(--ink-subtle)]">
@@ -155,15 +156,12 @@ export const CatalogQuestionForm = ({
                             key={label.id}
                             type="button"
                             variant="ghost"
-                            size="md"
+                            size="sm"
                             disabled={locked}
+                            aria-label={label.name}
+                            aria-pressed={isSelected}
                             onClick={() => handleLabelToggle(label.id)}
-                            className={`rounded-full px-3 py-1.5 text-xs ${
-                              isSelected
-                                ? "ring-2 ring-offset-2 ring-[var(--color-primary)]"
-                                : "border border-[var(--line)] hover:border-[var(--ink-medium)]"
-                            }`}
-                            classNameContent="gap-1.5"
+                            className={isSelected ? "ring-2 ring-brand-primary ring-offset-2" : undefined}
                           >
                             <LabelChip label={label} />
                           </Button>

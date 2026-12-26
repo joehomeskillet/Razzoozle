@@ -1,3 +1,4 @@
+import { hostPopover } from "./hostPopover"
 import { EVENTS } from "@razzoozle/common/constants"
 import {
   useEvent,
@@ -174,15 +175,15 @@ const DisplayControl = () => {
         // host can see the beamer is bound at a glance; otherwise it reads as a
         // plain secondary control in the cluster. The status fill takes
         // precedence over the secondary button's hover and pressed fills.
-        className={clsx("min-h-11 duration-150", {
+        className={clsx({
           "border-status-online-bg bg-status-online-bg! text-status-online-text hover:border-status-online-text":
             paired,
         })}
       >
         {paired ? (
-          <MonitorCheck className="size-5" aria-hidden />
+          <MonitorCheck aria-hidden />
         ) : (
-          <ScreenShare className="size-5" aria-hidden />
+          <ScreenShare aria-hidden />
         )}
         {/* The long paired label only fits beside the host controls from 2xl.
             Below that the green fill and the check carry the state. */}
@@ -207,9 +208,9 @@ const DisplayControl = () => {
             }
           }}
           aria-label={t("manager:satellite.title")}
-          className="absolute right-0 z-30 mt-2 animate-menu-in w-80 max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-8rem)] overflow-y-auto rounded-[var(--radius-theme)] border border-hairline bg-surface p-4 text-left text-field-ink shadow-[var(--shadow-flat)] max-sm:inset-x-0 max-sm:top-full max-sm:mx-auto supports-[height:100dvh]:max-h-[calc(100dvh-8rem)]"
+          className={hostPopover}
         >
-          <p className="text-sm font-bold">{t("manager:satellite.title")}</p>
+          <p className="text-base font-semibold">{t("manager:satellite.title")}</p>
           <p className="mt-1 text-xs leading-snug">
             {t("manager:satellite.howto")}
           </p>
@@ -237,7 +238,7 @@ const DisplayControl = () => {
           </div>
           <label
             htmlFor="display-pair-code"
-            className="mt-3 mb-1 block text-xs font-semibold text-field-ink"
+            className="mt-4 mb-1 block text-sm font-medium text-field-ink"
           >
             {t("manager:satellite.codeLabel")}
           </label>
@@ -250,14 +251,13 @@ const DisplayControl = () => {
               onKeyDown={(e) => e.key === "Enter" && pair()}
               placeholder={t("manager:satellite.codePlaceholder")}
               maxLength={6}
-              variant="md"
               className="min-w-0 flex-1"
             />
             <Button
               type="button"
               variant="primary"
               size="sm"
-              className="min-h-11 shrink-0"
+              className="shrink-0"
               onClick={pair}
               disabled={!gameId || code.trim().length === 0}
             >
@@ -271,7 +271,7 @@ const DisplayControl = () => {
             onClick={openHere}
             disabled={!gameId || !inviteCode}
           >
-            <ExternalLink className="size-5" aria-hidden />
+            <ExternalLink aria-hidden />
             {t("manager:satellite.openHere")}
           </Button>
           {paired && (

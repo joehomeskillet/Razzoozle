@@ -1,3 +1,4 @@
+import { hostPopover } from "./hostPopover"
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
@@ -6,7 +7,6 @@ import Button from "@razzoozle/web/components/Button"
 import NumberInput from "@razzoozle/web/components/NumberInput"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
-import clsx from "clsx"
 import { Bot } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -82,7 +82,7 @@ const SimControl = () => {
 
   return (
     <div
-      className="relative"
+      className="sm:relative"
       ref={panelRef}
       onKeyDown={(e) => {
         if (e.key === "Escape" && open) {
@@ -112,9 +112,8 @@ const SimControl = () => {
         aria-expanded={open}
         aria-controls="sim-control-popover"
         aria-label={t("manager:sim.button")}
-        className={clsx("min-h-11")}
       >
-        <Bot className="size-5" aria-hidden />
+        <Bot aria-hidden />
         <span className="hidden sm:inline">{t("manager:sim.button")}</span>
       </Button>
 
@@ -129,15 +128,16 @@ const SimControl = () => {
             }
           }}
           aria-label={t("manager:sim.button")}
-          className="absolute right-0 z-30 mt-2 animate-menu-in w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-[var(--surface)] p-3 text-left text-[var(--ink)] shadow-[var(--shadow-flat)]"
+          className={hostPopover}
         >
-          <p className="text-sm font-bold">{t("manager:sim.button")}</p>
+          <p className="text-base font-semibold">{t("manager:sim.button")}</p>
           <div className="mt-2 flex gap-2">
             <label className="sr-only" htmlFor="sim-control-count">
               {t("manager:sim.count")}
             </label>
             <NumberInput
               id="sim-control-count"
+              className="min-w-0 flex-1"
               ref={inputRef}
               min={1}
               max={50}
@@ -164,7 +164,7 @@ const SimControl = () => {
             </Button>
           </div>
           {error && (
-            <p className="mt-2 text-xs leading-snug text-[var(--state-wrong)]" role="alert">
+            <p className="mt-2 text-xs leading-snug text-status-offline-text" role="alert">
               {t(error)}
             </p>
           )}

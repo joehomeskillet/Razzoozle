@@ -1,3 +1,4 @@
+import { fieldLabel } from "../../console/formStyles"
 import Button from "@razzoozle/web/components/Button"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { Copy } from "lucide-react"
@@ -15,8 +16,8 @@ const SubmitLinkCard = () => {
 
   if (!submitToken) {
     return (
-      <div className="mx-auto w-full max-w-sm space-y-1 rounded-[var(--radius-theme)] bg-[var(--surface)] p-4 text-center shadow-sm outline-2 -outline-offset-2 outline-[var(--line)]">
-        <p className="text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase">
+      <div className="mx-auto w-full max-w-sm space-y-1 rounded-theme bg-surface p-4 text-center outline-1 -outline-offset-1 outline-line">
+        <p className={fieldLabel}>
           {t("manager:submissions.submitLinkHint")}
         </p>
         <p className="text-sm text-[var(--ink-subtle)]">
@@ -39,8 +40,8 @@ const SubmitLinkCard = () => {
   }
 
   return (
-    <div className="mx-auto w-full max-w-sm space-y-2 rounded-[var(--radius-theme)] bg-[var(--surface)] p-4 text-center shadow-sm outline-2 -outline-offset-2 outline-[var(--line)]">
-      <p className="text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase">
+    <div className="mx-auto w-full max-w-sm space-y-2 rounded-theme bg-surface p-4 text-center outline-1 -outline-offset-1 outline-line">
+      <p className={fieldLabel}>
         {t("manager:submissions.submitLinkHint")}
       </p>
       <div className="flex items-center gap-2">
@@ -51,14 +52,14 @@ const SubmitLinkCard = () => {
           variant="secondary"
           size="sm"
           type="button"
-          className="min-h-11 shrink-0"
+          className="shrink-0"
           onClick={() => {
             void handleCopySubmitLink()
           }}
           aria-label={t("manager:submissions.copyLink")}
           title={t("manager:submissions.copyLink")}
         >
-          <Copy className="size-4" aria-hidden />
+          <Copy aria-hidden />
         </Button>
       </div>
     </div>

@@ -18,13 +18,14 @@
  * double-emit. In auto-mode the server still owns the dwell pacing between
  * rounds; this only governs the client-side hand-off once the recap ends.
  *
- * Manager-only: players never receive SHOW_ROUND_RECAP (they keep their inline
- * recap on SHOW_RESULT) — RoundRecap is only wired into
- * GAME_STATE_COMPONENTS_MANAGER, never the player-shared base map.
+ * Host and display follow the same cards. Phones keep the awards inline on
+ * SHOW_RESULT so the answer verdict stays available.
  */
 
 import { EVENTS } from "@razzoozle/common/constants"
+import type { RecapProgress } from "@razzoozle/common/types/game/socket"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
+import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import RecapSequence from "@razzoozle/web/features/game/components/RecapSequence"
@@ -33,11 +34,14 @@ import { useCallback, useState } from "react"
 interface Props {
   data: ManagerStatusDataMap["SHOW_ROUND_RECAP"]
   controls?: boolean
+  progress?: RecapProgress | null
 }
 
-const RoundRecap = ({ data: { roundRecap }, controls = true }: Props) => {
+const RoundRecap = ({ data: { roundRecap, round }, controls = true, progress }: Props) => {
   const { sendCommand } = useHostCommand()
-  const { gameId } = useManagerStore()
+  const { socket } = useSocket()
+  const { gameId, recapProgress } = useManagerStore()
+  const saved = controls && recapProgress?.gameId === gameId ? recapProgress : progress
   // RecapSequence completes once per mount. An advance that got lost starts it
   // again, otherwise the host would have no way off this screen. A refused one
   // does not: the game has already left this screen.
@@ -50,12 +54,20 @@ const RoundRecap = ({ data: { roundRecap }, controls = true }: Props) => {
     }
   }, [sendCommand, gameId])
 
+  const reportProgress = useCallback((progress: RecapProgress) => {
+    if (gameId && round !== undefined && socket.connected) {
+      socket.emit(EVENTS.DISPLAY.SET_RECAP, { gameId, round, ...progress })
+    }
+  }, [socket, gameId, round])
+
   return (
     <div data-testid="round-recap" className="relative flex h-full w-full flex-1 flex-col">
       <RecapSequence
-        key={attempt}
+        key={`${round ?? 0}-${attempt}`}
         roundAwards={roundRecap}
         controls={controls}
+        progress={round !== undefined && saved?.round === round ? saved : null}
+        onProgress={controls && round !== undefined ? reportProgress : undefined}
         onComplete={controls ? handleComplete : undefined}
       />
     </div>

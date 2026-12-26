@@ -75,11 +75,11 @@ const StudentPicker = ({
           onChange={(e) => setSearch(e.target.value)}
           aria-label={t("manager:classes.pickerSearchPlaceholder")}
           placeholder={t("manager:classes.pickerSearchPlaceholder")}
-          className="mt-4 min-h-11 w-full shrink-0 rounded-[var(--radius-theme)]"
+          className="mt-4 w-full shrink-0"
         />
       )}
 
-      <div className="mt-4 max-h-96 space-y-1 overflow-y-auto">
+      <div className="mt-4 max-h-96 space-y-3 overflow-y-auto">
         {allStudents.length === 0 ? (
           <p className="p-4 text-center text-sm text-[var(--ink-subtle)]">
             {t("manager:classes.pickerEmpty")}
@@ -95,12 +95,13 @@ const StudentPicker = ({
               <Button
                 key={student.id}
                 variant="secondary"
-                size="md"
+                size="sm"
                 disabled={alreadyIn}
                 onClick={() => onSelect(student.id, classId)}
-                className="w-full justify-between text-left text-sm px-3 py-2"
+                className="w-full text-left"
+                classNameContent="w-full justify-between"
               >
-                <span className="min-w-0 truncate text-[var(--ink)]">
+                <span className="min-w-0 wrap-anywhere">
                   {student.displayName}
                   {student.birthdate && (
                     <span className="ml-2 text-xs font-normal text-ink-medium">
@@ -109,7 +110,7 @@ const StudentPicker = ({
                   )}
                 </span>
                 {alreadyIn && (
-                  <span className="shrink-0 text-xs text-ink-medium">
+                  <span className="max-w-1/2 text-xs font-normal text-ink-medium">
                     {t("manager:classes.pickerAlreadyIn")}
                   </span>
                 )}

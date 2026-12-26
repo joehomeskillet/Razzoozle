@@ -117,7 +117,7 @@ it("keeps a running image generation while the question is a word list", () => {
   perform(() =>
     find((p) => p.placeholder === PROMPT).onChange({ target: { value: "Igel" } }),
   )
-  click(button("quizz:question.media.aiGenerate"))
+  click(button("quizz:question.media.generateImage"))
 
   perform(() =>
     editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
@@ -150,7 +150,7 @@ describe("media requested before the word list becomes questions", () => {
     "generated image": {
       start: () => {
         typeInto(PROMPT, "Igel")
-        click(button("quizz:question.media.aiGenerate"))
+        click(button("quizz:question.media.generateImage"))
       },
       answer: () => {
         const url = "/media/igel.webp"

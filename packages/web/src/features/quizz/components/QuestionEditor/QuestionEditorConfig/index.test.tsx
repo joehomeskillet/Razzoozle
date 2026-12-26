@@ -76,12 +76,12 @@ describe("QuestionEditorConfig", () => {
     vi.clearAllMocks()
   })
 
-  it("renders sections in correct order: Fragetyp → Timings → Optionen → AI-Assist", () => {
+  it("renders sections in correct order: question type, time and scoring sections in order", () => {
     const html = renderToStaticMarkup(<QuestionEditorConfig />)
 
-    const fragetyp = html.indexOf("Fragetyp")
+    const fragetyp = html.indexOf("question.config.questionType")
     const timings = html.indexOf("timings")
-    const optionen = html.indexOf("Optionen")
+    const optionen = html.indexOf("question.config.scoring")
 
     expect(fragetyp).toBeGreaterThan(-1)
     expect(timings).toBeGreaterThan(-1)
@@ -117,8 +117,8 @@ describe("QuestionEditorConfig", () => {
   it("renders bonus and practice checkboxes", () => {
     const html = renderToStaticMarkup(<QuestionEditorConfig />)
 
-    expect(html).toContain("bonusQuestion")
-    expect(html).toContain("practiceQuestion")
+    expect(html).toContain("question.config.pointsDouble")
+    expect(html).toContain("question.config.pointsNone")
     expect(html).toContain('type="checkbox"')
   })
 
@@ -128,8 +128,8 @@ describe("QuestionEditorConfig", () => {
       mockQuestion = { ...mockQuestion, type, bonus: true }
       const html = renderToStaticMarkup(<QuestionEditorConfig />)
 
-      expect(html).not.toContain("bonusQuestion")
-      expect(html).not.toContain("practiceQuestion")
+      expect(html).not.toContain("question.config.pointsDouble")
+      expect(html).not.toContain("question.config.pointsNone")
       expect(html).not.toContain("Optionen")
       expect(html).toContain("question.config.timings")
     },

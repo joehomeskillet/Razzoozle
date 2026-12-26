@@ -101,9 +101,7 @@ const MediaEmptyCard = ({
           >
             <Library className="size-5" />
             <p>
-              {t("manager:mediaPicker.openButton", {
-                defaultValue: "Aus Bibliothek",
-              })}
+              {t("manager:mediaPicker.openButton")}
             </p>
           </Button>
         )}
@@ -123,24 +121,20 @@ const MediaEmptyCard = ({
           )}
           <p>
             {uploading
-              ? t("quizz:question.media.uploading", {
-                  defaultValue: "Wird hochgeladen",
-                })
-              : t("quizz:question.media.uploadButton", {
-                  defaultValue: "Bild hochladen",
-                })}
+              ? t("quizz:question.media.uploading")
+              : t("quizz:question.media.uploadButton")}
           </p>
         </Button>
         {handleRemoveLegacyMedia && (
           <Button variant="secondary" size="sm" className="min-h-11" onClick={handleRemoveLegacyMedia} disabled={busy}>
-            {t("common:delete")}
+            {t("quizz:question.media.removeMedia")}
           </Button>
         )}
       </div>
 
       <details className="group w-full" open={initiallyOpen}>
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-lg text-sm font-medium text-ink-muted hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
-          {t("quizz:question.media.linkOrAi")}
+          {t("quizz:question.media.linkInsert")} / {t("quizz:question.media.generateImage")}
           <ChevronDown className="size-4 shrink-0 group-open:rotate-180" aria-hidden />
         </summary>
         <div className="flex flex-col items-center gap-2 pt-2">
@@ -216,9 +210,7 @@ const MediaEmptyCard = ({
           {enhancedPrompt !== null && (
             <div className="w-full rounded-lg border border-hairline bg-surface-2 p-2 text-left">
               <p className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">
-                {t("quizz:question.media.rawLabel", {
-                  defaultValue: "Deine Eingabe",
-                })}
+                {t("quizz:question.media.rawLabel")}
               </p>
               <p className="mb-2 text-sm text-ink-muted">{aiPrompt}</p>
               <p className="text-xs font-semibold tracking-wide text-ink-medium uppercase">
@@ -244,12 +236,8 @@ const MediaEmptyCard = ({
               )}
               <p>
                 {enhancing
-                  ? t("quizz:question.media.enhancing", {
-                      defaultValue: "Wird optimiert",
-                    })
-                  : t("quizz:question.media.enhanceButton", {
-                      defaultValue: "Beschreibung verbessern",
-                    })}
+                  ? t("quizz:question.media.enhancing")
+                  : t("quizz:question.media.enhanceButton")}
               </p>
             </Button>
             <Button
@@ -264,7 +252,7 @@ const MediaEmptyCard = ({
                 ) : (
                   <Sparkles className="size-5" />
                 )}
-                <p>{t("quizz:question.media.aiGenerate")}</p>
+                <p>{t("quizz:question.media.generateImage")}</p>
               </div>
             </Button>
           </div>

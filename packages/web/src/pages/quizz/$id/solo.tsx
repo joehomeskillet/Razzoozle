@@ -216,14 +216,33 @@ const SoloPlayPage = () => {
   }
 
   const studyAction = studyAllowed && quizzId === id && !correctName ? (
-    <Button
-      type="button"
-      variant="stage"
-      disabled={isSubmittingScore}
-      onClick={() => void navigate({ to: "/quizz/$id/study", params: { id } })}
-    >
-      {t("game:study.badge")}
-    </Button>
+    <div className="flex flex-col gap-2 text-center">
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button
+          type="button"
+          variant="stage"
+          className="flex-1 whitespace-nowrap"
+          disabled={isSubmittingScore}
+          aria-describedby="solo-study-practice-hint"
+          onClick={() => void navigate({ to: "/quizz/$id/study", params: { id } })}
+        >
+          {t("game:study.badge")}
+        </Button>
+        <Button
+          type="button"
+          variant="stage"
+          className="flex-1 whitespace-nowrap"
+          disabled={isSubmittingScore}
+          aria-describedby="solo-study-practice-hint"
+          onClick={() => void navigate({ to: "/quizz/$id/practice", params: { id } })}
+        >
+          {t("game:practice.action")}
+        </Button>
+      </div>
+      <p id="solo-study-practice-hint" className="text-sm text-ink-subtle">
+        {t("game:practice.studyHint")}
+      </p>
+    </div>
   ) : null
 
   // ---- Name entry ----

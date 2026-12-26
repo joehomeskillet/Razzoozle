@@ -1,3 +1,4 @@
+import type { QuestionMediaType } from "@razzoozle/common/types/game"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
@@ -8,6 +9,7 @@ import { useTranslation } from "react-i18next"
 interface MediaEditPanelProps {
   /** A media request is running, possibly for another question. */
   busy?: boolean
+  mediaType: QuestionMediaType
   canEditImage: boolean
   editPrompt: string
   setEditPrompt: Dispatch<SetStateAction<string>>
@@ -20,6 +22,7 @@ interface MediaEditPanelProps {
 
 const MediaEditPanel = ({
   busy = false,
+  mediaType,
   canEditImage,
   editPrompt,
   setEditPrompt,
@@ -44,9 +47,7 @@ const MediaEditPanel = ({
           <Input
             variant="sm"
             className="w-full"
-            placeholder={t("quizz:question.media.editPromptPlaceholder", {
-              defaultValue: "Beschreibe die Änderung am Bild",
-            })}
+            placeholder={t("quizz:question.media.editPromptPlaceholder")}
             value={editPrompt}
             onChange={(e) => setEditPrompt(e.target.value)}
             disabled={editing}
@@ -65,12 +66,8 @@ const MediaEditPanel = ({
             )}
             <p>
               {editing
-                ? t("quizz:question.media.editing", {
-                    defaultValue: "Wird bearbeitet",
-                  })
-                : t("quizz:question.media.editButton", {
-                    defaultValue: "Bild per Text ändern",
-                  })}
+                ? t("quizz:question.media.editing")
+                : t("quizz:question.media.editButton")}
             </p>
           </Button>
         </div>
@@ -95,12 +92,8 @@ const MediaEditPanel = ({
         )}
         <p>
           {uploading
-            ? t("quizz:question.media.uploading", {
-                defaultValue: "Wird hochgeladen",
-              })
-            : t("quizz:question.media.uploadButton", {
-                defaultValue: "Bild hochladen",
-              })}
+            ? t("quizz:question.media.uploading")
+            : t(mediaType === "image" ? "quizz:question.media.replaceImage" : "quizz:question.media.uploadButton")}
         </p>
       </Button>
 
@@ -109,7 +102,7 @@ const MediaEditPanel = ({
         onClick={handleRemoveMedia}
         disabled={uploading || editing}
       >
-        {t("common:delete")}
+        {t(mediaType === "image" ? "quizz:question.media.removeImage" : "quizz:question.media.removeMedia")}
       </Button>
     </div>
   )

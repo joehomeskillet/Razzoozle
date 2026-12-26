@@ -62,7 +62,7 @@ const PrintSheets = ({ students, pins, className, loginUrl }: PrintSheetsProps) 
                 </div>
 
                 {/* Confidentiality Notice */}
-                <p className="text-(--ink-medium)" style={{ fontSize: "10px", fontStyle: "italic", margin: 0 }}>
+                <p className="text-(--ink-medium)" style={{ fontSize: "10px", margin: 0 }}>
                   {t("manager:schueler.printConfidentialNote")}
                 </p>
               </div>

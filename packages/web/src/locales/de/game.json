@@ -301,6 +301,8 @@
     "pause": "Pause"
   },
   "roundRecap": {
+    "noAwards": "In dieser Runde gibt es keine Auszeichnung.",
+    "complete": "Rückblick abgeschlossen",
     "title": "Höhepunkte der Runde",
     "fastest_finger": "Schnellster Finger",
     "first_correct": "Erste richtige Antwort",
@@ -856,6 +858,8 @@
     "empty": "Keine Fragen"
   },
   "practice": {
+    "action": "Üben",
+    "studyHint": "Lernen zeigt die Lösungen. Beim Üben beantwortest du Fragen ohne Punkte und Rangliste.",
     "banner": "Üben ohne Rangliste",
     "finished": "Übung beendet",
     "notRanked": "Nicht gewertet — nur Übung"
@@ -1115,13 +1119,13 @@
     "low": "Geraten"
   },
   "microLesson": {
-    "slideCounter": "Folie {{current}} von {{total}}",
-    "goToSlide": "Zu Folie {{index}} wechseln",
+    "slideCounter": "Abschnitt {{current}} von {{total}}",
+    "goToSlide": "Zu Abschnitt {{index}} wechseln",
     "prev": "Zurück",
     "next": "Weiter",
-    "complete": "Lektion abschliessen",
-    "done": "Lektion geschafft!",
-    "notCompleted": "Lektion nicht abgeschlossen"
+    "complete": "Merktext abschliessen",
+    "done": "Merktext gelesen",
+    "notCompleted": "Merktext nicht abgeschlossen"
   },
   "lobby": {
     "showAll": "Alle zeigen",

@@ -68,52 +68,41 @@ const QuestionEditorAnswers = () => {
   const isUnscored = isUnscoredQuestionType(questionType)
   const isSingleSolution = !questionType || questionType === "choice" || isBoolean
   const isMultiSelect = questionType === "multiple-select"
-  const isWordCloud = questionType === "word-cloud"
-  const isBrainstorm = questionType === "brainstorm"
+  const hasOptionalExamples = questionType === "word-cloud" || questionType === "brainstorm"
 
   const minAnswers = isMicroLesson ? 1 : 2
   const maxAnswers = isBoolean ? 2 : 4
 
   const countLabel = isMicroLesson
     ? t("quizz:microLesson.linesCount", { count: answers.length })
-    : isWordCloud
-      ? `${answers.length}${t("quizz:wordCloud.termsCountSuffix")}`
-      : isBrainstorm
-        ? `${answers.length}${t("quizz:brainstorm.ideasCountSuffix")}`
-        : `${answers.length}${t("quizz:answersCountSuffix")}`
+    : hasOptionalExamples
+      ? t("quizz:examples.optional")
+      : `${answers.length}${t("quizz:answersCountSuffix")}`
 
   const addCountAriaLabel = isMicroLesson
     ? t("quizz:microLesson.addLineCountLabel")
-    : isWordCloud
-      ? t("quizz:wordCloud.addTermCountLabel")
-      : isBrainstorm
-        ? t("quizz:brainstorm.addIdeaCountLabel")
-        : t("quizz:addAnswerCountLabel")
+    : hasOptionalExamples
+      ? t("quizz:examples.add")
+      : t("quizz:addAnswerCountLabel")
 
   const removeCountAriaLabel = isMicroLesson
     ? t("quizz:microLesson.removeLineCountLabel")
-    : isWordCloud
-      ? t("quizz:wordCloud.removeTermCountLabel")
-      : isBrainstorm
-        ? t("quizz:brainstorm.removeIdeaCountLabel")
-        : t("quizz:removeAnswerCountLabel")
+    : hasOptionalExamples
+      ? t("quizz:examples.remove")
+      : t("quizz:removeAnswerCountLabel")
 
   const inputPlaceholder = isMicroLesson
     ? t("quizz:microLesson.addLinePlaceholder")
-    : isWordCloud
-      ? t("quizz:wordCloud.addTermPlaceholder")
-      : isBrainstorm
-        ? t("quizz:brainstorm.addIdeaPlaceholder")
-        : t("quizz:addAnswerPlaceholder")
+    : hasOptionalExamples
+      ? t("quizz:examples.placeholder")
+      : t("quizz:addAnswerPlaceholder")
 
   const getInputAriaLabel = (label: string) =>
     isMicroLesson
       ? t("quizz:microLesson.lineInputLabel", { label })
-      : isWordCloud
-        ? t("quizz:wordCloud.termInputLabel", { label })
-        : isBrainstorm
-          ? t("quizz:brainstorm.ideaInputLabel", { label })
-          : t("quizz:answerInputLabel", { label })
+      : hasOptionalExamples
+        ? t("quizz:examples.inputLabel", { label })
+        : t("quizz:answerInputLabel", { label })
 
   const updateAnswer = (index: number, value: string) => {
     updateQuestion(currentIndex, { answers: applyAnswerDraft(answers, index, value) })

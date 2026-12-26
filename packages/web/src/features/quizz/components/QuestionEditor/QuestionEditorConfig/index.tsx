@@ -102,8 +102,8 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
   const currentType = (currentQuestion.type ?? "choice") as QuestionTypeKey
   const typeOptions = {
     booleanAnswers: [
-      t("boolean.true", { defaultValue: "Wahr" }),
-      t("boolean.false", { defaultValue: "Falsch" }),
+      t("boolean.true"),
+      t("boolean.false"),
     ] as [string, string],
   }
 
@@ -153,9 +153,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
     const cleared = getTypeChangeLoss(patch)
 
     if (cleared.length === 0) {
-      return t("quizz:typechange.genericWarning", {
-        defaultValue: "Einige eingegebene Inhalte gehen bei diesem Wechsel verloren.",
-      })
+      return t("quizz:typechange.genericWarning")
     }
 
     // Build list of field labels
@@ -163,10 +161,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
       .map((labelKey) => t(labelKey))
       .join(", ")
 
-    return t("quizz:typechange.fieldLossWarning", {
-      defaultValue: `Folgende Felder werden gelöscht: ${labels}`,
-      fields: labels,
-    })
+    return t("quizz:typechange.fieldLossWarning", { fields: labels })
   }
 
   const toggleBonus = () =>
@@ -219,13 +214,9 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
         onOpenChange={(open) => {
           if (!open) setPendingChange(null)
         }}
-        title={t("quizz:typechange.confirmTitle", {
-          defaultValue: "Fragetyp wechseln?",
-        })}
+        title={t("quizz:typechange.confirmTitle")}
         description={getDialogDescription()}
-        confirmLabel={t("quizz:typechange.confirmButton", {
-          defaultValue: "Wechsel bestätigen",
-        })}
+        confirmLabel={t("quizz:typechange.confirmButton")}
         onConfirm={handleConfirmTypeChange}
       />
 
@@ -248,7 +239,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
       )}
     >
       {typePicker && (
-        <ConfigSection title={t("quizz:question.config.questionType", { defaultValue: "Fragetyp" })}>
+        <ConfigSection title={t("quizz:question.config.questionType")}>
           {typePicker}
         </ConfigSection>
       )}
@@ -259,6 +250,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
           <ConfigField.Label
             icon={<Clock className="size-4" />}
             label={t("quizz:question.config.questionDisplay")}
+            unit={t("quizz:question.config.secondsRange", { min: COOLDOWN_MIN, max: COOLDOWN_MAX })}
           />
           {/* Keyed per question: an uncommitted entry must not reach the next slide.
               The panel itself stays mounted, it holds drafts for all questions. */}
@@ -272,11 +264,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
           />
           {issueText("cooldown")}
           <ConfigField.Description>
-            {t("quizz:question.config.questionDisplayHint", {
-              defaultValue: "Dauer bevor Antworten erscheinen ({{min}}–{{max}} Sek.).",
-              min: COOLDOWN_MIN,
-              max: COOLDOWN_MAX,
-            })}
+            {t("quizz:question.config.questionDisplayHint")}
           </ConfigField.Description>
         </ConfigField>
 
@@ -284,6 +272,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
           <ConfigField.Label
             icon={<Timer className="size-4" />}
             label={t("quizz:question.config.answerTime")}
+            unit={t("quizz:question.config.secondsRange", { min: TIME_MIN, max: TIME_MAX })}
           />
           <ConfigNumberInput
             key={currentQuestion.id}
@@ -294,21 +283,15 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
             {...issueProps("time")}
           />
           {issueText("time")}
-          <ConfigField.Description>
-            {t("quizz:question.config.answerTimeHint", {
-              defaultValue: "Zeit, die Spieler zum Antworten haben ({{min}}–{{max}} Sek.).",
-              min: TIME_MIN,
-              max: TIME_MAX,
-            })}
-          </ConfigField.Description>
         </ConfigField>
       </ConfigSection>
 
       {/* Options Section */}
       {!isUnscoredQuestionType(currentQuestion.type) && (
-        <ConfigSection title={t("quizz:question.config.options", { defaultValue: "Optionen" })}>
+        <ConfigSection title={t("quizz:question.config.scoring")}>
           {currentType === "slider" && (
             <div className="flex flex-col gap-4 border-b border-line pb-4">
+              <p className="text-sm font-semibold text-ink">{t("quizz:slider.title")}</p>
               <div className="grid grid-cols-2 gap-4">
                 {SLIDER_FIELDS.map(({ field, labelKey }) => {
                   const value = currentQuestion[field]
@@ -395,7 +378,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                 className="size-4 cursor-pointer rounded border-line accent-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               />
               <span className="text-sm font-semibold text-[var(--ink)]">
-                {t("quizz:type.bonusQuestion")}
+                {t("quizz:question.config.pointsDouble")}
               </span>
             </label>
             <label className="flex min-h-11 cursor-pointer items-center gap-2">
@@ -406,9 +389,10 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                 className="size-4 cursor-pointer rounded border-line accent-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               />
               <span className="text-sm font-semibold text-[var(--ink)]">
-                {t("quizz:type.practiceQuestion")}
+                {t("quizz:question.config.pointsNone")}
               </span>
             </label>
+            <ConfigField.Description>{t("quizz:question.config.pointsHint")}</ConfigField.Description>
           </div>
         </ConfigSection>
       )}

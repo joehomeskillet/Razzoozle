@@ -79,7 +79,7 @@ const MediaCard = ({
         variant="ghost"
         size="icon"
         className={clsx(
-          "absolute top-0 left-0 z-10 rounded-tl-[var(--radius-theme)] focus-visible:-outline-offset-2 p-1.5",
+          "absolute top-0 left-0 z-10 focus-visible:-outline-offset-2",
           isSelected && "hover:bg-transparent",
         )}
       >
@@ -91,7 +91,7 @@ const MediaCard = ({
               : "border-[var(--line)] bg-[var(--surface)]/90 text-transparent",
           )}
         >
-          <Check className="size-3" aria-hidden />
+          <Check className="size-4" strokeWidth={3} aria-hidden />
         </span>
       </Button>
 
@@ -123,7 +123,7 @@ const MediaCard = ({
             )}
           </span>
           <span className="mr-12 flex size-11 items-center justify-center self-end">
-            <Info className="size-4" aria-hidden />
+            <Info className="size-5" aria-hidden />
           </span>
           {/* Usage badge — top-right, only when used */}
           {usageCount > 0 && (
@@ -140,11 +140,11 @@ const MediaCard = ({
           type="button"
           variant="danger"
           size="icon"
-          className="absolute right-0 bottom-0 z-10 shadow-none focus-visible:-outline-offset-2"
+          className="absolute right-0 bottom-0 z-10 focus-visible:-outline-offset-2"
           aria-label={t("manager:media.delete")}
           onClick={() => setDeleteOpen(true)}
         >
-          <Trash2 className="size-4" aria-hidden />
+          <Trash2 aria-hidden />
         </Button>
       </div>
 

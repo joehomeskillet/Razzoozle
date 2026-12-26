@@ -47,7 +47,7 @@
   "mediaPicker": {
     "title": "从媒体库选择",
     "search": "搜索",
-    "searchPlaceholder": "搜索图片 …",
+    "searchPlaceholder": "搜索图片…",
     "empty": "媒体库中还没有图片。请在“媒体”标签页中上传一些。",
     "noResults": "未找到匹配的图片。",
     "openButton": "从媒体库"
@@ -81,7 +81,7 @@
     "showArchived": "显示归档",
     "hideArchived": "隐藏归档",
     "search": "搜索测验",
-    "searchPlaceholder": "按主题搜索 …",
+    "searchPlaceholder": "搜索测验…",
     "sort": "排序",
     "sortNameAsc": "名称 A–Z",
     "sortCountDesc": "题目最多",
@@ -115,9 +115,12 @@
       "unclosedQuote": "有引号未闭合。从此处起的内容均未读取。",
       "textAfterQuote": "右引号后还有其他文本。",
       "extraColumns": "此行的字段数多于表头。",
-      "invalidCorrectIndex": "correctIndex 必须指向已填写的答案。只计算已填写的答案，从 0 开始。",
-      "invalidField": "“{{field}}”中的值无效。"
-    }
+      "invalidCorrectIndex": "correctIndex 列：正确答案的编号，从 0 开始，只计算已填写的答案。",
+      "invalidField": "“{{field}}”中的值无效。",
+      "sampleFile": "示例文件"
+    },
+    "importPreviewTitle": "导入预览",
+    "sortLastEdited": "最近编辑"
   },
   "result": {
     "delete": "删除结果",
@@ -354,7 +357,7 @@
     "addManual": "创建新题目",
     "saveToCatalog": "保存到题库",
     "saved": "题目已保存到题库",
-    "insert": "从题库插入",
+    "insert": "插入",
     "insertTitle": "从题库中挑选一道题目",
     "insertSuccess": "题目已插入",
     "delete": "从题库移除",
@@ -366,7 +369,7 @@
     "tags": "标签",
     "tagsPlaceholder": "例如：地理、简单",
     "search": "搜索",
-    "searchPlaceholder": "搜索题库 …",
+    "searchPlaceholder": "搜索题库…",
     "noResults": "无匹配题目",
     "noResultsHint": "请调整搜索条件或筛选条件。",
     "count": "{{count}} 道题目",
@@ -395,7 +398,9 @@
     "bulkDeleteConfirm_one": "已选择的 {{count}} 道题目将从题库中永久移除。",
     "bulkDeleteConfirm_other": "已选择的 {{count}} 道题目将从题库中永久移除。",
     "savedCount": "已将 {{count}} 道题目保存到题库",
-    "discardDescription": "你对这道题目的更改将会丢失。"
+    "discardDescription": "你对这道题目的更改将会丢失。",
+    "openPicker": "从题库选取",
+    "saveQuestionToCatalog": "将第 {{index}} 题保存到题库"
   },
   "ai": {
     "title": "AI 设置",
@@ -438,11 +443,11 @@
     "save": "保存",
     "saved": "AI 设置已保存",
     "generate": {
-      "title": "用 AI 创建题目",
+      "title": "为这道题提供 AI 帮助",
       "topic": "主题",
       "topicPlaceholder": "例如：瑞士地理",
-      "fromTopic": "根据主题生成题目",
-      "distractors": "建议答案",
+      "fromTopic": "建议一道完整的题目",
+      "distractors": "建议错误选项",
       "quiz": "生成测验",
       "quizTitle": "根据主题生成测验",
       "generating": "生成中…",
@@ -450,12 +455,11 @@
       "applied": "已应用",
       "quizCreated": "测验已创建",
       "quizDraft": "草稿已在编辑器中打开。请标记缺失的正确答案。",
-      "notConfigured": "尚未配置文本提供商。请先设置 AI。",
+      "notConfigured": "尚未为题目配置 AI。",
       "openInEditor": "在编辑器中打开",
       "countValue": "题目：{{count}}",
       "help": {
-        "aria": "AI 功能帮助",
-        "text": "“根据主题生成题目”会创建一道带答案的完整题目。“建议答案”会用合理的错误选项填充空白答案栏。你总会先看到预览，然后通过“应用”或“放弃”来决定。"
+        "text": "每条建议都会先由你审核，再应用。"
       },
       "preview": {
         "label": "预览",
@@ -465,7 +469,11 @@
         "discard": "放弃",
         "typeChanged": "题型已更改。请放弃该建议并重新生成。"
       },
-      "distractorsCountValue": "答案：{{count}}"
+      "configure": "配置 AI",
+      "distractorsCountValue_one": "{{count}} 个错误选项",
+      "distractorsCountValue_other": "{{count}} 个错误选项",
+      "freeSlots_one": "还有 {{count}} 个空位",
+      "freeSlots_other": "还有 {{count}} 个空位"
     },
     "privacy": {
       "local": "运行在你服务器上的本地模型。你的输入绝不会离开服务器。",
@@ -487,23 +495,12 @@
   },
   "satellite": {
     "title": "卫星显示屏",
-    "description": "将树莓派或投影仪电脑作为大屏幕接入。卫星屏会在大屏幕上显示主持人视图（等候室、题目、结果），而你只需用手机操控整局游戏。聚会时无需笔记本电脑。",
     "howto": "在投影仪上打开此网址，或扫描二维码。然后在下方输入屏幕上显示的配对码。",
     "codePlaceholder": "ABC123",
     "codeLabel": "配对码",
     "pair": "配对",
     "openHere": "在此设备上打开",
-    "paired": "显示屏已配对",
-    "step1": "将树莓派或投影仪连接到互联网，在上面打开本控制台的网址，但要把 /manager 及其后的所有内容替换为 /display —— 大屏幕随后会显示一个配对码。",
-    "step3": "你的手机仍是遥控器：开始、下一题和自动模式都在这里操控。",
-    "hint": "只有在游戏运行时才能配对 —— 配对码需要实时进行的游戏和你的主持人密码。",
-    "step1Result": "随后大屏幕会显示一个 6 位代码，例如「ABC123」。",
-    "step2Enter": "开始一局游戏，然后点击游戏顶栏顶部的「卫星屏」。在那里输入大屏幕上显示的代码。",
-    "step2Result": "点击「配对」来测试连接。如果成功，会出现「显示屏已配对」。",
-    "troubleCode": "「代码无效或已过期」：代码错误或太旧（仅在 5 分钟内有效）。在大屏幕上重新加载 /display 页面 —— 它会显示一个新代码 —— 然后照着原样准确输入。",
-    "troubleNotConnected": "「显示屏未连接」：投影仪或树莓派失去了连接。请检查它是否仍在线，并重新加载 /display 页面。在你自己的网络中，防火墙可能会阻挡它 —— 此时必须为 Razzoozle 服务器 开放相应端口。",
-    "troubleGame": "「未找到游戏」或「密码无效」：只有在你的游戏运行中且你已以主持人身份登录时才能配对。请重启游戏或重新登录，然后立即再试一次。",
-    "troubleTitle": "如果配对不成功"
+    "paired": "显示屏已配对"
   },
   "sim": {
     "button": "机器人（模拟）",
@@ -732,6 +729,8 @@
     "edited": "建议已保存"
   },
   "selectQuizz": {
+    "roundRecap": "每轮结束后回顾",
+    "roundRecapClassicOnly": "每轮回顾仅适用于经典模式。",
     "copySoloLink": "复制单人链接",
     "copyStudyLink": "复制学习链接",
     "studyLinkHint": "学习链接：计分作业未结束或现场游戏进行时，孩子们看不到答案。",
@@ -788,7 +787,6 @@
         }
       },
       "devicesOnlyHint": "问题仅显示在玩家设备上",
-      "previewPlaceholder": "预览即将推出",
       "teamsRequiredHint": "此模式在至少两个队伍时效果最佳。",
       "skippedQuestions": "此模式无法使用 {{count}} 个问题，将被跳过",
       "lockedHint": "已锁定。管理员可在“模式”标签页中启用体验模式。"
@@ -1298,7 +1296,7 @@
     "draft": "草稿",
     "open": "从模板创建",
     "dialogTitle": "选择模板",
-    "searchPlaceholder": "搜索模板 …",
+    "searchPlaceholder": "搜索模板…",
     "allCategories": "全部",
     "categoryCustom": "自定义",
     "questionCount_other": "{{count}} 个问题",
@@ -1311,7 +1309,7 @@
     "loadError": "无法加载模板。",
     "edit": "编辑",
     "delete": "删除",
-    "create": "新模板",
+    "create": "创建自己的模板",
     "saveAsTemplate": "保存为模板",
     "form": {
       "rename": "重命名模板",
@@ -1335,7 +1333,8 @@
     "createError": "无法创建模板。",
     "saveError": "无法保存模板。",
     "deleteError": "无法删除模板。",
-    "questionCount_one": "{{count}} 个问题"
+    "questionCount_one": "{{count}} 个问题",
+    "quizTitle": "测验标题"
   },
   "balanceTeams": "平衡队伍",
   "startWarning": {
@@ -1348,7 +1347,6 @@
   "cap": {
     "invalid": "请输入 1 到 200 之间的整数。",
     "title": "参与人数上限",
-    "subtitle": "会话中同时在线玩家的最大数量",
     "unlimited": "无限制",
     "custom": "自定义"
   },

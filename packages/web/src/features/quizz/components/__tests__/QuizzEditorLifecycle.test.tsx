@@ -82,7 +82,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 vi.mock("react-i18next", () => {
   const t = (key: string | string[], options?: { label?: string; fields?: string; row?: number; index?: number; message?: string }) => {
     const first = Array.isArray(key) ? key[0] : key
-    if (first === "quizz:editor.slideError") return `Slide ${options?.index}: ${options?.message}`
+    if (first === "quizz:editor.slideError") return `Question ${options?.index}: ${options?.message}`
     const detail = options?.label ?? options?.fields ?? options?.row
     return detail ? `${first} ${detail}` : first
   }
@@ -249,7 +249,7 @@ const click = (label: string) => {
 
 const hasText = (text: string) => descendants(container).some((node) => {
   const content = Reflect.get(node, "textContent")
-  return content === text || content === `Slide ${editor.currentIndex + 1}: ${text}`
+  return content === text || content === `Question ${editor.currentIndex + 1}: ${text}`
 })
 const fillNewQuiz = (subject: string) => act(() => {
   editor.setSubject(subject)
@@ -476,7 +476,7 @@ it("reports a missing title and then a missing question once, at the field and w
   act(() => editor.setSubject(quizz.subject))
   act(pressSave)
   const text = field("quizz:question.inputLabel")
-  expectFieldError(text, "Slide 1: errors:quizz.questionEmpty")
+  expectFieldError(text, "Question 1: errors:quizz.questionEmpty")
   await vi.waitFor(() => expect(document.activeElement).toBe(text))
 
   expect(io.toast.error).not.toHaveBeenCalled()
@@ -581,7 +581,7 @@ it("blocks leaving with an unopened Wortarten slide until its words match the se
   const sentence = descendants(container).find((node) => propsOf(node)?.placeholder === "quizz:wortarten.sentencePlaceholder")!
   expect(sentence.getAttribute("aria-invalid")).toBe("true")
   const description = document.getElementById(sentence.getAttribute("aria-describedby")!)
-  expect(description?.textContent).toBe("Slide 2: quizz:wortarten.tokensMismatch")
+  expect(description?.textContent).toBe("Question 2: quizz:wortarten.tokensMismatch")
   expect(io.scrollSlide).toHaveBeenCalledWith(slideElementId(editor.currentQuestion.id), { block: "nearest", inline: "nearest" })
   await vi.waitFor(() => expect(document.activeElement).toBe(sentence))
 
@@ -648,7 +648,7 @@ it("keeps an error that the slider field gets while the save error is shown", as
   }))
   const correct = sliderField("correct")
   act(pressSave)
-  expect(describedTexts(correct)).toEqual(["Slide 1: errors:quizz.sliderCorrect"])
+  expect(describedTexts(correct)).toEqual(["Question 1: errors:quizz.sliderCorrect"])
 
   changeSlider("correct", "9007199254740993")
   expect(correct.getAttribute("aria-invalid")).toBe("true")
@@ -1364,7 +1364,7 @@ it("offers to save as new when the update reports a deleted quiz", async () => {
   expect(sent(EVENTS.QUIZZ.SAVE)).toMatchObject([{ subject: "Rescued" }])
 })
 
-it.each(["common:save", "common:exit"])("returns the focus to %s when Escape closes its dialog", async (label) => {
+it.each(["common:save", "quizz:editor.close"])("returns the focus to %s when Escape closes its dialog", async (label) => {
   await mount("/manager/config/quiz", "/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
   act(() => editor.setSubject("Edited"))
@@ -1387,7 +1387,7 @@ it("does not save from the exit dialog once Escape has cancelled it", async () =
   await mount("/manager/config/quiz", "/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
   act(() => editor.setSubject("Edited"))
-  await act(async () => click("common:exit"))
+  await act(async () => click("quizz:editor.close"))
   const dialogSave = () => {
     const dialog = descendants(container).find((node) => node.getAttribute("role") === "alertdialog")!
     return button(dialog, "common:save") as unknown as DomElement
@@ -1896,7 +1896,7 @@ const expectHint = async (testId: string, message: string) => {
   expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
   const field = descendants(container).find((node) => node.getAttribute("data-testid") === testId)!
   expect(field.getAttribute("aria-invalid")).toBe("true")
-  expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe(`Slide 1: ${message}`)
+  expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe(`Question 1: ${message}`)
   await vi.waitFor(() => expect(document.activeElement).toBe(field))
 }
 const NEW_ITEM = "quizz:sequencing.newItemPlaceholder"
@@ -2260,7 +2260,7 @@ it("focuses the duplicate answer input even around an empty slot", async () => {
   )!
   expect(duplicateInput.getAttribute("aria-invalid")).toBe("true")
   const desc = document.getElementById(duplicateInput.getAttribute("aria-describedby")!)
-  expect(desc?.textContent).toBe("Slide 1: errors:quizz.duplicateAnswer")
+  expect(desc?.textContent).toBe("Question 1: errors:quizz.duplicateAnswer")
   await vi.waitFor(() => expect(document.activeElement).toBe(duplicateInput))
 })
 
@@ -2288,7 +2288,7 @@ it("focuses the duplicate sequencing item even after reordering", async () => {
   )!
   expect(duplicateInput.getAttribute("aria-invalid")).toBe("true")
   const desc = document.getElementById(duplicateInput.getAttribute("aria-describedby")!)
-  expect(desc?.textContent).toBe("Slide 1: errors:quizz.sequencingDuplicateLabel")
+  expect(desc?.textContent).toBe("Question 1: errors:quizz.sequencingDuplicateLabel")
   await vi.waitFor(() => expect(document.activeElement).toBe(duplicateInput))
 })
 
@@ -2317,7 +2317,7 @@ it("focuses an untagged active Wortarten word on save and normalizes disabled wo
   )!
   expect(missingSelect.getAttribute("aria-invalid")).toBe("true")
   const desc = document.getElementById(missingSelect.getAttribute("aria-describedby")!)
-  expect(desc?.textContent).toBe("Slide 1: errors:quizz.wortartenMissingPos")
+  expect(desc?.textContent).toBe("Question 1: errors:quizz.wortartenMissingPos")
   await vi.waitFor(() => expect(document.activeElement).toBe(missingSelect))
 
   act(() => propsOf(missingSelect).onChange({ target: { value: "2" } }))

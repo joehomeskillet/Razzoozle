@@ -1,7 +1,6 @@
 import { THEME_TOKENS } from "@razzoozle/common/theme-tokens"
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
-import Button from "@razzoozle/web/components/Button"
 import Checkbox from "@razzoozle/web/components/Checkbox"
 import Input from "@razzoozle/web/components/Input"
 import ColorPickerField from "@razzoozle/web/components/ui/ColorPickerField"
@@ -57,15 +56,13 @@ const ConfigTheme = () => {
 
   return (
     <>
-      <div className="flex flex-1 flex-col">
-        <div className="mb-4 flex shrink-0 flex-col gap-3">
-            <PageHeader
-              title={t("manager:theme.title")}
-              subtitle={t("manager:theme.intro")}
-            />
-          </div>
+      <div className="flex flex-1 flex-col gap-4">
+        <PageHeader
+          title={t("manager:theme.title")}
+          subtitle={t("manager:theme.intro")}
+        />
 
-          <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4">
           {/*
             Top live preview. Static thumbnail by default (pointer-events-none +
             click affordance); clicking switches it to an interactive preview.
@@ -74,18 +71,16 @@ const ConfigTheme = () => {
           */}
           <div className="relative">
             <ThemePreviewPanel theme={draft} className="pointer-events-none" />
-            <Button
+            <button
               type="button"
-              variant="ghost"
-              size="md"
               onClick={openPreviewWindow}
               aria-label={t("manager:theme.preview.openWindow")}
-              className="absolute inset-0 z-20 items-end rounded-[var(--radius-theme)] p-4 hover:bg-[var(--ink)]/5"
+              className="group absolute inset-0 z-20 flex items-end justify-center rounded-theme p-4"
             >
-              <span className="rounded-lg bg-[var(--surface)]/90 px-3 py-1.5 text-xs font-semibold text-[var(--ink-muted)] shadow-sm outline-1 -outline-offset-1 outline-[var(--line)]">
+              <span className="rounded-lg bg-surface px-3 py-2 text-sm font-semibold text-ink-muted outline-1 -outline-offset-1 outline-line transition-colors duration-150 group-hover:bg-surface-2">
                 {t("manager:theme.preview.openWindow")}
               </span>
-            </Button>
+            </button>
           </div>
 
           {/*
@@ -111,7 +106,7 @@ const ConfigTheme = () => {
                     onChange={(e) =>
                       preview({ ...draft, appTitle: e.target.value || null })
                     }
-                    className="min-h-11 w-full rounded-lg"
+                    className="w-full"
                   />
                 </LabelRow>
 

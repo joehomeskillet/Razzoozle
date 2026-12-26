@@ -35,6 +35,7 @@ vi.mock("@razzoozle/web/components/manager/FilterPill", () => ({
   },
 }))
 // The DOM shim has no createElementNS.
+vi.mock("@razzoozle/web/components/Loader", () => ({ default: () => null }))
 vi.mock("lucide-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("lucide-react")>()),
   Filter: () => null,

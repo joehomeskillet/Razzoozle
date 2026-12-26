@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next"
 export interface CatalogSaveItem {
   /** Editor id of the source question. */
   id: string
-  /** Names the question in error messages, e.g. "Folie 3". */
+  /** Names the question in error messages, e.g. "Frage 3". */
   label: string
   question: Question
 }

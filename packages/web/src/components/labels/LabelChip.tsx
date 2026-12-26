@@ -24,7 +24,6 @@ export default function LabelChip({ label, onRemove }: LabelChipProps) {
       className={clsx(
         chipBase,
         "gap-1.5 border border-hairline text-ink",
-        onRemove && "my-2.5",
         colors.bg,
       )}
     >

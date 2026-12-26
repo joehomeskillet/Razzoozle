@@ -27,9 +27,9 @@ const TONES: Record<BadgeTone, string> = {
 
 // Uniform "assign" trigger optics — one dedicated pill style for opening the
 // label/class assignment control everywhere it appears. Kompakte Pill ~24px,
-// Reserve the expanded hit area vertically so it cannot overlap adjacent chips.
+// The row gap reserves the expanded hit area only when chips wrap.
 export const assignTriggerClass =
-  "relative my-3 inline-flex min-w-11 items-center gap-1 rounded-full border border-hairline px-2 py-0.5 text-xs font-medium text-ink-medium hover:bg-accent-tint hover:text-accent-contrast before:absolute before:-inset-x-px before:-inset-y-3 before:content-['']"
+  "relative inline-flex min-w-11 items-center gap-1 rounded-full border border-hairline px-2 py-0.5 text-xs font-medium text-ink-medium hover:bg-accent-tint hover:text-accent-contrast before:absolute before:-inset-x-px before:-inset-y-3 before:content-['']"
 
 const Badge = ({ children, tone, className }: BadgeProps) => {
   return (

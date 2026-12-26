@@ -17,13 +17,13 @@ describe("SearchField (Console)", () => {
         id="test-search"
         value=""
         onChange={() => {}}
-        placeholder="Nach Thema suchen …"
+        placeholder="Quiz suchen …"
       />,
     )
     expect(html).toContain('id="test-search"')
     expect(html).toContain('for="test-search"')
     // sr-only label falls back to the placeholder text
-    expect(html.match(/Nach Thema suchen …/g)?.length).toBe(2)
+    expect(html.match(/Quiz suchen\u00a0…/g)?.length).toBe(2)
   })
 
   it("prefers an explicit label and keeps the leading search glyph decorative", () => {

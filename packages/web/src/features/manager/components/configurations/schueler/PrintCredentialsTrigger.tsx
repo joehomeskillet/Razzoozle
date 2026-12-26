@@ -27,11 +27,10 @@ const PrintCredentialsTrigger = ({ students, classes, selectedIds }: PrintCreden
       <Button
         variant="secondary"
         size="md"
-        className="rounded-[var(--radius-theme)]"
         onClick={() => setIsPrintDialogOpen(true)}
         data-testid="print-credentials-button"
       >
-        <Printer className="size-5" aria-hidden strokeWidth={2.5} />
+        <Printer aria-hidden />
         <span>{t("manager:schueler.printCredentials")}</span>
       </Button>
 

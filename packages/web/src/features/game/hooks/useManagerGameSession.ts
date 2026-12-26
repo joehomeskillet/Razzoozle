@@ -93,6 +93,13 @@ export const useManagerGameSession = (
     }
   })
 
+  useEvent(EVENTS.DISPLAY.LOBBY_PLAYERS, ({ players }) => {
+    const lobby = useManagerStore.getState().status
+    if (lobby?.name === "SHOW_ROOM" && lobby.data) {
+      setStatus("SHOW_ROOM", { ...lobby.data, totalPlayers: players.length, lobbyPlayers: players })
+    }
+  })
+
   const reconnect = useCallback(() => {
     if (gameId && socket.connected) {
       socket.emit(EVENTS.MANAGER.RECONNECT, {
@@ -186,6 +193,7 @@ export const useManagerGameSession = (
     experienceTransition: hasOwnPodium ? null : experienceTransition,
     // Displays only: they get no PAUSED status in an experience mode.
     isPaused: Boolean(pausedGameId) && pausedGameId === shownGameId,
-    recapProgress: recapProgress?.gameId === shownGameId ? recapProgress : null,
+    recapProgress: recapProgress?.gameId === shownGameId && recapProgress?.round === undefined ? recapProgress : null,
+    roundRecapProgress: recapProgress?.gameId === shownGameId && recapProgress?.round !== undefined ? recapProgress : null,
   }
 }

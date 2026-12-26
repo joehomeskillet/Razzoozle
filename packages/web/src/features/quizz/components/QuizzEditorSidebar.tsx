@@ -424,13 +424,14 @@ const QuizzEditorSidebar = () => {
         >
           <BookOpen className="size-5 shrink-0" aria-hidden />
           <span className="min-w-0 whitespace-normal text-center leading-tight">
-            {t("manager:catalog.insert")}
+            {t("manager:catalog.openPicker")}
           </span>
         </Button>
         <Button
           size="sm"
           disabled={saving}
           onClick={() => saveToCatalog([currentQuestion])}
+          aria-label={t("manager:catalog.saveQuestionToCatalog", { index: currentIndex + 1 })}
           className={clsx(actionButtonClass, "md:mb-2")}
           classNameContent="min-w-0 gap-1"
         >

@@ -22,7 +22,7 @@ export interface QuestionTypeDropdownListProps {
  * Verhindert Spezifitäts-Kollisionen durch separate Konstante (nicht additives Stacking).
  * Grund: Dropdown-Einträge sollen sanftere Radii haben als Manager-Listen-Zeilen.
  */
-const dropdownRowShell = "rounded-lg outline-2 -outline-offset-2 transition-colors"
+const dropdownRowShell = "rounded-lg transition-colors"
 
 /**
  * QuestionTypeDropdownList — Pure listbox content (portal-free, SSR-testable).

@@ -1,4 +1,6 @@
+import { fieldLabel } from "../console/formStyles"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
+import { fieldClasses } from "@razzoozle/web/components/Input"
 import Button from "@razzoozle/web/components/Button"
 import {
   SectionCard,
@@ -84,6 +86,8 @@ export function restoreResetFocus(trigger: HTMLElement | null): void {
   }, 0)
 }
 
+const buttonGroup = "flex flex-wrap items-center justify-between gap-2"
+
 const ConfigSkeleton = () => {
   const { t } = useTranslation()
 
@@ -140,7 +144,7 @@ const ConfigSkeleton = () => {
       >
         <div className="flex flex-col gap-4">
           <SubGroup>
-            <label htmlFor="skeleton-css" className="mb-2 block text-sm font-semibold text-ink">
+            <label htmlFor="skeleton-css" className={fieldLabel}>
               {t("manager:skeleton.css.label")}
             </label>
             <textarea
@@ -149,18 +153,18 @@ const ConfigSkeleton = () => {
               onChange={(e) => setCssDraft(e.target.value)}
               placeholder={t("manager:skeleton.css.placeholder")}
               rows={10}
-              className="w-full rounded-lg border border-[var(--line)] bg-surface-2 p-3 font-mono text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              className={`${fieldClasses} mt-1 block w-full px-3 font-mono`}
             />
           </SubGroup>
 
-          <div className="flex items-center justify-between">
+          <div className={buttonGroup}>
             <Button
               type="button"
               variant="secondary"
               size="sm"
               onClick={() => void copyCode(cssDraft)}
             >
-              <Copy className="mr-2 h-4 w-4" />
+              <Copy aria-hidden />
               {t("common:copy")}
             </Button>
 
@@ -194,7 +198,7 @@ const ConfigSkeleton = () => {
           </div>
 
           <SubGroup>
-            <label htmlFor="skeleton-js" className="mb-2 block text-sm font-semibold text-ink">
+            <label htmlFor="skeleton-js" className={fieldLabel}>
               {t("manager:skeleton.js.label")}
             </label>
             <textarea
@@ -203,18 +207,18 @@ const ConfigSkeleton = () => {
               onChange={(e) => setJsDraft(e.target.value)}
               placeholder={t("manager:skeleton.js.placeholder")}
               rows={10}
-              className="w-full rounded-lg border border-[var(--line)] bg-surface-2 p-3 font-mono text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              className={`${fieldClasses} mt-1 block w-full px-3 font-mono`}
             />
           </SubGroup>
 
-          <div className="flex items-center justify-between">
+          <div className={buttonGroup}>
             <Button
               type="button"
               variant="secondary"
               size="sm"
               onClick={() => void copyCode(jsDraft)}
             >
-              <Copy className="mr-2 h-4 w-4" />
+              <Copy aria-hidden />
               {t("common:copy")}
             </Button>
 
@@ -239,8 +243,8 @@ const ConfigSkeleton = () => {
         title={t("manager:skeleton.transfer.title")}
         description={t("manager:skeleton.transfer.description")}
       >
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className={buttonGroup}>
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="secondary"
@@ -248,7 +252,7 @@ const ConfigSkeleton = () => {
               disabled={downloading}
               onClick={downloadPackage}
             >
-              <Download className="mr-2 h-4 w-4" />
+              <Download aria-hidden />
               {downloading
                 ? t("manager:skeleton.transfer.downloading")
                 : t("manager:skeleton.transfer.download")}
@@ -261,7 +265,7 @@ const ConfigSkeleton = () => {
               disabled={importing}
               onClick={triggerFileInput}
             >
-              <Upload className="mr-2 h-4 w-4" />
+              <Upload aria-hidden />
               {importing
                 ? t("manager:skeleton.transfer.uploading")
                 : t("manager:skeleton.transfer.upload")}
@@ -278,7 +282,7 @@ const ConfigSkeleton = () => {
               setConfirmingReset(true)
             }}
           >
-            <RotateCcw className="mr-2 h-4 w-4" />
+            <RotateCcw aria-hidden />
             {resetting
               ? t("manager:skeleton.transfer.resetting")
               : t("manager:skeleton.transfer.reset")}

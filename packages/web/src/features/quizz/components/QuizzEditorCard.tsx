@@ -25,7 +25,7 @@ import {
   type MouseEvent,
 } from "react"
 import { useTranslation } from "react-i18next"
-import { twMerge } from "tailwind-merge"
+import { twMerge } from "@razzoozle/web/utils/twMerge"
 
 const SlideMedia = ({ media }: { media?: QuestionMedia }) => {
   if (media?.type === MEDIA_TYPES.IMAGE) {
@@ -115,6 +115,11 @@ const QuizzEditorCard = ({
   backgroundGradient,
 }: Props) => {
   const { t } = useTranslation("quizz")
+  const questionText = question.question?.trim() ?? ""
+  const questionCharacters = Array.from(questionText)
+  const questionStart = questionCharacters.length > 60
+    ? `${questionCharacters.slice(0, 60).join("").trimEnd()}…`
+    : questionText
   const isVertical = useSyncExternalStore(subscribeToRail, getRailSnapshot, () => true)
   const moveBackLabel = t(
     isVertical ? "quizz:sequencing.moveUp" : "quizz:sequencing.moveLeft",
@@ -281,7 +286,9 @@ const QuizzEditorCard = ({
               </button>
             }
             title={t("quizz:question.deleteQuestion")}
-            description={t("quizz:question.deleteQuestionConfirm")}
+            description={questionStart
+              ? t("quizz:question.deleteQuestionConfirm", { index: index + 1, question: questionStart })
+              : t("quizz:question.deleteQuestionConfirmEmpty", { index: index + 1 })}
             confirmLabel={t("common:delete")}
             onConfirm={onDelete}
           />

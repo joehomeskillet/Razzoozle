@@ -1,3 +1,4 @@
+import { rowListClass } from "../../console/rowStyles"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { SubmissionCategory } from "@razzoozle/common/constants"
 import type {
@@ -280,7 +281,7 @@ const ConfigSubmissions = () => {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="mb-4 flex shrink-0 flex-col gap-3">
+      <div className="mb-4">
         <PageHeader
           title={t("manager:tabs.submissions")}
           subtitle={t("manager:submissions.intro")}
@@ -329,7 +330,7 @@ const ConfigSubmissions = () => {
         </div>
       ) : (
         <div
-          className="min-h-0 flex-1 space-y-3 p-0.5"
+          className={`min-h-0 flex-1 ${rowListClass}`}
           ref={listMotion("submissions", visible.length)}
         >
           {visible.map((s) => (

@@ -92,7 +92,7 @@ const ConfigDev = () => {
 
   return (
     <>
-      <div className="mb-4 flex shrink-0 flex-col gap-3">
+      <div className="mb-4">
         <PageHeader
           title={t("dev.title")}
           subtitle={t("dev.intro")}

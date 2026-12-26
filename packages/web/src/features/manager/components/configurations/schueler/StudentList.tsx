@@ -1,8 +1,7 @@
+import { rowListClass } from "../../console/rowStyles"
 import * as Select from "@radix-ui/react-select"
-import Badge, {
-  assignTriggerClass,
-  chipBase,
-} from "@razzoozle/web/components/manager/Badge"
+import LabelChip from "@razzoozle/web/components/labels/LabelChip"
+import Badge, { assignTriggerClass } from "@razzoozle/web/components/manager/Badge"
 import OverflowMenu from "@razzoozle/web/components/manager/OverflowMenu"
 import RowSelectionControl from "@razzoozle/web/components/manager/RowSelectionControl"
 import {
@@ -12,7 +11,7 @@ import {
 import ListRow from "@razzoozle/web/features/manager/components/console/ListRow"
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console/ListRow"
 import { EmptyState } from "@razzoozle/web/features/manager/components/console"
-import { KeyRound, Plus, Power, Trash2, Users, X } from "lucide-react"
+import { KeyRound, Plus, Power, Trash2, Users } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { SchuelerStudent, StudentClassRef } from "./useSchuelerManager"
@@ -88,7 +87,7 @@ const StudentList = ({
   }
 
   return (
-    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-0.5">
+    <div className={`min-h-0 flex-1 overflow-y-auto ${rowListClass}`}>
       {/* Header select-all + BulkActionToolbar live in ConfigSchueler (above). */}
       {students.map((student) => {
         const composedName = getComposedName(student)
@@ -146,29 +145,20 @@ const StudentList = ({
         // Compact class chips (LabelChip pattern) + assign trigger.
         // SDD §9.1 / chipBase: text-xs px-2.5 py-0.5 rounded-full, flex-wrap.
         const footer = (student.classes.length > 0 || availableClasses.length > 0) && (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-6">
             {student.classes.map((c) => (
-              <span
+              <LabelChip
                 key={c.id}
-                className={`${chipBase} gap-1.5 bg-[var(--surface-4)] text-[var(--ink-muted)]`}
-              >
-                {c.name}
-                <button
-                  type="button"
-                  onClick={() =>
-                    onRemoveFromClass({
-                      studentId: student.id,
-                      displayName: composedName,
-                      classId: c.id,
-                      className: c.name,
-                    })
-                  }
-                  aria-label={t("common:removeLabelNamed", { name: c.name })}
-                  className="ml-0.5 relative inline-flex items-center justify-center text-current hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)] rounded before:absolute before:-inset-3 before:content-['']"
-                >
-                  <X className="size-3.5" aria-hidden />
-                </button>
-              </span>
+                label={{ id: c.id, name: c.name, color: "gray" }}
+                onRemove={() =>
+                  onRemoveFromClass({
+                    studentId: student.id,
+                    displayName: composedName,
+                    classId: c.id,
+                    className: c.name,
+                  })
+                }
+              />
             ))}
 
             {availableClasses.length > 0 && (

@@ -5,6 +5,9 @@ import { Timer, Users } from "lucide-react"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
+const statCell =
+  "flex min-w-0 flex-1 flex-col justify-between gap-1 px-2 py-2 sm:flex-row sm:items-center sm:px-5 sm:py-3"
+
 const ResultModalStats = () => {
   const { correctPct, answeredCount, totalPlayers, questionResult } =
     useResultModal()
@@ -22,7 +25,7 @@ const ResultModalStats = () => {
   return (
     <div className="flex shrink-0 divide-x divide-[var(--line)] border-b border-[var(--line)] bg-[var(--surface-2)]">
       {!isUnscored && (
-        <div className="flex min-w-0 flex-1 flex-col justify-between gap-1 px-2 py-2 sm:flex-row sm:items-center sm:px-5 sm:py-3">
+        <div className={statCell}>
           <p className="text-xs text-[var(--ink-subtle)]">
             {t("manager:result.stats.correctAnswers")}
           </p>
@@ -59,7 +62,7 @@ const ResultModalStats = () => {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col justify-between gap-1 px-2 py-2 sm:flex-row sm:items-center sm:px-5 sm:py-3">
+      <div className={statCell}>
         <p className="text-xs text-[var(--ink-subtle)]">
           {t("manager:result.stats.playersAnswered")}
         </p>
@@ -72,7 +75,7 @@ const ResultModalStats = () => {
       </div>
 
       <div
-        className="flex min-w-0 flex-1 flex-col justify-between gap-1 px-2 py-2 sm:flex-row sm:items-center sm:px-5 sm:py-3"
+        className={statCell}
         data-testid="result-response-time-stats"
         title={
           timeSummary.count

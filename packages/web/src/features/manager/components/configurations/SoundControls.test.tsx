@@ -4,7 +4,7 @@ import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/do
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import errors from "@razzoozle/web/locales/de/errors.json"
 import manager from "@razzoozle/web/locales/de/manager.json"
-import { act, type ChangeEvent, type MouseEventHandler, type ReactNode } from "react"
+import { act, type ChangeEvent, type ReactNode } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 
 import SoundControls from "./SoundControls"
@@ -33,22 +33,13 @@ vi.mock("@razzoozle/web/features/theme/preview-channel", () => ({
   postThemeDraft: () => undefined,
 }))
 vi.mock("@tanstack/react-router", () => ({ useBlocker: () => ({ status: "idle" }) }))
-vi.mock("@razzoozle/web/components/Button", () => ({
-  default: (props: {
-    "aria-label"?: string
-    onClick?: MouseEventHandler<HTMLButtonElement>
-    variant?: string
-    size?: string
-    className?: string
-  }) => (
-    <button
-      aria-label={props["aria-label"]}
-      data-variant={props.variant}
-      data-size={props.size}
-      className={props.className}
-      onClick={props.onClick}
-    />
-  ),
+// The DOM shim cannot mount SVGs. Keep the real Button and its touch target.
+vi.mock("lucide-react", () => ({
+  LoaderCircle: () => null,
+  Music: () => null,
+  Play: () => null,
+  RotateCcw: () => null,
+  Upload: () => null,
 }))
 vi.mock("@razzoozle/web/features/manager/components/console", () => ({
   SectionCard: ({ children }: { children: ReactNode }) => children,
@@ -97,9 +88,8 @@ it("renders secondary sm buttons with 44px touch target on sound rows", async ()
   const buttons = elements(container, "BUTTON")
   expect(buttons).toHaveLength(SOUND_SLOTS.length * 2)
   for (const btn of buttons) {
-    expect(btn.getAttribute("data-variant")).toBe("secondary")
-    expect(btn.getAttribute("data-size")).toBe("sm")
-    expect(btn.getAttribute("class")).toContain("min-h-11")
+    const classes = btn.getAttribute("class")?.split(" ")
+    expect(classes).toEqual(expect.arrayContaining(["button-secondary", "text-sm", "min-h-11"]))
   }
 })
 

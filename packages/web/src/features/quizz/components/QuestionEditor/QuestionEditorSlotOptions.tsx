@@ -54,7 +54,7 @@ export function QuestionEditorSlotOptions({
         {t(`quizz:${i18nPrefix}.groupLegend`, { index: groupIndex + 1 })}
       </legend>
       <span className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">
-        {t(`quizz:${i18nPrefix}.optionsLabel`, { defaultValue: "Options" })}
+        {t(`quizz:${i18nPrefix}.optionsLabel`, { index: groupIndex + 1 })}
       </span>
       {options.map((opt, idx) => (
         <div key={idx} className="flex items-center gap-2">
