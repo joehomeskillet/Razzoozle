@@ -30,7 +30,7 @@ export default function SubmitButton({
       onClick={onClick}
       disabled={disabled}
       data-testid={testId}
-      className="button-primary w-full rounded-theme bg-brand-primary px-8 py-3 text-xl font-bold text-primary-contrast-text transition duration-150 disabled:cursor-not-allowed disabled:opacity-50 motion-safe:enabled:active:scale-[0.97] motion-reduce:transition-none lg:px-12 lg:py-5 lg:text-stage-value"
+      className="button-primary w-full rounded-theme bg-brand-primary px-8 py-3 phone-sideways:py-2 text-xl font-bold text-primary-contrast-text transition duration-150 disabled:cursor-not-allowed disabled:opacity-50 motion-safe:enabled:active:scale-[0.97] motion-reduce:transition-none lg:px-12 lg:py-5 lg:text-stage-value"
     >
       {children}
     </button>

@@ -60,7 +60,7 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
           exit={reduced ? { opacity: 0 } : { opacity: 0, y: wide ? -32 : 0 }}
           transition={reveal.spring}
           // On phones below the header row (4.75rem), so counter and mode badge stay readable.
-          className="pointer-events-none fixed inset-x-4 top-19 z-[60] flex justify-center max-sm:origin-top sm:top-[max(0.5rem,env(safe-area-inset-top))]"
+          className="pointer-events-none fixed inset-x-4 top-19 z-[60] flex justify-center max-sm:origin-top sm:top-[max(0.5rem,env(safe-area-inset-top))] phone-sideways:top-[max(0.5rem,env(safe-area-inset-top))]"
         >
           <div
             data-testid="solo-score-toast"

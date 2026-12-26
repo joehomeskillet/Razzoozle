@@ -88,6 +88,8 @@ export function QuestionStage({
   // On low phones without media, question and timer share the top row so answers keep room.
   const compactNoMedia = fitContent && !media && audience === "player" && !wideHud
   const compactWideHud = fitContent && !media && audience === "player" && wideHud
+  // Sideways a phone has no height for a row of its own per part: question | HUD, answers.
+  const sideways = fitContent && !media && audience === "player"
   // Only the live scroller has horizontal padding inside its scrollport.
   const paddedScroller = audience === "player" && wideHud
   const [scrollBody, setScrollBody] = useState<HTMLDivElement | null>(null)
@@ -162,7 +164,8 @@ export function QuestionStage({
     )}>
       {/* No box of its own, except on phones with media: question, media | HUD, answers.
           Low landscape screens have no height for three rows: question | HUD, media | answers. */}
-      <div className={sharedRow
+      <div className={clsx(sideways && `phone-sideways:grid phone-sideways:flex-1 phone-sideways:grid-cols-stage-media
+          phone-sideways:grid-rows-stage-media phone-sideways:items-center phone-sideways:gap-(--game-space-2)`, sharedRow
         ? `contents max-sm:grid max-sm:min-h-min max-sm:flex-1 max-sm:grid-cols-stage-media
            max-sm:grid-rows-stage-media max-sm:items-start max-sm:gap-(--game-space-2)
            max-sm:[@media(height<42rem)]:gap-(--game-space-1)`
@@ -174,7 +177,7 @@ export function QuestionStage({
                max-sm:[@media(height<42rem)]:flex-1 max-sm:[@media(height<42rem)]:grid-cols-stage-media
                max-sm:[@media(height<42rem)]:grid-rows-stage-media
                max-sm:[@media(height<42rem)]:items-start max-sm:[@media(height<42rem)]:gap-(--game-space-2)`
-            : "contents"}>
+            : "contents")}>
       {/* Question + optional media. The player has already read the question when the
           answers open, so it only animates where `animateQuestion` is set. */}
       <motion.div
@@ -204,11 +207,10 @@ export function QuestionStage({
               : clsx(
                   `${reservedLines} overflow-y-auto [&>*]:shrink-0 [&>h2]:my-auto
                    [@media(height<40rem)]:min-h-min [@media(height<40rem)]:overflow-visible`,
-                  compactNoMedia
-                    ? `sm:[@media(height<40rem)]:[&>h2]:max-h-[7em]
-                       supports-[height:1lh]:sm:[@media(height<40rem)]:[&>h2]:max-h-[5lh] sm:[@media(height<40rem)]:[&>h2]:overflow-y-auto`
-                    : `[@media(height<40rem)]:[&>h2]:max-h-[7em]
-                       supports-[height:1lh]:[@media(height<40rem)]:[&>h2]:max-h-[5lh] [@media(height<40rem)]:[&>h2]:overflow-y-auto`,
+                  // On a phone the whole stage scrolls, with a hint. A cap would end the question unnoticed.
+                  audience !== "player" &&
+                    `[@media(height<40rem)]:[&>h2]:max-h-[7em]
+                     supports-[height:1lh]:[@media(height<40rem)]:[&>h2]:max-h-[5lh] [@media(height<40rem)]:[&>h2]:overflow-y-auto`,
                 ),
           lowSharedRow && `[@media(height<40rem)]:contents [@media(height<40rem)]:[&>h2]:text-xl
                              [@media(height<40rem)]:[&>h2]:col-span-2 [@media(height<40rem)]:[&>h2]:self-center`,
@@ -217,6 +219,7 @@ export function QuestionStage({
                              max-sm:[@media(height<42rem)]:[&>h2]:my-0 max-sm:[@media(height<42rem)]:[&>h2]:text-left
                              max-sm:[@media(height<42rem)]:[&>h2]:text-xl`,
           compactWideHud && `max-sm:[@media(height<42rem)]:min-h-0 max-sm:[@media(height<42rem)]:[&>h2]:text-xl`,
+          sideways && "phone-sideways:min-h-0 phone-sideways:flex-none phone-sideways:[&>h2]:my-0 phone-sideways:[&>h2]:text-xl",
         )}
       >
         <motion.h2
@@ -268,6 +271,7 @@ export function QuestionStage({
         lowSharedRow && "[@media(height<40rem)]:contents [@media(height<40rem)]:space-y-0",
         compactNoMedia && "max-sm:[@media(height<42rem)]:contents",
         compactWideHud && "max-sm:[@media(height<42rem)]:gap-(--game-space-2)",
+        sideways && "phone-sideways:contents",
       )}>
         {hud && (
           <CompactTimerContext value={fitContent && audience === "player" && !sharedRow}>
@@ -287,6 +291,7 @@ export function QuestionStage({
               ? clsx(
                   "-mt-1 w-full overflow-y-auto pt-1 [@media(height<40rem)]:mt-0 [@media(height<40rem)]:overflow-visible [@media(height<40rem)]:pt-0",
                   compactNoMedia && "max-sm:[@media(height<42rem)]:col-span-2 max-sm:[@media(height<42rem)]:overflow-visible max-sm:[@media(height<42rem)]:self-end",
+                  sideways && "phone-sideways:col-span-2 phone-sideways:self-end",
                 )
               : `w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow
                   ? "[@media(height<40rem)]:col-span-2 [@media(height<40rem)]:[&>*]:mb-0"
@@ -295,7 +300,7 @@ export function QuestionStage({
           </div>
         )}
 
-        {actions && <div className={`w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow ? "[@media(height<40rem)]:col-span-full" : ""} ${compactNoMedia ? "max-sm:[@media(height<42rem)]:col-span-2" : ""}`}>{actions}</div>}
+        {actions && <div className={`w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow ? "[@media(height<40rem)]:col-span-full" : ""} ${compactNoMedia ? "max-sm:[@media(height<42rem)]:col-span-2" : ""} ${sideways ? "phone-sideways:col-span-2" : ""}`}>{actions}</div>}
       </div>
       </div>
 

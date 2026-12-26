@@ -1024,6 +1024,56 @@ async function checkTitle(page: Page) {
   expect(bounds.overflow).toBe(0)
 }
 
+const copies = { de: game, en: englishGame, es: spanishGame, fr: frenchGame, it: italianGame, zh: chineseGame }
+const fiveLines = "Warum schwimmt ein grosses Schiff aus Stahl auf dem Wasser, obwohl eine kleine Münze aus Stahl sofort untergeht?"
+
+for (const [width, height] of [[320, 568], [568, 320], [667, 331], [844, 340], [844, 390]]) {
+  const upright = width < height
+  const size = `${width}x${height}`
+  for (const mode of ["solo", "practice"]) {
+    test(`${mode} shows question, answers and verdict at ${size} in all six languages`, async ({ page }) => {
+      test.setTimeout(120_000)
+      await page.setViewportSize({ width, height })
+      for (const [language, copy] of Object.entries(copies)) {
+        await open(page, "/404")
+        await page.route("**/api/quizz/small/solo", route => route.fulfill({ json: { subject: "Schule", questions: [{
+          type: "choice", question: upright ? fiveLines : "Wie viele Äpfel bekommt jede Freundin?", answers: ["1", "2", "3", "4"], time: 60, cooldown: 0,
+        }] } }))
+        await page.route("**/api/quizz/small/check-answer", route => route.fulfill({ json: { correct: false, points: 0, correctAnswer: "2" } }))
+        // Each language starts a new run instead of resuming the last one.
+        await page.evaluate(() => sessionStorage.clear())
+        await page.reload()
+        await renderPage(page, `/quizz/small/${mode}`, undefined, language)
+        await page.getByRole("textbox").fill("Lena")
+        await page.getByRole("button", { name: copy.startGame }).click()
+        const tiles = page.locator('[data-testid^="solo-choice-tile-"] > button')
+        await expect(tiles).toHaveCount(4)
+        const heading = page.getByTestId("question-text")
+        await expect(heading.locator("xpath=ancestor::*[contains(@style, 'opacity')][1]")).toHaveCSS("opacity", "1")
+        await shoot(page, `j4-${mode}-${language}`)
+        await checkVisible(heading)
+        // The practice notice takes the height of the last row away from a phone held sideways.
+        for (const tile of (await tiles.all()).slice(0, mode === "solo" || upright ? 4 : 2)) await checkVisible(tile)
+
+        await tiles.first().click()
+        const card = page.getByTestId("solo-solution")
+        await expect(card).toContainText("2")
+        if (mode === "practice") continue
+        const toast = page.getByTestId("solo-score-toast")
+        await expect(toast).toContainText(copy.wrong)
+        await expect(toast.locator("..")).toHaveCSS("opacity", "1")
+        await shoot(page, `j4-urteil-${language}`)
+        const { x, y, width: wide, height: high } = (await toast.boundingBox())!
+        for (const part of [page.getByText("1 / 1", { exact: true }), page.getByText(copy.badge.solo, { exact: true }), card.locator(":scope > div")]) {
+          await checkVisible(part)
+          const other = (await part.boundingBox())!
+          expect(other.x >= x + wide || other.x + other.width <= x || other.y >= y + high || other.y + other.height <= y).toBe(true)
+        }
+      }
+    })
+  }
+}
+
 async function checkMargins(card: Locator) {
   const rect = await card.boundingBox()
   expect(rect!.x).toBeGreaterThanOrEqual(16)

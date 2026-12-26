@@ -40,12 +40,12 @@ export default function SliderInput({
   const midpoint = sliderMidpoint(min, max)
 
   return (
-    <div className="mx-auto mb-4 flex w-full max-w-2xl flex-col items-center gap-4 px-4 pt-1">
+    <div className="mx-auto mb-4 flex w-full max-w-2xl flex-col items-center gap-4 px-4 pt-1 phone-sideways:gap-0 phone-sideways:pt-0">
       {/* Slider value display */}
       {!readOnly && <div
         data-testid="slider-value-display"
         className={clsx(
-          "rounded-theme px-4 text-center text-5xl font-bold tabular-nums text-game-fg lg:text-[clamp(3rem,8vh,8rem)]",
+          "rounded-theme px-4 text-center text-5xl font-bold tabular-nums text-game-fg phone-sideways:text-3xl lg:text-[clamp(3rem,8vh,8rem)]",
           feedback && (feedback.correct ? "ring-2 ring-state-correct" : "ring-2 ring-state-wrong"),
         )}
       >

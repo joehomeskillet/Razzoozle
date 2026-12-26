@@ -190,7 +190,7 @@ test.beforeAll(async () => {
             DISPLAY_REGISTER: [DisplayRoute, "/display/", "/display/"],
             STUDY: [StudyRoute, "/quizz/$id/study", "/quizz/quiz-1/study"],
           }
-          const stage = ({ status, data, manager, beamer, practice, canvas, overlay, presenterLayout, result }) => {
+          const stage = ({ status, data, manager, beamer, practice, canvas, overlay, presenterLayout, result, audience }) => {
             if (status === "HOVER") return createElement(HoverFixture, { name: data })
             if (routes[status]) {
               const [route, path, entry] = routes[status]
@@ -232,7 +232,7 @@ test.beforeAll(async () => {
             // The canvas and immersive layouts carry a scene that fills its box.
             const content = canvas || overlay
               ? createElement("div", { "data-testid": "scene", className: "absolute inset-0" })
-              : createElement(screens[status], { data, controls: !beamer })
+              : createElement(screens[status], { data, controls: !beamer, ...(audience && { audience }) })
             if (beamer) {
               return createElement(
                 "div",
@@ -318,6 +318,8 @@ interface Stage {
   /** Solo: the checked answer, with the result controls and the score toast. */
   result?: { correct: boolean; points: number; correctAnswer?: string }
   submittedChunks?: string[]
+  /** Result: the page of the child passes "player". */
+  audience?: "player"
   /** Flower Battle: the scene fills the stage behind the flow toolbar. */
   canvas?: boolean
   /** Immersive experience: floating toolbar over the scene. */
@@ -2755,6 +2757,199 @@ test("phone keeps the final stop beside the blank and covers the width below sub
   expect(stop.x).toBeGreaterThanOrEqual(field.right)
   expect(stop.bottom).toBeLessThanOrEqual(field.bottom)
   expect((await box(page.getByTestId("stage-action-row"))).width).toBe(PHONE.width)
+})
+
+// The answers as a child sees them on a small phone and on one held sideways.
+const SIDEWAYS = [{ width: 568, height: 320 }, { width: 667, height: 331 }, { width: 844, height: 340 }, { width: 844, height: 390 }]
+const SMALL_PHONE = { width: 320, height: 568 }
+const wordProblem = "Anna hat 24 Äpfel. Sie gibt Ben ein Drittel davon, isst selber zwei und verteilt den Rest gleichmässig an ihre sieben Freundinnen. Wie viele Äpfel bekommt jede Freundin?"
+
+/** Lines of a text that are clipped or covered. */
+const hiddenLines = (locator: Locator) => locator.evaluate((el) => {
+  const text = document.createRange()
+  text.selectNodeContents(el)
+  return [...text.getClientRects()]
+    .filter(({ left, top, right, bottom }) =>
+      !el.contains(document.elementFromPoint(left + 1, top + 1)) ||
+      !el.contains(document.elementFromPoint(right - 1, bottom - 1)))
+    .map(({ top }) => Math.round(top))
+})
+
+test.describe("answers on small phones and sideways", () => {
+  const openLocalised = (page: Page, viewport: Viewport, mode: (typeof MODES)[number], question: object, locale: string) =>
+    openStage(page, viewport, {
+      status: mode === "solo" ? "SOLO" : "SELECT_ANSWER",
+      data: { time: 30, totalPlayer: 30, ...question },
+      locale,
+    })
+  const boards = (mode: (typeof MODES)[number]) => {
+    const prefix = mode === "solo" ? "solo-" : ""
+    return {
+      tiles: (page: Page) => page.locator(mode === "solo" ? '[data-testid^="solo-choice-tile-"] > button' : '[data-testid^="answer-btn-"]'),
+      multiple: (page: Page) => page.locator(mode === "solo" ? '[data-testid^="solo-multiple-select-tile-"] > button' : '[data-testid^="answer-btn-"]'),
+      slider: (page: Page) => page.getByTestId(`${prefix}slider-input`),
+      text: (page: Page) => page.getByTestId(`${prefix}type-answer-input`),
+      select: (page: Page) => page.getByTestId(`${prefix}slot-select-0`),
+      card: (page: Page) => page.getByTestId(`${prefix}slot-board`),
+    }
+  }
+
+  for (const mode of MODES) {
+    const board = boards(mode)
+
+    for (const viewport of [SMALL_PHONE, { width: 360, height: 560 }, { width: 375, height: 548 }]) {
+      test(`a long ${mode} question without a picture is shown to its end at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+        await openBoard(page, viewport, mode, { ...choiceQuestion, question: wordProblem, answers: ["1", "2", "3", "4"] })
+        const heading = page.getByTestId("question-text")
+        await expect(heading).toHaveText(wordProblem)
+        await shoot(page, `j4/frage-${mode}-${viewport.width}x${viewport.height}`)
+        expect(await hiddenLines(heading)).toEqual([])
+        expect(await hiddenEdges(board.tiles(page))).toEqual([])
+      })
+    }
+
+    test(`a ${mode} question longer than a small phone scrolls with the answers and says so`, async ({ page }) => {
+      await openBoard(page, SMALL_PHONE, mode, { ...choiceQuestion, question: wordProblem.repeat(2) })
+      const heading = page.getByTestId("question-text")
+      await expect(page.getByTestId("stage-scroll-hint")).toBeVisible()
+      expect(await heading.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+      const last = board.tiles(page).last()
+      await last.scrollIntoViewIfNeeded()
+      await expect(page.getByTestId("stage-scroll-hint")).toBeHidden()
+      expect(await hiddenEdges(last)).toEqual([])
+    })
+
+    for (const viewport of SIDEWAYS) {
+      const size = `${viewport.width}x${viewport.height}`
+
+      test(`${mode} answers stand below a short question at ${size}`, async ({ page }) => {
+        const question = "Welcher Fluss fliesst durch Basel und mündet danach in die Nordsee?"
+        const answers = ["Rhein", "Donau", "Rhone", "Aare"]
+        const heading = page.getByTestId("question-text")
+        const inView = async (part: Locator) => {
+          expect(await hiddenEdges(part)).toEqual([])
+          expect(await scrollOffset(part.first())).toBe(0)
+        }
+
+        await openBoard(page, viewport, mode, { type: "choice", question, answers })
+        await expect(board.tiles(page)).toHaveCount(4)
+        await shoot(page, `j4/quer-auswahl-${mode}-${size}`)
+        await inView(heading)
+        await inView(board.tiles(page))
+        const clock = await box(page.getByRole("timer"))
+        const title = await box(heading)
+        expect(clock.x).toBeGreaterThanOrEqual(title.right)
+        for (const tile of await board.tiles(page).all()) expect((await box(tile)).height).toBeGreaterThanOrEqual(44)
+
+        await openBoard(page, viewport, mode, { type: "slider", question: "Wie lang ist der Rhein?", min: 0, max: 3000, step: 1, unit: "km" })
+        await expect(board.slider(page)).toBeVisible()
+        await shoot(page, `j4/quer-regler-${mode}-${size}`)
+        await inView(heading)
+        await inView(page.getByTestId("slider-value-display"))
+        await inView(board.slider(page))
+
+        await openBoard(page, viewport, mode, { type: "multiple-select", question, answers })
+        await expect(board.multiple(page)).toHaveCount(4)
+        await shoot(page, `j4/quer-mehrfach-${mode}-${size}`)
+        await inView(heading)
+        await inView(board.multiple(page).first())
+        await inView(board.multiple(page).nth(1))
+
+        await openBoard(page, viewport, mode, { type: "type-answer", question })
+        await expect(board.text(page)).toBeFocused()
+        await inView(heading)
+        await inView(board.text(page))
+        expect((await box(page.getByTestId("stage-action-row").getByRole("button"))).height).toBeGreaterThanOrEqual(44)
+      })
+    }
+
+    for (const locale of Object.keys(gameLocales)) {
+      test(`${mode} answers fit a small phone upright and sideways in ${locale}`, async ({ page }) => {
+        for (const viewport of [SMALL_PHONE, SIDEWAYS[0]!]) {
+          const size = `${viewport.width}x${viewport.height}`
+          await openLocalised(page, viewport, mode, { type: "choice", question: "Welcher Fluss mündet in die Nordsee?", answers: ["Rhein", "Donau", "Rhone", "Aare"] }, locale)
+          await expect(board.tiles(page)).toHaveCount(4)
+          await shoot(page, `j4/auswahl-${mode}-${locale}-${size}`)
+          expect(await hiddenEdges(board.tiles(page))).toEqual([])
+          expect(await hiddenLines(page.getByTestId("question-text"))).toEqual([])
+          await openLocalised(page, viewport, mode, { type: "slider", question: "Wie lang ist der Rhein?", min: 0, max: 3000, step: 1 }, locale)
+          await expect(board.slider(page)).toBeVisible()
+          expect(await hiddenEdges(board.slider(page))).toEqual([])
+        }
+
+        // The longest option decides the natural width of the field.
+        const field = {
+          question: "Ergänze den Satz.", type: "fill-blank", segments: ["Die Pflanze macht Zucker mit ", "."],
+          slots: [{ options: ["Fotosynthese im grünen Blatt", "Atmung"] }], slotOptions: [["Fotosynthese im grünen Blatt", "Atmung"]],
+        }
+        await openLocalised(page, SMALL_PHONE, mode, field, locale)
+        await board.select(page).selectOption({ label: "Atmung" })
+        await shoot(page, `j4/luecke-${mode}-${locale}-320x568`)
+        const card = await box(board.card(page))
+        expect((await box(board.select(page))).right).toBeLessThanOrEqual(card.right)
+        const stop = await box(page.getByText(".", { exact: true }))
+        expect(stop.right).toBeLessThanOrEqual(card.right)
+      })
+    }
+
+    for (const width of [320, 360, 375, 390]) {
+      test(`a long word in a ${mode} blank stays in its card at ${width}px`, async ({ page }) => {
+        const options = ["Donaudampfschifffahrtsgesellschaft", "Reederei"]
+        await openBoard(page, { width, height: 667 }, mode, {
+          question: "Ergänze den Satz.", type: "fill-blank", segments: ["Die Gesellschaft hiess ", " und fuhr auf der Donau."],
+          slots: [{ options }], slotOptions: [options],
+        })
+        await board.select(page).selectOption({ label: options[0]! })
+        expect((await box(board.select(page))).right).toBeLessThanOrEqual((await box(board.card(page))).right)
+      })
+    }
+
+    test(`short words stay whole on the ${mode} tiles at 320px`, async ({ page }) => {
+      const words = ["Schweiz", "Sommer", "Herbst", "Winter"]
+      for (const [type, tiles] of [["choice", board.tiles(page)], ["multiple-select", board.multiple(page)]] as const) {
+        await openBoard(page, SMALL_PHONE, mode, { question: "Was passt?", type, answers: words })
+        await expect(tiles).toHaveCount(4)
+        await shoot(page, `j4/kacheln-${mode}-${type}-320x568`)
+        for (const word of words) {
+          const text = tiles.getByText(word, { exact: true }).last()
+          expect(await text.evaluate((el) => {
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size
+          }), word).toBe(1)
+        }
+      }
+      // The check mark appears without moving or covering the word.
+      const tile = board.multiple(page).first()
+      const word = tile.getByText("Schweiz", { exact: true }).last()
+      const before = await box(word)
+      await tile.click()
+      await expect(tile).toHaveAttribute("aria-pressed", "true")
+      expect(await box(word)).toEqual(before)
+      const mark = await box(tile.locator(":scope > svg"))
+      const frame = await box(tile)
+      expect(mark.right <= before.x || mark.x >= before.right).toBe(true)
+      expect(mark.bottom).toBeLessThanOrEqual(frame.bottom)
+      expect(mark.y).toBeGreaterThanOrEqual((await box(tile.getByRole("img"))).bottom - 4)
+    })
+  }
+
+  for (const viewport of SIDEWAYS) {
+    test(`the verdict is readable without scrolling at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      for (const [locale, game] of Object.entries(gameLocales)) {
+        for (const correct of [true, false]) {
+          await openStage(page, viewport, { status: "SHOW_RESULT", audience: "player", locale, data: {
+            correct, message: correct ? "game:correct" : "game:wrong", points: correct ? 900 : 0, myPoints: 900, rank: 2, aheadOfMe: "Ben", correctAnswer: "Bern",
+          } })
+          const verdict = page.getByRole("heading", { name: correct ? game.correct : game.wrong, exact: true })
+          await expect(verdict).toBeVisible()
+          if (locale === "de") await shoot(page, `j4/ergebnis-${correct ? "richtig" : "falsch"}-${viewport.width}x${viewport.height}`)
+          expect(await hiddenLines(verdict)).toEqual([])
+          expect(await scrollOffset(verdict)).toBe(0)
+        }
+      }
+    })
+  }
 })
 
 test("phone word cloud keeps common words on one line", async ({ page }) => {
