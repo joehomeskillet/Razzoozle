@@ -107,7 +107,14 @@ pub(super) async fn login_once(
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        return Err(AssignmentError::Invalid);
+        // The failure that starts a lock already names the wait.
+        return Err(
+            lock_seconds.map_or(AssignmentError::Invalid, |retry_after_seconds| {
+                AssignmentError::Locked {
+                    retry_after_seconds,
+                }
+            }),
+        );
     }
 
     let token = uuid::Uuid::new_v4().simple().to_string();

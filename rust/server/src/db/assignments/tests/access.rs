@@ -28,12 +28,18 @@ async fn five_wrong_pins_lock_for_a_minute_and_ten_for_five() {
     let mut now = NOW;
     for failure in 1..=10 {
         let refused = login(&f.pool, &assignment, student, &wrong).await;
-        assert_eq!(code(&refused), "invalid", "failure {failure}");
         let seconds = match failure {
-            1..=4 => continue,
+            1..=4 => {
+                assert_eq!(code(&refused), "invalid", "failure {failure}");
+                continue;
+            }
             5..=9 => 60,
             _ => 300,
         };
+        assert!(
+            matches!(refused, Err(AssignmentError::Locked { retry_after_seconds }) if retry_after_seconds == seconds),
+            "failure {failure}: {refused:?}"
+        );
         // While locked, the right PIN has to wait as well, and nothing is counted.
         for (elapsed_ms, left) in [(0, seconds), (1, seconds), (seconds * 1000 - 1, 1)] {
             f.set_clock(now + elapsed_ms).await;
@@ -64,8 +70,9 @@ async fn the_teacher_unlocks_at_once() {
     let (student, pin) = f.students[0].clone();
     let wrong = wrong_pin(&f);
     for _ in 0..5 {
-        let refused = login(&f.pool, &assignment, student, &wrong).await;
-        assert_eq!(code(&refused), "invalid");
+        login(&f.pool, &assignment, student, &wrong)
+            .await
+            .unwrap_err();
     }
     let locked = login(&f.pool, &assignment, student, &pin).await;
     assert_eq!(code(&locked), "locked");
