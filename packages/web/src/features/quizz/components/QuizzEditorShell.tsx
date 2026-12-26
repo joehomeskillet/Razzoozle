@@ -336,8 +336,8 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     if (moved && key !== target && !copied) removeDraft(key)
   }
 
-  const startBlank = () => {
-    // The own ID may belong to one of the offered drafts, which stays stored.
+  const continueWithoutDraft = () => {
+    // The own ID may belong to one of the offered drafts, which stay stored.
     setInstance(uuid())
     setOfferedDrafts([])
   }
@@ -506,9 +506,9 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
                 </div>
               )
             })}
-            {!quizzId && (
-              <Button size="sm" variant="secondary" className="min-h-11" onClick={startBlank}>{t("quizz:editor.startBlank")}</Button>
-            )}
+            <Button size="sm" variant="secondary" className="min-h-11" onClick={continueWithoutDraft}>
+              {t(quizzId ? "quizz:editor.continueSaved" : "quizz:editor.startBlank")}
+            </Button>
           </div>
         )}
         <AlertDialog

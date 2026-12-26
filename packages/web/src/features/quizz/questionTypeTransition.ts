@@ -72,6 +72,10 @@ interface CurrentQuestion {
   hotspotSpace?: "image" | "frame"
   vokabel?: VokabelDraft
   question?: string
+  media?: object
+  mediaUrlDraft?: string
+  sentenceDraft?: string
+  sequencingDraft?: string
 }
 
 /**
@@ -380,6 +384,13 @@ function isUntouchedDraft(current: CurrentQuestion, seed: Partial<Question>): bo
     return false
   }
   return true
+}
+
+/** Nothing was entered into the question yet, so there is nothing to bring back. */
+export function isBlankQuestion(current: CurrentQuestion, options?: TypePatchOptions): boolean {
+  const { question, media, mediaUrlDraft, sentenceDraft, sequencingDraft } = current
+  return isValueEmpty([question, media, mediaUrlDraft, sentenceDraft, sequencingDraft]) &&
+    isUntouchedDraft(current, projectType({}, current.type ?? "choice", options))
 }
 
 /**

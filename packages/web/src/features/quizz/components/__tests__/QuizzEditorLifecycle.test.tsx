@@ -21,6 +21,7 @@ import { slideElementId } from "../QuizzEditorCard"
 import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorConfig from "../QuestionEditor/QuestionEditorConfig"
 import QuestionEditorDropPin from "../QuestionEditor/QuestionEditorDropPin"
+import QuestionEditorMatching from "../QuestionEditor/QuestionEditorMatching"
 import QuestionEditorMathe from "../QuestionEditor/QuestionEditorMathe"
 import QuestionEditorSentence from "../QuestionEditor/QuestionEditorSentence"
 import QuestionEditorSequencing from "../QuestionEditor/QuestionEditorSequencing"
@@ -158,6 +159,7 @@ vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
         : type === "sentence-builder" ? <QuestionEditorSentence key={id} />
         : type === "drop-pin" ? <QuestionEditorDropPin />
         : type === "mathematik" ? <QuestionEditorMathe />
+        : type === "matching" ? <QuestionEditorMatching />
         : <QuestionEditorAnswers />}
       <QuestionEditorConfig />
     </>
@@ -370,6 +372,7 @@ beforeEach(() => {
   const createElement = doc.createElement
   Object.assign(doc, {
     getElementById: (id: string) => descendants(container).find((node) => node.getAttribute("id") === id) ?? null,
+    querySelector: () => null,
     createTextNode: (text: string) => ({ nodeType: 3, nodeValue: text, parentNode: null, ownerDocument: doc }),
     createElementNS: (_namespace: string, tag: string) => createElement(tag),
     createElement: (tag: string) => {
@@ -1103,14 +1106,31 @@ it("still knows the points of a poll that an undo brought back", async () => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, practice: true }] }))
   confirmType("poll")
-  confirmType("mathematik")
-  act(() => editor.undo())
+  switchType("choice")
+  act(() => click("quizz:editor.undo"))
   expect(editor.currentQuestion.type).toBe("poll")
   switchType("choice")
   expect(pointsField().value).toBe("none")
 })
 
-it("names the question of a type change and only when something was lost", async () => {
+it("offers to undo a type change even if nothing was lost, until it is saved", async () => {
+  await mount("/manager/quizz/quiz-1")
+  const slider: Question = { question: "Wie viele?", type: "slider", min: 0, max: 100, correct: 50, step: 1, time: 20, cooldown: 5 }
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [slider, question] }))
+  switchType("poll")
+  act(() => click("quizz:editor.undo"))
+  expect(editor.currentQuestion).toMatchObject(slider)
+
+  act(() => editor.setCurrentIndex(1))
+  confirmType("poll")
+  expect(button(container, "quizz:editor.undo")).toBeDefined()
+  act(pressSave)
+  act(() => reply(EVENTS.QUIZZ.UPDATE_SUCCESS, { id: "quiz-1", updatedAt: "v2" }))
+  expect(editor.isDirty).toBe(false)
+  expect(button(container, "quizz:editor.undo")).toBeUndefined()
+})
+
+it("names the question of a type change and offers nothing for a blank one", async () => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, question: "", answers: ["", ""], solutions: [] }, question] }))
   switchType("poll")
@@ -1159,7 +1179,34 @@ it("asks to mark the right option of a copied pair", async () => {
   }] }))
   act(pressSave)
   expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
-  expect(hasText("errors:quizz.noSolution")).toBe(true)
+  const field = descendants(container).find((node) => node.getAttribute("data-testid") === "matching-item-1-correct-0")!
+  // The note standing at the options is the only message.
+  expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe("errors:quizz.noSolution")
+  expect(descendants(container).filter((node) => node.tagName === "P" && !Reflect.get(node, "hidden") &&
+    Reflect.get(node, "textContent") === "Question 1: errors:quizz.noSolution")).toEqual([])
+})
+
+it("goes on with the saved quiz in a second tab and keeps the draft of the first", async () => {
+  stubLocks()
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  Object.assign(window, { setTimeout, clearTimeout })
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  act(() => editor.setSubject("Tab A"))
+  act(() => { vi.advanceTimersByTime(400) })
+  const tabA = openTab()
+  sessionStorage.clear()
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  expect(hasText("quizz:editor.draftLocked")).toBe(true)
+
+  await act(async () => click("quizz:editor.continueSaved"))
+  expect(hasText("quizz:editor.draftLocked")).toBe(false)
+  expect(editor.subject).toBe(quizz.subject)
+  act(() => editor.setSubject("Tab B"))
+  act(() => { vi.advanceTimersByTime(400) })
+  expect(storedDrafts().map(({ subject }) => subject).sort()).toEqual(["Tab A", "Tab B"])
+  await act(async () => tabA.unmount())
 })
 
 it.each(["edits", "the end of the session"])("keeps the drafts of one quiz in two open tabs apart after %s", async (reason) => {
@@ -2230,10 +2277,13 @@ it("restores a local draft with its original expected version and removes it on 
   act(() => click("quizz:editor.restoreDraft"))
   expect(editor.subject).toBe("Draft")
   expect(editor.isDirty).toBe(true)
+  // Moved to the key of this editor, which the save has to clear as well.
+  expect(localStorage.getItem(key)).toBeNull()
+  expect(storedDrafts()).toHaveLength(1)
   act(pressSave)
   expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.UPDATE, expect.objectContaining({ expectedUpdatedAt: "v1" }))
   act(() => reply(EVENTS.QUIZZ.UPDATE_SUCCESS, { id: "quiz-1", updatedAt: "v3" }))
-  expect(localStorage.getItem(key)).toBeNull()
+  expect(storedDrafts()).toEqual([])
 })
 
 it("ends a missing quiz lookup with a route back to the list", async () => {

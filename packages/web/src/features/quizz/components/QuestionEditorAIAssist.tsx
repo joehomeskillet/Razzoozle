@@ -10,7 +10,7 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { useQuizzEditor, type QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { projectQuestionForMerge } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { useNavigate } from "@tanstack/react-router"
 import clsx from "clsx"
@@ -111,7 +111,7 @@ const previewLines = (question: Question): string[] => {
 }
 
 const QuestionEditorAIAssist = () => {
-  const { currentQuestion, isManager, updateQuestionById } = useQuizzEditor()
+  const { currentQuestion, isManager, applySuggestion } = useQuizzEditor()
   const { socket, isConnected } = useSocket()
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
@@ -227,9 +227,14 @@ const QuestionEditorAIAssist = () => {
 
   useEvent(EVENTS.MANAGER.UNAUTHORIZED, finishRequest)
 
-  let patch: Partial<Question> | undefined
+  let patch: Partial<Omit<QuestionWithId, "id">> | undefined
   if (!typeChanged && pendingResult?.kind === "question") {
-    patch = projectQuestionForMerge(pendingResult.question)
+    patch = {
+      ...projectQuestionForMerge(pendingResult.question),
+      // A whole question also replaces what was typed for the former one but not taken over yet.
+      sequencingDraft: undefined,
+      sentenceDraft: undefined,
+    }
     // The suggestions replace question content. Keep the editor's settings.
     delete patch.type
     delete patch.time
@@ -266,16 +271,13 @@ const QuestionEditorAIAssist = () => {
   const hasChanges = patch && Object.entries(patch).some(([key, value]) => {
     const empty = key === "answers" ? [] : undefined
 
-    return contentValue(currentQuestion[key as keyof Question] ?? empty) !== contentValue(value ?? empty)
+    return contentValue(currentQuestion[key as keyof QuestionWithId] ?? empty) !== contentValue(value ?? empty)
   })
 
   const applyPending = () => {
     if (!pendingResult || !patch || !hasChanges) return
 
-    // A whole question also replaces what was typed for the former one but not taken over yet.
-    updateQuestionById(pendingResult.questionId, pendingResult.kind === "question"
-      ? { ...patch, sequencingDraft: undefined, sentenceDraft: patch.chunks?.join(" ") }
-      : patch)
+    applySuggestion(pendingResult.questionId, patch)
     setResult(null)
     setOpen(false)
     toast.success(t("manager:ai.generate.applied"))

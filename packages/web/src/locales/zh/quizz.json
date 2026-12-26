@@ -244,6 +244,7 @@
     "saveAsNew": "另存为新测验",
     "openDraftAsNew": "将草稿作为新测验打开",
     "startBlank": "从空白开始",
+    "continueSaved": "继续使用已保存的版本",
     "close": "关闭",
     "playSaved": "使用已保存的版本开始游戏",
     "templateFromSaved": "从已保存的版本创建模板",

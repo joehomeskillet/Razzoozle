@@ -244,6 +244,7 @@
     "saveAsNew": "Save as new quiz",
     "openDraftAsNew": "Open draft as new quiz",
     "startBlank": "Start blank",
+    "continueSaved": "Continue with saved version",
     "close": "Close",
     "playSaved": "Play saved version",
     "templateFromSaved": "Template from saved version",

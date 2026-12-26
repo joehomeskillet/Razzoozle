@@ -14,6 +14,7 @@ import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-edi
 import {
   buildTypePatch,
   getClearedNonEmptyFields,
+  isBlankQuestion,
 } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import clsx from "clsx"
 import { useId, useRef, useState } from "react"
@@ -115,15 +116,16 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
     updateQuestion(currentIndex, { [key]: value })
   }
 
-  const applyTypeChange = (patch: Partial<Question>, lossless = false) => {
+  const applyTypeChange = (patch: Partial<Question>) => {
     const { id, type, bonus, practice } = currentQuestion
     const wasUnscored = isUnscoredQuestionType(type)
+    const blank = isBlankQuestion(currentQuestion, typeOptions)
     if (isUnscoredQuestionType(patch.type)) {
       // Keep the scoring choices in this editor session, outside unscored questions.
       if (!wasUnscored) scoringDrafts.current.set(id, { bonus, practice })
-      updateQuestion(currentIndex, { ...patch, bonus: undefined, practice: undefined }, lossless)
+      updateQuestion(currentIndex, { ...patch, bonus: undefined, practice: undefined }, blank)
     } else {
-      updateQuestion(currentIndex, { ...patch, ...(wasUnscored && scoringDrafts.current.get(id)) }, lossless)
+      updateQuestion(currentIndex, { ...patch, ...(wasUnscored && scoringDrafts.current.get(id)) }, blank)
     }
   }
 
@@ -137,7 +139,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
 
     if (cleared.length === 0) {
       // Non-destructive transition: apply immediately without dialog
-      applyTypeChange(patch, true)
+      applyTypeChange(patch)
       // The next thing to type is the question. A word list has no text of its own.
       if (next !== "vokabelliste" && !currentQuestion.question.trim()) {
         document.getElementById(QUESTION_TEXT_ID)?.focus()

@@ -44,12 +44,12 @@ interface QuestionEditorProps {
  * from selection (e.g., hide vokabelliste in catalog context).
  */
 const QuestionEditor = ({ excludeTypes, children }: QuestionEditorProps) => {
-  const { currentQuestion } = useQuizzEditor()
+  const { currentQuestion, suggestionCount } = useQuizzEditor()
   const { t } = useTranslation("quizz")
   // A vocabulary list hides the media card; a running request has to survive that.
   const mediaGeneration = useMediaGeneration()
 
-  const slide = `${currentQuestion.id}:${currentQuestion.type}`
+  const slide = `${currentQuestion.id}:${currentQuestion.type}:${suggestionCount}`
   const [opening, setOpening] = useState<string | null>(slide)
   if (opening !== null && opening !== slide) setOpening(null)
 

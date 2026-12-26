@@ -6,7 +6,6 @@ import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import QuestionEditorAIAssist from "../QuestionEditorAIAssist"
-import QuestionEditorSentence from "../QuestionEditor/QuestionEditorSentence"
 import {
   button,
   choice,
@@ -189,28 +188,32 @@ describe("QuestionEditorAIAssist", () => {
     })
   })
 
-  const applyTo = (current: Partial<Question>, suggestion: Partial<Question>, form?: ReactNode) => {
-    mountEditor(<>{form}<QuestionEditorAIAssist /></>, [{ question: "Q", time: 20, cooldown: 5, ...current }])
+  const applyTo = (current: Partial<Question>, suggestion: Partial<Question>) => {
+    mountEditor(<QuestionEditorAIAssist />, [{ question: "Q", time: 20, cooldown: 5, ...current }])
     return () => {
       generate()
       fire(AI.QUESTION_GENERATED, { question: { question: "KI", type: current.type, ...suggestion } })
       click(button(APPLY))
     }
   }
-  const sentenceField = () => find((p) => p["data-testid"] === "sentence-builder-sentence")
 
-  it.each([undefined, "Ich gehe heim"])("replaces the sentence and what was typed for it (%j)", (typed) => {
+  it("replaces the sentence and what was typed for it", () => {
     const chunks = ["Der", "Hund", "bellt"]
-    const apply = applyTo(
-      { type: "sentence-builder", chunks: ["Ich", "bin", "da"] }, { chunks }, <QuestionEditorSentence />,
-    )
-    if (typed) perform(() => sentenceField().onChange({ target: { value: typed } }))
+    const apply = applyTo({ type: "sentence-builder", chunks: ["Ich", "bin", "da"] }, { chunks })
+    perform(() => editor.updateQuestion(0, { sentenceDraft: "Ich gehe heim" }))
     apply()
+    expect(editor.currentQuestion).toMatchObject({ question: "KI", chunks, sentenceDraft: undefined })
+  })
 
-    expect(sentenceField().value).toBe("Der Hund bellt")
-    expect(adoptPendingEntry(editor.currentQuestion)).toEqual({
-      question: expect.objectContaining({ question: "KI", chunks, sentenceDraft: undefined }),
-    })
+  it.each([
+    ["sentenceDraft", { type: "sentence-builder", chunks: ["Der", "Hund"] }],
+    ["sequencingDraft", { type: "sequencing", items: [{ id: "1", label: "Frühling" }], correctOrder: ["1"] }],
+  ] as const)("replaces an open entry even with the content the question already has (%s)", (draft, content) => {
+    const same = { question: "Q", ...content } as unknown as Partial<Question>
+    const apply = applyTo(same, same)
+    perform(() => editor.updateQuestion(0, { [draft]: "Puppe" }))
+    apply()
+    expect(editor.currentQuestion).toMatchObject({ ...content, [draft]: undefined })
   })
 
   it("does not add an item typed before to the suggested order", () => {

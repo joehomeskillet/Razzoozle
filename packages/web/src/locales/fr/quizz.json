@@ -244,6 +244,7 @@
     "saveAsNew": "Enregistrer comme nouveau quiz",
     "openDraftAsNew": "Ouvrir le brouillon comme nouveau quiz",
     "startBlank": "Commencer à vide",
+    "continueSaved": "Continuer avec la version enregistrée",
     "close": "Fermer",
     "playSaved": "Jouer la version enregistrée",
     "templateFromSaved": "Modèle à partir de la version enregistrée",

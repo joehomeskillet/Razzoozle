@@ -4,6 +4,7 @@ import {
   BOOLEAN_LOCALE_LABELS,
   buildTypePatch,
   getClearedNonEmptyFields,
+  isBlankQuestion,
   projectQuestionForMerge,
   projectQuestionForSave,
 } from "./questionTypeTransition"
@@ -731,6 +732,24 @@ describe("getClearedNonEmptyFields", () => {
     const patch = buildTypePatch(current, "choice")
     expect(getClearedNonEmptyFields(current, patch)).toContain("hotspots")
   })
+
+describe("isBlankQuestion", () => {
+  const slider = { type: "slider", question: "", min: 0, max: 100, correct: 50, step: 1 } as const
+
+  it.each([
+    [{ question: "", answers: ["", "", "", ""], solutions: [] }, true],
+    [slider, true],
+    [{ type: "boolean", question: " ", answers: ["Wahr", "Falsch"], solutions: [] }, true],
+    [{ type: "boolean", question: "", answers: ["Wahr", "Falsch"], solutions: [1] }, false],
+    [{ ...slider, question: "Wie viele?" }, false],
+    [{ ...slider, max: 20 }, false],
+    [{ question: "", answers: ["Bern", ""], solutions: [] }, false],
+    [{ question: "", media: { type: "image", url: "/media/a.webp" } }, false],
+    [{ type: "sentence-builder", question: "", chunks: ["", ""], sentenceDraft: "Der Hund" }, false],
+  ] as const)("knows whether anything was entered (%#)", (question, blank) => {
+    expect(isBlankQuestion(question as unknown as Question, { booleanAnswers: ["Wahr", "Falsch"] })).toBe(blank)
+  })
+})
 
 describe("save projection and fresh questions", () => {
   it.each([
