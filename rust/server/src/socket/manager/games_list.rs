@@ -1142,9 +1142,11 @@ mod tests {
         let registry = registry.read().await;
         assert!(registry.get_game_by_id(&game_id).is_none());
         let result = serde_json::to_value(registry.pending_result(&game_id).unwrap()).unwrap();
+        let player_id = &result["players"][0]["playerId"];
+        assert!(player_id.is_string());
         assert_eq!(
             result["players"],
-            json!([{"username": "Ada", "points": 1100, "rank": 1}])
+            json!([{"username": "Ada", "points": 1100, "rank": 1, "playerId": player_id}])
         );
         assert_eq!(result["questions"].as_array().unwrap().len(), 1);
         assert_eq!(result["recap"]["endReason"], "hostEnded");

@@ -1030,7 +1030,7 @@ mod tests {
 
         let snapshot = crate::state::snapshot::game_to_snapshot(&game);
         let restored = crate::state::snapshot::game_from_snapshot(&snapshot).unwrap();
-        let saved = super::super::lifecycle::PendingGameResult::from_game(&restored);
+        let saved = super::super::lifecycle::PendingGameResult::from_game(&restored, None);
         let saved = serde_json::to_value(saved).unwrap();
         let answers = &saved["questions"][0]["playerAnswers"];
         let players = &saved["players"];
