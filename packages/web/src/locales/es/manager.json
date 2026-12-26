@@ -122,6 +122,7 @@
       "textAfterQuote": "Hay más texto después de unas comillas de cierre.",
       "extraColumns": "La fila tiene más campos que la cabecera.",
       "invalidCorrectAnswer": "Richtig debe contener el número de una respuesta completada a partir del 1, o su texto.",
+      "ambiguousCorrectAnswer": "En Richtig, el número coincide con la posición de una respuesta y con el texto de otra. Usa la columna correctIndex para elegir la respuesta sin ambigüedad.",
       "invalidCorrectIndex": "Columna correctIndex: número de la respuesta correcta. La primera cuenta como 0. Solo se cuentan las respuestas rellenadas.",
       "invalidField": "Valor no válido en «{{field}}».",
       "sampleFile": "Archivo de ejemplo"

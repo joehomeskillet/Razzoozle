@@ -122,6 +122,7 @@
       "textAfterQuote": "右引号后还有其他文本。",
       "extraColumns": "此行的字段数多于表头。",
       "invalidCorrectAnswer": "Richtig 列应填写已填写答案的编号（从 1 开始）或答案文本。",
+      "ambiguousCorrectAnswer": "Richtig 列中的数字既表示一个答案的位置，又与另一个答案的文本相同。请使用 correctIndex 列明确指定正确答案。",
       "invalidCorrectIndex": "correctIndex 列：正确答案的编号，从 0 开始，只计算已填写的答案。",
       "invalidField": "“{{field}}”中的值无效。",
       "sampleFile": "示例文件"

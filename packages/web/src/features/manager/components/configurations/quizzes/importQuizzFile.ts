@@ -58,6 +58,7 @@ const PARSER_MESSAGES: Record<CsvErrorCode, string> = {
   tooFewAnswers: "errors:quizz.tooFewAnswers",
   invalidCorrectIndex: "manager:quizz.csv.invalidCorrectIndex",
   invalidCorrectAnswer: "manager:quizz.csv.invalidCorrectAnswer",
+  ambiguousCorrectAnswer: "manager:quizz.csv.ambiguousCorrectAnswer",
 }
 
 /** Turns a CSV into a quiz. Every row goes through the editor's validator. */
