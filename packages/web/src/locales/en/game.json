@@ -30,7 +30,7 @@
   },
   "rankSuffix": " place",
   "resultBehind": ", behind ",
-  "resultTop": "You're in ",
+  "resultTop": "You’re in ",
   "scoring": {
     "doublePoints": "Double points",
     "practice": "Practice, no points"
@@ -78,7 +78,7 @@
     "wins": "grabs"
   },
   "submittedBy": "submitted by {{name}}",
-  "typeAnswerPlaceholder": "Type your answer...",
+  "typeAnswerPlaceholder": "Type your answer…",
   "submitAnswer": "Submit",
   "controls": {
     "autoMode": "Auto mode",
@@ -266,7 +266,7 @@
     "sticker": {
       "attribution": "Played with Razzoozle",
       "create": "Create sticker",
-      "creating": "Creating sticker …",
+      "creating": "Creating sticker…",
       "shared": "Sticker shared.",
       "copied": "Sticker copied to clipboard.",
       "downloaded": "Sticker downloaded.",
@@ -341,7 +341,7 @@
     "subheading": "Find yourself on the class list",
     "selectName": "Choose your name",
     "submit": "Join",
-    "error": "Name or PIN doesn't match — try again"
+    "error": "Name or PIN doesn’t match — try again"
   },
   "emojiPin": {
     "emptySlot": "empty",
@@ -756,7 +756,7 @@
     "slotAria": "PIN field {{slot}} of 4: {{emoji}}",
     "pickerLabel": "Emoji picker",
     "searchPlaceholder": "Search emoji…",
-    "loading": "Loading …",
+    "loading": "Loading…",
     "noResults": "No emoji found",
     "loadFailed": "Could not load the emojis."
   },
@@ -795,7 +795,7 @@
   "join": {
     "prompt": "Enter your game PIN",
     "play": "Join game",
-    "checking": "Checking PIN …",
+    "checking": "Checking PIN…",
     "incomplete": "Enter all six digits from the screen.",
     "unknown": "PIN not found. Check all 6 digits.",
     "identifier": "Identifier (optional)",
@@ -869,19 +869,19 @@
   "wordCloud": {
     "thanks": "Thanks for your word!",
     "noAnswer": "No word submitted",
-    "inputPlaceholder": "Enter a term...",
+    "inputPlaceholder": "Enter a term…",
     "addWord": "Add word",
-    "emptyHint": "Waiting for player responses...",
+    "emptyHint": "Waiting for player responses…",
     "wordAria_one": "{{text}} ({{count}} mention)",
     "wordAria_other": "{{text}} ({{count}} mentions)"
   },
   "brainstorm": {
     "thanks": "Thanks for your idea!",
     "noIdea": "No idea submitted",
-    "inputPlaceholder": "Share your idea...",
+    "inputPlaceholder": "Share your idea…",
     "addIdea": "Send idea",
     "emptyState": "No ideas submitted yet. Be the first!",
-    "upvoteAria": "Support idea '{{text}}' ({{count}} votes)"
+    "upvoteAria": "Support idea “{{text}}” ({{count}} votes)"
   },
   "flowerBattlePlayerStatus": {
     "ended": " (ended)",
@@ -925,7 +925,7 @@
         "sending": "Sending…",
         "submitted": "Vote submitted",
         "rejected": "Vote not accepted — please try again",
-        "expired": "Time's up",
+        "expired": "Time’s up",
         "awaiting": "Waiting for confirmation…",
         "unconfirmed": "No confirmation received",
         "error": "Connection error — please reload the page"
@@ -949,7 +949,7 @@
         },
         "locust_swarm": {
           "name": "Locusts",
-          "effect": "Blocks the target's growth for one round"
+          "effect": "Blocks the target’s growth for one round"
         }
       }
     },
@@ -962,7 +962,7 @@
         "sending": "Sending…",
         "submitted": "Target confirmed",
         "rejected": "Target not accepted — please try again",
-        "expired": "Time's up",
+        "expired": "Time’s up",
         "awaiting": "Waiting for confirmation…",
         "unconfirmed": "No confirmation received",
         "error": "Connection error — please reload the page"
@@ -987,7 +987,7 @@
         "subline": "Try again next time!"
       },
       "timeout": {
-        "headline": "Time's up",
+        "headline": "Time’s up",
         "subline": "No answer counted."
       },
       "noAnswer": {
@@ -1008,7 +1008,7 @@
       },
       "reconnect": {
         "headline": "Continued",
-        "subline": "You're back in the game."
+        "subline": "You’re back in the game."
       },
       "stageLine": "Blossom {{stage}}/{{max}}",
       "sunLine": "☀ {{sunPoints}}/{{max}}",
@@ -1169,7 +1169,7 @@
     "remainingAttempts": "{{count}} attempts left",
     "unlimitedAttempts": "Unlimited attempts",
     "submit": "Submit",
-    "submitting": "Submitting …",
+    "submitting": "Submitting…",
     "done": "Done",
     "loggedOut": "You’re signed out. You can close the window.",
     "yourAnswer": "Your answer: {{answer}}",

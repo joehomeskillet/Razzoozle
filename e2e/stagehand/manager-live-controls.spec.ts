@@ -244,7 +244,7 @@ async function run() {
     await clickControlByAria(
       manager,
       'Add 10 seconds',
-      '10 Sekunden dazugeben',
+      '10\u00a0Sekunden dazugeben',
       'Ajouter 10 secondes',
       'Añadir 10 segundos',
       'Aggiungi 10 secondi',

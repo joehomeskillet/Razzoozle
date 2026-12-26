@@ -3,7 +3,7 @@
     "title": "Sugerir una pregunta",
     "subtitle": "Sugiere tu propia pregunta de quiz: las revisamos y añadimos las mejores al quiz.",
     "namePlaceholder": "Tu nombre",
-    "questionPlaceholder": "Tu pregunta...",
+    "questionPlaceholder": "Tu pregunta…",
     "answerPlaceholder": "Respuesta {{index}}",
     "correctAnswerLabel": "Respuesta correcta",
     "submitButton": "Enviar pregunta",

@@ -6,7 +6,7 @@
     "quizMismatch": "Le lien de ce devoir renvoie au mauvais quiz."
   },
   "auth": {
-    "invalidInviteCode": "Code d'invitation invalide",
+    "invalidInviteCode": "Code d’invitation invalide",
     "usernameTooLong": "Le pseudo ne peut pas dépasser 20 caractères",
     "usernameTooShort": "Le pseudo doit faire au moins 2 caractères",
     "nameTooLong": "Le nom ne peut pas dépasser 100 caractères",
@@ -23,16 +23,16 @@
     "gameFull": "Cette partie est pleine",
     "invalidAnswer": "Réponse invalide",
     "answerTextTooLong": "Ta réponse est trop longue. Raccourcis-la un peu.",
-    "answerTooLate": "La question était déjà terminée. Ta réponse n'a pas été confirmée.",
+    "answerTooLate": "La question était déjà terminée. Ta réponse n’a pas été confirmée.",
     "openedInOtherTab": "Ouvert dans un autre onglet",
     "kickedByManager": "Tu as été exclu de la partie par le responsable",
     "managerAlreadyConnected": "Un manager est déjà connecté",
-    "managerDisconnected": "Le manager s'est déconnecté",
+    "managerDisconnected": "Le manager s’est déconnecté",
     "noPlayersConnected": "Aucun joueur connecté",
     "notFound": "Partie introuvable",
     "playerAlreadyConnected": "Cet appareil est déjà dans la partie. Saisis le même nom qu’avant.",
     "serverBusy": "Le serveur est occupé. Réessaie plus tard.",
-    "commandOutdated": "Action non exécutée : le jeu est déjà passé à autre chose.",
+    "commandOutdated": "Action non exécutée : le jeu est déjà passé à autre chose.",
     "createLimit": "Tu as ouvert beaucoup de parties en peu de temps. Tu pourras ouvrir la prochaine dans {{minutes}} min.",
     "locked": "Cette partie est verrouillée — aucun nouveau joueur ne peut rejoindre.",
     "playerNotFound": "Partie ou joueur introuvable. Essaie de rejoindre à nouveau.",
@@ -45,14 +45,14 @@
     "submitRejectedTitle": "Envoi non accepté",
     "submitDeadlinePassed": "La date limite est dépassée.",
     "submitAttemptLimitReached": "Tu as déjà envoyé autant de fois que permis.",
-    "submitRejectedOther": "Ton envoi n'a pas été accepté.",
+    "submitRejectedOther": "Ton envoi n’a pas été accepté.",
     "submitNetworkTitle": "Envoi non transmis",
-    "submitNetworkMessage": "Ton envoi n'est pas arrivé. Vérifie ta connexion et réessaie.",
+    "submitNetworkMessage": "Ton envoi n’est pas arrivé. Vérifie ta connexion et réessaie.",
     "submitRetry": "Renvoyer",
-    "checkAnswerNetwork": "La réponse n'a pas pu être vérifiée.",
+    "checkAnswerNetwork": "La réponse n’a pas pu être vérifiée.",
     "checkAnswerRetry": "Réessayer",
     "submitDiscard": "Abandonner l’envoi",
-    "submitDiscardConfirmTitle": "Abandonner cet envoi ?",
+    "submitDiscardConfirmTitle": "Abandonner cet envoi ?",
     "submitDiscardConfirmMessage": "L’envoi enregistré sur cet appareil sera perdu.",
     "invalidPayload": "Les données de la partie sont invalides.",
     "noScoredQuestions": "Ce quiz ne contient aucune question comptant pour le score."
@@ -62,61 +62,61 @@
     "gameConfigAdminRequired": "Seuls les administrateurs peuvent modifier les paramètres globaux du jeu.",
     "invalidPassword": "Mot de passe invalide",
     "passwordNotConfigured": "Mot de passe manager non configuré",
-    "simModeDisabled": "Le mode simulation n'est pas activé sur le serveur",
-    "simWindowOpen": "Tu ne peux ajouter des bots que dans la salle d’attente ou entre les questions, pas pendant qu'une question est ouverte",
+    "simModeDisabled": "Le mode simulation n’est pas activé sur le serveur",
+    "simWindowOpen": "Tu ne peux ajouter des bots que dans la salle d’attente ou entre les questions, pas pendant qu’une question est ouverte",
     "saveFailed": "Impossible d’enregistrer les paramètres.",
     "logoutUnconfirmed": "Tu as été déconnecté sur cet appareil. Le serveur n’a pas confirmé la révocation de ta session."
   },
   "notFound": {
-    "back": "Retour à l'accueil",
+    "back": "Retour à l’accueil",
     "description": "La page que tu recherches n’existe pas.",
     "title": "Page introuvable"
   },
   "client": {
-    "back": "Retour à l'accueil",
+    "back": "Retour à l’accueil",
     "description": "Quelque chose clochait dans la requête. Réessaie.",
     "title": "Cette requête a un peu dérapé"
   },
   "server": {
-    "back": "Retour à l'accueil",
-    "description": "Quelque chose a cassé côté serveur. On s'en occupe.",
-    "title": "Le serveur a besoin d'une petite pause"
+    "back": "Retour à l’accueil",
+    "description": "Quelque chose a cassé côté serveur. On s’en occupe.",
+    "title": "Le serveur a besoin d’une petite pause"
   },
   "generic": {
-    "back": "Retour à l'accueil",
+    "back": "Retour à l’accueil",
     "description": "Une erreur inattendue s’est produite. Réessaie.",
     "title": "Une erreur est survenue"
   },
   "quotes": {
     "notFound": [
       "Cette page est dans un autre château.",
-      "Page de Schrödinger : à la fois là et pas là.",
-      "Cette page s'est déconnectée et n'est jamais revenue.",
-      "404 — il n'y a ici que du vide et un peu de poussière cosmique.",
+      "Page de Schrödinger : à la fois là et pas là.",
+      "Cette page s’est déconnectée et n’est jamais revenue.",
+      "404 — il n’y a ici que du vide et un peu de poussière cosmique.",
       "On a cherché partout. Même derrière le canapé.",
       "Cette page est partie en voyage pour se retrouver."
     ],
     "client": [
-      "Bad Request — PEBKAC, mais on t'aime bien quand même.",
+      "Bad Request — PEBKAC, mais on t’aime bien quand même.",
       "Problème de couche 8 détecté.",
-      "C'était syntaxiquement audacieux.",
+      "C’était syntaxiquement audacieux.",
       "La requête était un peu à côté — ça arrive aux meilleurs.",
       "Quelque chose a glissé entre la chaise et le clavier.",
       "Presque juste. Mais pas tout à fait."
     ],
     "server": [
       "Le serveur a pointé sa sortie un peu tôt.",
-      "As-tu essayé de l'éteindre et de le rallumer ?",
+      "As-tu essayé de l’éteindre et de le rallumer ?",
       "Stack Overflow (le mauvais genre).",
-      "Les hamsters de la roue du serveur ont besoin d'une pause.",
-      "Kernel panic — le serveur compte d'abord jusqu'à dix.",
-      "Ce n'est pas toi, c'est nous. Vraiment."
+      "Les hamsters de la roue du serveur ont besoin d’une pause.",
+      "Kernel panic — le serveur compte d’abord jusqu’à dix.",
+      "Ce n’est pas toi, c’est nous. Vraiment."
     ],
     "generic": [
       "Quelque chose a mal tourné — on ne sait pas trop quoi non plus.",
-      "Une erreur sauvage est apparue. Ce n'était pas très efficace.",
+      "Une erreur sauvage est apparue. Ce n’était pas très efficace.",
       "Houston, on a un petit problème.",
-      "Un bug s'est glissé ici. On le balaie dehors.",
+      "Un bug s’est glissé ici. On le balaie dehors.",
       "Inattendu, mais pas inhabituel."
     ]
   },
@@ -198,19 +198,19 @@
     "subjectTooLong": "Le titre du quiz ne peut pas dépasser 255 caractères."
   },
   "route": {
-    "back": "Retour à l'accueil",
+    "back": "Retour à l’accueil",
     "description": "Une erreur inattendue s’est produite. Réessaie.",
     "title": "Une erreur est survenue"
   },
   "theme": {
     "invalidAppTitle": "Le titre de l’application doit contenir au maximum 40 caractères.",
-    "imageTooLarge": "L'image est trop volumineuse (max. 8 Mo)",
-    "uploadFailed": "Échec de l'envoi de l'image",
-    "uploadInterrupted": "La connexion a été interrompue avant la confirmation. Envoie de nouveau l'image.",
+    "imageTooLarge": "L’image est trop volumineuse (max. 8 Mo)",
+    "uploadFailed": "Échec de l’envoi de l’image",
+    "uploadInterrupted": "La connexion a été interrompue avant la confirmation. Envoie de nouveau l’image.",
     "saveFailed": "Impossible d’enregistrer le design",
     "audioTooLarge": "Le fichier audio est trop volumineux (max. 4 Mo)",
     "audioPlaybackFailed": "Impossible de lire ce son",
-    "audioUploadFailed": "Échec de l'envoi du fichier audio",
+    "audioUploadFailed": "Échec de l’envoi du fichier audio",
     "invalidSlot": "Emplacement invalide",
     "invalidAudio": "Format audio non pris en charge (MP3, WAV, OGG uniquement)",
     "invalidColor": "Valeur de couleur non valide",
@@ -261,7 +261,7 @@
   },
   "themeTemplate": {
     "notFound": "Modèle de design introuvable",
-    "deleteFailed": "Le modèle de design n'a pas pu être supprimé"
+    "deleteFailed": "Le modèle de design n’a pas pu être supprimé"
   },
   "submission": {
     "unknownLink": "Ce lien n’est pas valable. Demande le bon lien à ton enseignant.",
@@ -285,14 +285,14 @@
     "imageGenTimeout": "La génération de l’image a pris trop de temps. Réessaie."
   },
   "display": {
-    "invalidCode": "Code d'association invalide ou expiré",
-    "notConnected": "L'écran satellite n'est plus connecté",
+    "invalidCode": "Code d’association invalide ou expiré",
+    "notConnected": "L’écran satellite n’est plus connecté",
     "notManager": "Seul le manager de la partie peut associer un écran"
   },
   "catalog": {
     "notFound": "Question du catalogue introuvable.",
     "loadFailed": "Impossible de charger le catalogue. Réessaie plus tard.",
-    "saveFailed": "Impossible d'enregistrer la question dans le catalogue.",
+    "saveFailed": "Impossible d’enregistrer la question dans le catalogue.",
     "deleteFailed": "Impossible de retirer la question.",
     "invalid": "La question est incomplète."
   },
@@ -305,16 +305,16 @@
     "updateFailed": "Impossible de mettre à jour la classe. Une classe portant ce nom existe peut-être déjà.",
     "deleteFailed": "Impossible de supprimer la classe",
     "invalidClassId": "ID de classe invalide",
-    "addStudentFailed": "Impossible d'ajouter l'élève",
-    "removeStudentFailed": "Impossible de supprimer l'élève",
-    "updateStudentFailed": "Impossible de mettre à jour le nom de l'élève",
+    "addStudentFailed": "Impossible d’ajouter l’élève",
+    "removeStudentFailed": "Impossible de supprimer l’élève",
+    "updateStudentFailed": "Impossible de mettre à jour le nom de l’élève",
     "unauthorized": "Tu n’as pas l’autorisation d’effectuer cette action",
-    "invalidStudentId": "ID d'élève invalide",
-    "moveStudentFailed": "Impossible d'ajouter l'élève à la classe",
-    "removeFromClassFailed": "Impossible de supprimer l'élève de la classe",
-    "getStudentClassesFailed": "Impossible de charger les classes de l'élève",
+    "invalidStudentId": "ID d’élève invalide",
+    "moveStudentFailed": "Impossible d’ajouter l’élève à la classe",
+    "removeFromClassFailed": "Impossible de supprimer l’élève de la classe",
+    "getStudentClassesFailed": "Impossible de charger les classes de l’élève",
     "listAllStudentsFailed": "Impossible de charger la liste des élèves",
-    "createStudentFailed": "Impossible de créer l'élève",
+    "createStudentFailed": "Impossible de créer l’élève",
     "invalidBirthdate": "Date de naissance invalide",
     "studentPinFailed": "Impossible de charger le code",
     "regenPinFailed": "Impossible de générer un nouveau code",
@@ -323,22 +323,22 @@
     "birthdateInFuture": "La date de naissance ne peut pas être dans le futur."
   },
   "ai": {
-    "notConfigured": "Aucun fournisseur d'IA configuré.",
-    "noKey": "Aucune clé d'API définie pour ce fournisseur.",
+    "notConfigured": "Aucun fournisseur d’IA configuré.",
+    "noKey": "Aucune clé d’API définie pour ce fournisseur.",
     "generationFailed": "La génération par IA a échoué.",
-    "invalidOutput": "La réponse de l'IA était invalide. Réessaie.",
-    "providerError": "Le fournisseur d'IA a renvoyé une erreur.",
-    "rateLimited": "Trop de requêtes à l'IA. Patiente un instant.",
-    "testFailed": "Impossible de se connecter au fournisseur d'IA.",
-    "saveFailed": "Impossible d'enregistrer les paramètres IA.",
-    "unsupported": "Cette fonction n'est pas prise en charge par le fournisseur sélectionné.",
-    "unsupportedType": "L'IA ne peut pas générer de questions de ce type.",
+    "invalidOutput": "La réponse de l’IA était invalide. Réessaie.",
+    "providerError": "Le fournisseur d’IA a renvoyé une erreur.",
+    "rateLimited": "Trop de requêtes à l’IA. Patiente un instant.",
+    "testFailed": "Impossible de se connecter au fournisseur d’IA.",
+    "saveFailed": "Impossible d’enregistrer les paramètres IA.",
+    "unsupported": "Cette fonction n’est pas prise en charge par le fournisseur sélectionné.",
+    "unsupportedType": "L’IA ne peut pas générer de questions de ce type.",
     "userKeysUnavailable": "Les clés IA personnelles ne sont pas configurées sur cette instance.",
     "userKeyOperationFailed": "Le traitement de tes clés IA a échoué. Réessaie.",
     "invalidUserKeyProvider": "Choisis un fournisseur d’IA valide.",
     "invalidUserKey": "Saisis une clé API de 1 à 400 caractères."
   },
-  "back": "Retour à l'accueil",
+  "back": "Retour à l’accueil",
   "detail": {
     "toggle": "Détails techniques"
   },
@@ -352,7 +352,7 @@
   "label": {
     "nameExists": "Une étiquette avec ce nom existe déjà.",
     "entityNotOwned": "Tu n’as pas l’autorisation de modifier cette entité.",
-    "invalid": "Demande d'étiquette invalide.",
+    "invalid": "Demande d’étiquette invalide.",
     "nameRequired": "Saisis un nom pour l’étiquette.",
     "idRequired": "L’identifiant de l’étiquette est manquant ou invalide.",
     "invalidEntityId": "L’identifiant cible de l’attribution de l’étiquette est invalide.",

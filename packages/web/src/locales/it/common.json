@@ -16,7 +16,7 @@
   },
   "cancel": "Annulla",
   "confirm": "Conferma",
-  "connecting": "Connessione...",
+  "connecting": "Connessione…",
   "copied": "Copiato",
   "delete": "Elimina",
   "exit": "Esci",
@@ -29,10 +29,10 @@
     "it": "Italiano",
     "zh": "中文"
   },
-  "loading": "Caricamento...",
+  "loading": "Caricamento…",
   "next": "Avanti",
   "pinDigit": "Cifra PIN {{number}}",
-  "reconnecting": "Riconnessione in corso …",
+  "reconnecting": "Riconnessione in corso…",
   "save": "Salva",
   "seconds": "sec",
   "skip": "Salta",
@@ -45,7 +45,7 @@
   "removeLabelNamed": "Rimuovi {{name}}",
   "copy": "Copia",
   "restartRequired": "Riavvio richiesto",
-  "saving": "Salvataggio...",
+  "saving": "Salvataggio…",
   "off": "Disattivato",
   "on": "Attivato"
 }

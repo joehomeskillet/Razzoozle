@@ -49,7 +49,7 @@ const questions = [
 const players = ["Fuchs", "Marder", "Eule", "Dachs", "Hase", "Otter"]
 // The first name is the only valid one; the others catch a returning duplicate.
 const answerWindowActions = /^(Auflösen|Frage überspringen|Überspringen)$/
-const timerActions = /^10 Sekunden (dazugeben|wegnehmen)$/
+const timerActions = /^10[\u00a0 ]Sekunden (dazugeben|wegnehmen)$/
 const check = { timeout: 1_500 }
 
 test.use({

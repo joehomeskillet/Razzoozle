@@ -397,7 +397,7 @@ test.describe("game theme stays out of the console", () => {
     await openTab(page, "results")
     // Details open only for the row the user asked for.
     await page
-      .getByRole("button", { name: 'Open result for "Result one"', exact: true })
+      .getByRole("button", { name: "Open result for “Result one”", exact: true })
       .click()
     await serverEvent(page, "results:data", {
       id: "result-1",
@@ -859,7 +859,7 @@ test.describe("DP10 console lists", () => {
         await expect(toolbar.getByTestId("catalog-bulk-delete-btn")).toBeVisible()
         await expect(page.getByTestId("console-action-footer-host").getByTestId("catalog-create-btn")).toBeVisible()
       } else if (tab === "results") {
-        const row = page.getByRole("button", { name: 'Open result for "Result one"' }).locator("../..")
+        const row = page.getByRole("button", { name: "Open result for “Result one”" }).locator("../..")
         const tint = await row.evaluate((node) => {
           const probe = node.appendChild(document.createElement("i"))
           probe.style.backgroundColor = "var(--accent-tint)"
@@ -1057,7 +1057,7 @@ test.describe("DP17 console settings", () => {
     await serveUsers(page).route
     await openTab(page, "users", phone)
     await expect(page.getByText("ada", { exact: true })).toBeVisible()
-    const search = page.getByRole("textbox", { name: "Search by username …" })
+    const search = page.getByRole("textbox", { name: "Search by username…" })
     await expect(search).toHaveAttribute("id", "users-search")
     await expect(search.locator("..").locator("svg.lucide-search")).toBeVisible()
     await search.fill("ben")

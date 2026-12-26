@@ -87,7 +87,7 @@ it("shows a 40-second-old display as offline immediately after an empty period",
     }),
   )
   expect(textOf(container)).toContain("Offline")
-  expect(textOf(container)).toContain("zuletzt vor 40s")
+  expect(textOf(container)).toContain("zuletzt vor 40\u00a0s")
 
   await flushAct(() => hooks.status({ displays: [] }))
   expect(textOf(container)).toContain(deManager.display.status.empty)
