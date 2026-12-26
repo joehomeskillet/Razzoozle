@@ -35,7 +35,8 @@ export function AnswerDistributionDisplay({
 
   return (
     <motion.div
-      className={`mt-8 grid h-40 w-full max-w-3xl items-end gap-4 px-2 lg:h-[clamp(10rem,28vh,32rem)]`}
+      // The bars shrink before an answer below them leaves the projector.
+      className="mt-8 grid h-40 w-full max-w-3xl items-end gap-4 px-2 lg:h-auto lg:max-h-[clamp(10rem,28vh,32rem)] lg:min-h-28 lg:flex-1"
       style={{ gridTemplateColumns: `repeat(${answers.length}, 1fr)` }}
       variants={reveal.container(BAR_STAGGER)}
       initial="hidden"

@@ -51,6 +51,16 @@ export const ANSWER_CHIP =
 export const STAGE_TITLE =
   "max-w-full text-center text-3xl font-bold wrap-anywhere hyphens-auto text-balance text-game-fg max-lg:leading-tight md:text-5xl lg:text-stage-title"
 
+/**
+ * Font size of the question for the parent of its `h2`. A long question, or one
+ * beside a picture, gives way before an answer leaves the projector.
+ */
+export const stageQuestionSize = (question: string, hasMedia = false) => {
+  if (question.length > 180) return "lg:[&>h2]:text-[clamp(2rem,4.2vh,4.5rem)]"
+
+  return hasMedia || question.length > 100 ? "lg:[&>h2]:text-[clamp(2rem,4.8vh,5rem)]" : ""
+}
+
 /** Message under a field, with an AlertTriangle so that colour is not the only sign. */
 export const FIELD_ERROR =
   "mt-2 flex items-center gap-2 rounded-lg bg-state-wrong-soft px-3 py-2 text-sm font-medium text-field-ink"
