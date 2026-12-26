@@ -434,8 +434,8 @@ body {
   transform-origin: top left;
   transform: scale(.5);
 }
-.backdrop-preview[data-paused] .cream-backdrop > * { animation-play-state: paused; }
-.cream-backdrop[data-still] > * { animation: none; will-change: auto; }
+.backdrop-preview[data-paused] .cream-backdrop * { animation-play-state: paused; }
+.cream-backdrop[data-still] * { animation: none; will-change: auto; }
 .cb-ico { position: absolute; height: auto; opacity: .13; will-change: transform; }
 .cb-fa { animation: cb-float-1 calc(30s / var(--cb-speed, 1)) ease-in-out infinite; }
 .cb-fb { animation: cb-float-2 calc(26s / var(--cb-speed, 1)) ease-in-out infinite; }
@@ -648,7 +648,22 @@ body {
 .entry[data-compact] .entry-login input { min-height: 3rem; }
 .entry[data-compact] .entry-error { font-size: .875rem; line-height: 1.125rem; }
 
-/* Stage backdrop decoration — motif="brand" in CreamBackdrop.tsx.
+/* Presenter backdrop: the two eyes of the wordmark (StageEyes in CreamBackdrop.tsx).
+   Their fields overlap in the middle: PIN and QR code stand where it is brightest.
+   Sizes follow the box, not the window: the design preview shows the same picture.
+   Two opposite turns of unequal length move each iris. Their sum never stops, turns
+   back or repeats on a beat, and a full turn has no seam. */
+.cb-eye, .cb-gaze, .cb-iris { position: absolute; aspect-ratio: 1; border-radius: 50%; }
+.cb-eye { top: 54%; width: 104%; margin-top: -52%; background: var(--color-surface); opacity: .42; }
+.cb-eye--left { left: -40%; }
+.cb-eye--right { right: -40%; }
+.cb-gaze { top: 54%; width: 42%; margin-top: -21%; transform-origin: 50% 53.2%; animation: cb-gaze calc(71s / var(--cb-speed, 1)) linear infinite; will-change: transform; }
+.cb-gaze--left { left: -9%; }
+.cb-gaze--right { right: -9%; }
+.cb-iris { inset: 0; background: var(--cb-color, var(--color-primary)); opacity: .08; transform-origin: 50% 48.6%; animation: cb-gaze calc(31s / var(--cb-speed, 1)) linear infinite reverse; will-change: transform; }
+.cb-gaze--right .cb-iris { background: var(--cb-color, var(--color-accent)); opacity: .12; }
+@keyframes cb-gaze { to { transform: rotate(360deg); } }
+/* Brand decoration of the entry pages — motif="brand" in CreamBackdrop.tsx.
    Twinkle/drift animate transform+opacity only. */
 .cb-brand-bubble { position: absolute; border-radius: 50%; will-change: transform; }
 .cb-brand-bubble--slow { animation: brand-bubble-drift calc(15s / var(--cb-speed, 1)) ease-in-out infinite; }
@@ -663,7 +678,7 @@ body {
 body[data-scene-running] .cream-backdrop * { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
   .cb-blob { display: none; }
-  .cb-ico, .cb-brand-bubble, .cb-brand-sparkle, .animate-loader { animation: none !important; will-change: auto; }
+  .cb-ico, .cb-gaze, .cb-iris, .cb-brand-bubble, .cb-brand-sparkle, .animate-loader { animation: none !important; will-change: auto; }
 }
 
 button:not(:disabled, [aria-disabled="true"]),
@@ -981,11 +996,6 @@ button:not(:disabled, [aria-disabled="true"]),
 @utility max-w-stage-media {
   max-width: max(12rem, 32vh);
 }
-
-.lobby-bob { animation: lobby-bob 4.5s ease-in-out infinite; }
-/* WP921-Audit: lobby-bob (4.5s simple Y-translate) is NOT a duplicate of actorIdleFloat. Kept as CSS; staggered via inline style. */
-@keyframes lobby-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
-@media (prefers-reduced-motion: reduce) { .lobby-bob { animation: none !important; } }
 
 /* Print styles for credential printing */
 .print-only { display: none; }

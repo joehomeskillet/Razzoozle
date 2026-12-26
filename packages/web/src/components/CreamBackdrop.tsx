@@ -57,18 +57,17 @@ const BRAND_ELS: BrandEl[] = [
   { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--fast", style: { bottom: "30%", left: "16%", width: "1.5rem", height: "1.5rem", opacity: 0.4, animationDelay: "-1.8s" }, tint: "var(--brand-star-bubble-pink)" },
 ]
 
-// Presenter-stage dosage ("stage"): the lobby is a projected beamer/TV screen
-// where PIN + QR must dominate, so the decoration gets larger but calmer —
-// six elements instead of eight, all pushed into the outer edge band so the
-// central content zone (spec: ~44rem) stays clean. 5.5rem clears the toolbar.
-const BRAND_ELS_STAGE: BrandEl[] = [
-  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "max(9%, 5.5rem)", left: "4%", width: "2.75rem", height: "2.75rem", color: "var(--brand-star-sparkle)", opacity: 0.5, animationDelay: "0s" } },
-  { kind: "star", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { top: "16%", right: "5%", width: "2rem", height: "2rem", color: "var(--brand-star-iris)", opacity: 0.4, animationDelay: "-0.8s" } },
-  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--slow", style: { top: "52%", left: "3%", width: "3rem", height: "3rem", opacity: 0.45, animationDelay: "-1.2s" }, tint: "var(--brand-star-bubble-cyan)" },
-  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { bottom: "12%", right: "4%", width: "3rem", height: "3rem", color: "var(--brand-star-sparkle)", opacity: 0.45, animationDelay: "-1.6s" } },
-  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--fast", style: { bottom: "24%", left: "6%", width: "2.25rem", height: "2.25rem", opacity: 0.4, animationDelay: "-2.4s" }, tint: "var(--brand-star-bubble-coral)" },
-  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "max(12%, 5.5rem)", right: "30%", width: "1.5rem", height: "1.5rem", color: "var(--brand-star-sparkle)", opacity: 0.35, animationDelay: "-2s" } },
-]
+// Presenter stage ("stage"): the two eyes of the wordmark, so large that they are the
+// room and no longer a figure. Each half of a class sits inside one iris; the PIN and the
+// QR code stand where both fields of view meet. Both irises share one slow gaze.
+const StageEyes = () => (
+  <>
+    <span className="cb-eye cb-eye--left" />
+    <span className="cb-gaze cb-gaze--left"><span className="cb-iris" /></span>
+    <span className="cb-eye cb-eye--right" />
+    <span className="cb-gaze cb-gaze--right"><span className="cb-iris" /></span>
+  </>
+)
 
 // Player-phone dosage ("phone"): the join/answer screen on a 375-430px
 // handset. Game content (PIN entry, question, answers) must own the whole
@@ -91,7 +90,7 @@ interface Props {
   iconCount?: number
   color?: string
   motif?: "academy" | "brand"
-  // Brand dosage: "full" (login hero), "stage" (presenter lobby), or "phone"
+  // Brand dosage: "full" (login hero), "stage" (presenter: the two eyes), or "phone"
   //  (player handset — sparse edge dressing, center stays clear). 
   brandDensity?: "full" | "stage" | "phone"
 }
@@ -108,7 +107,7 @@ const CreamBackdrop = ({
   if (motif === "brand") {
     const stage = brandDensity === "stage"
     const phone = brandDensity === "phone"
-    const els = stage ? BRAND_ELS_STAGE : phone ? BRAND_ELS_PHONE : BRAND_ELS
+    const els = phone ? BRAND_ELS_PHONE : BRAND_ELS
     return (
       <div
         aria-hidden
@@ -120,24 +119,26 @@ const CreamBackdrop = ({
           {
             opacity: intensity,
             "--cb-speed": speed,
+            ...(color ? { "--cb-color": color } : {}),
           } as CSSProperties
         }
       >
-        {!phone && (
+        {stage && <StageEyes />}
+        {!phone && !stage && (
           <>
             <span
               className="cb-brand-bubble cb-brand-bubble--slow"
-              style={{ top: "-10%", left: "-8%", width: stage ? "22rem" : "18rem", height: stage ? "22rem" : "18rem", background: "var(--brand-star-backdrop-cyan)" }}
+              style={{ top: "-10%", left: "-8%", width: "18rem", height: "18rem", background: "var(--brand-star-backdrop-cyan)" }}
               aria-hidden
             />
             <span
               className="cb-brand-bubble cb-brand-bubble--fast"
-              style={{ bottom: "-12%", right: "-6%", width: stage ? "18rem" : "16rem", height: stage ? "18rem" : "16rem", background: "var(--brand-star-backdrop-coral)" }}
+              style={{ bottom: "-12%", right: "-6%", width: "16rem", height: "16rem", background: "var(--brand-star-backdrop-coral)" }}
               aria-hidden
             />
           </>
         )}
-        {els.map((el, i) => {
+        {!stage && els.map((el, i) => {
           if (el.kind === "sparkle4") return <Sparkle4 key={i} className={el.cls} style={el.style} />
           if (el.kind === "star") return <MiniStar key={i} className={el.cls} style={el.style} />
           if (el.kind === "bubble") return <MiniBubble key={i} className={el.cls} style={el.style} tint={el.tint} />

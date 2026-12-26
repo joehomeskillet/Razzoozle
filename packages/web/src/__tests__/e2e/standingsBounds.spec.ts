@@ -153,21 +153,6 @@ async function expectNames(fields: Locator, count: number) {
   ).map(el => [el.textContent, el.clientWidth, el.scrollWidth, el.clientHeight, el.scrollHeight]))).toEqual([])
 }
 
-for (const viewport of [laptop, { width: 1600, height: 900 }]) test(`stage sparkles clear the presenter toolbar at ${viewport.width}`, async ({ page }) => {
-  const leaderboard = players(3)
-  await openStage(page, viewport, {
-    leaderboard, oldLeaderboard: leaderboard,
-  }, { status: "SHOW_LEADERBOARD" })
-  const toolbar = page.getByTestId("presenter-toolbar")
-  await expect(page.getByTestId("leaderboard-row-DZ-Harald")).toHaveCSS("opacity", "1")
-  await shoot(page, "stage")
-  const bottom = await toolbar.evaluate(el => el.getBoundingClientRect().bottom)
-  const tops = await page.locator(".cb-brand-sparkle").evaluateAll(stars =>
-    stars.map(star => star.getBoundingClientRect().top))
-  expect(tops.length).toBeGreaterThan(0)
-  expect(Math.min(...tops)).toBeGreaterThan(bottom)
-})
-
 for (const viewport of [phone, laptop, projector]) {
   for (const beamer of viewport === phone ? [false] : [false, true]) {
     const role = beamer ? "beamer" : "host"

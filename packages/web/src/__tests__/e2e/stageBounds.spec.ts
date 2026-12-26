@@ -1391,8 +1391,7 @@ for (const viewport of STAGE_VIEWPORTS) {
           part.y < rect.bottom,
       )
       expect(covered, (await avatar.textContent()) ?? "").toEqual([])
-      // The idle bob lifts avatars by 9px (lobby-bob in index.css).
-      expect(rect.y - 9).toBeGreaterThanOrEqual(toolbar.bottom)
+      expect(rect.y).toBeGreaterThanOrEqual(toolbar.bottom)
       expect(rect.bottom).toBeLessThanOrEqual(viewport.height)
     }
   })
