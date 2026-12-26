@@ -399,7 +399,7 @@ test("the correct-answer switch lifts its mark and keeps its surface", async ({ 
 test("a slide reacts on its own surface, not under its action buttons", async ({ page }) => {
   await open(page, [choice(2), choice(3)], { backgroundImage: DARK_BACKGROUND })
   for (const slide of await page.locator("[id^=slide-][role=button]").all()) {
-    await expect(slide.locator("img[aria-hidden]")).toHaveJSProperty("naturalWidth", 160)
+    await expect(slide.locator("img")).toHaveCount(0)
     const number = slide.locator("span").first()
     await page.mouse.move(0, 0)
     expect((await look(slide.locator(".."))).backgroundColor).toBe("rgb(255, 255, 255)")
@@ -409,6 +409,7 @@ test("a slide reacts on its own surface, not under its action buttons", async ({
     expect(over.cursor).toBe("pointer")
     expect(await contrast(number)).toBeGreaterThanOrEqual(4.5)
     await shoot(slide.locator(".."), "slide")
+    await slide.focus()
     await slide.locator("..").getByRole("checkbox").hover()
     expect(await look(slide)).toEqual(rest)
   }
@@ -419,6 +420,8 @@ test("a checked slide keeps its accent surface on hover", async ({ page }) => {
   const slide = page.locator("[id^=slide-][role=button]").last()
   const checkbox = slide.locator("..").getByRole("checkbox")
   const unselected = await look(slide)
+  await expect(checkbox).toBeHidden()
+  await slide.focus()
   await checkbox.click()
   await expect(checkbox).toBeChecked()
   await expect(slide).toHaveAttribute("aria-pressed", "true")

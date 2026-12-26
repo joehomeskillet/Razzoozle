@@ -229,7 +229,7 @@ const pressSave = () => keyboard?.({ ctrlKey: true, key: "s", preventDefault: vi
 const button = (element: DomElement, label: string): HTMLButtonElement | undefined => {
   const propsKey = Object.keys(element).find((key) => key.startsWith("__reactProps"))
   const props = propsKey ? Reflect.get(element, propsKey) : undefined
-  if (element.tagName === "BUTTON" && [props?.children?.props?.children].flat().includes(label)) {
+  if (element.tagName === "BUTTON" && (props?.["aria-label"] === label || [props?.children?.props?.children].flat().includes(label))) {
     return element as unknown as HTMLButtonElement
   }
   for (const child of element.children) {
@@ -675,6 +675,68 @@ it("saves a true/false question with an explicitly marked answer after a type sw
   expect(event).toBe(EVENTS.QUIZZ.SAVE)
   expect(payload.questions[0]).toMatchObject({ type: "boolean", answers: ["Wahr", "Falsch"], solutions: [0] })
   expect(payload.questions[0].slots).toBeUndefined()
+})
+
+const saveDialog = () => {
+  const dialog = descendants(container).find((node) => node.getAttribute("role") === "alertdialog")!
+  propsOf(button(dialog, "common:save") as unknown as DomElement).onClick()
+}
+
+it("reserves the test tab on click, then plays the newly confirmed quiz and adopts its URL", async () => {
+  await mount("/manager/quizz/")
+  const tab = { opener: window, location: { replace: vi.fn() }, close: vi.fn() }
+  window.open = vi.fn().mockReturnValue(tab)
+  act(() => {
+    editor.setSubject("Test")
+    editor.updateQuestion(0, question)
+  })
+  act(() => click("quizz:editor.testPlay"))
+  act(saveDialog)
+  expect(window.open).toHaveBeenCalledTimes(1)
+  expect(tab.opener).toBeNull()
+  expect(tab.location.replace).not.toHaveBeenCalled()
+  const [{ requestId }] = sent(EVENTS.QUIZZ.SAVE)
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { requestId, id: "quiz-1" }))
+  expect(tab.location.replace).toHaveBeenCalledWith("/quizz/quiz-1/solo")
+  expect(router.state.location.pathname).toBe("/manager/quizz/quiz-1")
+})
+
+it("closes the reserved tab on a refused save without playing the old version", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  const tab = { location: { replace: vi.fn() }, close: vi.fn() }
+  window.open = vi.fn().mockReturnValue(tab)
+  act(() => editor.setSubject("Edited"))
+  act(() => click("quizz:editor.testPlay"))
+  act(saveDialog)
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave"))
+  expect(tab.close).toHaveBeenCalledOnce()
+  expect(tab.location.replace).not.toHaveBeenCalled()
+  expect(editor.isDirty).toBe(true)
+})
+
+it("only creates the template once after the changed quiz is saved", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  act(() => editor.setSubject("New title"))
+  act(() => click("manager:templates.saveAsTemplate"))
+  act(saveDialog)
+  expect(io.createTemplate).not.toHaveBeenCalled()
+  const [{ requestId }] = sent(EVENTS.QUIZZ.UPDATE)
+  await act(async () => reply(EVENTS.QUIZZ.UPDATE_SUCCESS, { requestId, id: "quiz-1" }))
+  expect(io.createTemplate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    name: "New title", fromQuizId: "quiz-1",
+  }))
+})
+
+it("ignores a double click while creating a template", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  await act(async () => {
+    click("manager:templates.saveAsTemplate")
+    click("manager:templates.saveAsTemplate")
+  })
+  expect(io.createTemplate).toHaveBeenCalledTimes(1)
 })
 
 it("names the field that keeps a quiz from being saved as a template", async () => {

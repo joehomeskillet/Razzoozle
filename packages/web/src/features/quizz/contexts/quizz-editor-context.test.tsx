@@ -389,6 +389,47 @@ describe("duplicateQuestion", () => {
   })
 })
 
+it("inserts after the open question and only copies its timings", () => {
+  mount(quizz("A", "B"))
+  act(() => {
+    editor.updateQuestion(0, { cooldown: 9, time: 60, bonus: true })
+    editor.addQuestion()
+  })
+  expect(titles()).toEqual(["A", "", "B"])
+  expect(editor.currentQuestion).toMatchObject({ cooldown: 9, time: 60, solutions: [] })
+  expect(editor.currentQuestion.bonus).toBeUndefined()
+})
+
+it("restores disjoint deletions in place without rolling back edits to survivors", () => {
+  mount(quizz("A", "B", "C", "D"))
+  const original = ids()
+  act(() => editor.removeQuestions([3, 1]))
+  expect(editor.undoKind).toBe("deleteMany")
+  act(() => editor.updateQuestion(1, { question: "C2" }))
+  act(() => editor.undo())
+  expect(titles()).toEqual(["A", "B", "C2", "D"])
+  expect(ids()).toEqual(original)
+  expect(editor.undoKind).toBeUndefined()
+  expect(editor.isDirty).toBe(true)
+})
+
+it("undoes only the last structural change and keeps undo data out of snapshots", () => {
+  mount(quizz("A", "B"))
+  const original = editor.currentQuestion
+  act(() => editor.updateQuestion(0, { ...typeAnswer("A"), answers: undefined, solutions: undefined }))
+  expect(editor.undoKind).toBe("type")
+  act(() => editor.setCurrentIndex(1))
+  act(() => editor.undo())
+  expect(editor.currentQuestion).toEqual(original)
+  expect(editor.isDirty).toBe(false)
+  act(() => editor.removeQuestion(0))
+  expect(JSON.parse(editor.createSnapshot()).questions).toEqual([choice("B")])
+  act(() => editor.duplicateQuestion(editor.currentQuestion.id))
+  expect(editor.undoKind).toBeUndefined()
+  act(() => editor.undo())
+  expect(titles()).toEqual(["B", "B"])
+})
+
 describe("removing", () => {
   it("never empties the quiz when two removals land in one update", () => {
     mount(quizz("A", "B"))
