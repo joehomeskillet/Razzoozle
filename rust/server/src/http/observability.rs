@@ -492,7 +492,7 @@ fn authorize_dev_request(
     }
 
     let Some(expected) = expected.filter(|key| !key.is_empty()) else {
-        return DevAuthorization::Authorized;
+        return DevAuthorization::Unauthorized;
     };
     let presented = header_token.or(query_token).unwrap_or("");
     if constant_time_eq(presented.as_bytes(), expected.as_bytes()) {
@@ -627,19 +627,15 @@ mod tests {
     }
 
     #[test]
-    fn authorization_is_open_when_key_is_unset() {
-        assert_eq!(
-            authorize_dev_request(true, None, None, None),
-            DevAuthorization::Authorized
-        );
-    }
-
-    #[test]
-    fn authorization_is_open_when_key_is_empty() {
-        assert_eq!(
-            authorize_dev_request(true, Some(""), None, None),
-            DevAuthorization::Authorized
-        );
+    fn authorization_rejects_unset_or_empty_key() {
+        for expected in [None, Some("")] {
+            for (header, query) in [(None, None), (Some("test-only"), Some("test-only"))] {
+                assert_eq!(
+                    authorize_dev_request(true, expected, header, query),
+                    DevAuthorization::Unauthorized
+                );
+            }
+        }
     }
 
     #[test]

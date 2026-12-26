@@ -83,6 +83,9 @@ pub const SOLO_RATE_MAX_PER_CLIENT: i32 = 1200;
 pub const AUTH_RATE_MAX_PER_CLIENT: i32 = 10; // max 10 auth failures/min per client IP
 pub const SOLO_RATE_WINDOW_MS: u64 = 60_000; // 60 seconds
 
+/// Only missing public assignment IDs count against this per-client budget.
+pub const ASSIGNMENT_MISS_RATE_MAX_PER_CLIENT: i32 = 120;
+
 // ── Public question submission rate limiting (durable per-client + global cap) ──
 pub const SUBMISSION_RATE_MAX_PER_CLIENT: i32 = 3; // max 3 submissions/60s per durable client
 pub const SUBMISSION_RATE_WINDOW_MS: u64 = 60_000; // 60 seconds

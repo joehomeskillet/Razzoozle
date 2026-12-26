@@ -3,11 +3,12 @@ use std::net::IpAddr;
 use std::sync::Mutex;
 
 use super::{
-    get_now_ms, AUTH_RATE_MAX_PER_CLIENT, GAME_CREATE_RATE_MAX_PER_USER,
-    GAME_CREATE_RATE_WINDOW_MS, KLASSEN_PIN_RATE_MAX, KLASSEN_PIN_RATE_WINDOW_MS,
-    PIN_CHECK_RATE_MAX_PER_CLIENT, PIN_RATE_MAX_KEYS, PIN_RATE_MAX_PER_CLIENT, PIN_RATE_WINDOW_MS,
-    SOLO_RATE_MAX_PER_CLIENT, SOLO_RATE_WINDOW_MS, SUBMISSION_GLOBAL_MAX,
-    SUBMISSION_GLOBAL_WINDOW_MS, SUBMISSION_RATE_MAX_PER_CLIENT, SUBMISSION_RATE_WINDOW_MS,
+    get_now_ms, ASSIGNMENT_MISS_RATE_MAX_PER_CLIENT, AUTH_RATE_MAX_PER_CLIENT,
+    GAME_CREATE_RATE_MAX_PER_USER, GAME_CREATE_RATE_WINDOW_MS, KLASSEN_PIN_RATE_MAX,
+    KLASSEN_PIN_RATE_WINDOW_MS, PIN_CHECK_RATE_MAX_PER_CLIENT, PIN_RATE_MAX_KEYS,
+    PIN_RATE_MAX_PER_CLIENT, PIN_RATE_WINDOW_MS, SOLO_RATE_MAX_PER_CLIENT, SOLO_RATE_WINDOW_MS,
+    SUBMISSION_GLOBAL_MAX, SUBMISSION_GLOBAL_WINDOW_MS, SUBMISSION_RATE_MAX_PER_CLIENT,
+    SUBMISSION_RATE_WINDOW_MS,
 };
 
 #[derive(Debug, Clone)]
@@ -68,6 +69,7 @@ fn make_room(map: &mut HashMap<String, RateState>, now: u64, blocked_at: i32) ->
 /// per-IP (or per-client-ID for socket handlers)
 pub struct RateLimiter {
     solo_by_key: Mutex<HashMap<String, RateState>>,
+    assignment_miss_by_key: Mutex<HashMap<String, RateState>>,
     auth_by_key: Mutex<HashMap<String, RateState>>,
     submission_by_key: Mutex<HashMap<String, RateState>>,
     submission_global: Mutex<RateState>,
@@ -84,6 +86,7 @@ impl RateLimiter {
     pub fn new() -> Self {
         Self {
             solo_by_key: Mutex::new(HashMap::new()),
+            assignment_miss_by_key: Mutex::new(HashMap::new()),
             auth_by_key: Mutex::new(HashMap::new()),
             submission_by_key: Mutex::new(HashMap::new()),
             submission_global: Mutex::new(RateState::new()),
@@ -120,6 +123,27 @@ impl RateLimiter {
         } else {
             true // lock failed, allow in fail-open mode
         }
+    }
+
+    /// Charge one unknown assignment ID, returning the remaining wait in milliseconds if limited.
+    pub fn check_assignment_miss(&self, key: &str) -> Result<(), u64> {
+        let Ok(mut map) = self.assignment_miss_by_key.lock() else {
+            return Err(SOLO_RATE_WINDOW_MS);
+        };
+        let now = get_now_ms();
+        if !map.contains_key(key) && !make_room(&mut map, now, ASSIGNMENT_MISS_RATE_MAX_PER_CLIENT)
+        {
+            return Err(SOLO_RATE_WINDOW_MS);
+        }
+        let entry = map.entry(key.to_string()).or_insert_with(RateState::new);
+        entry.maybe_reset(now);
+        if entry.count >= ASSIGNMENT_MISS_RATE_MAX_PER_CLIENT {
+            return Err(
+                SOLO_RATE_WINDOW_MS.saturating_sub(now.saturating_sub(entry.window_start_ms))
+            );
+        }
+        entry.count += 1;
+        Ok(())
     }
 
     // ── Login throttle (per-client, issue #705/#706) ──────────────────────────
@@ -630,6 +654,18 @@ mod tests {
             );
         }
         assert!(limiter.check_game_create_rate("user:bob").is_err());
+    }
+
+    #[test]
+    fn assignment_miss_budget_is_per_client_and_separate_from_solo() {
+        let limiter = RateLimiter::new();
+        for _ in 0..ASSIGNMENT_MISS_RATE_MAX_PER_CLIENT {
+            assert!(limiter.check_assignment_miss("school").is_ok());
+        }
+        let wait = limiter.check_assignment_miss("school").unwrap_err();
+        assert!((1..=SOLO_RATE_WINDOW_MS).contains(&wait));
+        assert!(limiter.check_assignment_miss("other").is_ok());
+        assert!(limiter.check_solo_rate("school"));
     }
 
     #[test]
