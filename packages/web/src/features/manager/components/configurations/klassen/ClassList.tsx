@@ -168,7 +168,7 @@ const ClassList = ({
 
         const footer =
           classLabels.length > 0 || labels.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-6">
               {classLabels.map((label) => (
                 <LabelChip
                   key={label.id}

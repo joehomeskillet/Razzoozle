@@ -25,7 +25,7 @@ import {
   type MouseEvent,
 } from "react"
 import { useTranslation } from "react-i18next"
-import { twMerge } from "tailwind-merge"
+import { twMerge } from "@razzoozle/web/utils/twMerge"
 
 const SlideMedia = ({ media }: { media?: QuestionMedia }) => {
   if (media?.type === MEDIA_TYPES.IMAGE) {

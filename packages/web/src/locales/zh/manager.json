@@ -459,7 +459,6 @@
       "openInEditor": "在编辑器中打开",
       "countValue": "题目：{{count}}",
       "help": {
-        "aria": "AI 功能帮助",
         "text": "每条建议都会先由你审核，再应用。"
       },
       "preview": {

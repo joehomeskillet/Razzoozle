@@ -126,7 +126,7 @@ const MediaInfoDialog = ({
             type="button"
             aria-label={detailsLabel}
             title={detailsLabel}
-            className="shrink-0 text-[var(--ink-faint)] outline-2 -outline-offset-2 outline-[var(--border-hairline)]"
+            className="shrink-0"
           >
             <Info className="size-4" aria-hidden />
           </Button>
@@ -226,7 +226,7 @@ const MediaInfoDialog = ({
                 <label className="text-sm font-semibold text-[var(--ink)]">
                   {t("manager:labels.assignLabel")}
                 </label>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-6">
                   {itemLabels.map((label) => (
                     <LabelChip
                       key={label.id}

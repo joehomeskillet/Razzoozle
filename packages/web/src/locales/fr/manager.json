@@ -705,7 +705,6 @@
       "openInEditor": "Ouvrir dans l’éditeur",
       "countValue": "Questions : {{count}}",
       "help": {
-        "aria": "Aide sur les fonctions IA",
         "text": "Tu vérifies chaque proposition avant de l’appliquer."
       },
       "preview": {

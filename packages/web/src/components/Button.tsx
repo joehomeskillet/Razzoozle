@@ -1,6 +1,6 @@
 import clsx from "clsx"
 import type { ButtonHTMLAttributes, PropsWithChildren } from "react"
-import { forwardRef } from "react"
+import { Children, forwardRef, isValidElement } from "react"
 import { twMerge } from "@razzoozle/web/utils/twMerge"
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost" | "stage"
@@ -58,32 +58,39 @@ const Button = forwardRef<HTMLButtonElement, Props>(
       ...otherProps
     },
     ref,
-  ) => (
-    <button
-      ref={ref}
-      className={twMerge(
-        clsx(
-          baseClasses,
-          variantClasses[variant],
-          sizeClasses[size],
-          otherProps.disabled || String(otherProps["aria-disabled"]) === "true"
-            ? className?.split(/\s+/).filter((name) => !name.includes("hover:")).join(" ")
-            : className,
-        ),
-      )}
-      {...otherProps}
-    >
-      <div
+  ) => {
+    const hasElement = Array.isArray(children) ? children.some(isValidElement) : isValidElement(children)
+    return (
+      <button
+        ref={ref}
         className={twMerge(
-          "flex min-w-0 items-center justify-center wrap-anywhere [&>svg]:size-5 [&>svg]:shrink-0",
-          classNameContent,
-          "gap-2",
+          clsx(
+            baseClasses,
+            variantClasses[variant],
+            sizeClasses[size],
+            otherProps.disabled || String(otherProps["aria-disabled"]) === "true"
+              ? className?.split(/\s+/).filter((name) => !name.includes("hover:")).join(" ")
+              : className,
+          ),
         )}
+        {...otherProps}
       >
-        {children}
-      </div>
-    </button>
-  ),
+        <div
+          className={twMerge(
+            "min-w-0 wrap-break-word",
+            hasElement ? "flex items-center justify-center [&>svg]:size-5 [&>svg]:shrink-0" : "text-center",
+            classNameContent,
+            "gap-2",
+          )}
+        >
+          {/* Beside an icon, anonymous text cannot shrink below its longest word. */}
+          {hasElement && Array.isArray(children)
+            ? Children.map(children, child => typeof child === "string" ? <span className="min-w-0">{child}</span> : child)
+            : children}
+        </div>
+      </button>
+    )
+  },
 )
 
 Button.displayName = "Button"

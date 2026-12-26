@@ -10,7 +10,7 @@ import {
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { projectQuestionForMerge } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import clsx from "clsx"
-import { CircleHelp, Sparkles } from "lucide-react"
+import { Sparkles } from "lucide-react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -350,33 +350,11 @@ const QuestionEditorAIAssist = () => {
         onOpenChange={setOpen}
         titleId={dialogTitleId}
         title={title}
+        subtitle={t("manager:ai.generate.help.text")}
         maxWidth="lg"
       >
         {/* Body spacing only — surface/chrome comes from DialogPanel tokens. */}
         <div className="mt-4 space-y-3">
-          <div className="flex items-center justify-end">
-            {/* Inline "?" help — explains both actions. CSS-only hover/focus
-                tooltip (no portal); the group wraps the trigger so keyboard
-                focus reveals it too. */}
-            <span className="group relative inline-flex">
-              <button
-                type="button"
-                className="flex size-6 items-center justify-center rounded-full text-[var(--ink-faint)] transition-colors hover:text-[var(--ink-medium)] focus-visible:text-[var(--ink-medium)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-                aria-label={t("manager:ai.generate.help.aria", {
-                  defaultValue: "Hilfe zu den KI-Funktionen",
-                })}
-              >
-                <CircleHelp className="size-4" aria-hidden />
-              </button>
-              <span
-                role="tooltip"
-                className="pointer-events-none absolute top-full right-0 z-20 mt-1 w-60 rounded-lg bg-[var(--ink)] px-3 py-2 text-xs leading-relaxed text-[var(--surface)] opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-              >
-                {t("manager:ai.generate.help.text")}
-              </span>
-            </span>
-          </div>
-
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input
               variant="sm"

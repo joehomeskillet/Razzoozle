@@ -459,7 +459,6 @@
       "openInEditor": "Open in editor",
       "countValue": "Questions: {{count}}",
       "help": {
-        "aria": "Help with the AI features",
         "text": "You review each suggestion before it is applied."
       },
       "preview": {

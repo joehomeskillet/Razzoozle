@@ -405,7 +405,7 @@ const QuizzList = ({
               footer={
                 klassenEnabled &&
                 (assignedLabels.length > 0 || availableLabels.length > 0) ? (
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-6">
                     {assignedLabels.map((label: Label) => (
                       <LabelChip
                         key={label.id}

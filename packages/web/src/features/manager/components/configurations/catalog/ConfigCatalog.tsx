@@ -244,7 +244,7 @@ const ConfigCatalog = () => {
                       }
                       footer={
                         hasFooter && (
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-6">
                             {klassenEnabled &&
                               assignedLabels.map((label) => (
                                 <LabelChip

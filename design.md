@@ -627,7 +627,7 @@ List wrappers use `space-y-3` between rows.
 
 4. **Leading-Icons und Aktions-Hover.** Leading-Icons verwenden `text-ink-muted` (D22a). Jeder Aktionsknopf verwendet die eigene Hover-Fläche gemäss D4.
 
-5. **`assignTriggerClass` kompakt.** Die Pille bleibt kompakt. `before:-inset-y-3` erweitert die Trefferfläche auf mindestens 44 px. `my-3` hält den Platz dafür frei.
+5. **`assignTriggerClass` kompakt.** `before:-inset-y-3` erweitert die Trefferfläche auf mindestens 44 px. Bei einer Zeile reicht der freie Rand. Der Behälter nutzt `flex flex-wrap items-center gap-x-1.5 gap-y-6`, damit nur zwischen umgebrochenen Chip-Zeilen 24 px Platz bleiben. Die Chips haben keine vertikalen Aussenabstände.
 
 6. **FilterPill und Sammelaktionen.** Sammelaktionen behalten `min-h-11` bei jeder Breite. Nur `FilterPill` darf ab `sm` auf 36 px schrumpfen (`token-ok: toolbar-density-36`).
 

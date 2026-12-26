@@ -459,7 +459,6 @@
       "openInEditor": "Im Editor öffnen",
       "countValue": "Fragen: {{count}}",
       "help": {
-        "aria": "Hilfe zu den KI-Funktionen",
         "text": "Du prüfst jeden Vorschlag, bevor er übernommen wird."
       },
       "preview": {
