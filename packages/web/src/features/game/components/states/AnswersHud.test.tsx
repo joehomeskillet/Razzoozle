@@ -1,7 +1,11 @@
+import { EVENTS } from "@razzoozle/common/constants"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import {
   cleanup,
   findAll,
+  fire,
+  hasText,
   render,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
@@ -34,6 +38,7 @@ vi.mock("@razzoozle/web/features/game/utils/sfx", () => ({
 afterEach(() => {
   cleanup()
   useLowLatencyStore.getState().reset()
+  useManagerStore.getState().reset()
 })
 
 it.each([20, 26])("caps the stalled countdown at the current %d s question length", (seconds) => {
@@ -58,4 +63,21 @@ it.each([20, 26])("caps the stalled countdown at the current %d s question lengt
 
   const [timer] = findAll((props) => props.role === "timer")
   expect(timer["aria-label"]).toBe(`game:timer.remaining ${seconds}`)
+})
+
+it("counts a child who joins while the question is still open", () => {
+  setupDom()
+  render(
+    <AnswersHud
+      submitted={false}
+      sending={false}
+      data={{ question: "One?", time: 20, totalPlayer: 4, answeredCount: 4 }}
+    />,
+  )
+  expect(hasText("4/4")).toBe(true)
+
+  fire(EVENTS.GAME.TOTAL_PLAYERS, 5)
+
+  expect(hasText("4/5")).toBe(true)
+  expect(hasText("4/4")).toBe(false)
 })

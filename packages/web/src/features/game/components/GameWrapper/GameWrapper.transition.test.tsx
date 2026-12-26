@@ -231,6 +231,26 @@ it("sends no host command while offline and lets a lost click be repeated", asyn
   expect(nextBlocked()).toBe(false)
 })
 
+it("ignores the second click of a double-click after the view has changed", async () => {
+  const onNext = vi.fn(async () => true)
+  const show = (statusName: Status) =>
+    act(async () => root.render(<GameWrapper statusName={statusName} manager onNext={onNext} />))
+  const next = () => hostButton("data-testid")!
+
+  await show(STATUS.SELECT_ANSWER)
+  await act(async () => next().onClick())
+  expect(onNext).toHaveBeenCalledOnce()
+
+  // The new view arrives between the two clicks and unlocks the same button.
+  await show(STATUS.SHOW_RESPONSES)
+  await act(async () => next().onClick())
+  expect(onNext).toHaveBeenCalledOnce()
+
+  await act(async () => vi.advanceTimersByTimeAsync(500))
+  await act(async () => next().onClick())
+  expect(onNext).toHaveBeenCalledTimes(2)
+})
+
 describe("beamer sound", () => {
   const render = (props: { manager?: boolean; controls?: boolean } = { manager: true }) =>
     act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_ROOM} {...props} />))

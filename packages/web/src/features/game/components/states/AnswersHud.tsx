@@ -80,6 +80,10 @@ const AnswersHud = ({
       ? deadlineHere(monoNow() + clockOffsetMs, answerDeadlineAtServerMs)
       : localEnd
   const [totalAnswer, setTotalAnswer] = useState(answeredCount ?? 0)
+  // totalPlayer is the roster from the moment the question opened. A child who
+  // joins while it is open can still answer, and the server broadcasts the new
+  // roster on game:totalPlayers.
+  const [roster, setRoster] = useState(totalPlayer)
   const sfxPop = useSfx(useSoundUrl("answersSound"), 0.1)
 
   // Server-authoritative countdown (low-latency mode only). We derive "now" on
@@ -169,6 +173,10 @@ const AnswersHud = ({
     sfxPop()
   })
 
+  useEvent(EVENTS.GAME.TOTAL_PLAYERS, (count) => {
+    if (typeof count === "number") setRoster(count)
+  })
+
   return (
     <GameHud
       // Kahoot-style circular countdown. `cooldown` is the remaining
@@ -176,7 +184,7 @@ const AnswersHud = ({
       // server-clock path above); `totalTime` includes any host adjustments.
       timer={<CircularTimer seconds={cooldown} total={totalTime} endsAt={ringEnd} size={audience === "player" ? 72 : "clamp(6rem, 14vh, 11.25rem)"} />}
       answered={totalAnswer}
-      total={totalPlayer}
+      total={roster}
       sending={sending}
       submitted={submitted}
       submittedTestId="answer-submitted"
