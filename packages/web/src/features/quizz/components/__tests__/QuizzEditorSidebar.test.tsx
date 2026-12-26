@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import QuizzEditorSidebar from "../QuizzEditorSidebar"
 import {
-  button,
   byLabel,
   choice,
   cleanup,
@@ -157,15 +156,19 @@ describe("selection", () => {
     expect(selectedTitles()).toEqual(["A"])
   })
 
-  it("layers the sticky bulk toolbar above slide handles and checkboxes", () => {
+  it("disables bulk deletion with a reason before the last question is removed", () => {
     mountEditor(
       <QuizzEditorSidebar />,
       ["A", "B"].map((q) => choice(q)),
     )
     selectSlide(1)
 
-    const toolbar = find((p) => p.role === "toolbar")
-    expect(toolbar.className.split(" ")).toContain("md:z-30")
+    expect(byLabel("quizz:bulkDelete").disabled).toBe(false)
+    selectSlide(2)
+    expect(byLabel("quizz:bulkDelete").disabled).toBe(true)
+    expect(hasText("quizz:editor.keepOneQuestion")).toBe(true)
+    bulkDelete()
+    expect(titles()).toEqual(["A", "B"])
   })
 })
 
@@ -189,12 +192,9 @@ describe("card actions", () => {
       expect(next?.title).toBe(`quizz:sequencing.${forward}`)
       expect(findAll((p) => p.className?.split(" ").includes(`lucide-${backIcon}`))).toHaveLength(2)
       expect(findAll((p) => p.className?.split(" ").includes(`lucide-${forwardIcon}`))).toHaveLength(2)
-      const actions = find((p) => p.children?.[0]?.props?.id === previous.id)
-      expect(actions.children[1].props.id).toBe(next.id)
-      expect(actions.children[2].props["aria-label"]).toBe("quizz:question.duplicateQuestion")
-      for (const move of [previous, next]) {
-        expect(move.className.split(" ")).toEqual(expect.arrayContaining(["min-w-11", "min-h-11"]))
-      }
+      const actions = find((p) => p.children?.[2]?.props?.id === previous.id)
+      expect(actions.children[3].props.id).toBe(next.id)
+      expect(actions.children[4].props["aria-label"]).toBe("quizz:question.duplicateQuestion")
       click(previous)
       expect(titles()).toEqual(["B", "A"])
     } finally {
@@ -244,6 +244,9 @@ describe("card actions", () => {
 
     expect(byLabel("quizz:sequencing.moveUp").disabled).toBe(true)
     expect(byLabel("quizz:sequencing.moveDown").disabled).toBe(true)
+    expect(byLabel("quizz:question.deleteQuestion")).toMatchObject({
+      disabled: true, title: "quizz:editor.keepOneQuestion",
+    })
   })
 
   it("duplicates a question directly behind the original", () => {
@@ -315,18 +318,32 @@ describe("card actions", () => {
     expect(hasText("quizz:type.choice")).toBe(true)
   })
 
-  it("replaces a missing theme background with the gradient", () => {
+  it("does not load a theme background or show a stripe on a text question", () => {
     mountEditor(<QuizzEditorSidebar />, [choice("A")])
-    const image = find((p) => p.src === "/media/gone.webp")
-
-    perform(image.onError)
-
     expect(findAll((p) => p.src === "/media/gone.webp")).toEqual([])
-    expect(findAll((p) => !!p.style?.background)).toHaveLength(1)
+    expect(findAll((p) => !!p.style?.background)).toHaveLength(0)
   })
 })
 
 describe("inserting from the catalog", () => {
+  it("replaces the untouched starting question even when the quiz has a title", () => {
+    mountEditor(<QuizzEditorSidebar />)
+    perform(() => editor.setSubject("Tiere"))
+    perform(() => picker.onPick(choice("Katze")))
+    expect(titles()).toEqual(["Katze"])
+  })
+
+  it("keeps unfinished input and inserts directly after the open question", () => {
+    mountEditor(<QuizzEditorSidebar />)
+    perform(() => editor.updateQuestion(0, { mediaUrlDraft: "https://example.org/" }))
+    perform(() => picker.onPick(choice("B")))
+    perform(() => editor.setCurrentIndex(0))
+    perform(() => picker.onPick(choice("A")))
+    expect(titles()).toEqual(["", "A", "B"])
+    expect(editor.questions[0].mediaUrlDraft).toBe("https://example.org/")
+    expect(editor.currentIndex).toBe(1)
+  })
+
   it("adds a question without answer tiles unmixed", () => {
     mountEditor(<QuizzEditorSidebar />, [choice("A")])
     const slider = {
@@ -347,8 +364,8 @@ describe("inserting from the catalog", () => {
 })
 
 describe("saving to the catalog", () => {
-  const saveCurrent = () => click(button("manager:catalog.saveToCatalog"))
-  const saveSelected = () => click(button("quizz:bulkToCatalog"))
+  const saveCurrent = () => click(byLabel(`manager:catalog.saveQuestionToCatalog ${editor.currentIndex + 1}`))
+  const saveSelected = () => click(byLabel("quizz:bulkToCatalog"))
 
   it("drops blank answers and reports success only after the reply", () => {
     mountEditor(<QuizzEditorSidebar />, [choice("A", ["x", "y", "", ""])])

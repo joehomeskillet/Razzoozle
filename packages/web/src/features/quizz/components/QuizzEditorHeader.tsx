@@ -14,7 +14,8 @@ import OverflowMenu from "@razzoozle/web/components/manager/OverflowMenu"
 import { useAckQueue } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { useQuizzEditor, type QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/constants"
 import { tokensMatchSentence } from "@razzoozle/web/features/quizz/wortartenTokens"
 import {
   createTemplate,
@@ -29,7 +30,7 @@ import {
 } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
-import { CopyPlus, Play } from "lucide-react"
+import { CopyPlus, X } from "lucide-react"
 import { v7 as uuid } from "uuid"
 
 const SUBJECT_INPUT_ID = "quizz-subject-input"
@@ -80,6 +81,65 @@ export interface EditorFieldIssue {
   message: string
 }
 
+type FieldError = { path: PropertyKey[]; message: string; label?: string }
+
+// Map compacted answer indices back to the slots the author sees.
+const editorField = (question: Question, { path, message }: FieldError, compacted: boolean): FieldError => {
+  if ((question.type as string) === "vokabelliste") {
+    return { path: ["vokabel"], message: "quizz:vokabel.createFirst" }
+  }
+  if (!path.length) {
+    path.push(({
+      "errors:quizz.sliderMissing": question.min == null ? "min" : question.max == null ? "max" : "correct",
+      "errors:quizz.sliderRange": "max",
+      "errors:quizz.sliderCorrect": "correct",
+      "errors:quizz.tooFewAnswers": "answers",
+      "errors:quizz.noSolution": "solutions",
+    } as Record<string, string>)[message] ?? "question")
+  }
+  const answers = question.answers ?? []
+  if ((path[0] === "solutions" || path[0] === "answers") && question.type !== "wortarten") {
+    const marked = question.solutions?.find((i) => answers[i]?.trim() === "")
+    if (marked !== undefined) {
+      return { path: ["answers", marked], message: "quizz:editor.emptyMarkedAnswer", label: ANSWERS_LABELS[marked] }
+    }
+  }
+  if (path[0] === "answers" && (path.length === 1 || compacted)) {
+    const slot = path.length === 1
+      ? answers.findIndex((answer) => !answer.trim())
+      : answers.flatMap((answer, i) => answer.trim() ? [i] : [])[Number(path[1])]
+    if (slot >= 0) path[1] = slot
+  }
+  return { path, message }
+}
+
+// Use the same projection for saving and for rechecking edited cards. Pending
+// entries and stale tokens have more specific errors than the wire schema.
+export const validateEditorQuiz = <T extends Question>(
+  quiz: { subject: string; themeId: string; questions: T[] }, replay = false,
+) => {
+  const errors = new Map<number, FieldError>()
+  const completed = quiz.questions.map((original, index) => {
+    const { question, issue } = replay ? { question: original } : adoptPendingEntry(original)
+    if (issue) errors.set(index, issue)
+    else if (question.type === "wortarten" && !tokensMatchSentence(question.sentence ?? "", question.tokens ?? [])) {
+      errors.set(index, { path: ["sentence"], message: "quizz:wortarten.tokensMismatch" })
+    }
+    return question
+  })
+  const trimmed = completed.map((question) => dropEmptyAnswers(projectQuestionForSave(question)))
+  const result = quizzValidator.safeParse({ ...quiz, questions: trimmed })
+  for (const { path, message } of result.error?.issues ?? []) {
+    const index = path[1]
+    if (path[0] === "questions" && typeof index === "number" && !errors.has(index)) {
+      const original = quiz.questions[index]
+      const compacted = trimmed[index].answers?.length !== original.answers?.length
+      errors.set(index, editorField(original, { path: path.slice(2), message }, compacted))
+    }
+  }
+  return { result, completed, errors }
+}
+
 /** A sent create whose result is still open. It outlives a reload in the local draft. */
 export interface UnconfirmedCreate {
   requestId: string
@@ -88,14 +148,14 @@ export interface UnconfirmedCreate {
 
 export const EditorFeedbackContext = createContext<{
   issue: EditorFieldIssue | null
-  setIssue: (issue: EditorFieldIssue | null) => void
+  setIssues: (issues: Map<QuestionWithId, EditorFieldIssue>, focus: boolean) => void
   clearDraft: (saved?: boolean) => void
   persistDraft: () => boolean
   draftVersion: string | null | undefined
   draftOffered: boolean
   unconfirmedCreate: RefObject<UnconfirmedCreate | null>
 }>({
-  issue: null, setIssue: () => {}, clearDraft: () => {}, persistDraft: () => false,
+  issue: null, setIssues: () => {}, clearDraft: () => {}, persistDraft: () => false,
   draftVersion: undefined, draftOffered: false, unconfirmedCreate: { current: null },
 })
 
@@ -108,6 +168,8 @@ interface SaveRequest {
   timer?: number
   send: () => void
   proceed?: () => void
+  testTab?: Window | null
+  makeTemplate?: boolean
   interrupted?: boolean
   attempt?: object
   /** Frees the shared queue while the reply is still open. */
@@ -132,7 +194,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     questions, setCurrentIndex, updateQuestionById, isDirty, createSnapshot, markSaved,
   } = useQuizzEditor()
   const {
-    setIssue, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate,
+    setIssues, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate,
   } = useContext(EditorFeedbackContext)
   const themeTemplates = useManagerStore((state) => state.config?.themeTemplates)
   const role = useManagerStore((state) => state.role)
@@ -148,6 +210,8 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
   })
 
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "unconfirmed" | "reconciling">("idle")
+  const [creatingTemplate, setCreatingTemplate] = useState(false)
+  const creating = useRef(false)
   // An object, so that the same mistake in a second save moves the focus again.
   const [subjectError, setSubjectError] = useState<{ message: string } | null>(null)
   const [dialog, setDialog] = useState<"conflict" | "deleted" | "test" | "template" | null>(null)
@@ -168,6 +232,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     const request = pending.current
     pending.current = null
     window.clearTimeout(request?.timer)
+    request?.testTab?.close()
     request?.abandon?.()
   }, [])
 
@@ -195,6 +260,8 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
   const completeSave = (request: SaveRequest, data?: SavedQuiz) => {
     if (pending.current !== request) return
     const unchangedSinceSend = request.snapshot === latestSnapshot.current()
+    const tab = request.testTab
+    request.testTab = undefined
     clearPending()
     setSaveStatus("idle")
     if (request.kind === "create") {
@@ -210,6 +277,10 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       update: "quizz:quizzUpdated",
     }[request.kind]))
 
+    const savedId = data?.id ?? request.id
+    if (tab && !tab.closed && savedId) tab.location.replace(testUrl(savedId))
+    if (tab === null) toast.error(t("quizz:editor.testBlocked"))
+    if (request.makeTemplate && savedId) void saveAsTemplate(savedId)
     if (request.proceed && unchangedSinceSend) {
       request.proceed()
     } else {
@@ -218,9 +289,16 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     }
   }
 
-  const markUnconfirmed = (request: SaveRequest) => {
+  const cancelFollowUp = (request: SaveRequest) => {
+    request.testTab?.close()
+    request.testTab = undefined
+    request.makeTemplate = false
     request.proceed = undefined
     blocker.reset?.()
+  }
+
+  const markUnconfirmed = (request: SaveRequest) => {
+    cancelFollowUp(request)
     setSaveStatus("unconfirmed")
   }
 
@@ -229,8 +307,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     else if (error === "errors:connection.timeout") markUnconfirmed(request)
     else if (error === "errors:connection.interrupted" || error === "errors:connection.offline") {
       request.interrupted = true
-      request.proceed = undefined
-      blocker.reset?.()
+      cancelFollowUp(request)
       setSaveStatus("reconciling")
     } else failSave(error)
   }
@@ -290,86 +367,35 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
 
     setDialog(null)
     setSubjectError(null)
-    setIssue(null)
-
     const updating = !!quizzId && mode !== "asNew"
     const resumed = templateMode || updating ? null : unconfirmedCreate.current
-    // A resumed create repeats exactly what was sent.
-    const entries = resumed ? [] : questions.map(adoptPendingEntry)
-    const refusedIndex = entries.findIndex(({ issue }) => issue)
-    const refused = entries[refusedIndex]?.issue
-    if (refused) {
-      blocker.reset?.()
-      setCurrentIndex(refusedIndex)
-      setIssue({ questionId: questions[refusedIndex].id, path: refused.path, message: t(refused.message) })
-      return
-    }
-    const completed = entries.map(({ question }) => question)
+    // A resumed create repeats exactly what was sent, never the current draft.
+    const clicked: { subject: string; themeId: string; questions: QuestionWithId[] } =
+      resumed ? JSON.parse(resumed.snapshot) : { subject, themeId, questions }
+    const { result, completed, errors } = validateEditorQuiz(clicked, !!resumed)
     const snapshot = resumed?.snapshot ?? createSnapshot(completed)
-    const clicked: { subject: string; themeId: string; questions: Question[] } =
-      resumed ? JSON.parse(resumed.snapshot) : { subject, themeId, questions: completed }
-    const staleWordsIndex = clicked.questions.findIndex((question) =>
-      question.type === "wortarten" &&
-      !tokensMatchSentence(question.sentence ?? "", question.tokens ?? []),
-    )
-    if (staleWordsIndex >= 0) {
-      blocker.reset?.()
-      const message = t("quizz:wortarten.tokensMismatch")
-      if (resumed) toast.error(message, VALIDATION_TOAST)
-      else {
-        setCurrentIndex(staleWordsIndex)
-        setIssue({ questionId: questions[staleWordsIndex].id, path: ["sentence"], message })
-      }
-      return
+    const issues = new Map<QuestionWithId, EditorFieldIssue>()
+    const translate = (message: string, label?: string) =>
+      t(i18n.exists(message) ? message : "quizz:editor.invalidField", { label })
+    if (!resumed) {
+      questions.forEach((question, index) => {
+        const error = errors.get(index)
+        if (error) issues.set(question, {
+          questionId: question.id, path: error.path, message: translate(error.message, error.label),
+        })
+      })
     }
-
-    const trimmedQuestions = clicked.questions.map((question) =>
-      dropEmptyAnswers(projectQuestionForSave(question)),
-    )
-    const result = quizzValidator.safeParse({ ...clicked, questions: trimmedQuestions })
-    if (!result.success) {
+    const subjectIssue = result.error?.issues.find(({ path }) => path[0] === "subject")
+    setIssues(issues, !subjectIssue)
+    if (!result.success || errors.size) {
       blocker.reset?.()
-      const { path, message } = result.error.issues[0]
-      const translated = t(i18n.exists(message) ? message : "quizz:editor.invalidField")
-      if (path[0] === "subject") {
-        setSubjectError({ message: translated })
-      } else if (!resumed && path[0] === "questions" && typeof path[1] === "number") {
-        const index = path[1]
-        const question = questions[index]
-        if ((question.type as string) === "vokabelliste") {
-          setCurrentIndex(index)
-          setIssue({ questionId: question.id, path: ["vokabel"], message: t("quizz:vokabel.createFirst") })
-          return
-        }
-        const fieldPath = path.slice(2)
-        if (!fieldPath.length) {
-          const field = ({
-            "errors:quizz.sliderMissing": question.min == null ? "min" : question.max == null ? "max" : "correct",
-            "errors:quizz.sliderRange": "max",
-            "errors:quizz.sliderCorrect": "correct",
-            "errors:quizz.tooFewAnswers": "answers",
-            "errors:quizz.noSolution": "solutions",
-          } as Record<string, string>)[message] ?? "question"
-          fieldPath.push(field)
-        }
-        if (fieldPath[0] === "answers" && fieldPath.length === 1) {
-          const empty = question.answers?.findIndex((answer) => !answer.trim()) ?? -1
-          if (empty >= 0) fieldPath.push(empty)
-        } else if (fieldPath[0] === "answers" && typeof fieldPath[1] === "number") {
-          const rawAnswers = question.answers ?? []
-          const trimmedAnswers = trimmedQuestions[index].answers ?? []
-          if (trimmedAnswers.length !== rawAnswers.length) {
-            let nonEmptySeen = 0
-            const mapped = rawAnswers.findIndex((answer) => {
-              if (answer.trim() === "") return false
-              return nonEmptySeen++ === fieldPath[1]
-            })
-            if (mapped >= 0) fieldPath[1] = mapped
-          }
-        }
-        setCurrentIndex(index)
-        setIssue({ questionId: question.id, path: fieldPath, message: translated })
-      } else toast.error(translated, VALIDATION_TOAST)
+      const first = issues.keys().next().value
+      if (subjectIssue && !resumed) setSubjectError({ message: translate(subjectIssue.message) })
+      else if (first) setCurrentIndex(questions.indexOf(first))
+      else {
+        const message = errors.values().next().value?.message ?? result.error?.issues[0]?.message
+        toast.error(translate(message ?? "quizz:editor.invalidField"), VALIDATION_TOAST)
+      }
       return
     }
 
@@ -381,6 +407,9 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       requestId,
     }
     const expectedUpdatedAt = draftVersion === undefined ? updatedAt : draftVersion
+    // Safari requires the tab to be opened during the click, before the socket reply.
+    const testTab = dialog === "test" ? window.open("about:blank", "_blank") : undefined
+    if (testTab) testTab.opener = null
     const request: SaveRequest = {
       kind: templateMode ? "template" : updating ? "update" : "create",
       id: quizzId,
@@ -388,6 +417,8 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       subject: clicked.subject,
       snapshot,
       proceed,
+      testTab,
+      makeTemplate: dialog === "template",
       send: () => {
         if (templateMode) {
           const { category, description, tags } = templateMode.meta
@@ -416,7 +447,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       },
     }
     // The editor shows what is being saved.
-    completed.forEach((question, index) => {
+    if (!resumed) completed.forEach((question, index) => {
       if (question !== questions[index]) updateQuestionById(question.id, question)
     })
     pending.current = request
@@ -460,25 +491,31 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     void navigate({ to: "/manager/config/$tab", params: { tab: "quiz" } })
   }
 
+  const testUrl = (id: string) => `/quizz/${encodeURIComponent(id)}/solo`
   const openTestPlay = () => {
-    if (quizzId) window.open(`/quizz/${encodeURIComponent(quizzId)}/solo`, "_blank", "noopener,noreferrer")
+    if (quizzId) window.open(testUrl(quizzId), "_blank", "noopener,noreferrer")
   }
 
   const handleTestPlay = () => {
-    if (isDirty) setDialog("test")
+    if (isDirty || !quizzId) setDialog("test")
     else openTestPlay()
   }
 
-  const saveAsTemplate = async () => {
-    if (!quizzId) return
+  async function saveAsTemplate(id = quizzId) {
+    if (!id || creating.current) return
+    creating.current = true
+    setCreatingTemplate(true)
     try {
       await createTemplate({
         name: savedSubject.current, category: "custom", description: "", tags: [],
-        questions: [], fromQuizId: quizzId,
+        questions: [], fromQuizId: id,
       })
       toast.success(t("manager:templates.saved"))
     } catch (error) {
       toast.error(formatTemplateApiError(error, t, "manager:templates.saveError"))
+    } finally {
+      creating.current = false
+      setCreatingTemplate(false)
     }
   }
 
@@ -486,13 +523,12 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
   const isSaving = saveStatus === "saving"
   const actions: ListRowAction[] = []
   if (!templateMode && quizzId) {
-    actions.push({ key: "editor-test-play", icon: Play, label: t("quizz:editor.testPlay"), onClick: handleTestPlay })
     if (role === "admin") actions.push({
       key: "editor-save-template-btn",
       icon: CopyPlus,
       label: t("manager:templates.saveAsTemplate"),
       onClick: () => isDirty ? setDialog("template") : void saveAsTemplate(),
-      disabled: saveDisabled,
+      disabled: saveDisabled || creatingTemplate,
     })
   }
   const leaveOpen = blocker.status === "blocked" && !pending.current?.proceed
@@ -506,14 +542,14 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
   }[dialog ?? "leave"]
 
   return (
-    <header className="z-20 flex shrink-0 flex-wrap items-start gap-2 border-b border-[var(--line)] bg-[var(--surface-2)] px-2 py-2 sm:gap-4 sm:px-4">
+    <header className="z-20 flex shrink-0 flex-wrap items-start gap-2 border-b border-line bg-surface-2 p-2 sm:gap-4 sm:px-4">
       <h1 className="sr-only">{subject || t("quizz:subjectInputLabel")}</h1>
       <div className="flex min-w-0 basis-full flex-col lg:flex-1 xl:flex-row xl:items-start xl:gap-4">
-        <div className="min-w-0 xl:w-80">
+        <div className="relative min-w-0 xl:w-80">
           <Input
             id={SUBJECT_INPUT_ID}
             variant="sm"
-            className="min-h-11 w-full lg:max-w-xs"
+            className={subjectError ? "w-full border-status-offline-text lg:max-w-xs" : "w-full lg:max-w-xs"}
             value={subject}
             onChange={(event) => {
               setSubject(event.target.value)
@@ -525,14 +561,14 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
             aria-describedby={subjectError ? SUBJECT_ERROR_ID : undefined}
           />
           {subjectError && (
-            <span id={SUBJECT_ERROR_ID} className="mt-1 text-xs font-semibold text-status-offline-text">
+            <span id={SUBJECT_ERROR_ID} className="absolute top-24 left-0 z-10 rounded-lg bg-status-offline-bg px-2 py-0.5 text-xs font-medium text-status-offline-text sm:top-full sm:mt-1">
               {subjectError.message}
             </span>
           )}
         </div>
 
         {!templateMode && (
-          <label className="mt-1 flex min-w-0 flex-col gap-1 text-xs font-medium text-ink-muted sm:flex-row sm:items-center xl:mt-0 xl:shrink-0">
+          <label className="mt-1 flex min-w-0 items-center gap-1 text-xs font-medium text-ink-muted xl:mt-0">
             {t("quizz:themePicker.label")}
             <span className="w-full min-w-0 sm:w-auto sm:max-w-xs">
               <Select
@@ -553,10 +589,16 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
         )}
       </div>
 
-      <div className="flex min-w-0 basis-full items-center justify-end gap-1 sm:gap-2 lg:shrink-0 lg:basis-auto">
-        <p role="status" className="min-w-0 flex-1 text-xs font-medium text-[var(--ink-muted)]">
-          {isDirty && t("manager:editor.unsavedChanges")}
+      <div className="flex min-w-0 basis-full flex-wrap items-center justify-end gap-1 sm:gap-2 lg:shrink-0 lg:basis-auto">
+        <p role="status" className="min-h-4 min-w-0 basis-full text-xs font-medium text-ink-muted sm:flex-1">
+          {isDirty && !subjectError && t("manager:editor.unsavedChanges")}
         </p>
+        {!templateMode && (
+          <Button size="sm" variant="secondary" data-testid="editor-test-play" onClick={handleTestPlay}
+            disabled={saveStatus !== "idle" || draftOffered}>
+            {t("quizz:editor.testPlay")}
+          </Button>
+        )}
         {actions.length > 0 && (
           <div className="lg:hidden">
             <OverflowMenu actions={actions} />
@@ -569,8 +611,10 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
             </Button>
           ))}
         </div>
-        <Button size="sm" variant="secondary" className="min-h-11 shrink-0" data-testid="editor-exit" onClick={handleExit}>
-          {t("quizz:editor.close")}
+        <Button size="sm" variant="secondary" className="shrink-0" data-testid="editor-exit" onClick={handleExit}
+          aria-label={t("quizz:editor.close")}>
+          <X className="sm:hidden" aria-hidden />
+          <span className="hidden sm:inline">{t("quizz:editor.close")}</span>
         </Button>
         <Button
           ref={saveButton}
@@ -630,6 +674,10 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
               // Without a Radix trigger, the focus would get lost.
               event.preventDefault()
               // A mistake found by saving here has already moved it to its field.
+              if (subjectError) {
+                document.getElementById(SUBJECT_INPUT_ID)?.focus()
+                return
+              }
               if (document.activeElement && document.activeElement !== document.body) return
               const opener = dialogOpener.current
               const target = opener?.isConnected && opener !== document.body
@@ -637,16 +685,16 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
                 : saveButton.current
               target?.focus()
             }}
-            className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 max-h-dvh w-11/12 max-w-xl overflow-y-auto rounded-theme border border-hairline bg-surface p-6 shadow-[var(--shadow-flat)]"
+            className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 max-h-dvh w-11/12 max-w-2xl overflow-y-auto rounded-theme border border-hairline bg-surface p-6 shadow-flat"
           >
-            <RadixAlertDialog.Title className="text-lg font-semibold text-[var(--ink)]">
+            <RadixAlertDialog.Title className="text-lg font-semibold text-ink">
               {t(dialogTitle)}
             </RadixAlertDialog.Title>
             <RadixAlertDialog.Description className="mt-2 max-w-lg text-ink-muted">
               {t(dialogDescription)}
             </RadixAlertDialog.Description>
 
-            <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
               <RadixAlertDialog.Cancel asChild>
                 <Button variant="secondary">{t("common:cancel")}</Button>
               </RadixAlertDialog.Cancel>
@@ -676,7 +724,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
                       {t("manager:editor.discard")}
                     </Button>
                   )}
-                  {(dialog === "test" || dialog === "template") && (
+                  {quizzId && (dialog === "test" || dialog === "template") && (
                     <Button variant="secondary" onClick={() => {
                       if (dialog === "test") openTestPlay()
                       else void saveAsTemplate()

@@ -606,7 +606,7 @@ test("a broken medium and a rejected address are explained at 375", async ({ pag
   await expect(alert).toContainText("Dieses Medium lässt sich nicht laden.")
   await alert.scrollIntoViewIfNeeded()
   await shoot(page, "broken-medium-375x667")
-  await page.getByRole("button", { name: "Löschen", exact: true }).click()
+  await page.getByRole("button", { name: "Bild entfernen", exact: true }).click()
 
   await page.getByText("Link einfügen / Bild mit KI erzeugen").click()
   const address = page.getByRole("textbox", { name: "Adresse (https://…)" })
@@ -797,6 +797,150 @@ for (const language of ["de", "fr"]) {
 const TITLE = "Der Igel im Laubhaufen"
 const quizTitle = (page: Page) => page.locator("#quizz-subject-input")
 const slides = (page: Page) => page.locator('[id^="slide-"][role=button]')
+
+const deck = [
+  { ...choice, question: "Wie heisst die Hauptstadt der Schweiz?", answers: ["Basel", "Bern", "Zürich", "Genf"], solutions: [1] },
+  { ...choice, type: "boolean", question: "Der Rhein fliesst durch Basel.", answers: ["Wahr", "Falsch"] },
+  { ...choice, question: "Wie viele Kantone gibt es?", answers: ["23", "26"], solutions: [1], bonus: true },
+  { ...choice, question: "Welcher See ist hier abgebildet?", media: { type: "image", url: FIXTURE_URL + "see.svg" } },
+  { ...slider, step: 1, question: "Wie hoch ist der Turm?", unit: "m" },
+  { ...choice, question: "Auf welchem Pass beginnt die Fahrt ins Tessin?" },
+  { ...choice, question: "In welcher Stadt steht das Bundeshaus?" },
+]
+
+for (const viewport of [{ width: 1366, height: 768 }, { width: 1536, height: 864 }, { width: 390, height: 844 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`question rail at ${size}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderShell", { subject: "Rund um die Schweiz", questions: deck })
+    await expect(slides(page)).toHaveCount(deck.length)
+    await shoot(page, `liste-${size}`)
+    if (viewport.width >= 1366) {
+      await expect(slides(page).nth(5)).toBeInViewport({ ratio: 1 })
+      expect((await box(page.locator(".console-shell"))).x).toBeGreaterThan(0)
+    }
+    await expect(page.getByRole("button", { name: "Frage hinzufügen" })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole("button", { name: "Aus Katalog", exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByTestId("editor-test-play")).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press("Tab")
+    await expect(quizTitle(page)).toBeFocused()
+    await expect(slides(page).first()).toContainText("Auswahl · 20 s · B richtig")
+    await expect(slides(page).nth(1)).toContainText("Wahr / Falsch · 20 s · Wahr")
+  })
+}
+
+const laptop = { width: 1366, height: 768 }
+test("question rail supports pointer dragging from the open card", async ({ page }) => {
+  await openFixture(page, laptop, "renderShell", { subject: TITLE, questions: deck })
+  const start = await box(page.getByRole("button", { name: "Frage 1 verschieben" }))
+  const end = await box(slides(page).nth(2))
+  const x = start.x + start.width / 2
+  await page.mouse.move(x, start.y + start.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x, end.y + end.height / 2, { steps: 20 })
+  await page.mouse.up()
+  await expect(slides(page).first()).toContainText("Rhein")
+  await expect(slides(page).nth(2)).toContainText("Hauptstadt")
+})
+
+test("question rail moves a focused card by keyboard and opens it with Enter", async ({ page }) => {
+  await openFixture(page, laptop, "renderShell", { subject: TITLE, questions: deck })
+  const second = slides(page).nth(1)
+  const handle = second.locator("..").getByRole("button", { name: "Frage 2 verschieben" })
+  await expect(handle).toBeHidden()
+  await second.focus()
+  await page.keyboard.press("Tab")
+  await expect(handle).toBeFocused()
+  await page.keyboard.press("Space")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Space")
+  const third = slides(page).nth(2)
+  await expect(third).toContainText("Rhein")
+  await expect(slides(page).first()).toHaveAttribute("aria-current", "true")
+  await third.press("Enter")
+  await expect(third).toHaveAttribute("aria-current", "true")
+})
+
+test("question rail error jumps focus the term and clear fixed questions", async ({ page }) => {
+  const pair = { ...base, question: "Was gehört zusammen?", type: "matching",
+    leftItems: [{ label: "", options: ["Bern", "Paris"], correctIndex: 0 }] }
+  await openFixture(page, laptop, "renderShell", {
+    subject: "Rund um die Schweiz",
+    questions: [deck[0], pair, { ...choice, question: "" }, deck[1], { ...choice, solutions: [] }],
+  })
+  await saveButton(page).click()
+  await expect(page.getByTestId("matching-label-0")).toBeVisible()
+  await shoot(page, "fehler")
+  await expect(page.getByTestId("matching-label-0")).toBeFocused()
+  const band = page.getByRole("alert").filter({ hasText: "unvollständig" })
+  await expect(band).toHaveText("3 Fragen sind unvollständig: 2, 3, 5")
+  await expect(slides(page).nth(1)).toHaveAccessibleDescription(/Unvollständig/)
+  await page.getByTestId("matching-label-0").fill("Schweiz")
+  await expect(band).toHaveText("2 Fragen sind unvollständig: 3, 5")
+  await expect(slides(page).nth(1)).not.toHaveAccessibleDescription(/Unvollständig/)
+  await band.getByRole("button", { name: "Frage 3" }).press("Enter")
+  await expect(page.getByRole("textbox", { name: "Frage", exact: true })).toBeFocused()
+})
+
+test("question rail title error leaves the header in place", async ({ page }) => {
+  await openFixture(page, laptop, "renderShell", { subject: "", questions: deck })
+  const before = await box(page.locator("header"))
+  await page.keyboard.press("Control+s")
+  await expect(quizTitle(page)).toBeFocused()
+  await shoot(page, "titel")
+  expect(await box(page.locator("header"))).toEqual(before)
+})
+
+test("question rail delete and undo from the keyboard", async ({ page }) => {
+  await openFixture(page, laptop, "renderShell", { subject: "Rund um die Schweiz", questions: deck })
+  const first = slides(page).first()
+  await first.focus()
+  await page.keyboard.press("Tab")
+  await expect(first.locator("..").getByRole("button", { name: "Frage 1 verschieben" })).toBeFocused()
+  await first.locator("..").getByRole("button", { name: "Frage löschen" }).press("Enter")
+  await page.getByRole("alertdialog").getByRole("button", { name: "Löschen" }).click()
+  await expect(slides(page)).toHaveCount(deck.length - 1)
+  await shoot(page, "geloescht")
+  await page.getByRole("button", { name: "Rückgängig" }).press("Enter")
+  await expect(first).toContainText("Hauptstadt")
+  await expect(first).toBeFocused()
+})
+
+test("question rail multi selection cannot empty a quiz", async ({ page }) => {
+  await openFixture(page, laptop, "renderShell", { subject: "Rund um die Schweiz", questions: deck.slice(0, 2) })
+  await slides(page).first().click({ modifiers: ["Control"] })
+  await slides(page).nth(1).click({ modifiers: ["Control"] })
+  await shoot(page, "mehrfach")
+  await expect(page.getByRole("toolbar").getByRole("button", { name: "Löschen" })).toBeDisabled()
+  await expect(page.getByText("Mindestens eine Frage muss bleiben")).toBeVisible()
+})
+
+test("question rail adds after the open question with keyboard focus", async ({ page }) => {
+  await openFixture(page, laptop, "renderShell", { subject: "Rund um die Schweiz", questions: deck })
+  await page.getByRole("button", { name: "Frage hinzufügen" }).press("Enter")
+  await expect(slides(page)).toHaveCount(deck.length + 1)
+  await shoot(page, "neu")
+  await expect(page.getByRole("textbox", { name: "Frage", exact: true })).toBeFocused()
+  await expect(slides(page).nth(1)).toHaveAttribute("aria-current", "true")
+})
+
+test("question rail restores the previous type", async ({ page }) => {
+  await openFixture(page, laptop, "renderShell", { subject: "Rund um die Schweiz", questions: deck })
+  await page.getByTestId("question-type-trigger").click()
+  await page.getByTestId("question-type-option-boolean").click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Typ wechseln" }).click()
+  await expect(page.getByTestId("answer-input-0")).toHaveValue("Wahr")
+  await shoot(page, "typ")
+  await page.getByRole("button", { name: "Rückgängig" }).press("Enter")
+  await expect(page.getByTestId("answer-input-1")).toHaveValue("Bern")
+})
+
+test("question rail test play dialog", async ({ page }) => {
+  await openFixture(page, laptop, "renderShell", { subject: "Schweiz", questions: deck })
+  await quizTitle(page).fill("Rund um die Schweiz")
+  await page.getByTestId("editor-test-play").click()
+  await expect(page.getByRole("alertdialog")).toBeVisible()
+  await shoot(page, "probe")
+})
 const saveButton = (page: Page) => page.getByRole("button", { name: "Speichern", exact: true })
 
 for (const action of ["Probe spielen", "Als Vorlage speichern"]) {
@@ -879,7 +1023,7 @@ for (const viewport of [...tablets, { width: 1280, height: 768 }]) {
     await shoot(page, `header-${size}`)
     if (viewport.width >= 1280) {
       expect((await box(page.locator("header"))).height).toBeLessThanOrEqual(64)
-      expect((await box(slides(page).first())).height).toBe(112)
+      expect((await box(slides(page).first())).height).toBeLessThanOrEqual(80)
     }
     expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
     if (viewport.width < 1024) {
@@ -931,7 +1075,7 @@ for (const viewport of tablets) {
         expect(count.y).toBeGreaterThanOrEqual(card.y)
         expect(count.y + count.height).toBeLessThanOrEqual(card.y + card.height)
         const picture = await box(slide.locator("[data-pin-space]"))
-        expect(picture.y).toBeGreaterThanOrEqual((await box(title)).y + (await box(title)).height)
+        expect(picture.x).toBeGreaterThanOrEqual((await box(title)).x + (await box(title)).width)
         const text = await textRect(title)
         starts.push(text.left - card.x)
       }
@@ -944,7 +1088,7 @@ for (const viewport of tablets) {
       subject: TITLE,
       questions: [{ ...slider, step: 1, unit: "kilomètres par heure" }],
     })
-    const range = slides(page).getByText("0–100 kilomètres par heure")
+    const range = slides(page).getByText("50 kilomètres par heure")
     await range.waitFor()
     await shoot(page, `slide-unit-${size}`)
     const frame = await box(range)
@@ -1071,10 +1215,17 @@ const fieldCases = [
   },
   {
     name: "missing second solution",
-    question: { ...choice, type: "multiple-select", answers: ["Leise", "Laut", "", " "], solutions: [0, 3] },
+    question: { ...choice, type: "multiple-select", answers: ["Leise", "Laut", "", " "], solutions: [0] },
     message: "Wähle mindestens zwei richtige Antworten aus.",
     field: (page: Page) => page.getByRole("button", { name: /Antwort B .*richtig/ }),
     fix: (page: Page) => page.getByRole("button", { name: /Antwort B .*richtig/ }).click(),
+  },
+  {
+    name: "marked empty answer",
+    question: { ...choice, type: "multiple-select", answers: ["Leise", "Laut", "", " "], solutions: [0, 3] },
+    message: "Frage 1: Die als richtig markierte Antwort D ist leer.",
+    field: (page: Page) => page.getByTestId("answer-input-3"),
+    fix: (page: Page) => page.getByTestId("answer-input-3").fill("Hell"),
   },
   {
     name: "blank line",
@@ -1374,7 +1525,7 @@ for (const [type, question] of Object.entries(forms)) {
     expect(await surface(media)).toEqual(title)
     // The empty media card sits flat inside it.
     if (type !== "drop-pin") {
-      const inner = media.getByText("Füge ein Bild, Video oder Audio zu deiner Frage hinzu").locator("..")
+      const inner = media.getByText("Bild, Video oder Ton (freiwillig)").locator("..")
       await expect(inner).toHaveCSS("border-top-left-radius", "8px")
       // shadow-none computes to a list of transparent layers.
       const { shadow } = await surface(inner)
