@@ -19,8 +19,8 @@ const socket = vi.hoisted(() => ({
 
 const labels: Record<string, string> = {
   "game:controls.revealAnswer": "Auflösen",
-  "game:controls.subtractTime": "10 Sekunden wegnehmen",
-  "game:controls.addTime": "10 Sekunden dazugeben",
+  "game:controls.subtractTime": "10\u00a0Sekunden wegnehmen",
+  "game:controls.addTime": "10\u00a0Sekunden dazugeben",
   "game:controls.skipQuestion": "Frage überspringen",
   "common:skip": "Überspringen",
 }
@@ -217,8 +217,8 @@ describe("GameControlPanel", () => {
     expect(buttons).toHaveLength(2)
     const aria = buttons.map((button) => button.getAttribute("aria-label"))
     expect(aria).toEqual([
-      "10 Sekunden wegnehmen",
-      "10 Sekunden dazugeben",
+      "10\u00a0Sekunden wegnehmen",
+      "10\u00a0Sekunden dazugeben",
     ])
     expect(aria.join(" ")).not.toContain("Frage überspringen")
     expect(aria.join(" ")).not.toContain("Auflösen")

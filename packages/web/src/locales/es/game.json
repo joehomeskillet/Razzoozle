@@ -78,7 +78,7 @@
   },
   "sending": "Enviando…",
   "submittedBy": "enviada por {{name}}",
-  "typeAnswerPlaceholder": "Escribe tu respuesta...",
+  "typeAnswerPlaceholder": "Escribe tu respuesta…",
   "submitAnswer": "Enviar",
   "controls": {
     "autoMode": "Modo automático",
@@ -756,7 +756,7 @@
     "slotAria": "Campo PIN {{slot}} de 4: {{emoji}}",
     "pickerLabel": "Selector de emoji",
     "searchPlaceholder": "Buscar emoji…",
-    "loading": "Cargando …",
+    "loading": "Cargando…",
     "noResults": "No se ha encontrado ningún emoji",
     "loadFailed": "No se pudieron cargar los emojis."
   },
@@ -795,7 +795,7 @@
   "join": {
     "prompt": "Introduce el PIN del juego",
     "play": "Jugar",
-    "checking": "Comprobando PIN …",
+    "checking": "Comprobando PIN…",
     "incomplete": "Introduce los seis dígitos de la pantalla.",
     "unknown": "PIN no encontrado. Revisa los 6 dígitos.",
     "identifier": "Identificador (opcional)",
@@ -869,19 +869,19 @@
   "wordCloud": {
     "thanks": "¡Gracias por tu palabra!",
     "noAnswer": "No has enviado ninguna palabra",
-    "inputPlaceholder": "Ingresa un término...",
+    "inputPlaceholder": "Ingresa un término…",
     "addWord": "Agregar palabra",
-    "emptyHint": "Esperando respuestas de los jugadores...",
+    "emptyHint": "Esperando respuestas de los jugadores…",
     "wordAria_one": "{{text}} ({{count}} mención)",
     "wordAria_other": "{{text}} ({{count}} menciones)"
   },
   "brainstorm": {
     "thanks": "¡Gracias por tu idea!",
     "noIdea": "No has enviado ninguna idea",
-    "inputPlaceholder": "Comparte tu idea...",
+    "inputPlaceholder": "Comparte tu idea…",
     "addIdea": "Enviar idea",
     "emptyState": "Sin ideas aún. ¡Sé el primero!",
-    "upvoteAria": "Apoya la idea '{{text}}' ({{count}} votos)"
+    "upvoteAria": "Apoya la idea «{{text}}» ({{count}} votos)"
   },
   "flowerBattlePlayerStatus": {
     "ended": " (finalizado)",
@@ -1169,7 +1169,7 @@
     "remainingAttempts": "Quedan {{count}} intentos",
     "unlimitedAttempts": "Intentos ilimitados",
     "submit": "Entregar",
-    "submitting": "Enviando …",
+    "submitting": "Enviando…",
     "done": "Listo",
     "loggedOut": "Has cerrado sesión. Puedes cerrar la ventana.",
     "yourAnswer": "Tu respuesta: {{answer}}",

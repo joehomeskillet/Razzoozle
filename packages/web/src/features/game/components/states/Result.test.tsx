@@ -244,7 +244,7 @@ describe("Result localized messages", () => {
 
   it.each([
     ["de", "Du bist auf dem 2. Platz, hinter Anna"],
-    ["en", "You're in 2nd place, behind Anna"],
+    ["en", "You’re in 2nd place, behind Anna"],
     ["es", "Estás en 2do puesto, detrás de Anna"],
     ["fr", "Tu es à la 2ème place, derrière Anna"],
     ["it", "Sei al 2° posto, dietro Anna"],

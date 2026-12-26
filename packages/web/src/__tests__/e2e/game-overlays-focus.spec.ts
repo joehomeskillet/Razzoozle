@@ -1556,7 +1556,7 @@ test("Pyramid player status announces the steps won", async ({ page }) => {
 for (const [hudId, summary, statusCount] of [
   ["flower-battle-player-status", /Blütenfortschritt/, 2],
   ["pyramid-player-status", /Stufe 4 von/, 1],
-  ["deep-sea-player-status", /65% Fortschritt/, 1],
+  ["deep-sea-player-status", /65[\u00a0 ]% Fortschritt/, 1],
 ] as const) {
   test(`${hudId} announces its summary without nesting status regions or including visible pills`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })

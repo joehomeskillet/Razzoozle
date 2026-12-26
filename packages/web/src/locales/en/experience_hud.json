@@ -77,7 +77,7 @@
     "teamCard": {
       "ariaLabel": "Team {{name}} — Step {{step}} out of {{maxStep}}, rank {{rank}}",
       "progressAria": "Climb progress {{step}} out of {{maxStep}}",
-      "ratioAria": "Last round's hit rate {{ratioPercent}} percent",
+      "ratioAria": "Last round’s hit rate {{ratioPercent}} percent",
       "streakAria": "Streak active — bonus on the next answer"
     },
     "finalStretch": {
