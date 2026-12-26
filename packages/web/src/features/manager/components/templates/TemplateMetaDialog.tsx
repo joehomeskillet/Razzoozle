@@ -102,7 +102,7 @@ const TemplateMetaDialog = ({
           description: form.description,
           tags,
           questions: fullTemplate.questions, // Pass through unchanged
-        }, template.revision)
+        })
       } else {
         // Create mode: create new template
         const created = await createTemplate({

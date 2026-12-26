@@ -1352,6 +1352,8 @@
     "deleted": "模板已删除",
     "createError": "无法创建模板。",
     "saveError": "无法保存模板。",
+    "conflictTitle": "模板已被修改",
+    "conflictDescription": "重新加载会丢弃未保存的更改。",
     "deleteError": "无法删除模板。",
     "questionCount_one": "{{count}} 个问题",
     "quizTitle": "测验标题"

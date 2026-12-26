@@ -929,7 +929,7 @@ impl PendingGameResult {
                 },
             )
             .collect();
-        let (mut recap, questions) = payloads::build_recap_and_questions(&game.engine);
+        let (mut recap, questions) = payloads::build_recap_and_questions(&game.engine, true);
         if let Some(reason) = end_reason {
             recap.get_or_insert_with(|| serde_json::json!({"superlatives": []}))["endReason"] =
                 reason.into();
@@ -1069,7 +1069,7 @@ fn broadcast_finale(
     }
 
     info!("Game finished: gameId={}", game_id);
-    let (recap, _) = payloads::build_recap_and_questions(&game.engine);
+    let (recap, _) = payloads::build_recap_and_questions(&game.engine, false);
     let finished = payloads::build_finished_data(&game, recap);
 
     // Personalized FINISHED: send to manager with rank: None, then per-player with personalized rank.

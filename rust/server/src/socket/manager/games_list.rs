@@ -1100,7 +1100,7 @@ mod tests {
         let login = json!({ "gameId": game_id, "data": { "username": "Ada" } });
         clients[1].emit(player::LOGIN, login).await;
         wait_for(&clients[1], game::SUCCESS_JOIN).await;
-        {
+        let player_id = {
             let reg = registry.read().await;
             let game_ref = reg.get_game_by_id(&game_id).unwrap();
             let mut running = game_ref.lock().unwrap();
@@ -1123,7 +1123,8 @@ mod tests {
                 .record_answer("tablet", Some(0), None, None)
                 .unwrap();
             assert_eq!(leave_action(running.engine.phase), LeaveAction::Park);
-        }
+            running.engine.result_player_ids["tablet"].clone()
+        };
 
         // The host is still authenticating and has not rejoined the room.
         let cap = crate::db::users::session_cap_for(7).write_owned().await;

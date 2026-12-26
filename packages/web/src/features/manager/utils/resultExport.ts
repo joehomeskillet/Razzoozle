@@ -40,6 +40,7 @@ export interface ResultCsvLabels {
   rank: string
   player: string
   points: string
+  awards?: { title: string; entries: { playerIndex?: number; label: string }[] }
 }
 
 // Build the CSV text for a finished game's ranking: a header row + one row per
@@ -53,10 +54,18 @@ export const buildResultCsv = (
   labels: ResultCsvLabels,
   displayName: (_name: string, _playerId?: string) => string,
 ) => {
+  const { awards } = labels
   const header = [labels.rank, labels.player, labels.points]
-  const rows = [...result.players]
-    .sort((a, b) => a.rank - b.rank)
-    .map((p) => [p.rank, displayName(p.username, p.playerId), p.points])
+  if (awards) header.push(awards.title)
+  const rows = result.players
+    .map((player, index) => ({ player, index }))
+    .sort((a, b) => a.player.rank - b.player.rank)
+    .map(({ player, index }) => {
+      const awardLabels = awards?.entries.filter((award) => award.playerIndex === index + 1)
+      const row = [player.rank, displayName(player.username, player.playerId), player.points]
+      if (awardLabels) row.push(awardLabels.map(({ label }) => label).join(", "))
+      return row
+    })
 
   const lines = [header, ...rows].map((cols) => cols.map(csvField).join(","))
 
@@ -118,8 +127,8 @@ export const exportResultJson = (
     })),
     recap: result.recap && {
       hardestQuestion: result.recap.hardestQuestion,
-      superlatives: result.recap.superlatives.map(({ key, winnerName, value }) => ({
-        key, value, winnerName: key === "hardest_question" ? winnerName : displayName(winnerName),
+      superlatives: result.recap.superlatives.map(({ key, winnerName, winnerPlayerId, value }) => ({
+        key, value, winnerName: key === "hardest_question" ? winnerName : displayName(winnerName, winnerPlayerId),
       })),
     },
   }

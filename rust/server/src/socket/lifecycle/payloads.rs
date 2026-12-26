@@ -152,8 +152,9 @@ pub(crate) fn build_finished_data(
 
 pub(crate) fn build_recap_and_questions(
     engine: &razzoozle_engine::state::GameState,
+    include_winner_ids: bool,
 ) -> (Option<serde_json::Value>, serde_json::Value) {
-    let recap = engine.build_manager_recap();
+    let recap = engine.build_manager_recap(include_winner_ids);
     let recap_json = if recap.superlatives.is_empty() {
         None
     } else {
@@ -196,6 +197,45 @@ mod tests {
         let player = game.engine.players.last_mut().unwrap();
         player.team_id = Some(team_id.into());
         player.points = points;
+    }
+
+    #[test]
+    fn r93z_saved_award_uses_the_winners_result_id_when_names_match() {
+        let mut game = game_with_mode(ExperienceMode::Classic);
+        add_scored_player(&mut game, "Ada", "red", 900);
+        add_scored_player(&mut game, "Bea", "blue", 500);
+        game.players[1].username = "Ada".into();
+        game.engine.players[1].username = "Ada".into();
+        game.engine
+            .result_player_ids
+            .insert("client-Ada".into(), "result-ada".into());
+        game.engine
+            .result_player_ids
+            .insert("client-Bea".into(), "result-bea".into());
+        game.engine.recap_stats.insert(
+            "client-Bea".into(),
+            razzoozle_engine::state::RecapStat {
+                username: "Ada".into(),
+                fastest_ms: Some(200),
+                ..Default::default()
+            },
+        );
+
+        let snapshot = crate::state::snapshot::game_to_snapshot(&game);
+        let restored = crate::state::snapshot::game_from_snapshot(&snapshot).unwrap();
+        let result = serde_json::to_value(PendingGameResult::from_game(&restored, None)).unwrap();
+        assert_eq!(
+            result["players"][0]["username"],
+            result["players"][1]["username"]
+        );
+        assert_eq!(
+            result["recap"]["superlatives"][0]["winnerPlayerId"],
+            result["players"][1]["playerId"]
+        );
+        let (live_recap, _) = build_recap_and_questions(&game.engine, false);
+        assert!(live_recap.unwrap()["superlatives"][0]
+            .get("winnerPlayerId")
+            .is_none());
     }
 
     #[test]

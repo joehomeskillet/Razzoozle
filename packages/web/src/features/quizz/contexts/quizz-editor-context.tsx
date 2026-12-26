@@ -100,6 +100,7 @@ interface QuizzEditorContextType {
    * Re-baseline the dirty snapshot after a successful save. Pass the `snapshot`
    * taken when the request was sent: edits made while it was in flight then stay
    * unsaved. Without a snapshot the current state becomes the baseline.
+   * Pass the corresponding question IDs to confirm a pending type change.
    * `id`/`updatedAt` adopt the server's values; omitted ones are kept.
    */
   markSaved: (_saved?: SavedState) => void
@@ -109,6 +110,7 @@ interface SavedState {
   id?: string
   updatedAt?: string
   snapshot?: string
+  questionIds?: readonly string[]
 }
 
 const QuizzEditorContext = createContext<QuizzEditorContextType | null>(null)
@@ -242,12 +244,17 @@ const QuizzEditorState = ({
   const markSaved = useCallback(
     (saved: SavedState = {}) => {
       setSavedSnapshot(saved.snapshot ?? createSnapshot())
+      const sentQuestions = saved.snapshot && saved.questionIds
+        ? (JSON.parse(saved.snapshot) as { questions: Question[] }).questions
+        : undefined
       setDeck((prev) => {
         const retyped = prev.questions[typeChangeIndex(prev)]
         if (!retyped) return prev
-        const { id: _id, ...content } = retyped
-        // Changed while the request was under way: not saved yet.
-        if (saved.snapshot && !saved.snapshot.includes(JSON.stringify(content))) return prev
+        if (saved.snapshot) {
+          const { id, ...content } = retyped
+          const sentIndex = saved.questionIds?.indexOf(id) ?? -1
+          if (JSON.stringify(sentQuestions?.[sentIndex]) !== JSON.stringify(content)) return prev
+        }
         return { ...prev, previous: undefined }
       })
 

@@ -50,6 +50,9 @@ pub struct Superlative {
     pub winner_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    pub winner_player_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub winner_avatar: Option<String>,
     pub value: f64,
 }

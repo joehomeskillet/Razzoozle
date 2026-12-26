@@ -40,7 +40,7 @@ const StudyPage = () => {
   const scrollRef = useRef<HTMLDivElement>(null)
 
   // `quiet` checks behind the page: only an answer of the server changes it.
-  const load = useCallback(async (quiet = false) => {
+  const load = useCallback(async function checkStudy(quiet = false, forNavigation = false) {
     if (requestRef.current) return
     const request = new AbortController()
     requestRef.current = request
@@ -82,6 +82,10 @@ const StudyPage = () => {
     requestRef.current = null
     // Any other failure of a silent check, such as a slow database, keeps the open page.
     const lock = nextError === "errors:assignments.assignment_open" || nextError === "game:study.gameLive"
+    if (quiet && nextError && !lock && !forNavigation && nextIndexRef.current !== null) {
+      void checkStudy(true, true)
+      return
+    }
     // Keep the child's destination while the quiz is locked, without revealing it.
     if (!lock) nextIndexRef.current = null
     if (!quiet || !nextError || lock) setError(nextError)
@@ -119,7 +123,7 @@ const StudyPage = () => {
   const goTo = (next: number) => {
     if (next < 0 || next >= questions.length) return
     nextIndexRef.current = next
-    void load(true)
+    void load(true, true)
   }
 
   if (loading) return <LoadingScreen text={t("common:connecting")} />

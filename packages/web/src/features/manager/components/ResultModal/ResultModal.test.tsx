@@ -231,8 +231,10 @@ it("removes result lookup data and masks names from downloads by default", async
     type: "confidence",
     playerAnswers: [{ playerName: "Ada Beispiel", answerId: 1 }],
   })
+  const fastestAward = { key: "fastest_finger" as const, winnerName: "Ada Beispiel", winnerPlayerId: "other-id", winnerAvatar: "avatar-for-Ada", value: 100 }
   result.recap = { superlatives: [
-    { key: "fastest_finger", winnerName: "Ada Beispiel", winnerAvatar: "avatar-for-Ada", value: 100 },
+    fastestAward,
+    { key: "most_correct", winnerName: "Ada Beispiel", value: 2 },
     { key: "hardest_question", winnerName: "#1", value: 50 },
   ] }
   const createUrl = vi.spyOn(URL, "createObjectURL")
@@ -269,7 +271,8 @@ it("removes result lookup data and masks names from downloads by default", async
     expect(exported.date).toBe("2026-12-24")
     expect(exported.players.map(({ username }) => username)).toEqual(["Spieler 1", "Spieler 2"])
     expect(exported.questions[0].playerAnswers.map(({ playerName }) => playerName)).toEqual(["Spieler 2", "Spieler 1"])
-    expect(exported.recap?.superlatives.map((award) => award.winnerName)).toEqual(["—", "#1"])
+    expect(exported.recap?.superlatives.map((award) => award.winnerName)).toEqual(["Spieler 2", "—", "#1"])
+    expect(render(result, <ResultModalStats />)).toContain("game:recap.superlative.fastest_finger</dt><dd>Spieler 2")
 
     await click(byLabel("manager:aria.exportQuestionsCsv"))
     const csv = await (createUrl.mock.calls[1][0] as Blob).text()
@@ -281,7 +284,7 @@ it("removes result lookup data and masks names from downloads by default", async
     const ranking = await (createUrl.mock.calls[2][0] as Blob).text()
     expect(ranking).not.toContain("Private submitter")
     expect(ranking).toContain('"Spieler 1"')
-    expect(ranking).toContain('"Spieler 2"')
+    expect(ranking).toContain('"2","Spieler 2","0","game:recap.superlative.fastest_finger"')
     expect(filenames).toEqual(["quiz-2026-12-24.json", "quiz-2026-12-24-fragen.csv", "quiz-2026-12-24.csv"])
 
     await click(byLabel("Toggle names"))

@@ -225,6 +225,30 @@ it("rechecks a continuously visible study tab without overlapping requests", asy
   expect(readText(container)).not.toContain("Solution?")
 })
 
+it.each([
+  { response: null, title: "offline" },
+  { response: "study_denied", title: "temporarily denied" },
+])("keeps Next pressed during a $title background check", async ({ response }) => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+  const quiz = { subject: "Demo", questions: [{ question: "First?" }, { question: "Second?", correct: 42 }] }
+  let finishCheck!: () => void
+  fetchMock.mockResolvedValueOnce(Response.json(quiz))
+    .mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finishCheck = () => response
+        ? resolve(new Response(response, { status: 403 }))
+        : reject(new Error("offline"))
+    }))
+    .mockResolvedValueOnce(Response.json(quiz))
+  await flushAct(() => root.render(<StudyPage />))
+  await flushAct(() => { vi.advanceTimersByTime(5_000) })
+  await flushAct(() => reactClick(button(game.study.next)!))
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(readText(container)).not.toContain("Second?")
+  await flushAct(finishCheck)
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+  expect(readText(container)).toContain("Second?")
+})
+
 it("waits for fresh study permission before revealing the next solution", async () => {
   const quiz = { subject: "Demo", questions: [{ question: "First?" }, { question: "Second?", correct: 42 }] }
   let finishCheck!: (response: Response) => void

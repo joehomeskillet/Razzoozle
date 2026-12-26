@@ -1353,6 +1353,8 @@
     "deleted": "Modello eliminato",
     "createError": "Impossibile creare il modello.",
     "saveError": "Impossibile salvare il modello.",
+    "conflictTitle": "Il modello è stato modificato",
+    "conflictDescription": "Se ricarichi, perderai le modifiche non salvate.",
     "deleteError": "Impossibile eliminare il modello.",
     "quizTitle": "Titolo del quiz"
   },

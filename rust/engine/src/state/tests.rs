@@ -677,7 +677,7 @@ mod tests {
         advance_round(&mut state, 1, 0, 100, 300);
 
         // Build recap
-        let recap = state.build_manager_recap();
+        let recap = state.build_manager_recap(false);
 
         // Verify superlatives were generated (should have fastest_finger at minimum)
         assert!(
@@ -701,7 +701,7 @@ mod tests {
         state.show_question(0).unwrap();
         advance_round(&mut state, 1, 1, 100, 100);
 
-        let recap = state.build_manager_recap();
+        let recap = state.build_manager_recap(false);
         assert!(!recap.superlatives.iter().any(|award| matches!(
             award.key,
             SuperlativeKey::FastestFinger
@@ -730,7 +730,7 @@ mod tests {
                     .map(|(index, correct, total)| (index, QuestionStat { correct, total })),
             );
 
-            let recap = state.build_manager_recap();
+            let recap = state.build_manager_recap(false);
             let question = recap.hardest_question.unwrap();
             assert_eq!(question.question_index, 1);
             assert_eq!(question.correct_pct, 40.0);
@@ -787,7 +787,7 @@ mod tests {
         );
 
         // Verify that MostAchievements superlative is present
-        let recap = state.build_manager_recap();
+        let recap = state.build_manager_recap(false);
         let has_most_achievements = recap.superlatives.iter().any(|s| {
             s.key == razzoozle_protocol::results_display::SuperlativeKey::MostAchievements
         });
