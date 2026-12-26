@@ -61,7 +61,7 @@ export type SoloPhase =
 // rust/server/src/http/solo.rs) — the run is over, nothing to retry.
 // "network" means the request never got a server answer at all — unlike a
 // rejection, trying again may succeed.
-export type SubmitErrorReason = "deadline" | "attemptLimit" | "other"
+export type SubmitErrorReason = "deadline" | "attemptLimit" | "assignmentOpen" | "other"
 export type SubmitError =
   | { kind: "rejected"; reason: SubmitErrorReason; status?: number }
   | { kind: "network" }
@@ -75,6 +75,14 @@ export const SOLO_SCORE_TIMEOUT_MS = 15_000
 
 // check-answer is not a score. Past this the player keeps the entry and retries.
 export const SOLO_CHECK_ANSWER_TIMEOUT_MS = 5_000
+
+// The quiz is handed out as an assignment, so free play is closed until that ends.
+const ASSIGNMENT_OPEN = "errors:assignments.assignment_open"
+
+/** Reads the body, but only of a 403. Every other response stays untouched. */
+async function isAssignmentOpen(res: Response) {
+  return res.status === 403 && (await res.text().catch(() => "")) === "assignment_open"
+}
 
 export type CheckAnswerOutcome = "scored" | "retryable" | "ignored"
 
@@ -433,6 +441,9 @@ function isRejectedSubmission(error: SubmitError | null): error is RejectedSubmi
   return error?.kind === "rejected" && error.status !== undefined && isFinalRejection(error.status)
 }
 
+const rejectionError = (rejection?: RejectedSubmission) =>
+  rejection?.reason === "assignmentOpen" ? ASSIGNMENT_OPEN : null
+
 // A finished run resumed from older storage may hold a name the server refuses.
 // The page asks for a new one before finishGame sends the score.
 export function needsNameCorrection(
@@ -575,7 +586,9 @@ export const useSoloStore = create<SoloState>((set, get) => ({
       const res = signal ? await request(url, { signal }) : await request(url)
       if (isStaleLoad()) return
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
+        const body = (await isAssignmentOpen(res))
+          ? { error: ASSIGNMENT_OPEN }
+          : await res.json().catch(() => ({}))
         if (isStaleLoad()) return
         set({
           phase: "idle",
@@ -630,6 +643,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
       mode: "ranked",
       assignmentId,
       phase: "finished",
+      error: rejectionError(pending?.submitError),
       scoreSent: sent !== null,
     })
     return true
@@ -684,25 +698,12 @@ export const useSoloStore = create<SoloState>((set, get) => ({
       })
       if (isStaleAnswer()) return "ignored"
       if (!res.ok) {
-        // 5xx, a timeout, a rate limit and transport failures are not a verdict.
-        if (!isFinalRejection(res.status)) return "retryable"
-        set((s) => ({
-          lastResult: { correct: false, points: 0 },
-          lastAchievements: [],
-          streak: 0,
-          answers: [
-            ...s.answers,
-            {
-              questionIndex: currentIndex,
-              correct: false,
-              points: 0,
-              achievements: [],
-              ...payload,
-            },
-          ],
-          phase: "result",
-        }))
-        return "scored"
+        const assignmentOpen = await isAssignmentOpen(res)
+        if (isStaleAnswer()) return "ignored"
+        // An error response is never a verdict. Only the assignment ends the run here.
+        if (!assignmentOpen) return "retryable"
+        set({ error: ASSIGNMENT_OPEN })
+        return "ignored"
       }
       const result = (await res.json()) as SoloCheckAnswerResponse
       if (isStaleAnswer()) return "ignored"
@@ -878,11 +879,13 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         const bodyText =
           typeof res.text === "function" ? await res.text().catch(() => "") : ""
         const lower = bodyText.toLowerCase()
-        const reason: SubmitErrorReason = lower.includes("deadline")
-          ? "deadline"
-          : lower.includes("attempt")
-            ? "attemptLimit"
-            : "other"
+        const reason: SubmitErrorReason = res.status === 403 && bodyText === "assignment_open"
+          ? "assignmentOpen"
+          : lower.includes("deadline")
+            ? "deadline"
+            : lower.includes("attempt")
+              ? "attemptLimit"
+              : "other"
         const rejection: RejectedSubmission = { kind: "rejected", reason, status: res.status }
         if (isFinalRejection(res.status)) {
           // A rejected run only needs its recap and raw answers. This also
@@ -891,7 +894,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
           if (!savePendingScore(rejected)) storeSoloProgress(rejected)
         }
         if (isStaleFinish()) return
-        set({ submitError: rejection, isSubmittingScore: false })
+        set({ submitError: rejection, error: rejectionError(rejection), isSubmittingScore: false })
       }
     } catch {
       if (isStaleFinish()) return
@@ -915,7 +918,8 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     const myRunSeq = runSeq
     try {
       const url = `/api/quizz/${encodeURIComponent(id)}/practice-score`
-      await fetch(url, {
+      // The owner may practise a handed-out quiz, so the server has to know them.
+      const res = await fetchWithAuth(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -930,8 +934,9 @@ export const useSoloStore = create<SoloState>((set, get) => ({
           })),
         }),
       })
+      const assignmentOpen = await isAssignmentOpen(res)
       if (runSeq !== myRunSeq || get().quizzId !== startQuizzId) return
-      set({ leaderboard: [] })
+      set({ leaderboard: [], error: assignmentOpen ? ASSIGNMENT_OPEN : null })
     } catch {
       // non-fatal
     }

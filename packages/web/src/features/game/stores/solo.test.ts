@@ -5,10 +5,12 @@
 // lands unlinked to its assignment. Stub the global fetch (vi.stubGlobal) per
 // case, same pattern as features/theme/apply.test.ts.
 
+import examples from "@razzoozle/common/contracts/assignment-examples.json"
 import type { SoloQuestion } from "@razzoozle/common/types/game"
 import { playerNameScalarLength } from "@razzoozle/common/validators/storedName"
 import { soloScoreSubmitValidator } from "@razzoozle/common/validators/solo"
 import { getSoloSubmitErrorContent } from "@razzoozle/web/features/game/components/solo/soloSubmitError"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { SOLO_CHECK_ANSWER_TIMEOUT_MS, SOLO_SCORE_TIMEOUT_MS, useSoloStore } from "./solo"
 
@@ -30,6 +32,12 @@ function createDeferred<T>() {
     reject = rej
   })
   return { promise, resolve, reject }
+}
+
+// Free play answers this while the quiz is handed out as an assignment.
+const assignmentOpen = () => {
+  const { status, body } = examples.solo.errors.find(({ code }) => code === "assignment_open")!
+  return new Response(body, { status })
 }
 
 afterEach(() => {
@@ -826,6 +834,22 @@ describe("useSoloStore pending score", () => {
     expect((await reload("assign-1")).getState().resumePendingScore("quiz-a")).toBe(true)
   })
 
+  it("still names the assignment after a reload", async () => {
+    const fetchMock = vi.fn()
+    await finishOffline(fetchMock)
+    fetchMock.mockResolvedValueOnce(assignmentOpen())
+    let store = await reload()
+    store.getState().resumePendingScore("quiz-a")
+    await store.getState().finishGame("quiz-a")
+
+    store = await reload()
+    expect(store.getState().resumePendingScore("quiz-a")).toBe(true)
+    expect(store.getState()).toMatchObject({
+      phase: "finished", totalPoints: 700, error: "errors:assignments.assignment_open",
+      submitError: { kind: "rejected", reason: "assignmentOpen", status: 403 },
+    })
+  })
+
   it("continues a newer run first and keeps a finally rejected score until discarded", async () => {
     const fetchMock = vi.fn()
     const storage = await finishOffline(fetchMock)
@@ -938,6 +962,55 @@ describe("useSoloStore.loadQuiz stale-response guards", () => {
     deferred.reject(new DOMException("Aborted", "AbortError"))
     await loadPromise
 
+    expect(useSoloStore.getState().error).toBeNull()
+  })
+})
+
+describe("useSoloStore while the quiz is handed out as an assignment", () => {
+  it.each(["ranked", "practice"] as const)("names the reason when a %s run cannot load", async (mode) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(assignmentOpen()))
+    await useSoloStore.getState().loadQuiz("quiz-a", undefined, mode)
+    expect(useSoloStore.getState()).toMatchObject({ phase: "idle", error: "errors:assignments.assignment_open" })
+  })
+
+  it("keeps the general message for every other refusal", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("Quiz not found", { status: 404 })))
+    await useSoloStore.getState().loadQuiz("quiz-a")
+    expect(useSoloStore.getState().error).toBe("errors:game.statusError")
+  })
+
+  it.each([["ranked", "finishGame"], ["practice", "finishPractice"]] as const)(
+    "keeps the finished %s run on show",
+    async (mode, finish) => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(assignmentOpen()))
+      const answers = [{ questionIndex: 0, correct: true, points: 700, achievements: [], answerId: 1 }]
+      useSoloStore.setState({ quizzId: "quiz-a", mode, phase: "finished", playerName: "Alex", totalPoints: 700, answers })
+      await useSoloStore.getState()[finish]("quiz-a")
+      expect(useSoloStore.getState()).toMatchObject({
+        phase: "finished", totalPoints: 700, answers, error: "errors:assignments.assignment_open",
+      })
+    },
+  )
+
+  it("tells the server who practises, so that the owner is let through", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ leaderboard: [] }))
+    vi.stubGlobal("fetch", fetchMock)
+    useManagerStore.setState({ token: "owner-token" })
+    useSoloStore.setState({ quizzId: "quiz-a", mode: "practice", phase: "finished", playerName: "Alex" })
+    await useSoloStore.getState().finishPractice("quiz-a")
+    useManagerStore.setState({ token: null })
+    expect(new Headers(fetchMock.mock.lastCall![1].headers).get("Authorization")).toBe("Bearer owner-token")
+  })
+
+  it("ignores the refusal of a practice run that was left meanwhile", async () => {
+    const body = createDeferred<string>()
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 403, text: () => body.promise }))
+    useSoloStore.setState({ quizzId: "quiz-a", mode: "practice", phase: "finished", playerName: "Alex" })
+    const sending = useSoloStore.getState().finishPractice("quiz-a")
+    await Promise.resolve()
+    useSoloStore.getState().reset()
+    body.resolve("assignment_open")
+    await sending
     expect(useSoloStore.getState().error).toBeNull()
   })
 })
@@ -1129,25 +1202,25 @@ describe("useSoloStore.submitAnswer check-answer transport failures", () => {
     expect(useSoloStore.getState()).toMatchObject({ phase: "question", answers: [] })
   })
 
-  it("still scores a 4xx check-answer as a wrong domain answer", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(new Response("bad request", { status: 400 })),
-    )
+  it.each([400, 403, 404, 422])("never scores an answer the server refused with HTTP %i", async (status) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("refused", { status })))
     armStreak()
 
-    const outcome = await useSoloStore.getState().submitAnswer("quiz-a", { answerId: 1 })
-
-    expect(outcome).toBe("scored")
+    expect(await useSoloStore.getState().submitAnswer("quiz-a", { answerId: 1 })).toBe("retryable")
     expect(useSoloStore.getState()).toMatchObject({
-      phase: "result",
-      streak: 0,
-      totalPoints: 100,
-      lastResult: { correct: false, points: 0 },
+      phase: "answering", streak: 4, totalPoints: 100, answers: [], lastResult: null, error: null,
     })
-    expect(useSoloStore.getState().answers).toEqual([
-      expect.objectContaining({ questionIndex: 0, correct: false, points: 0, answerId: 1 }),
-    ])
+  })
+
+  it("stops without a verdict when the quiz is handed out as an assignment", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(assignmentOpen()))
+    armStreak()
+
+    expect(await useSoloStore.getState().submitAnswer("quiz-a", { answerId: 1 })).toBe("ignored")
+    expect(useSoloStore.getState()).toMatchObject({
+      phase: "answering", currentIndex: 0, streak: 4, totalPoints: 100, answers: [], lastResult: null,
+      error: "errors:assignments.assignment_open",
+    })
   })
 
   it("aborts check-answer after 5s and does not score it", async () => {
