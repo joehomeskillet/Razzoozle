@@ -129,6 +129,18 @@ Chaque joueur choisit ou génère un avatar avant de se joindre :
 <img src="docs/screenshots/avatar.webp" width="420" alt="Écran de sélection d'avatar avec options de style DiceBear et option de téléchargement" />
 </div>
 
+### Devoirs pour une classe
+
+Distribue un quiz à une classe avec une date limite et un nombre d’essais. Les élèves choisissent leur nom, saisissent leur code PIN en emojis et peuvent s’arrêter puis reprendre plus tard. Les solutions apparaissent après la date limite :
+
+<div align="center">
+
+| Élève | Enseignant |
+| :---: | :---: |
+| <img src="docs/screenshots/assignment-child.webp" width="240" alt="Liste des noms et code PIN en emojis sur un téléphone" /> | <img src="docs/screenshots/assignment-report.webp" width="480" alt="Résultats d’un devoir avec l’état et le score de chaque élève" /> |
+
+</div>
+
 ---
 
 ## Cockpit de thématisation animateur

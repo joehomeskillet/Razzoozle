@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Fixed
 
 - Deleting classes, students or accounts at the same moment as a child's answer no longer ends in a database deadlock.
+- An update no longer reloads the console while a dialog is open.
 
 ### Security
 

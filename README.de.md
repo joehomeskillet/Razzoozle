@@ -129,6 +129,18 @@ Jeder Spieler wählt oder generiert einen Avatar vor dem Beitreten:
 <img src="docs/screenshots/avatar.webp" width="420" alt="Avatar-Auswahlbildschirm mit DiceBear-Stil-Optionen und Upload-Option" />
 </div>
 
+### Aufträge an Klassen
+
+Teile ein Quiz mit Abgabefrist und Anzahl Versuche an eine Klasse aus. Die Kinder wählen ihren Namen, tippen ihre Emoji-PIN und können unterbrechen und später weitermachen. Die Lösungen erscheinen nach der Frist:
+
+<div align="center">
+
+| Kind | Lehrperson |
+| :---: | :---: |
+| <img src="docs/screenshots/assignment-child.webp" width="240" alt="Namensliste und Emoji-PIN auf dem Handy" /> | <img src="docs/screenshots/assignment-report.webp" width="480" alt="Auswertung eines Auftrags mit Stand und Punktzahl je Kind" /> |
+
+</div>
+
 ---
 
 ## Moderator-Design-Cockpit
