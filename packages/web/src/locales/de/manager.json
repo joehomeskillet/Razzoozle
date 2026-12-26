@@ -348,10 +348,12 @@
       "heading": "Verwendet in",
       "empty": "Noch nicht verwendet",
       "questionLabel": "Frage {{index}}: {{label}}",
-      "deleteWarning": "Wird in 1 Frage verwendet — Löschen entfernt es dort nicht automatisch.",
-      "deleteWarning_other": "Wird in {{count}} Fragen verwendet — Löschen entfernt es dort nicht automatisch.",
-      "count": "Wird in 1 Frage verwendet",
-      "count_other": "Wird in {{count}} Fragen verwendet"
+      "deleteWarning": "1 Verwendung. Beim Löschen bleiben die Verweise bestehen, das Medium fehlt dort.",
+      "deleteWarning_other": "{{count}} Verwendungen. Beim Löschen bleiben die Verweise bestehen, das Medium fehlt dort.",
+      "count": "1 Verwendung",
+      "count_other": "{{count}} Verwendungen",
+      "restricted": "Weitere Verwendungen ohne Zugriff: {{count}}",
+      "revision": "Designverlauf"
     },
     "usageBadge": "{{count}}×",
     "unsupported": "{{name}}: Format nicht unterstützt (PNG, JPEG, WebP, MP3, WAV, OGG)"

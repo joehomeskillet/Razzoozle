@@ -15,6 +15,7 @@ import {
 import { EmptyState } from "@razzoozle/web/features/manager/components/console"
 import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
+import { mergeSubmissions } from "@razzoozle/web/features/manager/hooks/useManagerConfig"
 import { CheckCircle2, Inbox, XCircle } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
@@ -71,7 +72,7 @@ const ConfigSubmissions = () => {
   useEvent(
     EVENTS.MANAGER.SUBMISSIONS_DATA,
     useCallback((subs: Submission[]) => {
-      setFull(subs)
+      setFull((current) => mergeSubmissions(current, subs))
     }, []),
   )
 

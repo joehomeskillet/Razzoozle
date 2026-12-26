@@ -17,7 +17,63 @@ use uploads::{register_upload_background, register_upload_sound};
 
 use super::super::HandlerCtx;
 use super::public;
-use socketioxide::extract::SocketRef;
+use serde_json::Value;
+use socketioxide::extract::{AckSender, Data, SocketRef};
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex};
+use tokio::sync::OnceCell;
+
+pub(crate) async fn quiz_theme(
+    pool: &Option<sqlx::PgPool>,
+    quiz_id: &str,
+    theme_id: &str,
+) -> Option<Value> {
+    // The quiz editor accepts a string ID. Enforce template visibility on the server.
+    let theme = sqlx::query_scalar::<_, Value>(
+        "SELECT t.theme FROM themes t JOIN quizzes q ON q.id = $1
+         WHERE t.id = $2 AND t.id <> 'active' AND t.name IS NOT NULL
+           AND (t.owner_id = q.owner_id OR EXISTS
+                (SELECT FROM users WHERE id = q.owner_id AND role = 'admin'))",
+    )
+    .bind(quiz_id)
+    .bind(theme_id)
+    .fetch_optional(pool.as_ref()?)
+    .await
+    .ok()??;
+    validate_theme(&theme).ok()?;
+    Some(theme)
+}
+
+// Pin the template at the first stage load. Later joins must see the same design
+// even if the editor has since changed the quiz or replaced the template.
+type GameThemes = HashMap<String, Arc<OnceCell<Option<Value>>>>;
+static GAME_THEMES: LazyLock<Mutex<GameThemes>> = LazyLock::new(Mutex::default);
+
+async fn game_theme(ctx: &HandlerCtx, id: String) -> Option<Value> {
+    let (cell, quiz_id, theme_id) = {
+        let registry = ctx.registry.read().await;
+        let game = registry.get_game_by_id(&id)?;
+        let game = game.lock().ok()?;
+        let theme_id = game
+            .engine
+            .quiz
+            .theme_id
+            .as_ref()
+            .filter(|s| !s.is_empty())?;
+        let mut themes = GAME_THEMES.lock().ok()?;
+        if !themes.contains_key(&id) {
+            themes.retain(|key, _| registry.get_game_by_id(key).is_some());
+        }
+        (
+            themes.entry(id).or_default().clone(),
+            game.quiz_id.clone(),
+            theme_id.clone(),
+        )
+    };
+    cell.get_or_init(|| quiz_theme(&ctx.db_pool, &quiz_id, &theme_id))
+        .await
+        .clone()
+}
 
 /// Simple base64 decoder (no external dependency)
 pub(crate) fn decode_base64(s: &str) -> Result<Vec<u8>, String> {
@@ -50,9 +106,109 @@ pub(crate) fn decode_base64(s: &str) -> Result<Vec<u8>, String> {
 }
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
+    socket.on("game:theme", {
+        let ctx = ctx.clone();
+        move |Data(id): Data<String>, ack: AckSender| {
+            let ctx = ctx.clone();
+            async move {
+                ack.send(&(game_theme(&ctx, id).await,)).ok();
+            }
+        }
+    });
     register_set_theme(socket, ctx.clone());
     register_set_skeleton_asset(socket, ctx.clone());
     register_reset_skeleton(socket, ctx.clone());
     register_upload_background(socket, ctx.clone());
     register_upload_sound(socket, ctx.clone());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+    use razzoozle_protocol::quizz::Quizz;
+    use serde_json::json;
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn r93h_game_theme_pins_the_template_from_the_games_quiz() {
+        let pool = crate::db::test_config_pg_pool().await;
+        sqlx::raw_sql(
+            "CREATE TEMP TABLE quizzes (LIKE public.quizzes INCLUDING DEFAULTS);
+            INSERT INTO quizzes (id,owner_id) VALUES ('map',7),('foreign',-99);
+            CREATE TEMP TABLE themes (LIKE public.themes INCLUDING ALL);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let mut theme = public::get_default_theme();
+        theme["appTitle"] = json!("Map");
+        let db = Some(pool.clone());
+        crate::db::upsert_theme_template(&db, "world", "World", &theme, Some(7), None)
+            .await
+            .unwrap();
+        assert!(quiz_theme(&db, "foreign", "world").await.is_none());
+        let (client, socket, mut ctx, server) =
+            connect_with_role(7, "user", "play", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        ctx.db_pool = db;
+        let id = {
+            let mut registry = ctx.registry.write().await;
+            registry.quizzes.insert(
+                "map".into(),
+                Quizz {
+                    subject: "Map".into(),
+                    questions: vec![],
+                    archived: None,
+                    theme_id: Some("world".into()),
+                },
+            );
+            let game = registry
+                .create_game(
+                    socket.id.to_string(),
+                    Some("map".into()),
+                    "play".into(),
+                    Some(7),
+                    false,
+                    json!({}),
+                    None,
+                )
+                .unwrap();
+            game.0
+        };
+        let state = crate::http::AppState {
+            registry: ctx.registry.clone(),
+            db_pool: ctx.db_pool.clone(),
+            io: ctx.io.clone(),
+        };
+        let solo = || {
+            crate::http::solo::handle_solo_theme(
+                Default::default(),
+                axum::extract::ConnectInfo("127.0.0.1:12345".parse().unwrap()),
+                axum::extract::Path("map".into()),
+                axum::extract::State(state.clone()),
+            )
+        };
+        assert_eq!(solo().await.unwrap().0.unwrap()["appTitle"], "Map");
+        ctx.registry
+            .write()
+            .await
+            .quizzes
+            .get_mut("map")
+            .unwrap()
+            .theme_id = None;
+        assert!(solo().await.unwrap().0.is_none());
+        register(&socket, ctx);
+        for _ in 0..2 {
+            client.emit_with_ack("game:theme", Some(json!(id))).await;
+            let packet = client.poll_packets().await;
+            let reply: serde_json::Value =
+                serde_json::from_str(packet.strip_prefix("431").unwrap()).unwrap();
+            assert_eq!(reply[0]["appTitle"], "Map");
+            sqlx::query("DELETE FROM themes")
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    }
 }

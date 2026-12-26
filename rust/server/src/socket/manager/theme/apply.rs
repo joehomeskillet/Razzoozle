@@ -76,6 +76,7 @@ pub async fn apply_theme(
     clamp_skeleton_flags(&mut theme, Path::new("config/theme"));
 
     // Capture current theme and save as revision BEFORE overwriting
+    let mut revisions = db::list_theme_revisions(&ctx.db_pool).await;
     if let Some(current_theme) = load_current_theme() {
         if let Err(e) = save_theme_revision(current_theme, ctx).await {
             return Err(format!("Revision save failed: {}", e));
@@ -110,6 +111,16 @@ pub async fn apply_theme(
     // save — just log it and continue.
     if let Err(e) = db::upsert_theme(&ctx.db_pool, &theme).await {
         eprintln!("apply_theme — DB mirror failed (non-fatal): {}", e);
+    } else if let (Some(pool), Some(oldest)) = (&ctx.db_pool, revisions.pop()) {
+        // The revision limit can retire the oldest snapshot only after a successful save.
+        match db::delete_retired_backgrounds(pool, &oldest).await {
+            Ok(files) => {
+                for name in files {
+                    let _ = fs::remove_file(Path::new("config/media/backgrounds").join(name));
+                }
+            }
+            Err(e) => tracing::warn!("Could not clean up retired backgrounds: {e}"),
+        }
     }
 
     Ok(theme)

@@ -2,49 +2,74 @@ use razzoozle_protocol::media_usage::MediaUsageEntry;
 use sqlx::PgPool;
 use std::collections::HashMap;
 
-/// Get media usage mapping from all quizzes.
-/// Returns HashMap<media_url, Vec<MediaUsageEntry>> for all questions with media.
-/// Includes archived quizzes. A failed query leaves the usage unknown.
+#[derive(Debug, serde::Serialize)]
+struct Usage {
+    #[serde(flatten)]
+    entry: MediaUsageEntry,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
+}
+
+// A reference survives edits to the original quiz. Count each question or design slot,
+// including archived quizzes and the revisions that can still be restored.
+const MEDIA_REFERENCES: &str = r#"
+    WITH sources(kind, id, title, questions, visible) AS (
+        SELECT 'quiz', id, subject, questions, owner_id = $1 FROM quizzes
+        UNION ALL SELECT 'assignment', id, quiz_subject, questions, owner_id = $1 FROM assignments
+        UNION ALL SELECT 'result', id, subject, questions, owner_id = $1 FROM game_results
+        UNION ALL SELECT 'catalog', id, '', jsonb_build_array(question), owner_id = $1 OR is_global FROM catalog_entries
+        UNION ALL SELECT 'submission', id, '', jsonb_build_array(question), owner_id = $1 FROM submissions
+    ), designs(kind, id, title, data, visible) AS (
+        SELECT 'design', id, name, theme, owner_id = $1 OR id = 'active' FROM themes
+        UNION ALL SELECT 'revision', id::text, '', theme_snapshot->'theme', false FROM theme_revisions
+    ), refs AS (
+        SELECT kind, id, title, obj->>'question' AS label, (ord - 1)::int AS idx,
+               obj->'media'->>'url' AS url, visible
+        FROM sources, jsonb_array_elements(CASE WHEN jsonb_typeof(questions) = 'array'
+            THEN questions ELSE '[]'::jsonb END) WITH ORDINALITY AS elem(obj, ord)
+        WHERE obj->'media'->>'url' IS NOT NULL
+        UNION ALL
+        SELECT kind, id, title, '', 0, asset #>> '{}', visible
+        FROM designs, jsonb_path_query(data, 'strict $.** ? (@.type() == "string")') asset
+        WHERE asset #>> '{}' LIKE '/media/%'
+    )"#;
+
 async fn get_media_usage_batch(
     pool: &PgPool,
-) -> Result<HashMap<String, Vec<MediaUsageEntry>>, String> {
-    let usage_with_urls: Vec<(String, String, String, i32, String)> = match sqlx::query_as(
-        "SELECT q.id, COALESCE(q.subject,''), COALESCE(obj->>'question',''), \
-                (ord - 1)::int4 AS question_index, \
-                obj->'media'->>'url' AS media_url \
-         FROM quizzes q, \
-              jsonb_array_elements(CASE WHEN jsonb_typeof(q.questions) = 'array' \
-                                        THEN q.questions ELSE '[]'::jsonb END) \
-              WITH ORDINALITY AS elem(obj, ord) \
-         WHERE obj->'media'->>'url' IS NOT NULL \
-         ORDER BY q.id, ord",
-    )
-    .fetch_all(pool)
-    .await
-    {
-        Ok(rows) => rows,
-        Err(e) => {
-            tracing::warn!("Failed to fetch media usage from quizzes: {}", e);
-            return Err("errors:media.loadFailed".to_string());
-        }
-    };
-
-    let mut usage_map: HashMap<String, Vec<MediaUsageEntry>> = HashMap::new();
-
-    for (quiz_id, quiz_title, question_label, question_index, media_url) in usage_with_urls {
-        // Truncate question_label to 80 chars using safe UTF-8 iteration
-        let truncated_label: String = question_label.chars().take(80).collect();
-
+    me: Option<i64>,
+) -> Result<HashMap<String, Vec<Usage>>, String> {
+    let query = format!(
+        "{MEDIA_REFERENCES}
+         SELECT url, CASE WHEN $1::bigint IS NULL OR visible THEN kind ELSE 'restricted' END,
+                id, COALESCE(title,''), COALESCE(label,''), idx FROM refs ORDER BY kind, id, idx"
+    );
+    let rows = sqlx::query_as::<_, (String, String, String, String, String, i32)>(&query)
+        .bind(me)
+        .fetch_all(pool)
+        .await
+        .map_err(|e| {
+            tracing::warn!("Failed to fetch media usage: {}", e);
+            "errors:media.loadFailed".to_string()
+        })?;
+    let mut usage_map: HashMap<String, Vec<Usage>> = HashMap::new();
+    for (url, kind, id, title, label, index) in rows {
+        // Keep the four required fields for cached clients, even for count-only entries.
+        let visible = kind != "restricted";
         let entry = MediaUsageEntry {
-            quiz_id,
-            quiz_title,
-            question_index: question_index as u32,
-            question_label: truncated_label,
+            quiz_id: if visible { id } else { String::new() },
+            quiz_title: if visible { title } else { String::new() },
+            question_index: if visible { index as u32 } else { 0 },
+            question_label: if visible {
+                label.chars().take(80).collect()
+            } else {
+                String::new()
+            },
         };
-
-        usage_map.entry(media_url).or_default().push(entry);
+        usage_map.entry(url).or_default().push(Usage {
+            entry,
+            kind: (kind != "quiz").then_some(kind),
+        });
     }
-
     Ok(usage_map)
 }
 
@@ -145,7 +170,7 @@ pub async fn get_media_list(
     let label_map = super::labels::get_media_label_ids_batch(pool, &media_ids).await;
 
     // Batch-fetch media usage for all media items in one query
-    let usage_map = get_media_usage_batch(pool_ref).await?;
+    let usage_map = get_media_usage_batch(pool_ref, me).await?;
 
     let mut result = Vec::new();
 
@@ -265,35 +290,25 @@ pub async fn delete_media_asset(pool: &Option<PgPool>, id: &str, me: Option<i64>
     }
 }
 
-/// Delete media assets by slot prefix (theme uploads cleanup).
-/// Deletes media_assets rows where filename LIKE '<slot>-%' AND source = $source.
-/// Returns Ok(rows_affected).
-/// `me`: None = admin/unguarded; Some(id) = only that owner's rows.
-pub async fn delete_media_assets_by_slot(
-    pool: &Option<PgPool>,
-    slot: &str,
-    source: &str,
-    me: Option<i64>,
-) -> Result<u64, String> {
-    let pool = match pool {
-        Some(p) => p,
-        None => return Ok(0),
-    };
-
-    let pattern = format!("{}-%", slot);
-    let result = sqlx::query(
-        "DELETE FROM media_assets \
-         WHERE filename LIKE $1 AND source = $2 \
-           AND ($3::bigint IS NULL OR owner_id = $3)",
-    )
-    .bind(&pattern)
-    .bind(source)
-    .bind(me)
-    .execute(pool)
+/// Only reclaim uploads from a retired revision. Other files may be unsaved drafts.
+pub async fn delete_retired_backgrounds(
+    pool: &PgPool,
+    revision: &serde_json::Value,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(&format!(
+        "{MEDIA_REFERENCES}
+         DELETE FROM media_assets m WHERE source = 'theme' AND category = 'backgrounds'
+           AND url = '/media/backgrounds/' || filename
+           AND filename ~ '^(logo|auth|managerGame|playerGame)-[a-z0-9-]+[.](png|jpg|webp)$'
+           AND url IN ($2::jsonb->>'logo', $2->'backgrounds'->>'auth',
+                       $2->'backgrounds'->>'managerGame', $2->'backgrounds'->>'playerGame')
+           AND NOT EXISTS (SELECT FROM refs WHERE refs.url = m.url)
+         RETURNING filename"
+    ))
+    .bind(None::<i64>)
+    .bind(&revision["theme"])
+    .fetch_all(pool)
     .await
-    .map_err(|e| e.to_string())?;
-
-    Ok(result.rows_affected())
 }
 
 /// Get media assets with url and data for hydration.
@@ -424,6 +439,54 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn r93h_media_usage_counts_snapshots_and_hides_foreign_details() {
+        let pool = crate::db::test_config_pg_pool().await;
+        sqlx::raw_sql(
+            r#"CREATE TEMP TABLE media_assets (LIKE public.media_assets INCLUDING DEFAULTS);
+            INSERT INTO media_assets (id,filename,url,size,type,category,source,uploaded_at,owner_id)
+                VALUES ('img','map.png','/media/questions/map.png',1,'image','questions','upload',now(),11);
+            CREATE TEMP TABLE quizzes (id text, subject text, questions jsonb, owner_id bigint);
+            INSERT INTO quizzes VALUES ('private','Private title','[{},{"question":"Secret?", "media":{"url":"/media/questions/map.png"}}]',22);
+            CREATE TEMP TABLE assignments (id text, quiz_subject text, questions jsonb, owner_id bigint);
+            INSERT INTO assignments SELECT 'a','Map',questions,11 FROM quizzes;
+            CREATE TEMP TABLE game_results (id text, subject text, questions jsonb, owner_id bigint);
+            INSERT INTO game_results SELECT 'g','Result',questions,11 FROM quizzes;
+            CREATE TEMP TABLE catalog_entries (id text, question jsonb, owner_id bigint, is_global boolean);
+            INSERT INTO catalog_entries SELECT 'c',questions->1,22,true FROM quizzes;
+            CREATE TEMP TABLE submissions (id text, question jsonb, owner_id bigint);
+            INSERT INTO submissions SELECT 's',questions->1,11 FROM quizzes;
+            CREATE TEMP TABLE themes (id text, name text, theme jsonb, owner_id bigint);
+            INSERT INTO themes VALUES ('active',NULL,'{"logo":"/media/questions/map.png"}',NULL),
+                ('tpl','Private design','{"backgrounds":{"auth":"/media/questions/map.png"}}',22);
+            CREATE TEMP TABLE theme_revisions (id int, theme_snapshot jsonb);
+            INSERT INTO theme_revisions VALUES (1,'{"theme":{"sounds":{"show":"/media/questions/map.png"}}}');"#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let pool = Some(pool);
+        let list = get_media_list(&pool, Some(11), 11, None).await.unwrap();
+        let usage = list[0]["usage"].as_array().unwrap();
+        assert_eq!(usage.len(), 8);
+        assert!(!list[0].to_string().to_lowercase().contains("private"));
+        let restricted = usage
+            .iter()
+            .filter(|entry| entry["kind"] == "restricted")
+            .collect::<Vec<_>>();
+        assert_eq!(restricted.len(), 3);
+        assert!(restricted.iter().all(|entry| entry["quizId"] == ""
+            && entry["questionLabel"] == ""
+            && entry["questionIndex"] == 0));
+        let admin = get_media_list(&pool, None, 11, None).await.unwrap();
+        let usage = admin[0]["usage"].as_array().unwrap();
+        assert_eq!(usage.len(), 8);
+        assert!(usage
+            .iter()
+            .any(|entry| entry["quizTitle"] == "Private title"));
+    }
+
+    #[tokio::test]
     #[ignore] // Runs only against a disposable TEST_DATABASE_URL.
     async fn media_usage_reads_arrays_alongside_legacy_non_arrays() {
         let pool = sqlx::postgres::PgPoolOptions::new()
@@ -431,10 +494,12 @@ mod tests {
             .connect(&crate::migrate::tests::test_database_url())
             .await
             .unwrap();
-        sqlx::query("CREATE TEMP TABLE quizzes (id text, subject text, questions jsonb)")
-            .execute(&pool)
-            .await
-            .unwrap();
+        sqlx::query(
+            "CREATE TEMP TABLE quizzes (id text, subject text, questions jsonb, owner_id bigint)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
         sqlx::query(
             r#"INSERT INTO quizzes (id, questions) VALUES
                 ('object', '{"media":{"url":"/media/ignored.png"}}'),
@@ -445,33 +510,27 @@ mod tests {
         .await
         .unwrap();
 
-        let usage = get_media_usage_batch(&pool).await.unwrap();
-        assert_eq!(usage.len(), 1);
+        let usage = get_media_usage_batch(&pool, None).await.unwrap();
+        assert!(!usage.contains_key("/media/ignored.png"));
         let entries = &usage["/media/used.png"];
         assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].quiz_id, "valid");
-        assert_eq!(entries[0].question_index, 1);
-        assert_eq!(entries[0].question_label, "Picture?");
+        assert_eq!(entries[0].entry.quiz_id, "valid");
+        assert_eq!(entries[0].entry.question_index, 1);
+        assert_eq!(entries[0].entry.question_label, "Picture?");
     }
 
     #[tokio::test]
     async fn unreadable_quiz_usage_does_not_look_like_no_references() {
         let pool = crate::socket::test_support::closed_pool().await.unwrap();
         assert_eq!(
-            get_media_usage_batch(&pool).await.unwrap_err(),
+            get_media_usage_batch(&pool, None).await.unwrap_err(),
             "errors:media.loadFailed"
         );
     }
 
     #[tokio::test]
-    async fn delete_without_pool_returns_false_or_zero() {
+    async fn delete_without_pool_returns_false() {
         assert!(!super::delete_media_asset(&None, "id", Some(1)).await);
-        assert_eq!(
-            super::delete_media_assets_by_slot(&None, "auth", "theme", Some(1))
-                .await
-                .unwrap(),
-            0
-        );
     }
 
     #[test]

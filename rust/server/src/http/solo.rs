@@ -416,6 +416,34 @@ pub async fn handle_get_quizzes(
     Json(listed)
 }
 
+// A resumed run skips the questions endpoint. Keep its design available separately.
+pub async fn handle_solo_theme(
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Path(quiz_id): Path<String>,
+    axum::extract::State(state): axum::extract::State<AppState>,
+) -> Result<Json<Option<serde_json::Value>>, (StatusCode, String)> {
+    safe_asset_id(&quiz_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    if !super::RATE_LIMITER.check_solo_rate(&super::request_throttle_key(addr, &headers)) {
+        return Err((StatusCode::TOO_MANY_REQUESTS, "Rate limit exceeded".into()));
+    }
+    let theme_id = state
+        .registry
+        .read()
+        .await
+        .quizzes
+        .get(&quiz_id)
+        .and_then(|quiz| quiz.theme_id.clone())
+        .filter(|id| !id.is_empty());
+    let Some(theme_id) = theme_id else {
+        return Ok(Json(None));
+    };
+    require_solo_access(&headers, &state, &quiz_id).await?;
+    Ok(Json(
+        crate::socket::manager::theme::quiz_theme(&state.db_pool, &quiz_id, &theme_id).await,
+    ))
+}
+
 pub async fn handle_get_quiz_solo(
     headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,

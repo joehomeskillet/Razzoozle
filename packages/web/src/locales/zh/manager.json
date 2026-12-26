@@ -348,10 +348,12 @@
       "heading": "使用于",
       "empty": "尚未使用",
       "questionLabel": "问题 {{index}}：{{label}}",
-      "deleteWarning": "用于 1 个问题——删除它不会从那里删除它。",
-      "deleteWarning_other": "用于 {{count}} 个问题——删除它不会从那里删除它们。",
-      "count": "用于 1 个问题",
-      "count_other": "用于 {{count}} 个问题"
+      "deleteWarning": "已使用 1 次。删除文件后，引用此文件的链接将失效。",
+      "deleteWarning_other": "已使用 {{count}} 次。删除文件后，引用此文件的链接将失效。",
+      "count": "已使用 1 次",
+      "count_other": "已使用 {{count}} 次",
+      "restricted": "无权查看的其他使用次数：{{count}}",
+      "revision": "设计历史记录"
     },
     "usageBadge": "{{count}}×",
     "unsupported": "{{name}}：不支持的格式（PNG、JPEG、WebP、MP3、WAV、OGG）"

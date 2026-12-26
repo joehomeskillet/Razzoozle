@@ -39,6 +39,21 @@ afterEach(async () => {
   useManagerStore.setState(useManagerStore.getInitialState())
 })
 
+it.each(["approved", "rejected"])("keeps %s when older lists arrive late", async (status) => {
+  const meta = { id: "s1", submittedBy: "Mia", submittedAt: "2026-12-24T10:00:00Z", status, question: "Final?" }
+  const config = { quizz: [], results: [], submissions: [meta] }
+  useManagerStore.getState().setConfig(config as unknown as ManagerConfig)
+  await mount(<Console />)
+  await reply(EVENTS.MANAGER.SUBMISSIONS_DATA, [
+    { ...meta, status: "pending", question: { question: "Old?" } },
+  ])
+  expect(useManagerStore.getState().config?.submissions).toEqual([meta])
+  await reply(EVENTS.MANAGER.CONFIG, { ...config, submissions: [{ ...meta, status: "pending" }] })
+  expect(useManagerStore.getState().config?.submissions).toEqual([meta])
+  await reply(EVENTS.MANAGER.CONFIG, { quizz: [] })
+  expect(useManagerStore.getState().config?.submissions).toEqual([meta])
+})
+
 it("shows a question that was submitted after the console was opened", async () => {
   useManagerStore.getState().setConfig({ quizz: [], results: [], submissions: [] } as unknown as ManagerConfig)
   await mount(<Console />)

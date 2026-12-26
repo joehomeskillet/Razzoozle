@@ -317,6 +317,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/achievements", get(achievements::handle_achievements))
         .route("/api/quizzes", get(solo::handle_get_quizzes))
         .route("/api/quizz/:id/solo", get(solo::handle_get_quiz_solo))
+        .route("/api/quizz/:id/solo-theme", get(solo::handle_solo_theme))
         .route(
             "/api/quizz/:id/check-answer",
             post(solo::handle_check_answer),

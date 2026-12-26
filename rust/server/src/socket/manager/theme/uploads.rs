@@ -63,13 +63,13 @@ fn extension_for_image_mime(mime: &str) -> &'static str {
 }
 
 /// Save background image with 8 MB cap (blocking I/O wrapped in spawn_blocking) and DB tracking.
-/// `me` scopes slot cleanup deletes (None = admin can clear any owner's slot assets).
+/// An upload is only a draft. Its slot can still point to an older, published file.
 async fn save_background_image(
     slot: &str,
     data_url: &str,
     db_pool: &Option<PgPool>,
     owner_id: Option<i64>,
-    me: Option<i64>,
+    backgrounds_dir: &Path,
 ) -> Result<String, String> {
     let valid_slots = ["auth", "managerGame", "playerGame", "logo"];
     if !valid_slots.contains(&slot) {
@@ -86,33 +86,20 @@ async fn save_background_image(
         return Err("errors:theme.imageTooLarge".to_string());
     }
 
-    // Delete old slot-* entries from media_assets table (owner-scoped)
-    let _ = db::delete_media_assets_by_slot(db_pool, slot, "theme", me).await;
-
     let slot_owned = slot.to_string();
     let buffer_clone = buffer.clone();
     let mime_clone = mime.clone();
+    let output_dir = backgrounds_dir.to_path_buf();
     let (filename, size) = tokio::task::spawn_blocking(move || {
-        let backgrounds_dir = Path::new("config/media/backgrounds");
+        let backgrounds_dir = output_dir.as_path();
         if !backgrounds_dir.exists() {
             fs::create_dir_all(backgrounds_dir)
                 .map_err(|_| "errors:theme.uploadFailed".to_string())?;
         }
 
-        if let Ok(entries) = fs::read_dir(backgrounds_dir) {
-            for entry in entries.flatten() {
-                if let Ok(name) = entry.file_name().into_string() {
-                    if name.starts_with(&format!("{}-", slot_owned)) {
-                        let _ = fs::remove_file(entry.path());
-                    }
-                }
-            }
-        }
-
-        let timestamp = Utc::now().timestamp_millis();
         // parity: no WebP transcode in Rust (no image lib) — original bytes + honest extension; transcode = Wave 4b (media-wr ADR)
         let ext = extension_for_image_mime(&mime_clone);
-        let filename = format!("{}-{}.{}", slot_owned, timestamp, ext);
+        let filename = format!("{}-{}.{}", slot_owned, uuid::Uuid::new_v4(), ext);
         let filepath = backgrounds_dir.join(&filename);
 
         fs::write(&filepath, &buffer_clone).map_err(|_| "errors:theme.uploadFailed".to_string())?;
@@ -124,10 +111,12 @@ async fn save_background_image(
 
     // Insert into DB with source="theme" and category="backgrounds"
     let url = format!("/media/backgrounds/{}", filename);
+    if db_pool.is_none() {
+        return Ok(url);
+    }
     let asset_id = format!("backgrounds-{}", filename.replace(".", "-"));
     let uploaded_at = Utc::now();
-    // Dual-write is non-blocking (disk already written above), but a failed PG
-    // write must NOT be silent — pg_dump would otherwise be an incomplete SSOT.
+    // Do not publish a draft that could not be restored from the database.
     if let Err(e) = db::insert_media_asset(
         db_pool,
         &asset_id,
@@ -149,9 +138,11 @@ async fn save_background_image(
             "Failed to persist background media asset {} to DB: {}",
             asset_id, e
         );
+        let _ = fs::remove_file(backgrounds_dir.join(filename));
+        return Err("errors:theme.uploadFailed".to_string());
     }
 
-    Ok(format!("/media/backgrounds/{}", filename))
+    Ok(url)
 }
 
 /// Save sound file with 4 MB cap (blocking I/O wrapped in spawn_blocking) and DB tracking.
@@ -310,12 +301,6 @@ pub(super) fn register_upload_background(socket: &SocketRef, ctx: HandlerCtx) {
                         return;
                     }
                 };
-                let me = if user.role == "admin" {
-                    None
-                } else {
-                    Some(user.user_id)
-                };
-
                 let slot = match payload.get("slot").and_then(|v| v.as_str()) {
                     Some(s) => s.to_string(),
                     None => {
@@ -336,8 +321,14 @@ pub(super) fn register_upload_background(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                match save_background_image(&slot, &data_url, &ctx.db_pool, Some(user.user_id), me)
-                    .await
+                match save_background_image(
+                    &slot,
+                    &data_url,
+                    &ctx.db_pool,
+                    Some(user.user_id),
+                    Path::new("config/media/backgrounds"),
+                )
+                .await
                 {
                     Ok(path) => {
                         socket
@@ -521,6 +512,55 @@ pub(super) fn register_upload_sound(socket: &SocketRef, ctx: HandlerCtx) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn r93h_logo_draft_preserves_published_file_and_row() {
+        let pool = db::test_config_pg_pool().await;
+        sqlx::query("CREATE TEMP TABLE media_assets (LIKE public.media_assets INCLUDING DEFAULTS)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let pool = Some(pool);
+        let dir = tempfile::tempdir().unwrap();
+        let upload = |data| save_background_image("logo", data, &pool, Some(1), dir.path());
+        let old = upload("data:image/png;base64,b2xk").await.unwrap();
+        let new = upload("data:image/png;base64,QQ==").await.unwrap();
+        let file = |url: &str| {
+            dir.path()
+                .join(url.trim_start_matches("/media/backgrounds/"))
+        };
+        assert_eq!(fs::read(file(&new)).unwrap(), b"A");
+        assert_eq!(fs::read(file(&old)).unwrap(), b"old");
+        assert_eq!(db::get_media_for_hydrate(&pool).await.len(), 2);
+
+        let pool = pool.as_ref().unwrap();
+        sqlx::query("CREATE TEMP TABLE themes (LIKE public.themes INCLUDING DEFAULTS)")
+            .execute(pool)
+            .await
+            .unwrap();
+        // A string in the title is not an image slot and must never nominate a draft for deletion.
+        let revision = serde_json::json!({"theme": {"logo": old, "appTitle": new}});
+        sqlx::query("INSERT INTO themes (id,theme) VALUES ('saved',$1)")
+            .bind(&revision["theme"])
+            .execute(pool)
+            .await
+            .unwrap();
+        assert!(db::delete_retired_backgrounds(pool, &revision)
+            .await
+            .unwrap()
+            .is_empty());
+        sqlx::query("DELETE FROM themes WHERE id='saved'")
+            .execute(pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            db::delete_retired_backgrounds(pool, &revision)
+                .await
+                .unwrap(),
+            [old.trim_start_matches("/media/backgrounds/")]
+        );
+    }
 
     #[tokio::test]
     async fn unwritable_audio_file_reports_audio_upload_failure() {

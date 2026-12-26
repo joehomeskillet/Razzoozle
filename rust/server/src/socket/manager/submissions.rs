@@ -45,13 +45,40 @@ fn register_list_submissions(socket: &SocketRef, ctx: HandlerCtx) {
                     Some(user.user_id)
                 };
 
-                let subs = db::get_submissions_full(&ctx.db_pool, me).await;
-                socket
-                    .emit(constants::manager::SUBMISSIONS_DATA, &subs)
-                    .ok();
+                emit_submissions(&socket, &ctx.db_pool, me).await;
             });
         }
     });
+}
+
+async fn emit_submissions(socket: &SocketRef, pool: &Option<sqlx::PgPool>, me: Option<i64>) {
+    let subs = db::get_submissions_full(pool, me).await;
+    // The shared reader also returns [] on a query or row decoding error.
+    // Only publish an empty list if the same owner scope is verifiably empty.
+    if subs.is_empty() {
+        let empty = match pool {
+            Some(pool) => sqlx::query_scalar::<_, bool>(
+                "SELECT NOT EXISTS (SELECT FROM submissions WHERE $1::bigint IS NULL OR owner_id = $1)",
+            )
+            .bind(me)
+            .fetch_one(pool)
+            .await
+            .unwrap_or(false),
+            None => false,
+        };
+        if !empty {
+            socket
+                .emit(
+                    constants::manager::SUBMISSION_ERROR,
+                    "errors:generic.description",
+                )
+                .ok();
+            return;
+        }
+    }
+    socket
+        .emit(constants::manager::SUBMISSIONS_DATA, &subs)
+        .ok();
 }
 
 fn register_edit_submission(socket: &SocketRef, ctx: HandlerCtx) {
@@ -346,6 +373,20 @@ pub(crate) async fn approve_submission_to_catalog(
 mod tests {
     use super::{apply_pending_question_edit, approve_submission_to_catalog};
     use serde_json::json;
+
+    #[tokio::test]
+    async fn r93h_failed_read_emits_an_error_instead_of_an_empty_list() {
+        use crate::socket::test_support::{
+            closed_pool, connect_with_role, empty_registry, AbortOnDrop,
+        };
+        use razzoozle_protocol::constants::manager;
+        let (client, socket, _, server) =
+            connect_with_role(5, "user", "panel", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        super::emit_submissions(&socket, &closed_pool().await, Some(5)).await;
+        let replies = client.poll_events().await;
+        assert_eq!(replies[0].0, manager::SUBMISSION_ERROR);
+    }
 
     #[tokio::test]
     async fn a_failed_database_is_not_reported_as_a_missing_submission() {
