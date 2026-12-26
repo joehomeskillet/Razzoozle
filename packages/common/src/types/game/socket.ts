@@ -720,8 +720,8 @@ export interface ServerToClientEvents {
   [EVENTS.AI.TEST_RESULT]: (_result: AITestResult) => void
   [EVENTS.AI.QUESTION_GENERATED]: (_data: { question: Question }) => void
   [EVENTS.AI.DISTRACTORS_GENERATED]: (_data: { distractors: string[] }) => void
-  [EVENTS.AI.QUIZ_GENERATED]: (_data: { quizz: Quizz }) => void
-  [EVENTS.AI.ERROR]: (_message: string) => void
+  [EVENTS.AI.QUIZ_GENERATED]: (_data: { quizz: Quizz; requestId?: string }) => void
+  [EVENTS.AI.ERROR]: (_message: string, _requestId?: string) => void
 
   // Results events
   [EVENTS.RESULTS.DATA]: (_result: GameResult) => void
@@ -989,7 +989,7 @@ export interface ClientToServerEvents {
   [EVENTS.AI.TEST_PROVIDER]: (_payload: unknown) => void
   [EVENTS.AI.GENERATE_QUESTION]: (_payload: unknown) => void
   [EVENTS.AI.GENERATE_DISTRACTORS]: (_payload: unknown) => void
-  [EVENTS.AI.GENERATE_QUIZ]: (_payload: unknown) => void
+  [EVENTS.AI.GENERATE_QUIZ]: (_payload: { topic: string; count: number; language?: string; requestId?: string }) => void
 
   // Player actions
   [EVENTS.PLAYER.JOIN]: (_inviteCode: string) => void

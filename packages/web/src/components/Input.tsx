@@ -21,6 +21,18 @@ const Input = ({
     ref={ref}
     type={type}
     className={twMerge(fieldClasses, "px-3 placeholder:font-normal", className)}
+    // Chrome counts a focused number field up and down with the wheel, but not a
+    // read-only one: there the page scrolls. React could not cancel the wheel here.
+    onWheel={type === "number" ? ({ currentTarget: field }) => {
+      const unlock = () => {
+        field.readOnly = !!otherProps.readOnly
+        field.removeEventListener("keydown", unlock)
+      }
+      field.readOnly = true
+      setTimeout(unlock)
+      // A key can come before the timer and must not get lost.
+      field.addEventListener("keydown", unlock)
+    } : undefined}
     {...otherProps}
   />
 )

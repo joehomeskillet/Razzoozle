@@ -734,6 +734,23 @@ fn register_update_student(socket: &SocketRef, ctx: HandlerCtx) {
     });
 }
 
+fn emit_students(socket: &SocketRef, class_id: i64, loaded: Result<Vec<serde_json::Value>, ()>) {
+    match loaded {
+        Ok(students) => socket.emit(
+            constants::class::STUDENTS_DATA,
+            &serde_json::json!({
+                "classId": class_id,
+                "students": students,
+            }),
+        ),
+        Err(()) => socket.emit(
+            constants::class::ERROR,
+            &("errors:class.studentsFailed", class_id),
+        ),
+    }
+    .ok();
+}
+
 fn register_get_students(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::class::GET_STUDENTS, {
         let ctx = ctx.clone();
@@ -757,17 +774,11 @@ fn register_get_students(socket: &SocketRef, ctx: HandlerCtx) {
                 } else {
                     Some(user.user_id)
                 };
-                let students = db::get_students(&ctx.db_pool, class_id, me).await;
-
-                socket
-                    .emit(
-                        constants::class::STUDENTS_DATA,
-                        &serde_json::json!({
-                            "classId": class_id,
-                            "students": students,
-                        }),
-                    )
-                    .ok();
+                emit_students(
+                    &socket,
+                    class_id,
+                    db::get_students(&ctx.db_pool, class_id, me).await,
+                );
             });
         }
     });
@@ -1353,9 +1364,33 @@ fn register_regen_pin(socket: &SocketRef, ctx: HandlerCtx) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use crate::socket::test_support::{
         capture_logs, captured_logs, connect_with_role, empty_registry,
     };
+
+    #[tokio::test]
+    async fn roster_query_failure_is_class_error_not_an_empty_list() {
+        let (client, socket, _, server) =
+            connect_with_role(91_002, "user", "roster", empty_registry().await).await;
+        for (loaded, expected) in [
+            (
+                Err(()),
+                serde_json::json!(["class:error", "errors:class.studentsFailed", 5]),
+            ),
+            (
+                Ok(vec![]),
+                serde_json::json!(["class:studentsData", {"classId": 5, "students": []}]),
+            ),
+        ] {
+            emit_students(&socket, 5, loaded);
+            let packet = client.poll_packets().await;
+            let args: serde_json::Value =
+                serde_json::from_str(packet.strip_prefix("42").unwrap()).unwrap();
+            assert_eq!(args, expected);
+        }
+        server.abort();
+    }
 
     #[tokio::test]
     async fn rejected_birthdate_stays_out_of_the_log() {

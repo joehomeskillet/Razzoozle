@@ -18,6 +18,8 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 
+export const QUESTION_TEXT_ID = "question-text"
+
 // Fields in a folded section cannot take the focus.
 const FIELDS = 'input:not([type="radio"]):not(:disabled):not(details:not([open]) *)'
 
@@ -140,8 +142,23 @@ type AddButtonProps = Omit<ComponentProps<typeof Button>, "variant" | "size" | "
   label: string
 }
 
+/** The cursor goes on to where typing continues: the entry field if there is one, else the new row. */
+const focusAdded = (button: HTMLButtonElement) => {
+  const group = "fieldset, [data-editor-fields]"
+  const list = button.closest(group)
+  if (!list) return
+  // The options of other pairs and blanks are rendered anew and must not count.
+  const fields = () => Array.from(list.querySelectorAll<HTMLElement>(FIELDS)).filter((field) => field.closest(group) === list)
+  const before = new Set(fields())
+  window.requestAnimationFrame(() => {
+    const after = fields()
+    const target = after.find((field) => field.matches("[data-add-entry]")) ?? after.find((field) => !before.has(field))
+    target?.focus()
+  })
+}
+
 export const AddButton = ({ label, ...props }: AddButtonProps) => (
-  <Button data-add-entry variant="secondary" size="sm" className="w-full" {...props}>
+  <Button data-add-entry variant="secondary" size="sm" className="w-full" {...props} onClickCapture={(event) => focusAdded(event.currentTarget)}>
     <Plus aria-hidden />
     <span>{label}</span>
   </Button>

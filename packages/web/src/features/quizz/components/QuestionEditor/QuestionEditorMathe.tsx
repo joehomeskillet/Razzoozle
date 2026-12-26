@@ -1,3 +1,4 @@
+import Input from "@razzoozle/web/components/Input"
 import NumberInput from "@razzoozle/web/components/NumberInput"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { useEffect, useRef, useState } from "react"
@@ -9,14 +10,17 @@ const REJECT_DECIMALS = -1
 
 export type MatheFieldError = "required" | "negative" | "range" | null
 
-/** Empty stays empty. A finite number is stored; anything else is rejected. */
+/** Number() alone would also take 0x10 or 1e3, which nobody types as a solution. */
+const parseDecimal = (text: string) =>
+  /^[+-]?(\d+\.?\d*|\.\d+)$/.test(text) ? Number(text) : Number.NaN
+
+/** Empty stays empty. A decimal number is stored; anything else is rejected. */
 export function parseMatheCorrect(raw: string): {
   value: number | undefined
   error: MatheFieldError
 } {
   const trimmed = raw.trim()
-  if (trimmed === "") return { value: undefined, error: "required" }
-  const value = Number(trimmed)
+  const value = parseDecimal(trimmed)
   if (!Number.isFinite(value)) return { value: undefined, error: "required" }
   return { value, error: null }
 }
@@ -27,8 +31,7 @@ export function parseMatheTolerance(raw: string): {
   error: MatheFieldError
 } {
   const trimmed = raw.trim()
-  if (trimmed === "") return { value: undefined, error: "required" }
-  const value = Number(trimmed)
+  const value = parseDecimal(trimmed)
   if (!Number.isFinite(value)) return { value: undefined, error: "required" }
   if (value < 0) return { value, error: "negative" }
   return { value, error: null }
@@ -49,8 +52,9 @@ export function parseMatheDecimals(raw: string): {
   return { value, error: null }
 }
 
+/** String() writes very small and very large numbers with an exponent. */
 const fieldText = (value: number | undefined) =>
-  value == null ? "" : String(value)
+  value == null ? "" : value.toLocaleString("en", { useGrouping: false, maximumFractionDigits: 20 })
 
 const QuestionEditorMathe = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
@@ -117,15 +121,16 @@ const QuestionEditorMathe = () => {
       <div className="grid gap-4 sm:grid-cols-3">
         <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-ink-muted">
           {t("mathematik.correct", { defaultValue: "Correct answer" })}
-          <NumberInput
-            step="any"
+          {/* Text as in the game: number fields drop or refuse a comma, depending on the browser. */}
+          <Input
             inputMode="decimal"
+            className="w-full"
             data-testid="mathe-correct"
             value={correctText}
             aria-invalid={correct.error != null}
             aria-describedby="mathe-correct-hint"
             onChange={(event) => {
-              const raw = event.target.value
+              const raw = event.target.value.replace(",", ".")
               setCorrectText(raw)
               write("correct", parseMatheCorrect(raw).value)
             }}
@@ -137,16 +142,15 @@ const QuestionEditorMathe = () => {
 
         <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-ink-muted">
           {t("mathematik.tolerance", { defaultValue: "Tolerance" })}
-          <NumberInput
-            step="any"
-            min={0}
+          <Input
             inputMode="decimal"
+            className="w-full"
             data-testid="mathe-tolerance"
             value={toleranceText}
             aria-invalid={tolerance.error != null}
             aria-describedby="mathe-tolerance-hint"
             onChange={(event) => {
-              const raw = event.target.value
+              const raw = event.target.value.replace(",", ".")
               setToleranceText(raw)
               write("tolerance", parseMatheTolerance(raw).value)
             }}

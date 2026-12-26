@@ -50,7 +50,7 @@ export const MANAGER_SKIP_BTN = {
   [STATUS.SHOW_LEADERBOARD]: "common:next",
   [STATUS.FINISHED]: "common:exit",
   [STATUS.WAIT]: null,
-  // No advance/skip CTA while paused — the host resumes via the QR overlay's
-  // Resume button instead.
+  // No advance/skip CTA while paused — the host resumes on the paused screen or
+  // in the QR overlay.
   [STATUS.PAUSED]: null,
 }

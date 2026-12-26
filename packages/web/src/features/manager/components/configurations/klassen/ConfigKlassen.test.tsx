@@ -8,6 +8,7 @@ import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import { EmptyState, SearchField } from "@razzoozle/web/features/manager/components/console"
 import ListRow from "@razzoozle/web/features/manager/components/console/ListRow"
+import managerDe from "@razzoozle/web/locales/de/manager.json"
 import { Children, isValidElement, useEffect, type ComponentProps, type EffectCallback, type ElementType, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -27,7 +28,7 @@ interface RenderState {
 
 const mocks = vi.hoisted(() => ({
   state: undefined as RenderState | undefined,
-  listeners: new Map<string, Set<(data: unknown) => void>>(),
+  listeners: new Map<string, Set<(data: unknown, classId?: number) => void>>(),
   reconnect: vi.fn(),
   socket: {
     connected: true,
@@ -108,7 +109,15 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   },
 }))
 vi.mock("../labels/useLabelManager", () => ({ useLabelManager: () => ({ labels: [] }) }))
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: { count?: number }) =>
+      key === "manager:schueler.deleteImpactNote" ? managerDe.schueler.deleteImpactNote
+      : key === "manager:classes.studentCount" && options?.count !== undefined
+        ? `${key}#${options.count}`
+        : key,
+  }),
+}))
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn(), success: vi.fn() } }))
 
 const createState = (): RenderState => ({ values: [], index: 0, effects: [], pendingEffects: [] })
@@ -164,10 +173,10 @@ const student = {
   birthdate: "2014-05-06",
 }
 
-function receive(event: string, data: unknown) {
+function receive(event: string, data: unknown, classId?: number) {
   const listeners = mocks.listeners.get(event)
   if (!listeners?.size) throw new Error(`No handler for ${event}`)
-  for (const handler of listeners) handler(data)
+  for (const handler of listeners) handler(data, classId)
 }
 
 function mountClasses(state = createState()) {
@@ -365,6 +374,81 @@ describe("class management", () => {
     expect(propsOf(render(), ClassList).classes.map((c) => c.name)).toEqual(["5a"])
   })
 
+  it("keeps the known count and a loading row until the roster arrives", () => {
+    const render = mountClasses()
+    receive(EVENTS.CLASS.DATA, [{ id: 1, name: "5a", createdAt: "2026-01-01", studentCount: 3 }])
+    const state = createState()
+    const renderList = (page = render()) =>
+      renderComponent(state, () => ClassList(propsOf(page, ClassList)))
+    const row = () => propsOf(renderList(), ListRow, (entry) => entry.title === "5a")
+
+    row().actions?.find((action) => action.label === "common:expand")?.onClick()
+    const meta = renderToStaticMarkup(row().meta)
+    const loading = renderToStaticMarkup(row().details)
+    expect(meta).toContain("manager:classes.studentCount#3")
+    expect(meta).not.toContain("manager:classes.studentCount#0")
+    expect(loading).toContain("common:loading")
+    expect(loading).not.toContain("manager:classes.noStudents")
+
+    receive(EVENTS.CLASS.ERROR, "errors:class.studentsFailed")
+    const failed = renderToStaticMarkup(row().details)
+    expect(failed).toContain("errors:class.studentsFailed")
+    expect(failed).toContain("common:offlinePage.retry")
+    expect(failed).not.toContain("manager:classes.noStudents")
+
+    mocks.socket.emit.mockClear()
+    propsOf(row().details, Button, (button) => button.children === "common:offlinePage.retry").onClick?.({} as never)
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.GET_STUDENTS, 1)
+    expect(renderToStaticMarkup(row().details)).toContain("common:loading")
+  })
+
+  it("attributes a delayed roster error to the requested class", () => {
+    const render = mountClasses()
+    receive(EVENTS.CLASS.DATA, [class5a, { ...class5a, id: 2, name: "6a" }])
+    const list = () => propsOf(render(), ClassList)
+    list().onFetchStudents?.(1)
+    list().onFetchStudents?.(2)
+    receive(EVENTS.CLASS.ERROR, "errors:class.studentsFailed", 1)
+    expect(list().classes.map((c) => c.studentsError)).toEqual([true, false])
+    receive(EVENTS.CLASS.STUDENTS_DATA, { classId: 2, students: [student] })
+    expect(list().classes[1].students).toEqual([student])
+  })
+
+  it("fetches the whole roster after moving a student into a class that failed to load", () => {
+    const render = mountClasses()
+    const state = createState()
+    const row = (page = render()) =>
+      propsOf(renderComponent(state, () => ClassList(propsOf(page, ClassList))), ListRow)
+    const toggle = (label: string) => row().actions?.find((a) => a.label === label)?.onClick()
+    toggle("common:expand")
+    receive(EVENTS.CLASS.ERROR, "errors:class.studentsFailed", 1)
+    receive(EVENTS.CLASS.STUDENT_MOVED, { studentId: student.id, classId: 1, joinedAt: class5a.createdAt })
+    expect(renderToStaticMarkup(row().meta)).toContain("manager:classes.studentCount#2")
+    toggle("common:collapse")
+    mocks.socket.emit.mockClear()
+    toggle("common:expand")
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.GET_STUDENTS, 1)
+    expect(renderToStaticMarkup(row().details)).toContain("common:loading")
+  })
+
+  it("marks only inactive members in the expanded class and counts everyone", () => {
+    const render = mountClasses()
+    const state = createState()
+    const row = (page = render()) =>
+      propsOf(renderComponent(state, () => ClassList(propsOf(page, ClassList))), ListRow)
+    row().actions?.find((a) => a.label === "common:expand")?.onClick()
+    receive(EVENTS.CLASS.STUDENTS_DATA, {
+      classId: 1,
+      students: [student, { id: 8, displayName: "Kim", active: false }],
+    })
+    const { details, meta } = row()
+    expect(renderToStaticMarkup(propsOf(details, ListRow, (s) => s.title === "Kim").meta))
+      .toContain("manager:schueler.statusInactive")
+    expect(propsOf(details, ListRow, (s) => s.title === student.displayName).meta).toBeFalsy()
+    expect(renderToStaticMarkup(meta)).toContain("manager:classes.studentCount#2")
+    expect(managerDe.classes.studentCount_other).toContain("Mitglieder")
+  })
+
   it("removes a student from this class only", () => {
     const render = mountClasses()
     const class6a = { id: 2, name: "6a", createdAt: "2026-01-01", studentCount: 1 }
@@ -469,6 +553,7 @@ describe("class management", () => {
 
   it("uses the latest birthdate when adding an existing student to another class", () => {
     const render = mountClasses()
+    receive(EVENTS.CLASS.STUDENTS_DATA, { classId: 1, students: [] })
     receive(EVENTS.CLASS.ALL_STUDENTS_DATA, { students: [{ ...student, classes: [] }] })
     render()
     receive(EVENTS.CLASS.STUDENT_MOVED, { studentId: 7, classId: 1, joinedAt: class5a.createdAt })
@@ -477,6 +562,7 @@ describe("class management", () => {
     const updated = { ...student, birthdate: "2014-06-07" }
     receive(EVENTS.CLASS.STUDENT_UPDATED, updated)
     receive(EVENTS.CLASS.DATA, [class5a, { ...class5a, id: 2, name: "6a" }])
+    receive(EVENTS.CLASS.STUDENTS_DATA, { classId: 2, students: [] })
     render()
     receive(EVENTS.CLASS.STUDENT_MOVED, { studentId: 7, classId: 2, joinedAt: class5a.createdAt })
     expect(propsOf(render(), ClassList).classes[1]?.students?.[0]?.birthdate).toBe(updated.birthdate)
@@ -531,6 +617,23 @@ describe("class management", () => {
     expect(propsOf(render(), ClassList).selectedIds).toEqual(new Set([1]))
     confirmation().onConfirm()
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.BULK_DELETE, { ids: [1] })
+  })
+
+  it.each(["single", "bulk"])("explains what is lost on %s student deletion", (mode) => {
+    const state = createState()
+    const render = () => renderComponent(state, ConfigSchueler)
+    render()
+    receive(EVENTS.CLASS.ALL_STUDENTS_DATA, { students: [{ ...student, classes: [] }] })
+    const list = propsOf(render(), StudentList)
+    if (mode === "single") {
+      list.onDelete(student)
+    } else {
+      list.onToggleSelect?.(student.id)
+      propsOf(render(), Button, (p) => p.children === "manager:bulk.deleteSelected").onClick?.({} as never)
+    }
+    const description = renderToStaticMarkup(propsOf(render(), AlertDialog, (p) => p.open === true).description)
+    expect(description).toContain("Auftragsversuche")
+    expect(description).toContain("Spielresultate bleiben")
   })
 
   it.each(["disconnect", "timeout", "class:error"])("recovers a student bulk deletion after %s", (failure) => {

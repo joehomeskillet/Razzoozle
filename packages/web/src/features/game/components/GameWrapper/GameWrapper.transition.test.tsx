@@ -4,11 +4,12 @@ import {
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS, type Status } from "@razzoozle/common/types/game/status"
+import { AutoModeContext } from "@razzoozle/web/features/game/audience"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
-import { act } from "react"
+import { act, useContext } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -253,6 +254,23 @@ it.each([1, 0])("uses the browser click sequence across views (next activation d
   await show(STATUS.SHOW_LEADERBOARD)
   await act(async () => next().onClick({ detail }))
   expect(onNext).toHaveBeenCalledTimes(3)
+})
+
+it("tells the screen inside whether the auto mode is on", async () => {
+  connection.isConnected = true
+  connection.socket.connected = true
+  useManagerStore.setState({ gameId: "game-a", awaitingSync: false })
+  const seen: boolean[] = []
+  const Probe = () => {
+    seen.push(useContext(AutoModeContext))
+    return null
+  }
+  await act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_LEADERBOARD} manager><Probe /></GameWrapper>))
+  expect(seen.at(-1)).toBe(false)
+  await act(async () => hostButton("aria-pressed")!.onClick())
+  expect(seen.at(-1)).toBe(true)
+  await act(async () => hostButton("aria-pressed")!.onClick())
+  expect(seen.at(-1)).toBe(false)
 })
 
 describe("beamer sound", () => {

@@ -312,6 +312,7 @@
     "removeFromClassFailed": "Could not remove the student from the class",
     "getStudentClassesFailed": "Could not load the student’s classes",
     "listAllStudentsFailed": "Could not load the student list",
+    "studentsFailed": "Could not load the students in this class",
     "createStudentFailed": "Could not create the student",
     "invalidBirthdate": "Invalid date of birth",
     "studentPinFailed": "Could not load the code",

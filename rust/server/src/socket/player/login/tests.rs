@@ -591,6 +591,7 @@ struct FakeDatabase(Arc<std::sync::Mutex<DatabaseState>>);
 
 struct DatabaseState {
     roster: Reply,
+    display_name: &'static str,
     join_lock: Reply,
     join_reads: usize,
     locked: u8,
@@ -600,6 +601,7 @@ impl FakeDatabase {
     async fn start(roster: Reply, join_lock: Reply) -> (Self, Option<sqlx::PgPool>) {
         let database = Self(Arc::new(std::sync::Mutex::new(DatabaseState {
             roster,
+            display_name: "Alice",
             join_lock,
             join_reads: 0,
             locked: 0,
@@ -726,7 +728,13 @@ impl FakeDatabase {
                         }
                     }
                     let values: &[&[u8]] = if is_roster {
-                        &[&7_i64.to_be_bytes(), b"Alice", "🐱🐶🐭🐹".as_bytes(), &[1]]
+                        let name = self.0.lock().unwrap().display_name;
+                        &[
+                            &7_i64.to_be_bytes(),
+                            name.as_bytes(),
+                            "🐱🐶🐭🐹".as_bytes(),
+                            &[1],
+                        ]
                     } else {
                         &[&[locked]]
                     };
@@ -887,6 +895,54 @@ fn alice_login(game_id: &str) -> Value {
     json!({ "gameId": game_id, "data": {
         "username": "Alice", "studentId": 7, "emojiPin": ["🐱", "🐶", "🐭", "🐹"]
     } })
+}
+
+#[tokio::test]
+async fn only_free_text_login_limits_the_length_of_the_name() {
+    for (name, stored, error) in [
+        ("A", "A", "errors:auth.usernameTooShort"),
+        (
+            "Christopher Zimmermann",
+            "Christopher Zimmermann",
+            "errors:auth.usernameTooLong",
+        ),
+        // A cached roster can predate a rename.
+        ("Z", "Zoe", "errors:auth.usernameTooShort"),
+    ] {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let (registry, game_id, game) = class_registry().await;
+        let (database, pool) = FakeDatabase::start(Reply::Rows, Reply::Rows).await;
+        database.0.lock().unwrap().display_name = stored;
+        register_login(&socket, handler_ctx(&registry, &io, "tablet", pool));
+
+        let free_id = create_test_game(&mut *registry.write().await);
+        let mut payload = alice_login(&free_id);
+        payload["data"]["username"] = json!(name);
+        client.emit(constants::player::LOGIN, payload.clone()).await;
+        assert_eq!(
+            client.poll_events().await,
+            vec![(constants::game::ERROR_MESSAGE.into(), json!(error))]
+        );
+
+        payload["gameId"] = json!(game_id);
+        client.emit(constants::player::LOGIN, payload).await;
+        let events = poll_through(
+            &client,
+            &[
+                constants::game::SUCCESS_JOIN,
+                constants::game::ERROR_MESSAGE,
+            ],
+        )
+        .await;
+        server.abort();
+        assert!(
+            events
+                .iter()
+                .any(|(event, _)| event == constants::game::SUCCESS_JOIN),
+            "{events:?}"
+        );
+        assert_eq!(game.lock().unwrap().players[0].username, stored);
+    }
 }
 
 #[tokio::test]

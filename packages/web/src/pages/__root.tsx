@@ -25,17 +25,17 @@ import { useTranslation } from "react-i18next"
 type BackdropSlot = "auth" | "managerGame" | "playerGame"
 
 const slotFromPath = (pathname: string): BackdropSlot => {
-  if (/^\/(?:party\/)?manager|^\/display/.test(pathname)) return "managerGame"
+  if (/^\/(?:party\/)?manager|^\/(?:display|satellite)/.test(pathname)) return "managerGame"
   if (pathname.startsWith("/party")) return "playerGame"
   return "auth"
 }
 
 // Presenter surfaces (beamer/TV): the projected game stage at /party/manager
-// and the kiosk /display routes. These get the brand backdrop in its "stage"
+// and the kiosk routes /display and /satellite. These get the brand backdrop in its "stage"
 // form, the two large eyes; the admin console (/manager/*) keeps the academy
 // default — it is a working surface, not a brand stage.
 const isStagePath = (pathname: string) =>
-  pathname.startsWith("/party/manager") || pathname.startsWith("/display")
+  /^\/(?:party\/manager|display|satellite)/.test(pathname)
 
 // Join (/), the player handset (/party/$id), and the solo runs. These stay on
 // the plain body field until the theme arrives or four seconds pass.

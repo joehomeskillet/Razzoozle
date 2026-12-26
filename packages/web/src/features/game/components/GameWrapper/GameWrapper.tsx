@@ -26,6 +26,7 @@ import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { MANAGER_SKIP_BTN } from "@razzoozle/web/features/game/utils/constants"
 import {
+  AutoModeContext,
   GameAudienceContext,
   StickyActionsContext,
   audienceFromWrapperProps,
@@ -873,7 +874,9 @@ const GameWrapper = ({
                   )}
                 >
                   <StickyActionsContext.Provider value={registerStickyAction}>
-                    {children}
+                    <AutoModeContext.Provider value={autoOn}>
+                      {children}
+                    </AutoModeContext.Provider>
                   </StickyActionsContext.Provider>
                 </div>
               </div>

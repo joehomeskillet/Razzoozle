@@ -1,9 +1,9 @@
 import Markdown from "@razzoozle/web/components/Markdown"
 import { isComposingKey } from "@razzoozle/web/features/game/utils/isComposingKey"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import { type ChangeEvent, type KeyboardEvent, useId, useLayoutEffect, useRef } from "react"
+import { type ChangeEvent, type KeyboardEvent, useLayoutEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { focusFirstField } from "./editorParts"
+import { focusFirstField, QUESTION_TEXT_ID } from "./editorParts"
 
 export function syncMarkdownPreview(preview: HTMLDivElement | null, source: string) {
   if (!preview) return
@@ -81,7 +81,6 @@ export function fitTitleField(field: HTMLTextAreaElement | null) {
 const QuestionEditorTitle = () => {
   const { updateQuestion, currentIndex, currentQuestion } = useQuizzEditor()
   const { t } = useTranslation("quizz")
-  const inputId = useId()
   const inputLabel = t("quizz:question.inputLabel")
   const fieldRef = useRef<HTMLTextAreaElement>(null)
 
@@ -130,12 +129,12 @@ const QuestionEditorTitle = () => {
 
   return (
     <div className="z-10 min-w-0 max-w-full rounded-theme border border-hairline bg-surface shadow-flat">
-      <label htmlFor={inputId} className="sr-only">
+      <label htmlFor={QUESTION_TEXT_ID} className="sr-only">
         {inputLabel}
       </label>
       <textarea
         ref={fieldRef}
-        id={inputId}
+        id={QUESTION_TEXT_ID}
         aria-label={inputLabel}
         rows={1}
         className="field-sizing-content min-h-12 w-full min-w-0 resize-none break-words rounded-theme border-0 bg-transparent p-4 text-center text-xl font-semibold text-ink placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"

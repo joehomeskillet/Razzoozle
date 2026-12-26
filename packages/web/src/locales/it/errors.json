@@ -312,6 +312,7 @@
     "removeFromClassFailed": "Impossibile rimuovere lo studente dalla classe",
     "getStudentClassesFailed": "Impossibile caricare le classi dello studente",
     "listAllStudentsFailed": "Impossibile caricare l’elenco degli studenti",
+    "studentsFailed": "Impossibile caricare gli studenti di questa classe",
     "createStudentFailed": "Impossibile creare lo studente",
     "invalidBirthdate": "Data di nascita non valida",
     "studentPinFailed": "Impossibile caricare il codice",
