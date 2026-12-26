@@ -72,6 +72,19 @@ it("leads home from the result", () => {
   expect(/<a href="\/"[^>]*>([^<]*)</.exec(html)?.[1]).toBe("common:home")
 })
 
+it.each([true, false])("uses the server's own-row marker when present (in the list: %s)", (inList) => {
+  const html = renderToStaticMarkup(
+    <FinishedScreen subject="Quiz" totalPoints={35} playerName="Alex" leaderboard={[
+      { playerName: "Alex", score: 35, answeredAt: "2026-12-26", isOwnResult: inList },
+      { playerName: "Alex", score: 35, answeredAt: "2026-12-25", isOwnResult: false },
+    ]} />,
+  )
+  const rows = html.split("<li").slice(1)
+  expect(rows).toHaveLength(2)
+  expect(rows[0].includes('aria-current="true"')).toBe(inList)
+  expect(rows[1]).not.toContain('aria-current="true"')
+})
+
 it("offers no replay without a handler", () => {
   const html = renderToStaticMarkup(
     <FinishedScreen subject="Quiz" totalPoints={0} leaderboard={[]} playerName="Alex" />,

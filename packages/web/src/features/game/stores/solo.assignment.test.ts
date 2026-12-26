@@ -93,6 +93,35 @@ it("does not refresh while starting, and discards a refresh overtaken by the sta
   expect(store()).toMatchObject({ phase: "question", assignment: { open: { attemptId: 19 } } })
 })
 
+it.each([false, true])("only accepts the newest quiet refresh (newest resolves first: %s)", async (newestFirst) => {
+  await login()
+  let replyOlder!: (response: Response) => void
+  let replyNewer!: (response: Response) => void
+  on("session", () => new Promise((resolve) => { replyOlder = resolve }),
+    () => new Promise((resolve) => { replyNewer = resolve }))
+  const older = store().refreshAssignment({ quiet: true })
+  const newer = store().refreshAssignment({ quiet: true })
+  const responses = [
+    [replyOlder, ended, older, false],
+    [replyNewer, { ...examples.session.success[0].body, deadline: 1830291600000 }, newer, true],
+  ] as const
+  for (const [reply, body, refresh, accepted] of newestFirst ? [...responses].reverse() : responses) {
+    reply(Response.json(body))
+    expect(await refresh).toBe(accepted)
+  }
+  expect(store().assignment?.deadline).toBe(1830291600000)
+})
+
+it("clears a failed start message when a quiet refresh succeeds", async () => {
+  await login()
+  on("attempt", offline)
+  await store().openAttempt()
+  expect(store()).toMatchObject({ phase: "idle", error: "errors:assignments.answerNotSent" })
+  on("session", good("session"))
+  expect(await store().refreshAssignment({ quiet: true })).toBe(true)
+  expect(store()).toMatchObject({ phase: "idle", error: null })
+})
+
 it("plays an attempt from the login to the result without the browser storage", async () => {
   await play()
   expect(sent("login")[0].body).toEqual({ studentId: 7, pin: "🐱🐶🐭🐹" })
