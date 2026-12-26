@@ -39,13 +39,43 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
 })
 
 const storage = new Map<string, string>()
+const sharedStorage = new Map<string, string>()
 const sessionStorage = {
   getItem: (key: string) => storage.get(key) ?? null,
   setItem: (key: string, value: string) => storage.set(key, value),
   removeItem: (key: string) => storage.delete(key),
 }
-const page = Object.assign(new EventTarget(), { sessionStorage })
+const page = Object.assign(new EventTarget(), {
+  sessionStorage,
+  localStorage: {
+    getItem: (key: string) => sharedStorage.get(key) ?? null,
+    setItem: (key: string, value: string) => sharedStorage.set(key, value),
+  },
+})
 const key = (gameId = "game-a") => `razzoozle:host-socket:${gameId}`
+const tabChannels = new Set<TestChannel>()
+
+class TestChannel extends EventTarget {
+  private readonly name: string
+
+  constructor(name: string) {
+    super()
+    this.name = name
+    tabChannels.add(this)
+  }
+
+  postMessage(data: unknown) {
+    for (const channel of tabChannels) {
+      if (channel !== this && channel.name === this.name) {
+        queueMicrotask(() => channel.dispatchEvent(new MessageEvent("message", { data })))
+      }
+    }
+  }
+
+  close() {
+    tabChannels.delete(this)
+  }
+}
 
 let root: Root
 let doc: ReturnType<typeof createDomDocument>
@@ -73,8 +103,8 @@ const reply = (hasControl: boolean, gameId = "game-a") =>
     currentQuestion: { current: 1, total: 2 },
   })
 
-const reload = async (newSocketId: string) => {
-  page.dispatchEvent(new Event("pagehide"))
+const reload = async (newSocketId: string, pageHide = true) => {
+  if (pageHide) page.dispatchEvent(new Event("pagehide"))
   await act(async () => root.unmount())
   root = createRoot(doc.createElement("div") as unknown as HTMLElement)
   h.socket.id = newSocketId
@@ -85,11 +115,14 @@ const reload = async (newSocketId: string) => {
 beforeEach(() => {
   vi.useFakeTimers()
   storage.clear()
+  sharedStorage.clear()
+  tabChannels.clear()
   h.handlers.clear()
   h.socket.emit.mockClear()
   h.socket.id = "socket-new"
   h.socket.connected = true
   vi.stubGlobal("window", page)
+  vi.stubGlobal("BroadcastChannel", TestChannel)
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   useManagerStore.getState().reset()
   doc = createDomDocument()
@@ -129,6 +162,24 @@ it("keeps naming that connection on the retry after a lost reply", async () => {
   ])
 })
 
+it("recovers after a crash without pagehide once the old connection goes away", async () => {
+  await renderHost()
+  await reply(true)
+  await reload("socket-recovered", false)
+
+  expect(storage.has(key())).toBe(false)
+  await reply(false)
+  expect(useManagerStore.getState().awaitingSync).toBe(true)
+  h.socket.emit.mockClear()
+
+  await act(async () => vi.advanceTimersByTimeAsync(5_000))
+  expect(sent()).toEqual([[EVENTS.MANAGER.RECONNECT, { gameId: "game-a" }]])
+  await reply(true)
+  expect(useManagerStore.getState().awaitingSync).toBe(false)
+  await act(async () => vi.advanceTimersByTimeAsync(5_000))
+  expect(sent()).toHaveLength(1)
+})
+
 it("keeps a duplicate read-only while the original reloads", async () => {
   await renderHost()
   await reply(true)
@@ -142,7 +193,7 @@ it("keeps a duplicate read-only while the original reloads", async () => {
   h.socket.id = "socket-copy"
   h.socket.emit.mockClear()
   await renderHost()
-  expect(sent()).toEqual([[EVENTS.MANAGER.RECONNECT, { gameId: "game-a" }]])
+  expect(sent()).toEqual([[EVENTS.MANAGER.RECONNECT, { gameId: "game-a", preserveHost: true }]])
   await reply(false)
   // The original connection can disappear during this interval.
   await act(async () => vi.advanceTimersByTimeAsync(10_000))
@@ -151,6 +202,21 @@ it("keeps a duplicate read-only while the original reloads", async () => {
   expect(sent().at(-1)).toEqual([
     EVENTS.MANAGER.RECONNECT, { gameId: "game-a", displayOnly: true },
   ])
+})
+
+it("recognises a duplicate while the original document is still running", async () => {
+  await renderHost()
+  await reply(true)
+  const originalRoot = root
+  root = createRoot(doc.createElement("div") as unknown as HTMLElement)
+  h.socket.id = "socket-copy"
+  h.socket.emit.mockClear()
+  await renderHost()
+  await act(async () => originalRoot.unmount())
+  expect(sent()).toEqual([[EVENTS.MANAGER.RECONNECT, { gameId: "game-a", preserveHost: true }]])
+  await reply(false)
+  await act(async () => vi.advanceTimersByTimeAsync(10_000))
+  expect(sent()).toHaveLength(1)
 })
 
 it("saves the newest confirmed socket after leaving the route and returning", async () => {

@@ -202,7 +202,15 @@ pub(in crate::socket) async fn reconnect_session(
         false
     };
 
-    let claim_manager = reconnect_claims_manager(display_only, same_socket, previous_manager_alive);
+    // A duplicate's first request can arrive just after the old socket closes.
+    // Keep its ID available for the original tab's handoff.
+    let preserve_host = !previous_socket_id.is_empty()
+        && payload.get("preserveHost").and_then(|v| v.as_bool()) == Some(true);
+    let claim_manager = reconnect_claims_manager(
+        display_only,
+        same_socket,
+        previous_manager_alive || preserve_host,
+    );
 
     if !claim_manager {
         if let Some(other) = registry.get_game_by_socket_id(&socket_id) {
@@ -575,6 +583,77 @@ mod tests {
         .await
         .expect("command of the returned host was denied");
         for socket in &sockets {
+            socket_role::release(&socket.id.to_string());
+        }
+    }
+
+    #[tokio::test]
+    async fn first_reconnect_of_a_copy_preserves_a_disconnected_host() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::socket::test_support::{empty_registry, AbortOnDrop};
+        use razzoozle_protocol::quizz::Quizz;
+        use std::sync::Arc;
+        use tokio::sync::RwLock;
+
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+        let _server = AbortOnDrop(server);
+        let registry = empty_registry().await;
+        let old_socket_id = sockets[0].id.to_string();
+        let (game_id, game) = {
+            let mut reg = registry.write().await;
+            reg.quizzes.insert(
+                "q".into(),
+                Quizz {
+                    subject: "Reload".into(),
+                    questions: vec![],
+                    archived: None,
+                    theme_id: None,
+                },
+            );
+            let (id, _, _) = reg
+                .create_game(
+                    old_socket_id.clone(),
+                    Some("q".into()),
+                    "host-client".into(),
+                    Some(7),
+                    false,
+                    serde_json::json!({"enabled": false}),
+                    None,
+                )
+                .unwrap();
+            let game = reg.get_game_by_id(&id).unwrap();
+            (id, game)
+        };
+        let ctx = HandlerCtx {
+            registry,
+            io,
+            client_id: "host-client".into(),
+            db_pool: None,
+            session_token: Some(crate::socket::p1_test_session(7, "user")),
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        };
+
+        let first_request = serde_json::json!({"gameId": game_id, "preserveHost": true});
+        sockets[0].clone().disconnect().unwrap();
+        reconnect_session(&sockets[1], &ctx, &first_request).await;
+        let copy_events = clients[1].poll_events().await;
+        assert!(copy_events.iter().any(|(event, reply)| {
+            event == constants::manager::SUCCESS_RECONNECT && reply["hasControl"] == false
+        }));
+        assert_eq!(game.lock().unwrap().manager_socket_id, old_socket_id);
+
+        let reload = serde_json::json!({"gameId": game_id, "previousSocketId": old_socket_id});
+        reconnect_session(&sockets[2], &ctx, &reload).await;
+        let host_events = clients[2].poll_events().await;
+        assert!(host_events.iter().any(|(event, reply)| {
+            event == constants::manager::SUCCESS_RECONNECT && reply["hasControl"] == true
+        }));
+        assert_eq!(
+            game.lock().unwrap().manager_socket_id,
+            sockets[2].id.to_string()
+        );
+        for socket in &sockets[1..] {
             socket_role::release(&socket.id.to_string());
         }
     }

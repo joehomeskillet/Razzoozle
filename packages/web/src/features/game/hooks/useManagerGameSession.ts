@@ -30,6 +30,35 @@ interface ManagerGameSessionOptions {
 }
 
 const hostSocketKey = (gameId: string) => `razzoozle:host-socket:${gameId}`
+const handoffKey = (gameId: string) => `razzoozle:host-handoff:${gameId}`
+const handoffCount = (gameId: string) =>
+  window.localStorage.getItem(handoffKey(gameId)) ?? "0"
+
+const hadControl = (gameId: string) => {
+  try {
+    return window.sessionStorage.getItem(handoffKey(gameId)) !== null
+  } catch {
+    return false
+  }
+}
+
+// The generation carries no socket ID. A copy can recognise a graceful handoff
+// even if it starts after the departing document has closed its channel.
+const canRecoverWithoutHandoff = (gameId: string) => {
+  try {
+    return window.sessionStorage.getItem(handoffKey(gameId)) === handoffCount(gameId)
+  } catch {
+    return false
+  }
+}
+
+const rememberControl = (gameId: string) => {
+  try {
+    window.sessionStorage.setItem(handoffKey(gameId), handoffCount(gameId))
+  } catch {
+    // The confirmed socket can still be handed off on pagehide.
+  }
+}
 
 const takeHostSocket = (gameId: string): string | null => {
   try {
@@ -45,8 +74,9 @@ const takeHostSocket = (gameId: string): string | null => {
 const writeHostSocket = (gameId: string, socketId: string) => {
   try {
     window.sessionStorage.setItem(hostSocketKey(gameId), socketId)
+    window.localStorage.setItem(handoffKey(gameId), String(Number(handoffCount(gameId)) + 1))
   } catch {
-    // The next reload asks without the former connection.
+    // Storage may be unavailable during navigation.
   }
 }
 
@@ -91,6 +121,16 @@ export const useManagerGameSession = (
     const previousSocketId = takeHostSocket(gameId)
     if (previousSocketId && !confirmed.has(gameId)) confirmed.set(gameId, previousSocketId)
 
+    // A living host identifies a duplicate before the crash retry can fire.
+    const channel = typeof BroadcastChannel === "undefined"
+      ? null
+      : new BroadcastChannel(handoffKey(gameId))
+    channel?.addEventListener("message", ({ data }) => {
+      if (data === "probe" && confirmed.has(gameId)) channel.postMessage("held")
+      if (data === "held" && !confirmed.has(gameId)) readOnlyGamesRef.current.add(gameId)
+    })
+    if (!confirmed.has(gameId) && canRecoverWithoutHandoff(gameId)) channel?.postMessage("probe")
+
     // Duplicating a running tab copies its sessionStorage. Hand off the ID
     // only when this document goes away. A cached document keeps its ref.
     const onPageHide = (event: PageTransitionEvent) => {
@@ -98,7 +138,10 @@ export const useManagerGameSession = (
       if (!event.persisted && socketId) writeHostSocket(gameId, socketId)
     }
     window.addEventListener("pagehide", onPageHide)
-    return () => window.removeEventListener("pagehide", onPageHide)
+    return () => {
+      channel?.close()
+      window.removeEventListener("pagehide", onPageHide)
+    }
   }, [gameId, requestControl])
 
   useEvent(EVENTS.EXPERIENCE.TRANSITION, (data: ExperienceTransition) => {
@@ -138,15 +181,20 @@ export const useManagerGameSession = (
     }
   })
 
-  const reconnect = useCallback(() => {
+  const reconnect = useCallback((retry = false) => {
     if (!gameId || !socket.connected) return
     const previousSocketId = confirmedByGameRef.current.get(gameId)
+    const displayOnly = readOnlyGamesRef.current.has(gameId)
+    if (retry && (displayOnly || (!previousSocketId && !canRecoverWithoutHandoff(gameId)))) return
     socket.emit(EVENTS.MANAGER.RECONNECT, {
       gameId,
       ...(previousSocketId ? { previousSocketId } : {}),
-      ...(readOnlyGamesRef.current.has(gameId) ? { displayOnly: true } : {}),
+      ...(displayOnly ? { displayOnly: true } : {}),
+      ...(!displayOnly && !previousSocketId && !retry && requestControl && hadControl(gameId)
+        ? { preserveHost: true }
+        : {}),
     })
-  }, [gameId, socket])
+  }, [gameId, requestControl, socket])
 
   useEvent("connect", () => {
     onConnect?.()
@@ -170,7 +218,9 @@ export const useManagerGameSession = (
       if (requestControl && hasControl && socket.id) {
         confirmedByGameRef.current.set(reconnectGameId, socket.id)
         readOnlyGamesRef.current.delete(reconnectGameId)
-      } else if (requestControl && !hasControl && !confirmedByGameRef.current.has(reconnectGameId)) {
+        rememberControl(reconnectGameId)
+      } else if (requestControl && !hasControl && !confirmedByGameRef.current.has(reconnectGameId)
+        && !canRecoverWithoutHandoff(reconnectGameId)) {
         readOnlyGamesRef.current.add(reconnectGameId)
       }
       setAwaitingSync(Boolean(requestControl && !hasControl))
@@ -187,11 +237,11 @@ export const useManagerGameSession = (
   // The current total can arrive before the lobby or answer counter mounts.
   useEvent(EVENTS.GAME.TOTAL_PLAYERS, setTotalPlayers)
 
-  // A confirmed host can retry if an intervening half-open socket still holds
-  // the seat. A second tab must never poll for the seat to become free.
+  // After a crash the host may need to wait out a half-open connection.
   useEffect(() => {
-    if (!requestControl || !gameId || !awaitingSync || !confirmedByGameRef.current.has(gameId)) return
-    const timer = setInterval(reconnect, 5_000)
+    if (!requestControl || !gameId || !awaitingSync || readOnlyGamesRef.current.has(gameId)) return
+    if (!confirmedByGameRef.current.has(gameId) && !canRecoverWithoutHandoff(gameId)) return
+    const timer = setInterval(() => reconnect(true), 5_000)
     return () => clearInterval(timer)
   }, [requestControl, gameId, awaitingSync, reconnect])
 
