@@ -27,12 +27,38 @@ async fn repeating_the_creation_gives_one_assignment() {
         1
     );
 
+    // The first request counts, also after the teacher changed the assignment.
     let changed = NewAssignment {
         max_attempts: Some(3),
+        deadline: None,
+        show_solutions: false,
         ..new.clone()
     };
-    let conflict = create(&f.pool, &f.teacher, &changed).await;
-    assert_eq!(code(&conflict), "id_conflict");
+    let same = create(&f.pool, &f.teacher, &changed).await.unwrap();
+    assert_eq!((same.max_attempts, same.deadline), (Some(2), new.deadline));
+    assert!(same.show_solutions);
+    f.patch(&new.id, json!({"maxAttempts": 5, "deadline": null}))
+        .await
+        .unwrap();
+    let same = create(&f.pool, &f.teacher, &new).await.unwrap();
+    assert_eq!((same.max_attempts, same.deadline), (Some(5), None));
+    // Another class or quiz is another assignment.
+    let class_id = create_class(&f.db, "Klasse 5a", f.teacher.user_id)
+        .await
+        .unwrap();
+    for other in [
+        NewAssignment {
+            class_id,
+            ..new.clone()
+        },
+        NewAssignment {
+            quizz_id: "other".into(),
+            ..new.clone()
+        },
+    ] {
+        let conflict = create(&f.pool, &f.teacher, &other).await;
+        assert_eq!(code(&conflict), "id_conflict");
+    }
     // The reply got lost, and meanwhile the class lost its only student.
     remove_student(&f.db, f.students[0].0, None).await.unwrap();
     assert_eq!(create(&f.pool, &f.teacher, &new).await.unwrap().id, new.id);

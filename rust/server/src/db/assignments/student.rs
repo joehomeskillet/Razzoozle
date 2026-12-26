@@ -114,7 +114,7 @@ pub(super) async fn login_once(
     let expires_at = now + Duration::minutes(TOKEN_MINUTES);
     sqlx::query(
         "UPDATE assignment_access SET token_hash = $3, token_expires_at = $4, \
-         logged_in_at = $5, pin_hash = $6, failures = 0, locked_until = NULL \
+         logged_in_at = $5, pin_hash = $6, joined_at = $7, failures = 0, locked_until = NULL \
          WHERE assignment_id = $1 AND student_id = $2",
     )
     .bind(assignment_id)
@@ -123,6 +123,7 @@ pub(super) async fn login_once(
     .bind(expires_at)
     .bind(now)
     .bind(hash_token(pin))
+    .bind(locked.joined_at)
     .execute(&mut *tx)
     .await?;
     let availability = locked.availability(&mut tx).await?;

@@ -214,11 +214,7 @@ async fn an_assignment_after_its_deadline_matches_the_examples() {
     f.set_clock(DEADLINE).await;
     let ended = submit(&f.pool, &id, &token, attempt).await.unwrap();
     assert_example(ended, "submit", 1);
-    let mut session = f.login(&id).await;
-    // The example logs in before the deadline it shows as over.
-    assert_eq!(session.expires_at, DEADLINE + 7_200_000);
-    session.expires_at = STARTED + 7_200_000;
-    assert_example(session, "login", 2);
+    assert_example(f.login(&id).await, "login", 2);
 
     crate::db::set_class_active(&f.db, f.class_id, false, None)
         .await

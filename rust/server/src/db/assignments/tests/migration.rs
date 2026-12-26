@@ -95,8 +95,19 @@ async fn the_migration_keeps_every_row_and_can_be_undone() {
     assert_eq!(content(&pool).await, old_content);
     let new_shape = shape(&pool).await;
     assert_ne!(new_shape, old_shape);
-    // The deploy script applies every file again.
-    run(&pool, UP).await;
+    // The deploy script applies every file again, one statement at a time. The quiz is
+    // protected after each of them.
+    for statement in UP.split(";\n") {
+        run(&pool, statement).await;
+        let guarded: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE confdeltype = 'r' \
+             AND conrelid = 'assignments'::regclass AND conname = 'assignments_quiz_id_fkey')",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(guarded, "{statement}");
+    }
     assert_eq!(
         (content(&pool).await, shape(&pool).await),
         (old_content.clone(), new_shape.clone())

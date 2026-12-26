@@ -97,36 +97,24 @@ async fn summary(
         .ok_or(AssignmentError::NotFound)
 }
 
-/// True if this very request already created its assignment.
+/// True if an earlier request already created this assignment. Quiz and class identify
+/// it. Everything else the teacher may have changed since.
 async fn created_before(
     conn: &mut PgConnection,
     user: &AuthUser,
     new: &NewAssignment,
 ) -> Result<bool> {
-    #[derive(sqlx::FromRow)]
-    struct Existing {
-        owner_id: Option<i64>,
-        same: bool,
-    }
-    let existing: Option<Existing> = sqlx::query_as(
-        "SELECT owner_id, quiz_id = $2 AND class_id IS NOT DISTINCT FROM $3 \
-           AND closes_at IS NOT DISTINCT FROM $4 AND max_attempts IS NOT DISTINCT FROM $5 \
-           AND show_solutions = $6 AS same FROM assignments WHERE id = $1",
-    )
-    .bind(&new.id)
-    .bind(&new.quizz_id)
-    .bind(new.class_id)
-    .bind(deadline_from_wire(new.deadline)?)
-    .bind(new.max_attempts)
-    .bind(new.show_solutions)
-    .fetch_optional(conn)
-    .await?;
+    let existing: Option<(Option<i64>, String, Option<i64>)> =
+        sqlx::query_as("SELECT owner_id, quiz_id, class_id FROM assignments WHERE id = $1")
+            .bind(&new.id)
+            .fetch_optional(conn)
+            .await?;
     match existing {
         None => Ok(false),
-        Some(row) if scope(user).is_some_and(|me| row.owner_id != Some(me)) => {
+        Some((owner, _, _)) if scope(user).is_some_and(|me| owner != Some(me)) => {
             Err(AssignmentError::NotFound)
         }
-        Some(row) if row.same => Ok(true),
+        Some((_, quiz, class)) if quiz == new.quizz_id && class == Some(new.class_id) => Ok(true),
         Some(_) => Err(AssignmentError::IdConflict),
     }
 }
@@ -147,10 +135,20 @@ pub async fn create(
     let closes_at = deadline_from_wire(new.deadline)?;
 
     let mut tx = pool.begin().await?;
+    // Requests with the same id take turns, so that the insert below never waits.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(&new.id)
+        .execute(&mut *tx)
+        .await?;
     // First, because class, quiz or deadline may have changed since the first request.
     if created_before(&mut tx, user, new).await? {
         return summary(&mut tx, &new.id, None).await;
     }
+    // Deleting the account takes it before its quizzes and classes, so this does too.
+    sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE")
+        .bind(user.user_id)
+        .execute(&mut *tx)
+        .await?;
     let (class_name, class_active): (String, bool) = sqlx::query_as(
         "SELECT name, active FROM classes \
          WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) FOR SHARE",
@@ -166,14 +164,16 @@ pub async fn create(
     if !class_active {
         return Err(ClassInactive);
     }
-    let has_students: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM class_students cs JOIN students s ON s.id = cs.student_id \
-         WHERE cs.class_id = $1 AND s.active)",
+    // One active member stays until the commit. Whoever leaves meanwhile is skipped.
+    let has_student = sqlx::query(
+        "SELECT 1 FROM students s JOIN class_students cs ON cs.student_id = s.id \
+         WHERE cs.class_id = $1 AND s.active ORDER BY s.id LIMIT 1 FOR SHARE OF s, cs",
     )
     .bind(new.class_id)
-    .fetch_one(&mut *tx)
-    .await?;
-    if !has_students {
+    .fetch_optional(&mut *tx)
+    .await?
+    .is_some();
+    if !has_student {
         return Err(ClassEmpty);
     }
     let (subject, mut questions): (String, serde_json::Value) =
@@ -182,9 +182,10 @@ pub async fn create(
             .fetch_one(&mut *tx)
             .await?;
     normalize_quiz_questions(&mut questions);
-    let mut questions: Vec<Question> = serde_json::from_value(questions).map_err(|error| {
-        // Like the quiz list, which leaves out a quiz it cannot read.
-        tracing::warn!("assignment: quiz {} is unreadable: {error}", new.quizz_id);
+    let mut questions: Vec<Question> = serde_json::from_value(questions).map_err(|_| {
+        // Like the quiz list, which leaves out a quiz it cannot read. The error itself
+        // may quote the quiz.
+        tracing::warn!("assignment: quiz={} error=quiz_unreadable", new.quizz_id);
         QuizNotFound
     })?;
     for question in &mut questions {
@@ -196,12 +197,11 @@ pub async fn create(
     if is_closed(closes_at, now) {
         return Err(DeadlineInPast);
     }
-    let inserted = sqlx::query(
+    sqlx::query(
         "INSERT INTO assignments (id, quiz_id, owner_id, assigned_at, created_at, updated_at, \
            class_id, class_name, quiz_subject, questions, max_score, closes_at, max_attempts, \
            show_solutions) \
-         VALUES ($1, $2, $3, $4, $4, $4, $5, $6, $7, $8, $9, $10, $11, $12) \
-         ON CONFLICT (id) DO NOTHING",
+         VALUES ($1, $2, $3, $4, $4, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
     )
     .bind(&new.id)
     .bind(&new.quizz_id)
@@ -216,11 +216,7 @@ pub async fn create(
     .bind(new.max_attempts)
     .bind(new.show_solutions)
     .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    if inserted == 0 && !created_before(&mut tx, user, new).await? {
-        return Err(NotFound);
-    }
+    .await?;
     let summary = summary(&mut tx, &new.id, Some(now)).await?;
     tx.commit().await?;
     Ok(summary)

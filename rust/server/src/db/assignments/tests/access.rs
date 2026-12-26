@@ -1,7 +1,7 @@
 //! Login, PIN lock and tokens.
 
 use super::*;
-use crate::db::set_class_active;
+use crate::db::{move_student_to_class, remove_student_from_class, set_class_active};
 
 const NOW: i64 = 1_800_000_000_000;
 const MINUTE: i64 = 60_000;
@@ -223,5 +223,71 @@ async fn a_new_answer_extends_the_session_and_a_repeated_one_does_not() {
     assert!(answer(0).await.unwrap().stored);
     f.set_clock(NOW + 220 * MINUTE).await;
     assert_eq!(code(&answer(1).await), "login_required");
+    f.cleanup().await;
+}
+
+/// A bulk enrolment stamps the start of its transaction. If that lies before the login,
+/// a comparison by time would take the new membership for the old one.
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn a_new_membership_ends_the_session_even_with_an_earlier_date() {
+    let f = Fixture::new(json!([choice()])).await;
+    let assignment = f.assign(None, None).await;
+    let student = f.students[0].0;
+    let mut enrolment = f.pool.begin().await.unwrap();
+    sqlx::query("SELECT now()")
+        .execute(&mut *enrolment)
+        .await
+        .unwrap();
+    let (token, attempt) = f.begin(&assignment, &[]).await;
+    remove_student_from_class(&f.db, student, f.class_id, None)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO class_students (class_id, student_id, joined_at) VALUES ($1, $2, now())",
+    )
+    .bind(f.class_id)
+    .bind(student)
+    .execute(&mut *enrolment)
+    .await
+    .unwrap();
+    enrolment.commit().await.unwrap();
+
+    let old = f.answer(&assignment, &token, attempt, 0, 0.0).await;
+    assert_eq!(code(&old), "login_required");
+    let token = f.login(&assignment).await.token;
+    f.answer(&assignment, &token, attempt, 0, 0.0)
+        .await
+        .unwrap();
+    f.cleanup().await;
+}
+
+/// The id comes from the client, so a deleted assignment can return for another class.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires disposable PostgreSQL"]
+async fn a_login_does_not_reach_an_assignment_that_moved_to_another_class() {
+    let mut f = Fixture::new(json!([choice()])).await;
+    let ben = f.add_student("Ben", "Kunz").await;
+    let other = create_class(&f.db, "Klasse 5a", f.teacher.user_id)
+        .await
+        .unwrap();
+    move_student_to_class(&f.db, ben, other, None)
+        .await
+        .unwrap();
+    let assignment = f.assign(None, None).await;
+    let gate = f.hold(Row::Class, &assignment).await;
+    let (pool, id, (student, pin)) = (f.pool.clone(), assignment.clone(), f.students[0].clone());
+    let request = tokio::spawn(async move { login(&pool, &id, student, &pin).await });
+    f.blocked(1).await;
+    delete(&f.pool, &f.teacher, &assignment).await.unwrap();
+    let again = NewAssignment {
+        id: assignment.clone(),
+        class_id: other,
+        ..f.new_assignment()
+    };
+    create(&f.pool, &f.teacher, &again).await.unwrap();
+    gate.commit().await.unwrap();
+    let refused = within(request).await.unwrap();
+    assert_eq!(code(&refused), "invalid");
     f.cleanup().await;
 }

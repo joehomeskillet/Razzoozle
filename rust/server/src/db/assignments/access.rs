@@ -23,7 +23,7 @@ pub(super) struct LockedAssignment {
 pub(super) struct LockedAccess {
     pub(super) token_hash: Option<String>,
     pub(super) token_expires_at: Option<DateTime<Utc>>,
-    pub(super) logged_in_at: Option<DateTime<Utc>>,
+    pub(super) joined_at: Option<DateTime<Utc>>,
     pub(super) pin_hash: Option<String>,
     pub(super) failures: i32,
     pub(super) locked_until: Option<DateTime<Utc>>,
@@ -42,7 +42,7 @@ pub(super) struct Access {
 
 /// Locks class, assignment, student, membership, access and attempts, then reads the
 /// clock. NotFound: no such assignment. Invalid: the student may not use it (class or
-/// student inactive or gone, not a member).
+/// student inactive or gone, not a member, assignment moved meanwhile).
 pub(super) async fn lock_access(
     conn: &mut PgConnection,
     assignment_id: &str,
@@ -66,12 +66,13 @@ pub(super) async fn lock_access(
     }
     let assignment: LockedAssignment = sqlx::query_as(
         "SELECT quiz_id, closes_at, max_attempts, show_solutions, questions \
-         FROM assignments WHERE id = $1 FOR SHARE",
+         FROM assignments WHERE id = $1 AND class_id = $2 FOR SHARE",
     )
     .bind(assignment_id)
+    .bind(class_id)
     .fetch_optional(&mut *conn)
     .await?
-    .ok_or(NotFound)?;
+    .ok_or(Invalid)?;
     let (display_name, active, pin): (String, bool, Option<String>) =
         sqlx::query_as("SELECT display_name, active, pin FROM students WHERE id = $1 FOR SHARE")
             .bind(student_id)
@@ -98,7 +99,7 @@ pub(super) async fn lock_access(
     .execute(&mut *conn)
     .await?;
     let access: LockedAccess = sqlx::query_as(
-        "SELECT token_hash, token_expires_at, logged_in_at, pin_hash, failures, locked_until \
+        "SELECT token_hash, token_expires_at, joined_at, pin_hash, failures, locked_until \
          FROM assignment_access WHERE assignment_id = $1 AND student_id = $2 FOR UPDATE",
     )
     .bind(assignment_id)
@@ -157,7 +158,7 @@ pub(super) async fn lock_token_access(
     let valid = access.token_hash.as_ref() == Some(&token_hash)
         && access.token_expires_at.is_some_and(|at| at > locked.now)
         && access.pin_hash == locked.pin.as_deref().map(hash_token)
-        && access.logged_in_at.is_some_and(|at| locked.joined_at <= at);
+        && access.joined_at == Some(locked.joined_at);
     valid.then_some(locked).ok_or(LoginRequired)
 }
 

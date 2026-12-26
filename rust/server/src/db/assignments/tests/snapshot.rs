@@ -209,15 +209,18 @@ async fn unscored_questions_do_not_count() {
 async fn the_review_shows_the_best_attempt_and_the_later_one_on_a_tie() {
     let f = Fixture::new(json!([choice(), poll()])).await;
     let assignment = f.assign(None, None).await;
-    let mut session = f.login(&assignment).await;
     // Option of the unscored question tells the attempts apart.
     for answers in [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0]] {
         let (token, attempt) = f.begin(&assignment, &answers).await;
         submit(&f.pool, &assignment, &token, attempt).await.unwrap();
     }
-    assert_eq!(session.availability.review, None);
+    let session = f.login(&assignment).await;
+    assert_eq!(
+        (session.outcomes.len(), session.availability.review),
+        (3, None)
+    );
     f.close(&assignment).await;
-    session = f.login(&assignment).await;
+    let session = f.login(&assignment).await;
     let review = session.availability.review.unwrap();
     let given: Vec<_> = review.answers.iter().map(|a| a.answer.answer_id).collect();
     assert_eq!(given, [Some(0.0), Some(1.0)]);

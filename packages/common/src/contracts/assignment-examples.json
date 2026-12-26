@@ -220,7 +220,7 @@
             ]
           },
           "token": "example-token",
-          "expiresAt": 1800295200000,
+          "expiresAt": 1800298800000,
           "student": {
             "studentId": 7,
             "displayName": "Mia Keller"

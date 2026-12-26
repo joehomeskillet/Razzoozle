@@ -5,7 +5,9 @@ mod access;
 mod attempts;
 mod console;
 mod contract;
+mod create;
 mod migration;
+mod overlap;
 mod races;
 mod snapshot;
 
@@ -303,8 +305,16 @@ impl Fixture {
 
     async fn cleanup(self) {
         for sql in [
-            "DELETE FROM assignments WHERE quiz_id = (SELECT username FROM users WHERE id = $1)",
-            "DELETE FROM quizzes WHERE id = (SELECT username FROM users WHERE id = $1)",
+            "DELETE FROM assignments WHERE quiz_id = $1",
+            "DELETE FROM quizzes WHERE id = $1",
+        ] {
+            sqlx::query(sql)
+                .bind(&self.run)
+                .execute(&self.pool)
+                .await
+                .unwrap();
+        }
+        for sql in [
             "DELETE FROM students WHERE owner_id = $1",
             "DELETE FROM classes WHERE owner_id = $1",
             "DELETE FROM users WHERE id = $1",

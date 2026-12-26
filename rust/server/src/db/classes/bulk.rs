@@ -47,9 +47,11 @@ pub async fn bulk_set_class_active(
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
 
     let updated: Vec<(i64,)> = sqlx::query_as(
-        "UPDATE classes SET active = $1 \
-         WHERE id = ANY($2) AND ($3::bigint IS NULL OR owner_id = $3) \
-         RETURNING id",
+        "UPDATE classes SET active = $1 WHERE id IN ( \
+           SELECT id FROM classes \
+           WHERE id = ANY($2) AND ($3::bigint IS NULL OR owner_id = $3) \
+           ORDER BY id FOR UPDATE \
+         ) RETURNING id",
     )
     .bind(active)
     .bind(&ids)
@@ -173,15 +175,17 @@ pub async fn bulk_set_student_active(
 
     // $1 = active, $2 = me, $3 = ids
     let updated: Vec<(i64,)> = sqlx::query_as(
-        "UPDATE students SET active = $1 \
-         WHERE id = ANY($3) AND ($2::bigint IS NULL \
-           OR owner_id = $2 \
-           OR EXISTS ( \
-             SELECT 1 FROM class_students cs \
-             INNER JOIN classes c ON cs.class_id = c.id \
-             WHERE cs.student_id = students.id AND c.owner_id = $2 \
-           )) \
-         RETURNING id",
+        "UPDATE students SET active = $1 WHERE id IN ( \
+           SELECT id FROM students \
+           WHERE id = ANY($3) AND ($2::bigint IS NULL \
+             OR owner_id = $2 \
+             OR EXISTS ( \
+               SELECT 1 FROM class_students cs \
+               INNER JOIN classes c ON cs.class_id = c.id \
+               WHERE cs.student_id = students.id AND c.owner_id = $2 \
+             )) \
+           ORDER BY id FOR UPDATE \
+         ) RETURNING id",
     )
     .bind(active)
     .bind(me)
@@ -306,9 +310,11 @@ pub async fn bulk_assign_students(
 
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
 
-    // Target class must be owned by me (or admin).
+    // Target class must be owned by me (or admin). The new rows refer to class and
+    // students, so both are locked in the order a deletion takes them.
     let owns_class: Option<(i64,)> = sqlx::query_as(
-        "SELECT id FROM classes WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2)",
+        "SELECT id FROM classes WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) \
+         FOR KEY SHARE",
     )
     .bind(class_id)
     .bind(me)
@@ -342,7 +348,8 @@ pub async fn bulk_assign_students(
              SELECT 1 FROM class_students cs \
              INNER JOIN classes c ON cs.class_id = c.id \
              WHERE cs.student_id = students.id AND c.owner_id = $2 \
-           ))",
+           )) \
+         ORDER BY id FOR KEY SHARE",
     )
     .bind(&ids)
     .bind(me)
@@ -389,6 +396,7 @@ pub async fn bulk_assign_students(
     }
 
     if !to_insert.is_empty() {
+        to_insert.sort_unstable();
         sqlx::query(
             "INSERT INTO class_students (class_id, student_id, joined_at) \
              SELECT $1, unnest($2::bigint[]), now() \
@@ -463,9 +471,11 @@ pub async fn bulk_remove_students(
     }
 
     let removed: Vec<(i64,)> = sqlx::query_as(
-        "DELETE FROM class_students \
-         WHERE class_id = $1 AND student_id = ANY($2) \
-         RETURNING student_id",
+        "DELETE FROM class_students WHERE id IN ( \
+           SELECT id FROM class_students \
+           WHERE class_id = $1 AND student_id = ANY($2) \
+           ORDER BY id FOR UPDATE \
+         ) RETURNING student_id",
     )
     .bind(class_id)
     .bind(&ids)

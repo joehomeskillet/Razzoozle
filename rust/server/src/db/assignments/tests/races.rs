@@ -57,6 +57,14 @@ impl Withdrawal {
         }
     }
 
+    /// Only deleting the student or the assignment takes the attempt with it.
+    fn keeps_attempt(self) -> bool {
+        !matches!(
+            self,
+            Self::DeleteStudent | Self::DeleteStudents | Self::DeleteAssignment
+        )
+    }
+
     async fn run(self, f: Fixture, assignment: String) {
         let me = Some(f.teacher.user_id);
         let student = f.students[0].0;
@@ -170,8 +178,9 @@ async fn an_answer_behind_a_withdrawal_is_refused() {
             withdrawal.refusal(),
             "{withdrawal:?}: {answer:?}"
         );
-        assert!(
-            matches!(scene.saved_answers().await, None | Some(0)),
+        assert_eq!(
+            scene.saved_answers().await,
+            withdrawal.keeps_attempt().then_some(0),
             "{withdrawal:?}: refused and saved"
         );
         scene.f.cleanup().await;
@@ -194,8 +203,9 @@ async fn an_answer_ahead_of_a_withdrawal_is_saved() {
         let answer = within(answer).await.unwrap();
         assert_eq!(code(&answer), "ok", "{withdrawal:?}: {answer:?}");
         within(teacher).await.expect("withdrawal");
-        assert!(
-            matches!(scene.saved_answers().await, None | Some(1)),
+        assert_eq!(
+            scene.saved_answers().await,
+            withdrawal.keeps_attempt().then_some(1),
             "{withdrawal:?}: confirmed and lost"
         );
         // From now on the same access is worth nothing.

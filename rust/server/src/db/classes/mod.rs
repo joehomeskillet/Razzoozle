@@ -1028,6 +1028,9 @@ pub async fn create_student(
 
     let student_id = student_result.0;
 
+    // Each row locks its class, in the order a class deletion takes them.
+    let mut class_ids = class_ids.to_vec();
+    class_ids.sort_unstable();
     for class_id in class_ids {
         match sqlx::query(
             "INSERT INTO class_students (class_id, student_id, joined_at) VALUES ($1, $2, now()) ON CONFLICT DO NOTHING"
