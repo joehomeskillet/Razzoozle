@@ -5,6 +5,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 
+import { contrastRatio } from "../../features/manager/components/console/contrast"
 import deManager from "../../locales/de/manager.json" with { type: "json" }
 import deQuizz from "../../locales/de/quizz.json" with { type: "json" }
 
@@ -48,6 +49,7 @@ test.beforeAll(async () => {
           `
           if (id !== `\0${ENTRY}`) return
           return `
+            import "@fontsource-variable/rubik/wght.css"
             import "@razzoozle/web/index.css"
             import { createElement as h, Fragment } from "react"
             import { createRoot } from "react-dom/client"
@@ -61,6 +63,7 @@ test.beforeAll(async () => {
             import NavItem from "@razzoozle/web/features/manager/components/console/NavItem"
             import SelectableRow from "@razzoozle/web/features/manager/components/console/SelectableRow"
             import Configurations from "@razzoozle/web/features/manager/components/configurations"
+            import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import MediaCard from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/MediaCard"
             import { QuestionTypeSelector } from "@razzoozle/web/features/quizz/components/QuestionTypeSelector"
             import QuizzEditorCard from "@razzoozle/web/features/quizz/components/QuizzEditorCard"
@@ -107,10 +110,14 @@ test.beforeAll(async () => {
               await i18n.changeLanguage("de")
               await loadRouteTranslations("/manager/config/results")
               const root = createRoot(document.getElementById("root"))
-              if (panel === "logo") {
+              if (panel === "navigation") {
+                document.body.className = "font-display touch-none overscroll-none"
+                useManagerStore.setState({ role: "admin" })
+                const submissions = [{ id: "demo", status: "pending", submittedBy: "Ada", submittedAt: "2026-12-25T00:00:00Z", question: "Beispiel" }]
                 const rootRoute = createRootRoute()
                 const route = createRoute({ getParentRoute: () => rootRoute, path: "/manager/config/$tab",
-                  component: () => h(Configurations, { data: { quizz: [], results: [], submissions: [], klassenEnabled: false } }),
+                  component: () => h("div", { className: "relative flex h-svh flex-col overflow-hidden" },
+                    h(Configurations, { data: { quizz: [], results: [], submissions, klassenEnabled: true } })),
                 })
                 const router = createRouter({ routeTree: rootRoute.addChildren([route]), history: createMemoryHistory({ initialEntries: ["/manager/config/results"] }) })
                 root.render(h(RouterProvider, { router }))
@@ -242,14 +249,14 @@ test("H04/H05/H06/H07/H09/H30: control states and hover channels stay distinct",
   const tab = page.getByRole("tab", { name: /Medien/ })
   const icon = tab.locator("svg")
   const badge = tab.getByText("2")
-  const iconColor = await cssValue(icon, "color")
   const badgeFill = await background(badge)
-  await hoverSurface(tab, "--surface-2")
-  await expect(icon).toHaveCSS("color", iconColor)
+  await tab.hover()
+  await expectNav(tab, "hover")
+  await expect(icon).toHaveCSS("color", await token(tab, "--ink"))
   await expect(badge).toHaveCSS("background-color", badgeFill)
   const active = page.getByRole("tab", { selected: true })
   await active.hover()
-  await expect(active).toHaveCSS("background-color", await token(active, "--accent-tint"))
+  await expectNav(active, "selected")
 })
 
 test("disabled primary actions are quiet grey in the console and unchanged on the stage", async ({ page }) => {
@@ -272,8 +279,120 @@ test("H06: the stage language switch uses its own hover surface", async ({ page 
   await hoverSurface(page.getByRole("combobox"), "--color-field-cream")
 })
 
+async function expectNav(target: Locator, state: "rest" | "hover" | "selected") {
+  const fill = state === "selected" ? await token(target, "--surface-4") : "rgba(0, 0, 0, 0)"
+  await expect(target).toHaveCSS("color", await token(target, state === "rest" ? "--ink-medium" : "--ink"))
+  await expect(target).toHaveCSS("background-color", fill)
+  await expect(target).toHaveCSS("box-shadow", "none")
+  await expect(target).toHaveCSS("outline-style", "none")
+  await expect(target).toHaveCSS("transform", "none")
+  await expect(target).toHaveCSS("text-decoration-line", "none")
+  await expect(target.locator("span[aria-hidden]")).toHaveCount(0)
+  expect(await target.evaluate(el => {
+    const style = getComputedStyle(el)
+    return [style.borderWidth, getComputedStyle(el, "::before").content, getComputedStyle(el, "::after").content]
+  })).toEqual(["0px", "none", "none"])
+}
+
+test("main navigation keeps one neutral selection and stable tab geometry", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await open(page, "navigation")
+  const tabs = page.getByRole("navigation").getByRole("tab")
+  const results = tabs.filter({ hasText: deManager.tabs.results })
+  const catalog = tabs.filter({ hasText: deManager.tabs.catalog })
+  const proposals = tabs.filter({ hasText: deManager.tabs.submissions })
+  const badge = proposals.getByText("1")
+  await expectNav(results, "selected")
+  await expectNav(catalog, "rest")
+  for (const [ink, surface] of [
+    ["--ink-medium", "--surface"], ["--ink-medium", "--surface-2"],
+    ["--ink", "--surface-4"], ["--ink-muted", "--surface-3"],
+  ] as const) {
+    const ratio = contrastRatio(await cssValue(results, ink), await cssValue(results, surface))
+    expect(ratio, `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+  }
+  await page.evaluate(() => document.fonts.ready)
+  const geometry = () => tabs.evaluateAll(items => items.map(el => {
+    const { x, y, width, height } = el.getBoundingClientRect()
+    return [x, y, width, height, getComputedStyle(el).fontWeight]
+  }))
+  const initial = await geometry()
+  const badgeColors = () => Promise.all([background(badge), cssValue(badge, "color")])
+  const colors = await badgeColors()
+  expect(colors).toEqual([await token(badge, "--surface-3"), await token(badge, "--ink-muted")])
+  await catalog.hover()
+  await expectNav(catalog, "hover")
+  await expectNav(results, "selected")
+  expect(await geometry()).toEqual(initial)
+  await results.hover()
+  await expectNav(results, "selected")
+  await expectNav(catalog, "rest")
+  expect(await geometry()).toEqual(initial)
+  await proposals.click()
+  await expectNav(proposals, "selected")
+  await expectNav(results, "rest")
+  expect(await badgeColors()).toEqual(colors)
+  expect(await geometry()).toEqual(initial)
+  await page.keyboard.press("ArrowRight")
+  const selected = page.getByRole("navigation").getByRole("tab", { selected: true })
+  await expect(selected).toBeFocused()
+  await expect(selected).toHaveCSS("outline-style", "solid")
+  await expect(selected).toHaveCSS("outline-width", "2px")
+  await page.emulateMedia({ forcedColors: "active" })
+  await expect.poll(() => background(selected)).not.toBe(await background(results))
+  await expect(selected).toHaveCSS("outline-style", "solid")
+})
+
+test("gear, menu destinations and profile share the main navigation states", async ({ page }) => {
+  await open(page, "navigation")
+  const gear = page.getByRole("button", { name: deManager.tabs.adminMenu.label })
+  const profile = page.getByRole("button", { name: deManager.tabs.profile })
+  const quiz = page.getByRole("menuitem", { name: deManager.tabs.quizz, exact: true })
+  await expectNav(gear, "rest")
+  await gear.hover()
+  await expectNav(gear, "hover")
+  await gear.click()
+  await quiz.hover()
+  await expectNav(quiz, "hover")
+  await quiz.click()
+  await expectNav(gear, "selected")
+  await gear.hover()
+  await expectNav(gear, "selected")
+  await gear.click()
+  await expect(quiz).toHaveAttribute("aria-current", "page")
+  await quiz.hover()
+  await expectNav(quiz, "selected")
+  await page.keyboard.press("ArrowDown")
+  await expect(page.getByRole("menuitem", { name: deManager.tabs.klassen })).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Escape")
+  await expect(gear).toHaveCSS("outline-style", "solid")
+  await profile.hover()
+  await expectNav(profile, "hover")
+  await profile.click()
+  await expectNav(profile, "selected")
+  await expectNav(gear, "rest")
+})
+
+test.describe("mobile navigation", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  test("drawer preserves selection and never latches hover on touch", async ({ page }) => {
+    await open(page, "navigation")
+    await page.getByRole("button", { name: deManager.aria.openNav }).tap()
+    expect(await page.evaluate(() => matchMedia("(hover: hover)").matches)).toBe(false)
+    const drawer = page.getByRole("dialog")
+    const active = drawer.getByRole("tab", { selected: true })
+    const other = drawer.getByRole("tab", { name: deManager.tabs.catalog })
+    await expectNav(active, "selected")
+    await other.hover()
+    await other.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+    await expectNav(other, "rest")
+    await expectNav(active, "selected")
+  })
+})
+
 test("H26: the console logo responds when it leads to Play", async ({ page }) => {
-  await open(page, "logo")
+  await open(page, "navigation")
   const brand = page.getByRole("button", { name: deManager.tabs.play, exact: true })
   await hoverSurface(brand, "--surface-2")
   await brand.click()

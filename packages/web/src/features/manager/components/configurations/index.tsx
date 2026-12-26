@@ -29,6 +29,7 @@ import ConfigKlassen from "@razzoozle/web/features/manager/components/configurat
 import ConfigSchueler from "@razzoozle/web/features/manager/components/configurations/schueler"
 import ConfigLabels from "@razzoozle/web/features/manager/components/configurations/labels/ConfigLabels"
 import RunningGamesSection from "@razzoozle/web/features/manager/components/console/RunningGamesSection"
+import { navItemState } from "@razzoozle/web/features/manager/components/console/NavItem"
 import ConsoleShell, {
   type ConsoleNavItem,
 } from "@razzoozle/web/features/manager/components/console/ConsoleShell"
@@ -359,23 +360,9 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
             aria-label={t("manager:tabs.profile")}
             aria-current={isProfileActive ? "page" : undefined}
             data-active={isProfileActive ? "true" : undefined}
-            className={
-              isProfileActive
-                ? // Match NavItem active treatment: accent-tint fill + accent-
-                  // contrast ink. Keep tint on hover/active so ghost defaults
-                  // don't erase the selected state. Ring marks the chip
-                  // on the plain header surface.
-                  "bg-accent-tint text-accent-contrast " +
-                    "hover:bg-accent-tint active:bg-accent-tint " +
-                    "ring-2 ring-[var(--accent-contrast)]/35"
-                : undefined
-            }
+            className={navItemState(isProfileActive)}
           >
-            <User
-              className="size-5"
-              strokeWidth={isProfileActive ? 2.6 : 2}
-              aria-hidden
-            />
+            <User className="size-5" aria-hidden />
           </Button>
           <Button
             variant="ghost"
@@ -385,6 +372,7 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
             disabled={loggingOut}
             title={t("manager:logout")}
             aria-label={t("manager:logout")}
+            className={navItemState(false)}
           >
             <LogOut className="size-5" />
           </Button>
