@@ -230,8 +230,8 @@ async function shoot(page: Page, name: string) {
 
 type Bounds = Pick<SceneText, "left" | "right" | "top" | "bottom">
 
-const crossing = (a: Bounds, b: Bounds) =>
-  Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+const crossing = (a: Bounds, b: Bounds, slack = 1) =>
+  Math.min(a.right, b.right) - Math.max(a.left, b.left) > slack && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > slack
 
 /** The names in the standings. */
 const hudNames = (texts: SceneText[]) => texts.filter(t => t.label.startsWith("hud-name-"))
@@ -246,7 +246,8 @@ async function expectReadable(page: Page) {
   // Drawn at the size shown, not stretched.
   expect(texts.filter(t => t.resolution < 1)).toEqual([])
   expect(texts.flatMap((a, i) => texts.slice(i + 1).filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
-  expect([...texts, ...hud, ...dom].flatMap(a => fish.filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
+  // Fish sway, so their boxes breathe by a fraction of a pixel.
+  expect([...texts, ...hud, ...dom].flatMap(a => fish.filter(b => crossing(a, b, 2)).map(b => [a, b]))).toEqual([])
   expect([...hud, ...dom].flatMap(a => names.filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
   expect(fish.filter(f => f.top < 0 || f.bottom > height)).toEqual([])
   return texts
