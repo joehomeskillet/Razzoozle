@@ -90,7 +90,7 @@ describe("FillBlankDisplay — Value Display Component", () => {
     )
 
     expect(markup).toContain("w-full")
-    expect(markup).toContain("bg-white")
+    expect(markup).toContain("bg-surface")
     expect(markup).toContain("text-center")
   })
 

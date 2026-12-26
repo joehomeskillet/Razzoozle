@@ -78,13 +78,13 @@ describe("partly right answers", () => {
     ["wortarten", wortarten, '["","Nomen","Nomen"]'],
   ])("keeps the %s fields neutral and plays no error", (_type, question, answerText) => {
     showResult(question, { points: 667, answerText })
-    expect(classes()).not.toContain("--state-wrong")
+    expect(classes()).not.toContain("state-wrong")
     expect(hapticError).not.toHaveBeenCalled()
   })
 
   it("still marks an answer without points as wrong", () => {
     showResult(matching, { points: 0, answerText: "[1,1,1]" })
-    expect(classes()).toContain("--state-wrong")
+    expect(classes()).toContain("border-state-wrong")
     expect(hapticError).toHaveBeenCalledOnce()
   })
 

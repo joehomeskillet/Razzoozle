@@ -1,5 +1,5 @@
 import { ShapeIcon } from "@razzoozle/web/features/game/components/AnswerButton"
-import { answerColor } from "@razzoozle/web/features/game/utils/answers"
+import { ANSWER_TILE_SURFACE, answerColor } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
 
@@ -40,12 +40,13 @@ export function ConfidenceSelector({
   return (
     <div
       className={clsx(
-        "mx-auto mb-4 flex w-full max-w-4xl flex-col gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]",
+        ANSWER_TILE_SURFACE,
+        "mx-auto mb-4 flex w-full max-w-4xl flex-col gap-3 p-4",
         className,
       )}
       data-testid={`${testIdPrefix}confidence-container`}
     >
-      <span className="text-center text-sm font-semibold text-[color:var(--game-fg)] lg:text-[clamp(1rem,2.5vh,2rem)]">
+      <span className="text-center text-sm font-semibold text-game-fg lg:text-stage-label">
         {t("game:confidence.prompt", { defaultValue: "Wie sicher bist du?" })}
       </span>
 
@@ -66,7 +67,7 @@ export function ConfidenceSelector({
               disabled={disabled}
               onClick={() => !disabled && onChange(item.id)}
               className={clsx(
-                "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-2 py-2 text-base font-bold wrap-anywhere hyphens-auto enabled:hover:shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed sm:flex-row sm:gap-3 sm:px-4 lg:py-4 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
+                "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-theme border border-hairline px-2 py-2 text-base font-bold wrap-anywhere hyphens-auto enabled:hover:shadow-flat disabled:cursor-not-allowed sm:flex-row sm:gap-3 sm:px-4 lg:py-4 lg:text-stage-value",
                 disabled
                   ? "bg-surface-3 text-ink-muted"
                   : answerColor(index),

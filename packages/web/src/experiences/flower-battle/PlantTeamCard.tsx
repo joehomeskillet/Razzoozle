@@ -223,12 +223,12 @@ export const PlantTeamCard = ({
           className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`}
         />
         <span
-          className="min-w-0 flex-1 truncate text-sm font-semibold 2xl:text-xl"
+          className="min-w-0 flex-1 truncate text-sm font-semibold lg:text-stage-label lg:leading-tight"
           title={displayName}
         >
           {displayName}
         </span>
-        <span className="shrink-0 text-sm font-bold 2xl:text-xl [font-variant-numeric:tabular-nums_slashed-zero]">
+        <span className="shrink-0 text-sm font-bold tabular-nums lg:text-stage-label lg:leading-tight">
           {`${safeStage}/${safeStageTarget}`}
         </span>
       </div>
@@ -290,7 +290,7 @@ export const PlantTeamCard = ({
         })}
       </div>
 
-      <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 text-xs 2xl:text-lg">
+      <div className="mt-1.5 flex min-w-0 items-center justify-between gap-1 text-xs lg:text-stage-label lg:leading-tight">
         <span className="min-w-0 truncate text-ink-muted">
           {t("flowerBattlePresenter.sunPoints.label", {
             defaultValue: "Sonnenpunkte",
@@ -298,7 +298,7 @@ export const PlantTeamCard = ({
         </span>
         <span
           aria-hidden="true"
-          className="shrink-0 font-semibold [font-variant-numeric:tabular-nums]"
+          className="shrink-0 font-semibold tabular-nums"
         >
           {`${safePercent} %`}
         </span>

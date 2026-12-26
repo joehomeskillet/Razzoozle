@@ -4,7 +4,7 @@ import {
   tilePopped,
   useReveal,
 } from "@razzoozle/web/features/game/animation/presets"
-import { ANSWERS_LABELS, answerOrder } from "@razzoozle/web/features/game/utils/answers"
+import { ANSWERS_LABELS, PRESS_FEEDBACK, answerOrder } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
 import { motion } from "motion/react"
 import type { AnswerViewProps } from "./types"
@@ -19,11 +19,6 @@ import type { AnswerViewProps } from "./types"
  * lock-in pop + result-feedback overlay, mirroring the pre-extraction
  * SoloAnswers.tsx behaviour byte-for-byte (including its testids).
  */
-
-// Press-feedback (tap) classes — CSS-only scale-down on :active, no layout
-// springs. Byte-identical to the constant in states/Answers.tsx.
-const PRESS_FEEDBACK =
-  "transition-transform duration-150 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
 
 interface Props extends AnswerViewProps<number | null> {
   /** Answer option texts, canonical-index aligned. */
@@ -53,7 +48,7 @@ export default function ChoiceGrid({
   }
 
   return (
-    <div className="mx-auto mb-3 grid w-full max-w-7xl grid-cols-2 gap-[var(--game-space-2)] px-2 pt-1 text-lg font-bold md:gap-[var(--game-space-3)] md:text-xl lg:max-w-[85vw] lg:text-[clamp(1.25rem,3vh,2.5rem)]">
+    <div className="mx-auto mb-3 grid w-full max-w-7xl grid-cols-2 gap-2 px-2 pt-1 font-bold md:gap-3 lg:max-w-[85vw]">
       {renderOrder.map((key, index) => {
         const answer = answers?.[key]
         const isPicked = value === key
@@ -85,7 +80,7 @@ export default function ChoiceGrid({
                 className={clsx(
                   "w-full break-words hyphens-auto",
                   !disabled && PRESS_FEEDBACK,
-                  "enabled:hover:shadow-[var(--shadow-flat)] disabled:cursor-not-allowed",
+                  "enabled:hover:shadow-flat disabled:cursor-not-allowed",
                   disabled && isPicked && "ring-4 ring-ink",
                 )}
                 label={ANSWERS_LABELS[key]}
@@ -108,7 +103,7 @@ export default function ChoiceGrid({
             className={clsx(
               tileLayout,
               "break-words hyphens-auto",
-              "enabled:hover:shadow-[var(--shadow-flat)] disabled:cursor-not-allowed",
+              "enabled:hover:shadow-flat disabled:cursor-not-allowed",
               !disabled && PRESS_FEEDBACK,
               disabled && isPicked && "ring-4 ring-ink",
             )}

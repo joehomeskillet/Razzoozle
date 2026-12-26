@@ -7,13 +7,10 @@ import {
   tilePopped,
   useReveal,
 } from "@razzoozle/web/features/game/animation/presets"
-import { ANSWERS_LABELS, answerOrder } from "@razzoozle/web/features/game/utils/answers"
+import { ANSWERS_LABELS, PRESS_FEEDBACK, answerOrder } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
-
-const PRESS_FEEDBACK =
-  "transition-transform duration-150 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
 
 interface Props extends AnswerViewProps<number[]> {
   /** Available answer options (keyed by index) */
@@ -62,10 +59,10 @@ export default function MultiSelectGrid({
 
   return (
     <div className="mx-auto mb-2 flex w-full max-w-7xl flex-col gap-2 px-2 sm:mb-4 sm:gap-4 lg:max-w-[85vw]">
-      <p className="text-center text-sm font-medium text-[color:var(--game-fg)]/80">
+      <p className="text-center text-sm font-medium text-game-fg/80 lg:text-stage-label">
         {t("quizz:multipleSelect.selectHint")}
       </p>
-      <div className="grid w-full grid-cols-2 gap-(--game-space-2) text-lg font-bold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]">
+      <div className="grid w-full grid-cols-2 gap-2 font-bold">
         {renderOrder.map((key: number, index: number) => {
           const answer = answers[key]
           const isPicked = value.includes(key)
@@ -98,7 +95,7 @@ export default function MultiSelectGrid({
                   className={clsx(
                     "w-full break-words hyphens-auto",
                     !disabled && PRESS_FEEDBACK,
-                    !reveal.reduced && !disabled && "hover:scale-[1.02]",
+                    "enabled:hover:shadow-flat disabled:cursor-not-allowed",
                     selectionRing,
                     // Next to a wrong verdict a check mark would read as "this one was right".
                     feedback && !feedback.correct && "[&>svg]:invisible",
@@ -124,6 +121,7 @@ export default function MultiSelectGrid({
               className={clsx(
                 tileLayout,
                 "break-words hyphens-auto",
+                "enabled:hover:shadow-flat disabled:cursor-not-allowed",
                 !disabled && PRESS_FEEDBACK,
                 selectionRing,
               )}
@@ -136,7 +134,7 @@ export default function MultiSelectGrid({
           )
         })}
       </div>
-      <StageAction className="max-w-7xl flex-col px-2 lg:max-w-[85vw]">
+      <StageAction>
         <SubmitButton
           testId={submitTestId}
           onClick={onSubmit}

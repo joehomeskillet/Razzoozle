@@ -17,6 +17,7 @@ import {
   type PinSpace,
 } from "./imageContain"
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
+import SubmitButton from "./SubmitButton"
 import type { AnswerViewProps } from "./types"
 
 export type PinPoint = { x: number; y: number }
@@ -41,7 +42,7 @@ const STEP = 0.01
 const LARGE_STEP = 0.05
 
 const CONTROL =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-surface text-[color:var(--game-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100"
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-theme border border-hairline bg-surface text-game-fg disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100"
 
 const nudge = (from: number, by: number) =>
   Math.round(Math.min(1, Math.max(0, from + by)) * 10000) / 10000
@@ -145,8 +146,7 @@ export function HotspotImage({
            supports-[width:1cqw]:supports-[height:1dvh]:basis-[min(56.25cqw,45dvh,max(9rem,100dvh-31rem))]
            supports-[width:1cqw]:supports-[height:1dvh]:sm:basis-[min(56.25cqw,45dvh,max(9rem,100dvh-35rem))]
            shrink self-center supports-[height:1dvh]:w-auto`,
-          "peer relative aspect-video w-full overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] shadow-[var(--shadow-flat)]",
-          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+          "peer relative aspect-video w-full overflow-hidden rounded-theme border border-hairline shadow-flat",
           disabled ? "cursor-not-allowed bg-surface-3 text-ink-muted" : "cursor-crosshair bg-surface",
         )}
         onClick={(e) => {
@@ -292,22 +292,14 @@ export function HotspotImage({
             },
           )}
       </div>
-      <StageAction className="max-w-4xl px-4">
-        <button
-          type="button"
-          disabled={disabled || !value}
+      <StageAction>
+        <SubmitButton
           onClick={onSubmit}
-          data-testid={isSolo ? "solo-hotspot-submit" : "hotspot-submit"}
-          className={clsx(
-            "mx-auto min-h-12 w-full max-w-sm rounded-[var(--radius-theme)] px-6 py-3 text-base font-semibold transition-colors duration-150",
-            "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-            value && !disabled
-              ? "button-primary bg-brand-primary text-primary-contrast-text"
-              : "cursor-not-allowed bg-surface-3 text-field-ink",
-          )}
+          disabled={disabled || !value}
+          testId={isSolo ? "solo-hotspot-submit" : "hotspot-submit"}
         >
           {t("game:submitAnswer", { defaultValue: "Submit" })}
-        </button>
+        </SubmitButton>
       </StageAction>
     </div>
   )

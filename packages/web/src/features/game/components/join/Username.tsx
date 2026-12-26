@@ -15,6 +15,7 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { FIELD_ERROR } from "@razzoozle/web/features/game/utils/answers"
 import { AVATAR_STYLES } from "@razzoozle/web/features/game/utils/dicebear"
 import EmojiPinInput from "./EmojiPinInput"
 import PlayerNameSelect from "./PlayerNameSelect"
@@ -338,7 +339,7 @@ const Username = () => {
             <p
               id={CLASS_ROSTER_ERROR_ID}
               role="alert"
-              className="mt-2 flex items-center gap-2 rounded-lg bg-state-wrong-soft p-3 text-sm font-medium text-field-ink"
+              className={FIELD_ERROR}
             >
               <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
               {klassError}
@@ -371,8 +372,9 @@ const Username = () => {
     <p
       id="username-error"
       role="alert"
-      className="mt-2 rounded-lg bg-state-wrong-soft px-3 py-2 text-sm font-semibold text-field-ink"
+      className={FIELD_ERROR}
     >
+      <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
       {t(errorKey)}
     </p>
   )

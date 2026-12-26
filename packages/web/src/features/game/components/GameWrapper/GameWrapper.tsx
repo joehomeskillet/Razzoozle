@@ -419,7 +419,7 @@ const GameWrapper = ({
                 >
                   <div className="flex shrink-0 justify-start">
                     {questionProgress && (
-                      <div className="flex items-center gap-1 text-sm font-semibold text-[color:var(--game-fg)]">
+                      <div className="flex items-center gap-1 text-sm font-semibold tabular-nums text-game-fg">
                         <span>{t("game:questionPrefix")}</span>
                         <span>{questionProgress}</span>
                       </div>
@@ -472,16 +472,16 @@ const GameWrapper = ({
                     )}
                   >
                     {questionProgress && (
-                      <div className="flex min-h-11 items-center rounded-lg bg-surface px-1 text-lg font-bold text-ink sm:px-4">
+                      <div className="flex min-h-11 items-center rounded-lg bg-surface px-1 text-lg font-bold tabular-nums text-field-ink sm:px-4">
                         {questionProgress}
                       </div>
                     )}
                     <Button
-                      variant="secondary"
+                      variant="stage"
                       size="sm"
                       onClick={toggleAuto}
                       aria-pressed={autoOn}
-                      className={clsx("min-h-11 duration-150 max-sm:px-2", {
+                      className={clsx("max-sm:px-2", {
                         "border-accent-tint bg-accent-tint! text-accent-contrast hover:border-accent-contrast":
                           autoOn,
                       })}
@@ -537,14 +537,14 @@ const GameWrapper = ({
                       <SimControl />
                     )}
                     <Button
-                      variant="secondary"
+                      variant="stage"
                       size="icon"
                       className="max-sm:hidden"
                       onClick={toggleFullscreen}
                       title={t("game:controls.fullscreen")}
                       aria-label={t("game:controls.fullscreen")}
                     >
-                      <Maximize className="size-5" aria-hidden />
+                      <Maximize aria-hidden />
                     </Button>
                   </div>
 
@@ -566,7 +566,7 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className="h-auto min-h-11 min-w-11 px-5 max-sm:px-2 aria-disabled:opacity-60"
+                          className="max-sm:px-2 aria-disabled:opacity-60"
                           aria-disabled={isDisabled}
                           onClick={handleNext}
                         >
@@ -578,12 +578,12 @@ const GameWrapper = ({
                       <Button
                         ref={exitButtonRef}
                         aria-label={t("common:exit")}
-                        variant="secondary"
+                        variant="stage"
                         size="sm"
-                        className="min-h-11 min-w-11 shrink-0"
+                        className="shrink-0"
                         onClick={onBack}
                       >
-                        <LogOut className="size-5" aria-hidden />
+                        <LogOut aria-hidden />
                         <span className="sr-only sm:not-sr-only">
                           {t("common:exit")}
                         </span>
@@ -612,7 +612,7 @@ const GameWrapper = ({
                 >
                   <div className="flex shrink-0 justify-start p-0">
                     {questionProgress && (
-                      <div className="flex min-h-11 items-center rounded-lg bg-surface px-4 text-lg font-bold text-ink">
+                      <div className="flex min-h-11 items-center rounded-lg bg-surface px-4 text-lg font-bold tabular-nums text-field-ink">
                         {questionProgress}
                       </div>
                     )}
@@ -626,14 +626,14 @@ const GameWrapper = ({
                       />
                     )}
                     <Button
-                      variant="secondary"
+                      variant="stage"
                       size="icon"
                       className="max-sm:hidden"
                       onClick={toggleFullscreen}
                       title={t("game:controls.fullscreen")}
                       aria-label={t("game:controls.fullscreen")}
                     >
-                      <Maximize className="size-5" aria-hidden />
+                      <Maximize aria-hidden />
                     </Button>
                     {statusName !== STATUS.FINISHED &&
                       statusName !== STATUS.SHOW_ROUND_RECAP &&
@@ -642,7 +642,7 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className="min-h-11 px-5 aria-disabled:opacity-60"
+                          className="aria-disabled:opacity-60"
                           aria-disabled={isDisabled}
                           onClick={handleNext}
                         >
@@ -653,12 +653,11 @@ const GameWrapper = ({
                       <Button
                         ref={exitButtonRef}
                         aria-label={t("common:exit")}
-                        variant="secondary"
+                        variant="stage"
                         size="sm"
-                        className="min-h-11"
                         onClick={onBack}
                       >
-                        <LogOut className="size-5" aria-hidden />
+                        <LogOut aria-hidden />
                         <span className="hidden sm:inline">
                           {t("common:exit")}
                         </span>
@@ -682,19 +681,17 @@ const GameWrapper = ({
                   >
                     {questionProgress && (
                       <div
-                        className={clsx(
-                          "flex min-h-11 items-center rounded-lg px-1 text-lg font-bold text-ink sm:px-4",
-                        )}
+                        className="flex min-h-11 items-center rounded-lg px-1 text-lg font-bold tabular-nums text-field-ink sm:px-4"
                       >
                         {questionProgress}
                       </div>
                     )}
                     <Button
-                      variant="secondary"
+                      variant="stage"
                       size="sm"
                       onClick={toggleAuto}
                       aria-pressed={autoOn}
-                      className={clsx("min-h-11 duration-150 max-sm:px-2", {
+                      className={clsx("max-sm:px-2", {
                         "border-accent-tint bg-accent-tint! text-accent-contrast hover:border-accent-contrast":
                           autoOn,
                       })}
@@ -748,14 +745,14 @@ const GameWrapper = ({
                       <SimControl />
                     )}
                     <Button
-                      variant="secondary"
+                      variant="stage"
                       size="icon"
                       className="max-sm:hidden"
                       onClick={toggleFullscreen}
                       title={t("game:controls.fullscreen")}
                       aria-label={t("game:controls.fullscreen")}
                     >
-                      <Maximize className="size-5" aria-hidden />
+                      <Maximize aria-hidden />
                     </Button>
                   </div>
 
@@ -776,7 +773,7 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className="h-auto min-h-11 min-w-11 px-5 max-sm:px-2 aria-disabled:opacity-60"
+                          className="max-sm:px-2 aria-disabled:opacity-60"
                           aria-disabled={isDisabled}
                           onClick={handleNext}
                         >
@@ -788,12 +785,12 @@ const GameWrapper = ({
                       <Button
                         ref={exitButtonRef}
                         aria-label={t("common:exit")}
-                        variant="secondary"
+                        variant="stage"
                         size="sm"
-                        className="min-h-11 min-w-11 shrink-0"
+                        className="shrink-0"
                         onClick={onBack}
                       >
-                        <LogOut className="size-5" aria-hidden />
+                        <LogOut aria-hidden />
                         <span className="sr-only sm:not-sr-only">
                           {t("common:exit")}
                         </span>

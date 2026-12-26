@@ -183,7 +183,9 @@ A link that looks like a button stays a link and takes its classes from `buttonC
 
 **Answer tile** — `relative flex items-center gap-3 px-4 py-3 rounded-theme bg-answer-N text-answer-text border border-hairline` + a shape icon (the non-color separator). On reveal: swap to `bg-state-correct text-state-correct-text` / `bg-state-wrong text-state-wrong-text` **in place**, keep the ring — never animate out. Long words break inside the tile and icons keep their size (`min-w-0 flex-1 wrap-anywhere`, icon `shrink-0`). `ConfidenceSelector` uses the same tiles in three equal columns.
 
-**Answer submit** — `SubmitButton` fills its `StageAction`; the width cap (`max-w-xl`) belongs to the `StageAction`, not to the button.
+**Answer submit** — every board sends with `SubmitButton`, also the two forms (`form` prop). It fills its `StageAction`, which owns the width cap (`max-w-xl`) and the side padding.
+
+**Field message** — `FIELD_ERROR` with a leading `AlertTriangle size-4`, so colour is not the only sign.
 
 **Input** uses the shared field rules in D15. Large game fields keep `text-lg`. Use `tabular-nums` for PINs.
 
@@ -193,7 +195,7 @@ A link that looks like a button stays a link and takes its classes from `buttonC
 
 **Leaderboard row** — `flex items-center justify-between px-4 py-2 rounded-theme bg-surface border border-hairline text-game-fg tabular-nums`. A player's own row has `border-2 border-field-ink` instead, without a fill or a star. Rank deltas use the `--rank-up` and `--rank-down` tokens.
 
-**Tier badge** — `inline-flex px-2 py-0.5 rounded-full text-sm` + fill per §3 tier token: bronze → `text-white`; silver / gold / diamant → `text-answer-text` (ink, **never white**).
+**Tier badge** — `inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold` + fill per §3 tier token: bronze → `text-white`; silver / gold / diamant → `text-answer-text` (ink, **never white**).
 
 **Team chip** — Use the team fill and its derived ink label from §3 Teams.
 
@@ -215,7 +217,7 @@ A link that looks like a button stays a link and takes its classes from `buttonC
 - Body and headings use Rubik Variable (`--font-display`). Preload only Latin. Local Arial and Roboto use adjusted metrics, followed by CJK system fonts.
 - Use 400 for body text, 500 for labels, 600 for buttons and card headings, 700 for titles, questions and scores, 800 for PINs, final scores and awards. Reserve uppercase for console group headings.
 - Counters, scores, timers, ranks and PINs use `tabular-nums`. Rubik lacks a slashed zero. Use `wrap-anywhere hyphens-auto text-balance` on questions and titles. Keep PINs together.
-- Host and projector text uses `text-stage-title` (2.5–6rem at 6vh, line height 1.2), `text-stage-value` (1.5–2.5rem at 3vh) and `text-stage-label` (1–1.75rem at 2.2vh). Keep the toolbar compact.
+- Host and projector text uses `text-stage-title` (2.5–6rem at 6vh, line height 1.2), `text-stage-value` (1.5–2.5rem at 3vh) and `text-stage-label` (1–1.75rem at 2.2vh). Nothing but the toolbar is smaller than 2.2 % of the screen height. Titles share `STAGE_TITLE`; beside a picture the question shrinks to 4.8vh before an answer leaves the screen. Keep the toolbar compact.
 - Components combining classes import `twMerge` from `@razzoozle/web/utils/twMerge` so theme radii, stage type sizes and flat shadows replace their defaults.
 
 ---

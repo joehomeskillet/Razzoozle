@@ -21,7 +21,7 @@ const TeamLeaderboard = ({ standings }: Props) => {
 
   return (
     <div className="mb-6 w-full max-w-4xl" data-testid="team-leaderboard">
-      <h3 className="mb-3 text-2xl font-bold text-[color:var(--game-fg)] drop-shadow-md lg:text-3xl">
+      <h3 className="mb-3 text-2xl font-bold text-game-fg lg:text-stage-value">
         {t("game:teams.teamLeaderboard")}
       </h3>
       <div className="flex flex-col gap-2">
@@ -55,18 +55,18 @@ const TeamLeaderboard = ({ standings }: Props) => {
                   opacity: { ...reveal.tween(), delay },
                   y: { ...reveal.spring, delay },
                 }}
-                className={`flex items-center gap-3 overflow-hidden rounded-xl p-3 ${colors.bg}`}
+                className={`flex items-center gap-3 overflow-hidden rounded-theme p-3 lg:py-2 ${colors.bg}`}
               >
                 {/* Rank badge */}
                 <span
-                  className={`flex size-8 shrink-0 items-center justify-center rounded-full text-base font-bold ${colors.bar} ${colors.badgeText}`}
+                  className={`flex size-8 shrink-0 items-center justify-center rounded-full text-base font-bold tabular-nums lg:text-stage-label ${colors.bar} ${colors.badgeText}`}
                 >
                   {rank + 1}
                 </span>
 
                 {/* Team name */}
                 <span
-                  className={`min-w-[4.5rem] shrink-0 text-lg font-bold ${colors.text}`}
+                  className={`min-w-[4.5rem] shrink-0 text-lg font-bold lg:text-stage-value lg:leading-tight ${colors.text}`}
                 >
                   {t(`game:teams.${standing.teamId}`, {
                     defaultValue:
@@ -89,11 +89,11 @@ const TeamLeaderboard = ({ standings }: Props) => {
                 {/* Points + player count */}
                 <div className="shrink-0 text-right">
                   <span
-                    className={`block text-lg font-bold tabular-nums ${colors.text}`}
+                    className={`block text-lg font-bold tabular-nums lg:text-stage-value lg:leading-tight ${colors.text}`}
                   >
                     {standing.points}
                   </span>
-                  <span className={`block text-xs font-medium ${colors.text} opacity-70`}>
+                  <span className={`block text-xs font-medium ${colors.text} opacity-70 lg:text-stage-label lg:leading-tight`}>
                     {t("game:teamLeaderboard.players", {
                       defaultValue: "{{count}} Spieler",
                       count: standing.playerCount,

@@ -1,4 +1,3 @@
-import clsx from "clsx"
 import type { ReactNode } from "react"
 
 /**
@@ -9,31 +8,29 @@ import type { ReactNode } from "react"
  * prefers-reduced-motion users.
  */
 interface Props {
-  onClick: () => void
+  onClick?: () => void
   disabled: boolean
   children: ReactNode
   testId?: string
+  /** Id of the form to submit, for the boards that are one. */
+  form?: string
 }
-
-const PRESS_FEEDBACK =
-  "transition duration-150 motion-safe:enabled:active:scale-[0.97] motion-reduce:transition-none"
 
 export default function SubmitButton({
   onClick,
   disabled,
   children,
   testId,
+  form,
 }: Props) {
   return (
     <button
-      type="button"
+      type={form ? "submit" : "button"}
+      form={form}
       onClick={onClick}
       disabled={disabled}
       data-testid={testId}
-      className={clsx(
-        "button-primary w-full bg-brand-primary rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-primary-contrast-text disabled:cursor-not-allowed disabled:opacity-50 lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
-        PRESS_FEEDBACK,
-      )}
+      className="button-primary w-full rounded-theme bg-brand-primary px-8 py-3 text-xl font-bold text-primary-contrast-text transition duration-150 disabled:cursor-not-allowed disabled:opacity-50 motion-safe:enabled:active:scale-[0.97] motion-reduce:transition-none lg:px-12 lg:py-5 lg:text-stage-value"
     >
       {children}
     </button>

@@ -85,7 +85,6 @@ const AnswerButton = ({
     compact
       ? "gap-1.5 px-2 py-1.5"
       : "gap-3 px-3 py-3 sm:py-5 lg:gap-6 lg:px-8 [@media(height<40rem)]:sm:max-lg:py-3 lg:py-[clamp(0.75rem,2vh,2.5rem)]",
-    interactive && "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
     // Reveal fills carry their own foreground for every theme.
     correct === undefined
       ? muted
@@ -118,7 +117,10 @@ const AnswerButton = ({
       )}
       <p className={clsx(
         "min-w-0 flex-1 wrap-anywhere hyphens-auto",
-        compact ? "text-xs" : "text-sm md:text-lg lg:text-[clamp(1.25rem,2.8vh,2.5rem)]",
+        compact
+          ? "text-xs"
+          // A small phone shares its height with the picture and keeps the smaller letters.
+          : "text-base max-sm:[@media(height<42rem)]:text-sm md:text-lg lg:text-stage-value lg:leading-tight",
       )}>
         {children}
       </p>

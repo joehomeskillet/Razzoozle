@@ -37,4 +37,20 @@ export function answerOrder(count: number, displayOrder?: number[]): number[] {
 // Shared "tile surface" className for answer containers (input / chip-zone / etc.)
 // so every answer surface matches AnswerButton's ring+radius+shadow (design.md §3).
 export const ANSWER_TILE_SURFACE =
-  "border border-[var(--border-hairline)] rounded-[var(--radius-theme)] bg-white shadow-[var(--shadow-flat)]"
+  "rounded-theme border border-hairline bg-surface shadow-flat"
+
+/** Tap feedback of tiles and chips. CSS only: ~200 phones share the hot path. */
+export const PRESS_FEEDBACK =
+  "transition-transform duration-150 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+
+/** Word and item chips of the sorting boards. */
+export const ANSWER_CHIP =
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-theme border border-hairline px-3 py-2 text-base font-medium sm:px-4 sm:py-3 md:text-lg lg:text-stage-label"
+
+/** Title of a host or projector screen (design.md §4). */
+export const STAGE_TITLE =
+  "max-w-full text-center text-3xl font-bold wrap-anywhere hyphens-auto text-balance text-game-fg max-lg:leading-tight md:text-5xl lg:text-stage-title"
+
+/** Message under a field, with an AlertTriangle so that colour is not the only sign. */
+export const FIELD_ERROR =
+  "mt-2 flex items-center gap-2 rounded-lg bg-state-wrong-soft px-3 py-2 text-sm font-medium text-field-ink"
