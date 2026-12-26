@@ -363,6 +363,8 @@ pub struct ManagerConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub submit_token: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_ai_configured: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub klassen_enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_screen_modes: Option<String>,

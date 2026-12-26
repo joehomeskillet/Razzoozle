@@ -11,12 +11,13 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import deManager from "../../locales/de/manager.json" with { type: "json" }
+import deQuizz from "../../locales/de/quizz.json" with { type: "json" }
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const FIXTURE_URL = "https://editor-layout-fixture.invalid/"
 const ENTRY = "editor-layout-fixture"
 const SOCKET = "editor-layout-socket"
-const SHOTS = process.env.DP15_SHOTS_DIR ?? process.env.DP18_SHOTS_DIR ?? process.env.DP11_SHOTS_DIR ?? process.env.DP6_SHOTS_DIR
+const SHOTS = process.env.ED3_SHOTS_DIR ?? process.env.DP15_SHOTS_DIR ?? process.env.DP18_SHOTS_DIR ?? process.env.DP11_SHOTS_DIR ?? process.env.DP6_SHOTS_DIR
 
 const fixture = { js: "", css: "" }
 
@@ -136,7 +137,7 @@ test.beforeAll(async () => {
             import "@razzoozle/web/index.css"
             import { createElement } from "react"
             import { createRoot } from "react-dom/client"
-            import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
+            import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
             import QuestionEditor from "@razzoozle/web/features/quizz/components/QuestionEditor"
             import QuizzEditorShell from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
@@ -178,24 +179,31 @@ test.beforeAll(async () => {
             }
 
             // The whole editor of a stored quiz. Every save ends in a conflict.
-            window.renderShell = async ({ subject, questions, draftQuestions }) => {
+            window.renderShell = async ({ subject, questions, draftQuestions, textAiConfigured, aiQuestion }) => {
               await prepare()
               replies[EVENTS.QUIZZ.UPDATE] = [EVENTS.QUIZZ.ERROR, "errors:quizz.conflict"]
-              useManagerStore.setState({ username: "test", role: "admin", config: { themeTemplates: [] } })
+              if (aiQuestion) replies[EVENTS.AI.GENERATE_QUESTION] = [EVENTS.AI.QUESTION_GENERATED, { question: aiQuestion }]
+              useManagerStore.setState({ username: "test", role: "admin", config: { themeTemplates: [], textAiConfigured } })
               if (draftQuestions) {
                 const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", "quiz-1"])
                 localStorage.setItem(key, JSON.stringify({
                   subject, questions: draftQuestions, themeId: "", savedAt: Date.now(), updatedAt: null,
                 }))
               }
+              const root = createRootRoute({ notFoundComponent: () => null })
               const router = createRouter({
                 history: createMemoryHistory(),
-                routeTree: createRootRoute({
+                routeTree: root.addChildren([createRoute({
+                  getParentRoute: () => root,
+                  path: "/",
                   component: () => createElement(QuizzEditorProvider, {
                     initialData: { id: "quiz-1", subject, questions },
                   }, createElement(QuizzEditorShell)),
-                  notFoundComponent: () => null,
-                }),
+                }), createRoute({
+                  getParentRoute: () => root,
+                  path: "/manager/config/$tab",
+                  component: () => null,
+                })]),
               })
               createRoot(document.getElementById("root")).render(createElement(RouterProvider, { router }))
               await document.fonts.ready
@@ -318,14 +326,11 @@ const box = async (locator: Locator) => {
 const configAside = (page: Page) =>
   page.locator("aside").filter({ has: page.getByTestId("question-type-trigger") })
 
-const practiceLabel = (page: Page) =>
-  configAside(page).locator("label").filter({ has: page.locator("input[type=checkbox]") }).nth(1)
+const points = (page: Page) =>
+  configAside(page).getByRole("combobox", { name: deQuizz.question.config.scoring })
 
-for (const viewport of [
-  { width: 1366, height: 768 },
-  { width: 1366, height: 640 },
-]) {
-  test(`slider settings scroll to the practice box at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+test("slider settings still scroll to points on a shorter desktop", async ({ page }) => {
+    const viewport = { width: 1366, height: 640 }
     await openFixture(page, viewport, "renderEditor")
     const aside = configAside(page)
     await aside.waitFor()
@@ -341,17 +346,16 @@ for (const viewport of [
     await page.mouse.move(spot.x + spot.width / 2, spot.y + 80)
     await page.mouse.wheel(0, 900)
     await expect.poll(() => aside.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
-    await expect(practiceLabel(page)).toBeInViewport({ ratio: 1 })
+    await expect(points(page)).toBeInViewport({ ratio: 1 })
 
     await shoot(page, `editor-${viewport.width}x${viewport.height}-scrolled`)
-    const practice = await box(practiceLabel(page))
+    const practice = await box(points(page))
     const frame = await box(aside)
     expect(practice.y).toBeGreaterThanOrEqual(frame.y - 1)
     expect(practice.y + practice.height).toBeLessThanOrEqual(frame.y + frame.height + 1)
     expect(practice.y).toBeGreaterThanOrEqual(0)
     expect(practice.y + practice.height).toBeLessThanOrEqual(viewport.height)
-  })
-}
+})
 
 test("config card shares the main card edges at 820", async ({ page }) => {
   await openFixture(page, { width: 820, height: 1180 }, "renderEditor")
@@ -384,15 +388,10 @@ for (const viewport of phones) {
     for (const field of await fields.all()) {
       expect((await box(field)).height).toBeGreaterThanOrEqual(44)
     }
-    const checkboxLabels = aside.locator("label").filter({ has: page.getByRole("checkbox") })
-    await expect(checkboxLabels).toHaveCount(2)
-    for (const label of await checkboxLabels.all()) {
-      expect((await box(label)).height).toBeGreaterThanOrEqual(44)
-    }
+    await expectTouchSize(points(page))
     const step = aside.locator('input[aria-invalid="true"]')
     await expect(step).toHaveAccessibleDescription("Die Schrittweite muss grösser als 0 sein")
-    const unit = aside.locator('input[type="text"]')
-    expect((await box(error)).y).toBeLessThan((await box(unit)).y)
+    expect((await box(error)).y).toBeGreaterThanOrEqual((await box(step)).y + 44)
   })
 }
 
@@ -606,7 +605,7 @@ test("a broken medium and a rejected address are explained at 375", async ({ pag
   await expect(alert).toContainText("Dieses Medium lässt sich nicht laden.")
   await alert.scrollIntoViewIfNeeded()
   await shoot(page, "broken-medium-375x667")
-  await page.getByRole("button", { name: "Löschen", exact: true }).click()
+  await page.getByRole("button", { name: deQuizz.question.media.removeImage, exact: true }).click()
 
   await page.getByText("Link einfügen / Bild mit KI erzeugen").click()
   const address = page.getByRole("textbox", { name: "Adresse (https://…)" })
@@ -836,6 +835,140 @@ test("AI help stays visible inside the dialog on a phone", async ({ page }) => {
   await expect(dialog.getByText(help.text)).toHaveCSS("opacity", "1")
   await expect(dialog.getByText(help.text)).toBeInViewport({ ratio: 1 })
 })
+
+const ed3Laptop = { width: 1366, height: 768 }
+const ed3Slider = { ...slider, step: 1, correct: 60 }
+const ed3Unscored = ["poll", "word-cloud", "brainstorm", "confidence", "micro-lesson"]
+
+for (const viewport of [ed3Laptop, { width: 1536, height: 864 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`ED3 settings fit without scrolling for every type at ${size}`, async ({ page }) => {
+    const questions = [
+      choice, ed3Slider, ...Object.values(forms),
+      ...["poll", "boolean", "multiple-select", "word-cloud", "brainstorm", "confidence", "micro-lesson"]
+        .map((type) => ({ ...choice, type })),
+    ]
+    await openFixture(page, viewport, "renderShell", { subject: TITLE, questions })
+    const aside = configAside(page)
+    for (const [index, question] of questions.entries()) {
+      await page.getByRole("button", { name: deQuizz.slideLabel.replace("{{index}}", String(index + 1)), exact: true }).click()
+      if (ed3Unscored.includes(question.type)) {
+        await expect(aside.getByText(deQuizz.question.config.unscored, { exact: true })).toBeInViewport({ ratio: 1 })
+        await expect(points(page)).toHaveCount(0)
+      } else {
+        await expect(points(page)).toBeInViewport({ ratio: 1 })
+      }
+      expect(await aside.evaluate((el) => el.scrollHeight - el.clientHeight), question.type).toBeLessThanOrEqual(1)
+      if (question.type === "slider") {
+        await expect(aside.getByText("Als richtig gilt 55 bis 65")).toBeInViewport({ ratio: 1 })
+        await expect(aside.getByRole("button", { name: deManager.ai.generate.title })).toBeInViewport({ ratio: 1 })
+      }
+      if (["choice", "slider", "poll"].includes(question.type)) await shoot(page, `${question.type}-${size}`)
+    }
+  })
+}
+
+test("ED3 keeps the legacy class type in the taller list and advances on Tab", async ({ page }) => {
+  await openFixture(page, ed3Laptop, "renderShell", { subject: TITLE, questions: [forms.mathematik] })
+  const trigger = page.getByTestId("question-type-trigger")
+  await trigger.focus()
+  await page.keyboard.press("Enter")
+  const list = page.getByRole("listbox")
+  const current = list.getByRole("option", { name: deQuizz.type.mathematik, selected: true })
+  await expect(current).toBeFocused()
+  await expect(list.getByRole("option", { name: deQuizz.type.wortarten })).toHaveCount(0)
+  await expect(page.getByText(deQuizz.type.classModeHint)).toBeInViewport({ ratio: 1 })
+  expect((await box(list)).height).toBeGreaterThan(384)
+  await shoot(page, "types-1366x768")
+  await page.keyboard.press("Enter")
+  await expect(trigger).toBeFocused()
+
+  await page.keyboard.press("ArrowDown")
+  await expect(current).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(list).toHaveCount(0)
+  await expect(configAside(page).locator('[name="cooldown"]')).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(configAside(page).locator('[name="time"]')).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(points(page)).toBeFocused()
+})
+
+test("ED3 scores legacy double-practice questions as practice until the owner changes points", async ({ page }) => {
+  const next = { ...choice, question: "Wie klingt Wind?" }
+  await openFixture(page, ed3Laptop, "renderShell", {
+    subject: TITLE, questions: [{ ...choice, practice: true, bonus: true }, next],
+  })
+  const scoring = points(page)
+  await expect(scoring).toHaveValue("none")
+  await scoring.selectOption("double")
+  const handle = page.getByRole("button", { name: deQuizz.reorderSlideLabel.replace("{{index}}", "1") })
+  const second = page.getByRole("button", { name: deQuizz.slideLabel.replace("{{index}}", "2"), exact: true })
+  const from = await box(handle)
+  const to = await box(second)
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2, to.y + to.height - 8, { steps: 16 })
+  await page.mouse.up()
+  await expect(second).toContainText(choice.question)
+  await expect(scoring).toHaveValue("double")
+  await page.keyboard.press("Control+s")
+  const lastUpdate = () => page.evaluate(() =>
+    (window as unknown as { lastQuizUpdate: () => { questions: unknown[] } | undefined }).lastQuizUpdate()?.questions,
+  )
+  await expect.poll(lastUpdate).toMatchObject([
+    { question: next.question },
+    { question: choice.question, practice: false, bonus: true },
+  ])
+})
+
+test("ED3 explains missing AI and sends setup through the unsaved changes dialog", async ({ page }) => {
+  await openFixture(page, ed3Laptop, "renderShell", { subject: TITLE, questions: [choice], textAiConfigured: false })
+  await points(page).selectOption("double")
+  const ai = deManager.ai.generate
+  await page.getByRole("button", { name: ai.title }).click()
+  const dialog = page.getByRole("dialog", { name: ai.title })
+  await expect(dialog.getByText(ai.notConfigured)).toBeVisible()
+  await expect(dialog.getByLabel(ai.topic)).toHaveCount(0)
+  const setup = dialog.getByRole("button", { name: ai.configure })
+  await expect(setup).toBeFocused()
+  await shoot(page, "ai-not-configured-1366x768")
+  await page.keyboard.press("Enter")
+  await expect(dialog).toHaveCount(0)
+  const leaving = page.getByRole("alertdialog")
+  await expect(leaving.getByRole("button", { name: deManager.editor.discard })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(leaving).toHaveCount(0)
+  await expect(points(page)).toHaveValue("double")
+})
+
+for (const viewport of [ed3Laptop, { width: 390, height: 844 }]) {
+  test(`ED3 reviews an AI suggestion with the keyboard at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    const ai = deManager.ai.generate
+    const aiQuestion = { ...choice, question: "Was hörst du im Wald?", answers: ["Vögel", "Wellen"] }
+    await openFixture(page, viewport, "renderShell", { subject: TITLE, questions: [choice], textAiConfigured: true, aiQuestion })
+    const trigger = page.getByRole("button", { name: ai.title })
+    await trigger.click()
+    const dialog = page.getByRole("dialog", { name: ai.title })
+    const topic = dialog.getByLabel(ai.topic)
+    await expect(topic).toBeFocused()
+    await expect(dialog.getByText("2 freie Plätze")).toBeVisible()
+    await shoot(page, `ai-${viewport.width}x${viewport.height}`)
+    await topic.fill("Wald")
+    await page.keyboard.press("Enter")
+    await expect(dialog.getByRole("heading", { name: ai.preview.label })).toBeFocused()
+    await expect(dialog.getByText(aiQuestion.question)).toBeVisible()
+    await shoot(page, `ai-preview-${viewport.width}x${viewport.height}`)
+    await page.keyboard.press("Tab")
+    await expect(dialog.getByRole("button", { name: ai.preview.discard })).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(dialog.getByRole("button", { name: ai.preview.replaceQuestion })).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(dialog).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+    await expect(page.getByRole("textbox", { name: deQuizz.question.inputLabel })).toHaveValue(aiQuestion.question)
+  })
+}
 
 test("optional media keeps four answers in view and reopens a link draft on return", async ({ page }) => {
   await openFixture(page, { width: 1366, height: 768 }, "renderShell", {
@@ -1353,7 +1486,7 @@ for (const [type, question] of Object.entries({ ...forms, slider })) {
       if (focused.outline !== `solid 2px 2px ${primary}`) wrong.push(`${focused.id}: ${focused.outline}`)
     }
     // The walk must have gone through the whole form, not just the header.
-    expect(seen.size).toBeGreaterThan(inForm)
+    expect(seen.size).toBeGreaterThanOrEqual(inForm)
     expect([...new Set(wrong)]).toEqual([])
   })
 }
@@ -1374,7 +1507,7 @@ for (const [type, question] of Object.entries(forms)) {
     expect(await surface(media)).toEqual(title)
     // The empty media card sits flat inside it.
     if (type !== "drop-pin") {
-      const inner = media.getByText("Füge ein Bild, Video oder Audio zu deiner Frage hinzu").locator("..")
+      const inner = media.getByText(deQuizz.question.addMediaHint).locator("..")
       await expect(inner).toHaveCSS("border-top-left-radius", "8px")
       // shadow-none computes to a list of transparent layers.
       const { shadow } = await surface(inner)

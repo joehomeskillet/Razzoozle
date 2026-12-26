@@ -46,24 +46,28 @@ pub async fn generate_text(opts: GenerateTextOptions) -> Result<String, String> 
     generate_text_with_settings(&settings, opts).await
 }
 
+fn active_text_provider(settings: &Value) -> Option<(&str, &Value)> {
+    let text = &settings["text"];
+    let active_id = text["activeProvider"].as_str().filter(|id| *id != "off")?;
+    let provider = text["providers"]
+        .as_array()?
+        .iter()
+        .find(|p| p["id"].as_str() == Some(active_id))?;
+    Some((active_id, provider))
+}
+
+pub(super) fn text_provider_configured(settings: &Value) -> bool {
+    active_text_provider(settings).is_some_and(|(_, provider)| {
+        provider["model"].is_string()
+            && (provider["kind"].as_str() == Some("anthropic") || provider["baseUrl"].is_string())
+    })
+}
+
 pub(super) async fn generate_text_with_settings(
     settings: &Value,
     opts: GenerateTextOptions,
 ) -> Result<String, String> {
-    let active_id = settings["text"]["activeProvider"].as_str();
-
-    if active_id.is_none() || active_id.unwrap() == "off" {
-        return Err("errors:ai.notConfigured".to_string());
-    }
-
-    let active_id = active_id.unwrap();
-    let providers = settings["text"]["providers"]
-        .as_array()
-        .ok_or("errors:ai.notConfigured".to_string())?;
-
-    let provider = providers
-        .iter()
-        .find(|p| p["id"].as_str() == Some(active_id))
+    let (active_id, provider) = active_text_provider(settings)
         .ok_or("errors:ai.notConfigured".to_string())?;
 
     let key = resolve_provider_key(active_id, opts.user_id, opts.db_pool.as_ref()).await?;
@@ -553,6 +557,25 @@ fn map_llm_to_quiz(parsed: &Value, topic: &str) -> Value {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn text_provider_status_requires_an_active_text_provider_with_model_and_endpoint() {
+        let mut settings = json!({"text": {
+            "activeProvider": "off",
+            "providers": [{"id": "local", "model": "example", "baseUrl": "http://localhost"}]
+        }});
+        assert!(!text_provider_configured(&settings));
+        settings["text"]["activeProvider"] = json!("missing");
+        assert!(!text_provider_configured(&settings));
+        settings["text"]["activeProvider"] = json!("local");
+        assert!(text_provider_configured(&settings));
+        settings["text"]["providers"][0]["baseUrl"] = Value::Null;
+        assert!(!text_provider_configured(&settings));
+        settings["text"]["providers"][0]["kind"] = json!("anthropic");
+        assert!(text_provider_configured(&settings));
+        settings["text"]["providers"][0]["model"] = Value::Null;
+        assert!(!text_provider_configured(&settings));
+    }
 
     #[test]
     fn generated_quiz_accepts_integral_indexes_and_keeps_unmarked_questions() {

@@ -22,6 +22,7 @@
       "pointsDouble": "Doppelt",
       "pointsNone": "Keine (Übung)",
       "pointsHint": "Doppelte Punkte gelten im Live-Spiel.",
+      "unscored": "Ohne Wertung",
       "secondsRange": "{{min}}–{{max}} s"
     },
     "deleteQuestion": "Frage löschen",
@@ -117,7 +118,7 @@
     "unit": "Einheit",
     "unitPlaceholder": "z. B. kWh",
     "offGridHint": "Keine wählbare Antwort trifft den Zielwert genau. {{value}} liegt so nah wie möglich am Zielwert.",
-    "acceptedRange": "Gilt als richtig: {{min}} bis {{max}}",
+    "acceptedRange": "Als richtig gilt {{min}} bis {{max}}",
     "title": "Zahl und Lösung"
   },
   "multipleSelect": {
@@ -317,9 +318,9 @@
   "typeCategory": {
     "basic": "Auswahl",
     "survey": "Umfrage & Feedback",
-    "numeric": "Numerisch",
+    "numeric": "Zahlen",
     "text": "Texteingabe",
-    "arrangement": "Anordnung"
+    "arrangement": "Ordnen und Zuordnen"
   },
   "typechange": {
     "confirmTitle": "Fragetyp wechseln?",

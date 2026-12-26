@@ -20,6 +20,7 @@
       "pointsDouble": "Doppi",
       "pointsNone": "Nessuno (esercizio)",
       "pointsHint": "I punti valgono doppio nelle partite dal vivo.",
+      "unscored": "Senza punteggio",
       "secondsRange": "{{min}}–{{max}} s"
     },
     "deleteQuestion": "Elimina domanda",
@@ -117,7 +118,7 @@
     "unit": "Unità",
     "unitPlaceholder": "es. kWh",
     "offGridHint": "Nessuna risposta selezionabile corrisponde esattamente al valore obiettivo. Con {{value}} ci si avvicina il più possibile.",
-    "acceptedRange": "Risposte accettate: da {{min}} a {{max}}",
+    "acceptedRange": "Sono validi i valori da {{min}} a {{max}}",
     "title": "Numero e soluzione"
   },
   "multipleSelect": {
@@ -317,9 +318,9 @@
   "typeCategory": {
     "basic": "Scelta",
     "survey": "Sondaggio e Feedback",
-    "numeric": "Numerico",
+    "numeric": "Numeri",
     "text": "Immissione Testo",
-    "arrangement": "Disposizione"
+    "arrangement": "Ordinare e abbinare"
   },
   "typechange": {
     "confirmTitle": "Cambiare il tipo di domanda?",

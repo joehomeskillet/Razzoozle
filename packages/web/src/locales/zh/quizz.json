@@ -22,6 +22,7 @@
       "pointsDouble": "双倍",
       "pointsNone": "无（练习）",
       "pointsHint": "双倍分数适用于实时游戏。",
+      "unscored": "不计分",
       "secondsRange": "{{min}}–{{max}} 秒"
     },
     "deleteQuestion": "删除题目",
@@ -74,7 +75,7 @@
     "unit": "单位",
     "unitPlaceholder": "例如：kWh",
     "offGridHint": "没有任何可选答案能与目标值完全一致。选择 {{value}} 可以尽可能接近目标值。",
-    "acceptedRange": "算作正确：{{min}} 到 {{max}}",
+    "acceptedRange": "{{min}} 到 {{max}} 均算正确",
     "title": "数字与答案"
   },
   "subjectInputLabel": "测验标题",
@@ -317,9 +318,9 @@
   "typeCategory": {
     "basic": "选择",
     "survey": "问卷与反馈",
-    "numeric": "数值",
+    "numeric": "数字",
     "text": "文本输入",
-    "arrangement": "排序"
+    "arrangement": "排序与配对"
   },
   "typechange": {
     "confirmTitle": "更改问题类型?",

@@ -303,7 +303,9 @@ for (const { type, least, more, lockedCount } of removals) {
 
   test(`${type}: adding hovers with a neutral surface`, async ({ page }) => {
     await openEditor(page, more)
-    const plus = await page.locator("main button:has(svg.lucide-plus)").all()
+    const plus = type === "type-answer"
+      ? await page.getByRole("button", { name: "Add another spelling" }).all()
+      : await page.locator("main button:has(svg.lucide-plus)").all()
     expect(plus.length).toBeGreaterThan(0)
     for (const button of plus) await expectNeutral(page, button)
     await shoot(page.locator("main"), `${type}-add`)
@@ -329,7 +331,7 @@ for (const question of [items(3), { type: "sentence-builder", chunks: ["a", "b",
 
 test("primary editor actions hover only while they can run", async ({ page }) => {
   await openEditor(page, { type: "sentence-builder", chunks: ["a", "b"] })
-  const generate = page.getByRole("button", { name: "Auto-generate" })
+  const generate = page.getByRole("button", { name: "Split into blocks" })
   await expectNeutral(page, generate)
   await generate.locator("..").locator("input").fill("")
   await expectLocked(page, generate)
@@ -361,7 +363,7 @@ for (const [colorPrimary, colorMix] of [
       expect(await contrast(target)).toBeGreaterThanOrEqual(4.5)
     }
     await open(page, [{ type: "sentence-builder", chunks: ["a", "b"] }], { colorPrimary })
-    await expectReadable(page.getByRole("button", { name: "Auto-generate" }))
+    await expectReadable(page.getByRole("button", { name: "Split into blocks" }))
     await shoot(page.locator("main"), `primary-${colorPrimary.slice(1)}-${colorMix}`)
     await open(page, [{ type: "vokabelliste" }], { colorPrimary })
     await page.getByPlaceholder("Word", { exact: true }).fill("Hund")
@@ -428,18 +430,13 @@ test("a checked slide keeps its accent surface on hover", async ({ page }) => {
   expect((await hover(page, slide)).over.backgroundColor).toBe("rgb(249, 250, 251)")
 })
 
-test("selects and checkboxes show the pointer unless locked", async ({ page }) => {
+test("selects show the pointer unless locked", async ({ page }) => {
   await openEditor(page, { type: "type-answer", acceptedAnswers: ["a"] })
   const cursor = async (locator: Locator) => (await look(locator)).cursor
   expect(await cursor(page.getByTestId("select"))).toBe("pointer")
   expect(await cursor(page.getByTestId("select-locked"))).toBe("not-allowed")
-  expect(await cursor(page.locator("main select"))).toBe("pointer")
-  const boxes = page.locator("aside label input[type=checkbox]")
-  await expect(boxes).toHaveCount(2)
-  for (const box of await boxes.all()) {
-    expect(await cursor(box)).toBe("pointer")
-    expect(await cursor(box.locator(".."))).toBe("pointer")
-  }
+  expect(await cursor(page.getByRole("combobox", { name: "How closely must the answer match?" }))).toBe("pointer")
+  expect(await cursor(page.getByRole("combobox", { name: "Points" }))).toBe("pointer")
 })
 
 test.describe("touch", () => {

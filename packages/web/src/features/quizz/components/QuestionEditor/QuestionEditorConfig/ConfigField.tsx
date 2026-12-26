@@ -19,7 +19,7 @@ const ConfigFieldContext = createContext<ConfigFieldContextValue | null>(null)
 export const useConfigField = () => useContext(ConfigFieldContext)
 
 interface LabelProps {
-  icon: ReactNode
+  icon?: ReactNode
   label: string
   unit?: string
   htmlFor?: string
@@ -34,11 +34,11 @@ const Label = ({ icon, label, unit, htmlFor }: LabelProps) => {
   return (
     <label
       htmlFor={targetId}
-      className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-[var(--ink-muted)]"
+      className="cursor-pointer text-xs font-medium text-ink-muted"
     >
       {icon}
-      {label}
-      <span className="text-xs font-normal text-[var(--ink-subtle)]">({shownUnit})</span>
+      {label}{" "}
+      <span className="text-xs font-normal whitespace-nowrap text-ink-subtle">({shownUnit})</span>
     </label>
   )
 }
@@ -47,7 +47,7 @@ const Description = ({ children }: { children: ReactNode }) => {
   const field = useConfigField()
 
   return (
-    <p id={field?.descriptionId} className="text-xs text-[var(--ink-subtle)]">
+    <p id={field?.descriptionId} className="text-xs text-ink-subtle">
       {children}
     </p>
   )
@@ -63,7 +63,7 @@ const ConfigField = ({ children }: PropsWithChildren) => {
 
   return (
     <ConfigFieldContext.Provider value={{ inputId, descriptionId }}>
-      <div className="flex flex-col gap-1.5">{children}</div>
+      <div className="flex flex-col gap-1">{children}</div>
     </ConfigFieldContext.Provider>
   )
 }

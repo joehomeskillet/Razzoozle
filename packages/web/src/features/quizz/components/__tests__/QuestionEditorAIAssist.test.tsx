@@ -23,28 +23,27 @@ import {
 } from "./editorHarness"
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+const managerStore = vi.hoisted(() => ({ config: { textAiConfigured: undefined as boolean | undefined } }))
 
 vi.mock("react-hot-toast", () => ({ default: toast }))
+vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
+  useManagerStore: (select: (state: typeof managerStore) => unknown) => select(managerStore),
+}))
 vi.mock("react-i18next", async () => (await import("./editorHarness")).i18nMock)
 vi.mock(
   "@razzoozle/web/features/game/contexts/socket-context",
   async () => (await import("./editorHarness")).socketContextMock,
 )
-vi.mock("motion/react", () => ({
-  motion: {
-    div: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  },
-  useReducedMotion: () => true,
-}))
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }))
 vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
   default: ({ open, children }: { open: boolean; children: ReactNode }) =>
     open ? <div>{children}</div> : null,
 }))
 
 const { AI } = EVENTS
-const FROM_TOPIC = "manager:ai.generate.fromTopic"
-const DISTRACTORS = "manager:ai.generate.distractors"
-const APPLY = "manager:ai.generate.preview.apply"
+const FROM_TOPIC = "manager:ai.generate.requestQuestion"
+const DISTRACTORS = "manager:ai.generate.requestDistractors"
+const APPLY = "manager:ai.generate.preview.replaceQuestion"
 
 const generate = () => {
   click(button("manager:ai.generate.title"))
@@ -56,10 +55,67 @@ const generate = () => {
   click(button(FROM_TOPIC))
 }
 
-beforeEach(setupDom)
+beforeEach(() => {
+  vi.clearAllMocks()
+  managerStore.config.textAiConfigured = undefined
+  setupDom()
+})
 afterEach(cleanup)
 
 describe("QuestionEditorAIAssist", () => {
+  it("shows missing setup before sending a generation request", () => {
+    managerStore.config.textAiConfigured = false
+    mountEditor(<QuestionEditorAIAssist />, [choice("A")])
+    click(button("manager:ai.generate.title"))
+
+    expect(hasText("manager:ai.generate.notConfigured")).toBe(true)
+    expect(findAll((p) => p.children === FROM_TOPIC)).toEqual([])
+    expect(emitted(AI.GENERATE_QUESTION)).toEqual([])
+  })
+
+  it("caps a request at the fillable slots and skips stale suggestions when all slots are filled", () => {
+    mountEditor(<QuestionEditorAIAssist />, [choice("A", ["a", "b", "", "d"])])
+    click(button("manager:ai.generate.title"))
+    click(button(DISTRACTORS))
+    expect(emitted(AI.GENERATE_DISTRACTORS)).toEqual([
+      { question: "A", correct: "a", count: 1, language: "fr" },
+    ])
+
+    perform(() => editor.updateQuestion(0, { answers: ["a", "b", "c", "d"] }))
+    fire(AI.DISTRACTORS_GENERATED, { distractors: ["KI"] })
+
+    expect(hasText("manager:ai.generate.preview.noChanges")).toBe(true)
+    expect(editor.currentQuestion.answers).toEqual(["a", "b", "c", "d"])
+    expect(toast.success).not.toHaveBeenCalled()
+    click(button("manager:ai.generate.preview.discard"))
+    expect(button(DISTRACTORS).disabled).toBe(true)
+  })
+
+  it("does not apply a whole question identical to the current content", () => {
+    const question = choice("A")
+    mountEditor(<QuestionEditorAIAssist />, [question])
+    generate()
+    fire(AI.QUESTION_GENERATED, { question: { ...question, type: "choice", time: 5 } })
+
+    expect(hasText("manager:ai.generate.preview.noChanges")).toBe(true)
+    expect(findAll((p) => p.children === APPLY)).toEqual([])
+    expect(editor.currentQuestion.time).toBe(20)
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it("adds distractors only to empty unmarked tiles and keeps the solutions", () => {
+    mountEditor(<QuestionEditorAIAssist />, [choice("A", ["a", "", "c", ""], {
+      type: "multiple-select", solutions: [0, 2],
+    })])
+    click(button("manager:ai.generate.title"))
+    click(button(DISTRACTORS))
+    fire(AI.DISTRACTORS_GENERATED, { distractors: [" c ", "b"] })
+    click(button("manager:ai.generate.preview.fillAnswers"))
+
+    expect(editor.currentQuestion.answers).toEqual(["a", "b", "c", ""])
+    expect(editor.currentQuestion.solutions).toEqual([0, 2])
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:ai.generate.applied")
+  })
   it("shows and applies a suggestion only for its own question", () => {
     mountEditor(<QuestionEditorAIAssist />, [choice("A"), choice("B")])
     generate()
@@ -163,7 +219,7 @@ describe("QuestionEditorAIAssist", () => {
     fire(AI.ERROR, "errors:ai.generationFailed")
     click(button(DISTRACTORS))
     expect(emitted(AI.GENERATE_DISTRACTORS)).toEqual([
-      { question: "A", correct: "a", count: 3, language: "fr" },
+      { question: "A", correct: "a", count: 2, language: "fr" },
     ])
   })
 
@@ -173,7 +229,8 @@ describe("QuestionEditorAIAssist", () => {
 
     fire(AI.ERROR, "errors:ai.notConfigured")
 
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith("manager:ai.generate.notConfigured")
+    expect(hasText("manager:ai.generate.notConfigured")).toBe(true)
+    expect(emitted(AI.GENERATE_QUESTION)).toHaveLength(1)
   })
 
   it.each(["word-cloud", "brainstorm", "confidence", "micro-lesson"] as const)(
@@ -197,9 +254,12 @@ describe("QuestionEditorAIAssist", () => {
     }
     mountEditor(<QuestionEditorAIAssist />, [matching])
     generate()
-    fire(AI.QUESTION_GENERATED, { question: matching })
+    fire(AI.QUESTION_GENERATED, {
+      question: { ...matching, leftItems: [{ correctIndex: 1, options: ["miau", "wau"], label: "Hund" }] },
+    })
 
     expect(hasText("Hund → wau")).toBe(true)
+    expect(hasText("manager:ai.generate.preview.noChanges")).toBe(true)
     expect(findAll((p) => p.children === DISTRACTORS)).toEqual([])
   })
 
