@@ -80,6 +80,15 @@ describe("AlertDialog while it fades out", () => {
     expect(hasText("Delete Quiz B?")).toBe(true)
   })
 
+  it("names what stays as it is instead of a bare cancel", () => {
+    const labels = (cancelLabel?: string) => renderToStaticMarkup(
+      <AlertDialog open title="Sign out?" description="Saved." cancelLabel={cancelLabel} onConfirm={() => {}} />,
+    )
+    expect(labels()).toContain("common:cancel")
+    expect(labels("Keep answering")).toContain("Keep answering")
+    expect(labels("Keep answering")).not.toContain("common:cancel")
+  })
+
   // Enter still reaches the focused button while the dialog fades out.
   const confirmDisabled = () => button("common:confirm").disabled
 

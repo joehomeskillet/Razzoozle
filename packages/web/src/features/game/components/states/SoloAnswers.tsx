@@ -35,7 +35,7 @@ import { BrainstormBoard } from "@razzoozle/web/features/game/components/answers
 import { ConfidenceSelector, type ConfidenceLevel } from "@razzoozle/web/features/game/components/answers/ConfidenceSelector"
 import { MicroLessonViewer } from "@razzoozle/web/features/game/components/answers/MicroLessonViewer"
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
-import { type SoloAnswerPayload, useSoloStore } from "@razzoozle/web/features/game/stores/solo"
+import { type CheckAnswerOutcome, type SoloAnswerPayload, useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { fireCenterSalvo } from "@razzoozle/web/features/game/utils/confetti"
@@ -129,7 +129,7 @@ function SoloQuestionClock({
 }
 
 const SoloAnswers = ({ quizzId, question }: Props) => {
-  const { submitAnswer, lastResult, phase, submissionId, currentIndex, assignmentId, answers, mode } = useSoloStore()
+  const { submitAnswer, lastResult, phase, submissionId, currentIndex, answers, mode } = useSoloStore()
   const muted = useSoundStore((s) => s.muted)
   const { t } = useTranslation()
   const reveal = useReveal()
@@ -163,7 +163,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   )
   const [openTokenIndex, setOpenTokenIndex] = useState<number | null>(null)
   const [submitted, setSubmitted] = useState(false)
-  const [checkRetry, setCheckRetry] = useState(false)
+  const [checkRetry, setCheckRetry] = useState<CheckAnswerOutcome | null>(null)
   // What the last check carried. A retry sends this again.
   const [sentPayload, setSentPayload] = useState<SoloAnswerPayload | null>(restored ?? null)
   const [expired, setExpired] = useState(false)
@@ -179,8 +179,11 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     (phase !== "question" && phase !== "answering") ||
     submissionId !== target.submissionId ||
     currentIndex !== target.questionIndex
+  // The server may already have the answer without its reply getting through. In
+  // an assignment the first one counts, so another entry would only mislead.
+  const maybeStored = mode === "assignment" && (checkRetry === "retryable" || checkRetry === "failed")
   // After the deadline only the frozen entry may be sent again.
-  const locked = sendLocked || expired
+  const locked = sendLocked || expired || maybeStored
 
   const popUrl = useSoundUrl("answersSound")
   const resultsUrl = useSoundUrl("results")
@@ -322,12 +325,12 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   const sendAnswer = (payload: SoloAnswerPayload) => {
     if (sendLocked) return
     setSubmitted(true)
-    setCheckRetry(false)
+    setCheckRetry(null)
     setSentPayload(payload)
     void Promise.resolve(submitAnswer(quizzId, payload, target)).then((outcome) => {
-      if (outcome === "retryable") {
+      if (outcome === "retryable" || outcome === "failed" || outcome === "refused") {
         setSubmitted(false)
-        setCheckRetry(true)
+        setCheckRetry(outcome)
       }
     })
   }
@@ -365,7 +368,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   }
 
   const handleExpire = () => {
-    if (locked) return
+    if (sendLocked || expired) return
     setExpired(true)
     // What was submitted stays the answer; a later draft does not replace it.
     // A word or idea counts only once it was submitted, so its draft never goes out.
@@ -513,9 +516,9 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
 
   // Show result feedback inline when server responded (phase === "result")
   const resultReady = phase === "result" && lastResult !== null
-  // Assignments are graded and can be repeated, so they keep the solution back.
+  // An assignment keeps the solution back until it is closed.
   // The server names it after a miss and beside a slider value that was only close.
-  const revealed = resultReady && assignmentId === undefined ? lastResult : undefined
+  const revealed = resultReady && mode !== "assignment" ? lastResult : undefined
   const correctAnswer = revealed?.correctAnswer
   const solution = correctAnswer && question.type === "wortarten"
     ? correctAnswer.split(", ").map((pos) => posLabel(pos, t)).join(", ")
@@ -576,14 +579,16 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
         {checkRetry && (
           <div role="status" className="mx-auto mb-2 flex w-full max-w-xl flex-col items-center gap-2 px-4">
             <p className="text-center text-sm text-[color:var(--game-fg)]">
-              {t("errors:game.checkAnswerNetwork")}
+              {t(mode !== "assignment"
+                ? "errors:game.checkAnswerNetwork"
+                : checkRetry === "retryable" ? "errors:assignments.answerNotSent" : "errors:assignments.internal")}
             </p>
             <SubmitButton
               onClick={handleRetry}
               disabled={sendLocked}
               testId="solo-check-retry"
             >
-              {t("errors:game.checkAnswerRetry")}
+              {t(mode === "assignment" ? "game:assignments.retrySending" : "errors:game.checkAnswerRetry")}
             </SubmitButton>
           </div>
         )}

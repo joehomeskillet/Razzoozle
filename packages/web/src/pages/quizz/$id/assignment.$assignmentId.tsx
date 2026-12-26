@@ -1,354 +1,223 @@
 /**
- * /quizz/:id/assignment/:assignmentId — player assignment play route.
+ * /quizz/:id/assignment/:assignmentId — the assignment of a class.
  *
- * Validates the assignment deadline, then mounts the existing Solo play flow
- * passing assignmentId through to score submission.
+ * Name and PIN, then the overview, then the questions on the solo stage. What
+ * belongs to a child lives in the store and never in the browser storage.
  */
-import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useCallback, useEffect, useRef, useState } from "react"
-import { useTranslation } from "react-i18next"
-import { motion } from "motion/react"
-import { trimWhiteSpace } from "@razzoozle/common/validators/storedName"
+import type { AssignmentPublic } from "@razzoozle/common/validators/assignment"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import LoadingScreen from "@razzoozle/web/components/LoadingScreen"
-import { needsNameCorrection, useSoloStore } from "@razzoozle/web/features/game/stores/solo"
-import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { assignmentApi, AssignmentApiError } from "@razzoozle/web/features/game/api/assignment"
+import AssignmentLogin from "@razzoozle/web/features/game/components/assignment/AssignmentLogin"
+import AssignmentOverview, { AssignmentResult } from "@razzoozle/web/features/game/components/assignment/AssignmentOverview"
+import AssignmentReview from "@razzoozle/web/features/game/components/assignment/AssignmentReview"
 import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
-import SoloRewardToast from "@razzoozle/web/features/game/components/SoloRewardToast"
-import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
-import Question from "@razzoozle/web/features/game/components/states/Question"
-import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
-import NameScreen from "@razzoozle/web/features/game/components/solo/SoloNameScreen"
-import FinishedScreen from "@razzoozle/web/features/game/components/solo/SoloFinishedScreen"
-import SoloFooterControls from "@razzoozle/web/features/game/components/solo/SoloFooterControls"
 import {
   SoloAutoAdvance,
   SoloResultAutoAdvance,
 } from "@razzoozle/web/features/game/components/solo/SoloAutoAdvance"
-import { getSoloSubmitErrorContent } from "@razzoozle/web/features/game/components/solo/soloSubmitError"
+import SoloFooterControls from "@razzoozle/web/features/game/components/solo/SoloFooterControls"
+import SoloMessageCard from "@razzoozle/web/features/game/components/solo/SoloMessageCard"
+import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
+import Question from "@razzoozle/web/features/game/components/states/Question"
+import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
+import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
+import { holdReloadForAttempt } from "@razzoozle/web/features/game/utils/swAutoReload"
+import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { useTranslation } from "react-i18next"
 
-// ─────────────────────────────────────────────────────────────────────────
-// Error screen for closed/invalid assignments
-// ─────────────────────────────────────────────────────────────────────────
+const DEADLINE_NOTICE_MS = 10 * 60_000
 
-interface AssignmentErrorScreenProps {
-  title: string
-  message?: string
-  onRetry?: () => void
-  retryLabel?: string
-  onDiscard?: () => void
+type Loaded = { data: AssignmentPublic } | { error: string; final?: true }
+
+/** Without a class or names nobody can sign in. A closed assignment still shows its results. */
+function usable(data: AssignmentPublic, quizzId: string): Loaded {
+  if (data.quizzId !== quizzId) return { error: "errors:assignment.quizMismatch", final: true }
+  if (data.state === "unavailable") return { error: "errors:assignments.unavailable" }
+  return data.roster.length > 0 ? { data } : { error: "errors:assignments.emptyRoster" }
 }
 
-const AssignmentErrorScreen = ({
-  title,
-  message,
-  onRetry,
-  retryLabel,
-  onDiscard,
-}: AssignmentErrorScreenProps) => {
-  const { t } = useTranslation()
-  const navigate = useNavigate()
-
-  return (
-    <section className="flex h-dvh touch-pan-y touch-pinch-zoom flex-col overflow-y-auto px-6 py-6 text-center">
-      <div className="m-auto flex w-full max-w-md shrink-0 flex-col items-center gap-4 wrap-anywhere">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.3 }}
-          className="flex flex-col items-center gap-3"
-          role="alert"
-        >
-          <h1 className="text-3xl font-bold text-field-ink">{title}</h1>
-          {message && <p className="max-w-md text-lg text-field-ink/70">{message}</p>}
-        </motion.div>
-
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
-          {onRetry && (
-            <Button type="button" onClick={onRetry}>
-              {retryLabel}
-            </Button>
-          )}
-          {onDiscard && (
-            <Button type="button" variant="stage" onClick={onDiscard}>
-              {t("errors:game.submitDiscard")}
-            </Button>
-          )}
-          <Button variant={onRetry ? "stage" : "primary"} onClick={() => navigate({ to: "/" })}>
-            {t("common:home")}
-          </Button>
-        </div>
-      </div>
-    </section>
-  )
+function loadError(error: unknown): Loaded {
+  const code = error instanceof AssignmentApiError ? error.body.error : null
+  if (code === "not_found") return { error: "errors:assignments.not_found", final: true }
+  return { error: code === "rate_limited" ? "errors:assignments.rate_limited" : "errors:assignment.networkLoad" }
 }
 
-// ─────────────────────────────────────────────────────────────────────────
-// Main assignment play page
-// ─────────────────────────────────────────────────────────────────────────
-
-type AssignmentLoad = { routeQuizId: string; routeAssignmentId: string } & (
-  | { quizzId: string; deadline?: number }
-  | { error: "notFound" | "closed" | "networkLoad" | "quizMismatch" }
-)
-
-const isPast = (deadline?: number) => Boolean(deadline && deadline < Date.now())
-
-// A lasting 500 keeps canRetry true, so this tab would stay on the error screen.
-// After several failed sends, offer the same discard as a final rejection.
-const ASSIGNMENT_DISCARD_AFTER_FAILURES = 3
-
-const AssignmentPlayPage = () => {
-  const { id, assignmentId } = useParams({
-    from: "/quizz/$id/assignment/$assignmentId",
-  })
-  const { t } = useTranslation()
+const AssignmentPage = () => {
+  const { id, assignmentId } = useParams({ from: "/quizz/$id/assignment/$assignmentId" })
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
-  const { updatePoints } = usePlayerStore()
-
-  const [loaded, setLoaded] = useState<AssignmentLoad | null>(null)
-  const [retryableFailures, setRetryableFailures] = useState(0)
-  const assignment = loaded?.routeQuizId === id && loaded.routeAssignmentId === assignmentId
-    ? loaded
-    : null
-  const quizzId = assignment && "quizzId" in assignment ? assignment.quizzId : null
-
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [loggedOut, setLoggedOut] = useState(false)
+  const [reviewing, setReviewing] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const requestRef = useRef(0)
   const {
-    phase,
-    questions,
-    currentIndex,
-    subject,
-    playerName,
-    totalPoints,
-    leaderboard,
-    lastResult,
-    lastAchievements,
-    answers,
-    error,
-    submitError,
-    isSubmittingScore,
-    loadQuiz,
-    resumePendingScore,
-    setPlayerName,
-    setAssignmentId,
-    startGame,
-    nextQuestion,
-    autoAdvance,
-    toggleAutoAdvance,
-    finishGame,
-    discardPendingScore,
-    reset,
+    assignment, phase, error, questions, currentIndex, answers, lastResult, submitError, scoreSent, autoAdvance,
+    loginAssignment, openAttempt, submitAttempt, logoutAssignment, nextQuestion, toggleAutoAdvance,
   } = useSoloStore()
 
-  const finishedRef = useRef(false)
-  const correctName = needsNameCorrection({ phase, playerName, submitError })
-
-  // 1. Load and validate assignment
-  useEffect(() => {
-    let cancelled = false
-    const route = { routeQuizId: id, routeAssignmentId: assignmentId }
-
-    const loadAssignment = async () => {
-      try {
-        const res = await fetch(
-          `/api/assignment/${encodeURIComponent(assignmentId)}`,
-        )
-        if (!res.ok) {
-          if (!cancelled) {
-            const error = res.status === 400 || res.status === 404 ? "notFound" : "networkLoad"
-            setLoaded({ ...route, error })
-          }
-          return
-        }
-
-        const assignment = (await res.json()) as {
-          id: string
-          quizzId: string
-          deadline?: number
-        }
-
-        if (cancelled) return
-        if (assignment.quizzId !== id) {
-          setLoaded({ ...route, error: "quizMismatch" })
-          return
-        }
-
-        // An unsent score comes before the deadline check: the server may have
-        // stored it in time and confirms that even now.
-        setAssignmentId(assignment.id)
-        if (!resumePendingScore(assignment.quizzId)) {
-          if (isPast(assignment.deadline)) {
-            setLoaded({ ...route, error: "closed" })
-            return
-          }
-          void loadQuiz(assignment.quizzId)
-        }
-        setLoaded({ ...route, quizzId: assignment.quizzId, deadline: assignment.deadline })
-      } catch (err) {
-        if (!cancelled) {
-          setLoaded({ ...route, error: "networkLoad" })
-          console.error("Assignment load error:", err)
-        }
-      }
+  const load = useCallback(async () => {
+    const request = ++requestRef.current
+    setLoaded(null)
+    let next: Loaded
+    try {
+      next = usable(await assignmentApi.get(assignmentId), id)
+    } catch (failure) {
+      next = loadError(failure)
     }
+    if (requestRef.current === request) setLoaded(next)
+  }, [id, assignmentId])
 
-    void loadAssignment()
-
+  useEffect(() => {
+    setLoggedOut(false)
+    setReviewing(false)
+    void load()
     return () => {
-      cancelled = true
-      finishedRef.current = false
-      // Back and forth inside the app continues the run, like a reload.
-      reset({ keepProgress: true })
+      requestRef.current += 1
+      logoutAssignment()
     }
-  }, [assignmentId, id, loadQuiz, resumePendingScore, reset, setAssignmentId])
+  }, [load, logoutAssignment])
 
-  const sendScore = useCallback((quizId: string) => {
-    void finishGame(quizId).then(() => {
-      const error = useSoloStore.getState().submitError
-      if (error && getSoloSubmitErrorContent(error).canRetry) {
-        setRetryableFailures((count) => count + 1)
-      }
-    })
-  }, [finishGame])
-
-  // 2. When phase = "finished", submit score with assignmentId
+  // The last question, or a login after it, leads straight to handing in.
   useEffect(() => {
-    if (phase !== "finished") setRetryableFailures(0)
-  }, [phase])
+    if (phase === "finished") void submitAttempt()
+  }, [phase, submitAttempt])
 
+  // A new app version waits for the attempt and for its result.
+  const attemptOnShow = assignment !== null && (phase !== "idle" || assignment.open !== null)
   useEffect(() => {
-    if (quizzId !== null && phase === "finished" && !correctName && !finishedRef.current) {
-      finishedRef.current = true
-      sendScore(quizzId)
-    }
-  }, [phase, quizzId, correctName, sendScore])
+    holdReloadForAttempt(attemptOnShow)
+    return () => holdReloadForAttempt(false)
+  }, [attemptOnShow])
 
-  // 3. Keep player store points in sync
-  useEffect(() => {
-    updatePoints(totalPoints)
-  }, [totalPoints, updatePoints])
-
-  // ─ Loading state
-  if (!assignment) {
-    return <LoadingScreen text={t("common:connecting")} />
+  const logout = () => {
+    logoutAssignment()
+    setReviewing(false)
+    setLoggedOut(true)
   }
 
-  // ─ Assignment closed or error
-  if ("error" in assignment) {
-    return <AssignmentErrorScreen title={t(`errors:assignment.${assignment.error}`)} />
-  }
-
-  // ─ Solo quiz error
-  if (error) {
-    return <AssignmentErrorScreen title={t(error)} />
-  }
-
-  // ─ Solo quiz loading
-  if (phase === "idle" || phase === "loading") {
-    return <LoadingScreen text={t("common:connecting")} />
-  }
-
-  // ─ Name entry
-  if (phase === "name" || correctName) {
+  if (loggedOut) {
     return (
-      <NameScreen
-        subject={subject}
-        invalidName={correctName ? playerName : undefined}
-        onStart={(name) => {
-          setPlayerName(trimWhiteSpace(name) || t("game:solo.anonymousName"))
-          if (!correctName) startGame()
-        }}
+      <SoloMessageCard role="status" message={t("game:assignments.loggedOut")}>
+        {/* Fresh names: the next child may have joined the class meanwhile. */}
+        <Button size="lg" variant="stage" onClick={() => { setLoggedOut(false); void load() }}>
+          {t("game:assignments.login")}
+        </Button>
+      </SoloMessageCard>
+    )
+  }
+
+  if (!loaded) return <LoadingScreen text={t("common:connecting")} />
+
+  if ("error" in loaded) {
+    return (
+      <SoloMessageCard message={t(loaded.error)}>
+        {!loaded.final && (
+          <Button size="lg" onClick={() => void load()}>{t("common:offlinePage.retry")}</Button>
+        )}
+        <Button size="lg" variant="stage" onClick={() => void navigate({ to: "/" })}>{t("common:home")}</Button>
+      </SoloMessageCard>
+    )
+  }
+
+  const { data } = loaded
+  if (!assignment) {
+    return (
+      <AssignmentLogin
+        assignment={data}
+        notice={error}
+        onLogin={(studentId, pin) => loginAssignment(assignmentId, id, studentId, pin)}
       />
     )
   }
 
-  // ─ Finished
+  if (reviewing && assignment.review) {
+    return <AssignmentReview review={assignment.review} onBack={() => setReviewing(false)} />
+  }
+
+  const pageProps = {
+    session: assignment, error, onOpen: () => openAttempt(), onReview: () => setReviewing(true), onLogout: logout,
+  }
+  if (phase === "idle") {
+    return <AssignmentOverview {...pageProps} quizSubject={data.quizSubject} questionCount={data.questionCount} />
+  }
+
   if (phase === "finished") {
-    // finishGame clears submitError as soon as a retry starts. Until the
-    // response arrives, keep the result screen (and its replay) hidden so a
-    // second run cannot drop the in-flight submission.
-    if (isSubmittingScore) {
-      return <LoadingScreen text={t("game:sending")} />
-    }
-
-    // #471: the score POST was rejected or never reached the server. Same
-    // mapping as free solo: retry on network, 429 and 503; a definitive
-    // rejection (including 403) does not offer a retry.
-    if (submitError) {
-      const submitErrorContent = getSoloSubmitErrorContent(submitError)
-
-      return (
-        <AssignmentErrorScreen
-          title={t(submitErrorContent.titleKey)}
-          message={t(submitErrorContent.messageKey)}
-          onRetry={
-            submitErrorContent.canRetry
-              ? () => sendScore(assignment.quizzId)
-              : undefined
-          }
-          retryLabel={t("errors:game.submitRetry", { defaultValue: "Erneut senden" })}
-          onDiscard={
-            !submitErrorContent.canRetry ||
-            retryableFailures >= ASSIGNMENT_DISCARD_AFTER_FAILURES
-              ? () => {
-                  discardPendingScore()
-                  void navigate({ to: "/" })
-                }
-              : undefined
-          }
-        />
-      )
-    }
-
+    if (scoreSent) return <AssignmentResult {...pageProps} />
+    if (!submitError) return <LoadingScreen text={t("game:assignments.submitting")} />
     return (
-      <FinishedScreen
-        subject={subject}
-        totalPoints={totalPoints}
-        leaderboard={leaderboard}
-        playerName={playerName}
-        answers={answers}
-        onReplay={
-          isPast(assignment.deadline)
-            ? undefined
-            : () => {
-                // The deadline may have passed while the result was on screen.
-                if (isPast(assignment.deadline)) {
-                  setLoaded({ routeQuizId: id, routeAssignmentId: assignmentId, error: "closed" })
-                  return
-                }
-                finishedRef.current = false
-                void loadQuiz(assignment.quizzId)
-              }
-        }
-      />
+      <SoloMessageCard message={t("errors:assignments.notSubmitted")}>
+        <p className="mb-4 text-base text-field-ink">{t("errors:assignments.submitConnection")}</p>
+        <Button size="lg" onClick={() => void submitAttempt()}>{t("game:assignments.retrySending")}</Button>
+        <Button size="lg" variant="stage" onClick={logout}>{t("game:assignments.logout")}</Button>
+      </SoloMessageCard>
+    )
+  }
+
+  // The deadline came during the attempt.
+  if (error) {
+    const nothingCounts = error === "errors:assignments.assignment_closed" && answers.length === 0
+    return (
+      <SoloMessageCard message={t(nothingCounts ? "game:assignments.pastDeadline" : error)}>
+        <Button
+          size="lg"
+          disabled={refreshing}
+          aria-busy={refreshing}
+          onClick={() => {
+            setRefreshing(true)
+            void openAttempt(false).finally(() => setRefreshing(false))
+          }}
+        >
+          {t("game:assignments.overview")}
+        </Button>
+      </SoloMessageCard>
     )
   }
 
   const currentQuestion = questions.at(currentIndex)
+  if (!currentQuestion) return null
 
-  if (!currentQuestion) {
-    return null
-  }
-
-  const questionData: import("@razzoozle/common/types/game/status").CommonStatusDataMap["SHOW_QUESTION"] =
-    {
-      question: currentQuestion.question,
-      media: currentQuestion.media,
-      cooldown: currentQuestion.cooldown,
-      submittedBy: currentQuestion.submittedBy,
-    }
-  const toastVisible = phase === "result" && lastResult !== null && !lastResult?.poll
+  const { question, media, cooldown } = currentQuestion
+  const { deadline } = assignment
+  const dueSoon = deadline !== null && deadline - Date.now() <= DEADLINE_NOTICE_MS
 
   return (
     <>
       <SoloShell
         questionCurrent={currentIndex + 1}
         questionTotal={questions.length}
-        playerName={playerName}
-        totalPoints={totalPoints}
         phaseKey={`${currentIndex}-${phase === "question" ? "question" : "answers"}`}
         variant="assignment"
         reserveToastSpace={phase !== "question"}
+        headerAction={
+          <div className="flex min-w-0 items-center gap-2 text-field-ink">
+            <div className="min-w-0 text-right text-sm leading-5">
+              <p className="truncate font-semibold">{assignment.student.displayName}</p>
+              {dueSoon && (
+                <p>
+                  {t("game:assignments.dueAt", {
+                    time: new Date(deadline).toLocaleTimeString(i18n.resolvedLanguage ?? i18n.language, {
+                      hour: "2-digit", minute: "2-digit",
+                    }),
+                  })}
+                </p>
+              )}
+            </div>
+            <AlertDialog
+              trigger={<Button size="sm" variant="stage" className="shrink-0">{t("game:assignments.logout")}</Button>}
+              title={t("game:assignments.confirmLogout")}
+              description={t("game:assignments.confirmLogoutHint")}
+              confirmLabel={t("game:assignments.logout")}
+              cancelLabel={t("game:assignments.keepPlaying")}
+              confirmVariant="primary"
+              onConfirm={logout}
+              gameTheme
+            />
+          </div>
+        }
         footerAction={
           <SoloFooterControls
             visible={phase === "result"}
@@ -361,41 +230,26 @@ const AssignmentPlayPage = () => {
           />
         }
       >
-        {phase === "question" && (
+        {phase === "question" ? (
           <div className="flex flex-1 flex-col">
-            <Question data={questionData} />
-            <SoloAutoAdvance cooldown={currentQuestion.cooldown} />
+            <Question data={{ question, media, cooldown }} />
+            <SoloAutoAdvance cooldown={cooldown} />
           </div>
+        ) : (
+          <SoloAnswers key={currentIndex} quizzId={id} question={currentQuestion} />
         )}
-
-        {(phase === "answering" || phase === "result") && (
-          <SoloAnswers
-            key={currentIndex}
-            quizzId={assignment.quizzId}
-            question={currentQuestion}
-          />
-        )}
-
         {phase === "result" && autoAdvance && <SoloResultAutoAdvance />}
       </SoloShell>
 
-      {/* Gate by !poll so unscored question types do not show wrong-answer
-          feedback on empty/timeout submissions. After server hotfix, poll will be
-          true for all unscored types, suppressing toast display. */}
       <ScoreToast
         correct={lastResult?.correct ?? false}
         points={lastResult?.points ?? 0}
-        visible={toastVisible}
-      />
-
-      <SoloRewardToast
-        achievementIds={lastAchievements}
-        visible={toastVisible}
+        visible={phase === "result" && lastResult !== null && !lastResult.poll}
       />
     </>
   )
 }
 
 export const Route = createFileRoute("/quizz/$id/assignment/$assignmentId")({
-  component: AssignmentPlayPage,
+  component: AssignmentPage,
 })
