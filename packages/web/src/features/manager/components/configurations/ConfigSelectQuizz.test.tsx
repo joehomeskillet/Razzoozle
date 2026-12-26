@@ -255,6 +255,16 @@ const clickOn = async (container: DomElement, id: string) => {
   await React.act(async () => props.onClick({}))
 }
 
+it("offers assignment creation only with class management and preserves the footer order", () => {
+  const assignment = 'data-testid="play-assignment-btn"'
+  expect(renderPlay({ ...fullConfig, klassenEnabled: false })).not.toContain(assignment)
+  const html = renderPlay()
+  const actions = ["play-copy-btn", "play-copy-study-btn", "play-assignment-btn", "play-options-btn", "quizz-start-btn"]
+  expect([...html.matchAll(/data-testid="(play-copy-btn|play-copy-study-btn|play-assignment-btn|play-options-btn|quizz-start-btn)"/g)].map(([, id]) => id)).toEqual(actions)
+  expect(/<button[^>]+data-testid="play-assignment-btn"[^>]*>/.exec(html)?.[0]).toContain('aria-disabled="true"')
+  expect(renderPlay({ ...fullConfig, quizz: [] })).toContain(assignment)
+})
+
 it("shows the search hint and clears the selection when no quiz matches", async () => {
   currentUseConfig.mockReturnValue(fullConfig)
   const container = await mount(<ConfigSelectQuizz />)
