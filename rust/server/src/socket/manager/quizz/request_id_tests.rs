@@ -419,11 +419,13 @@ async fn v13_database_errors_are_neutral_and_a_failed_request_can_retry() {
 #[ignore = "requires disposable PostgreSQL"]
 async fn delete_removes_quiz_from_solo_even_when_registry_refresh_fails() {
     let pool = test_pool().await;
-    // DELETE needs only these columns. The real refresh SELECT needs the quiz body too.
-    sqlx::query("CREATE TEMP TABLE quizzes (id text PRIMARY KEY, owner_id bigint)")
-        .execute(&pool)
-        .await
-        .unwrap();
+    // DELETE and solo access need only these columns. Refresh also needs the quiz body.
+    sqlx::query(
+        "CREATE TEMP TABLE quizzes (id text PRIMARY KEY, owner_id bigint, visibility text)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let (user_id, token) = test_user(&pool).await;
     sqlx::query("INSERT INTO quizzes (id, owner_id) VALUES ('removed-quiz', $1)")
         .bind(user_id)

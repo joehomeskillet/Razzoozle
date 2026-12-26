@@ -20,7 +20,7 @@ pub use student::{answer, login, logout, public_view, start_attempt, submit};
 pub use wire::*;
 
 use chrono::{DateTime, Utc};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgPool};
 
 #[derive(Debug)]
 pub enum AssignmentError {
@@ -91,6 +91,10 @@ fn is_closed(closes_at: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
     closes_at.is_some_and(|closes_at| closes_at <= now)
 }
 
+// An assignment still locks the quiz when its class is inactive or gone.
+const QUIZ_LOCKED_BY_ASSIGNMENT: &str = "EXISTS (SELECT 1 FROM assignments WHERE quiz_id = $1 \
+     AND (closes_at IS NULL OR closes_at > COALESCE($2, clock_timestamp())))";
+
 /// True while any assignment for the quiz is open, also one whose class is gone.
 /// Without `at` the database clock decides.
 pub async fn quiz_locked_by_assignment(
@@ -98,13 +102,38 @@ pub async fn quiz_locked_by_assignment(
     quiz_id: &str,
     at: Option<DateTime<Utc>>,
 ) -> std::result::Result<bool, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM assignments WHERE quiz_id = $1 \
-         AND (closes_at IS NULL OR closes_at > COALESCE($2, clock_timestamp())))",
-    )
+    sqlx::query_scalar(&format!("SELECT {QUIZ_LOCKED_BY_ASSIGNMENT}"))
+        .bind(quiz_id)
+        .bind(at)
+        .fetch_one(executor)
+        .await
+}
+
+/// Read the assignment lock, manager privilege and quiz visibility in one round trip.
+pub(crate) async fn solo_quiz_access(
+    pool: &PgPool,
+    quiz_id: &str,
+    token: &str,
+) -> std::result::Result<(bool, bool, Option<String>), sqlx::Error> {
+    let token_hash = (!token.is_empty()).then(|| super::users::hash_token(token));
+    sqlx::query_as(&format!(
+        "WITH viewer AS (
+           SELECT s.id AS session_id, u.id AS user_id, u.role
+           FROM sessions s JOIN users u ON u.id = s.user_id
+           WHERE s.token_hash = $3 AND s.expires_at > now() AND u.active
+         ), used AS (
+           UPDATE sessions s SET last_seen = now() FROM viewer v
+           WHERE s.id = v.session_id AND s.last_seen < now() - interval '1 minute'
+         )
+         SELECT {QUIZ_LOCKED_BY_ASSIGNMENT},
+                COALESCE(q.id IS NOT NULL AND (v.user_id = q.owner_id OR v.role = 'admin'), false),
+                q.visibility::text
+         FROM (SELECT 1) base LEFT JOIN quizzes q ON q.id = $1 LEFT JOIN viewer v ON true"
+    ))
     .bind(quiz_id)
-    .bind(at)
-    .fetch_one(executor)
+    .bind(Option::<DateTime<Utc>>::None)
+    .bind(token_hash)
+    .fetch_one(pool)
     .await
 }
 
