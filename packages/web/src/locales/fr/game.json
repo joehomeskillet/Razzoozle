@@ -52,7 +52,7 @@
   },
   "streak": {
     "bonus": "Bonus ×2",
-    "firstCorrect": "Le plus rapide +100",
+    "firstCorrect": "Le plus rapide",
     "streakTitle": "Série",
     "streakValue": "+{{percent}}%"
   },

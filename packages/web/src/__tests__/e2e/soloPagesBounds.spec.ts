@@ -358,7 +358,8 @@ for (const mode of ["solo", "practice"]) {
     await expect(answer).toBeDisabled()
     await expect(page.getByTestId("solo-score-toast")).toBeHidden()
     await expect(page.getByRole("button", { name: game.solo.finish })).toBeHidden()
-    const progress = await page.evaluate(() => JSON.parse(sessionStorage.getItem("razzoozle_solo_progress")!))
+    const key = mode === "practice" ? "razzoozle_solo_progress:practice" : "razzoozle_solo_progress"
+    const progress = await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)!), key)
     expect(progress).toMatchObject({ currentIndex: 1, answers: [{ correct: true }], totalPoints: 100, streak: 1 })
   })
 
@@ -1241,7 +1242,7 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         probe.remove()
         return matches
       })).toBe(true)
-      for (const q of study) {
+      for (const [index, q] of study.entries()) {
         await expect(page.getByTestId("study-question")).toHaveText(q.question)
         if (q.type === "drop-pin") {
           await expect(page.getByTestId("drop-pin-reveal-zone-0")).toBeVisible()
@@ -1252,7 +1253,13 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         if (q.type === "poll") await expect(page.getByTestId("study-correct")).toHaveCount(0)
         else await expect(page.getByTestId("study-correct")).toBeVisible()
         await shoot(page, "study-" + q.type)
-        if (q !== study.at(-1)) await page.getByTestId("study-next").click()
+        if (index < study.length - 1) {
+          const next = page.getByTestId("study-next")
+          await next.press("Enter")
+          await expect(page.getByTestId("study-question")).toHaveText(study[index + 1].question)
+          await expect(page.getByTestId("study-page")).toHaveJSProperty("scrollTop", 0)
+          await expect(next).toBeFocused()
+        }
       }
     })
 

@@ -573,6 +573,7 @@ mod tests {
                 bonus: None,
                 practice: None,
                 first_correct: None,
+                first_correct_bonus: None,
                 poll: None,
                 partial: None,
                 achievements: None,

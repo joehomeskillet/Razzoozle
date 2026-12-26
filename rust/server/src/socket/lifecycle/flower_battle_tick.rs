@@ -136,7 +136,7 @@ fn apply_growth_from_answers(game: &mut Game) -> Vec<String> {
         .quiz
         .questions
         .get(game.engine.current_question_index);
-    let q_time = question.map(|q| q.time).unwrap_or(10);
+    let q_time = question.map_or(10, |q| game.engine.scoring_seconds(q.time));
 
     // Team roster + contributions from engine players + current_answers.
     let mut team_ids = std::collections::BTreeSet::new();
@@ -529,6 +529,26 @@ mod tests {
         assert!(!green.is_winner, "green not at stage 10");
         assert_eq!(blue.winner_team_ids, vec!["blue"]);
         assert_eq!(red.winner_team_ids, vec!["blue"]);
+    }
+
+    #[test]
+    fn r93a_growth_uses_the_extended_window() {
+        let mut game = flb_game();
+        game.engine.quiz.questions.push(choice_question());
+        game.engine.players = vec![mk_player("socket", "ada", "red", 0)];
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine.answer_time_adjustment_secs = 20;
+        game.engine.set_clock_ms(12_000);
+        game.engine
+            .record_answer("ada", Some(0), None, None)
+            .unwrap();
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+
+        apply_growth_from_answers(&mut game);
+
+        assert_eq!(game.flower_battle_effects.stage_of("red"), 2);
     }
 
     /// Equal engine scores among stage-10 teams → shared winners (lexicographic wire order).

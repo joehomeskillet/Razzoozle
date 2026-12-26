@@ -52,6 +52,7 @@ interface Props {
   streakBonus?: boolean
   bonus?: boolean
   firstCorrect?: boolean
+  firstCorrectBonus?: number
   achievementIds: string[]
   visible: boolean
   /** Card sizing tone forwarded to each RewardRow. */
@@ -65,6 +66,7 @@ const RewardStack = ({
   streakBonus,
   bonus,
   firstCorrect,
+  firstCorrectBonus,
   achievementIds,
   visible,
   tone,
@@ -154,6 +156,7 @@ const RewardStack = ({
         id: "bonus_first",
         icon: <Zap className="size-6 text-accent" aria-hidden="true" />,
         title: t("game:streak.firstCorrect"),
+        value: firstCorrectBonus == null ? undefined : `+${firstCorrectBonus}`,
         accent: "var(--answer-2)",
         durationMs: 4000,
       })
@@ -169,6 +172,7 @@ const RewardStack = ({
     streakBonus,
     bonus,
     firstCorrect,
+    firstCorrectBonus,
     bonusPoints,
   ])
 

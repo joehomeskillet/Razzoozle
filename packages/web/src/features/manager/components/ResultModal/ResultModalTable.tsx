@@ -53,13 +53,11 @@ const ResultModalTable = () => {
   // Copy plus original index: descending totals, ties keep engine order.
   // Sort mutates only this copy, never playerAnswers or players.
   const rankedAnswers = questionResult.playerAnswers
-    .map((pa, index) => ({ pa, index }))
-    .sort((a, b) => {
-      const byPoints =
-        getPlayerPoints(b.pa.playerName) - getPlayerPoints(a.pa.playerName)
-
-      return byPoints !== 0 ? byPoints : a.index - b.index
-    })
+    .map((pa, index) => ({ pa, index, points: getPlayerPoints(pa) }))
+    .sort((a, b) => a.points === b.points
+      ? a.index - b.index
+      : (b.points ?? -Infinity) - (a.points ?? -Infinity),
+    )
 
   return (
     <>
@@ -165,7 +163,7 @@ const ResultModalTable = () => {
           <table role="presentation" className={tableClass}>
             {columns}
             <tbody>
-              {rankedAnswers.map(({ pa }) => {
+              {rankedAnswers.map(({ pa, index, points }) => {
                 const isSlider = questionResult.type === "slider"
                 const isUnscored = isUnscoredQuestionType(questionResult.type)
                 const isCorrect = isAnswerCorrect(pa)
@@ -181,7 +179,7 @@ const ResultModalTable = () => {
 
                 return (
                   <tr
-                    key={pa.playerName}
+                    key={pa.playerId ?? index}
                     role="row"
                     className="group hover:bg-surface-2"
                   >
@@ -193,7 +191,7 @@ const ResultModalTable = () => {
                         "left-0 font-medium wrap-anywhere text-ink",
                       )}
                     >
-                      {displayName(pa.playerName)}
+                      {displayName(pa.playerName, pa.playerId)}
                     </td>
                     <td role="cell" className={bodyCell}>
                       {textAnswer !== null ? (
@@ -263,7 +261,7 @@ const ResultModalTable = () => {
                         "right-0 text-right font-semibold text-ink-muted tabular-nums",
                       )}
                     >
-                      {getPlayerPoints(pa.playerName)}
+                      {points ?? t("manager:result.unassignedPoints")}
                     </td>
                   </tr>
                 )
