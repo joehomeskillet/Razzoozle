@@ -196,9 +196,7 @@ impl RateLimiter {
         let now = get_now_ms();
         if let Ok(mut map) = self.submission_by_key.lock() {
             // The caller chooses the socket key, so the table needs a hard bound.
-            if !map.contains_key(key)
-                && !make_room(&mut map, now, SUBMISSION_RATE_MAX_PER_CLIENT)
-            {
+            if !map.contains_key(key) && !make_room(&mut map, now, SUBMISSION_RATE_MAX_PER_CLIENT) {
                 return false;
             }
             let entry = map.entry(key.to_string()).or_insert_with(RateState::new);

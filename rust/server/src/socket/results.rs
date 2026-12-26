@@ -72,7 +72,11 @@ async fn read_shared_result(config: &Path, id: &str) -> std::io::Result<Option<s
     let mut read_error = None;
     for dir in ["solo-results", "results"] {
         match tokio::fs::read_to_string(config.join(dir).join(&name)).await {
-            Ok(contents) => return serde_json::from_str(&contents).map(Some).map_err(std::io::Error::other),
+            Ok(contents) => {
+                return serde_json::from_str(&contents)
+                    .map(Some)
+                    .map_err(std::io::Error::other)
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => read_error = Some(error),
         }
@@ -257,7 +261,10 @@ async fn disk_fallback_prefers_solo_and_does_not_replace_malformed_json() {
     for dir in ["results", "solo-results"] {
         std::fs::create_dir(root.join(dir)).unwrap();
         std::fs::write(root.join(dir).join("round.json"), format!(r#""{dir}""#)).unwrap();
-        assert_eq!(read_shared_result(root, "round").await.unwrap().unwrap(), dir);
+        assert_eq!(
+            read_shared_result(root, "round").await.unwrap().unwrap(),
+            dir
+        );
     }
     std::fs::write(root.join("solo-results/round.json"), "{").unwrap();
     assert!(read_shared_result(root, "round").await.is_err());
@@ -291,7 +298,10 @@ async fn shared_lookup_reports_a_missing_id_on_the_wire() {
         .await;
     assert_eq!(
         client.poll_events().await,
-        vec![(constants::results::SHARED_NOT_FOUND.into(), serde_json::json!(id))],
+        vec![(
+            constants::results::SHARED_NOT_FOUND.into(),
+            serde_json::json!(id)
+        )],
     );
     server.abort();
 }

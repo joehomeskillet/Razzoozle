@@ -39,7 +39,10 @@ pub(super) fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
                     let result = registry.mark_player_disconnected(&socket_id, true);
                     if let Some((game_id, _, _, _, true)) = &result {
                         if let Some(game) = registry.get_game_by_id(game_id) {
-                            crate::socket::display::broadcast_lobby_players(&io_handle, &game.lock().unwrap());
+                            crate::socket::display::broadcast_lobby_players(
+                                &io_handle,
+                                &game.lock().unwrap(),
+                            );
                         }
                     }
                     result

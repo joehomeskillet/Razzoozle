@@ -34,33 +34,41 @@ async fn round_recap_browser_fixture() {
     let registry = Arc::new(RwLock::new(registry));
     let (layer, io) = SocketIo::builder().build_layer();
     let handle = io.clone();
-    io.ns("/", move |socket: SocketRef, TryData(auth): TryData<serde_json::Value>| {
-        let auth = auth.unwrap_or_default();
-        let role = auth["role"].as_str().unwrap_or("player");
-        let ctx = crate::socket::HandlerCtx {
-            registry: registry.clone(),
-            io: handle.clone(),
-            client_id: format!("browser-{role}"),
-            db_pool: None,
-            session_token: (role == "host").then(|| crate::socket::p1_test_session(1, "user")),
-            satellite_token: None,
-            user_cache: Arc::new(RwLock::new(None)),
-        };
-        crate::socket::register_all(&socket, &ctx);
-    });
+    io.ns(
+        "/",
+        move |socket: SocketRef, TryData(auth): TryData<serde_json::Value>| {
+            let auth = auth.unwrap_or_default();
+            let role = auth["role"].as_str().unwrap_or("player");
+            let ctx = crate::socket::HandlerCtx {
+                registry: registry.clone(),
+                io: handle.clone(),
+                client_id: format!("browser-{role}"),
+                db_pool: None,
+                session_token: (role == "host").then(|| crate::socket::p1_test_session(1, "user")),
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            };
+            crate::socket::register_all(&socket, &ctx);
+        },
+    );
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let (done, mut done_rx) = tokio::sync::mpsc::channel(1);
     let router = axum::Router::new()
-        .route("/fixture/done", axum::routing::post(move || async move {
-            done.send(()).await.ok();
-        }))
+        .route(
+            "/fixture/done",
+            axum::routing::post(move || async move {
+                done.send(()).await.ok();
+            }),
+        )
         .layer(layer);
     println!("WZ1_BROWSER_URL=http://{address}");
     tokio::time::timeout(Duration::from_secs(180), async move {
         axum::serve(listener, router)
-            .with_graceful_shutdown(async move { done_rx.recv().await; })
+            .with_graceful_shutdown(async move {
+                done_rx.recv().await;
+            })
             .await
     })
     .await
@@ -650,9 +658,10 @@ async fn a_pause_keeps_the_rest_of_the_auto_dwell() {
         game.pause_resume.notify_waiters();
     };
     let dwelling = game_ref.clone();
-    let dwell = tokio::spawn(async move {
-        dwell_auto_or_manual(&dwelling, 5, Arc::new(Notify::new())).await
-    });
+    let dwell =
+        tokio::spawn(
+            async move { dwell_auto_or_manual(&dwelling, 5, Arc::new(Notify::new())).await },
+        );
 
     tokio::time::sleep(Duration::from_secs(1)).await;
     set_paused(true);
@@ -1218,21 +1227,38 @@ async fn per_round_recap_respects_the_game_option_and_finishes_the_last_round() 
             let mut snapshot = game_to_snapshot(&game);
             let mut restored = game_from_snapshot(&snapshot).unwrap();
             assert_eq!(restored.selected_modes.round_recap == Some(true), enabled);
-            snapshot["selectedModes"].as_object_mut().unwrap().remove("roundRecap");
-            assert_ne!(game_from_snapshot(&snapshot).unwrap().selected_modes.round_recap, Some(true));
+            snapshot["selectedModes"]
+                .as_object_mut()
+                .unwrap()
+                .remove("roundRecap");
+            assert_ne!(
+                game_from_snapshot(&snapshot)
+                    .unwrap()
+                    .selected_modes
+                    .round_recap,
+                Some(true)
+            );
 
-            restored.engine.quiz.questions.truncate(if last { 1 } else { 2 });
+            restored
+                .engine
+                .quiz
+                .questions
+                .truncate(if last { 1 } else { 2 });
             game.engine.quiz = restored.engine.quiz;
             assert_eq!(game.engine.quiz.questions.len(), if last { 1 } else { 2 });
             game.auto_mode = true;
-            game.add_player("player".into(), "client".into(), "Alice".into(), None).unwrap();
+            game.add_player("player".into(), "client".into(), "Alice".into(), None)
+                .unwrap();
             game.engine.start().unwrap();
             game.engine.show_question(0).unwrap();
             game.engine.open_answers().unwrap();
-            game.engine.record_answer("client", Some(1), None, None).unwrap();
+            game.engine
+                .record_answer("client", Some(1), None, None)
+                .unwrap();
             game.engine.current_question_index
         };
-        let reveal = perform_reveal_and_broadcast(game_ref.clone(), id.clone(), io.clone(), false).await;
+        let reveal =
+            perform_reveal_and_broadcast(game_ref.clone(), id.clone(), io.clone(), false).await;
         let flow = {
             let registry = registry.clone();
             let game_ref = game_ref.clone();
@@ -1268,7 +1294,14 @@ async fn per_round_recap_respects_the_game_option_and_finishes_the_last_round() 
             }
         }
         flow.await.unwrap();
-        assert_eq!(game_ref.lock().unwrap().engine.phase, if last { GamePhase::Finished } else { GamePhase::ShowLeaderboard });
+        assert_eq!(
+            game_ref.lock().unwrap().engine.phase,
+            if last {
+                GamePhase::Finished
+            } else {
+                GamePhase::ShowLeaderboard
+            }
+        );
     }
 }
 

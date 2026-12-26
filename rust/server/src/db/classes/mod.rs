@@ -361,7 +361,7 @@ pub async fn add_student(
 }
 
 /// Minimal roster row for Wave-1 live join (no PIN, no extra PII).
-
+///
 /// Students of the bound `class_id` for a live klassen game.
 ///
 /// `owner_id` is the game host, not the class owner. The host may be an admin

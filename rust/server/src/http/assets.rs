@@ -163,7 +163,10 @@ mod tests {
                 format!("/theme/{path}"),
                 format!("/theme/{}", path.replace('/', "%2F")),
             ] {
-                assert_eq!(send("GET", &uri, &[]).await.status(), StatusCode::BAD_REQUEST);
+                assert_eq!(
+                    send("GET", &uri, &[]).await.status(),
+                    StatusCode::BAD_REQUEST
+                );
             }
         }
     }

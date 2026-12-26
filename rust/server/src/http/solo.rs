@@ -2245,7 +2245,7 @@ mod tests {
 
         // If somehow an attacker submits 5 answers for a 4-question quiz,
         // the handler should reject it. This test documents the invariant.
-        let oversized_answers = vec![
+        let oversized_answers = [
             answer(0, Some(1)),
             answer(1, Some(0)),
             answer(2, Some(0)),

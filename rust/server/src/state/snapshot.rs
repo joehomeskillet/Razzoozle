@@ -1,5 +1,7 @@
 use crate::socket::lifecycle::PendingGameResult;
-use crate::state::{AnswerWindow, Game, GameRegistry, PlayerItemInventory, PyramidSpawnState, TEAMS};
+use crate::state::{
+    AnswerWindow, Game, GameRegistry, PlayerItemInventory, PyramidSpawnState, TEAMS,
+};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::experience::FinalResultsProjection;
 use razzoozle_protocol::status::{GameStatus, ScoringMode, Status};
@@ -913,7 +915,10 @@ fn game_from_snapshot_with_version(
                         .and_then(|v| v.as_i64())
                         .unwrap_or(0) as i32,
                     wrong: stat_obj.get("wrong").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
-                    partial: stat_obj.get("partial").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                    partial: stat_obj
+                        .get("partial")
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(0) as i32,
                     answered: stat_obj
                         .get("answered")
                         .and_then(|v| v.as_i64())
@@ -1638,7 +1643,10 @@ mod tests {
         let recap = restored.engine.build_player_recap("ada").unwrap().my_recap;
         assert_eq!(recap.partial, None);
         assert_eq!(recap.wrong, 2);
-        assert!(serde_json::to_value(recap).unwrap().get("partial").is_none());
+        assert!(serde_json::to_value(recap)
+            .unwrap()
+            .get("partial")
+            .is_none());
     }
 
     #[test]

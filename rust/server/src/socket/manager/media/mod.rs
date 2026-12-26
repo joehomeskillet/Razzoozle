@@ -151,7 +151,9 @@ fn register_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static 
         let ctx = ctx.clone();
 
         // TryData runs when the client emits no payload. Data<Option<Value>> does not.
-        move |socket: SocketRef, MediaAck(ack): MediaAck, TryData(payload): TryData<serde_json::Value>| {
+        move |socket: SocketRef,
+              MediaAck(ack): MediaAck,
+              TryData(payload): TryData<serde_json::Value>| {
             let ctx = ctx.clone();
             let scope = scope.clone();
 
@@ -174,7 +176,8 @@ fn register_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static 
                 // Picker requests without a scope leave the manager filter intact.
                 let requested_scope = payload.as_ref().ok().and_then(super::list_scope);
                 if let Some(ack) = ack {
-                    match db::get_media_list(&ctx.db_pool, me, user.user_id, requested_scope).await {
+                    match db::get_media_list(&ctx.db_pool, me, user.user_id, requested_scope).await
+                    {
                         Ok(list) => ack.send(&(list,)).ok(),
                         Err(error) => ack.send(&error).ok(),
                     };
@@ -194,7 +197,9 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
     socket.on(constants::media::UPLOAD, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, MediaAck(ack): MediaAck, TryData(payload): TryData<serde_json::Value>| {
+        move |socket: SocketRef,
+              MediaAck(ack): MediaAck,
+              TryData(payload): TryData<serde_json::Value>| {
             let ctx = ctx.clone();
             let scope = scope.clone();
 
@@ -351,7 +356,9 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
     socket.on(constants::media::DELETE, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, MediaAck(ack): MediaAck, TryData(payload): TryData<serde_json::Value>| {
+        move |socket: SocketRef,
+              MediaAck(ack): MediaAck,
+              TryData(payload): TryData<serde_json::Value>| {
             let ctx = ctx.clone();
             let scope = scope.clone();
 
@@ -449,7 +456,8 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                         if !deleted {
                             send_media_error(&socket, None, "errors:media.notFound");
                         }
-                        send_media_list(&socket, &ctx.db_pool, me, user.user_id, Some(*scope)).await;
+                        send_media_list(&socket, &ctx.db_pool, me, user.user_id, Some(*scope))
+                            .await;
                     }
                 }
             });
@@ -508,7 +516,11 @@ mod tests {
         for (event, payload, expected) in [
             (LIST, json!({ "scope": "own" }), json!([[]])),
             (UPLOAD, json!({}), json!(["errors:media.invalidDataUrl"])),
-            (DELETE, json!({ "id": "missing" }), json!(["errors:media.notFound"])),
+            (
+                DELETE,
+                json!({ "id": "missing" }),
+                json!(["errors:media.notFound"]),
+            ),
         ] {
             client.emit_with_ack(event, Some(payload)).await;
             assert_eq!(

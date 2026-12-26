@@ -371,10 +371,11 @@ mod tests {
                 Some(json!({ "gameId": game_id })),
             )
             .await;
-        let (locked, team) = tokio::time::timeout(std::time::Duration::from_secs(2), observed.recv())
-            .await
-            .unwrap()
-            .unwrap();
+        let (locked, team) =
+            tokio::time::timeout(std::time::Duration::from_secs(2), observed.recv())
+                .await
+                .unwrap()
+                .unwrap();
         assert_eq!(team.as_deref(), Some("red"));
         assert!(
             locked,

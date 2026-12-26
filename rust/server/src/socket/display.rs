@@ -8,7 +8,9 @@ use lazy_static::lazy_static;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::{ExperienceMode, GameUpdateQuestion};
-use razzoozle_protocol::results_display::{DisplayLobbyPlayer, DisplayLobbyPlayers, DisplayPairSuccessPayload};
+use razzoozle_protocol::results_display::{
+    DisplayLobbyPlayer, DisplayLobbyPlayers, DisplayPairSuccessPayload,
+};
 use socketioxide::extract::{Data, SocketRef, TryData};
 use socketioxide::SocketIo;
 use std::collections::HashMap;
@@ -331,7 +333,8 @@ pub(super) fn emit_paused(socket: &SocketRef, game: &Game) {
 
 fn recap_payload(game: &Game) -> Option<serde_json::Value> {
     game.display_recap.map(|(step, paused)| {
-        let mut data = serde_json::json!({ "gameId": game.game_id, "step": step, "paused": paused });
+        let mut data =
+            serde_json::json!({ "gameId": game.game_id, "step": step, "paused": paused });
         if game.engine.phase == GamePhase::ShowRoundRecap {
             data["round"] = serde_json::json!(game.engine.current_question_index + 1);
         }
@@ -364,12 +367,16 @@ fn recap_card_count(game: &Game) -> usize {
 
 fn lobby_players(game: &Game) -> Option<DisplayLobbyPlayers> {
     (game.engine.phase == GamePhase::ShowRoom).then(|| DisplayLobbyPlayers {
-        players: game.players.iter().map(|player| DisplayLobbyPlayer {
-            id: status_emit::display_player_id(&game.host_token, &player.client_id),
-            username: player.username.clone(),
-            avatar: Game::projector_avatar(player.avatar.as_deref()),
-            team_id: player.team_id.clone(),
-        }).collect(),
+        players: game
+            .players
+            .iter()
+            .map(|player| DisplayLobbyPlayer {
+                id: status_emit::display_player_id(&game.host_token, &player.client_id),
+                username: player.username.clone(),
+                avatar: Game::projector_avatar(player.avatar.as_deref()),
+                team_id: player.team_id.clone(),
+            })
+            .collect(),
     })
 }
 
@@ -380,14 +387,22 @@ pub(super) fn emit_lobby_players(socket: &SocketRef, game: &Game) {
 }
 
 pub(super) fn broadcast_lobby_players(io: &SocketIo, game: &Game) {
-    let Some(roster) = lobby_players(game) else { return };
+    let Some(roster) = lobby_players(game) else {
+        return;
+    };
     let room = format!("display:{}", game.game_id);
-    let manager = game.manager_socket_id.parse().ok().and_then(|sid| io.get_socket(sid));
+    let manager = game
+        .manager_socket_id
+        .parse()
+        .ok()
+        .and_then(|sid| io.get_socket(sid));
     let displays = match manager {
         Some(manager) => manager.to(room),
         None => io.to(room),
     };
-    displays.emit(constants::display::LOBBY_PLAYERS, &roster).ok();
+    displays
+        .emit(constants::display::LOBBY_PLAYERS, &roster)
+        .ok();
 }
 
 /// Late-join hydration (WP-6): send the current game state to a display that has
@@ -1441,7 +1456,10 @@ mod tests {
             },
         );
         fixture.clients[0]
-            .emit(constants::display::SET_MUTED, json!({ "gameId": fixture.game_id, "muted": true }))
+            .emit(
+                constants::display::SET_MUTED,
+                json!({ "gameId": fixture.game_id, "muted": true }),
+            )
             .await;
         assert_eq!(muted(&fixture.events_so_far(1).await), None);
         switch(true).await;
@@ -1748,9 +1766,9 @@ mod tests {
 
     #[tokio::test]
     async fn paired_displays_receive_only_projected_lobby_players_and_public_experience_data() {
+        use constants::display::LOBBY_PLAYERS;
         use razzoozle_engine::state::GamePhase;
         use razzoozle_protocol::status::GameStatus;
-        use constants::display::LOBBY_PLAYERS;
 
         let fixture = DisplayFixture::new(4, false).await;
         let player_socket_id = fixture.sockets[1].id.to_string();
@@ -1787,9 +1805,12 @@ mod tests {
         assert!(!position_id.is_empty());
         assert_ne!(position_id, player_socket_id);
         assert_ne!(position_id, "private-client");
-        assert_eq!(initial, &json!({
-            "id": position_id, "username": "Alice", "teamId": "red", "avatar": null
-        }));
+        assert_eq!(
+            initial,
+            &json!({
+                "id": position_id, "username": "Alice", "teamId": "red", "avatar": null
+            })
+        );
 
         fixture.clients[1]
             .emit(
@@ -1814,39 +1835,61 @@ mod tests {
 
         fixture.sockets[2].emit("test:sentinel", &true).unwrap();
         let events = wait_for(&fixture.clients[2], "test:sentinel").await;
-        assert_eq!(payload(&events, LOBBY_PLAYERS), Some(&json!({ "players": [{
+        assert_eq!(
+            payload(&events, LOBBY_PLAYERS),
+            Some(&json!({ "players": [{
             "id": position_id, "username": "Alice", "teamId": "red", "avatar": "dicebear:bottts:example"
-        }] })));
+        }] }))
+        );
         assert!(payload(&events, constants::player::UPDATE_LEADERBOARD).is_none());
 
         fixture.clients[1]
             .emit(constants::player::SELECT_TEAM, json!({ "teamId": "blue" }))
             .await;
         let events = wait_for(&fixture.clients[2], LOBBY_PLAYERS).await;
-        assert_eq!(payload(&events, LOBBY_PLAYERS).unwrap()["players"][0]["teamId"], "blue");
+        assert_eq!(
+            payload(&events, LOBBY_PLAYERS).unwrap()["players"][0]["teamId"],
+            "blue"
+        );
         let after_team_change = payload(&events, LOBBY_PLAYERS).unwrap().clone();
 
         for name in ["Ben", "Beni"] {
-            fixture.clients[3].emit(constants::player::LOGIN, json!({
-                "gameId": fixture.game_id, "data": { "username": name }
-            })).await;
+            fixture.clients[3]
+                .emit(
+                    constants::player::LOGIN,
+                    json!({
+                        "gameId": fixture.game_id, "data": { "username": name }
+                    }),
+                )
+                .await;
             let events = wait_for(&fixture.clients[2], LOBBY_PLAYERS).await;
-            assert_eq!(payload(&events, LOBBY_PLAYERS).unwrap()["players"][1]["username"], name);
-            fixture.clients[3].emit(constants::player::LEAVE, json!({})).await;
+            assert_eq!(
+                payload(&events, LOBBY_PLAYERS).unwrap()["players"][1]["username"],
+                name
+            );
+            fixture.clients[3]
+                .emit(constants::player::LEAVE, json!({}))
+                .await;
             let events = wait_for(&fixture.clients[2], LOBBY_PLAYERS).await;
             assert_eq!(payload(&events, LOBBY_PLAYERS), Some(&after_team_change));
         }
         {
             use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
-            let restored = game_from_snapshot(&game_to_snapshot(&game_ref.lock().unwrap())).unwrap();
+            let restored =
+                game_from_snapshot(&game_to_snapshot(&game_ref.lock().unwrap())).unwrap();
             emit_join_snapshot(&fixture.sockets[2], &restored, true);
         }
         let events = wait_for(&fixture.clients[2], LOBBY_PLAYERS).await;
         assert_eq!(payload(&events, LOBBY_PLAYERS), Some(&after_team_change));
 
-        fixture.clients[2].emit(constants::display::PIN_JOIN, json!({
-            "gameId": fixture.game_id, "pin": fixture.pin,
-        })).await;
+        fixture.clients[2]
+            .emit(
+                constants::display::PIN_JOIN,
+                json!({
+                    "gameId": fixture.game_id, "pin": fixture.pin,
+                }),
+            )
+            .await;
         let events = wait_for(&fixture.clients[2], constants::display::PAIR_SUCCESS).await;
         assert_eq!(payload(&events, LOBBY_PLAYERS), Some(&after_team_change));
 
@@ -1876,7 +1919,10 @@ mod tests {
                 experience_id = data["players"][0]["playerId"].as_str().unwrap().to_owned();
                 assert!(!experience_id.is_empty());
             } else {
-                assert!(data["state"]["teams"].as_array().unwrap().iter()
+                assert!(data["state"]["teams"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
                     .any(|team| team["members"] == json!([experience_id])));
             }
             assert!(payload(&events, constants::player::UPDATE_LEADERBOARD).is_none());

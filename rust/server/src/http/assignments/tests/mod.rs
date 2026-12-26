@@ -101,7 +101,7 @@ impl Client {
                 _ => "login_required",
             };
             let expected = serde_json::to_vec(&json!({"error": code})).unwrap();
-            assert!(&bytes[..] == expected, "{route}: non-uniform rejection");
+            assert!(bytes[..] == expected, "{route}: non-uniform rejection");
         }
         data
     }

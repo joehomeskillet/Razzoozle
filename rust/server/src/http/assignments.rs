@@ -80,7 +80,7 @@ fn parse<T: DeserializeOwned>(payload: Payload) -> Result<T> {
     let Json(value) = payload.map_err(|_| InvalidRequest)?;
     let fields = value.as_object().ok_or(InvalidRequest)?;
     if fields.iter().any(|(key, v)| match key.as_str() {
-        "studentId" | "classId" | "attemptId" => !v.as_i64().is_some_and(|id| id > 0),
+        "studentId" | "classId" | "attemptId" => v.as_i64().is_none_or(|id| id <= 0),
         "deadline" | "maxAttempts" => false,
         _ => v.is_null(),
     }) {

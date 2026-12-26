@@ -668,7 +668,10 @@ mod tests {
 
         let mut state = GameState::new(
             fixture_quizz(),
-            vec![make_player("player1", "Alice"), make_player("player2", "Bob")],
+            vec![
+                make_player("player1", "Alice"),
+                make_player("player2", "Bob"),
+            ],
         );
         state.start().unwrap();
         state.show_question(0).unwrap();
