@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   managerStatus: null as Status,
   gameId: null as string | null,
   experienceTransition: null as object | null,
+  openDialog: null as object | null,
   subs: [] as Array<() => void>,
 }))
 
@@ -92,6 +93,7 @@ const setupGlobals = (controller: object | null): void => {
   })
 
   vi.stubGlobal("window", { location: { reload: reloadMock } })
+  vi.stubGlobal("document", { querySelector: () => h.openDialog })
 
   vi.stubGlobal("sessionStorage", {
     getItem: (k: string): string | null => sessionStore.get(k) ?? null,
@@ -116,6 +118,7 @@ beforeEach(() => {
   h.managerStatus = null
   h.gameId = null
   h.experienceTransition = null
+  h.openDialog = null
   h.subs = []
   routeListeners = []
   router.state.location.pathname = "/"
@@ -224,6 +227,21 @@ describe("initSwAutoReload", () => {
     expect(reloadMock).not.toHaveBeenCalled()
 
     goTo("/")
+    expect(reloadMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps the entries of an open dialog in the console", async () => {
+    setupGlobals({})
+    router.state.location.pathname = "/manager/config"
+    h.openDialog = {}
+    const { initSwAutoReload } = await import("./swAutoReload")
+
+    initSwAutoReload(router)
+    fireControllerChange()
+    expect(reloadMock).not.toHaveBeenCalled()
+
+    h.openDialog = null
+    goTo("/manager/config")
     expect(reloadMock).toHaveBeenCalledTimes(1)
   })
 

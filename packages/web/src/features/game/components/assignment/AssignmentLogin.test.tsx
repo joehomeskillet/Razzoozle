@@ -101,6 +101,21 @@ it("signs in only with a name and four symbols", async () => {
   expect(onLogin).toHaveBeenCalledExactlyOnceWith(2, "🐱🐶🐭🐹")
 })
 
+it("clears the PIN of the child before when another name is chosen", async () => {
+  const value = () => (pinInput.mock.lastCall![0] as unknown as { value: string[] }).value
+  // A PIN entered before the first name belongs to the child who picks it.
+  await enterPin("🐱", "🐶", "🐭", "🐹")
+  await choose(0)
+  // The list has closed behind the name. Typing in the search opens it again.
+  const search = all(container, (el) => el.tagName === "INPUT")[0]
+  await flushAct(() => (props(search).onChange as (event: object) => void)({ target: { value: "" } }))
+  expect(value()).toEqual(["🐱", "🐶", "🐭", "🐹"])
+
+  await choose(1)
+  expect(value()).toEqual(["", "", "", ""])
+  expect(props(submitButton()).disabled).toBe(true)
+})
+
 it.each([
   ["a wrong PIN", new AssignmentApiError(403, { error: "invalid" }), errors.assignments.invalid],
   ["a server error", new AssignmentApiError(500, { error: "internal" }), errors.assignments.internal],

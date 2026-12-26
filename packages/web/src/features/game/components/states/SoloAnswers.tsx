@@ -333,8 +333,9 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       if (outcome === "retryable" || outcome === "failed" || outcome === "refused") {
         setSubmitted(false)
         setCheckRetry(outcome)
-        // The server cannot read this entry, so open it for a correction.
-        if (outcome === "refused" && remainingSeconds(endsAt) > 0) setSentPayload(null)
+        // The server cannot read this entry, so open it for a correction. After
+        // the time is up, another try hands the question in without it.
+        if (outcome === "refused") setSentPayload(remainingSeconds(endsAt) > 0 ? null : { missed: true })
       }
     })
   }

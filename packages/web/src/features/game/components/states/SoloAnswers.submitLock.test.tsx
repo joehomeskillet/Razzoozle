@@ -249,6 +249,23 @@ it("lets the child correct a text that the server refused", async () => {
   expect(submitAnswer.mock.calls.map(([, payload]) => payload)).toEqual([{ answerText: "Bern\0" }, { answerText: "Bern" }])
 })
 
+it("hands the question in without a refused text once the time is up", async () => {
+  solo.mode = "assignment"
+  submitAnswer.mockResolvedValue("refused")
+  const question = { question: "Q", type: "type-answer", time: 60, cooldown: 0 } as SoloQuestion
+  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={question} />))
+  const field = reactProps(findElement(container, (el) => el.tagName === "INPUT")!)!
+  await flushAct(() => (field.onChange as (event: object) => void)({ target: { value: "Bern\0" } }))
+  submitAnswer.mockImplementation(async () => {
+    vi.setSystemTime(Date.now() + 61_000)
+    return "refused"
+  })
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] })
+  await lockAnswer(() => {}, "solo-type-answer-submit")
+  await flushAct(() => (reactProps(byTestId("solo-check-retry"))!.onClick as () => void)())
+  expect(submitAnswer.mock.calls.map(([, payload]) => payload)).toEqual([{ answerText: "Bern\0" }, { missed: true }])
+})
+
 it.each([
   ["choice", { answers: ["A", "B"] }, () => findElement(byTestId("solo-choice-tile-0"), (el) => el.tagName === "BUTTON")!],
   ["type-answer", {}, () => findElement(container, (el) => el.tagName === "INPUT")!],

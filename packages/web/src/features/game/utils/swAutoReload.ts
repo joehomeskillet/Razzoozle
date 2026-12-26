@@ -69,8 +69,12 @@ const doReload = (): void => {
   window.location.reload()
 }
 
+// A dialog holds entries that a reload would lose, such as a new deadline.
+const isDialogOpen = (): boolean =>
+  document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
+
 const reloadWhenSafe = (): void => {
-  if (updatePending && !isInGame()) {
+  if (updatePending && !isInGame() && !isDialogOpen()) {
     updatePending = false
     doReload()
   }

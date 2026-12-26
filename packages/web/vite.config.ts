@@ -176,8 +176,6 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Served from public/, one reload of old assignment pages after release 9.
-        importScripts: ["/assignment-changeover.js"],
         navigationPreload: true,
         // Hash the emitted page so changes to its translations or tokens refresh the cache.
         additionalManifestEntries: [{

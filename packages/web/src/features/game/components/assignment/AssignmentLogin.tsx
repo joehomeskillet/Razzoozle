@@ -102,6 +102,8 @@ const AssignmentLogin = ({ assignment, notice, onLogin }: Props) => {
           roster={roster}
           value={studentId}
           onChange={(id) => {
+            // The next child must not send the PIN of the one before.
+            if (studentId !== null && id !== studentId) setPin(["", "", "", ""])
             setStudentId(id)
             clearErrors()
             setPinFocusRequest((count) => count + 1)
