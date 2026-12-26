@@ -262,7 +262,7 @@ const players = (count: number) =>
 const lobbyParts = (page: Page, count: number) => ({
   pin: page.getByTestId("game-pin").locator("xpath=../.."),
   counter: page.getByText(`${deGame.playersJoined}${count}`).locator(".."),
-  qr: page.getByRole("button", { name: deGame.enlargeQr }),
+  qr: page.getByTestId("join-qr"),
   avatars: page.locator('[data-testid^="roster-card-"]'),
 })
 
@@ -398,7 +398,7 @@ for (const viewport of [{ width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
       const logo = page.getByRole("img", { name: "Razzoozle", exact: true })
       const content = [await box(parts.pin), await box(parts.counter), await box(parts.qr), await box(logo)]
       expect(content[2]!.bottom).toBeLessThanOrEqual(viewport.height)
-      const scroller = page.locator("[aria-disabled=false]")
+      const scroller = page.locator("div[aria-disabled=false]")
       expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
       const cards: Box[] = []
       for (const avatar of await avatars.all()) {
@@ -425,7 +425,7 @@ test("the empty host lobby fits a laptop without scrolling", async ({ page }) =>
   await openPage(page, LAPTOP, { path: HOST })
   await expect(page.getByRole("heading", { name: deGame.waitingForPlayers })).toBeVisible()
   await shoot(page, "lobby-leer-1366x768")
-  const scroller = page.locator("[aria-disabled=false]")
+  const scroller = page.locator("div[aria-disabled=false]")
   expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
 })
 
@@ -807,7 +807,7 @@ for (const viewport of [PHONE, LAPTOP]) {
     const dialog = page.getByRole("alertdialog")
     const cancel = dialog.getByRole("button", { name: deCommon.cancel })
     const open = {
-      qr: page.getByRole("button", { name: deGame.enlargeQr }),
+      qr: page.getByTestId("join-qr"),
       entfernen: page.getByTestId("kick-btn-player-0"),
       beenden: page.getByTestId("presenter-toolbar").getByRole("button").last(),
     }
@@ -932,13 +932,13 @@ async function assertClassSideColumns(
   const avatars = page.locator('[data-testid^="roster-card-"]')
   await expect(avatars).toHaveCount(visibleCount)
 
-  const qr = page.getByRole("button", { name: game.enlargeQr })
+  const qr = page.getByTestId("join-qr")
   const counter = page.getByText(`${game.playersJoined}${count}`).locator("..")
   const pin = page.getByTestId("game-pin").locator("xpath=../..")
   const logo = page.getByRole("img", { name: "Razzoozle", exact: true })
   await expect(qr.locator("svg:not([aria-hidden])")).toBeVisible()
 
-  const scroller = page.locator("[aria-disabled=false]")
+  const scroller = page.locator("div[aria-disabled=false]")
   expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
   const sectionScroll = await qr.locator("xpath=ancestor::section[1]").evaluate(
     (el) => el.scrollHeight - el.clientHeight,
