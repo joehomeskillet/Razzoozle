@@ -46,6 +46,7 @@ export function usePlayTheme(path: string) {
   useLayoutEffect(() => {
     if (!ready) return
     const controller = new AbortController()
+    let retry: ReturnType<typeof setTimeout> | undefined
     const accept = (value: unknown) => {
       if (controller.signal.aborted || !value) return
       const parsed = themeValidator.safeParse(value)
@@ -60,10 +61,18 @@ export function usePlayTheme(path: string) {
         .then(accept)
         .catch(() => { /* The global theme remains available offline. */ })
     } else if (gameId) {
-      socket.timeout(5000).emit("game:theme", gameId, (error, theme) => {
-        if (!error) accept(theme)
-      })
+      const requestTheme = () => {
+        socket.timeout(5000).emit("game:theme", gameId, (error, theme) => {
+          if (controller.signal.aborted) return
+          if (error) retry = setTimeout(requestTheme, 1000)
+          else accept(theme)
+        })
+      }
+      requestTheme()
     }
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      clearTimeout(retry)
+    }
   }, [gameId, ready, socket, soloId])
 }

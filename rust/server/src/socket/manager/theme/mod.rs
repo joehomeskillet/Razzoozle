@@ -23,11 +23,17 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 use tokio::sync::OnceCell;
 
+#[derive(Debug)]
+pub(crate) enum ThemeError {
+    Missing,
+    Unavailable,
+}
+
 pub(crate) async fn quiz_theme(
     pool: &Option<sqlx::PgPool>,
     quiz_id: &str,
     theme_id: &str,
-) -> Option<Value> {
+) -> Result<Value, ThemeError> {
     // The quiz editor accepts a string ID. Enforce template visibility on the server.
     let theme = sqlx::query_scalar::<_, Value>(
         "SELECT t.theme FROM themes t JOIN quizzes q ON q.id = $1
@@ -37,30 +43,32 @@ pub(crate) async fn quiz_theme(
     )
     .bind(quiz_id)
     .bind(theme_id)
-    .fetch_optional(pool.as_ref()?)
+    .fetch_optional(pool.as_ref().ok_or(ThemeError::Unavailable)?)
     .await
-    .ok()??;
-    validate_theme(&theme).ok()?;
-    Some(theme)
+    .map_err(|_| ThemeError::Unavailable)?
+    .ok_or(ThemeError::Missing)?;
+    validate_theme(&theme).map_err(|_| ThemeError::Missing)?;
+    Ok(theme)
 }
 
 // Pin the template at the first stage load. Later joins must see the same design
 // even if the editor has since changed the quiz or replaced the template.
-type GameThemes = HashMap<String, Arc<OnceCell<Option<Value>>>>;
+type GameThemes = HashMap<String, Arc<OnceCell<Value>>>;
 static GAME_THEMES: LazyLock<Mutex<GameThemes>> = LazyLock::new(Mutex::default);
 
-async fn game_theme(ctx: &HandlerCtx, id: String) -> Option<Value> {
+async fn game_theme(ctx: &HandlerCtx, id: String) -> Result<Value, ThemeError> {
     let (cell, quiz_id, theme_id) = {
         let registry = ctx.registry.read().await;
-        let game = registry.get_game_by_id(&id)?;
-        let game = game.lock().ok()?;
+        let game = registry.get_game_by_id(&id).ok_or(ThemeError::Missing)?;
+        let game = game.lock().map_err(|_| ThemeError::Unavailable)?;
         let theme_id = game
             .engine
             .quiz
             .theme_id
             .as_ref()
-            .filter(|s| !s.is_empty())?;
-        let mut themes = GAME_THEMES.lock().ok()?;
+            .filter(|s| !s.is_empty())
+            .ok_or(ThemeError::Missing)?;
+        let mut themes = GAME_THEMES.lock().map_err(|_| ThemeError::Unavailable)?;
         if !themes.contains_key(&id) {
             themes.retain(|key, _| registry.get_game_by_id(key).is_some());
         }
@@ -70,9 +78,9 @@ async fn game_theme(ctx: &HandlerCtx, id: String) -> Option<Value> {
             theme_id.clone(),
         )
     };
-    cell.get_or_init(|| quiz_theme(&ctx.db_pool, &quiz_id, &theme_id))
+    cell.get_or_try_init(|| quiz_theme(&ctx.db_pool, &quiz_id, &theme_id))
         .await
-        .clone()
+        .cloned()
 }
 
 /// Simple base64 decoder (no external dependency)
@@ -111,7 +119,11 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
         move |Data(id): Data<String>, ack: AckSender| {
             let ctx = ctx.clone();
             async move {
-                ack.send(&(game_theme(&ctx, id).await,)).ok();
+                // Null confirms the global design. Let a transient failure time out for retry.
+                let result = game_theme(&ctx, id).await;
+                if !matches!(result, Err(ThemeError::Unavailable)) {
+                    ack.send(&(result.ok(),)).ok();
+                }
             }
         }
     });
@@ -144,10 +156,6 @@ mod tests {
         let mut theme = public::get_default_theme();
         theme["appTitle"] = json!("Map");
         let db = Some(pool.clone());
-        crate::db::upsert_theme_template(&db, "world", "World", &theme, Some(7), None)
-            .await
-            .unwrap();
-        assert!(quiz_theme(&db, "foreign", "world").await.is_none());
         let (client, socket, mut ctx, server) =
             connect_with_role(7, "user", "play", empty_registry().await).await;
         let _server = AbortOnDrop(server);
@@ -176,6 +184,22 @@ mod tests {
                 .unwrap();
             game.0
         };
+        let mut unavailable = ctx.clone();
+        unavailable.db_pool = crate::socket::test_support::closed_pool().await;
+        assert!(matches!(
+            game_theme(&unavailable, id.clone()).await,
+            Err(ThemeError::Unavailable)
+        ));
+        register(&socket, ctx.clone());
+        client.emit_with_ack("game:theme", Some(json!(id))).await;
+        assert_eq!(client.poll_packets().await, "431[null]");
+        crate::db::upsert_theme_template(&ctx.db_pool, "world", "World", &theme, Some(7), None)
+            .await
+            .unwrap();
+        assert!(matches!(
+            quiz_theme(&ctx.db_pool, "foreign", "world").await,
+            Err(ThemeError::Missing)
+        ));
         let state = crate::http::AppState {
             registry: ctx.registry.clone(),
             db_pool: ctx.db_pool.clone(),
@@ -198,7 +222,6 @@ mod tests {
             .unwrap()
             .theme_id = None;
         assert!(solo().await.unwrap().0.is_none());
-        register(&socket, ctx);
         for _ in 0..2 {
             client.emit_with_ack("game:theme", Some(json!(id))).await;
             let packet = client.poll_packets().await;

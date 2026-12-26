@@ -440,7 +440,9 @@ pub async fn handle_solo_theme(
     };
     require_solo_access(&headers, &state, &quiz_id).await?;
     Ok(Json(
-        crate::socket::manager::theme::quiz_theme(&state.db_pool, &quiz_id, &theme_id).await,
+        crate::socket::manager::theme::quiz_theme(&state.db_pool, &quiz_id, &theme_id)
+            .await
+            .ok(),
     ))
 }
 

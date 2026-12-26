@@ -17,7 +17,7 @@ let isConnected = true
 const outlet = vi.fn(() => null)
 let pushTheme: (theme: Theme) => void = () => {}
 let pairDisplay: (payload: { gameId: string }) => void
-let gameReply: (_err: null, theme: Theme) => void
+let gameReply: (_err: Error | null, theme?: Theme) => void
 const emit = vi.fn((_event: string, _gameId: string, reply: typeof gameReply) => { gameReply = reply })
 const socket = { timeout: () => ({ emit }) }
 const soloTheme = vi.fn()
@@ -149,6 +149,34 @@ describe("backdrop while the theme loads", () => {
     expect(document.title).toBe("Map")
     await open("/")
     expect(document.title).toBe("School")
+  })
+
+  it("retries a timed-out theme request only while playing the same game", async () => {
+    await open("/party/manager/a")
+    vi.useFakeTimers()
+    act(() => gameReply(new Error("timeout")))
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(emit).toHaveBeenCalledTimes(2)
+    expect(emit).toHaveBeenLastCalledWith("game:theme", "a", expect.any(Function))
+    act(() => gameReply(null, { ...DEFAULT_THEME, appTitle: "Map" }))
+    expect(document.title).toBe("Map")
+
+    pathname = "/party/b"
+    await act(async () => root.render(<App />))
+    act(() => gameReply(new Error("disconnected")))
+    isConnected = false
+    await act(async () => root.render(<App />))
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(emit).toHaveBeenCalledTimes(3)
+    isConnected = true
+    await act(async () => root.render(<App />))
+    expect(emit).toHaveBeenLastCalledWith("game:theme", "b", expect.any(Function))
+    const late = gameReply
+    pathname = "/manager"
+    await act(async () => root.render(<App />))
+    act(() => late(new Error("timeout")))
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(emit).toHaveBeenCalledTimes(4)
   })
 
   it("ignores a late reply from the previous game", async () => {
