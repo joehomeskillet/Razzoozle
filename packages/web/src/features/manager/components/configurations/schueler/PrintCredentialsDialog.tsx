@@ -1,5 +1,7 @@
+import { dialogActions, fieldLabel } from "../../console/formStyles"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import { popoverContentClass, popoverItemClass } from "@razzoozle/web/components/manager/popover"
+import { fieldClasses } from "@razzoozle/web/components/Input"
 import Button from "@razzoozle/web/components/Button"
 import Radio from "@razzoozle/web/components/Radio"
 import { useTranslation } from "react-i18next"
@@ -198,10 +200,10 @@ const PrintCredentialsDialog = ({
         {classesWithStudents.length === 0 ? (
           <EmptyState icon={Users} headline={t("manager:schueler.printNoClass")} />
         ) : (
-        <div className="space-y-4">
+        <div className="mt-4 space-y-4">
           {/* Class Selection */}
           <div>
-            <label htmlFor={classSelectId} className="block text-sm font-medium mb-2">
+            <label htmlFor={classSelectId} className={fieldLabel}>
               {t("manager:selectQuizz.selectClass")}
             </label>
             <Select.Root
@@ -212,10 +214,10 @@ const PrintCredentialsDialog = ({
               <Select.Trigger
                 id={classSelectId}
                 data-testid="print-dialog-class-select"
-                className="inline-flex min-h-11 w-full min-w-11 items-center justify-between gap-2 sm:w-72 rounded-lg border border-(--border-hairline) bg-(--surface) px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
+                className={`${fieldClasses} mt-1 inline-flex w-full items-center justify-between gap-2 px-3 sm:w-72`}
               >
                 <Select.Value />
-                <ChevronDown className="size-4" />
+                <ChevronDown className="size-5 shrink-0" />
               </Select.Trigger>
               <Select.Portal>
                 <Select.Content
@@ -243,8 +245,8 @@ const PrintCredentialsDialog = ({
 
           {/* Scope */}
           <fieldset>
-            <legend className="block text-sm font-medium mb-2">{t("manager:schueler.printScope")}</legend>
-            <div className="space-y-2">
+            <legend className={fieldLabel}>{t("manager:schueler.printScope")}</legend>
+            <div className="mt-1 space-y-2">
               <Radio
                 name="scope"
                 value="active"
@@ -280,8 +282,8 @@ const PrintCredentialsDialog = ({
 
           {/* Format */}
           <fieldset>
-            <legend className="block text-sm font-medium mb-2">{t("manager:schueler.printFormat")}</legend>
-            <div className="space-y-2">
+            <legend className={fieldLabel}>{t("manager:schueler.printFormat")}</legend>
+            <div className="mt-1 space-y-2">
               <Radio
                 name="format"
                 value="sheets"
@@ -307,7 +309,7 @@ const PrintCredentialsDialog = ({
         </div>
         )}
 
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
+        <div className={dialogActions}>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             {t("common:cancel")}
           </Button>

@@ -1,3 +1,4 @@
+import { dialogActions, fieldLabel } from "../../console/formStyles"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Input from "@razzoozle/web/components/Input"
 import Button from "@razzoozle/web/components/Button"
@@ -25,6 +26,7 @@ import StudentPicker from "./StudentPicker"
 import { useClassManager, type Student } from "./useClassManager"
 
 // Matches the server's UTC "not in the future" check (see class:updateStudent).
+const classFormLabel = `mt-4 ${fieldLabel}`
 const todayIso = new Date().toISOString().slice(0, 10)
 const BULK_TIMEOUT_MS = 8_000
 const FORM_TIMEOUT_MS = 10_000
@@ -329,7 +331,7 @@ const ConfigKlassen = () => {
     {/* Compact footer is portal-rendered by the host shell; no bottom
         padding required (AF07 — see ActionFooter.compact.tsx). */}
     <div className="flex flex-1 flex-col">
-      <div className="mb-4 flex shrink-0 flex-col gap-3">
+      <div className="mb-4">
         <PageHeader
           title={t("manager:tabs.klassen")}
           subtitle={t("manager:classes.intro")}
@@ -468,7 +470,7 @@ const ConfigKlassen = () => {
           setPendingForm("create")
           handleCreateClass(createName)
         }}>
-          <label htmlFor="create-class-name" className="mt-4 block text-sm font-medium text-[var(--ink-muted)]">
+          <label htmlFor="create-class-name" className={classFormLabel}>
             {t("manager:classes.classNamePlaceholder")}
           </label>
           <Input
@@ -477,10 +479,10 @@ const ConfigKlassen = () => {
             disabled={pendingFormName !== null}
             onChange={(e) => setCreateName(e.target.value)}
             placeholder={t("manager:classes.classNamePlaceholder")}
-            className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
+            className="mt-1 w-full"
             autoFocus
           />
-          <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <div className={dialogActions}>
             <Button type="button" variant="secondary" onClick={() => handleCreateDialogChange(false)}>
               {t("common:cancel")}
             </Button>
@@ -507,7 +509,7 @@ const ConfigKlassen = () => {
           setPendingForm("edit")
           handleUpdateClass(editingClass.id, editName)
         }}>
-          <label htmlFor="edit-class-name" className="mt-4 block text-sm font-medium text-[var(--ink-muted)]">
+          <label htmlFor="edit-class-name" className={classFormLabel}>
             {t("manager:classes.classNamePlaceholder")}
           </label>
           <Input
@@ -516,10 +518,10 @@ const ConfigKlassen = () => {
             disabled={pendingFormName !== null}
             onChange={(e) => setEditName(e.target.value)}
             placeholder={t("manager:classes.classNamePlaceholder")}
-            className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
+            className="mt-1 w-full"
             autoFocus
           />
-          <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <div className={dialogActions}>
             <Button type="button" variant="secondary" onClick={() => setIsEditDialogOpen(false)}>
               {t("common:cancel")}
             </Button>
@@ -621,7 +623,7 @@ const ConfigKlassen = () => {
           })
           setIsEditStudentDialogOpen(false)
         }}>
-          <label htmlFor="klassen-edit-student-first-name" className="mt-4 block text-sm font-medium text-[var(--ink-muted)]">
+          <label htmlFor="klassen-edit-student-first-name" className={classFormLabel}>
             {t("manager:schueler.firstNamePlaceholder")}
           </label>
           <Input
@@ -629,10 +631,10 @@ const ConfigKlassen = () => {
             value={editStudentFirstName}
             onChange={(e) => setEditStudentFirstName(e.target.value)}
             placeholder={t("manager:schueler.firstNamePlaceholder")}
-            className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
+            className="mt-1 w-full"
             autoFocus
           />
-          <label htmlFor="klassen-edit-student-last-name" className="mt-3 block text-sm font-medium text-[var(--ink-muted)]">
+          <label htmlFor="klassen-edit-student-last-name" className={classFormLabel}>
             {t("manager:schueler.lastNamePlaceholder")}
           </label>
           <Input
@@ -640,12 +642,12 @@ const ConfigKlassen = () => {
             value={editStudentLastName}
             onChange={(e) => setEditStudentLastName(e.target.value)}
             placeholder={t("manager:schueler.lastNamePlaceholder")}
-            className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
+            className="mt-1 w-full"
           />
           <div>
             <label
               htmlFor="klassen-edit-student-birthdate"
-              className="mt-4 block text-sm font-medium text-[var(--ink-muted)]"
+              className={classFormLabel}
             >
               {t("manager:schueler.birthdateLabel")}
             </label>
@@ -657,7 +659,7 @@ const ConfigKlassen = () => {
               className="mt-1"
             />
           </div>
-          <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <div className={dialogActions}>
             <Button type="button" variant="secondary" onClick={() => setIsEditStudentDialogOpen(false)}>
               {t("common:cancel")}
             </Button>

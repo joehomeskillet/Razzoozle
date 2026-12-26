@@ -1,3 +1,4 @@
+import { rowListClass } from "./rowStyles"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { GameSummary } from "@razzoozle/common/types/game"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
@@ -93,7 +94,7 @@ const RunningGamesSection = () => {
               aria-label={t("manager:runningGames.refresh")}
               title={t("manager:runningGames.refresh")}
             >
-              <RefreshCw className="size-5" aria-hidden />
+              <RefreshCw aria-hidden />
             </Button>
           }
         />
@@ -112,7 +113,7 @@ const RunningGamesSection = () => {
           }}
         />
       ) : (
-        <div className="space-y-3 p-0.5">
+        <div className={rowListClass}>
           {games.map((game) => (
             <ListRow
               key={game.gameId}
@@ -124,14 +125,12 @@ const RunningGamesSection = () => {
                 // (shared StatusBadge, WCAG-AA token pairs) instead of
                 // blending into the gray meta line.
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span>
+                  <span className="tabular-nums">
                     {t("manager:runningGames.pin", { pin: game.inviteCode })}
                     {" · "}
-                    <span className="tabular-nums">
-                      {t("manager:runningGames.playerCount", {
-                        count: game.playerCount,
-                      })}
-                    </span>
+                    {t("manager:runningGames.playerCount", {
+                      count: game.playerCount,
+                    })}
                   </span>
                   <StatusBadge status={game.started ? "online" : "pending"}>
                     {game.started

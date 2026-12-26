@@ -1,3 +1,4 @@
+import { dialogActions } from "../../console/formStyles"
 import Button from "@razzoozle/web/components/Button"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import { splitGraphemes } from "@razzoozle/web/utils/splitGraphemes"
@@ -47,7 +48,7 @@ const PinDialog = ({ data, onClose, onRequestRegen }: PinDialogProps) => {
               <div
                 role="img"
                 aria-label={label}
-                className="flex size-16 min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] text-5xl text-[var(--ink)]"
+                className="flex size-16 items-center justify-center rounded-theme border border-hairline bg-surface text-5xl text-ink"
               >
                 {emoji}
               </div>
@@ -59,12 +60,12 @@ const PinDialog = ({ data, onClose, onRequestRegen }: PinDialogProps) => {
         })}
       </div>
 
-      <div className="mt-6 flex flex-wrap justify-end gap-2">
+      <div className={dialogActions}>
         <Button
           variant="secondary"
           onClick={() => onRequestRegen(data.studentId)}
         >
-          <RefreshCw className="size-4" />
+          <RefreshCw />
           {t("manager:schueler.regenPin")}
         </Button>
         <Button variant="primary" onClick={onClose}>

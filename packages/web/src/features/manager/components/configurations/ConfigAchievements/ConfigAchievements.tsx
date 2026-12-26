@@ -162,7 +162,7 @@ const ConfigAchievements = () => {
 
   return (
     <>
-      <div className="mb-4 flex shrink-0 flex-col gap-3">
+      <div className="mb-4">
         <PageHeader
           title={t("manager:achievementsConfig.title")}
           subtitle={t("manager:achievementsConfig.hint")}

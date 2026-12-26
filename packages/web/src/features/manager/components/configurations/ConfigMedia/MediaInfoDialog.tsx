@@ -12,6 +12,7 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useLabelManager } from "../labels/useLabelManager"
+import { dialogActions, fieldLabel } from "../../console/formStyles"
 import { mediaDisplayName } from "./acceptedMedia"
 import * as Dialog from "@radix-ui/react-dialog"
 import * as Select from "@radix-ui/react-select"
@@ -126,9 +127,9 @@ const MediaInfoDialog = ({
             type="button"
             aria-label={detailsLabel}
             title={detailsLabel}
-            className="shrink-0 text-[var(--ink-faint)] outline-2 -outline-offset-2 outline-[var(--border-hairline)]"
+            className="shrink-0"
           >
-            <Info className="size-4" aria-hidden />
+            <Info aria-hidden />
           </Button>
         </Dialog.Trigger>
       )}
@@ -138,20 +139,22 @@ const MediaInfoDialog = ({
           aria-describedby={undefined}
           onCloseAutoFocus={onCloseAutoFocus}
           // Portaled out of .console-shell: re-pin the console tokens here.
-          className="console-shell console-scroll fixed dialog-center max-h-dvh overflow-y-auto data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! z-50 w-full max-w-md rounded-[var(--radius-theme)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]"
+          className="console-shell console-scroll fixed dialog-center max-h-dvh overflow-y-auto data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! z-50 w-dialog max-w-md wrap-anywhere rounded-theme border border-hairline bg-surface p-6 shadow-flat"
         >
           <div className="flex items-start justify-between gap-3">
-            <Dialog.Title className="truncate text-lg font-semibold text-[var(--ink)]">
+            <Dialog.Title className="min-w-0 text-lg font-semibold text-balance hyphens-auto text-ink">
               {mediaDisplayName(item.filename)}
             </Dialog.Title>
             <Dialog.Close asChild>
-              <button
+              <Button
                 data-dialog-close-button
-                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center text-[var(--ink-faint)] hover:text-[var(--ink-medium)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                variant="ghost"
+                size="icon"
+                className="-my-2 -mr-2 shrink-0"
                 aria-label={t("common:close")}
               >
-                <X className="size-5" />
-              </button>
+                <X className="text-ink-muted" aria-hidden />
+              </Button>
             </Dialog.Close>
           </div>
 
@@ -197,10 +200,10 @@ const MediaInfoDialog = ({
           </p>
 
           {/* Usage Section — ALWAYS rendered */}
-          <div className="mt-6 flex flex-col gap-3">
-            <label className="text-sm font-semibold text-[var(--ink)]">
+          <div className="mt-6 flex flex-col gap-1">
+            <p className={fieldLabel}>
               {t("manager:media.usage.heading")}
-            </label>
+            </p>
             {item.usage && item.usage.length > 0 ? (
               <div className="max-h-48 overflow-y-auto space-y-1">
                 {item.usage.map((entry, idx) => (
@@ -222,10 +225,10 @@ const MediaInfoDialog = ({
           {/* Labels Section */}
           {config.klassenEnabled && labels.length > 0 && (
             <div className="mt-6 flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <label className="text-sm font-semibold text-[var(--ink)]">
+              <div className="flex flex-col gap-1">
+                <p className={fieldLabel}>
                   {t("manager:labels.assignLabel")}
-                </label>
+                </p>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {itemLabels.map((label) => (
                     <LabelChip
@@ -274,7 +277,7 @@ const MediaInfoDialog = ({
             </div>
           )}
 
-          <div className="mt-6 flex justify-end">
+          <div className={dialogActions}>
             <Dialog.Close asChild>
               <Button variant="secondary">
                 {t("common:close")}

@@ -121,7 +121,6 @@ const TextProviderSection = ({
               {/* Group: Modell-Einstellungen */}
               <FormSection
                 title={t("manager:ai.model")}
-                className="mb-0"
               >
                 <LabelRow
                   label={t("manager:ai.model")}
@@ -160,7 +159,7 @@ const TextProviderSection = ({
                           temperature: Number(event.target.value),
                         })
                       }
-                      className="h-11 w-full cursor-pointer accent-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                      className="h-11 w-full cursor-pointer accent-brand-primary"
                     />
                     <span className="w-10 shrink-0 text-right text-lg font-bold tabular-nums text-[var(--ink)]">
                       {temperature.toFixed(1)}
@@ -191,7 +190,6 @@ const TextProviderSection = ({
               {/* Group: API-Schlüssel mit Test-Status inline */}
               <FormSection
                 title={t("manager:ai.apiKey")}
-                className="mb-0"
               >
                 <SubGroup className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">

@@ -1,3 +1,4 @@
+import { fieldLabel } from "../../console/formStyles"
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import Badge from "@razzoozle/web/components/manager/Badge"
@@ -25,7 +26,7 @@ export const QuestionPreview = ({ question }: { question: Question }) => {
       {/* Type badge */}
       <Badge>{t(TYPE_META_BY_ID[type].labelKey)}</Badge>
 
-      <p className="font-semibold text-[var(--ink)]">{question.question}</p>
+      <p className="font-semibold wrap-anywhere hyphens-auto text-ink">{question.question}</p>
 
       {question.media && (
         <div className="flex justify-start">
@@ -64,7 +65,7 @@ export const QuestionPreview = ({ question }: { question: Question }) => {
                     : "bg-[var(--surface)] text-[var(--ink)]",
                 )}
               >
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-[var(--surface-4)] text-xs font-bold text-[var(--ink)]">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-xs font-semibold text-ink">
                   {ANSWERS_LABELS[ai % ANSWERS_LABELS.length]}
                 </span>
                 <span className="min-w-0 flex-1 break-words">{answer}</span>
@@ -79,8 +80,8 @@ export const QuestionPreview = ({ question }: { question: Question }) => {
 
       {/* Type-answer: accepted-answers legend */}
       {isTypeAnswer && (
-        <div className="space-y-1.5">
-          <p className="text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase">
+        <div className="space-y-1">
+          <p className={fieldLabel}>
             {t("quizz:typeAnswer.acceptedAnswersLabel")}
           </p>
           <div className="flex flex-wrap gap-2">

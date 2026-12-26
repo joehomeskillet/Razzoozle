@@ -111,7 +111,7 @@ const CatalogQuestionDialog = ({
             onClick={requestClose}
             aria-label={t("common:cancel")}
           >
-            <X className="size-5" aria-hidden />
+            <X aria-hidden />
           </Button>
         </header>
 

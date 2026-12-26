@@ -70,7 +70,7 @@ const ResultModal = ({ result, onClose }: Props) => (
         aria-labelledby={RESULT_MODAL_TITLE_ID}
         aria-describedby={undefined}
         // Portaled out of .console-shell: re-pin the console tokens here.
-        className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-60 flex max-h-[92vh] w-[calc(100%-2rem)] max-w-2xl flex-col overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface)] shadow-2xl focus:outline-none"
+        className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-60 flex max-h-[92vh] w-dialog max-w-2xl flex-col overflow-hidden rounded-theme bg-surface shadow-flat focus:outline-none"
       >
         <ResultModalProvider result={result} onClose={onClose}>
           <ResultModalHeader />

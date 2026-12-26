@@ -1,3 +1,4 @@
+import { rowListClass } from "../../console/rowStyles"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Input from "@razzoozle/web/components/Input"
@@ -74,13 +75,13 @@ const ConfigLabels = () => {
             value={createInput}
             onChange={(e) => setCreateInput(e.target.value)}
             placeholder={t("manager:labels.namePlaceholder")}
-            className="min-h-11 flex-1 rounded-[var(--radius-theme)]"
+            className="min-w-0 flex-1"
             autoFocus
           />
         </form>
 
         {hasLabels ? (
-          <div className="flex flex-1 flex-col space-y-3 overflow-auto p-0.5">
+          <div className={`flex flex-1 flex-col overflow-auto ${rowListClass}`}>
             {labels.map((label) => {
               const actions: ListRowAction[] = [
                 {

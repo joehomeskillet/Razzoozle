@@ -40,7 +40,12 @@ test.beforeAll(async () => {
         load(id) {
           if (id === `\0${SOCKET}`) return `
             const noop = () => {}
-            export const socketClient = { connected: true, emit: noop, on: noop, off: noop }
+            export const socketClient = {
+              connected: true, emit: noop, on: noop, off: noop,
+              timeout: () => ({ emit: (event, payload, reply) => {
+                if (event === "media:list") queueMicrotask(() => reply(null, []))
+              } }),
+            }
             export const useSocket = () => ({ socket: socketClient, isConnected: true })
             export const useEvent = noop
             export const useClockSync = noop
@@ -500,6 +505,16 @@ test("H26: the console logo responds when it leads to Play", async ({ page }) =>
   await hoverSurface(brand, "--surface-2")
   await brand.click()
   await expect(page.getByRole("tab", { name: deManager.tabs.play })).toHaveAttribute("aria-selected", "true")
+})
+
+test("empty media library keeps one upload action and puts all scopes first", async ({ page }) => {
+  await open(page, "navigation")
+  await page.getByRole("tab", { name: deManager.tabs.media }).click()
+  await expect(page.getByText(deManager.media.emptyHeadline)).toBeVisible()
+  await expect.soft(page.getByRole("button", { name: deManager.media.upload, exact: true })).toHaveCount(1)
+  await expect(page.getByTestId("media-upload-btn")).toBeVisible()
+  const scopes = page.getByRole("group", { name: deManager.media.scope.label })
+  await expect(scopes.getByRole("button").first()).toHaveText(deManager.media.scope.all)
 })
 
 test("H08: passive media metadata leaves the card and its actions stable", async ({ page }) => {

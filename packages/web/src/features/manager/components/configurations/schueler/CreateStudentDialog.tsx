@@ -1,3 +1,4 @@
+import { fieldLabel, spacedFormActions } from "../../console/formStyles"
 import Button from "@razzoozle/web/components/Button"
 import Checkbox from "@razzoozle/web/components/Checkbox"
 import DateInput from "@razzoozle/web/components/DateInput"
@@ -89,7 +90,7 @@ const CreateStudentDialog = ({
             <div>
               <label
                 htmlFor="schueler-create-first-name"
-                className="block text-sm font-medium text-[var(--ink-muted)]"
+                className={fieldLabel}
               >
                 {t("manager:schueler.firstNamePlaceholder")}
               </label>
@@ -105,7 +106,7 @@ const CreateStudentDialog = ({
                 aria-invalid={firstNameInvalid || undefined}
                 aria-describedby={firstNameInvalid ? "schueler-create-first-name-error" : undefined}
                 placeholder={t("manager:schueler.firstNamePlaceholder")}
-                className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
+                className="mt-1 w-full"
                 autoFocus
               />
               {firstNameInvalid && (
@@ -118,7 +119,7 @@ const CreateStudentDialog = ({
             <div>
               <label
                 htmlFor="schueler-create-last-name"
-                className="block text-sm font-medium text-[var(--ink-muted)]"
+                className={fieldLabel}
               >
                 {t("manager:schueler.lastNamePlaceholder")}
               </label>
@@ -128,14 +129,14 @@ const CreateStudentDialog = ({
                 disabled={saving}
                 onChange={(e) => setLastName(e.target.value)}
                 placeholder={t("manager:schueler.lastNamePlaceholder")}
-                className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
+                className="mt-1 w-full"
               />
             </div>
 
             <div>
               <label
                 htmlFor="schueler-create-birthdate"
-                className="block text-sm font-medium text-[var(--ink-muted)]"
+                className={fieldLabel}
               >
                 {t("manager:schueler.birthdateLabel")}
               </label>
@@ -176,7 +177,7 @@ const CreateStudentDialog = ({
               )}
             </div>
 
-            <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <div className={spacedFormActions}>
               <Button type="button" variant="secondary" onClick={onClose}>
                 {t("common:cancel")}
               </Button>

@@ -1,3 +1,4 @@
+import { dialogActions } from "../../console/formStyles"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import Checkbox from "@razzoozle/web/components/Checkbox"
@@ -538,7 +539,7 @@ const ConfigSchueler = () => {
           )}
         </div>
 
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
+        <div className={dialogActions}>
           <Button
             type="button"
             variant="secondary"

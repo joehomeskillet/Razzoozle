@@ -181,15 +181,8 @@ const isOpen = () => findAll((p) => "data-dialog" in p).length > 0
 const save = () => click(button("common:save"))
 const cancel = () => click(button("common:cancel"))
 const escape = () => perform(() => dialog.onOpenChange(false))
-const toggleLabel = () =>
-  click(
-    find(
-      (p) =>
-        p.onClick &&
-        p.type === "button" &&
-        p.className?.includes("rounded-full px-3 py-1.5 text-xs"),
-    ),
-  )
+const labelButton = () => byLabel("Bio")
+const toggleLabel = () => click(labelButton())
 
 beforeEach(() => {
   setupDom()
@@ -531,22 +524,10 @@ describe("saving a catalog question", () => {
     perform(() => tags.onChange({ target: { value: "neu" } }))
     expect(find((props) => props.id === "catalog-tags").value).toBe("tiere")
 
-    const label = find(
-      (props) =>
-        props.onClick &&
-        props.type === "button" &&
-        /rounded-full/.test(props.className),
-    )
+    const label = labelButton()
     expect(label.disabled).toBe(true)
     click(label)
-    expect(
-      find(
-        (props) =>
-          props.onClick &&
-          props.type === "button" &&
-          /rounded-full/.test(props.className),
-      ).className,
-    ).not.toContain("ring-2")
+    expect(labelButton()["aria-pressed"]).toBe(false)
 
     expect(
       find(
@@ -727,14 +708,7 @@ describe("labels", () => {
     expect(isOpen()).toBe(true)
     expect(toast.success).not.toHaveBeenCalled()
     expect(button("common:save").disabled).toBe(false)
-    expect(
-      find(
-        (props) =>
-          props.onClick &&
-          props.type === "button" &&
-          /rounded-full/.test(props.className),
-      ).className,
-    ).toContain("ring-2")
+    expect(labelButton()["aria-pressed"]).toBe(true)
   })
 
   const addWithLabel = (open = () => perform(() => manager.openAddModal())) => {
@@ -1004,7 +978,7 @@ describe("tags of an entry that can only be viewed", () => {
       find((props) => props.id === "catalog-tags-label"),
       find((props) => props.children === "manager:labels.assignLabel"),
     ]) {
-      expect(labelProps.className).toBe("w-fit text-sm font-semibold text-[var(--ink)]")
+      expect(labelProps.className).toBe("block text-sm font-medium text-ink-muted")
     }
   })
 })
