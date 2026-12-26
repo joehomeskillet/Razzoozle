@@ -295,6 +295,9 @@ const ClassList = ({
                           key={student.id}
                           density="compact"
                           title={student.displayName}
+                          meta={student.active === false && (
+                            <Badge tone="warning">{t("manager:schueler.statusInactive")}</Badge>
+                          )}
                           actions={[
                             {
                               key: "edit",

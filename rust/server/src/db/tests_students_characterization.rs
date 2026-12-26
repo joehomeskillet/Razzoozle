@@ -120,13 +120,12 @@ mod tests {
             .unwrap();
 
         let rows = get_students(&opt, class_id, Some(owner)).await.unwrap();
+        cleanup(&pool, &[owner]).await;
         assert!(
             rows.iter()
-                .any(|r| r["id"] == serde_json::json!(student_id)),
-            "inactive student must still appear in get_students, got {rows:?}"
+                .any(|r| r["id"] == student_id && r["active"] == false),
+            "the manager must see the inactive membership, got {rows:?}"
         );
-
-        cleanup(&pool, &[owner]).await;
     }
 
     /// `students_for_class` orders by display_name ascending, independent of
@@ -146,11 +145,16 @@ mod tests {
             .await
             .unwrap();
 
+        let inactive = add_student(&opt, class_id, "test_cc_sfc_inactive", owner)
+            .await
+            .unwrap();
+        set_student_active(&opt, inactive, false, Some(owner))
+            .await
+            .unwrap();
         let rows = students_for_class(&opt, class_id, owner).await;
+        cleanup(&pool, &[owner]).await;
         let names: Vec<&str> = rows.iter().map(|r| r.display_name.as_str()).collect();
         assert_eq!(names, vec!["test_cc_sfc_alpha", "test_cc_sfc_zeta"]);
-
-        cleanup(&pool, &[owner]).await;
     }
 
     /// An admin may open a teacher's class. Roster and PIN login then key off

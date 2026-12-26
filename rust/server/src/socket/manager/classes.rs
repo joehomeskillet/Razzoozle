@@ -734,23 +734,21 @@ fn register_update_student(socket: &SocketRef, ctx: HandlerCtx) {
     });
 }
 
-fn students_load_event(
-    class_id: i64,
-    loaded: Result<Vec<serde_json::Value>, ()>,
-) -> (&'static str, serde_json::Value) {
+fn emit_students(socket: &SocketRef, class_id: i64, loaded: Result<Vec<serde_json::Value>, ()>) {
     match loaded {
-        Ok(students) => (
+        Ok(students) => socket.emit(
             constants::class::STUDENTS_DATA,
-            serde_json::json!({
+            &serde_json::json!({
                 "classId": class_id,
                 "students": students,
             }),
         ),
-        Err(()) => (
+        Err(()) => socket.emit(
             constants::class::ERROR,
-            serde_json::Value::String("errors:class.studentsFailed".into()),
+            &("errors:class.studentsFailed", class_id),
         ),
     }
+    .ok();
 }
 
 fn register_get_students(socket: &SocketRef, ctx: HandlerCtx) {
@@ -776,11 +774,11 @@ fn register_get_students(socket: &SocketRef, ctx: HandlerCtx) {
                 } else {
                     Some(user.user_id)
                 };
-                let (event, payload) = students_load_event(
+                emit_students(
+                    &socket,
                     class_id,
                     db::get_students(&ctx.db_pool, class_id, me).await,
                 );
-                socket.emit(event, &payload).ok();
             });
         }
     });
@@ -1367,20 +1365,32 @@ fn register_regen_pin(socket: &SocketRef, ctx: HandlerCtx) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn roster_query_failure_is_class_error_not_an_empty_list() {
-        let (event, payload) = students_load_event(5, Err(()));
-        assert_eq!(event, constants::class::ERROR);
-        assert_eq!(payload, serde_json::json!("errors:class.studentsFailed"));
-
-        let (event, payload) = students_load_event(5, Ok(vec![]));
-        assert_eq!(event, constants::class::STUDENTS_DATA);
-        assert_eq!(payload["students"], serde_json::json!([]));
-    }
-
     use crate::socket::test_support::{
         capture_logs, captured_logs, connect_with_role, empty_registry,
     };
+
+    #[tokio::test]
+    async fn roster_query_failure_is_class_error_not_an_empty_list() {
+        let (client, socket, _, server) =
+            connect_with_role(91_002, "user", "roster", empty_registry().await).await;
+        for (loaded, expected) in [
+            (
+                Err(()),
+                serde_json::json!(["class:error", "errors:class.studentsFailed", 5]),
+            ),
+            (
+                Ok(vec![]),
+                serde_json::json!(["class:studentsData", {"classId": 5, "students": []}]),
+            ),
+        ] {
+            emit_students(&socket, 5, loaded);
+            let packet = client.poll_packets().await;
+            let args: serde_json::Value =
+                serde_json::from_str(packet.strip_prefix("42").unwrap()).unwrap();
+            assert_eq!(args, expected);
+        }
+        server.abort();
+    }
 
     #[tokio::test]
     async fn rejected_birthdate_stays_out_of_the_log() {

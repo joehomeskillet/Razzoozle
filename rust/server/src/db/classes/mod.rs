@@ -383,7 +383,7 @@ pub async fn students_for_class(
         "SELECT s.id, s.display_name FROM students s \
          INNER JOIN class_students cs ON s.id = cs.student_id \
          INNER JOIN classes c ON cs.class_id = c.id \
-         WHERE cs.class_id = $1 \
+         WHERE cs.class_id = $1 AND s.active \
            AND (c.owner_id = $2 OR EXISTS ( \
              SELECT 1 FROM users u WHERE u.id = $2 AND u.role = 'admin' \
            )) \
@@ -426,8 +426,9 @@ pub async fn get_students(
         Option<String>,
         Option<String>,
         Option<chrono::NaiveDate>,
+        bool,
     )> = match sqlx::query_as(
-        "SELECT s.id, s.display_name, s.created_at, s.first_name, s.last_name, s.birthdate \
+        "SELECT s.id, s.display_name, s.created_at, s.first_name, s.last_name, s.birthdate, s.active \
          FROM students s \
          INNER JOIN class_students cs ON s.id = cs.student_id \
          INNER JOIN classes c ON cs.class_id = c.id \
@@ -449,10 +450,11 @@ pub async fn get_students(
     Ok(rows
         .into_iter()
         .map(
-            |(id, display_name, created_at, first_name, last_name, birthdate)| {
+            |(id, display_name, created_at, first_name, last_name, birthdate, active)| {
                 serde_json::json!({
                     "id": id,
                     "displayName": display_name,
+                    "active": active,
                     "firstName": first_name,
                     "lastName": last_name,
                     "birthdate": birthdate.map(|d| d.format("%Y-%m-%d").to_string()),
@@ -1137,7 +1139,10 @@ mod tests {
     #[tokio::test]
     async fn get_queries_without_pool_return_empty() {
         assert_eq!(super::get_classes(&None, Some(1)).await.len(), 0);
-        assert_eq!(super::get_students(&None, 1, Some(1)).await.unwrap().len(), 0);
+        assert_eq!(
+            super::get_students(&None, 1, Some(1)).await.unwrap().len(),
+            0
+        );
         assert!(super::get_class(&None, 1, Some(1)).await.is_err());
     }
 
