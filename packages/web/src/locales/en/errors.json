@@ -1,7 +1,5 @@
 {
   "assignment": {
-    "notFound": "Assignment not found",
-    "closed": "This assignment is closed",
     "networkLoad": "Could not load the assignment. Check your connection and try again.",
     "quizMismatch": "This assignment link points to the wrong quiz."
   },

@@ -76,8 +76,8 @@ Die Auftragsrouten liefern JSON-Fehler als `{"error":"code"}`. Nur `locked` erg�
 | Methode und Pfad | Anmeldung | Anfrage | Erfolg | Fehler |
 |---|---|---|---|---|
 | GET `/api/assignment/:id` | frei | — | 200 `AssignmentPublic` mit `version: 2` | 404 `not_found`, 429 `rate_limited`, 500 `internal` |
-| POST `/api/assignment/:id/login` | frei | `{studentId, pin}` | 200 `AssignmentStudentSession` | 400 `invalid_request`, 403 `invalid`, 404 `not_found`, 429 `locked`, 500 `internal` |
-| GET `/api/assignment/:id/session` | Kind | — | 200 `AssignmentStudentState`: derselbe Stand wie bei der Anmeldung, ohne Token und Ablauf. Liest nur, verlängert den Zugang nicht und gibt nie einen Versuch ab | 401 `login_required`, 500 `internal` |
+| POST `/api/assignment/:id/login` | frei | `{studentId, pin}` und `X-Assignment-State: 2` | 200 `AssignmentStudentSession` mit `showSolutions: boolean` gemäss Einstellung der Lehrperson | 400 `invalid_request`, 403 `invalid`, 404 `not_found`, 429 `locked`, 500 `internal` |
+| GET `/api/assignment/:id/session` | Kind | `X-Assignment-State: 2` | 200 `AssignmentStudentState` mit `showSolutions: boolean`. Derselbe Stand wie bei der Anmeldung, ohne Token und Ablauf. Liest nur, verlängert den Zugang nicht und gibt nie einen Versuch ab | 401 `login_required`, 500 `internal` |
 | POST `/api/assignment/:id/attempt` | Kind | `{}` | 200 `AssignmentAttemptState` | 401 `login_required`, 409 `closed`, 409 `attempt_limit`, 500 `internal` |
 | POST `/api/assignment/:id/answer` | Kind | `AssignmentAnswerRequest` | 200 `AssignmentAnswerResponse` | 400 `invalid_request`, 401 `login_required`, 404 `attempt_not_found`, 409 `attempt_submitted`, 409 `assignment_closed`, 500 `internal` |
 | POST `/api/assignment/:id/submit` | Kind | `{attemptId}` | 200 `AssignmentSubmitResponse` | 400 `invalid_request`, 401 `login_required`, 404 `not_found`, 409 `assignment_closed`, 409 `attempt_empty`, 500 `internal` |
@@ -90,6 +90,8 @@ Die Auftragsrouten liefern JSON-Fehler als `{"error":"code"}`. Nur `locked` erg�
 | POST `/api/assignment/:id/unlock` | Konsole | `{studentId}` | 204 | 404 `not_found` |
 
 Alle Konsolenrouten liefern zusätzlich 401 `unauthorized` und 500 `internal`. Die Rolle `user` erhält dieselbe 401 wie eine Anfrage ohne Anmeldung. Der Rückgabegrund `blockedReason` für die Kinderseite verwendet weiterhin `closed` oder `attempt_limit`.
+
+Ohne `X-Assignment-State: 2` liefern Login und Stand die bisherige Antwortform ohne `showSolutions`, damit zwischengespeicherte Clients ihren Stand weiter lesen können. Die Kinderseite zeigt bei offenen Aufträgen mit eingeschalteten Lösungen, wann diese verfügbar werden. Beim Wechsel in den Vordergrund aktualisiert sie Übersicht und Ergebnis still, solange kein Versuch offen ist. Bei 401 erscheint erneut die Anmeldung.
 
 Die fünf Solo-Routen behalten ihre vorhandenen Anfrage-, Erfolgs- und Klartextfehlerformen. Die Tabelle benennt ihre Fehler. Die Kennungen der bestehenden Klartextfehler in den Beispielen sind Prüfnamen für die dort angegebenen Körper.
 

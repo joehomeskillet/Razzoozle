@@ -79,6 +79,21 @@ it("says why the last action did not work", () => {
   expect(overview({}, { error: "errors:assignments.answerNotSent" }).text).toContain(errors.assignments.answerNotSent)
 })
 
+it.each([
+  [fresh.deadline, true, "open", text.reviewAfterDeadline],
+  [null, true, "open", text.reviewAfterClose],
+  [null, true, "closed", null],
+  [fresh.deadline, false, "open", null],
+] as const)("shows the solution notice for deadline %s, setting %s and state %s", (deadline, showSolutions, state, expected) => {
+  const session = { ...fresh, deadline, showSolutions, state, blockedReason: state === "closed" ? "closed" as const : "attempt_limit" as const }
+  const result = render(<AssignmentResult {...actions} session={{ ...session, outcomes: [first] }} />)
+  for (const page of [overview(session), result]) {
+    for (const notice of [text.reviewAfterDeadline, text.reviewAfterClose]) {
+      expect(page.text.includes(notice)).toBe(notice === expected)
+    }
+  }
+})
+
 it.each<[string, Partial<AssignmentStudentSession>, string, string[]]>([
   ["one attempt left", { attempts: { used: 1, max: 2 } }, "Noch 1 Versuch ", [text.tryAgain, text.done]],
   ["two attempts left", { attempts: { used: 1, max: 3 } }, "Noch 2 Versuche", [text.tryAgain, text.done]],

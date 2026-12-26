@@ -79,6 +79,7 @@ async function childRequest<R extends AssignmentRoute>(
     return await requestAssignment(name, (path, options) => {
       const headers = new Headers(options.headers)
       if (token) headers.set("Authorization", `Bearer ${token}`)
+      if (name === "login" || name === "session") headers.set("X-Assignment-State", "2")
       return fetch(path, { ...options, headers, credentials: "omit", keepalive, signal: controller.signal })
     }, body, { id })
   } finally {

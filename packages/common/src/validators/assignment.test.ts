@@ -34,6 +34,14 @@ const fixtures: Record<keyof typeof routes, RouteExamples> = examples
 const errorKey = ({ status, code }: { status: number; code: string }) => `${status} ${code}`
 
 describe("Release 9 assignment contract", () => {
+  it.each(["login", "session"] as const)("keeps the boolean setting in the %s response", (route) => {
+    const body = examples[route].success[0].body
+    const validator = assignmentRoutes[route].response
+    expect(validator.parse({ ...body, showSolutions: true }).showSolutions).toBe(true)
+    expect(validator.parse({ ...body, showSolutions: false }).showSolutions).toBe(false)
+    expect(validator.safeParse({ ...body, showSolutions: undefined }).success).toBe(false)
+  })
+
   it("covers the same routes in the validators and shared fixtures", () => {
     expect(Object.keys(fixtures).sort()).toEqual(Object.keys(routes).sort())
     expect(Object.keys(routes)).toHaveLength(18)
@@ -126,6 +134,22 @@ describe("Release 9 assignment contract", () => {
 describe("assignment HTTP clients", () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  it("requests the extended student state for login and refresh", async () => {
+    const [login, session] = [examples.login.success[0].body, examples.session.success[0].body]
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(login))
+      .mockResolvedValueOnce(Response.json(session))
+    vi.stubGlobal("fetch", fetchMock)
+    const { params, body } = examples.login.request
+    await expect(assignmentApi.login(params.id, body)).resolves.toEqual(login)
+    await expect(assignmentApi.session(params.id, login.token)).resolves.toEqual(session)
+    for (const [index, route] of (["login", "session"] as const).entries()) {
+      const [path, init] = fetchMock.mock.calls[index]!
+      expect(path).toBe(`/api/assignment/${params.id}/${route}`)
+      expect(new Headers(init?.headers).get("X-Assignment-State")).toBe(examples[route].request.headers["x-assignment-state"])
+    }
+  })
+
   it("refuses a cached legacy response, then accepts an uncached v2 GET", async () => {
     const fetchMock = vi.fn<typeof fetch>()
     vi.stubGlobal("fetch", fetchMock)
@@ -179,10 +203,30 @@ describe("assignment HTTP clients", () => {
 describe("assignment locale text", () => {
   const locales = ["de", "en", "es", "fr", "it", "zh"]
   const placeholders = (text: string) => Array.from(text.matchAll(/\{\{\s*(\w+)\s*\}\}/g), (match) => match[1]).sort()
-  const readStrings = (locale: string, namespace: string): Record<string, string> => {
+  const readStrings = (locale: string, namespace: string, group = "assignments"): Record<string, string> => {
     const path = new URL(`../../../web/src/locales/${locale}/${namespace}.json`, import.meta.url)
-    return JSON.parse(readFileSync(path, "utf8")).assignments
+    return JSON.parse(readFileSync(path, "utf8"))[group]
   }
+
+  it.each([
+    ["de", "Bestätigte Antworten sind gespeichert."],
+    ["en", "Confirmed answers are saved."],
+    ["es", "Las respuestas confirmadas se han guardado."],
+    ["fr", "Les réponses confirmées sont enregistrées."],
+    ["it", "Le risposte confermate sono state salvate."],
+    ["zh", "已确认的答案已保存。"],
+  ])("only promises confirmed answers are saved in %s", (locale, sentence) => {
+    expect(readStrings(locale, "game").confirmLogoutHint).toContain(sentence)
+  })
+
+  it.each(locales)("omits obsolete assignment labels in %s", (locale) => {
+    const game = readStrings(locale, "game")
+    const errors = readStrings(locale, "errors", "assignment")
+    expect(game).not.toHaveProperty("searchName")
+    expect(game).not.toHaveProperty("pin")
+    expect(errors).not.toHaveProperty("closed")
+    expect(errors).not.toHaveProperty("notFound")
+  })
 
   it.each(["manager", "game", "errors"])("has matching keys and placeholders in %s", (namespace) => {
     const source = readStrings("de", namespace)

@@ -116,6 +116,36 @@ async fn open_attempt_resume_submit_limit_and_delete() {
 
 #[tokio::test]
 #[ignore = "requires disposable PostgreSQL"]
+async fn login_and_session_report_the_teacher_setting_to_new_clients() {
+    let f = Fixture::new().await;
+    let c = &f.client;
+    f.create().await;
+    let legacy = c
+        .send_with_student_state("login", "", f.credentials(), 200, false)
+        .await;
+    let old_token = legacy["token"].as_str().unwrap();
+    let old_state = c
+        .send_with_student_state("session", old_token, Value::Null, 200, false)
+        .await;
+    let login = f.login().await;
+    let token = login["token"].as_str().unwrap();
+    let enabled = c.send("session", token, Value::Null, 200).await;
+    c.send("patch", &f.teacher, json!({"showSolutions": false}), 200)
+        .await;
+    let disabled = c.send("session", token, Value::Null, 200).await;
+    let next_login = f.login().await;
+    f.cleanup().await;
+
+    assert!(legacy.get("showSolutions").is_none());
+    assert!(old_state.get("showSolutions").is_none());
+    assert_eq!(login["showSolutions"], true);
+    assert_eq!(enabled["showSolutions"], true);
+    assert_eq!(disabled["showSolutions"], false);
+    assert_eq!(next_login["showSolutions"], false);
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
 async fn session_reports_the_contract_without_changing_access_or_attempts() {
     let f = Fixture::new().await;
     let c = &f.client;

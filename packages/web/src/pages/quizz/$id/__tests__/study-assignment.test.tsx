@@ -304,6 +304,7 @@ describe("assignment page", () => {
   const hanging = Symbol("a request without a reply")
   let replies: Record<string, (Response | Error | typeof hanging)[]>
   let windowListeners: Map<string, (event: object) => void>
+  let documentListeners: Map<string, () => void>
   const reload = vi.fn()
 
   /** Queues the next replies of a route. A list means one of the contract errors. */
@@ -323,6 +324,11 @@ describe("assignment page", () => {
     const storage = { getItem: storageAccess, setItem: storageAccess, removeItem: storageAccess }
     Object.assign(window, { sessionStorage: storage, localStorage: storage })
     windowListeners = new Map()
+    documentListeners = new Map()
+    Object.assign(document, {
+      addEventListener: (type: string, listener: () => void) => documentListeners.set(type, listener),
+      removeEventListener: (type: string) => documentListeners.delete(type),
+    })
     reload.mockClear()
     Object.assign(window, {
       addEventListener: (type: string, listener: (event: object) => void) => windowListeners.set(type, listener),
@@ -361,6 +367,10 @@ describe("assignment page", () => {
     useSoloStore.setState({ phase: "answering" })
     await store().submitAnswer("quiz-a", { answerId })
   })
+  const visibility = (state: DocumentVisibilityState = "visible") => {
+    Object.assign(document, { visibilityState: state })
+    return flushAct(() => documentListeners.get("visibilitychange")?.())
+  }
 
   it.each([
     ["not_found", errors.assignments.not_found, false],
@@ -417,6 +427,43 @@ describe("assignment page", () => {
     expect(visibleText()).toContain("Hi Ben Kunz")
     expect(visibleText()).toContain("Attempt 1 of 2")
     for (const trace of ["Mia", "correct"]) expect(visibleText()).not.toContain(trace)
+  })
+
+  it("silently updates the overview on return, including a changed deadline and an expired login", async () => {
+    await open(fresh)
+    const state = examples.session.success[0].body
+    const deadline = new Date(2028, 10, 5, 12).getTime()
+    on("session", { ...state, deadline }, new Error("offline"), "login_required")
+    await visibility("hidden")
+    expect(requests()).toEqual(["/", "/login"])
+    await visibility()
+    expect(store().assignment?.deadline).toBe(deadline)
+    const updated = visibleText()
+    await visibility()
+    expect(visibleText()).toBe(updated)
+    expect(store().error).toBeNull()
+    await visibility()
+    expect(visibleText()).toContain(errors.assignments.login_required)
+    ok(button(text.login))
+  })
+
+  it("defers refresh throughout an open attempt and keeps its result when solutions arrive", async () => {
+    await open(examples.login.success[1].body)
+    await visibility()
+    expect(requests()).toEqual(["/", "/login"])
+    on("attempt", examples.attempt.success[1].body)
+    await click(text.resume)
+    await visibility()
+    expect(requests().at(-1)).toBe("/attempt")
+    on("answer", examples.answer.success[2].body)
+    await answer(1)
+    on("submit", examples.submit.success[0].body)
+    await flushAct(() => store().nextQuestion())
+    on("session", examples.session.success[2].body)
+    await visibility()
+    expect(visibleText()).toContain("Submitted 1 of 1 correct")
+    ok(button(text.done))
+    ok(button(text.showReview))
   })
 
   it("hands the focus on to each new view, but does not take it on arrival", async () => {

@@ -1,7 +1,5 @@
 {
   "assignment": {
-    "notFound": "Compito non trovato",
-    "closed": "Questo compito è chiuso",
     "networkLoad": "Impossibile caricare il compito. Controlla la connessione e riprova.",
     "quizMismatch": "Il link di questo compito rimanda al quiz sbagliato."
   },
