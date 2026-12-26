@@ -276,7 +276,7 @@ mod tests {
             "test-quiz".to_string(),
             quiz,
         )]));
-        let (game_id, _, _) = registry
+        let (game_id, invite_code, _) = registry
             .create_game(
                 "offline-manager".into(),
                 Some("test-quiz".into()),
@@ -300,15 +300,15 @@ mod tests {
             *game = restarted.expect("restores");
         }
 
-        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
         let registry = Arc::new(RwLock::new(registry));
-        for (index, socket) in sockets.iter().enumerate() {
+        for (socket, browser) in sockets.iter().zip(["tablet", "phone", "tablet"]) {
             crate::socket::player::register(
                 socket,
                 crate::socket::HandlerCtx {
                     registry: registry.clone(),
                     io: io.clone(),
-                    client_id: format!("test_r5b_resume_browser_{index}"),
+                    client_id: browser.into(),
                     db_pool: opt.clone(),
                     session_token: None,
                     satellite_token: None,
@@ -363,7 +363,9 @@ mod tests {
             assert!(game.players[0].connected);
         }
 
-        clients[1].emit(constants::player::LOGIN, login).await;
+        clients[1]
+            .emit(constants::player::LOGIN, login.clone())
+            .await;
         assert_eq!(
             clients[1].poll_events().await,
             vec![(
@@ -372,6 +374,48 @@ mod tests {
             )],
             "the slot is taken again"
         );
+
+        // The tablet never received its token. Its first socket is still connected.
+        for (index, taken) in [(1, true), (2, false)] {
+            clients[index]
+                .emit(constants::player::JOIN, serde_json::json!(invite_code))
+                .await;
+            let room = clients[index].poll_events().await;
+            assert_eq!(room[0].1["roster"][0]["alreadyJoined"], taken);
+        }
+        let mut wrong_pin = login.clone();
+        wrong_pin["data"]["emojiPin"] = serde_json::json!(["4", "3", "2", "1"]);
+        clients[2].emit(constants::player::LOGIN, wrong_pin).await;
+        assert_eq!(
+            clients[2].poll_events().await[0].1,
+            "errors:game.invalidCredentials"
+        );
+        let old_token = game_ref.lock().unwrap().players[0].player_token.clone();
+        clients[2].emit(constants::player::LOGIN, login).await;
+        assert_eq!(
+            clients[2].poll_events().await[0].0,
+            constants::game::SUCCESS_JOIN
+        );
+        assert_eq!(clients[0].poll_events().await[0].0, constants::game::RESET);
+        {
+            let game = game_ref.lock().unwrap();
+            for players in [&game.players, &game.engine.players] {
+                assert_eq!(players.len(), 1);
+                assert_eq!(players[0].id, sockets[2].id.to_string());
+                assert_eq!(players[0].points, 700);
+                assert_ne!(players[0].player_token, old_token);
+            }
+        }
+        let registry = registry.read().await;
+        for (index, playing) in [(0, false), (2, true)] {
+            let socket = &sockets[index];
+            assert_eq!(registry.is_socket_indexed(&socket.id.to_string()), playing);
+            assert_eq!(
+                socket.rooms().unwrap().iter().any(|room| room == &game_id),
+                playing
+            );
+        }
+        drop(registry);
 
         for socket in &sockets {
             crate::state::socket_role::release(&socket.id.to_string());

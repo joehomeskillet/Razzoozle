@@ -111,6 +111,8 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
         move |socket: SocketRef, Data::<String>(invite_code)| {
             let registry = registry.clone();
             let db_pool = db_pool.clone();
+            let client_id = ctx.client_id.clone();
+            let socket_id = socket.id.to_string();
 
             tokio::spawn(async move {
                 if invite_code.len() != 6 {
@@ -132,7 +134,7 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
                             let active: Vec<i64> = game_data
                                 .players
                                 .iter()
-                                .filter(|p| p.connected)
+                                .filter(|p| Game::blocks_class_login(p, &client_id, &socket_id))
                                 .filter_map(student_id_from_player)
                                 .collect();
                             (
@@ -258,7 +260,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     let active: Vec<i64> = game
                                         .players
                                         .iter()
-                                        .filter(|p| p.connected)
+                                        .filter(|p| Game::blocks_class_login(p, &client_id, &socket_id))
                                         .filter_map(student_id_from_player)
                                         .collect();
                                     (
@@ -367,6 +369,8 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     // A closed lobby only lets players back into their own slot.
                                     let join_open = join_rejection.is_none();
                                     let mut ghost_old_socket_ids = Vec::new();
+                                    let replacing_active_socket = is_klassen && game.players.iter()
+                                        .any(|p| p.connected && p.client_id == client_id && p.id != socket_id);
                                     let resumed = if is_klassen && game_ended {
                                         None
                                     } else if is_klassen {
@@ -452,6 +456,15 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     }
 
                                     let mut player = if let Some((player, old_id)) = resumed {
+                                        if replacing_active_socket {
+                                            if let Some(old) = old_id.parse().ok()
+                                                .and_then(|sid| io_handle.get_socket(sid))
+                                            {
+                                                old.leave(game_id.to_owned()).ok();
+                                                old.emit(constants::game::RESET, "errors:game.openedInOtherTab")
+                                                    .ok();
+                                            }
+                                        }
                                         ghost_old_socket_ids.push(old_id);
                                         player
                                     } else {
