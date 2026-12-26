@@ -127,10 +127,14 @@ export function QuestionStage({
       )
     }
     update()
+    // Tiles slide in by transform. That counts as overflow while they move, and no
+    // observer reports the end of it.
+    const settled = [500, 1500].map((delay) => setTimeout(update, delay))
     ro?.observe(scrollBody)
     if (scrollBody.firstElementChild) ro?.observe(scrollBody.firstElementChild)
     window.addEventListener("resize", update)
     return () => {
+      settled.forEach((timer) => clearTimeout(timer))
       currentScroller?.removeEventListener("scroll", update)
       ro?.disconnect()
       window.removeEventListener("resize", update)

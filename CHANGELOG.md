@@ -18,6 +18,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
+## [Release 8.1] — 2026-12-26
+
+### Fixed
+
+- The host ranking shows whole rows and says how many players follow. Scrolling shows the rest.
+- Solo questions no longer carry a pale strip over the last answers.
+
 ## [Release 8] — 2026-12-26
 
 ### Added

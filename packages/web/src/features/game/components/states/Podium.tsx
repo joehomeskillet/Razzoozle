@@ -561,7 +561,7 @@ const Podium = ({
     [allPlayers, endScreen],
   )
   const isDisplay = useGameAudience() === "display"
-  const { viewport, list, visibleRows, remaining } = useWholeRankingRows(rankingList, isDisplay)
+  const { viewport, list, onScroll, visibleRows, remaining } = useWholeRankingRows(rankingList, true)
   const showRankingList = rankingList.length > 0
   const showSpotlight =
     !showStandings && apparition === 3 && top.length >= 3 && !reveal.reduced && !revisited
@@ -894,13 +894,14 @@ const Podium = ({
                   transition={
                     reveal.reduced ? reveal.spring : { delay: 1, duration: 0.5 }
                   }
-                  className="mt-6 flex w-full flex-col px-4 lg:mt-0 lg:min-h-0 lg:max-w-md min-[1536px]:max-w-lg"
+                  className="relative mt-6 flex w-full flex-col px-4 lg:mt-0 lg:min-h-0 lg:max-w-md min-[1536px]:max-w-lg"
                 >
                   <h3 className="mb-4 shrink-0 text-center text-lg font-semibold text-[color:var(--game-fg)]">
                     {t("game:podium.ranking")}
                   </h3>
                   <div
                     ref={viewport}
+                    onScroll={onScroll}
                     className={clsx(
                       "mx-auto w-full max-w-md lg:max-w-none lg:min-h-0 lg:flex-1",
                       isDisplay ? "lg:overflow-hidden" : "nav-scroll lg:overflow-y-auto",
@@ -913,7 +914,7 @@ const Podium = ({
                           data-ranking-row
                           className={clsx(
                             "leaderboard-row flex items-center gap-3 px-4 py-2.5 text-base lg:text-[clamp(1.125rem,2.2vh,1.75rem)]",
-                            isDisplay && idx >= visibleRows && "lg:invisible",
+                            idx >= visibleRows && "lg:invisible",
                           )}
                         >
                           <span className="min-w-7 shrink-0 font-bold tabular-nums text-field-ink">
@@ -937,6 +938,11 @@ const Podium = ({
                   {isDisplay && (
                     <p data-testid="ranking-more" className="hidden h-12 shrink-0 pt-1 text-center font-medium leading-none whitespace-nowrap text-field-ink lg:block lg:text-[clamp(1.25rem,2.5vh,1.75rem)]">
                       {remaining > 0 && t("game:leaderboard.andMore", { count: remaining })}
+                    </p>
+                  )}
+                  {!isDisplay && remaining > 0 && (
+                    <p data-testid="ranking-more" className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto hidden w-fit rounded-full border border-hairline bg-surface px-4 py-1 text-base font-semibold text-field-ink lg:block">
+                      {t("game:leaderboard.andMore", { count: remaining })}
                     </p>
                   )}
                 </motion.div>
