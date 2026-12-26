@@ -771,6 +771,7 @@ const PlayerGamePage = () => {
           <OptionalHud onMissing={reportMissingHud}>
             <DeepSeaPlayerStatus
               playerStatus={deepSeaPlayerStatus}
+              playerName={player?.username}
             />
           </OptionalHud>
         )}

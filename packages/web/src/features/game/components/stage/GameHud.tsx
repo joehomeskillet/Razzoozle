@@ -51,10 +51,13 @@ export function GameHud({
       {/* Timer slot */}
       {timer && (
         <div className="flex shrink-0 flex-col items-center gap-2">
-          <span className={clsx(labelClass, compactTimer && "max-sm:[@media(height<42rem)]:hidden")}>
+          <span className={clsx(labelClass, compactTimer && "max-sm:[@media(height<42rem)]:hidden phone-sideways:hidden")}>
             {t("game:hud.time")}
           </span>
-          <div className={compactTimer ? "max-sm:[@media(height<42rem)]:[&_[role=timer]]:max-w-12 max-sm:[@media(height<42rem)]:[&_[role=timer]]:max-h-12" : undefined}>
+          <div className={compactTimer
+            ? `max-sm:[@media(height<42rem)]:[&_[role=timer]]:max-w-12 max-sm:[@media(height<42rem)]:[&_[role=timer]]:max-h-12
+               phone-sideways:[&_[role=timer]]:max-w-12 phone-sideways:[&_[role=timer]]:max-h-12`
+            : undefined}>
             {timer}
           </div>
         </div>

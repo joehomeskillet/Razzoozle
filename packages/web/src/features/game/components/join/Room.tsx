@@ -26,11 +26,14 @@ const Room = () => {
   const [error, setError] = useState("")
   const [selectAllSignal, setSelectAllSignal] = useState(0)
   const { pin } = useSearch({ from: "/(auth)/" })
-  const hasJoinedRef = useRef(false)
+  // A linked PIN goes out by itself, once per connection, until the server answers or the player types.
+  const linkSentRef = useRef(false)
+  const linkDoneRef = useRef(false)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { t } = useTranslation()
 
   const cleanPin = invitation.replace(/\s/gu, "")
+  const linkedPin = pin?.replace(/\s/gu, "")
   const invalid = error === "game:join.unknown" || error === "game:join.incomplete"
 
   const clearJoinTimeout = useCallback(() => {
@@ -61,7 +64,7 @@ const Room = () => {
 
   const handleJoin = (event?: FormEvent<HTMLFormElement | HTMLButtonElement>) => {
     event?.preventDefault()
-    if (isJoining) return
+    if (isJoining || !isConnected) return
     if (cleanPin.length !== PIN_LENGTH) {
       setError("game:join.incomplete")
       const missing = invitation.padEnd(PIN_LENGTH).indexOf(" ")
@@ -73,6 +76,7 @@ const Room = () => {
   }
 
   useEvent(EVENTS.GAME.SUCCESS_ROOM, (roomPayload) => {
+    linkDoneRef.current = true
     clearJoinTimeout()
     setIsJoining(false)
     // Handle both legacy string payload and new object payload.
@@ -98,6 +102,7 @@ const Room = () => {
   // Unwind the in-flight state so the player can correct the code and retry.
   // After the swap to the name step, Username owns game:errorMessage.
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
+    linkDoneRef.current = true
     if (!isJoining) {
       toast.error(t(message))
       return
@@ -108,16 +113,25 @@ const Room = () => {
     setSelectAllSignal((count) => count + 1)
   })
 
+  // The answer to a request under way is lost with the connection. A linked PIN
+  // is sent again below, a typed one with the button.
   useEffect(() => {
-    if (!isConnected || !pin || hasJoinedRef.current) {
+    if (isConnected) return
+    linkSentRef.current = false
+    if (timeoutRef.current === null) return
+    clearJoinTimeout()
+    setIsJoining(false)
+  }, [isConnected, clearJoinTimeout])
+
+  useEffect(() => {
+    if (!isConnected || !linkedPin || linkSentRef.current || linkDoneRef.current) {
       return
     }
 
-    hasJoinedRef.current = true
-    const code = pin.replace(/\s/gu, "")
-    if (/^\d{6}$/u.test(code)) setInvitation(code)
-    startJoin(code)
-  }, [pin, isConnected, startJoin])
+    linkSentRef.current = true
+    if (/^\d{6}$/u.test(linkedPin)) setInvitation(linkedPin)
+    startJoin(linkedPin)
+  }, [linkedPin, isConnected, startJoin])
 
   useEffect(() => clearJoinTimeout, [clearJoinTimeout])
 
@@ -134,6 +148,7 @@ const Room = () => {
         errorId={error ? "join-error" : undefined}
         readOnly={isJoining}
         onChange={(value) => {
+          linkDoneRef.current = true
           setInvitation(value)
           setError("")
         }}
@@ -148,11 +163,11 @@ const Room = () => {
         type="submit"
         onClick={handleJoin}
         className="entry-send"
-        disabled={isJoining}
+        disabled={isJoining || !isConnected}
         aria-busy={isJoining}
         aria-live="polite"
       >
-        {isJoining ? (
+        {!isConnected ? t("common:reconnecting") : isJoining ? (
           <><Clock aria-hidden />{t("game:join.checking")}</>
         ) : (
           t("game:join.play")

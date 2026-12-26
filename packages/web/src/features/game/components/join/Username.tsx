@@ -79,7 +79,7 @@ function classServerErrorKey(message: string): string {
 }
 
 const Username = () => {
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
   const { gameId, login, setAvatar, pendingRoom, clearPendingRoom } =
     usePlayerStore()
   const navigate = useNavigate()
@@ -139,13 +139,19 @@ const Username = () => {
     inputRef.current?.focus()
   }
 
+  // The answer to a login under way is lost with the connection. The server gives
+  // the same name back to this device, so the child can send it again.
+  useEffect(() => {
+    if (!isConnected) finishSubmit()
+  }, [isConnected])
+
   const startSubmit = () => {
     setIsSubmitting(true)
     submitTimeout.current = setTimeout(() => handleLoginError(GENERAL_JOIN_ERROR_KEY), LOGIN_TIMEOUT_MS)
   }
 
   const handleLoginFreeText = () => {
-    if (!gameId || submitTimeout.current !== undefined) {
+    if (!gameId || !isConnected || submitTimeout.current !== undefined) {
       return
     }
 
@@ -179,7 +185,7 @@ const Username = () => {
   }
 
   const handleLoginClassMode = () => {
-    if (!gameId || submitTimeout.current !== undefined || selectedStudentId === null || emojiPin.some((e) => !e)) {
+    if (!gameId || !isConnected || submitTimeout.current !== undefined || selectedStudentId === null || emojiPin.some((e) => !e)) {
       return
     }
 
@@ -352,12 +358,12 @@ const Username = () => {
               data-testid="class-join-submit"
               className="mt-6 w-full"
               onClick={handleLoginClassMode}
-              disabled={isSubmitting || selectedStudentId === null || emojiPin.some((e) => !e)}
+              disabled={isSubmitting || !isConnected || selectedStudentId === null || emojiPin.some((e) => !e)}
               aria-busy={isSubmitting}
               aria-describedby={selectedStudentId !== null ? CLASS_SELECTED_NAME_ID : undefined}
               variant="primary"
             >
-              {t("game:classJoin.submit")}
+              {t(isConnected ? "game:classJoin.submit" : "common:reconnecting")}
             </Button>
           )}
         </div>
@@ -436,10 +442,10 @@ const Username = () => {
         data-testid="join-submit"
         className="mt-4"
         onClick={handleLoginFreeText}
-        disabled={isSubmitting}
+        disabled={isSubmitting || !isConnected}
         aria-busy={isSubmitting}
       >
-        {t("game:classJoin.submit")}
+        {t(isConnected ? "game:classJoin.submit" : "common:reconnecting")}
       </Button>
     </Card>
   )

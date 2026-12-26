@@ -334,6 +334,10 @@ export function verifyOldPhoneCss(css) {
     if (rule.name === 'media' && /[<>]|\b(?:width|height)\s*=/u.test(rule.params)) {
       violations.push(`Media query range: ${rule.params}`);
     }
+    // Chrome 104 and Safari 16.4 brought "not" inside a condition. Before them only "not all and" works.
+    if (rule.name === 'media' && /\(\s*not\b/u.test(rule.params)) {
+      violations.push(`Nested media query not: ${rule.params}`);
+    }
     if (rule.name === 'property' && !initialValues.has(rule.params)) {
       violations.push(`Unregistered custom property needs a fallback: ${rule.params}`);
     }
