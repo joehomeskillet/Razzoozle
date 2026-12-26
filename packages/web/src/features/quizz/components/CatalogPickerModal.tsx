@@ -86,10 +86,11 @@ const CatalogPickerModal = ({
 
       return (
         question.includes(q) ||
+        solutionLine(entry.question, t)?.toLowerCase().includes(q) ||
         tags.some((tag) => tag.toLowerCase().includes(q))
       )
     })
-  }, [entries, search])
+  }, [entries, search, t])
 
   return (
     <DialogPanel

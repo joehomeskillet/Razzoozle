@@ -11,6 +11,7 @@ import {
   click,
   emit,
   find,
+  findAll,
   fire,
   focused,
   hasText,
@@ -92,6 +93,15 @@ it.each([
   render(<CatalogPickerModal open onClose={() => {}} onPick={() => {}} />)
   fire(EVENTS.CATALOG.DATA, [{ id: "1", question: { question: "Setze das richtige Wort ein.", ...fields } }])
   expect(find((p) => p["data-testid"] === "catalog-solution").children).toBe(solution)
+})
+
+it("finds a question by the solution shown with it", () => {
+  render(<CatalogPickerModal open onClose={() => {}} onPick={() => {}} />)
+  fire(EVENTS.CATALOG.DATA, ["Bern", "Rom"].map((city) => ({
+    id: city, question: { question: "Wie heisst die Hauptstadt?", answers: [city, "Genf"], solutions: [0] },
+  })))
+  perform(() => find((p) => p.id === "catalog-picker-search").onChange({ target: { value: "bern" } }))
+  expect(findAll((p) => p["data-testid"] === "catalog-solution").map((p) => p.children)).toEqual(["Bern"])
 })
 
 it("shows a loading state until the first reply, not an empty catalog", () => {
