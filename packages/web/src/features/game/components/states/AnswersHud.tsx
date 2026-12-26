@@ -5,6 +5,7 @@ import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer
 import { GameHud } from "@razzoozle/web/features/game/components/stage/GameHud"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
@@ -80,10 +81,11 @@ const AnswersHud = ({
       ? deadlineHere(monoNow() + clockOffsetMs, answerDeadlineAtServerMs)
       : localEnd
   const [totalAnswer, setTotalAnswer] = useState(answeredCount ?? 0)
-  // totalPlayer is the roster from the moment the question opened. A child who
-  // joins while it is open can still answer, and the server broadcasts the new
-  // roster on game:totalPlayers.
-  const [roster, setRoster] = useState(totalPlayer)
+  // totalPlayer is the roster from the moment the question opened. A join can
+  // arrive before this counter mounts; the session already stored that broadcast.
+  const sessionRoster = useManagerStore((state) => state.totalPlayers)
+  const [eventRoster, setEventRoster] = useState<number | undefined>(undefined)
+  const roster = eventRoster ?? sessionRoster ?? totalPlayer
   const sfxPop = useSfx(useSoundUrl("answersSound"), 0.1)
 
   // Server-authoritative countdown (low-latency mode only). We derive "now" on
@@ -174,7 +176,7 @@ const AnswersHud = ({
   })
 
   useEvent(EVENTS.GAME.TOTAL_PLAYERS, (count) => {
-    if (typeof count === "number") setRoster(count)
+    if (typeof count === "number") setEventRoster(count)
   })
 
   return (

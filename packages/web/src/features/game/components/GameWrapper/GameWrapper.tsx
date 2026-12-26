@@ -85,10 +85,6 @@ type Props = PropsWithChildren & {
   fullBleedCanvas?: boolean
 }
 
-// The second click of a double-click still arrives after the next view has
-// unlocked the button. A later single click is kept.
-const DOUBLE_CLICK_MS = 500
-
 const GameWrapper = ({
   children,
   statusName,
@@ -141,7 +137,6 @@ const GameWrapper = ({
     setStickyActionCount((count) => Math.max(0, count + (active ? 1 : -1)))
   }, [])
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const suppressUntilRef = useRef(0)
   const unlockNext = useCallback(() => {
     if (timeoutRef.current !== null) clearTimeout(timeoutRef.current)
     timeoutRef.current = null
@@ -249,13 +244,11 @@ const GameWrapper = ({
 
   useEffect(() => {
     // A click lost with the old connection can be repeated at once.
-    suppressUntilRef.current = 0
     unlockNext()
   }, [ready, unlockNext])
 
   useEffect(() => {
-    // The view changed, so the button may be used for the new one. The second
-    // click of the double-click that caused the change stays suppressed.
+    // The view changed, so the button may be used for the new one.
     unlockNext()
     return () => {
       if (timeoutRef.current !== null) clearTimeout(timeoutRef.current)
@@ -279,9 +272,9 @@ const GameWrapper = ({
   )
 
   const handleNext = (event: MouseEvent<HTMLButtonElement>) => {
-    if (Date.now() < suppressUntilRef.current || timeoutRef.current !== null) return
+    // detail counts clicks inside the browser's own double-click interval.
+    if ((event?.detail ?? 0) > 1 || timeoutRef.current !== null) return
 
-    suppressUntilRef.current = Date.now() + DOUBLE_CLICK_MS
     setIsDisabled(true)
     // Arm a timeout: if no new status arrives within ~5s, re-enable the button
     // so the host can retry instead of being permanently stuck. Clear the

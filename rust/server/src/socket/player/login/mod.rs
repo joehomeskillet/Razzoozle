@@ -362,7 +362,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     }
                                 };
 
-                                let (game_id_ret, manager_socket_id, player, total_players, ghost_old_socket_ids) =
+                                let (game_id_ret, manager_socket_id, player, ghost_old_socket_ids) =
                                 {
                                     let mut game = game_ref.lock().unwrap();
 
@@ -503,9 +503,8 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
 
                                     let game_id = game.game_id.clone();
                                     let manager_socket_id = game.manager_socket_id.clone();
-                                    let total_players = game.players.len();
 
-                                    (game_id, manager_socket_id, player, total_players, ghost_old_socket_ids)
+                                    (game_id, manager_socket_id, player, ghost_old_socket_ids)
                                 };
 
                                 reindex_player_socket(
@@ -571,10 +570,18 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                 crate::socket::display::broadcast_lobby_players(
                                     &io_handle, &game_ref.lock().unwrap(),
                                 );
-                                io_handle
-                                    .to(game_id_ret)
-                                    .emit(constants::game::TOTAL_PLAYERS, &(total_players as i32))
-                                    .ok();
+                                // Read and publish under one lock. A count taken before the
+                                // awaits above can arrive after a later join and shrink the roster.
+                                #[cfg(test)]
+                                tests::before_publish_total_players().await;
+                                {
+                                    let game = game_ref.lock().unwrap();
+                                    let total_players = game.players.len() as i32;
+                                    io_handle
+                                        .to(game_id_ret.clone())
+                                        .emit(constants::game::TOTAL_PLAYERS, &total_players)
+                                        .ok();
+                                }
                             }
                             None => {
                                 socket
