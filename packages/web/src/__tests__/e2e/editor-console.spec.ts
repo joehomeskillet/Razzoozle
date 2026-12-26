@@ -1,10 +1,12 @@
 import tailwindcss from "@tailwindcss/vite"
 import { expect, test, type Page } from "@playwright/test"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { build } from "vite"
 
-let script: string
+let scripts: Map<string, string>
 let css: string
+let scriptPath: string
 test.beforeAll(async () => {
   const entry = "virtual:editor-console-fixture"
   const result = await build({
@@ -27,13 +29,16 @@ test.beforeAll(async () => {
         return `
           import { createElement as el, useEffect, useState } from "react"
           import { createRoot } from "react-dom/client"
-          import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
+          import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider, useRouterState } from "@tanstack/react-router"
           import { EVENTS } from "@razzoozle/common/constants"
           import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
           import { ActionFooterHostProvider, ActionFooterHostSlot } from "@razzoozle/web/features/manager/contexts/action-footer-host-context"
           import ConfigManageQuizz from "@razzoozle/web/features/manager/components/configurations/quizzes/ConfigManageQuizz"
+          import ConfigAI from "@razzoozle/web/features/manager/components/configurations/ai/ConfigAI"
           import ConfigSelectQuizz from "@razzoozle/web/features/manager/components/configurations/ConfigSelectQuizz"
+          import CatalogPickerModal from "@razzoozle/web/features/quizz/components/CatalogPickerModal"
           import PrintCredentialsDialog from "@razzoozle/web/features/manager/components/configurations/schueler/PrintCredentialsDialog"
+          import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
           import i18n from "@razzoozle/web/i18n"
           import "@razzoozle/web/index.css"
 
@@ -41,7 +46,7 @@ test.beforeAll(async () => {
           const students = ["Ada Example", "Lin Example"].map((displayName, id) =>
             ({ id, displayName, active: true, classes: [classroom] }))
           const quiz = { id: "one", subject: "Geography", questionCount: 2 }
-          const second = { ...quiz, id: "two", subject: "History" }
+          const second = { ...quiz, id: "two", subject: "History", updatedAt: "2026-12-26T12:00:00Z" }
           const base = { quizz: [quiz, second], results: [], submissions: [], klassenEnabled: true }
           const listeners = new Map()
           const reply = (event, data) => {
@@ -56,6 +61,17 @@ test.beforeAll(async () => {
             off(event, callback) { listeners.get(event)?.delete(callback) },
             emit(event) {
               setTimeout(() => {
+                if (event === EVENTS.AI.GET_SETTINGS) reply(EVENTS.AI.SETTINGS, {
+                  text: {
+                    activeProvider: location.pathname === "/no-ai" ? "off" : "test",
+                    providers: [{ id: "test", label: "Test provider", kind: "openai-compatible", keyConfigured: location.pathname !== "/teacher" }],
+                  },
+                  image: { activeProvider: "off", providers: [] },
+                })
+                if (event === EVENTS.USER.GET_AI_KEY_STATUS) reply(EVENTS.USER.AI_KEY_STATUS, { test: true })
+                if (event === EVENTS.CATALOG.LIST) reply(EVENTS.CATALOG.DATA, [
+                  { id: "sample", question: { question: "Where is Zurich?", type: "choice" }, tags: ["Geography"] }
+                ])
                 if (event === EVENTS.CLASS.LIST) reply(EVENTS.CLASS.DATA, [classroom])
                 if (event === EVENTS.CLASS.GET_PINS) reply(EVENTS.CLASS.PINS_DATA, {
                   classId: classroom.id,
@@ -84,14 +100,33 @@ test.beforeAll(async () => {
           function App() {
             const [config, setConfig] = useState(base)
             useEvent(EVENTS.MANAGER.CONFIG, setConfig)
-            const view = location.pathname === "/print"
-              ? el(PrintCredentialsDialog, { open: true, onOpenChange() {}, students, classes: [classroom] })
-              : el(location.pathname === "/play" ? ConfigSelectQuizz : ConfigManageQuizz)
+            const path = useRouterState({ select: state => state.location.pathname })
+            const [picked, setPicked] = useState(null)
+            let view = el(ConfigManageQuizz)
+            if (path === "/print") view = el(PrintCredentialsDialog, { open: true, onOpenChange() {}, students, classes: [classroom] })
+            if (path === "/play") view = el(ConfigSelectQuizz)
+            if (path === "/manager/config/ai") view = el(ConfigAI)
+            if (path.startsWith("/manager/quizz/") || path === "/manager/config/profile") {
+              view = el("output", { "data-testid": "destination" }, path)
+            }
+            if (path === "/catalog") view = picked
+              ? el("output", null, picked.question)
+              : el(CatalogPickerModal, { open: true, onClose() {}, onPick: setPicked })
             return el(ConfigProvider, { data: config },
               el(ActionFooterHostProvider, { variant: "compact" }, view, el(ActionFooterHostSlot)))
           }
           await i18n.changeLanguage("en")
-          const router = createRouter({ routeTree: createRootRoute({ component: App }), history: createMemoryHistory() })
+          useManagerStore.setState({ role: location.pathname === "/teacher" ? "user" : "admin" })
+          const rootRoute = createRootRoute()
+          const routes = [
+            "/quizzes", "/teacher", "/no-ai", "/catalog", "/play", "/print",
+            "/manager/config/$tab", "/manager/quizz/$quizzId",
+          ].map(path => createRoute({ getParentRoute: () => rootRoute, path, component: App }))
+          const router = createRouter({
+            routeTree: rootRoute.addChildren(routes),
+            history: createMemoryHistory({ initialEntries: [location.pathname] }),
+          })
+          await router.load()
           createRoot(document.getElementById("root")).render(el(RouterProvider, { router }))
         `
       },
@@ -99,28 +134,188 @@ test.beforeAll(async () => {
     build: {
       write: false,
       assetsInlineLimit: Infinity,
-      target: "esnext",
-      rolldownOptions: { input: entry, output: { codeSplitting: false } },
+      target: ["chrome100", "ios16.0"],
+      rolldownOptions: { input: entry },
     },
   })
   if (!("output" in result)) throw new Error("Expected a Vite bundle")
-  const bundle = result.output.find((entry) => entry.type === "chunk")
-  const styles = result.output.find((entry) => entry.type === "asset" && entry.fileName.endsWith(".css"))
-  if (!bundle || styles?.type !== "asset") throw new Error("Missing fixture JavaScript or CSS")
-  script = bundle.code
-  css = String(styles.source)
+  const bundle = result.output.find((asset) => asset.type === "chunk" && asset.facadeModuleId === "\0" + entry)
+  const styles = result.output.flatMap((asset) =>
+    asset.type === "asset" && asset.fileName.endsWith(".css") ? [String(asset.source)] : [])
+  if (!bundle || styles.length === 0) throw new Error("Missing fixture JavaScript or CSS")
+  scripts = new Map(result.output.flatMap((asset) =>
+    asset.type === "chunk" ? [[`/${asset.fileName}`, asset.code]] : []))
+  scriptPath = `/${bundle.fileName}`
+  css = styles.join("\n")
 })
 
 async function open(page: Page, path: string) {
+  page.on("pageerror", (error) => console.error(error))
   await page.route("**/*", (route) =>
     route.request().url() === `https://te7-fixture.invalid${path}`
       ? route.fulfill({ contentType: "text/html", body: '<div id="root" class="console-shell"><div id="decoration">Decoration</div></div>' })
       : route.abort(),
   )
+  await page.route("**/assets/*.js", (route) => {
+    const script = scripts.get(new URL(route.request().url()).pathname)
+    return script === undefined ? route.abort() : route.fulfill({
+      contentType: "application/javascript",
+      body: script,
+    })
+  })
   await page.goto(`https://te7-fixture.invalid${path}`)
   await page.addStyleTag({ content: css })
-  await page.addScriptTag({ type: "module", content: script })
+  await page.addScriptTag({ type: "module", url: scriptPath })
 }
+
+async function capture(page: Page, name: string) {
+  const dir = process.env.ED4_SCREENSHOTS
+  if (dir) await page.screenshot({ path: join(dir, name), animations: "disabled" })
+}
+
+test("quiz creation paths fit the footer and share an editable import preview", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await open(page, "/quizzes")
+  const create = page.getByTestId("quizz-create-btn")
+  await expect(create).toBeVisible()
+  await capture(page, "quiz-list.png")
+
+  const file = page.getByTestId("quizz-file-input")
+  await file.setInputFiles({
+    name: "Geography.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("question,answer1,answer2,correctIndex\nFirst?,Yes,No,0\nSecond?,Yes,No,1\nThird?,Yes,No,0\n,Yes,No,0"),
+  })
+  const preview = page.getByRole("dialog")
+  await expect(preview).toBeVisible()
+  await capture(page, "import.png")
+  await expect(preview.getByRole("textbox")).toHaveValue("Geography")
+  await expect(preview.getByText("First?")).toBeVisible()
+  await expect(preview.getByText("Second?")).toBeVisible()
+  await expect(preview.getByText("Third?")).toBeHidden()
+  await expect(preview.getByText(/Line 5:/)).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const dialogBox = (await preview.boundingBox())!
+  expect(dialogBox.x).toBeGreaterThanOrEqual(0)
+  expect(dialogBox.x + dialogBox.width).toBeLessThanOrEqual(390)
+  await capture(page, "import-390.png")
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const sample = preview.getByRole("link", { name: "Sample file" })
+  const download = page.waitForEvent("download")
+  await sample.click()
+  expect((await download).suggestedFilename()).toBe("quiz.csv")
+  await preview.locator("summary").click()
+  await expect(preview.getByText("Third?")).toBeVisible()
+  await preview.getByRole("button", { name: "Cancel" }).click()
+
+  await file.setInputFiles({
+    name: "geography.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      subject: "JSON quiz",
+      questions: [{ question: "The JSON question?", type: "choice", answers: ["Yes", "No"], solutions: [0] }],
+    })),
+  })
+  await expect(preview.getByRole("textbox")).toHaveValue("JSON quiz")
+  await expect(preview.getByText("The JSON question?")).toBeVisible()
+  await capture(page, "import-json.png")
+  await preview.getByRole("button", { name: "Cancel" }).click()
+  await expect(preview).toBeHidden()
+
+  const secondary = ["template", "import", "ai"].map((name) => page.getByTestId(`quizz-${name}-btn`))
+  for (const button of secondary) await expect(button.locator("[data-footer-label]")).toBeVisible()
+  await page.setViewportSize({ width: 1536, height: 864 })
+  for (const button of secondary) await expect(button.locator("[data-footer-label]")).toBeVisible()
+  await capture(page, "quiz-list-1536.png")
+  for (const [width, height] of [[375, 667], [390, 844], [440, 956]]) {
+    await page.setViewportSize({ width, height })
+    for (const button of secondary) {
+      await expect(button.locator("[data-footer-label]")).toBeHidden()
+      expect((await button.boundingBox())?.width).toBeGreaterThanOrEqual(44)
+    }
+    await expect(create.locator("[data-footer-label]")).toBeVisible()
+    const box = (await create.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+    await capture(page, `quiz-list-${width}.png`)
+  }
+})
+
+test("last edited sorts dated quizzes first while the default stays A–Z", async ({ page }) => {
+  await open(page, "/quizzes")
+  const titles = page.getByRole("region", { name: "Quiz", exact: true })
+    .getByRole("button", { name: /^(Geography|History)$/ })
+  await expect(titles).toHaveText([/Geography/, /History/])
+  await page.locator("#quizz-sort").selectOption("updated-desc")
+  await expect(titles).toHaveText([/History/, /Geography/])
+  await titles.first().press("Enter")
+  await expect(page.getByTestId("destination")).toHaveText("/manager/quizz/two")
+})
+
+test("template rows open an editable title and the create button posts it once", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await open(page, "/quizzes")
+  await page.route("**/api/templates", (route) => route.fulfill({
+    json: [{
+      id: "places", name: "Places", category: "custom", description: "",
+      tags: ["Geography"], questionCount: 2, canUse: true,
+    }],
+  }))
+  const requests: unknown[] = []
+  await page.route("**/api/templates/create-from", async (route) => {
+    requests.push(route.request().postDataJSON())
+    await route.fulfill({ json: { id: "new-quiz" } })
+  })
+  await page.getByTestId("quizz-template-btn").click()
+  const row = page.getByTestId("template-row-places")
+  await expect(row.getByRole("button", { name: "Use", exact: true })).toHaveText(/Use/)
+  await expect(page.getByRole("dialog").getByRole("button", { name: "All categories" })).toHaveCount(0)
+  await capture(page, "templates.png")
+  await row.getByText("Geography", { exact: true }).click()
+  const title = page.getByLabel("Quiz title", { exact: true })
+  await expect(title).toBeFocused()
+  await expect(title).toHaveValue("Places")
+  expect(requests).toEqual([])
+  await capture(page, "template-title.png")
+  await title.fill("New places quiz")
+  await title.press("Enter")
+  await expect(page.getByTestId("destination")).toHaveText("/manager/quizz/new-quiz")
+  expect(requests).toEqual([{ templateId: "places", subject: "New places quiz" }])
+})
+
+test("the AI action shows the whole-quiz generator when a provider is ready", async ({ page }) => {
+  await open(page, "/quizzes")
+  await page.getByTestId("quizz-ai-btn").click()
+  await expect(page.locator("#ai-quiz-topic")).toBeVisible()
+  expect((await page.locator("#ai-quiz-topic").boundingBox())!.y)
+    .toBeLessThan((await page.locator("#ai-text-provider").boundingBox())!.y)
+  await capture(page, "ki-bereit.png")
+})
+
+test("the AI action explains missing setup and moves focus to the provider", async ({ page }) => {
+  await open(page, "/no-ai")
+  await page.getByTestId("quizz-ai-btn").click()
+  await expect(page.getByText("AI has not been set up for quizzes yet.")).toBeVisible()
+  await page.getByRole("button", { name: "Set up AI" }).click()
+  await expect(page.locator("#ai-text-provider")).toBeFocused()
+  await capture(page, "ki-einrichten.png")
+})
+
+test("teachers can open the same generator with a personal provider key", async ({ page }) => {
+  await open(page, "/teacher")
+  await page.getByTestId("quizz-ai-btn").click()
+  const dialog = page.getByRole("dialog")
+  await dialog.locator("#ai-quiz-topic").fill("Zurich")
+  await expect(dialog.getByRole("button", { name: /generate quiz/i })).toBeEnabled()
+})
+
+test("catalog rows have a short insert action", async ({ page }) => {
+  await open(page, "/catalog")
+  const insert = page.getByRole("button", { name: "Insert", exact: true })
+  await expect(insert).toBeVisible()
+  await capture(page, "catalog.png")
+  await insert.click()
+  await expect(page.getByRole("status")).toHaveText("Where is Zurich?")
+})
 
 test("long class names stay inside the options dialog at 820 px and in portrait", async ({ page }) => {
   await page.setViewportSize({ width: 820, height: 1180 })

@@ -4,7 +4,6 @@ import { act, type ChangeEvent } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
-  FakeFileReader,
   mountHook,
   reconnect,
   reply,
@@ -27,15 +26,6 @@ vi.mock("./downloadQuizzJson", () => ({ downloadQuizzJson: vi.fn() }))
 
 afterEach(resetHarness)
 
-const readerOpened = vi.fn()
-
-class CountedFileReader extends FakeFileReader {
-  constructor() {
-    super()
-    readerOpened()
-  }
-}
-
 /** The file that the real export writes for a quiz. */
 const exportFile = async (quizz: QuizzWithId) => {
   const { downloadQuizzJson } = await vi.importActual<
@@ -56,18 +46,35 @@ const importFile = async (
   manager: () => ReturnType<typeof useQuizzManager>,
   file: File,
 ) => {
-  vi.stubGlobal("FileReader", CountedFileReader)
   const input = { files: [file], value: file.name }
-  await act(async () => {
-    manager().handleImport({
-      target: input,
-    } as unknown as ChangeEvent<HTMLInputElement>)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-  })
+  await act(async () => manager().handleImport({
+    target: input,
+  } as unknown as ChangeEvent<HTMLInputElement>))
   return input
 }
 
 describe("quiz actions wait for the server", () => {
+  const csvHeader = "question,answer1,answer2,correctIndex\n"
+  const csvRow = "Wo ist Zürich?,Schweiz,Österreich,0"
+  it.each([
+    ["Windows-1252", new Uint8Array([...csvRow].map((char) => char.charCodeAt(0)))],
+    ["UTF-8", new TextEncoder().encode(csvRow)],
+    ["UTF-8 BOM", new TextEncoder().encode(`\uFEFF${csvHeader}${csvRow}`)],
+    ["UTF-16LE BOM", new Uint8Array([255, 254, ...Buffer.from(csvHeader + csvRow, "utf16le")])],
+    ["UTF-16BE BOM", new Uint8Array([254, 255, ...Buffer.from(csvHeader + csvRow, "utf16le").swap16()])],
+  ])("imports a spreadsheet encoded as %s", async (encoding, row) => {
+    const manager = await mountHook(useQuizzManager)
+    const parts = encoding.endsWith("BOM") ? [row] : [csvHeader, row]
+    await importFile(manager, new File(parts, "Geografie.csv", { type: "text/csv" }))
+
+    expect(manager().importPreview?.quizz?.questions[0]).toMatchObject({
+      question: "Wo ist Zürich?",
+      answers: ["Schweiz", "Österreich"],
+      time: 20,
+      cooldown: 5,
+    })
+  })
+
   it("reports a duplicate only after its confirmation", async () => {
     const manager = await mountHook(useQuizzManager)
     await act(async () => manager().setPendingDuplicate({ id: "a", subject: "A" }))
@@ -286,7 +293,7 @@ describe("quiz actions wait for the server", () => {
     expect(toast.error).toHaveBeenLastCalledWith("errors:connection.offline")
   })
 
-  it("names the slide when a JSON import has an unknown question type", async () => {
+  it("shows the actual file line when a JSON question has an unknown type", async () => {
     const manager = await mountHook(useQuizzManager)
     const question = {
       question: "Is Bern the capital?",
@@ -296,17 +303,35 @@ describe("quiz actions wait for the server", () => {
       time: 20,
     }
     const quiz = { subject: "Geografie", questions: [question, { ...question, type: "unknown" }] }
-    await importFile(manager, new File([JSON.stringify(quiz)], "quiz.json", { type: "application/json" }))
+    await importFile(manager, new File([JSON.stringify(quiz, null, 2)], "quiz.json", { type: "application/json" }))
 
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith("Slide 2: errors:quizz.invalidQuestionType")
+    expect(manager().importPreview?.errors).toContainEqual(expect.objectContaining({
+      line: 16,
+      message: "errors:quizz.invalidQuestionType",
+    }))
+    await act(async () => manager().confirmImport())
     expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
   })
 
-  it("reports a missing title of a JSON import without a slide", async () => {
+  it("previews JSON with default times and saves an edited title only once", async () => {
     const manager = await mountHook(useQuizzManager)
-    await importFile(manager, new File(['{"subject":"","questions":[]}'], "quiz.json", { type: "application/json" }))
+    await importFile(manager, new File([
+      '{"subject":"Old","questions":[{"question":"Ready?","answers":["Yes","No"],"solutions":[0]}]}',
+    ], "quiz.json", { type: "application/json" }))
 
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.subjectEmpty")
+    expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+    expect(manager().importPreview?.errors).toEqual([])
+    await act(async () => manager().setImportTitle("New title"))
+    await act(async () => {
+      manager().confirmImport()
+      manager().confirmImport()
+    })
+    expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([
+      expect.objectContaining({
+        subject: "New title",
+        questions: [expect.objectContaining({ cooldown: 5, time: 20 })],
+      }),
+    ])
   })
 
   it.each([
@@ -314,9 +339,11 @@ describe("quiz actions wait for the server", () => {
     ["quiz.csv", "text/csv", 256 * 1024],
   ])("refuses an oversized %s unread and imports a small file next", async (name, type, limit) => {
     const manager = await mountHook(useQuizzManager)
-    const input = await importFile(manager, new File([" ".repeat(limit + 1)], name, { type }))
+    const file = new File([" ".repeat(limit + 1)], name, { type })
+    const read = vi.spyOn(file, "arrayBuffer")
+    const input = await importFile(manager, file)
 
-    expect(readerOpened).not.toHaveBeenCalled()
+    expect(read).not.toHaveBeenCalled()
     expect(toast.error).toHaveBeenCalledExactlyOnceWith("manager:quizz.importTooLarge")
     expect(manager().importPreview).toBeNull()
     expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
@@ -350,6 +377,8 @@ describe("quiz actions wait for the server", () => {
 
     const manager = await mountHook(useQuizzManager)
     await importFile(manager, file)
+    await vi.waitFor(() => expect(manager().importPreview?.quizz).toBeTruthy(), 30_000)
+    await act(async () => manager().confirmImport())
     await vi.waitFor(() => expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(1), 30_000)
 
     // Compared as text: a diff of 60000 questions would stall the runner.

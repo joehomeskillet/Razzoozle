@@ -7,7 +7,6 @@ import { TemplateApiError } from "@razzoozle/web/lib/templatesApi"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { useQuizzManager } from "@razzoozle/web/features/manager/components/configurations/quizzes/useQuizzManager"
-import { FakeFileReader } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import { Route as ConfigLayout } from "@razzoozle/web/pages/manager/config"
 import { Route as QuizLayout } from "@razzoozle/web/pages/manager/quizz/layout"
 import {
@@ -1170,12 +1169,7 @@ it.each(["create", "update"])("keeps a timed-out %s pending until its original c
 
 it("does not adopt the id of an import that is confirmed during the first save", async () => {
   await mount("/manager/config/quiz")
-  vi.stubGlobal("FileReader", FakeFileReader)
-  const files = [new File([JSON.stringify({ subject: "Import", questions: [question] })], "a.json")]
-  await act(async () => {
-    quizList.handleImport({ target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-  })
+  await importQuiz("Import")
   await act(async () => router.navigate({ to: "/manager/quizz" }))
   act(() => {
     editor.setSubject("New quiz")
@@ -1449,12 +1443,12 @@ it("ignores replies that belong to another request", async () => {
 })
 
 const importQuiz = async (subject: string) => {
-  vi.stubGlobal("FileReader", FakeFileReader)
   const files = [new File([JSON.stringify({ subject, questions: [question] })], "quiz.json")]
-  await act(async () => {
-    quizList.handleImport({ target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>)
-    await vi.waitFor(() => expect(sent(EVENTS.QUIZZ.SAVE).at(-1)).toMatchObject({ subject }))
-  })
+  await act(async () => quizList.handleImport({
+    target: { files, value: "" },
+  } as unknown as ChangeEvent<HTMLInputElement>))
+  expect(quizList.importPreview?.subject).toBe(subject)
+  act(() => quizList.confirmImport())
 }
 
 it("does not apply late replies for quiz A to quiz B", async () => {
@@ -2098,14 +2092,8 @@ it("ends a missing quiz lookup with a route back to the list", async () => {
 
 it("attributes overlapping import and editor load replies to their own requests", async () => {
   await mount("/manager/config/quiz")
-  vi.stubGlobal("FileReader", FakeFileReader)
   for (const subject of ["Import A", "Import B"]) {
-    const files = [new File([JSON.stringify({ subject, questions: [question] })], "quiz.json")]
-    const list = quizList
-    await act(async () => {
-      list.handleImport({ target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>)
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
+    await importQuiz(subject)
   }
 
   await act(async () => router.navigate({ to: "/manager/quizz/$quizzId", params: { quizzId: "missing" } }))

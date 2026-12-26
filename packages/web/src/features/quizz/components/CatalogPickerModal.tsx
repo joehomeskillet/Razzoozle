@@ -162,21 +162,21 @@ const CatalogPickerModal = ({
               return (
                 <div
                   key={entry.id}
-                  className="flex flex-col gap-3 rounded-xl bg-white p-4 outline-2 -outline-offset-2 outline-gray-200 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 rounded-theme border border-hairline bg-surface p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 font-semibold text-gray-900">
+                    <p className="line-clamp-2 font-semibold text-ink">
                       {entry.question.question}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-gray-200 px-2.5 py-0.5 text-xs font-semibold text-gray-700">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-surface-3 px-2.5 py-0.5 text-xs font-semibold text-ink-medium">
                         <TypeIcon className="size-3.5" aria-hidden />
                         {t(labelKey)}
                       </span>
                       {(entry.tags ?? []).map((tag, tagIndex) => (
                         <span
                           key={`${tag}-${tagIndex}`}
-                          className="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-600"
+                          className="inline-flex items-center rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-ink-muted"
                         >
                           {tag}
                         </span>
@@ -187,7 +187,7 @@ const CatalogPickerModal = ({
                     type="button"
                     variant="primary"
                     size="sm"
-                    className="min-h-11 shrink-0"
+                    className="shrink-0"
                     onClick={() => {
                       onPick(entry.question)
                       onClose()

@@ -85,6 +85,7 @@ export interface QuizzMeta {
   archived?: boolean
   // Convenience for list UIs (avoids loading every quiz to show a count).
   questionCount?: number
+  updatedAt?: string
   // Label IDs assigned to this quiz (empty array when no labels).
   labelIds?: number[]
 }

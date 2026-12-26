@@ -53,6 +53,11 @@
     "openButton": "从媒体库"
   },
   "quizz": {
+    "withAi": "用 AI 创建",
+    "aiUnavailable": "尚未为测验配置 AI。",
+    "aiNeedsAdmin": "请先联系管理员启用 AI 提供商。",
+    "importErrors": "文件错误",
+    "importMore": "更多题目（{{count}}）",
     "create": "创建测验",
     "delete": "删除测验",
     "deleteConfirm": "确定要删除“{{name}}”吗？此操作无法撤销。",
@@ -62,7 +67,7 @@
     "export": "将“{{name}}”导出为 JSON",
     "exportMenu": "导出",
     "exported": "测验已导出为 JSON",
-    "import": "从 JSON 或 CSV 导入测验",
+    "import": "导入",
     "none": "尚未创建测验",
     "notFound": "未找到测验",
     "pleaseCreate": "请先创建一个测验",
@@ -81,7 +86,7 @@
     "showArchived": "显示归档",
     "hideArchived": "隐藏归档",
     "search": "搜索测验",
-    "searchPlaceholder": "按主题搜索 …",
+    "searchPlaceholder": "搜索测验…",
     "sort": "排序",
     "sortNameAsc": "名称 A–Z",
     "sortCountDesc": "题目最多",
@@ -104,6 +109,7 @@
     "imported": "测验已导入",
     "csv": {
       "title": "检查 CSV 导入",
+      "instructions": "在 correctIndex 列中，第一个已填写的答案编号为 0。未指定时间时，每题默认 20 秒。",
       "ready_one": "将导入 {{count}} 道题目。",
       "ready_other": "将导入 {{count}} 道题目。",
       "skipped_one": "将跳过 {{count}} 行：",
@@ -111,13 +117,17 @@
       "line": "第 {{line}} 行",
       "confirm": "导入",
       "emptyFile": "文件为空。",
-      "missingHeaders": "需要 question、answer1、answer2 和 correctIndex 列。",
+      "missingHeaders": "请包含 question、answer1、answer2 和 correctIndex，或 Frage、Antwort 1、Antwort 2 和 Richtig。",
       "unclosedQuote": "有引号未闭合。从此处起的内容均未读取。",
       "textAfterQuote": "右引号后还有其他文本。",
       "extraColumns": "此行的字段数多于表头。",
-      "invalidCorrectIndex": "correctIndex 必须指向已填写的答案。只计算已填写的答案，从 0 开始。",
-      "invalidField": "“{{field}}”中的值无效。"
-    }
+      "invalidCorrectAnswer": "Richtig 列应填写已填写答案的编号（从 1 开始）或答案文本。",
+      "invalidCorrectIndex": "correctIndex 列：正确答案的编号，从 0 开始，只计算已填写的答案。",
+      "invalidField": "“{{field}}”中的值无效。",
+      "sampleFile": "示例文件"
+    },
+    "importPreviewTitle": "导入预览",
+    "sortLastEdited": "最近编辑"
   },
   "result": {
     "delete": "删除结果",
@@ -354,7 +364,7 @@
     "addManual": "创建新题目",
     "saveToCatalog": "保存到题库",
     "saved": "题目已保存到题库",
-    "insert": "从题库插入",
+    "insert": "插入",
     "insertTitle": "从题库中挑选一道题目",
     "insertSuccess": "题目已插入",
     "delete": "从题库移除",
@@ -445,6 +455,7 @@
       "distractors": "建议答案",
       "quiz": "生成测验",
       "quizTitle": "根据主题生成测验",
+      "configure": "配置 AI",
       "generating": "生成中…",
       "generated": "已生成",
       "applied": "已应用",
@@ -1287,6 +1298,7 @@
     "selectedOfTotal": "已选择 {{selected}} 个（共 {{total}} 个）"
   },
   "templates": {
+    "useTitle": "从模板创建测验",
     "categories": {
       "language": "语言",
       "science": "科学",
@@ -1311,7 +1323,7 @@
     "loadError": "无法加载模板。",
     "edit": "编辑",
     "delete": "删除",
-    "create": "新模板",
+    "create": "创建自己的模板",
     "saveAsTemplate": "保存为模板",
     "form": {
       "rename": "重命名模板",
@@ -1335,7 +1347,8 @@
     "createError": "无法创建模板。",
     "saveError": "无法保存模板。",
     "deleteError": "无法删除模板。",
-    "questionCount_one": "{{count}} 个问题"
+    "questionCount_one": "{{count}} 个问题",
+    "quizTitle": "测验标题"
   },
   "balanceTeams": "平衡队伍",
   "startWarning": {

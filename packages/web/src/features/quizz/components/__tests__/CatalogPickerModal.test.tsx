@@ -63,6 +63,18 @@ it("reports a load failure while keeping the last loaded entries usable", () => 
   expect(hasText("quizz:picker.lastLoaded")).toBe(false)
 })
 
+it("inserts a catalog question with the short row action", () => {
+  const question = { question: "Which one?" }
+  const onPick = vi.fn()
+  const onClose = vi.fn()
+  render(<CatalogPickerModal open onClose={onClose} onPick={onPick} />)
+  fire(EVENTS.CATALOG.DATA, [{ id: "1", question }])
+
+  click(button("manager:catalog.insert"))
+  expect(onPick).toHaveBeenCalledExactlyOnceWith(question)
+  expect(onClose).toHaveBeenCalledOnce()
+})
+
 it.each(QUESTION_TYPES)("names the question type %s", (type) => {
   render(<CatalogPickerModal open onClose={() => {}} onPick={() => {}} />)
 
