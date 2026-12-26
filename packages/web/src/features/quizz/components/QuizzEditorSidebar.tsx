@@ -22,6 +22,7 @@ import {
   useQuizzEditor,
   type QuestionWithId,
 } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { adoptPendingEntry } from "@razzoozle/web/features/quizz/pendingEntry"
 import { projectQuestionForSave } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import useScreenSize from "@razzoozle/web/hooks/useScreenSize"
 import clsx from "clsx"
@@ -48,6 +49,7 @@ const QuizzEditorSidebar = ({ errors }: { errors?: ReadonlySet<string> }) => {
     removeQuestions,
     reorderQuestions,
     duplicateQuestion,
+    updateQuestionById,
     isStartQuestion,
     replaceQuestionWithMany,
   } = useQuizzEditor()
@@ -88,20 +90,19 @@ const QuizzEditorSidebar = ({ errors }: { errors?: ReadonlySet<string> }) => {
   const selectedQuestions = questions.filter((q) => selected.has(q.id))
   const selectionActive = selectedQuestions.length > 0
 
-  // Position whose card gets the focus once a deletion has been rendered: the
-  // deleted card takes the focused button with it.
-  const focusIndexRef = useRef<number | null>(null)
+  // A deleted card takes the focused button with it, and a copy opens beside the
+  // original. The focus follows to the open card: focused elsewhere, a second card
+  // would stay unfolded, and folding it on the next press moves the list away.
+  const focusOpenRef = useRef(false)
 
   useEffect(() => {
-    if (focusIndexRef.current === null) {
+    if (!focusOpenRef.current) {
       return
     }
 
-    const target =
-      questions[Math.min(focusIndexRef.current, questions.length - 1)]
-    focusIndexRef.current = null
-    document.getElementById(slideElementId(target.id))?.focus()
-  }, [questions])
+    focusOpenRef.current = false
+    document.getElementById(slideElementId(currentQuestion.id))?.focus()
+  }, [questions, currentQuestion.id])
 
   // < md (768px): the rail collapses to a horizontal slide scroller above the
   // canvas; ≥ md it's a vertical rail beside it. The DnD `direction` follows so
@@ -168,8 +169,13 @@ const QuizzEditorSidebar = ({ errors }: { errors?: ReadonlySet<string> }) => {
     }
 
   const handleDelete = (index: number) => () => {
-    focusIndexRef.current = index
+    focusOpenRef.current = true
     removeQuestion(index)
+  }
+
+  const handleDuplicate = (id: string) => () => {
+    focusOpenRef.current = true
+    duplicateQuestion(id)
   }
 
   const reorderSlide = (from: number, to: number, keepSelection: boolean) => {
@@ -244,11 +250,15 @@ const QuizzEditorSidebar = ({ errors }: { errors?: ReadonlySet<string> }) => {
   // opened, so the teacher can fix it and repeat without creating duplicates.
   const saveToCatalog = (targets: QuestionWithId[]) => {
     const items: CatalogSaveItem[] = []
+    const saved: QuestionWithId[] = []
 
     for (const target of targets) {
       const index = questions.indexOf(target)
       const label = t("quizz:slideLabel", { index: index + 1 })
-      const { question, error } = prepareCatalogQuestion(target)
+      const entry = adoptPendingEntry(target)
+      const { question, error } = entry.issue
+        ? { error: entry.issue.message }
+        : prepareCatalogQuestion(entry.question)
 
       if (error !== undefined) {
         setCurrentIndex(index)
@@ -258,7 +268,13 @@ const QuizzEditorSidebar = ({ errors }: { errors?: ReadonlySet<string> }) => {
       }
 
       items.push({ id: target.id, label, question })
+      saved.push(entry.question)
     }
+
+    // The editor shows what is being saved.
+    saved.forEach((question, i) => {
+      if (question !== targets[i]) updateQuestionById(question.id, question)
+    })
 
     save(items)
   }
@@ -266,7 +282,7 @@ const QuizzEditorSidebar = ({ errors }: { errors?: ReadonlySet<string> }) => {
   const handleBulkDelete = () => {
     if (allSelected || !selectionActive) return
     const indices = selectedQuestions.map((q) => questions.indexOf(q))
-    focusIndexRef.current = Math.min(...indices)
+    focusOpenRef.current = true
     removeQuestions(indices)
     clearSelection()
     setBulkDeleteOpen(false)
@@ -373,7 +389,7 @@ const QuizzEditorSidebar = ({ errors }: { errors?: ReadonlySet<string> }) => {
                           selected={selected.has(q.id)}
                           onClick={handleSlideClick(index)}
                           onToggleSelect={() => toggleSelect(q.id)}
-                          onDuplicate={() => duplicateQuestion(q.id)}
+                          onDuplicate={handleDuplicate(q.id)}
                           onDelete={handleDelete(index)}
                           onMove={(step) => handleMove(index, step)}
                           dragHandleProps={draggableProvided.dragHandleProps}
