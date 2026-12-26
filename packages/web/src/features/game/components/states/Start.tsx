@@ -2,6 +2,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { STAGE_TITLE } from "@razzoozle/web/features/game/utils/answers"
 import { hapticCountdown } from "@razzoozle/web/features/game/utils/haptics"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
@@ -33,13 +34,13 @@ const Start = ({ data: { time, subject } }: Props) => {
   return (
     <section className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center">
       {showTitle ? (
-        <h2 className="anim-show max-w-full text-center text-3xl font-bold wrap-anywhere hyphens-auto text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]">
+        <h2 className={`anim-show ${STAGE_TITLE}`}>
           {subject}
         </h2>
       ) : (
         <div className="anim-show relative flex items-center justify-center">
           <div
-            className="bg-primary aspect-square h-32 rounded-2xl transition-transform md:h-60 lg:h-[clamp(15rem,30vh,28rem)]"
+            className="aspect-square h-32 rounded-theme bg-brand-primary transition-transform md:h-60 lg:h-[clamp(15rem,30vh,28rem)]"
             style={{
               transform: `rotate(${45 * (time - cooldown)}deg)`,
             }}
@@ -51,7 +52,7 @@ const Start = ({ data: { time, subject } }: Props) => {
               initial="hidden"
               animate="visible"
               transition={reveal.snap}
-              className="absolute text-6xl font-bold text-primary-contrast-text tabular-nums slashed-zero md:text-8xl lg:text-[clamp(6rem,15vh,16rem)]"
+              className="absolute text-6xl font-bold text-primary-contrast-text tabular-nums md:text-8xl lg:text-[clamp(6rem,15vh,16rem)]"
             >
               {cooldown}
             </motion.span>

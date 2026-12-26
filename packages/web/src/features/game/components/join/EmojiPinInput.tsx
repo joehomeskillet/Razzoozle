@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 import type { EmojiPinSetEntry } from "@razzoozle/common/types/game/socket"
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
 import { splitGraphemes } from "@razzoozle/web/utils/splitGraphemes"
+import { ANSWER_TILE_SURFACE, FIELD_ERROR } from "@razzoozle/web/features/game/utils/answers"
 import { isComposingKey } from "@razzoozle/web/features/game/utils/isComposingKey"
 import Button from "@razzoozle/web/components/Button"
 
@@ -343,8 +344,6 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
                   activeSlot === i,
                 "cursor-pointer hover:bg-field-cream": !disabled && !value[i],
                 "cursor-default opacity-60": disabled,
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]":
-                  true,
                 outline: false,
               },
             )}
@@ -363,7 +362,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
       {activeSlot !== null && (
         <div
           ref={pickerRef}
-          className="mt-2 w-full rounded-2xl border border-hairline bg-surface shadow-sm"
+          className={`mt-2 w-full ${ANSWER_TILE_SURFACE}`}
         >
           {/* Search input */}
           <div className="border-b border-hairline p-3">
@@ -384,7 +383,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
                 setActiveOption(null)
               }}
               onKeyDown={handleSearchKeyDown}
-              className="min-h-11 w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-base text-field-ink placeholder:text-field-ink/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="min-h-11 w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-base text-field-ink placeholder:text-field-ink/70"
               autoComplete="off"
             />
           </div>
@@ -435,7 +434,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
         <div
           id="emoji-pin-error"
           role="alert"
-          className="mt-2 flex items-center gap-2 rounded-lg bg-state-wrong-soft px-3 py-2 text-sm font-medium text-field-ink"
+          className={FIELD_ERROR}
         >
           <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
           {error}

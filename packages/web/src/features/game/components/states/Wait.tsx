@@ -12,6 +12,7 @@ import {
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { useStickyActions } from "@razzoozle/web/features/game/audience"
+import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
 import { isTeamsUnbalanced } from "@razzoozle/web/features/game/utils/teamBalance"
 import { teamSwatch } from "@razzoozle/web/features/game/utils/teams"
 import { Check, Scale } from "lucide-react"
@@ -111,9 +112,9 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
           initial="hidden"
           animate="visible"
           transition={reveal.spring}
-          className="mt-4 w-full max-w-md rounded-xl bg-white px-4 py-3 shadow-lg"
+          className={`mt-4 w-full max-w-md px-4 py-3 ${ANSWER_TILE_SURFACE}`}
         >
-          <p className="mb-2 text-sm font-semibold text-gray-600 uppercase tracking-wide">
+          <p className="mb-1 text-center text-lg font-bold text-field-ink">
             {t("game:teams.pick")}
           </p>
           <div className="flex gap-3" role="group" aria-label={t("game:teams.pick")}>
@@ -135,14 +136,14 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
                     defaultValue:
                       team.charAt(0).toUpperCase() + team.slice(1),
                   })}
-                  className={`flex flex-1 flex-col items-center gap-1 rounded-lg p-2 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
+                  className={`flex flex-1 flex-col items-center gap-1 rounded-lg p-2 transition-shadow ${
                     isSelected
-                      ? `ring-2 ring-offset-1 ${swatch.ring} scale-105`
-                      : "hover:scale-105 opacity-80 hover:opacity-100"
+                      ? `ring-2 ring-offset-1 ${swatch.ring}`
+                      : "hover:shadow-flat"
                   }`}
                 >
                   <span
-                    className={`size-10 rounded-full ${swatch.bg} ${isSelected ? "shadow-md" : ""}`}
+                    className={`size-10 rounded-full ${swatch.bg}`}
                   />
                   <span className={`text-xs font-bold ${swatch.label}`}>
                     {t(`game:teams.${team}`, {
@@ -165,15 +166,15 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
           initial="hidden"
           animate="visible"
           transition={reveal.spring}
-          className="mt-4 flex w-full max-w-md items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 shadow-lg"
+          className={`mt-4 flex w-full max-w-md items-center gap-2 px-4 py-3 ${ANSWER_TILE_SURFACE}`}
         >
           <span
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-3)] text-[var(--ink-muted)]"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-3 text-ink-muted"
             aria-hidden
           >
-            <Scale className="size-4" strokeWidth={2.25} />
+            <Scale className="size-4" />
           </span>
-          <span className="text-sm font-semibold text-[var(--ink)]">
+          <span className="text-sm font-semibold text-field-ink">
             {t("game:teams.unbalanced")}
           </span>
           {/* Mini bar chart: tallest bar hints at uneven team sizes */}
@@ -209,7 +210,7 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
               animate="visible"
               exit="hidden"
               transition={reveal.spring}
-              className="mt-3 w-full max-w-md rounded-theme border border-hairline bg-surface p-4 sm:mt-8"
+              className={`mt-4 w-full max-w-md p-4 ${ANSWER_TILE_SURFACE}`}
             >
               <AvatarPicker />
             </motion.div>
@@ -228,7 +229,7 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
               <p className="text-lg">{t("game:waitingRoom.soon")}</p>
               <Button
                 ref={focusAvatarControl}
-                variant="secondary"
+                variant="stage"
                 onClick={() => toggleAvatarPicker(true)}
               >
                 {t("game:avatar.change")}
@@ -276,10 +277,8 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
           className="sticky bottom-0 z-10 -mx-4 mt-4 flex justify-center self-stretch bg-field-cream px-4 py-2"
         >
           <Button
-            variant="primary"
-            size="sm"
             onClick={() => toggleAvatarPicker(false)}
-            className="h-auto min-h-11 w-full max-w-xs"
+            className="w-full max-w-xs"
           >
             {t("game:avatar.done")}
           </Button>

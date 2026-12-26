@@ -38,7 +38,7 @@ const TextAnswersDisplay = ({
           {accepted.map((a) => (
             <span
               key={a}
-              className="min-w-0 max-w-full rounded-full bg-state-correct-soft px-4 py-2 text-base font-semibold wrap-anywhere text-field-ink md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
+              className="min-w-0 max-w-full rounded-full bg-state-correct-soft px-4 py-2 text-base font-semibold wrap-anywhere text-field-ink md:text-xl lg:text-stage-value lg:leading-tight"
             >
               {a}
             </span>
@@ -67,14 +67,14 @@ const TextAnswersDisplay = ({
                 variants={reveal.item()}
                 transition={reveal.spring}
                 className={clsx(
-                  "flex items-center justify-between rounded-xl px-5 py-3 text-lg md:px-6 md:py-4 md:text-2xl lg:text-[clamp(1.25rem,3vh,2.5rem)]",
+                  "flex items-center justify-between rounded-theme px-5 py-3 text-lg md:px-6 md:py-4 md:text-2xl lg:text-stage-value lg:leading-tight",
                   isMatch
-                    ? "text-field-ink bg-[var(--state-correct-soft)]"
-                    : "border border-[var(--border-hairline)] bg-white text-[color:var(--color-field-ink)]/70",
+                    ? "bg-state-correct-soft text-field-ink"
+                    : "border border-hairline bg-surface text-field-ink/70",
                 )}
               >
                 <span className="min-w-0 font-semibold wrap-anywhere">{text}</span>
-                <span className="ml-4 flex shrink-0 items-center gap-2 font-bold">
+                <span className="ml-4 flex shrink-0 items-center gap-2 font-bold tabular-nums">
                   {count}
                   {isMatch && (
                     <Check className="size-6 text-[var(--state-correct)] md:size-8 lg:size-10" />

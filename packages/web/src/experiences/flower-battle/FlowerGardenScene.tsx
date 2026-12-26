@@ -202,7 +202,7 @@ export const FlowerGardenScene = ({
                       </div>
                       <div
                         data-testid={`garden-plant-team-card-wrap-${slot.index}`}
-                        className="plant-team-card-wrap mt-2 w-full max-w-[clamp(10.5rem,14vw,16.8rem)]"
+                        className="plant-team-card-wrap mt-2 w-full max-w-[clamp(10.5rem,16vw,16.8rem)]"
                       >
                         <PlantTeamCard {...cardProps} />
                       </div>

@@ -1,5 +1,6 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { MetricsHealthSnapshot } from "@razzoozle/common/types/game/socket"
+import Button from "@razzoozle/web/components/Button"
 import {
   useEvent,
   useSocket,
@@ -175,24 +176,26 @@ const LowLatencyHealth = () => {
 
   return (
     <div className="sm:relative" ref={panelRef}>
-      <button
+      <Button
         ref={triggerRef}
         type="button"
+        variant="stage"
+        size="sm"
+        className="max-sm:px-2"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls="low-latency-health-popover"
         title={t("manager:lowLatency.title")}
         aria-label={t("manager:lowLatency.title")}
-        className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md bg-white px-3 py-2 text-sm font-bold text-black hover:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
       >
-        <Activity className="size-4" />
+        <Activity aria-hidden />
         <span
           className={clsx(
             "size-2 rounded-full",
             degraded ? "bg-amber-500" : "bg-green-500",
           )}
         />
-      </button>
+      </Button>
 
       {open && (
         <div

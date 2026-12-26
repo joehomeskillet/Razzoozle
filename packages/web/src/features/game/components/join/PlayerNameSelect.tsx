@@ -278,8 +278,7 @@ const PlayerNameSelect = ({
           aria-invalid={describedBy ? true : undefined}
           aria-describedby={describedBy}
           className={clsx(
-            "w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-3 text-field-ink placeholder:text-field-ink/70",
-            "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+            "w-full rounded-lg border border-hairline bg-surface px-4 py-3 text-field-ink placeholder:text-field-ink/70",
             disabled && "cursor-not-allowed opacity-50",
           )}
           aria-label={t("game:nameSelect.searchLabel", {
@@ -295,8 +294,7 @@ const PlayerNameSelect = ({
           id={listId}
           role="listbox"
           className={clsx(
-            "flex max-h-[300px] flex-col gap-2 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-white p-2",
-            "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+            "flex max-h-[300px] flex-col gap-2 overflow-y-auto rounded-lg border border-hairline bg-surface p-2",
           )}
           onKeyDown={handleListKeyDown}
           onFocus={handleListFocus}

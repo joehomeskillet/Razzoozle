@@ -24,25 +24,23 @@ export default function GameControlPanel() {
     <div className="flex items-center gap-2" data-testid="game-control-panel">
       <div className="flex items-center gap-1">
         <Button
-          variant="secondary"
+          variant="stage"
           size="sm"
-          className="min-h-11 px-3"
           onClick={() => sendCommand(EVENTS.MANAGER.ADJUST_TIMER, { gameId: gameId ?? undefined, deltaSeconds: -10 })}
           title={t('game:controls.subtractTime')}
           aria-label={t('game:controls.subtractTime')}
         >
-          <Minus className="size-5" aria-hidden />
+          <Minus aria-hidden />
           <span className="hidden sm:inline">−10s</span>
         </Button>
         <Button
-          variant="secondary"
+          variant="stage"
           size="sm"
-          className="min-h-11 px-3"
           onClick={() => sendCommand(EVENTS.MANAGER.ADJUST_TIMER, { gameId: gameId ?? undefined, deltaSeconds: 10 })}
           title={t('game:controls.addTime')}
           aria-label={t('game:controls.addTime')}
         >
-          <Plus className="size-5" aria-hidden />
+          <Plus aria-hidden />
           <span className="hidden sm:inline">+10s</span>
         </Button>
       </div>

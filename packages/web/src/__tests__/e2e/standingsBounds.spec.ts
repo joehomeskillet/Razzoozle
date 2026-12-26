@@ -146,6 +146,22 @@ async function expectVisible(parts: Locator) {
   }))).toEqual([])
 }
 
+// Texts below 2.2 % of the screen height, which the last row cannot read. The host's
+// toolbar and the initials in an avatar are exempt.
+const tooSmall = (page: Page) => page.evaluate(() => {
+  const found: string[] = []
+  const walker = document.createTreeWalker(document.getElementById("root")!, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const parent = walker.currentNode.parentElement!
+    const { width, height, right } = parent.getBoundingClientRect()
+    const size = parseFloat(getComputedStyle(parent).fontSize)
+    if (!walker.currentNode.textContent!.trim() || width <= 1 || height <= 1 || right < 0 || size >= 0.0219 * innerHeight) continue
+    if (!parent.checkVisibility() || parent.closest('[data-testid="presenter-toolbar"], .sr-only, .select-none')) continue
+    found.push(`${size}px: ${walker.currentNode.textContent}`)
+  }
+  return found
+})
+
 async function expectNames(fields: Locator, count: number) {
   await expect(fields).toHaveCount(count)
   expect(await fields.evaluateAll(els => els.filter(el =>
@@ -170,6 +186,7 @@ for (const viewport of [phone, laptop, projector]) {
       await shoot(page, `leaderboard-${role}`)
       await expectVisible(table.locator("../h2"))
       await expectVisible(first)
+      if (viewport !== phone) expect(await tooSmall(page)).toEqual([])
       if (!beamer) {
         if (viewport === phone) await expectNames(table.locator('span[title^="DZ-"]'), 3)
         await table.evaluate(el => el.scrollTo(0, el.scrollHeight))
@@ -271,6 +288,7 @@ for (const viewport of [phone, { width: 390, height: 844 }, { width: 440, height
     await expect(buttons).toHaveCount(3)
     await expect(podium.getByRole("img", { name: /first correct|Erster Treffer/ })).toHaveCount(3)
     await shoot(page, "podium")
+    if (viewport === projector) expect(await tooSmall(page)).toEqual([])
     if (viewport === laptop) {
       expect(await podium.locator("h2").evaluate(el =>
         Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)))).toBe(2)
@@ -527,6 +545,7 @@ for (const mode of ["flowerBattle", "pyramidClimb"]) {
           return Math.abs(above - below)
         })
         expect.soft(imbalance).toBeLessThanOrEqual(8)
+        expect.soft(await tooSmall(page)).toEqual([])
         await expectLargePoints(page, "25000")
       })
     }
@@ -568,6 +587,19 @@ test("deep-sea scores are legible on the projector", async ({ page }) => {
   await shoot(page, "deep-sea")
   await expectLargePoints(page, "24000")
   await expectNames(page.getByTestId("finale-container").locator("li span[title]"), 12)
+})
+
+for (const viewport of [laptop, projector]) test(`the last row can read teams, plant cards and pauses at ${viewport.width}`, async ({ page }) => {
+  const leaderboard = players(8)
+  for (const [status, data] of [
+    ["SHOW_LEADERBOARD", { leaderboard, oldLeaderboard: leaderboard, teamStandings: teams }],
+    ["FINISHED", { ...finished(26), terminalView: "recap_leaderboard" }],
+    ["PAUSED", {}],
+    ["plant", { teamName: "Grün", teamKey: "green", growthStage: 4, sunPoints: 12, effects: [] }],
+  ] as const) {
+    await openStage(page, viewport, data, { status, beamer: true })
+    expect.soft(await tooSmall(page), status).toEqual([])
+  }
 })
 
 test("the plant card follows the theme radius", async ({ page }) => {

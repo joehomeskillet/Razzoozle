@@ -37,6 +37,9 @@ export function readStoredAchievements(): Record<string, number> {
   }
 }
 
+const COUNT_PILL =
+  "rounded-full border border-hairline bg-surface px-2 py-0.5 text-xs font-semibold tabular-nums text-field-ink/70"
+
 // ─── Tier section ─────────────────────────────────────────────────────────────
 
 interface TierSectionProps {
@@ -66,14 +69,14 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
       <div className="flex items-center gap-2">
         <h3
           className={clsx(
-            "inline-block rounded-full px-3 py-0.5 text-xs font-bold uppercase tracking-widest",
+            "inline-block rounded-full px-3 py-0.5 text-xs font-semibold",
             TIER_GRADIENT[tier],
             TIER_TEXT[tier],
           )}
         >
           {t(`game:tier.${tier}`)}
         </h3>
-        <span className="rounded-full bg-field-cream px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[color:var(--color-field-ink)]/60">
+        <span className={COUNT_PILL}>
           {unlockedCount} / {enabledCount}
         </span>
       </div>
@@ -113,7 +116,7 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
               {/* Count badge — shown when unlocked (always show ×count) */}
               {unlocked && (
                 <span
-                  className="text-field-ink absolute top-2 right-2 rounded-full bg-[var(--surface)] px-1.5 py-0.5 text-xs font-extrabold tabular-nums slashed-zero"
+                  className="text-field-ink absolute top-2 right-2 rounded-full bg-surface px-1.5 py-0.5 text-xs font-bold tabular-nums"
                   aria-hidden
                 >
                   ×{count}
@@ -172,16 +175,16 @@ const TrophyGallery = () => {
       className="mx-auto w-full max-w-3xl space-y-8 py-6"
     >
       <header className="flex flex-wrap items-baseline gap-3">
-        <h2 className="text-2xl font-extrabold text-[color:var(--color-field-ink)]">
+        <h2 className="text-2xl font-bold text-field-ink">
           {t("game:achievements.gallery.title", "Trophäen")}
         </h2>
-        <span className="rounded-full bg-field-cream px-2 py-0.5 text-xs tabular-nums text-[color:var(--color-field-ink)]/60">
+        <span className={COUNT_PILL}>
           {totalUnlocked} / {enabledIds.size}
         </span>
       </header>
 
       {totalUnlocked === 0 && (
-        <p className="text-sm text-[color:var(--color-field-ink)]/70">
+        <p className="text-sm text-field-ink/70">
           {t(
             "game:achievements.gallery.empty",
             "Noch keine Trophäen — spiel eine Runde, um deine erste zu verdienen.",

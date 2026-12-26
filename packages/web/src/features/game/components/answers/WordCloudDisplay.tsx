@@ -1,11 +1,11 @@
-import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import clsx from "clsx"
-import { Plus } from "lucide-react"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ANSWERS_COLORS } from "@razzoozle/web/features/game/utils/answers"
+import { useGameAudience } from "@razzoozle/web/features/game/audience"
+import { ANSWERS_COLORS, ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
+import SubmitButton from "./SubmitButton"
 import type { TextAnswerFieldProps } from "./TypeAnswerInput"
 
 export interface WordCloudItem {
@@ -35,6 +35,9 @@ export function WordCloudDisplay({
   className,
 }: WordCloudDisplayProps) {
   const { t } = useTranslation()
+  const player = useGameAudience() === "player"
+  // The last row has to read a rare or long word too.
+  const smallest = player ? "0.875rem" : "max(1rem, 2.2vh)"
   const formId = useId()
   const [draft, setDraft] = useState("")
   const newWord = textField?.value ?? draft
@@ -55,7 +58,8 @@ export function WordCloudDisplay({
   return (
     <div
       className={clsx(
-        "mx-auto flex w-full min-w-0 max-w-4xl flex-wrap items-center justify-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface-1)] p-4 shadow-[var(--shadow-flat)] sm:p-6",
+        ANSWER_TILE_SURFACE,
+        "mx-auto flex w-full min-w-0 max-w-4xl flex-wrap items-center justify-center gap-3 p-4 sm:p-6",
         className,
       )}
       data-testid={`${testIdPrefix}word-cloud-container`}
@@ -83,31 +87,27 @@ export function WordCloudDisplay({
             />
             {textField?.error}
           </div>
-          <StageAction className="max-w-4xl flex-col px-4">
-            <Button
-              className="w-full sm:w-auto sm:shrink-0"
-              type="submit"
+          <StageAction>
+            <SubmitButton
               form={formId}
-              variant="primary"
               disabled={disabled || !newWord.trim()}
-              data-testid={`${testIdPrefix}word-cloud-submit`}
+              testId={`${testIdPrefix}word-cloud-submit`}
             >
-              <Plus className="mr-1 h-4 w-4" />
               {t("game:wordCloud.addWord", { defaultValue: "Wort hinzufügen" })}
-            </Button>
+            </SubmitButton>
           </StageAction>
         </form>
       )}
 
       {examples && displayedWords.length > 0 && (
-        <p className="w-full text-center text-sm font-semibold text-field-ink">
+        <p className="w-full text-center text-sm font-semibold text-field-ink lg:text-stage-label">
           {t("game:examples")}
         </p>
       )}
 
       {displayedWords.length === 0 ? !examples && (
         <p
-          className="text-center text-sm font-medium text-[color:var(--game-fg)]/70"
+          className="text-center text-sm font-medium text-game-fg/70 lg:text-stage-label"
           data-testid={`${testIdPrefix}word-cloud-empty`}
         >
           {t("game:wordCloud.emptyHint", {
@@ -130,9 +130,9 @@ export function WordCloudDisplay({
           return (
             <span
               key={item.text}
-              style={{ fontSize: `clamp(0.875rem, calc((100vw - 10rem) / ${0.63 * longest}), ${fontSizeRem}rem)` }}
+              style={{ fontSize: `clamp(${smallest}, calc((100vw - 10rem) / ${0.63 * longest}), ${fontSizeRem}rem)` }}
               className={clsx(
-                "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-2xl px-4 py-2 text-center leading-snug font-bold shadow-sm",
+                "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-theme px-4 py-2 text-center leading-snug font-bold",
                 colorClass,
               )}
               data-testid={`${testIdPrefix}word-cloud-item-${item.text}`}
@@ -143,7 +143,7 @@ export function WordCloudDisplay({
               }) : undefined}
             >
               <span className="min-w-0 wrap-anywhere">{item.text}</span>
-              {hasCount && <span className="shrink-0 text-xs opacity-75">({item.count})</span>}
+              {hasCount && <span className={player ? "shrink-0 text-xs opacity-75" : "shrink-0 text-stage-label opacity-75"}>({item.count})</span>}
             </span>
           )
         })

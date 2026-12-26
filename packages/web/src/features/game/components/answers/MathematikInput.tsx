@@ -52,7 +52,7 @@ export default function MathematikInput({
           autoFocus
           className={clsx(
             ANSWER_TILE_SURFACE,
-            "w-full min-w-0 flex-1 px-5 py-4 text-center text-2xl font-semibold tabular-nums max-sm:placeholder:text-base text-[color:var(--game-fg)] placeholder:text-ink-subtle focus:border-[var(--border-hairline)] focus:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100 disabled:placeholder:text-ink-muted md:text-3xl lg:py-6",
+            "w-full min-w-0 flex-1 px-5 py-4 text-center text-2xl font-semibold tabular-nums max-sm:placeholder:text-base text-game-fg placeholder:text-ink-subtle focus:ring-0 disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100 disabled:placeholder:text-ink-muted md:text-3xl lg:py-6",
             feedback &&
               (feedback.correct
                 ? "ring-2 ring-[var(--state-correct)]"
@@ -65,7 +65,7 @@ export default function MathematikInput({
           <Button
             type="button"
             variant="stage"
-            className="min-w-14 shrink-0 rounded-[var(--radius-theme)] text-2xl"
+            className="min-w-14 shrink-0 rounded-theme text-2xl"
             aria-label={t("game:mathematik.toggleSign")}
             disabled={disabled}
             // Keeps the focus in the field, and with it the keyboard open.
@@ -77,7 +77,7 @@ export default function MathematikInput({
           </Button>
         )}
       </div>
-      <StageAction className="max-w-xl flex-col px-4">
+      <StageAction>
         <SubmitButton
           onClick={onSubmit}
           disabled={disabled || empty}

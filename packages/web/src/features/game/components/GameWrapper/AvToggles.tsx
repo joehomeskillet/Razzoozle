@@ -18,11 +18,10 @@ const AvToggles = ({ onMuteChange }: { onMuteChange?: (_muted: boolean) => void 
     <>
       {/* Global mute toggle — shown for both player and host chrome so
           anyone can silence the game. Wired to the persisted sound
-          store; >=44px touch target via Button size="icon" min-h-11. */}
+          store. */}
       <Button
-        variant="secondary"
+        variant="stage"
         size="icon"
-        className="min-h-11 min-w-11"
         onClick={() => {
           toggleMuted()
           onMuteChange?.(useSoundStore.getState().muted)
@@ -34,19 +33,17 @@ const AvToggles = ({ onMuteChange }: { onMuteChange?: (_muted: boolean) => void 
         )}
       >
         {muted ? (
-          <VolumeX className="size-5" aria-hidden />
+          <VolumeX aria-hidden />
         ) : (
-          <Volume2 className="size-5" aria-hidden />
+          <Volume2 aria-hidden />
         )}
       </Button>
       {/* Haptics toggle — sits next to the global mute so any player
           (or host) can silence phone vibration. Wired to the persisted
-          haptics store; >=44px touch target via Button size="icon"
-          min-h-11, matching the mute control exactly. */}
+          haptics store. */}
       <Button
-        variant="secondary"
+        variant="stage"
         size="icon"
-        className="min-h-11 min-w-11"
         disabled={!hapticsSupported}
         onClick={() => {
           const wasEnabled = hapticsEnabled
@@ -73,9 +70,9 @@ const AvToggles = ({ onMuteChange }: { onMuteChange?: (_muted: boolean) => void 
         )}
       >
         {hapticsEnabled ? (
-          <Vibrate className="size-5" aria-hidden />
+          <Vibrate aria-hidden />
         ) : (
-          <VibrateOff className="size-5" aria-hidden />
+          <VibrateOff aria-hidden />
         )}
       </Button>
     </>

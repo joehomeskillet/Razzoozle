@@ -3,6 +3,7 @@ import type { PyramidConfidenceLevel } from "@razzoozle/common/types/game/experi
 import Button from "@razzoozle/web/components/Button"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
 import { Check } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
@@ -99,7 +100,7 @@ export function PyramidConfidenceSelector({
   return (
     <div
       data-testid="pyramid-confidence-selector"
-      className="mx-auto mt-[var(--game-space-4)] w-full max-w-md rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]"
+      className={`mx-auto mt-4 w-full max-w-md p-4 ${ANSWER_TILE_SURFACE}`}
     >
       <h3
         id={TITLE_ID}
@@ -145,8 +146,7 @@ export function PyramidConfidenceSelector({
               disabled={cardsDisabled}
               onClick={() => handleSelect(level)}
               className={clsx(
-                "relative rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-2 py-3 text-sm font-semibold transition-colors",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+                "relative rounded-theme border border-hairline px-2 py-3 text-sm font-semibold transition-colors",
                 // Stage ink, not the themeable accent: the ring must stay visible on white.
                 isSelected && "ring-2 ring-[var(--game-fg)]",
                 cardsDisabled ? "cursor-not-allowed bg-surface-3 text-ink-muted" : "bg-[var(--surface)] text-ink",
