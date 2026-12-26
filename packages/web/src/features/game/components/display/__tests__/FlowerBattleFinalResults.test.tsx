@@ -50,6 +50,18 @@ describe("FlowerBattleFinalResults", () => {
     expect(markup).toContain(">14502<")
   })
 
+  it("says that the quiz points count when no team reached stage 10", async () => {
+    const teamStandings = [
+      { teamId: "red", points: 14976, playerCount: 8 },
+      { teamId: "green", points: 12707, playerCount: 7 },
+    ]
+    const rule = "Kein Team hat Stufe 10 erreicht. Darum zählen die Quizpunkte."
+    expect(await renderResults({ displayResults: [], teamStandings })).toContain(rule)
+    expect(await renderResults({ displayResults: [], teamStandings, winnerTeamIds: [] })).toContain(rule)
+    expect(await renderResults({ displayResults: [], teamStandings, winnerTeamIds: ["green"] })).not.toContain(rule)
+    expect(await renderResults({ displayResults: [{ username: "Ada", points: 90, rank: 1 }] })).not.toContain(rule)
+  })
+
   it("localizes team names while sorting tied teams by raw team id", async () => {
     const markup = await renderResults({
       displayResults: [{ username: "Player fallback", points: 999, rank: 1 }],

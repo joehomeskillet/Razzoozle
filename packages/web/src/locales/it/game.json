@@ -1102,6 +1102,7 @@
   "finalResults": {
     "pyramidRanking": "Il posto dipende dai punti di tutta la squadra. Il gradino dipende dalla media per bambino. Le scommesse e gli oggetti possono cambiarlo.",
     "flowerRanking": "Se più squadre raggiungono il livello 10, vince quella con più punti nel quiz.",
+    "flowerNoWinner": "Nessuna squadra ha raggiunto il livello 10. Perciò contano i punti del quiz.",
     "yourRank": "La tua posizione",
     "standings": "Risultati finali",
     "showStandings": "Mostra la classifica",

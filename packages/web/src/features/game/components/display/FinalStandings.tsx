@@ -2,6 +2,7 @@ import clsx from "clsx"
 import { useId } from "react"
 import { useTranslation } from "react-i18next"
 
+import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { STAGE_TITLE } from "@razzoozle/web/features/game/utils/answers"
 
 export interface FinalStandingsRow {
@@ -16,6 +17,8 @@ export interface FinalStandingsProps {
 
 // Above this many rows one column no longer fits a 768px-high beamer.
 const SINGLE_COLUMN_MAX_ROWS = 10
+// The largest class of the lobby. Two columns of it fit from 1366×657.
+const DISPLAY_MAX_ROWS = 36
 
 /**
  * FinalStandings — the "Gesamtrangliste" on the presenter, shared by the classic
@@ -26,12 +29,19 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
   const headingId = useId()
   const { t } = useTranslation()
   const twoColumns = rows.length > SINGLE_COLUMN_MAX_ROWS
+  // Nobody scrolls the projector: its rows give up height until the class fits.
+  const dense = useGameAudience() === "display" && twoColumns
+  const shown = dense ? rows.slice(0, DISPLAY_MAX_ROWS) : rows
+  const missing = rows.length - shown.length
 
   return (
     <section
       data-testid="final-standings"
       aria-labelledby={headingId}
-      className="mx-auto flex h-full min-h-0 w-full max-w-7xl flex-1 flex-col items-center gap-6 p-4"
+      className={clsx(
+        "mx-auto flex h-full min-h-0 w-full max-w-7xl flex-1 flex-col items-center gap-6 p-4",
+        dense && "lg:gap-2 lg:pt-3 lg:pb-1",
+      )}
     >
       <h2
         id={headingId}
@@ -45,7 +55,7 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
       <ol
         style={
           twoColumns
-            ? { gridTemplateRows: `repeat(${Math.ceil(rows.length / 2)}, auto)` }
+            ? { gridTemplateRows: `repeat(${Math.ceil(shown.length / 2)}, ${dense ? "minmax(auto, 3rem)" : "auto"})` }
             : undefined
         }
         className={clsx(
@@ -53,9 +63,10 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
           twoColumns
             ? "md:grid-flow-col md:grid-cols-2 md:gap-x-6"
             : "max-w-3xl",
+          dense && "lg:gap-y-1",
         )}
       >
-        {rows.map((row) => (
+        {shown.map((row) => (
           <li
             key={`${row.rank}-${row.username}`}
             data-testid={`final-standings-row-${row.rank}`}
@@ -63,6 +74,7 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
               "flex min-h-11 items-center gap-2 rounded-theme border border-hairline bg-surface px-3 py-2 text-base font-semibold text-field-ink sm:gap-4 sm:px-4 sm:text-xl lg:leading-tight",
               // Two columns of a whole class only fit a projector with the smallest readable size.
               twoColumns ? "lg:text-[clamp(1.25rem,2.2vh,1.75rem)]" : "lg:text-stage-value",
+              dense && "lg:min-h-0 lg:py-0",
             )}
           >
             <span className="min-w-7 shrink-0 font-bold tabular-nums sm:min-w-10">
@@ -80,6 +92,11 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
           </li>
         ))}
       </ol>
+      {missing > 0 && (
+        <p className="shrink-0 text-lg font-medium text-field-ink lg:text-stage-label lg:leading-none">
+          {t("game:leaderboard.andMore", { count: missing })}
+        </p>
+      )}
     </section>
   )
 }

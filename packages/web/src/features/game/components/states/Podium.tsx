@@ -566,6 +566,7 @@ const Podium = ({
     [allPlayers, endScreen],
   )
   const isDisplay = useGameAudience() === "display"
+  const teams = !!teamStandings?.length && <TeamLeaderboard standings={teamStandings} />
   const { viewport, list, onScroll, visibleRows, remaining } = useWholeRankingRows(rankingList, true)
   const showRankingList = rankingList.length > 0
   const showSpotlight =
@@ -642,9 +643,7 @@ const Podium = ({
             {subject}
           </h2>
 
-          {teamStandings && teamStandings.length > 0 && (
-            <TeamLeaderboard standings={teamStandings} />
-          )}
+          {top.length === 1 && teams}
 
           {top.length === 1 ? (
             // Single winner layout
@@ -894,65 +893,75 @@ const Podium = ({
                 )}
               </div>
 
-              {showRankingList && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={apparition >= 4 ? { opacity: 1 } : { opacity: 0 }}
-                  transition={
-                    reveal.reduced ? reveal.spring : { delay: 1, duration: 0.5 }
-                  }
-                  className="relative mt-6 flex w-full flex-col px-4 lg:mt-0 lg:min-h-0 lg:max-w-md min-[1536px]:max-w-lg"
-                >
-                  <h3 className="mb-4 shrink-0 text-center text-lg font-semibold text-game-fg lg:text-stage-value">
-                    {t("game:podium.ranking")}
-                  </h3>
-                  <div
-                    ref={viewport}
-                    onScroll={onScroll}
-                    className={clsx(
-                      "mx-auto w-full max-w-md lg:max-w-none lg:min-h-0 lg:flex-1",
-                      isDisplay ? "lg:overflow-hidden" : "nav-scroll lg:overflow-y-auto",
-                    )}
-                  >
-                    <div ref={list} className="relative flex flex-col gap-2">
-                      {rankingList.map((player, idx) => (
-                        <div
-                          key={player.username}
-                          data-ranking-row
-                          className={clsx(
-                            "leaderboard-row flex items-center gap-3 px-4 py-2.5 text-base lg:text-[clamp(1.125rem,2.2vh,1.75rem)]",
-                            idx >= visibleRows && "lg:invisible",
-                          )}
-                        >
-                          <span className="min-w-7 shrink-0 font-bold tabular-nums text-field-ink">
-                            {ranks[idx + 3]}
-                          </span>
-                          <Avatar
-                            src={player.avatar}
-                            name={player.username}
-                            size={32}
-                          />
-                          <span className="min-w-0 flex-1 font-bold text-game-fg max-lg:line-clamp-2 max-lg:wrap-anywhere lg:truncate" title={player.username}>
-                            {player.username}
-                          </span>
-                          <span className="shrink-0 font-bold tabular-nums text-game-fg">
-                            {player.points}
-                          </span>
+              {/* On the big screen the teams stand above the ranking, beside the
+                  podium: above the podium they pushed its points off the
+                  projector. Phones keep them on top. */}
+              {(teams || showRankingList) && (
+                <div className="contents lg:flex lg:min-h-0 lg:w-full lg:max-w-md lg:flex-col 2xl:max-w-lg">
+                  {teams && (
+                    <div className="flex w-full justify-center max-lg:order-first lg:px-4">{teams}</div>
+                  )}
+                  {showRankingList && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={apparition >= 4 ? { opacity: 1 } : { opacity: 0 }}
+                      transition={
+                        reveal.reduced ? reveal.spring : { delay: 1, duration: 0.5 }
+                      }
+                      className="relative mt-6 flex w-full flex-col px-4 lg:mt-0 lg:min-h-0 lg:flex-1"
+                    >
+                      <h3 className="mb-4 shrink-0 text-center text-lg font-semibold text-game-fg lg:text-stage-value">
+                        {t("game:podium.ranking")}
+                      </h3>
+                      <div
+                        ref={viewport}
+                        onScroll={onScroll}
+                        className={clsx(
+                          "mx-auto w-full max-w-md lg:max-w-none lg:min-h-0 lg:flex-1",
+                          isDisplay ? "lg:overflow-hidden" : "nav-scroll lg:overflow-y-auto",
+                        )}
+                      >
+                        <div ref={list} className="relative flex flex-col gap-2">
+                          {rankingList.map((player, idx) => (
+                            <div
+                              key={player.username}
+                              data-ranking-row
+                              className={clsx(
+                                "leaderboard-row flex items-center gap-3 px-4 py-2.5 text-base lg:text-[clamp(1.125rem,2.2vh,1.75rem)]",
+                                idx >= visibleRows && "lg:invisible",
+                              )}
+                            >
+                              <span className="min-w-7 shrink-0 font-bold tabular-nums text-field-ink">
+                                {ranks[idx + 3]}
+                              </span>
+                              <Avatar
+                                src={player.avatar}
+                                name={player.username}
+                                size={32}
+                              />
+                              <span className="min-w-0 flex-1 font-bold text-game-fg max-lg:line-clamp-2 max-lg:wrap-anywhere lg:truncate" title={player.username}>
+                                {player.username}
+                              </span>
+                              <span className="shrink-0 font-bold tabular-nums text-game-fg">
+                                {player.points}
+                              </span>
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                  {isDisplay && (
-                    <p data-testid="ranking-more" className="hidden h-12 shrink-0 pt-1 text-center font-medium leading-none whitespace-nowrap text-field-ink lg:block lg:text-[clamp(1.25rem,2.5vh,1.75rem)]">
-                      {remaining > 0 && t("game:leaderboard.andMore", { count: remaining })}
-                    </p>
+                      </div>
+                      {isDisplay && (
+                        <p data-testid="ranking-more" className="hidden h-12 shrink-0 pt-1 text-center font-medium leading-none whitespace-nowrap text-field-ink lg:block lg:text-[clamp(1.25rem,2.5vh,1.75rem)]">
+                          {remaining > 0 && t("game:leaderboard.andMore", { count: remaining })}
+                        </p>
+                      )}
+                      {!isDisplay && remaining > 0 && (
+                        <p data-testid="ranking-more" className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto hidden w-fit rounded-full border border-hairline bg-surface px-4 py-1 font-semibold text-field-ink lg:block lg:text-[clamp(1.125rem,2.2vh,1.75rem)]">
+                          {t("game:leaderboard.andMore", { count: remaining })}
+                        </p>
+                      )}
+                    </motion.div>
                   )}
-                  {!isDisplay && remaining > 0 && (
-                    <p data-testid="ranking-more" className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto hidden w-fit rounded-full border border-hairline bg-surface px-4 py-1 font-semibold text-field-ink lg:block lg:text-[clamp(1.125rem,2.2vh,1.75rem)]">
-                      {t("game:leaderboard.andMore", { count: remaining })}
-                    </p>
-                  )}
-                </motion.div>
+                </div>
               )}
             </div>
           )}

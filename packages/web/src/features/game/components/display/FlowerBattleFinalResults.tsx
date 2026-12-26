@@ -84,9 +84,11 @@ export function FlowerBattleFinalResults({
         >
           {heading}
         </h2>
-        {Boolean(projection.winnerTeamIds?.length) && (
+        {teams.length > 0 && (
           <p className="mt-2 text-lg font-semibold text-balance sm:text-xl lg:text-stage-value">
-            {t("game:finalResults.flowerRanking")}
+            {t(projection.winnerTeamIds?.length
+              ? "game:finalResults.flowerRanking"
+              : "game:finalResults.flowerNoWinner")}
           </p>
         )}
       </header>
@@ -100,7 +102,7 @@ export function FlowerBattleFinalResults({
           return (
             <li
               key={row.key}
-              className="relative flex shrink-0 items-center gap-2 overflow-hidden rounded-theme border border-hairline bg-surface px-3 py-3 text-start text-field-ink sm:gap-4 sm:px-5 lg:py-5"
+              className="relative flex shrink-0 items-center gap-2 overflow-hidden rounded-theme border border-hairline bg-surface px-3 py-3 text-start text-field-ink sm:gap-4 sm:px-5"
             >
               <span className="bg-brand-primary text-primary-contrast-text flex size-9 shrink-0 items-center justify-center rounded-full text-lg font-extrabold tabular-nums sm:size-12 sm:text-2xl lg:size-16 lg:text-4xl">
                 <span className="sr-only">
