@@ -610,6 +610,43 @@ async fn repeated_submission_uses_one_result_even_after_limit_or_deadline() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore]
+async fn parallel_submissions_with_one_student_token_store_one_result() {
+    let fx = Fixture::new().await;
+    fx.mint("shared-token", OPEN, fx.student_a).await;
+
+    let (first, second) = tokio::join!(
+        fx.submit_run(
+            QUIZ_X,
+            Some(OPEN),
+            Some("shared-token"),
+            Some(uuid::Uuid::new_v4())
+        ),
+        fx.submit_run(
+            QUIZ_X,
+            Some(OPEN),
+            Some("shared-token"),
+            Some(uuid::Uuid::new_v4())
+        )
+    );
+    let stored = fx.result_count().await;
+    fx.cleanup().await;
+
+    let rejected = match (first, second) {
+        (Ok(_), Err(error)) | (Err(error), Ok(_)) => error,
+        outcomes => panic!("expected one accepted and one rejected submission: {outcomes:?}"),
+    };
+    assert_eq!(
+        rejected,
+        (
+            StatusCode::FORBIDDEN,
+            "Student token is invalid, expired, or has already been used".into(),
+        )
+    );
+    assert_eq!(stored, 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore]
 async fn parallel_submissions_cannot_exceed_the_limit() {
     let fx = Fixture::new().await;
     let count_ok = |results: Vec<SubmitResult>| results.iter().filter(|r| r.is_ok()).count();
@@ -642,6 +679,59 @@ async fn parallel_submissions_cannot_exceed_the_limit() {
     fx.cleanup().await;
 }
 
+#[tokio::test]
+#[ignore]
+async fn assignment_metadata_throttles_misses_and_keeps_school_links_open() {
+    use axum::body::Body;
+    use axum::http::{header::RETRY_AFTER, Request};
+    use tower::ServiceExt;
+
+    let fx = Fixture::new().await;
+    let app = super::router(fx.state.clone());
+    let peer = ConnectInfo(SocketAddr::from(([198, 51, 100, 195], 40003)));
+    let get = |id: String, peer: ConnectInfo<SocketAddr>| {
+        let mut req = Request::builder()
+            .uri(format!("/api/assignment/{id}"))
+            .body(Body::empty())
+            .unwrap();
+        req.extensions_mut().insert(peer);
+        app.clone().oneshot(req)
+    };
+    for n in 0..crate::state::ASSIGNMENT_MISS_RATE_MAX_PER_CLIENT {
+        assert_eq!(
+            get(fx.key(&format!("missing-{n}")), peer)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+    let limited = get(fx.key("missing-limited"), peer).await.unwrap();
+    assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+    let retry_after: u64 = limited.headers()[RETRY_AFTER]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((1..=60).contains(&retry_after));
+    let other_peer = ConnectInfo(SocketAddr::from(([198, 51, 100, 196], 40003)));
+    assert_eq!(
+        get(fx.key("missing-limited"), other_peer)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+
+    for _ in 0..600 {
+        assert_eq!(
+            get(fx.key(OPEN), peer).await.unwrap().status(),
+            StatusCode::OK
+        );
+    }
+    fx.cleanup().await;
+}
+
 /// An anonymous caller cannot bypass the assignment by leaving its ID out.
 #[tokio::test]
 #[ignore]
@@ -656,15 +746,19 @@ async fn check_answer_keeps_the_solution_back_while_an_assignment_is_open() {
     let state = State(fx.state.clone());
     let Json(ids) = handle_get_quizzes(HeaderMap::new(), state.clone()).await;
     assert!(!ids.contains(&fx.key(QUIZ_X)) && !ids.contains(&fx.key(QUIZ_Y)));
-    let Json(assignment) =
-        super::assignments::handle_get_assignment(Path(fx.key(OPEN)), state.clone())
-            .await
-            .unwrap();
+    let peer = ConnectInfo(SocketAddr::from(([10, 78, 1, 2], 1)));
+    let Json(assignment) = super::assignments::handle_get_assignment(
+        HeaderMap::new(),
+        peer,
+        Path(fx.key(OPEN)),
+        state.clone(),
+    )
+    .await
+    .unwrap();
     let assignment = serde_json::to_value(assignment).unwrap();
     assert_eq!(assignment["quizzId"], fx.key(QUIZ_X));
     assert!(assignment.get("questions").is_none());
     assert!(assignment.get("correctAnswer").is_none());
-    let peer = ConnectInfo(SocketAddr::from(([10, 78, 1, 2], 1)));
     for (label, allowed) in [(QUIZ_X, false), (QUIZ_Y, true)] {
         let id = || Path(fx.key(label));
         let Json(solo) = handle_get_quiz_solo(HeaderMap::new(), peer, id(), state.clone())

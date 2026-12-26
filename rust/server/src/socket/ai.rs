@@ -1,19 +1,62 @@
 //! AI provider configuration + text generation handlers (6 socket events).
 //!
-//! All handlers are auth-gated (manager-only) and text-gen handlers use a shared
-//! rate limiter (per-client cooldown + lifetime cap, keyed by durable client ID).
+//! All handlers are auth-gated (manager-only). Text generation is limited per
+//! durable client ID and global provider tests per admin account.
 //!
 //! Integrates with ai_secrets, ai_provider, and ai_ratelimit modules.
 
 use super::HandlerCtx;
 use crate::db::users::AuthUser;
 use razzoozle_protocol::constants;
-use socketioxide::extract::{Data, SocketRef};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use socketioxide::extract::{Data, SocketRef, TryData};
 
 /// Global settings and the provider test can retarget or exfiltrate the stored
 /// global key. Same rule as SET_KEY: only an admin session.
 pub(crate) fn is_global_ai_admin(user: &AuthUser) -> bool {
     user.role == "admin"
+}
+
+fn audit_provider(id: Option<&str>) -> String {
+    match id {
+        Some(id @ ("off" | "local" | "claude" | "openai" | "openrouter" | "comfyui")) => id.into(),
+        // Custom IDs can contain client-supplied text. Keep a stable reference without logging it verbatim.
+        Some(id) if id.len() <= 40 && super::ai_secrets::assert_safe_id(id).is_ok() => {
+            format!("custom-sha256:{:x}", Sha256::digest(id.as_bytes()))
+        }
+        Some(_) => "invalid".into(),
+        None => "unspecified".into(),
+    }
+}
+
+struct GlobalAiAction<'a> {
+    action: &'static str,
+    provider: Option<&'a str>,
+    image_provider: Option<&'a str>,
+}
+
+impl GlobalAiAction<'_> {
+    fn log(&self, user: Option<&AuthUser>, result: &'static str) {
+        tracing::info!(
+            account_id = user.map(|user| user.user_id),
+            action = self.action,
+            provider = audit_provider(self.provider),
+            image_provider = self.image_provider.map(|id| audit_provider(Some(id))),
+            result,
+            "global AI action"
+        );
+    }
+
+    async fn require_admin(&self, ctx: &HandlerCtx, socket: &SocketRef) -> Option<AuthUser> {
+        let user = ctx.require_user().await;
+        if user.as_ref().is_some_and(is_global_ai_admin) {
+            return user;
+        }
+        self.log(user.as_ref(), "denied");
+        socket.emit(constants::manager::UNAUTHORIZED, &"").ok();
+        None
+    }
 }
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
@@ -44,25 +87,38 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     // ---- SET_SETTINGS ----
     socket.on(constants::ai::SET_SETTINGS, {
         let ctx = ctx.clone();
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, TryData(payload): TryData<Value>| {
             let ctx = ctx.clone();
             tokio::spawn(async move {
-                let _user = match ctx.require_user().await {
-                    Some(user) if is_global_ai_admin(&user) => user,
-                    _ => {
-                        socket.emit(constants::manager::UNAUTHORIZED, &"").ok();
-                        return;
-                    }
+                let action = GlobalAiAction {
+                    action: constants::ai::SET_SETTINGS,
+                    provider: payload
+                        .as_ref()
+                        .ok()
+                        .and_then(|p| p["text"]["activeProvider"].as_str()),
+                    image_provider: payload
+                        .as_ref()
+                        .ok()
+                        .and_then(|p| p["image"]["activeProvider"].as_str()),
+                };
+                let Some(user) = action.require_admin(&ctx, &socket).await else {
+                    return;
+                };
+                let Ok(payload) = payload.as_ref() else {
+                    action.log(Some(&user), "invalid_payload");
+                    return;
                 };
 
                 // Validate payload
-                if let Err(err) = super::ai_validate::validate_set_settings(&payload) {
+                if let Err(err) = super::ai_validate::validate_set_settings(payload) {
+                    action.log(Some(&user), "invalid_payload");
                     socket.emit(constants::ai::ERROR, &err).ok();
                     return;
                 }
 
-                match super::ai_config::persist_ai_settings(&payload).await {
+                match super::ai_config::persist_ai_settings(payload).await {
                     Ok(_) => {
+                        action.log(Some(&user), "success");
                         socket.emit(constants::ai::SET_SETTINGS_SUCCESS, &"").ok();
                         socket
                             .emit(
@@ -72,6 +128,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                             .ok();
                     }
                     Err(e) => {
+                        action.log(Some(&user), "error");
                         socket.emit(constants::ai::ERROR, &e).ok();
                     }
                 }
@@ -82,21 +139,27 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     // ---- SET_KEY ----
     socket.on(constants::ai::SET_KEY, {
         let ctx = ctx.clone();
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, TryData(payload): TryData<Value>| {
             let ctx = ctx.clone();
             tokio::spawn(async move {
-                let _user = match ctx.require_admin().await {
-                    Some(user) => user,
-                    None => {
-                        socket.emit(constants::manager::UNAUTHORIZED, &"").ok();
-                        return;
-                    }
+                let action = GlobalAiAction {
+                    action: constants::ai::SET_KEY,
+                    provider: payload.as_ref().ok().and_then(|p| p["providerId"].as_str()),
+                    image_provider: None,
+                };
+                let Some(user) = action.require_admin(&ctx, &socket).await else {
+                    return;
+                };
+                let Ok(payload) = payload.as_ref() else {
+                    action.log(Some(&user), "invalid_payload");
+                    return;
                 };
 
                 // Validate and extract payload
-                let (provider_id, key) = match super::ai_validate::validate_set_key(&payload) {
+                let (provider_id, key) = match super::ai_validate::validate_set_key(payload) {
                     Ok(result) => result,
                     Err(err) => {
+                        action.log(Some(&user), "invalid_payload");
                         socket.emit(constants::ai::ERROR, &err).ok();
                         return;
                     }
@@ -104,6 +167,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
 
                 match super::ai_secrets::set_key(&provider_id, key) {
                     Ok(()) => {
+                        action.log(Some(&user), "success");
                         socket
                             .emit(
                                 constants::ai::SETTINGS,
@@ -112,6 +176,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                             .ok();
                     }
                     Err(e) => {
+                        action.log(Some(&user), "error");
                         socket.emit(constants::ai::ERROR, &e).ok();
                     }
                 }
@@ -122,22 +187,24 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     // ---- TEST_PROVIDER ----
     socket.on(constants::ai::TEST_PROVIDER, {
         let ctx = ctx.clone();
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, TryData(payload): TryData<Value>| {
             let ctx = ctx.clone();
             tokio::spawn(async move {
-                let _user = match ctx.require_user().await {
-                    Some(user) if is_global_ai_admin(&user) => user,
-                    _ => {
-                        socket.emit(constants::manager::UNAUTHORIZED, &"").ok();
-                        return;
-                    }
+                let action = GlobalAiAction {
+                    action: constants::ai::TEST_PROVIDER,
+                    provider: payload.as_ref().ok().and_then(|p| p["providerId"].as_str()),
+                    image_provider: None,
+                };
+                let Some(user) = action.require_admin(&ctx, &socket).await else {
+                    return;
+                };
+                let Ok(payload) = payload.as_ref() else {
+                    action.log(Some(&user), "invalid_payload");
+                    return;
                 };
 
-                if !super::ai_ratelimit::allow_text_gen(
-                    &ctx.client_id,
-                    constants::AI::TEXT_GEN_COOLDOWN_MS,
-                    constants::AI::TEXT_GEN_MAX_PER_SOCKET,
-                ) {
+                if !super::ai_ratelimit::allow_provider_test(user.user_id) {
+                    action.log(Some(&user), "rate_limited");
                     socket
                         .emit(
                             constants::ai::TEST_RESULT,
@@ -151,7 +218,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                 }
 
                 // Validate payload (emit TEST_RESULT on failure, not ERROR)
-                if let Err(err) = super::ai_validate::validate_test_provider(&payload) {
+                if let Err(err) = super::ai_validate::validate_test_provider(payload) {
+                    action.log(Some(&user), "invalid_payload");
                     socket
                         .emit(
                             constants::ai::TEST_RESULT,
@@ -164,17 +232,27 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                match super::ai_provider::generate_text(super::ai_provider::GenerateTextOptions {
-                    system: None,
-                    prompt: "ping".to_string(),
-                    json: false,
-                    max_tokens: Some(5),
-                    user_id: None,
-                    db_pool: None,
-                })
+                // The test uses the active provider; audit the same settings snapshot used for the call.
+                let settings = super::ai_config::get_ai_settings();
+                let action = GlobalAiAction {
+                    provider: settings["text"]["activeProvider"].as_str(),
+                    ..action
+                };
+                match super::ai_provider::generate_text_with_settings(
+                    &settings,
+                    super::ai_provider::GenerateTextOptions {
+                        system: None,
+                        prompt: "ping".to_string(),
+                        json: false,
+                        max_tokens: Some(5),
+                        user_id: None,
+                        db_pool: None,
+                    },
+                )
                 .await
                 {
                     Ok(_) => {
+                        action.log(Some(&user), "success");
                         socket
                             .emit(
                                 constants::ai::TEST_RESULT,
@@ -186,6 +264,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                             .ok();
                     }
                     Err(e) => {
+                        action.log(Some(&user), "error");
                         socket
                             .emit(
                                 constants::ai::TEST_RESULT,
@@ -456,12 +535,15 @@ mod tests {
 
     #[tokio::test]
     async fn p1_ai_events_reject_teacher_and_keep_settings() {
-        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use crate::socket::test_support::{
+            capture_logs, captured_logs, connect_with_role, empty_registry, AbortOnDrop,
+        };
         use razzoozle_protocol::constants::{ai, manager};
         use tokio::sync::Mutex;
 
         static LOCK: Mutex<()> = Mutex::const_new(());
         let _lock = LOCK.lock().await;
+        capture_logs();
         let file = SettingsFile::snapshot();
         let registry = empty_registry().await;
 
@@ -503,6 +585,21 @@ mod tests {
             "teacher reached the provider test: {teacher_test:?}"
         );
 
+        // A denied request must not log the supplied key or arbitrary provider text.
+        teacher
+            .emit(
+                ai::SET_KEY,
+                serde_json::json!({
+                    "providerId": "untrusted-provider-text", "key": "test-only-key-material"
+                }),
+            )
+            .await;
+        assert!(teacher
+            .poll_events()
+            .await
+            .iter()
+            .any(|(event, _)| event == manager::UNAUTHORIZED));
+
         let (admin, admin_socket, admin_ctx, admin_server) =
             connect_with_role(1, "admin", "p1-ai-admin", registry).await;
         let _admin_server = AbortOnDrop(admin_server);
@@ -518,6 +615,19 @@ mod tests {
             .all(|(event, _)| event != manager::UNAUTHORIZED));
         assert_eq!(std::fs::read(file.path).ok(), file.before);
 
+        // The unsafe provider ID makes set_key fail before it reads any key file.
+        admin
+            .emit(
+                ai::SET_KEY,
+                serde_json::json!({"providerId": "invalid/provider", "key": "test-only-key-material"}),
+            )
+            .await;
+        assert!(admin
+            .poll_events()
+            .await
+            .iter()
+            .any(|(event, _)| event == ai::ERROR));
+
         admin
             .emit(ai::TEST_PROVIDER, serde_json::json!({ "providerId": "" }))
             .await;
@@ -531,5 +641,62 @@ mod tests {
         assert!(admin_test
             .iter()
             .all(|(event, _)| event != manager::UNAUTHORIZED));
+
+        let logs = captured_logs();
+        let logged = |account_id, action, result| {
+            logs.lines()
+                .filter(|line| {
+                    line.contains("global AI action")
+                        && line.contains(&format!("account_id={account_id}"))
+                        && line.contains(&format!("action=\"{action}\""))
+                        && line.contains(&format!("result=\"{result}\""))
+                })
+                .count()
+        };
+        assert_eq!(logged(7, ai::SET_SETTINGS, "denied"), 1);
+        assert_eq!(logged(7, ai::SET_KEY, "denied"), 1);
+        assert_eq!(logged(7, ai::TEST_PROVIDER, "denied"), 1);
+        assert_eq!(logged(1, ai::SET_SETTINGS, "invalid_payload"), 1);
+        assert_eq!(logged(1, ai::SET_KEY, "error"), 1);
+        assert_eq!(logged(1, ai::TEST_PROVIDER, "invalid_payload"), 1);
+        assert!(logs.contains("provider=\"local\""));
+        assert!(logs.contains("provider=\"custom-sha256:"));
+        assert!(!logs.contains("untrusted-provider-text"));
+        assert!(!logs.contains("invalid/provider"));
+        assert!(!logs.contains("test-only-key-material"));
+    }
+
+    #[tokio::test]
+    async fn provider_test_limits_the_account_across_browsers() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use razzoozle_protocol::constants::ai;
+
+        let registry = empty_registry().await;
+        for (account_id, client_id, limited) in [
+            (83101, "na4-ai-first", false),
+            (83101, "na4-ai-second", true),
+            (83102, "na4-ai-first", false),
+        ] {
+            let (client, socket, ctx, server) =
+                connect_with_role(account_id, "admin", client_id, registry.clone()).await;
+            let _server = AbortOnDrop(server);
+            super::register(&socket, ctx);
+            // Exercise auth and the limiter without making a provider request.
+            client
+                .emit(ai::TEST_PROVIDER, serde_json::json!({ "providerId": "" }))
+                .await;
+            let events = client.poll_events().await;
+            let result = events
+                .iter()
+                .find(|(event, _)| event == ai::TEST_RESULT)
+                .unwrap();
+            assert_eq!(result.1["ok"], false);
+            let expected = if limited {
+                "errors:ai.rateLimited"
+            } else {
+                "providerId must be 1-40 chars"
+            };
+            assert_eq!(result.1["message"], expected);
+        }
     }
 }

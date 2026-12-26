@@ -1,6 +1,7 @@
 use axum::{
     extract::{ConnectInfo, Path, State},
-    http::{HeaderMap, StatusCode},
+    http::{header::RETRY_AFTER, HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
     Json,
 };
 use serde::{Deserialize, Serialize};
@@ -12,7 +13,7 @@ use super::{emoji_pin, json_error_response, AppState};
 use crate::db::users::AuthUser;
 use crate::state::{safe_asset_id, GameRegistry};
 
-/// Generated IDs have 12 characters.
+/// Upper bound for IDs in PIN checks, including previously issued IDs.
 const MAX_ASSIGNMENT_ID_LEN: usize = 64;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -179,7 +180,7 @@ pub async fn handle_create_assignment(
     // This ensures Bearer and X-Manager-Token work identically and prevents owner_id injection.
     let owner_id = Some(user.user_id);
 
-    let id = uuid::Uuid::new_v4().to_string().replace("-", "")[0..12].to_string();
+    let id = uuid::Uuid::new_v4().simple().to_string();
     let now = chrono::Utc::now().timestamp_millis();
     let assigned_at =
         chrono::DateTime::<chrono::Utc>::from_timestamp_millis(now).ok_or_else(|| {
@@ -350,10 +351,13 @@ pub async fn handle_validate_pin(
 }
 
 pub async fn handle_get_assignment(
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(id): Path<String>,
     State(state): State<AppState>,
-) -> Result<Json<Assignment>, (StatusCode, Json<serde_json::Value>)> {
-    safe_asset_id(&id).map_err(|e| json_error_response(StatusCode::BAD_REQUEST, e))?;
+) -> Result<Json<Assignment>, Response> {
+    safe_asset_id(&id)
+        .map_err(|e| json_error_response(StatusCode::BAD_REQUEST, e).into_response())?;
 
     let pool = match &state.db_pool {
         Some(p) => p,
@@ -361,19 +365,38 @@ pub async fn handle_get_assignment(
             return Err(json_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "database not configured",
-            ))
+            )
+            .into_response());
         }
     };
 
-    let (quiz_id, assigned_at, metadata) =
+    let assignment =
         sqlx::query_as::<_, (String, chrono::DateTime<chrono::Utc>, serde_json::Value)>(
             "SELECT quiz_id, assigned_at, metadata FROM assignments WHERE id = $1",
         )
         .bind(&id)
         .fetch_optional(pool)
         .await
-        .map_err(|e| super::json_internal_error("Database error", e))?
-        .ok_or_else(|| json_error_response(StatusCode::NOT_FOUND, "Assignment not found"))?;
+        .map_err(|e| super::json_internal_error("Database error", e).into_response())?;
+
+    let Some((quiz_id, assigned_at, metadata)) = assignment else {
+        // A school can open or reload a valid link from one shared address, even after misses.
+        let client = super::request_throttle_key(addr, &headers);
+        if let Err(wait_ms) = super::RATE_LIMITER.check_assignment_miss(&client) {
+            let retry_after = wait_ms.div_ceil(1000).max(1).to_string();
+            return Err((
+                [(RETRY_AFTER, retry_after)],
+                json_error_response(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "Too many assignment requests",
+                ),
+            )
+                .into_response());
+        }
+        return Err(
+            json_error_response(StatusCode::NOT_FOUND, "Assignment not found").into_response(),
+        );
+    };
 
     let created_at_ms = assigned_at.timestamp_millis();
 
@@ -850,11 +873,12 @@ mod tests {
             .await;
             answers.push((body, status, expected));
         }
-        let stored: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM assignments WHERE quiz_id = $1")
-            .bind(&quiz_id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+        let stored: Vec<String> =
+            sqlx::query_scalar("SELECT id FROM assignments WHERE quiz_id = $1")
+                .bind(&quiz_id)
+                .fetch_all(&pool)
+                .await
+                .unwrap();
 
         for cleanup in [
             "DELETE FROM assignments WHERE quiz_id = $1",
@@ -870,7 +894,10 @@ mod tests {
         for (body, status, expected) in answers {
             assert_eq!(status, expected, "{body}");
         }
-        assert_eq!(stored, 2);
+        assert_eq!(stored.len(), 2);
+        assert!(stored
+            .iter()
+            .all(|id| id.len() >= 24 && id.bytes().all(|b| b.is_ascii_hexdigit())));
     }
 
     async fn exhaust_pin_budget(app: &axum::Router, assignment: &str, ip: &str) -> i64 {

@@ -40,7 +40,7 @@ Die drei Dev-/Diagnose-Routengruppen im Router (`http/mod.rs` Zeilen `348–363`
    - Nutzen `authorize_observability(headers, query_token)` (`http/observability.rs` Zeilen `487–536`)
    - Ohne `RAZZOOLE_DEV=1` → `404` („not found“, Route bleibt verborgen)
    - Mit `RAZZOOLE_DEV=1` und gesetztem `DEV_API_KEY`: erfordert `Authorization: Bearer`, `X-Manager-Token` oder `?token=` (`subtle::ConstantTimeEq` in Zeile `479`)
-   - **Mit `RAZZOOLE_DEV=1` ohne konfigurierten `DEV_API_KEY`:** Zugriff im Dev-Modus offen (`http/observability.rs` Zeilen `492–495`)
+   - Mit `RAZZOOLE_DEV=1` und fehlendem oder leerem `DEV_API_KEY` → `401` („unauthorized“)
 
 3. **Log-Downloads (`GET /api/v1/observability/logs/server` und `/logs/client` → `http/logs.rs`):**
    - `handle_logs_server`: Server-seitige tracing-Logs (`SERVER_RING`, max 1000 Zeilen NDJSON)
