@@ -129,6 +129,18 @@ Ogni giocatore sceglie o genera un avatar prima di unirsi:
 <img src="docs/screenshots/avatar.webp" width="420" alt="Schermata di selezione avatar con opzioni di stile DiceBear e opzione di caricamento" />
 </div>
 
+### Compiti per una classe
+
+Assegna un quiz a una classe con una scadenza e un numero di tentativi. Gli alunni scelgono il loro nome, inseriscono il PIN di emoji e possono fermarsi e riprendere più tardi. Le soluzioni compaiono dopo la scadenza:
+
+<div align="center">
+
+| Alunno | Docente |
+| :---: | :---: |
+| <img src="docs/screenshots/assignment-child.webp" width="240" alt="Elenco dei nomi e PIN di emoji su un telefono" /> | <img src="docs/screenshots/assignment-report.webp" width="480" alt="Risultati di un compito con stato e punteggio di ogni alunno" /> |
+
+</div>
+
 ---
 
 ## Cabina di temi dell'host

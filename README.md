@@ -85,7 +85,7 @@ Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket
 | 📺 | **Beamer kiosk + restart recovery** — `/display` & `/satellite` projector views, low-latency mode, automatic game-state and result-outbox checkpoints, reconnect grace (`10 s`), and an MCP server for AI-tool control. |
 | 🎛️ | **Unified manager console** — a redesigned manager UI with a row-based system, multi-select actions, bulk operations, and consistent controls across all `17` built-in management tabs. |
 
-Release 8.3 recorded **6,884 passing tests** (5,106 web, 247 common, and 1,531 in the default Rust workspace run). Another 1,622 layout checks and 239 end-to-end tests run in Chromium, and PostgreSQL integration tests run separately under `rust/gate.sh`.
+Release 9 recorded **7,041 passing tests** (5,240 web, 293 common, and 1,508 in the default Rust workspace run). Another 1,646 layout checks and 251 end-to-end tests run in Chromium, and PostgreSQL integration tests run separately under `rust/gate.sh`.
 
 Server safeguards include path-traversal allowlisting, caps of 100 active games and 200 players per game, rate limits of 1,200 solo requests per minute per throttle key and 60 game creations per hour per account, login and PIN throttles, and server-issued host tokens. The Docker image includes a liveness check (`rust/Dockerfile`). Historically load-tested to **600 concurrent players**.
 
@@ -125,6 +125,18 @@ Each player chooses or generates an avatar before joining:
 
 <div align="center">
 <img src="docs/screenshots/avatar.webp" width="420" alt="Avatar selection screen with DiceBear style options and upload option" />
+</div>
+
+### Class assignments
+
+Hand out a quiz to a class with a due date and a number of attempts. Children pick their name, enter their emoji PIN, and can stop and go on later. Solutions appear after the deadline:
+
+<div align="center">
+
+| Child | Teacher |
+| :---: | :---: |
+| <img src="docs/screenshots/assignment-child.webp" width="240" alt="Name list and emoji PIN on a phone" /> | <img src="docs/screenshots/assignment-report.webp" width="480" alt="Assignment results with the state and score of each child" /> |
+
 </div>
 
 ---

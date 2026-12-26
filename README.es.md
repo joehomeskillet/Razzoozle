@@ -129,6 +129,18 @@ Cada jugador elige o genera un avatar antes de unirse:
 <img src="docs/screenshots/avatar.webp" width="420" alt="Pantalla de selección de avatar con opciones de estilo DiceBear y opción de carga" />
 </div>
 
+### Tareas para una clase
+
+Asigna un cuestionario a una clase con fecha de entrega y número de intentos. Los alumnos eligen su nombre, escriben su PIN de emojis y pueden parar y seguir más tarde. Las soluciones aparecen después del plazo:
+
+<div align="center">
+
+| Alumno | Docente |
+| :---: | :---: |
+| <img src="docs/screenshots/assignment-child.webp" width="240" alt="Lista de nombres y PIN de emojis en un teléfono" /> | <img src="docs/screenshots/assignment-report.webp" width="480" alt="Resultados de una tarea con el estado y la puntuación de cada alumno" /> |
+
+</div>
+
 ---
 
 ## Cabina de temas del moderador

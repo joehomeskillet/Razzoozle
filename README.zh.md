@@ -129,6 +129,18 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 <img src="docs/screenshots/avatar.webp" width="420" alt="头像选择屏幕，显示 DiceBear 风格选项和上传选项" />
 </div>
 
+### 班级作业
+
+把测验布置给班级，并设置截止时间和尝试次数。学生选择自己的名字，输入表情 PIN，可以中途停下，稍后继续。截止后显示答案：
+
+<div align="center">
+
+| 学生 | 教师 |
+| :---: | :---: |
+| <img src="docs/screenshots/assignment-child.webp" width="240" alt="手机上的姓名列表和表情 PIN" /> | <img src="docs/screenshots/assignment-report.webp" width="480" alt="作业结果，显示每名学生的状态和得分" /> |
+
+</div>
+
 ---
 
 ## 主持人主题控制舱
