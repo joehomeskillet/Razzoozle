@@ -100,3 +100,22 @@ it("leaves with the auto mode and starts over when it is switched on again", () 
   render(<HostPage />)
   expect(progress()["aria-valuenow"]).toBe(100)
 })
+
+it("counts the whole wait after a pause when the auto mode is switched off and on", () => {
+  // Paused with two seconds left. The server resumes those, but starts five new ones.
+  session.status = { name: STATUS.SHOW_LEADERBOARD, data: { autoAdvanceMs: 2000 } }
+  render(<HostPage />)
+  expect(bar().style.animationDuration).toBe("2000ms")
+  session.auto = false
+  render(<HostPage />)
+  session.auto = true
+  render(<HostPage />)
+  expect(bar().style.animationDuration).toBe("5000ms")
+
+  // The next screen brings its own time again.
+  session.status = { name: STATUS.PAUSED, data: {} }
+  render(<HostPage />)
+  session.status = { name: STATUS.SHOW_LEADERBOARD, data: { autoAdvanceMs: 3000 } }
+  render(<HostPage />)
+  expect(bar().style.animationDuration).toBe("3000ms")
+})

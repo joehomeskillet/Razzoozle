@@ -22,7 +22,7 @@ import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { isKeyOf } from "@razzoozle/web/features/game/utils/constants"
 import { MANAGER_SKIP_EVENTS } from "@razzoozle/web/features/game/utils/presenterStates"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react"
+import { useCallback, useContext, useEffect, useRef, useState, type MouseEvent } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -94,6 +94,18 @@ const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
       </div>
     </div>
   )
+}
+
+/** What the server waits in the ranking from the moment the auto mode is switched on there. */
+const RANKING_WAIT_MS = 5_000
+
+/** The countdown belongs to the auto mode. Switched on within the ranking, the whole wait starts over. */
+const AutoAdvance = ({ ms, ranking }: { ms: number | undefined; ranking: boolean }) => {
+  const autoOn = useContext(AutoModeContext)
+  const [wasOff, setWasOff] = useState(!autoOn)
+  if (!autoOn && !wasOff) setWasOff(true)
+
+  return autoOn && <AutoAdvanceCountdown ms={wasOff && ranking ? RANKING_WAIT_MS : ms} />
 }
 
 const SESSION_CHECK_TIMEOUT_MS = 5_000
@@ -402,9 +414,11 @@ const ManagerGamePage = () => {
         }
         manager
       >
-        <AutoModeContext.Consumer>
-          {(autoOn) => autoOn && <AutoAdvanceCountdown key={status.name} ms={autoAdvanceMs} />}
-        </AutoModeContext.Consumer>
+        <AutoAdvance
+          key={status.name}
+          ms={autoAdvanceMs}
+          ranking={status.name === STATUS.SHOW_LEADERBOARD && !experienceTransition}
+        />
         {/* WP #1357: SHOW_ROUND_RECAP is a manager-only interstitial that must render
             CurrentComponent (recap page) even when experienceTransition exists. */}
         {status?.name === STATUS.SHOW_ROUND_RECAP ? (
