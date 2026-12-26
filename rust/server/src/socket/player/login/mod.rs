@@ -34,6 +34,40 @@ const SERVER_BUSY: &str = "errors:game.serverBusy";
 /// Shared by both database reads of a login. The client gives up after 8 s.
 const LOGIN_DB_BUDGET: Duration = Duration::from_secs(6);
 
+pub(super) fn assign_team_if_needed(game: &mut Game, socket_id: &str) -> Option<&'static str> {
+    let pos = game.players.iter().position(|p| p.id == socket_id)?;
+    let started = game.engine.phase != GamePhase::ShowRoom;
+    if !should_auto_assign_team(
+        game.selected_modes.team_mode.unwrap_or(false),
+        game.players[pos].team_id.is_some(),
+        game.selected_modes.team_assignment == razzoozle_protocol::game::TeamAssignment::Auto,
+        matches!(
+            game.selected_modes.experience_mode,
+            Some(razzoozle_protocol::game::ExperienceMode::PyramidClimb)
+                | Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle)
+        ),
+        started,
+    ) {
+        return None;
+    }
+    let counts: Vec<_> = game
+        .players
+        .iter()
+        .filter(|p| p.id != socket_id)
+        .map(|p| (p.connected, p.team_id.as_deref()))
+        .collect();
+    let team = if started {
+        balance_teams::assign_late_join_team(&counts, &mut game.starting_teams)?
+    } else {
+        balance_teams::smallest_team(&counts)
+    };
+    game.players[pos].team_id = Some(team.to_owned());
+    if let Some(p) = game.engine.players.iter_mut().find(|p| p.id == socket_id) {
+        p.team_id = Some(team.to_owned());
+    }
+    Some(team)
+}
+
 fn resume_free_text_slot(
     game: &mut Game,
     client_id: &str,
@@ -463,45 +497,8 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                         player.identifier_hash = Some(sid_str);
                                     }
 
-                                    let game_already_started = game.engine.phase != GamePhase::ShowRoom;
-                                    let assigned_team = if should_auto_assign_team(
-                                        game.selected_modes.team_mode.unwrap_or(false),
-                                        player.team_id.is_some(),
-                                        game.selected_modes.team_assignment
-                                            == razzoozle_protocol::game::TeamAssignment::Auto,
-                                        matches!(
-                                            game.selected_modes.experience_mode,
-                                            Some(razzoozle_protocol::game::ExperienceMode::PyramidClimb)
-                                                | Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle)
-                                        ),
-                                        game_already_started,
-                                    ) {
-                                        let game = &mut *game;
-                                        let counts: Vec<(bool, Option<&str>)> = game
-                                            .players
-                                            .iter()
-                                            .filter(|p| p.id != player.id)
-                                            .map(|p| (p.connected, p.team_id.as_deref()))
-                                            .collect();
-                                        if game_already_started {
-                                            balance_teams::assign_late_join_team(&counts, &mut game.starting_teams)
-                                        } else {
-                                            Some(balance_teams::smallest_team(&counts))
-                                        }
-                                    } else {
-                                        None
-                                    };
-                                    if let Some(team) = assigned_team {
-                                        let team = team.to_string();
-                                        if let Some(p) =
-                                            game.players.iter_mut().find(|p| p.id == player.id)
-                                        {
-                                            p.team_id = Some(team.clone());
-                                        }
-                                        if let Some(p) = game.engine.players.iter_mut().find(|p| p.id == player.id) {
-                                            p.team_id = Some(team.clone());
-                                        }
-                                        player.team_id = Some(team);
+                                    if let Some(team) = assign_team_if_needed(&mut game, &player.id) {
+                                        player.team_id = Some(team.to_owned());
                                     }
 
                                     let game_id = game.game_id.clone();

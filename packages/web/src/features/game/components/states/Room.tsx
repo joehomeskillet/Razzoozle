@@ -205,6 +205,7 @@ const Room = ({ data, controls = true }: Props) => {
       placesRef.current.set(id, place)
     }
     setPlayerList((prev) => prev.map((p) => p.id === oldId ? { ...p, id } : p))
+    setKickTarget((target) => target?.id === oldId ? { ...target, id } : target)
   })
 
   const kickPlayer = (playerId: string) => {

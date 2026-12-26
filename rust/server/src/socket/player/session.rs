@@ -9,6 +9,7 @@ use crate::socket::manager::game_flow::deep_sea_display::player_status_for_recon
 use crate::socket::manager::game_flow::pyramid_display::player_status_for_reconnect as pyramid_status_for_reconnect;
 use crate::socket::status_emit::build_player_finale_replay;
 use crate::socket::SocketOps;
+use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::player::{GameUpdateQuestion, PlayerReconnectInfo, PlayerSuccessReconnect};
 use serde_json;
@@ -484,6 +485,12 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                 {
                                     game.engine.players[engine_pos].id = socket_id.clone();
                                     game.engine.players[engine_pos].connected = true;
+                                }
+                                if !matches!(
+                                    game.engine.phase,
+                                    GamePhase::ShowRoom | GamePhase::Finished
+                                ) {
+                                    super::login::assign_team_if_needed(&mut game, &socket_id);
                                 }
 
                                 // Game-scoped: re-key cached SHOW_RESULT so setAuto
@@ -1311,6 +1318,101 @@ mod tests {
 
             server.abort();
         }
+    }
+
+    #[tokio::test]
+    async fn r92a_teamless_child_reconnects_into_the_smaller_starting_team() {
+        use crate::socket::test_support::{empty_registry, AbortOnDrop};
+        use razzoozle_protocol::status::ScoringMode;
+        use serde_json::json;
+
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let _server = AbortOnDrop(server);
+        let registry = empty_registry().await;
+        let (game_id, game_ref) = {
+            let mut reg = registry.write().await;
+            reg.reload_quizzes(std::collections::HashMap::from([(
+                "q".into(),
+                QuizFixture::load().unwrap(),
+            )]));
+            let (id, _, _) = reg
+                .create_game(
+                    "host".into(),
+                    Some("q".into()),
+                    "host".into(),
+                    None,
+                    false,
+                    json!(null),
+                    None,
+                )
+                .unwrap();
+            let game_ref = reg.get_game_by_id(&id).unwrap();
+            (id, game_ref)
+        };
+        let token = {
+            let mut game = game_ref.lock().unwrap();
+            let game = &mut *game;
+            game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+            game.starting_teams = [true, true, false, false];
+            for (name, team) in [
+                ("Ada", None),
+                ("Red1", Some("red")),
+                ("Red2", Some("red")),
+                ("Blue", Some("blue")),
+            ] {
+                game.add_player(name.into(), name.into(), name.into(), None)
+                    .unwrap();
+                for players in [&mut game.players, &mut game.engine.players] {
+                    let player = players.last_mut().unwrap();
+                    player.connected = team.is_some();
+                    player.team_id = team.map(str::to_owned);
+                }
+            }
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            game.players[0].player_token.clone().unwrap()
+        };
+        register_reconnect(
+            &socket,
+            crate::socket::HandlerCtx {
+                registry,
+                io,
+                client_id: "Ada".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+        client
+            .emit(
+                constants::player::RECONNECT,
+                json!({ "gameId": game_id, "playerToken": token }),
+            )
+            .await;
+        let (_, payload) = client
+            .poll_events()
+            .await
+            .into_iter()
+            .find(|(event, _)| event == constants::player::SUCCESS_RECONNECT)
+            .expect("reconnected child gets their team");
+        assert_eq!(payload["player"]["teamId"], "blue");
+
+        let mut game = game_ref.lock().unwrap();
+        game.engine
+            .record_answer("Ada", Some(1), None, None)
+            .unwrap();
+        game.engine.reveal(ScoringMode::Accuracy).unwrap();
+        let standings = razzoozle_engine::team_vote::compute_team_standings(&game.engine.players);
+        assert_eq!(
+            standings
+                .iter()
+                .find(|team| team.team_id == "blue")
+                .unwrap()
+                .points,
+            1100
+        );
     }
 
     /// A child who reloads during a Flower Battle vote gets the offer of their

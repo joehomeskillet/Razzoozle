@@ -313,6 +313,8 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
     snapshot["playerIdentifierHashes"] = serde_json::json!(identifier_hashes);
     if let Some(window) = game.answer_window() {
         snapshot["answerWindow"] = serde_json::json!(window);
+        snapshot["answerTimeAdjustmentSecs"] =
+            serde_json::json!(game.engine.answer_time_adjustment_secs);
         snapshot["windowParticipants"] = serde_json::json!(game.window_participants());
     }
     // Last status the displays received, for late display joins.
@@ -890,9 +892,39 @@ fn game_from_snapshot_with_version(
         .get("answerWindow")
         .and_then(|window| AnswerWindow::deserialize(window).ok())
         .or_else(|| answer_window_of_older_snapshot(snap, &engine, saved_at_ms));
-    if answer_window.is_some_and(|window| window.remaining_ms <= 0) {
-        // Time was up, only the reveal was missing (FlowerBattle target vote).
-        engine.phase = GamePhase::SelectAnswer;
+    if let Some(window) = answer_window {
+        engine.answer_time_adjustment_secs = snap
+            .get("answerTimeAdjustmentSecs")
+            .and_then(serde_json::Value::as_i64)
+            .or_else(|| {
+                let question_ms = i64::from(
+                    engine
+                        .quiz
+                        .questions
+                        .get(engine.current_question_index)?
+                        .time,
+                ) * 1000;
+                let deadline = snap
+                    .get("answerDeadlineAtServerMs")?
+                    .as_i64()
+                    .filter(|&ms| ms > 0)?;
+                let start = snap
+                    .pointer("/lastManagerStatus/data/questionStartAtServerMs")?
+                    .as_i64()
+                    .filter(|&ms| ms > 0)?;
+                Some(
+                    deadline
+                        .saturating_sub(start)
+                        .saturating_sub(window.extra_ms)
+                        .saturating_sub(question_ms)
+                        / 1000,
+                )
+            })
+            .unwrap_or(0);
+        if window.remaining_ms <= 0 {
+            // Time was up, only the reveal was missing (FlowerBattle target vote).
+            engine.phase = GamePhase::SelectAnswer;
+        }
     }
 
     // W1-1 Fix: Restore recap_stats (per-player statistics collected across all questions)
@@ -1090,6 +1122,7 @@ fn game_from_snapshot_with_version(
         ),
         deadline_ms: 0,
         deadline_instant: None,
+        removal_signal: Some(tokio::sync::watch::Sender::new(())),
         question_start_at_server_ms: 0,
         interrupted_question: answer_window.filter(|window| window.remaining_ms > 0),
         window_participants,

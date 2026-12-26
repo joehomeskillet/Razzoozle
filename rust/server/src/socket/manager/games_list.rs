@@ -1125,4 +1125,95 @@ mod tests {
         assert_reset(&clients[0], "errors:game.expired", &game_id).await;
         assert!(registry.read().await.get_game_by_id(&game_id).is_none());
     }
+
+    #[tokio::test]
+    async fn r92a_ended_question_cannot_overwrite_the_next_lobby() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use constants::{game, manager};
+        use std::time::Duration;
+
+        let registry = empty_registry().await;
+        let mut quiz = crate::state::QuizFixture::load().unwrap();
+        quiz.questions[0].time = 12;
+        registry
+            .write()
+            .await
+            .reload_quizzes(std::collections::HashMap::from([("q".into(), quiz)]));
+        let (client, socket, ctx, server) =
+            connect_with_role(7, "lehrkraft", "host-browser", registry.clone()).await;
+        let _server = AbortOnDrop(server);
+        let io = ctx.io.clone();
+        crate::socket::game::register(&socket, ctx.clone());
+        register(&socket, ctx);
+
+        client.emit(game::CREATE, json!("q")).await;
+        let created = wait_for(&client, manager::GAME_CREATED).await;
+        let first = created["gameId"].as_str().unwrap().to_owned();
+        let game_ref = registry.read().await.get_game_by_id(&first).unwrap();
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.add_player("child-socket".into(), "child".into(), "Ada".into(), None)
+                .unwrap();
+            game.engine.start().unwrap();
+        }
+
+        tokio::time::pause();
+        let mut lifecycle = tokio::spawn(crate::socket::lifecycle::run_game_lifecycle(
+            io,
+            registry.clone(),
+            first.clone(),
+        ));
+        tokio::time::sleep(Duration::from_secs(7)).await;
+        assert_eq!(
+            game_ref.lock().unwrap().engine.phase,
+            GamePhase::SelectAnswer
+        );
+        tokio::time::resume();
+        client
+            .emit(manager::END_GAME, json!({ "gameId": first }))
+            .await;
+        assert_reset(&client, "errors:game.managerDisconnected", &first).await;
+
+        tokio::time::pause();
+        let stopped = tokio::time::timeout(Duration::from_millis(100), &mut lifecycle).await;
+        tokio::time::resume();
+        client.emit(game::CREATE, json!("q")).await;
+        let created = wait_for(&client, manager::GAME_CREATED).await;
+        let second = created["gameId"].as_str().unwrap();
+        assert_ne!(second, first);
+        tokio::time::pause();
+        tokio::time::sleep(Duration::from_secs(12)).await;
+        tokio::time::resume();
+        socket.emit("r92a:probe", &true).unwrap();
+        loop {
+            let events = client.poll_events().await;
+            assert!(
+                !events.iter().any(|(event, _)| event == game::STATUS),
+                "the old game sent a status to the new lobby: {events:?}"
+            );
+            if events.iter().any(|(event, _)| event == "r92a:probe") {
+                break;
+            }
+        }
+        assert_eq!(
+            game_ref.lock().unwrap().engine.phase,
+            GamePhase::SelectAnswer,
+            "the ended question was revealed after the new lobby opened"
+        );
+        assert_eq!(
+            registry
+                .read()
+                .await
+                .get_game_by_id(second)
+                .unwrap()
+                .lock()
+                .unwrap()
+                .engine
+                .phase,
+            GamePhase::ShowRoom
+        );
+        stopped
+            .expect("END_GAME must wake the current wait")
+            .unwrap();
+    }
 }
