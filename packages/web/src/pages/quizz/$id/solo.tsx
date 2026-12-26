@@ -32,7 +32,7 @@ import { useEffect, useRef, useState } from "react"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import { useTranslation } from "react-i18next"
 import Button from "@razzoozle/web/components/Button"
-import Loader from "@razzoozle/web/components/Loader"
+import LoadingScreen from "@razzoozle/web/components/LoadingScreen"
 import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
 import SoloMessageCard from "@razzoozle/web/features/game/components/solo/SoloMessageCard"
 import NameScreen from "@razzoozle/web/features/game/components/solo/SoloNameScreen"
@@ -207,18 +207,14 @@ const SoloPlayPage = () => {
 
   // ---- Loading ----
   if (phase === "idle" || phase === "loading") {
-    return (
-      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream">
-        <Loader className="h-20" />
-        <p className="text-xl font-bold text-[color:var(--color-field-ink)]">{t("common:connecting")}</p>
-      </section>
-    )
+    return <LoadingScreen text={t("common:connecting")} />
   }
 
   const studyAction = studyAllowed && quizzId === id && !correctName ? (
     <Button
       type="button"
       variant="stage"
+      size="lg"
       disabled={isSubmittingScore}
       onClick={() => void navigate({ to: "/quizz/$id/study", params: { id } })}
     >
@@ -253,14 +249,14 @@ const SoloPlayPage = () => {
     }
 
     return (
-      <div className="flex h-dvh flex-col bg-field-cream">
+      <div className="flex h-dvh flex-col">
         {submitErrorContent && (
           // Starts below the two-line connection notice at the top of the screen.
           <div className="w-full px-4 pt-24">
             <div
               role="alert"
               data-testid="solo-score-submit-error"
-              className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-2xl border border-state-wrong bg-status-offline-bg px-4 py-3 text-status-offline-text shadow-sm sm:flex-row sm:items-center sm:justify-between"
+              className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-theme border border-state-wrong bg-status-offline-bg px-4 py-3 text-status-offline-text shadow-flat sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="text-left">
                 <p className="font-bold">{t(submitErrorContent.titleKey)}</p>
@@ -270,8 +266,7 @@ const SoloPlayPage = () => {
                 <Button
                   data-testid="solo-score-retry"
                   type="button"
-                  variant="secondary"
-                  size="md"
+                  variant="stage"
                   disabled={isSubmittingScore}
                   onClick={() => {
                     void finishGame(id)

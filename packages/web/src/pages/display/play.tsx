@@ -5,7 +5,7 @@ import {
 } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import { getCustomAppTitle } from "@razzoozle/common/types/theme"
-import Button from "@razzoozle/web/components/Button"
+import Button, { buttonClass } from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import PinInput from "@razzoozle/web/components/PinInput"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
@@ -352,7 +352,7 @@ const DisplayPlayPage = () => {
         </p>
         <a
           href="/display"
-          className="bg-brand-primary text-primary-contrast-text inline-flex min-h-11 items-center justify-center rounded-[var(--radius-theme)] px-5 py-3 text-[2.6vh] font-bold shadow-[var(--shadow-flat)] transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-brand-primary focus-visible:outline-2 focus-visible:outline-offset-2"
+          className={buttonClass("primary", "lg", "text-[2.6vh]")}
         >
           {t("display:pairAgain")}
         </a>
@@ -399,7 +399,7 @@ const DisplayPlayPage = () => {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] text-center">
         <Loader className="h-[12vh]" />
-        <p className="text-[3vh] font-bold text-[color:var(--color-field-ink)]/80">
+        <p className="text-stage-value font-bold text-field-ink">
           {t("display:waitingForGame", {
             defaultValue: "Waiting for the game to start…",
           })}

@@ -171,6 +171,8 @@ Use `Button` for `primary`, `secondary` (console), `stage` (game), `ghost` and `
 | `lg` | `min-h-12 px-6 py-2 text-lg` |
 | `icon` | `size-11 p-0` and an accessible name |
 
+A link that looks like a button stays a link and takes its classes from `buttonClass(variant, size)`. Each view has one `primary` action, buttons in a group share one size.
+
 **Cards and spacing**
 
 - Stage and editor `Card` uses `flex flex-col gap-4 rounded-theme border border-hairline bg-surface p-4 shadow-flat`. On stage use `text-game-fg`.
@@ -187,7 +189,9 @@ Use `Button` for `primary`, `secondary` (console), `stage` (game), `ghost` and `
 
 **Dialogs and popovers** use `rounded-theme shadow-flat`. Dialogs use a fixed `bg-black/40` scrim, `p-6`, 1rem side clearance, `max-h-dvh` with the Chrome 100 fallback, and `console-scroll overflow-y-auto`. Leave 24px before the `flex flex-wrap justify-end gap-2` footer.
 
-**Leaderboard row** — `flex items-center justify-between px-4 py-2 rounded-theme bg-surface border border-hairline text-game-fg tabular-nums`. Rank deltas use the `--rank-up` and `--rank-down` tokens.
+**Loading screen** — `LoadingScreen` fills the page while a connection, a quiz or a score is on its way: loader `h-20`, text `text-xl font-bold`, from `lg` `text-stage-value`. Do not draw a second one.
+
+**Leaderboard row** — `flex items-center justify-between px-4 py-2 rounded-theme bg-surface border border-hairline text-game-fg tabular-nums`. A player's own row has `border-2 border-field-ink` instead, without a fill or a star. Rank deltas use the `--rank-up` and `--rank-down` tokens.
 
 **Tier badge** — `inline-flex px-2 py-0.5 rounded-full text-sm` + fill per §3 tier token: bronze → `text-white`; silver / gold / diamant → `text-answer-text` (ink, **never white**).
 
@@ -684,7 +688,7 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 ### Dialogs of the Host
 
 - All of them use the surface card and scrim from §3·B, `text-field-ink`, and the shared `Button`: `stage` to cancel, `danger` to remove or end.
-- The display status panel uses the same viewport height limit as the pairing panel and scrolls internally. On the pairing screen, the app title and fullscreen control share a header. The pairing content scrolls between this header and the waiting message when space runs out.
+- The display status panel uses the same viewport height limit as the pairing panel and scrolls internally. On the pairing screen, the app title and fullscreen control share a header. The pairing content scrolls between this header and the waiting message when space runs out. The address and the waiting message use `text-stage-label` in full ink. The pairing code gives back the letter spacing after its last letter, so it stands in the middle.
 
 ### Recaps
 
@@ -752,7 +756,8 @@ Player-facing game views use the same stage tokens and guardrails as the Present
 - Join form text (`Username`, `PlayerNameSelect`, `EmojiPinInput`): `text-field-ink`, hints and placeholders `text-field-ink/70`, hover and active row `bg-field-cream`. A chosen class name stands in full above the search field; the join button only says «join» (`game:classJoin.submit` in both forms) and points at that line with `aria-describedby`. Choosing a name focuses the first empty PIN field and leaves the emoji picker closed. An empty class list shows one `role="status"` line and no controls; a search without a hit keeps the search field. With two fields both labels are visible. Only errors about the name set `aria-invalid` and sit under the name; every other error sits before the button.
 - **Solo result.** The footer button names what comes next: `game:solo.next`, on the last question `game:solo.finish` («Zum Ergebnis») or `game:solo.finishAssignment`. It does not move; the celebration belongs to `ScoreToast`. On phones the finished screen shows the quiz title at `text-xl`, below the weight of the score. An empty leaderboard says «no results» only after the server answered: it reads `common:loading` while the score is on its way and is left out after a failed submission. The result stays after a reload or a visit to the study or trophy page until «Nochmal spielen»; leaving a running round keeps it too. Unanswered questions get their own tile, and the rate then takes the full row, so no tile stands alone.
 - **Solo verdict.** When the answer is checked, verdict and solution scroll into view above the action row (`SoloAnswers`, `scrollIntoView` with `block: "nearest"`). Colour never carries the verdict alone: solo and assignments name it in `ScoreToast`, practice in the `solo-note` line, which holds its place from the start so the answers do not move. A slider value inside the tolerance is right, and the card still names the exact one. A missed pin shows the right zones, and the line above the picture says so.
-- **Solo messages.** Load errors and the study lock use `SoloMessageCard`: the message, then the primary way on (`common:offlinePage.retry` or `game:study.checkAgain`), then the `stage` button.
+- **Solo messages.** Load errors and the study lock use `SoloMessageCard`: the message, then the primary way on (`common:offlinePage.retry` or `game:study.checkAgain`), then the `stage` button. When an assignment could not be handed in, sending it again is the primary action.
+- **Shared result (`/r/:id`).** The three podium columns use the same type. Steps and medals show the rank, so shared places look alike.
 - The emoji picker focuses its search on opening, except when a slot is tapped on a touch screen (`pointer: coarse`): the keyboard would cover the symbols. When its data arrives, it scrolls into view only while focus remains inside or on a slot. The keyboard-active emoji keeps an inset `outline-field-ink` even when the pointer hovers over another symbol.
 
 ### Critical Prohibition: No Console or Presenter Cross-Leakage

@@ -190,9 +190,9 @@ it("renders the same rank and podium height for a four-way tie in a legacy share
     await renderDom(<SharePage id={result.id} />)
     await fire(EVENTS.RESULTS.SHARED_DATA, result)
 
-    // The primary fill follows the theme and may be light.
+    // One main action per page. Its fill follows the theme and may be light.
     const primary = findAll((props) => props.className?.includes?.("bg-brand-primary"))
-    expect(primary).toHaveLength(2)
+    expect(primary.map(({ href }) => href)).toEqual(["/"])
     for (const { className } of primary) expect(className).toContain("text-primary-contrast-text")
 
     expect(findAll(({ children }) => children === 1)).toHaveLength(3)

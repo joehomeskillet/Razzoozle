@@ -671,7 +671,7 @@ const Room = ({ data, controls = true }: Props) => {
             }}
             className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
           >
-            <AlertDialog.Title className="text-xl font-bold">
+            <AlertDialog.Title className="text-lg font-semibold">
               {t("manager:kickPlayer.title")}
             </AlertDialog.Title>
             <AlertDialog.Description className="mt-2 text-field-ink/70">

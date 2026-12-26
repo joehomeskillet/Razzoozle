@@ -22,10 +22,10 @@ const TrophiesPage = () => {
               event.preventDefault()
               window.history.back()
             }}
-            className="text-primary-readable focus-visible:ring-primary/40 mt-6 mb-2 inline-flex min-h-11 items-center gap-1 rounded text-sm font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
+            className="text-primary-readable mt-6 mb-2 inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold hover:underline"
             aria-label={t("common:back", "Zurück")}
           >
-            <ArrowLeft className="size-4" aria-hidden />
+            <ArrowLeft className="size-5" aria-hidden />
             {t("common:back", "Zurück")}
           </a>
           <TrophyGallery />

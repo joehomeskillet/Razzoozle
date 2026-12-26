@@ -36,7 +36,7 @@ const SoloFooterControls = ({
         title={t("game:solo.autoNextTitle", {
           defaultValue: "Automatisch zur nächsten Frage",
         })}
-        className="flex min-h-11 min-w-11 items-center gap-2 rounded-lg px-2 py-1 text-left text-sm font-semibold text-field-ink transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="flex min-h-11 min-w-11 items-center gap-2 rounded-lg px-2 py-1 text-left text-sm font-semibold text-field-ink transition-colors hover:bg-field-cream"
       >
         <span
           aria-hidden="true"

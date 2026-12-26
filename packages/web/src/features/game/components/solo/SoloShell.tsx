@@ -64,7 +64,7 @@ const SoloShell = ({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ duration: 0.3 }}
-                className="flex min-h-11 items-center rounded-lg border border-[var(--border-hairline)] bg-white px-4 text-lg font-bold text-[color:var(--color-field-ink)] shadow-sm"
+                className="flex min-h-11 items-center rounded-lg border border-hairline bg-surface px-4 text-lg font-bold text-field-ink tabular-nums shadow-flat"
               >
                 {`${questionCurrent} / ${questionTotal}`}
               </motion.div>

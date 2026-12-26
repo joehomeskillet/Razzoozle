@@ -230,7 +230,7 @@ const PinInput = ({
           onKeyDown={handleKeyDown(i)}
           onPaste={handlePaste}
           className={clsx(
-            "focus:border-primary focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/40 min-h-11 w-11 min-w-0 flex-1 rounded-lg border-2 p-2 text-center text-lg font-semibold tabular-nums slashed-zero outline-none focus-visible:outline-none",
+            "min-h-11 w-11 min-w-0 flex-1 rounded-lg border-2 p-2 text-center text-lg font-semibold tabular-nums slashed-zero",
             allSelected && digit
               ? "border-primary bg-accent-tint"
               : "border-hairline",

@@ -681,7 +681,7 @@ for (const viewport of [...PHONES, TABLET, { width: 1280, height: 720 }, LAPTOP,
     await expect(code).toBeInViewport({ ratio: 1 })
     const qr = page.locator("svg[viewBox^='0 0 320']")
     await expect(qr).toBeVisible()
-    const frame = await box(qr.locator("xpath=ancestor::div[contains(@class, 'bg-white')][1]"))
+    const frame = await box(qr.locator("xpath=ancestor::div[contains(@class, 'bg-surface')][1]"))
     const drawn = await box(qr)
     // The same white margin on both sides, on every screen.
     expect(Math.abs(drawn.x - frame.x - (frame.right - drawn.right))).toBeLessThan(2)
@@ -693,6 +693,9 @@ for (const viewport of [...PHONES, TABLET, { width: 1280, height: 720 }, LAPTOP,
     expect(card.right).toBeLessThanOrEqual(viewport.width)
     expect(text.x).toBeGreaterThanOrEqual(card.x)
     expect(text.right).toBeLessThanOrEqual(card.right)
+    // The letters stand in the middle, without the spacing after the last one.
+    const spacing = await code.evaluate((el) => parseFloat(getComputedStyle(el).letterSpacing))
+    expect(Math.abs(text.x - card.x - (card.right - (text.right - spacing)))).toBeLessThan(2)
 
     const title = page.getByRole("heading", { level: 1 })
     if (viewport.width < viewport.height) await expect(title).toHaveText(LONG_APP_TITLE)
@@ -715,8 +718,13 @@ for (const viewport of [...PHONES, TABLET, { width: 1280, height: 720 }, LAPTOP,
     }
     const waiting = page.getByText(deDisplay.waitingForManager)
     await expect(waiting).toBeInViewport({ ratio: 1 })
+    const address = page.getByText(`${new URL(FIXTURE_URL).origin}/manager`, { exact: true })
+    // Readable from the last row (design.md 4).
+    for (const line of [address, waiting]) {
+      const size = await line.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+      expect(size).toBeGreaterThanOrEqual(Math.floor(viewport.height * 0.022))
+    }
     if (viewport === PHONE) {
-      const address = page.getByText(`${new URL(FIXTURE_URL).origin}/manager`, { exact: true })
       const scroller = page.getByRole("region", { name: LONG_APP_TITLE })
       await expect(address).not.toBeInViewport({ ratio: 1 })
       await scroller.focus()

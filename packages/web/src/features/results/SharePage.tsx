@@ -1,7 +1,8 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { SharedResult } from "@razzoozle/common/types/game"
 import Background from "@razzoozle/web/components/Background"
-import Button from "@razzoozle/web/components/Button"
+import Button, { buttonClass } from "@razzoozle/web/components/Button"
+import Card from "@razzoozle/web/components/Card"
 import Loader from "@razzoozle/web/components/Loader"
 import { dispatchCelebration } from "@razzoozle/web/experiences/shared/celebration/ConfettiAdapter"
 import RecapSequence from "@razzoozle/web/features/game/components/RecapSequence"
@@ -38,6 +39,13 @@ interface Props {
 }
 
 const podiumHeights = ["90%", "75%", "60%"]
+
+// Left to right. The winner arrives last.
+const podiumColumns = [
+  { place: 1, delay: 0.35 },
+  { place: 0, delay: 0.6 },
+  { place: 2, delay: 0.15 },
+]
 
 const medalColor = [
   {
@@ -113,17 +121,18 @@ const WinnerStickerButton = ({
 
   return (
     <>
-      <button
+      <Button
         type="button"
+        variant="stage"
+        size="lg"
         onClick={onCreate}
         disabled={isExporting}
-        className="button-primary bg-brand-primary text-primary-contrast-text inline-flex min-h-11 items-center gap-2 rounded-xl px-5 py-2.5 text-base font-bold shadow-lg focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:outline-none disabled:opacity-60"
       >
-        <Sparkles className="size-5" aria-hidden />
+        <Sparkles aria-hidden />
         {isExporting
           ? t("game:recap.sticker.creating")
           : t("results:share.createSticker")}
-      </button>
+      </Button>
 
       {/* Off-screen capture root for useStickerExport. */}
       <div
@@ -252,7 +261,7 @@ const SharePage = ({ id }: Props) => {
   if (!result && (notFound || timedOut)) {
     return (
       <Background field="cream" scrollable>
-        <div className="z-10 mx-auto flex w-full max-w-md flex-col items-center gap-4 rounded-[var(--radius-theme)] border border-hairline bg-surface p-8 text-center shadow-[var(--shadow-flat)]">
+        <Card className="max-w-md items-center text-center">
           <p role="alert" className="text-base font-semibold leading-relaxed text-field-ink">
             {t(notFound ? "results:share.notFound" : "results:share.timeout")}
           </p>
@@ -264,7 +273,7 @@ const SharePage = ({ id }: Props) => {
               setAttempt((previous) => previous + 1)
             }}>{t("common:offlinePage.retry")}</Button>
           )}
-        </div>
+        </Card>
       </Background>
     )
   }
@@ -273,8 +282,8 @@ const SharePage = ({ id }: Props) => {
     return (
       <Background field="cream">
         <div className="z-10 flex flex-col items-center gap-4">
-          <Loader className="size-12 text-[color:var(--color-field-ink)]" />
-          <p className="text-lg font-semibold tracking-wide animate-pulse">
+          <Loader className="h-20" />
+          <p className="text-xl font-bold lg:text-stage-value">
             {t("results:share.loading")}
           </p>
         </div>
@@ -308,7 +317,7 @@ const SharePage = ({ id }: Props) => {
           )}
         >
           <header className="mb-8 w-full text-center lg:mb-4">
-            <h2 className="max-w-full text-3xl font-extrabold tracking-tight wrap-anywhere hyphens-auto md:text-4xl">
+            <h2 className="max-w-full text-3xl font-extrabold tracking-tight text-balance wrap-anywhere hyphens-auto md:text-4xl">
               {result.subject}
             </h2>
             <p className="mt-2 text-sm text-[color:var(--color-field-ink)]/80">
@@ -319,77 +328,35 @@ const SharePage = ({ id }: Props) => {
           </header>
 
           <div className="flex w-full max-w-xl h-72 md:h-80 items-end justify-center gap-2 md:gap-4 px-2">
-            {top3[1] && (
-              <motion.div
-                initial={reducedMotion ? false : { opacity: 0, y: 80 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={
-                  reducedMotion
-                    ? undefined
-                    : { duration: 0.5, ease: "easeOut", delay: 0.35 }
-                }
-                className="flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
-                style={{ height: podiumHeights[ranks[1] - 1] }}
-              >
-                <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-sm font-bold md:text-base px-1 break-words">
-                  {top3[1].username}
-                </p>
-                <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-3 shadow-lg">
-                  <Medal rank={ranks[1]} />
-                  <p className="text-lg font-bold text-[var(--accent-contrast-text)] tabular-nums md:text-xl">
-                    {top3[1].points}
-                  </p>
-                </div>
-              </motion.div>
-            )}
-
-            {top3[0] && (
-              <motion.div
-                initial={reducedMotion ? false : { opacity: 0, y: 80 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={
-                  reducedMotion
-                    ? undefined
-                    : { duration: 0.5, ease: "easeOut", delay: 0.6 }
-                }
-                className="z-10 flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
-                style={{ height: podiumHeights[ranks[0] - 1] }}
-              >
-                <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-base font-bold md:text-lg px-1 break-words">
-                  {top3[0].username}
-                </p>
-                <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-4 shadow-xl">
-                  <Medal rank={ranks[0]} />
-                  <p className="text-xl font-extrabold text-[var(--accent-contrast-text)] tabular-nums md:text-2xl">
-                    {top3[0].points}
-                  </p>
-                </div>
-              </motion.div>
-            )}
-
-            {top3[2] && (
-              <motion.div
-                initial={reducedMotion ? false : { opacity: 0, y: 80 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={
-                  reducedMotion
-                    ? undefined
-                    : { duration: 0.5, ease: "easeOut", delay: 0.15 }
-                }
-                className="flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
-                style={{ height: podiumHeights[ranks[2] - 1] }}
-              >
-                <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-xs font-bold md:text-sm px-1 break-words">
-                  {top3[2].username}
-                </p>
-                <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-3 shadow-lg">
-                  <Medal rank={ranks[2]} />
-                  <p className="text-base font-bold text-[var(--accent-contrast-text)] tabular-nums md:text-lg">
-                    {top3[2].points}
-                  </p>
-                </div>
-              </motion.div>
-            )}
+            {podiumColumns.map(({ place, delay }) => {
+              const player = top3[place]
+              return (
+                player && (
+                  <motion.div
+                    key={place}
+                    initial={reducedMotion ? false : { opacity: 0, y: 80 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={
+                      reducedMotion
+                        ? undefined
+                        : { duration: 0.5, ease: "easeOut", delay }
+                    }
+                    className="flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
+                    style={{ height: podiumHeights[ranks[place] - 1] }}
+                  >
+                    <p className="line-clamp-2 max-w-full shrink-0 px-1 text-center text-sm font-bold wrap-anywhere md:text-base">
+                      {player.username}
+                    </p>
+                    <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-theme bg-brand-accent pt-4 pb-3 shadow-flat">
+                      <Medal rank={ranks[place]} />
+                      <p className="text-lg font-bold text-accent-contrast-text tabular-nums md:text-xl">
+                        {player.points}
+                      </p>
+                    </div>
+                  </motion.div>
+                )
+              )
+            })}
           </div>
 
           {restPlayers.length > 0 && (
@@ -423,19 +390,12 @@ const SharePage = ({ id }: Props) => {
             </div>
           )}
 
-          <Button
-            variant="secondary"
-            size="lg"
-            onClick={handleShareClick}
-            className="mt-8 rounded-2xl"
-          >
-            <Share2 className="size-5" aria-hidden />
-            <span>{t(canShare ? "results:share.shareLink" : "results:share.copyLink")}</span>
-          </Button>
+          <div className="mt-8 flex w-full max-w-xs flex-col gap-2">
+            <Button type="button" variant="stage" size="lg" onClick={handleShareClick}>
+              <Share2 aria-hidden />
+              {t(canShare ? "results:share.shareLink" : "results:share.copyLink")}
+            </Button>
 
-          {/* ── Host-conversion CTA ── A stranger landing on /r/:id can spin up
-              their own game (primary) or self-host the project (quiet). */}
-          <div className="mt-10 flex w-full max-w-xs flex-col items-center gap-3">
             {winner && (
               <WinnerStickerButton
                 name={winner.username}
@@ -444,10 +404,9 @@ const SharePage = ({ id }: Props) => {
               />
             )}
 
-            <a
-              href="/"
-              className="button-primary bg-brand-primary text-primary-contrast-text inline-flex min-h-11 w-full items-center justify-center rounded-xl px-5 py-2.5 text-center text-base font-bold shadow-lg focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:outline-none"
-            >
+            {/* ── Host-conversion CTA ── A stranger landing on /r/:id can spin up
+                their own game (primary) or self-host the project (quiet). */}
+            <a href="/" className={buttonClass("primary", "lg")}>
               {t("results:share.playSelf")}
             </a>
 
@@ -455,7 +414,7 @@ const SharePage = ({ id }: Props) => {
               href="https://github.com/joehomeskillet/Razzoozle"
               target="_blank"
               rel="noreferrer"
-              className="text-primary-readable inline-flex min-h-11 items-center text-sm font-semibold underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+              className="text-primary-readable inline-flex min-h-11 items-center self-center text-sm font-semibold underline-offset-4 hover:underline"
             >
               {t("results:share.hostYourOwn")}
             </a>
