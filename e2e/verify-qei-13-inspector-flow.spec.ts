@@ -166,8 +166,8 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     await expect(markB).toHaveAttribute("aria-pressed", "false")
     await page.getByRole("button", { name: /^Speichern/ }).click()
     await expect(
-      page.getByText("Wähle mindestens zwei richtige Antworten aus.").first(),
-    ).toBeVisible()
+      page.getByText("Wähle mindestens zwei richtige Antworten aus.").filter({ visible: true }),
+    ).toHaveCount(1)
     await markB.click()
     await expect(markB).toHaveAttribute("aria-pressed", "true")
 
