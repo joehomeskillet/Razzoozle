@@ -57,7 +57,7 @@ async fn r9s4_assignment_creation_and_quiz_deletion_serialize() {
         f.cleanup().await;
         if assignment_wins {
             assert_eq!(created.unwrap().id, id);
-            assert_eq!(deleted.unwrap_err(), "errors:quizz.hasAssignments");
+            assert_eq!(deleted.unwrap_err(), "errors:assignments.hasAssignments");
         } else {
             assert_eq!(deleted, Ok(1));
             assert!(

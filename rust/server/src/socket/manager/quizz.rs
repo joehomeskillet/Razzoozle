@@ -409,7 +409,7 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                     Err(error) => {
                         let key = match error.as_str() {
-                            key @ "errors:quizz.hasAssignments" => key,
+                            key @ "errors:assignments.hasAssignments" => key,
                             // Node always emits errors:quizz.failedToDelete on delete failure
                             _ => "errors:quizz.failedToDelete",
                         };

@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url"
 import ts from "typescript"
 import { expect, it } from "vitest"
 import type { ErrorVariant } from "../components/errorQuotes"
-import { assignmentErrorKey } from "../features/manager/components/configurations/quizzes/useQuizzManager"
 
 // REQ-72: Socket payloads, validator messages and translation calls share
 // keys across languages. Scan their source so new uses are checked automatically.
@@ -109,10 +108,8 @@ const dictionaries = locales.map((locale) => {
 })
 
 it("defines every literal and composed error key in every locale", () => {
-  // Quiz deletion sends a socket code that the manager translates under assignments.
-  const translated = source.keys.map(key => assignmentErrorKey(`errors:${key}`)?.slice("errors:".length) ?? key)
   const missing = dictionaries.flatMap(({ locale, keys }) =>
-    translated.filter((key) => !keys.has(key)).map((key) => `${locale}:errors:${key}`),
+    source.keys.filter((key) => !keys.has(key)).map((key) => `${locale}:errors:${key}`),
   )
   expect(missing).toEqual([])
 })

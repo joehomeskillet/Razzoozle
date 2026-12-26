@@ -104,7 +104,7 @@ describe("quiz actions wait for the server", () => {
     const manager = await mountHook(useQuizzManager)
     await act(async () => manager().handleBulkDelete(["a", "b", "c"]))
     await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound")
-    await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.hasAssignments")
+    await reply(EVENTS.QUIZZ.ERROR, "errors:assignments.hasAssignments")
     await reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "c" })
 
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(

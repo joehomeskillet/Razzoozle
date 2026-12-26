@@ -86,7 +86,7 @@ test.beforeAll(async () => {
                 if (event === EVENTS.QUIZZ.SET_ARCHIVED) reply(EVENTS.MANAGER.CONFIG,
                   { ...base, quizz: [{ ...quiz, archived: true }, second] })
                 if (event === EVENTS.QUIZZ.DELETE) {
-                  if (id === second.id) return reply(EVENTS.QUIZZ.ERROR, "errors:quizz.hasAssignments")
+                  if (id === second.id) return reply(EVENTS.QUIZZ.ERROR, "errors:assignments.hasAssignments")
                   reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: quiz.id })
                   reply(EVENTS.MANAGER.CONFIG, { ...base, quizz: [second] })
                 }

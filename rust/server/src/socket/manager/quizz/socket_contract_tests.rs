@@ -174,7 +174,7 @@ async fn r9s4_quiz_socket_distinguishes_assignment_and_other_delete_errors() {
 
     assert_eq!(
         assignment_error,
-        json!(["quizz:error", "errors:quizz.hasAssignments"])
+        json!(["quizz:error", "errors:assignments.hasAssignments"])
     );
     assert_eq!(
         other_error,
