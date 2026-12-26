@@ -1012,8 +1012,8 @@
     "search": "Search class",
     "searchPlaceholder": "Search classes or students…",
     "classNamePlaceholder": "Class name",
-    "studentCount_one": "{{count}} student",
-    "studentCount_other": "{{count}} students",
+    "studentCount_one": "{{count}} member",
+    "studentCount_other": "{{count}} members",
     "addStudent": "Add student",
     "studentAdded": "Student added",
     "editStudent": "Edit student",
@@ -1049,7 +1049,7 @@
     "deactivate": "Deactivate",
     "selectAll": "Select all classes",
     "selectFiltered": "Select all filtered classes",
-    "studentCount": "students"
+    "studentCount": "members"
   },
   "users": {
     "title": "User Management",
@@ -1154,7 +1154,7 @@
     "removeFromClassConfirm": "Do you really want to remove “{{name}}” from the class “{{className}}”?",
     "removedFromClass": "Removed from class",
     "deleteTitle": "Delete student",
-    "deleteConfirm": "Do you really want to permanently delete “{{name}}”? All class assignments will be lost.",
+    "deleteConfirm": "Permanently delete “{{name}}”?",
     "deleted": "Student deleted",
     "search": "Search student",
     "searchPlaceholder": "Search by name or class…",
@@ -1168,7 +1168,7 @@
     "bulkConfirmTitleActivate": "Activate {{count}} students?",
     "bulkConfirmTitleDeactivate": "Deactivate {{count}} students?",
     "bulkConfirmTitleDelete": "Delete {{count}} students?",
-    "deleteImpactNote": "Results are kept under the previous name.",
+    "deleteImpactNote": "All class memberships, assignment access and assignment attempts will be deleted. Game results will remain under the original name.",
     "assignDialogTitle": "Assign class",
     "assignOnlyActive": "Only active classes are shown.",
     "selectAll": "Select all students",

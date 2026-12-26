@@ -976,8 +976,8 @@
     "search": "Klasse suchen",
     "searchPlaceholder": "Nach Klasse oder Schüler suchen …",
     "classNamePlaceholder": "Klassenname",
-    "studentCount_one": "{{count}} Schüler",
-    "studentCount_other": "{{count}} Schüler",
+    "studentCount_one": "{{count}} Mitglied",
+    "studentCount_other": "{{count}} Mitglieder",
     "addStudent": "Schüler hinzufügen",
     "studentAdded": "Schüler hinzugefügt",
     "editStudent": "Schüler bearbeiten",
@@ -1013,7 +1013,7 @@
     "deactivate": "Deaktivieren",
     "selectAll": "Alle Klassen auswählen",
     "selectFiltered": "Alle gefilterten Klassen auswählen",
-    "studentCount": "Schüler"
+    "studentCount": "Mitglieder"
   },
   "users": {
     "title": "Nutzerverwaltung",
@@ -1154,7 +1154,7 @@
     "removeFromClassConfirm": "Möchtest du «{{name}}» wirklich aus der Klasse «{{className}}» entfernen?",
     "removedFromClass": "Aus der Klasse entfernt",
     "deleteTitle": "Schüler löschen",
-    "deleteConfirm": "Möchtest du «{{name}}» wirklich endgültig löschen? Alle Klassen-Zuordnungen gehen dabei verloren.",
+    "deleteConfirm": "Möchtest du «{{name}}» endgültig löschen?",
     "deleted": "Schüler gelöscht",
     "search": "Schüler suchen",
     "searchPlaceholder": "Nach Name oder Klasse suchen …",
@@ -1168,7 +1168,7 @@
     "bulkConfirmTitleActivate": "{{count}} Schüler aktivieren?",
     "bulkConfirmTitleDeactivate": "{{count}} Schüler deaktivieren?",
     "bulkConfirmTitleDelete": "{{count}} Schüler löschen?",
-    "deleteImpactNote": "Ergebnisse bleiben unter dem bisherigen Namen erhalten.",
+    "deleteImpactNote": "Alle Klassenzuordnungen, Auftragszugänge und Auftragsversuche werden gelöscht. Spielresultate bleiben unter dem bisherigen Namen erhalten.",
     "assignDialogTitle": "Klasse zuordnen",
     "assignOnlyActive": "Nur aktive Klassen werden angezeigt.",
     "selectAll": "Alle Schüler auswählen",

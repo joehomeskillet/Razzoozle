@@ -976,7 +976,7 @@
     "search": "Rechercher une classe",
     "searchPlaceholder": "Rechercher des classes ou des élèves…",
     "classNamePlaceholder": "Nom de la classe",
-    "studentCount": "élèves",
+    "studentCount": "membres",
     "addStudent": "Ajouter un élève",
     "studentAdded": "Élève ajouté",
     "editStudent": "Modifier l’élève",
@@ -1012,8 +1012,8 @@
     "deactivate": "Désactiver",
     "selectAll": "Sélectionner toutes les classes",
     "selectFiltered": "Sélectionner toutes les classes filtrées",
-    "studentCount_one": "{{count}} élève",
-    "studentCount_other": "{{count}} élèves"
+    "studentCount_one": "{{count}} membre",
+    "studentCount_other": "{{count}} membres"
   },
   "users": {
     "title": "Gestion des Utilisateurs",
@@ -1154,7 +1154,7 @@
     "removeFromClassConfirm": "Veux-tu vraiment retirer « {{name}} » de la classe « {{className}} » ?",
     "removedFromClass": "Retiré de la classe",
     "deleteTitle": "Supprimer l’élève",
-    "deleteConfirm": "Veux-tu vraiment supprimer définitivement « {{name}} » ? Toutes les affectations de classe seront perdues.",
+    "deleteConfirm": "Supprimer définitivement « {{name}} » ?",
     "deleted": "Élève supprimé",
     "search": "Rechercher un élève",
     "searchPlaceholder": "Rechercher par nom ou classe…",
@@ -1168,7 +1168,7 @@
     "bulkConfirmTitleActivate": "Activer {{count}} élèves ?",
     "bulkConfirmTitleDeactivate": "Désactiver {{count}} élèves ?",
     "bulkConfirmTitleDelete": "Supprimer {{count}} élèves ?",
-    "deleteImpactNote": "Les résultats sont conservés sous le nom précédent.",
+    "deleteImpactNote": "Les inscriptions aux classes, les accès aux devoirs et toutes les tentatives seront supprimés. Les résultats des parties resteront enregistrés sous le nom d’origine.",
     "assignDialogTitle": "Attribuer une classe",
     "assignOnlyActive": "Seules les classes actives sont affichées.",
     "selectAll": "Sélectionner tous les élèves",

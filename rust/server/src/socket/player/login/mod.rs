@@ -239,12 +239,6 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
 
                 match (game_id_opt, username_opt) {
                     (Some(game_id), Some(raw_username)) => {
-                        let username = raw_username.trim();
-                        if let Err(e) = crate::state::GameRegistry::validate_username(username) {
-                            socket.emit(constants::game::ERROR_MESSAGE, e).ok();
-                            return;
-                        }
-
                         if let Some(ref av) = avatar {
                             if let Err(e) = crate::state::GameRegistry::validate_avatar(av) {
                                 socket.emit(constants::game::ERROR_MESSAGE, e).ok();
@@ -275,12 +269,9 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     )
                                 };
 
-                                let mut admit_username = username.to_string();
-                                let mut admit_student_id: Option<i64> = None;
-
                                 let db_deadline = Instant::now() + LOGIN_DB_BUDGET;
 
-                                if is_klassen {
+                                let (admit_username, admit_student_id) = if is_klassen {
                                     // The roster read is the only await, so a timeout
                                     // cannot cut off a counted PIN attempt.
                                     let validation_result = timeout_at(
@@ -305,8 +296,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
 
                                     match validation_result {
                                         KlassenValidationResult::Allow { display_name, student_id } => {
-                                            admit_username = display_name.trim().to_owned();
-                                            admit_student_id = student_id;
+                                            (display_name.trim().to_owned(), student_id)
                                         }
                                         KlassenValidationResult::InvalidCredentials => {
                                             info!("klassen player:login rejected (credentials)");
@@ -341,7 +331,14 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                             return;
                                         }
                                     }
-                                }
+                                } else {
+                                    let username = raw_username.trim();
+                                    if let Err(e) = crate::state::GameRegistry::validate_username(username) {
+                                        socket.emit(constants::game::ERROR_MESSAGE, e).ok();
+                                        return;
+                                    }
+                                    (username.to_owned(), None)
+                                };
 
                                 // An unknown lock state must not open the lobby to new players.
                                 let join_rejection = match timeout_at(

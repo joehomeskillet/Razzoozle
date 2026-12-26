@@ -976,7 +976,7 @@
     "search": "Cerca classe",
     "searchPlaceholder": "Cerca classi o studenti…",
     "classNamePlaceholder": "Nome della classe",
-    "studentCount": "studenti",
+    "studentCount": "membri",
     "addStudent": "Aggiungi studente",
     "studentAdded": "Studente aggiunto",
     "editStudent": "Modifica studente",
@@ -1012,8 +1012,8 @@
     "deactivate": "Disattiva",
     "selectAll": "Seleziona tutte le classi",
     "selectFiltered": "Seleziona tutte le classi filtrate",
-    "studentCount_one": "{{count}} studente",
-    "studentCount_other": "{{count}} studenti"
+    "studentCount_one": "{{count}} membro",
+    "studentCount_other": "{{count}} membri"
   },
   "users": {
     "title": "Gestione Utenti",
@@ -1154,7 +1154,7 @@
     "removeFromClassConfirm": "Vuoi davvero rimuovere «{{name}}» dalla classe «{{className}}»?",
     "removedFromClass": "Rimosso dalla classe",
     "deleteTitle": "Elimina studente",
-    "deleteConfirm": "Vuoi davvero eliminare definitivamente «{{name}}»? Tutte le assegnazioni alle classi andranno perse.",
+    "deleteConfirm": "Eliminare definitivamente «{{name}}»?",
     "deleted": "Studente eliminato",
     "search": "Cerca studente",
     "searchPlaceholder": "Cerca per nome o classe…",
@@ -1168,7 +1168,7 @@
     "bulkConfirmTitleActivate": "Attivare {{count}} alunni?",
     "bulkConfirmTitleDeactivate": "Disattivare {{count}} alunni?",
     "bulkConfirmTitleDelete": "Eliminare {{count}} alunni?",
-    "deleteImpactNote": "I risultati restano con il nome precedente.",
+    "deleteImpactNote": "Verranno eliminati gli accessi ai compiti, tutti i tentativi di svolgimento e le iscrizioni alle classi. I risultati delle partite resteranno associati al nome precedente.",
     "assignDialogTitle": "Assegna classe",
     "assignOnlyActive": "Vengono mostrate solo le classi attive.",
     "selectAll": "Seleziona tutti gli alunni",

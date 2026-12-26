@@ -976,7 +976,7 @@
     "search": "搜索班级",
     "searchPlaceholder": "搜索班级或学生 …",
     "classNamePlaceholder": "班级名称",
-    "studentCount": "学生",
+    "studentCount": "名成员",
     "addStudent": "添加学生",
     "studentAdded": "学生已添加",
     "editStudent": "编辑学生",
@@ -1012,8 +1012,8 @@
     "deactivate": "停用",
     "selectAll": "选择所有班级",
     "selectFiltered": "选择所有筛选的班级",
-    "studentCount_one": "{{count}} 名学生",
-    "studentCount_other": "{{count}} 名学生"
+    "studentCount_one": "{{count}} 名成员",
+    "studentCount_other": "{{count}} 名成员"
   },
   "users": {
     "title": "用户管理",
@@ -1154,7 +1154,7 @@
     "removeFromClassConfirm": "确定要将“{{name}}”从班级“{{className}}”中移除吗？",
     "removedFromClass": "已从班级中移除",
     "deleteTitle": "删除学生",
-    "deleteConfirm": "确定要永久删除“{{name}}”吗？所有班级归属都将丢失。",
+    "deleteConfirm": "确定要永久删除“{{name}}”吗？",
     "deleted": "学生已删除",
     "search": "搜索学生",
     "searchPlaceholder": "按姓名或班级搜索 …",
@@ -1168,7 +1168,7 @@
     "bulkConfirmTitleActivate": "要启用 {{count}} 名学生吗？",
     "bulkConfirmTitleDeactivate": "要停用 {{count}} 名学生吗？",
     "bulkConfirmTitleDelete": "要删除 {{count}} 名学生吗？",
-    "deleteImpactNote": "成绩结果将保留在原有姓名下。",
+    "deleteImpactNote": "所有班级归属、作业访问权限和作业作答记录都将被删除。游戏成绩将保留在原姓名下。",
     "assignDialogTitle": "分配班级",
     "assignOnlyActive": "仅显示启用的班级。",
     "selectAll": "选择全部学生",

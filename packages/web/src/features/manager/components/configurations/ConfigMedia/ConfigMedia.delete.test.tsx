@@ -19,6 +19,7 @@ const ui = vi.hoisted(() => ({
   filters: {} as Record<string, () => void>,
   cards: {} as Record<string, () => void>,
   select: {} as Record<string, () => void>,
+  confirmBulk: undefined as (() => void) | undefined,
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("../testHarness")).socketContext)
@@ -58,7 +59,12 @@ vi.mock("./MediaCard", () => ({
 vi.mock("@razzoozle/web/components/manager/BulkActionToolbar", () => ({
   default: ({ count }: { count: number }) => <p data-selection-count={String(count)} />,
 }))
-vi.mock("@razzoozle/web/components/AlertDialog", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/AlertDialog", () => ({
+  default: (props: { onConfirm: () => void }) => {
+    ui.confirmBulk = props.onConfirm
+    return null
+  },
+}))
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/components/ui", () => ({ ActionFooterCompact: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/console", () => ({
@@ -105,6 +111,20 @@ beforeEach(async () => {
   await acknowledge(EVENTS.MEDIA.LIST, [own, shared])
 })
 afterEach(resetHarness)
+
+it("keeps both pictures selected when a bulk delete is offline", async () => {
+  await act(async () => ui.select.own())
+  await act(async () => ui.select.shared())
+  expect(listPlaceholder("data-selection-count", "2")).toBeDefined()
+
+  await setConnected(false)
+  await act(async () => ui.confirmBulk?.())
+
+  expect(sent(EVENTS.MEDIA.DELETE)).toEqual([])
+  expect(toast.error).toHaveBeenCalled()
+  expect(toast.success).not.toHaveBeenCalled()
+  expect(listPlaceholder("data-selection-count", "2")).toBeDefined()
+})
 
 it("clears a selected upload when the AI filter hides it", async () => {
   await act(async () => ui.select.own())
