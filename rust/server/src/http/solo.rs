@@ -436,8 +436,16 @@ pub async fn handle_get_quiz_solo(
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Quiz not found".to_string()))?;
     drop(registry);
 
-    let questions = quiz
-        .questions
+    Ok(Json(SoloResponse {
+        subject: quiz.subject,
+        questions: solo_questions(&quiz_id, &quiz.questions),
+        study_allowed: may_see_solutions(&headers, &state, &quiz_id).await.is_ok(),
+    }))
+}
+
+/// Playable questions without solutions. The scope also identifies sequencing answers.
+pub(crate) fn solo_questions(scope: &str, questions: &[Question]) -> Vec<SoloQuestion> {
+    questions
         .iter()
         .enumerate()
         .map(|(question_index, q)| {
@@ -454,7 +462,7 @@ pub async fn handle_get_quiz_solo(
             // Shuffled items for sequencing questions; the stored list is in solution order.
             let shuffled_items = match (&q.r#type, &q.items) {
                 (Some(QuestionType::Sequencing), Some(items)) => {
-                    Some(shuffled_sequencing_items(&quiz_id, question_index, items))
+                    Some(shuffled_sequencing_items(scope, question_index, items))
                 }
                 _ => None,
             };
@@ -510,13 +518,7 @@ pub async fn handle_get_quiz_solo(
                 cooldown: q.cooldown,
             }
         })
-        .collect();
-
-    Ok(Json(SoloResponse {
-        subject: quiz.subject,
-        questions,
-        study_allowed: may_see_solutions(&headers, &state, &quiz_id).await.is_ok(),
-    }))
+        .collect()
 }
 
 pub async fn handle_check_answer(
