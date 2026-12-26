@@ -50,7 +50,7 @@ const TemplateMetaDialog = ({
   // Initialize form with template data or empty
   const [form, setForm] = useState<FormState>({
     name: template?.name || "",
-    category: template?.category || "",
+    category: template?.category || "custom",
     description: template?.description || "",
     tags: template?.tags.join(", ") || "",
   })
@@ -60,7 +60,7 @@ const TemplateMetaDialog = ({
     if (open) {
       setForm({
         name: template?.name || "",
-        category: template?.category || "",
+        category: template?.category || "custom",
         description: template?.description || "",
         tags: template?.tags.join(", ") || "",
       })
@@ -167,7 +167,7 @@ const TemplateMetaDialog = ({
             disabled={loading}
             aria-invalid={!!errors.name}
             aria-describedby={errors.name ? "template-name-error" : undefined}
-            className={errors.name ? "border-status-offline-text" : ""}
+            className={errors.name ? "w-full border-status-offline-text" : "w-full"}
           />
           {errors.name && (
             <p id="template-name-error" role="alert" className="text-xs text-status-offline-text">
@@ -183,11 +183,12 @@ const TemplateMetaDialog = ({
           </label>
           <Select
             id="template-category"
+            className="sm:w-full"
             value={form.category}
             onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
             disabled={loading}
           >
-            <option value="">{t("templates.allCategories")}</option>
+            <option value="custom">{t("templates.categoryCustom")}</option>
             <option value="language">{t("templates.categories.language")}</option>
             <option value="science">{t("templates.categories.science")}</option>
             <option value="history">{t("templates.categories.history")}</option>
@@ -203,6 +204,7 @@ const TemplateMetaDialog = ({
           <Input
             id="template-description"
             type="text"
+            className="w-full"
             value={form.description}
             onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
             placeholder={t("templates.form.descriptionPlaceholder")}
@@ -218,6 +220,7 @@ const TemplateMetaDialog = ({
           <Input
             id="template-tags"
             type="text"
+            className="w-full"
             value={form.tags}
             onChange={(e) => setForm((prev) => ({ ...prev, tags: e.target.value }))}
             placeholder={t("templates.form.tagsPlaceholder")}

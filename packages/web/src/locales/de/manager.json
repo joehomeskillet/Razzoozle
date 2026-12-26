@@ -1343,7 +1343,6 @@
     },
     "deleteConfirm": {
       "title": "Vorlage löschen?",
-      "body": "Vorlage wird dauerhaft gelöscht. Das kann nicht rückgängig gemacht werden.",
       "confirm": "Löschen"
     },
     "saved": "Vorlage gespeichert",

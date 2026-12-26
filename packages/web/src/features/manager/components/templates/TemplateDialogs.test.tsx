@@ -34,7 +34,13 @@ vi.mock("@razzoozle/web/lib/templatesApi", () => api)
 vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
   default: ({ open, children }: PropsWithChildren<{ open: boolean }>) => open ? children : null,
 }))
-vi.mock("@razzoozle/web/components/AlertDialog", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/AlertDialog", () => ({
+  default: ({ open, description }: { open: boolean; description: string }) => open ? <p id="confirm">{description}</p> : null,
+}))
+vi.mock("@razzoozle/web/components/manager/OverflowMenu", () => ({
+  default: ({ actions }: { actions: { key: string; onClick: () => void }[] }) =>
+    actions.map(({ key, onClick }) => <button key={key} data-testid={key} onClick={onClick} />),
+}))
 vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
   useManagerStore: (pick: (state: { role: string }) => unknown) => pick({ role: api.role }),
 }))
@@ -117,6 +123,29 @@ it("shows a readable server error on phones without color-mix()", async () => {
   expect(background).toBeTruthy()
   expect(background).not.toBe(color)
   expect(border).toBe(color)
+})
+
+it("fills the dialog and files a template without a choice under its own category", async () => {
+  api.createTemplate.mockResolvedValue(template)
+  await flushAct(() => root.render(<TemplateMetaDialog open onOpenChange={vi.fn()} onSaved={vi.fn()} />))
+  const byId = (id: string) => propsOf(descendants(container).find((node) => node.getAttribute("id") === `template-${id}`)!)
+  for (const id of ["name", "category", "description", "tags"]) expect(byId(id).className.split(" ")).toContain("w-full")
+  expect(byId("category").className).not.toContain("sm:w-auto")
+
+  const options = descendants(container).filter((node) => node.tagName === "OPTION").map(propsOf)
+  expect(options.find(({ value }) => value === byId("category").value).children).toBe("templates.categoryCustom")
+  act(() => byId("name").onChange({ target: { value: "Draft" } }))
+  const form = descendants(container).find((node) => node.getAttribute("data-testid") === "template-meta-form")!
+  await flushAct(() => propsOf(form).onSubmit({ preventDefault: vi.fn() }))
+  expect(api.createTemplate).toHaveBeenCalledWith(expect.objectContaining({ category: "custom" }))
+})
+
+it("names the template that would be deleted", async () => {
+  translate = (key, _ns, options) => [key, (options as { name?: string })?.name].filter(Boolean).join(" ")
+  api.listTemplates.mockResolvedValue([template, { ...template, id: "igel", name: "Igel" }])
+  await flushAct(() => root.render(<TemplatePickerDialog open onOpenChange={vi.fn()} onRename={vi.fn()} onCreate={vi.fn()} />))
+  act(() => propsOf(descendants(container).find((node) => node.getAttribute("data-testid") === "template-delete-igel")!).onClick())
+  expect(propsOf(descendants(container).find((node) => node.getAttribute("id") === "confirm")!).children).toBe("manager:quizz.deleteConfirm Igel")
 })
 
 it("focuses the missing name on first submit", async () => {

@@ -1343,7 +1343,6 @@
     },
     "deleteConfirm": {
       "title": "Supprimer le modèle ?",
-      "body": "Le modèle sera supprimé de manière permanente. Cette action ne peut pas être annulée.",
       "confirm": "Supprimer"
     },
     "saved": "Modèle enregistré",

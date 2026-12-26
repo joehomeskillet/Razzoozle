@@ -1343,7 +1343,6 @@
     },
     "deleteConfirm": {
       "title": "¿Eliminar plantilla?",
-      "body": "La plantilla se eliminará permanentemente. Esto no se puede deshacer.",
       "confirm": "Eliminar"
     },
     "saved": "Plantilla guardada",
