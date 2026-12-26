@@ -56,6 +56,15 @@ test.beforeAll(async () => {
             import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
             import { Image, Pencil, Trash2 } from "lucide-react"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
+            import AlertDialog from "@razzoozle/web/components/AlertDialog"
+            import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
+            import Badge, { assignTriggerClass } from "@razzoozle/web/components/manager/Badge"
+            import LabelChip from "@razzoozle/web/components/labels/LabelChip"
+            import { SettingRowDescription, SettingRowStatusMessage } from "@razzoozle/web/components/ui/SettingRowMeta"
+            import Input from "@razzoozle/web/components/Input"
+            import DateInput from "@razzoozle/web/components/DateInput"
+            import NumberInput from "@razzoozle/web/components/NumberInput"
+            import Select from "@razzoozle/web/components/Select"
             import Button from "@razzoozle/web/components/Button"
             import LanguageSwitcher from "@razzoozle/web/components/LanguageSwitcher"
             import { IconBarButton } from "@razzoozle/web/components/ui/ActionFooter.primitives"
@@ -80,6 +89,25 @@ test.beforeAll(async () => {
             })
             const panels = {
               media,
+              labels: h("div", { className: "flex flex-wrap items-center gap-1.5" },
+                h(LabelChip, { label: { id: 1, name: "Geografie", color: "blue" }, onRemove: noop }),
+                h("button", { className: assignTriggerClass }, "Zuweisen"),
+              ),
+              contrast: h("div", { className: "bg-surface-3" },
+                h(SettingRowDescription, { description: "Hinweis" }),
+                ...["error", "success", "pending"].map((tone) =>
+                  h(SettingRowStatusMessage, { key: tone, statusMessage: { text: tone, tone } })),
+                ...["neutral", "primary", "success", "danger", "warning"].map((tone) =>
+                  h(Badge, { key: "badge-" + tone, tone }, tone)),
+              ),
+              alert: h(AlertDialog, {
+                open: true, title: "Löschen", description: "Geografie".repeat(80),
+                confirmLabel: "Ausgewählte löschen", onConfirm: noop,
+              }),
+              form: h(DialogPanel, {
+                open: true, onOpenChange: noop, title: "Bearbeiten", titleId: "edit",
+                footer: h(Fragment, null, h(Button, { variant: "secondary" }, "Abbrechen"), h(Button, null, "Änderungen speichern")),
+              }, h(Input, { variant: "sm" }), h(NumberInput), h(DateInput), h(Select)),
               rows: h(Fragment, null,
                 h(SelectableRow, { title: "Gewählt", selected: true }),
                 h(SelectableRow, { title: "Andere Wahl" }),
@@ -191,6 +219,81 @@ async function hoverSurface(target: Locator, name: string) {
   await expect(target).toHaveCSS("color", text)
   await expect(target).toHaveCSS("outline-color", outline)
 }
+
+test("removing and assigning labels have separate 44px targets", async ({ page }) => {
+  await open(page, "labels")
+  const actions = page.getByRole("button")
+  await expect(actions).toHaveCount(2)
+  for (const action of await actions.all()) {
+    expect(await action.evaluate((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect()
+      return [-21, 21].every(dx => [-21, 21].every(dy =>
+        document.elementFromPoint(x + width / 2 + dx, y + height / 2 + dy)?.closest("button") === button))
+    })).toBe(true)
+  }
+})
+
+test("setting hints, statuses and badges have readable contrast", async ({ page }) => {
+  await open(page, "contrast")
+  const samples = page.locator("main > div > *")
+  await expect(samples).toHaveCount(9)
+  const colours = await samples.evaluateAll((nodes) => {
+    const ctx = document.createElement("canvas").getContext("2d")!
+    const hex = (css: string) => {
+      ctx.fillStyle = css
+      ctx.fillRect(0, 0, 1, 1)
+      return "#" + Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3),
+        (v) => v.toString(16).padStart(2, "0")).join("")
+    }
+    return nodes.map((node) => {
+      const surface = node.matches("p") ? node.parentElement! : node
+      return [hex(getComputedStyle(node).color), hex(getComputedStyle(surface).backgroundColor)]
+    })
+  })
+  for (const [ink, surface] of colours) expect(contrastRatio(ink, surface)).toBeGreaterThanOrEqual(4.5)
+})
+
+for (const panel of ["alert", "form"]) {
+  test(`${panel} stays scrollable with wrapped actions on a short phone`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 240 })
+    await open(page, panel)
+    const dialog = page.getByRole(panel === "alert" ? "alertdialog" : "dialog")
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toHaveCSS("overflow-y", "auto")
+    await expect(dialog).not.toHaveCSS("box-shadow", "none")
+    expect(await dialog.evaluate((node) => {
+      const box = node.getBoundingClientRect()
+      return box.left >= 16 && box.right <= innerWidth - 16 && box.top >= 0 &&
+        box.bottom <= innerHeight && node.scrollWidth <= node.clientWidth && node.scrollHeight > node.clientHeight
+    })).toBe(true)
+    const last = dialog.getByRole("button").last()
+    await expect(last).toHaveCSS("box-shadow", "none")
+    await last.focus()
+    await expect(last).toBeInViewport({ ratio: 1 })
+  })
+}
+
+test("fields share one focus outline and keep their metrics in forced colours", async ({ page }) => {
+  await open(page, "form")
+  const fields = page.getByRole("dialog").locator("input, select")
+  await expect(fields).toHaveCount(4)
+  for (const forcedColors of ["none", "active"] as const) {
+    await page.emulateMedia({ forcedColors })
+    await page.keyboard.press("Tab")
+    for (const field of await fields.all()) {
+      await expect(field).toHaveCSS("height", "44px")
+      await expect(field).toHaveCSS("font-size", "16px")
+      await expect(field).toHaveCSS("font-weight", "600")
+    }
+    for (const field of await page.getByRole("dialog").locator("input, select, button").all()) {
+      await field.focus()
+      await expect(field).toHaveCSS("box-shadow", "none")
+      await expect(field).toHaveCSS("outline-width", "2px")
+      await expect(field).toHaveCSS("outline-offset", "2px")
+      await expect(field).toHaveCSS("outline-style", "solid")
+    }
+  }
+})
 
 test("H02/H03/H04: only the hovered row body or action responds", async ({ page }) => {
   await open(page, "rows")

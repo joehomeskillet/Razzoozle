@@ -92,6 +92,7 @@ const ManagerPassword = ({ onSubmit, signedOut = false }: Props) => {
       )}
       <label htmlFor="manager-username">{t("manager:auth.usernameLabel")}</label>
       <Input
+        className="text-lg"
         ref={usernameRef}
         data-testid="login-username"
         id="manager-username"
@@ -111,6 +112,7 @@ const ManagerPassword = ({ onSubmit, signedOut = false }: Props) => {
       <label htmlFor="manager-password">{t("manager:auth.passwordLabel")}</label>
       <div className="relative">
         <Input
+          className="text-lg"
           ref={passwordRef}
           data-testid="login-password"
           id="manager-password"

@@ -1,4 +1,3 @@
-import clsx from "clsx"
 import type { ReactNode } from "react"
 
 export interface FormSectionProps {
@@ -12,8 +11,7 @@ export interface FormSectionProps {
 
 /**
  * Semantic section block for form layouts. Provides a `<h3>` heading, an
- * optional muted description, and a `space-y-4` content area. Intended to be
- * separated by `mb-6` between sections (pass via `className` or wrap).
+ * optional muted description, and a `space-y-4` content area. The parent owns the gap between groups.
  */
 const FormSection = ({
   title,
@@ -21,11 +19,11 @@ const FormSection = ({
   children,
   className,
 }: FormSectionProps) => (
-  <section className={clsx("mb-6", className)}>
+  <section className={className}>
     <div className="mb-4">
-      <h3 className="text-sm font-semibold text-[var(--ink)]">{title}</h3>
+      <h3 className="text-sm font-semibold text-ink wrap-anywhere hyphens-auto text-balance">{title}</h3>
       {description && (
-        <p className="mt-0.5 text-sm text-[var(--ink-subtle)]">{description}</p>
+        <p className="mt-1 text-sm text-ink-medium">{description}</p>
       )}
     </div>
     <div className="space-y-4">{children}</div>

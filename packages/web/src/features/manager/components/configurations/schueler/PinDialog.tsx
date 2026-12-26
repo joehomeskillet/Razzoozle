@@ -59,16 +59,15 @@ const PinDialog = ({ data, onClose, onRequestRegen }: PinDialogProps) => {
         })}
       </div>
 
-      <div className="mt-6 flex items-center justify-between gap-2">
+      <div className="mt-6 flex flex-wrap justify-end gap-2">
         <Button
           variant="secondary"
-          className="rounded-[var(--radius-theme)]"
           onClick={() => onRequestRegen(data.studentId)}
         >
           <RefreshCw className="size-4" />
           {t("manager:schueler.regenPin")}
         </Button>
-        <Button variant="primary" className="rounded-[var(--radius-theme)]" onClick={onClose}>
+        <Button variant="primary" onClick={onClose}>
           {t("common:close")}
         </Button>
       </div>

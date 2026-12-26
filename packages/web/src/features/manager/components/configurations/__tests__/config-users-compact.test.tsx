@@ -87,7 +87,7 @@ describe("ConfigUsers compact footer", () => {
     expect(html).toContain('aria-label="manager:users.create"')
     expect(html).toContain("h-11")
     expect(html).toContain("w-11")
-    expect(html).toContain("bg-[var(--color-primary)]")
+    expect(html).toContain("bg-brand-primary")
   })
 
   it("uses the action dock without a nested footer landmark", () => {

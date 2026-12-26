@@ -915,7 +915,7 @@ describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (star-brand.m
 
     const wrapperOpen = html.lastIndexOf("<div", cancelIndex)
     expect(html.slice(wrapperOpen, cancelIndex)).toContain(
-      "mt-6 flex items-center justify-end gap-2",
+      "mt-6 flex flex-wrap items-center justify-end gap-2",
     )
   })
 

@@ -538,7 +538,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
               <Select
                 value={themeId}
                 onChange={(event) => setThemeId(event.target.value)}
-                className="w-full max-w-full truncate rounded-lg pl-2 pr-9 text-sm sm:w-full"
+                className="w-full truncate sm:w-full"
               >
                 <option value="">{t("quizz:themePicker.global")}</option>
                 {(themeTemplates ?? []).map((theme) => (

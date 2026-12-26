@@ -276,7 +276,7 @@ const Username = () => {
   if (klassen) {
     const hasNames = roster.length > 0
     return (
-      <Card>
+      <Card className="max-w-80">
         <div className="space-y-4">
           {/* Heading */}
           {hasNames && (
@@ -378,7 +378,7 @@ const Username = () => {
   )
 
   return (
-    <Card>
+    <Card className="max-w-80 gap-0">
       {/* With two fields the placeholders alone no longer tell them apart once filled. */}
       <label
         htmlFor="username"
@@ -390,7 +390,7 @@ const Username = () => {
         data-testid="username-input"
         id="username"
         ref={inputRef}
-        className="text-center placeholder:text-field-ink/70"
+        className="text-center text-lg placeholder:text-field-ink/70"
         value={username}
         readOnly={isSubmitting}
         onChange={(e) => {
@@ -411,12 +411,12 @@ const Username = () => {
       {isNameError && errorAlert}
       {requireIdentifier && (
         <>
-          <label htmlFor="identifier" className="mt-3 mb-1 text-sm font-semibold text-field-ink">
+          <label htmlFor="identifier" className="mt-4 mb-1 text-sm font-semibold text-field-ink">
             {t("game:join.identifier")}
           </label>
           <Input
             id="identifier"
-            className="text-center placeholder:text-field-ink/70"
+            className="text-center text-lg placeholder:text-field-ink/70"
             value={identifier}
             readOnly={isSubmitting}
             onChange={(e) => setIdentifier(e.target.value)}

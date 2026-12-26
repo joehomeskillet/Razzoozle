@@ -55,7 +55,7 @@ export default function ResetPasswordDialog({
         <div>
           <label
             htmlFor="reset-user-password"
-            className="text-ink mb-1 block text-sm font-semibold"
+            className="mb-1 block text-sm font-medium text-ink-muted"
           >
             {t("manager:users.passwordLabel")}
           </label>
@@ -72,7 +72,7 @@ export default function ResetPasswordDialog({
           />
         </div>
 
-        <div className="mt-2 flex justify-end gap-3">
+        <div className="mt-2 flex flex-wrap justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>
             {t("common:cancel")}
           </Button>

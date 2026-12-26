@@ -68,13 +68,13 @@ const AlertDialog = ({
           className={clsx(
             // Portaled out of .console-shell: re-pin the console tokens here.
             !gameTheme && "console-shell",
-            "fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! z-50 w-[calc(100%-2rem)] max-w-lg rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]",
+            "fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! z-50 console-scroll w-dialog max-h-dvh max-w-lg overflow-y-auto wrap-anywhere rounded-theme border border-hairline bg-surface p-6 shadow-flat",
           )}
         >
           <RadixAlertDialog.Title
             className={clsx(
-              "text-lg font-semibold",
-              gameTheme ? "text-field-ink" : "text-[var(--ink)]",
+              "text-lg font-semibold text-balance hyphens-auto",
+              gameTheme ? "text-field-ink" : "text-ink",
             )}
           >
             {shown.current.title}
@@ -83,13 +83,13 @@ const AlertDialog = ({
           <RadixAlertDialog.Description
             className={clsx(
               "mt-2 whitespace-pre-line",
-              gameTheme ? "text-field-ink/70" : "text-[var(--ink-subtle)]",
+              gameTheme ? "text-field-ink/70" : "text-ink-subtle",
             )}
           >
             {shown.current.description}
           </RadixAlertDialog.Description>
 
-          <div className="mt-6 flex justify-end gap-2">
+          <div className="mt-6 flex flex-wrap justify-end gap-2">
             <RadixAlertDialog.Cancel asChild>
               <Button variant={gameTheme ? "stage" : "secondary"}>{t("common:cancel")}</Button>
             </RadixAlertDialog.Cancel>

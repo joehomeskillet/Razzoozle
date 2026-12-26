@@ -109,7 +109,7 @@ const BadgeRow = ({
           <Input
             id={nameId}
             variant="sm"
-            className="min-h-11 w-full sm:min-h-0"
+            className="w-full"
             placeholder={defaultName}
             value={state.name}
             onChange={(e) => onChange(id, { name: e.target.value })}

@@ -603,7 +603,9 @@ describe("ToggleField — Accessible name and label", () => {
     expect(reason).not.toBeNull()
     // Visible, and not dimmed along with the switch.
     expect(reason?.[1]).not.toContain("sr-only")
-    expect(markup.match(/opacity-50/g)).toHaveLength(2)
+    expect(parse(markup).label).not.toContain("opacity-50")
+    expect(parse(markup).button).toContain("opacity-50")
+    expect(reason?.[1]).toContain("text-ink-medium")
   })
 
   it("omits the disabled reason for an enabled switch", async () => {

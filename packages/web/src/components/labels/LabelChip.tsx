@@ -23,9 +23,9 @@ export default function LabelChip({ label, onRemove }: LabelChipProps) {
     <span
       className={clsx(
         chipBase,
-        "gap-1.5 border border-[var(--border-hairline)]",
+        "gap-1.5 border border-hairline text-ink",
+        onRemove && "my-2.5",
         colors.bg,
-        colors.text,
       )}
     >
       {label.name}
@@ -34,7 +34,7 @@ export default function LabelChip({ label, onRemove }: LabelChipProps) {
           type="button"
           onClick={onRemove}
           aria-label={t("common:removeLabelNamed", { name: label.name })}
-          className="ml-0.5 relative inline-flex items-center justify-center text-current hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)] rounded before:absolute before:-inset-3 before:content-['']"
+          className="relative ml-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-current before:absolute before:-inset-3 before:content-[''] hover:opacity-75"
         >
           <X className="size-3.5" aria-hidden />
         </button>
