@@ -211,24 +211,6 @@ const TextProviderSection = ({
                   <LabelRow
                     label={t("manager:ai.apiKey")}
                     htmlFor="ai-api-key"
-                    statusMessage={
-                      testing
-                        ? {
-                            text: t("manager:ai.testing"),
-                            tone: "pending",
-                          }
-                        : lastTest === "ok"
-                          ? {
-                              text: lastTestMessage || t("manager:ai.testOk"),
-                              tone: "success",
-                            }
-                          : lastTest === "failed"
-                            ? {
-                                text: lastTestMessage || t("manager:ai.testFailed"),
-                                tone: "error",
-                              }
-                            : undefined
-                    }
                   >
                     <Input
                       id="ai-api-key"
@@ -239,6 +221,17 @@ const TextProviderSection = ({
                       disabled={testing}
                       className="w-full"
                     />
+                    <p
+                      role="status"
+                      className={clsx(
+                        "text-xs empty:hidden mt-1",
+                        testing ? "text-ink-medium"
+                          : lastTest === "ok" ? "text-status-online-text" : "text-status-offline-text",
+                      )}
+                    >
+                      {testing ? t("manager:ai.testing") : lastTest &&
+                        (lastTestMessage || (lastTest === "ok" ? t("manager:ai.testOk") : t("manager:ai.testFailed")))}
+                    </p>
                   </LabelRow>
                   <div className="flex flex-wrap gap-2 sm:pl-44">
                     <Button

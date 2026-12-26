@@ -38,9 +38,9 @@ interface StudentListProps {
 // Format a "YYYY-MM-DD" birthdate to a locale-friendly display string. Reused
 // duplicated-per-file convention already used elsewhere in this codebase
 // (SoloLeaderboard, ConfigResults, MediaInfoDialog) rather than a shared util.
-const formatBirthdate = (birthdate: string): string => {
+const formatBirthdate = (birthdate: string, locale?: string): string => {
   try {
-    return new Date(`${birthdate}T00:00:00`).toLocaleDateString(undefined, {
+    return new Date(`${birthdate}T00:00:00`).toLocaleDateString(locale, {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
@@ -71,7 +71,7 @@ const StudentList = ({
   onRemoveFromClass,
   onAddToClass,
 }: StudentListProps) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   // Reset to "" right after firing so the trigger always shows the "+ Klasse"
   // placeholder again — this is an action menu, not a persistent selection.
   const [pendingClassIdByStudentId, setPendingClassIdByStudentId] = useState<
@@ -133,7 +133,7 @@ const StudentList = ({
           student.birthdate || student.active === false ? (
             <div className="flex items-center gap-2">
               {student.birthdate && (
-                <span>{formatBirthdate(student.birthdate)}</span>
+                <span>{formatBirthdate(student.birthdate, i18n?.language)}</span>
               )}
               {student.active === false && (
                 <Badge tone="warning">

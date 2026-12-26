@@ -34,7 +34,7 @@ import { formatDate } from "./utils"
 import { CatalogQuestionModal } from "./CatalogQuestionModal"
 
 const ConfigCatalog = () => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { labels } = useLabelManager()
 
   const {
@@ -239,7 +239,7 @@ const ConfigCatalog = () => {
                           <Badge className="bg-[var(--surface-3)] text-[var(--ink-medium)]">
                             {t(`manager:catalog.source.${source}`)}
                           </Badge>
-                          <span>{formatDate(entry.addedAt)}</span>
+                          <span>{formatDate(entry.addedAt, i18n?.language)}</span>
                         </span>
                       }
                       footer={

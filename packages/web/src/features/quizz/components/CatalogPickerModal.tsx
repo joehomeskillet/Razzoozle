@@ -11,6 +11,7 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
 import { CATALOG_LOAD_FAILED } from "@razzoozle/web/features/manager/components/configurations/catalog/useCatalogSave"
+import { ACK_TIMEOUT_MS } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
 import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
 import { Library, SearchX } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -32,35 +33,44 @@ const CatalogPickerModal = ({
   // null until the first reply: "empty" must not be claimed before that.
   const [entries, setEntries] = useState<CatalogEntry[] | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
-  const [loadFailed, setLoadFailed] = useState(false)
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading")
   const [search, setSearch] = useState("")
+  const loadTimeout = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const requestCatalog = useCallback(() => {
+    clearTimeout(loadTimeout.current)
+    setLoadState("loading")
+    // Older servers deliver DATA/ERROR events without acknowledging the list request.
+    loadTimeout.current = setTimeout(() => setLoadState("failed"), ACK_TIMEOUT_MS)
     socket.emit(EVENTS.CATALOG.LIST)
   }, [socket])
-
-  useEffect(() => {
-    if (open) {
-      requestCatalog()
-    }
-  }, [open, requestCatalog])
 
   useEvent(
     EVENTS.CATALOG.DATA,
     useCallback((nextEntries: CatalogEntry[]) => {
+      if (!open) return
+      clearTimeout(loadTimeout.current)
       setEntries(nextEntries)
-      setLoadFailed(false)
-    }, []),
+      setLoadState("ready")
+    }, [open]),
   )
 
   useEvent(
     EVENTS.CATALOG.ERROR,
     useCallback((message: string) => {
-      if (message === CATALOG_LOAD_FAILED) {
-        setLoadFailed(true)
+      if (open && message === CATALOG_LOAD_FAILED) {
+        clearTimeout(loadTimeout.current)
+        setLoadState("failed")
       }
-    }, []),
+    }, [open]),
   )
+
+  useEffect(() => {
+    if (open) {
+      requestCatalog()
+      return () => clearTimeout(loadTimeout.current)
+    }
+  }, [open, requestCatalog])
 
   const filteredEntries = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -111,15 +121,20 @@ const CatalogPickerModal = ({
           className="min-h-11 w-full rounded-xl bg-white"
         />
 
-        {loadFailed && (
-          <p role="alert" className="rounded-xl bg-status-offline-bg p-4 text-sm text-status-offline-text">
-            {t(CATALOG_LOAD_FAILED)}
-          </p>
+        {loadState === "failed" && (
+          <div className="flex flex-col items-start gap-3 rounded-lg bg-status-offline-bg p-4 text-sm text-status-offline-text">
+            <p role="alert">{t(CATALOG_LOAD_FAILED)}</p>
+            <Button type="button" variant="secondary" onClick={requestCatalog}>
+              {t("common:offlinePage.retry")}
+            </Button>
+          </div>
         )}
-        {filteredEntries.length === 0 ? (
-          loadFailed && !entries?.length ? null : entries === null ? (
-            <Loader className="mx-auto my-8 size-10 text-ink-subtle" />
-          ) : entries.length === 0 ? (
+        {loadState === "loading" && <Loader className="mx-auto my-8 size-10 text-ink-subtle" />}
+        {loadState !== "ready" && !!entries?.length && (
+          <p className="text-sm text-ink-medium">{t("quizz:picker.lastLoaded")}</p>
+        )}
+        {(!entries?.length && loadState !== "ready") ? null : filteredEntries.length === 0 ? (
+          !entries?.length ? (
             <EmptyState
               icon={Library}
               headline={t("manager:catalog.emptyHeadline")}

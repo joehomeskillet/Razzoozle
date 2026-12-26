@@ -1,4 +1,5 @@
 import type { ExperienceModeKey } from "./ConfigSelectQuizz"
+import type { ParticipantCapDraft } from "./ParticipantCapSetting"
 
 /**
  * Draft-state pure logic for the "Spieloptionen" dialog (star-brand.md
@@ -16,7 +17,7 @@ export interface OptionsDraft {
   klassenMode: boolean
   classId: string
   endScreen: string
-  participantCap: number | null
+  participantCap: ParticipantCapDraft
   experienceMode: ExperienceModeKey
 }
 
@@ -98,7 +99,9 @@ export interface OptionsDraftSetters {
 export const applyOptionsDraft = (
   draft: OptionsDraft,
   setters: OptionsDraftSetters,
-): void => {
+): boolean => {
+  if (typeof draft.participantCap === "string") return false
+
   setters.setScoringMode(draft.scoringMode)
   setters.setTeamMode(draft.teamMode)
   setters.setTeamAssignment(draft.teamAssignment)
@@ -107,4 +110,5 @@ export const applyOptionsDraft = (
   setters.setEndScreen(draft.endScreen)
   setters.setParticipantCap(draft.participantCap)
   setters.setExperienceMode(draft.experienceMode)
+  return true
 }

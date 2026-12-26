@@ -20,6 +20,8 @@ interface PendingOp {
   questionId: string
   /** Prefix used to find the authenticated upload in the media list. */
   uploadId?: string
+  /** Input for an enhancement, cleared if the author edits it before the reply. */
+  enhanceInput?: string
   /** Media present on the question when the request started. */
   media: QuestionMedia | undefined
 }
@@ -34,7 +36,7 @@ export const useMediaGeneration = () => {
   const questionId = currentQuestion.id
   const questionMedia = currentQuestion.media
   const { t } = useTranslation()
-  const [aiPrompt, setAiPrompt] = useState("")
+  const [aiPrompt, setAiPromptValue] = useState("")
 
   // Only one media request runs at a time. Public media replies carry no
   // request id and share IMAGE_ERROR.
@@ -101,7 +103,7 @@ export const useMediaGeneration = () => {
 
     if (op.questionId === questionId) {
       setEditPrompt("")
-      setAiPrompt("")
+      setAiPromptValue("")
       setEnhancedPrompt(null)
     }
   }
@@ -110,8 +112,15 @@ export const useMediaGeneration = () => {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // #23 prompt-enhance preview: server rewrites the rough idea via the active
-  // text provider; the A/B block lets the author see what will be generated.
+  // text provider; the preview shows a possible rewrite.
   const [enhancedPrompt, setEnhancedPrompt] = useState<string | null>(null)
+  const setAiPrompt = (value: string) => {
+    if (pendingRef.current?.kind === "enhance") {
+      delete pendingRef.current.enhanceInput
+    }
+    setEnhancedPrompt(null)
+    setAiPromptValue(value)
+  }
 
   // #23 img2img edit: only available once the question already holds an image
   // that lives under /media (a server URL the backend can resolve to bytes).
@@ -121,7 +130,7 @@ export const useMediaGeneration = () => {
   const [promptQuestionId, setPromptQuestionId] = useState(questionId)
   if (promptQuestionId !== questionId) {
     setPromptQuestionId(questionId)
-    setAiPrompt("")
+    setAiPromptValue("")
     setEditPrompt("")
     setEnhancedPrompt(null)
   }
@@ -216,7 +225,7 @@ export const useMediaGeneration = () => {
 
     finish()
 
-    if (op.questionId === questionId) {
+    if (op.questionId === questionId && op.enhanceInput === aiPrompt) {
       setEnhancedPrompt(prompt)
     }
   })
@@ -313,11 +322,11 @@ export const useMediaGeneration = () => {
   // its own throttle server-side; never blocks generation.
   const handleEnhance = () => {
     const prompt = aiPrompt.trim()
+    if (!prompt) return
+    const op = start("enhance")
+    if (!op) return
 
-    if (!prompt || !start("enhance")) {
-      return
-    }
-
+    op.enhanceInput = aiPrompt
     socket.emit(EVENTS.MANAGER.ENHANCE_PROMPT, { prompt })
   }
 

@@ -284,6 +284,25 @@ it.each([
   expect(button(running).disabled).toBe(true)
 })
 
+it("only shows an improvement for the input it was requested for", () => {
+  mountEditor(<QuestionEditorMedia />, [choice("A")])
+  const enhance = () => click(button("quizz:question.media.enhanceButton"))
+  const preview = () => findAll((p) => p.children === "quizz:question.media.enhancedLabel")
+
+  typePrompt("Igel")
+  enhance()
+  fire(MANAGER.PROMPT_ENHANCED, { prompt: "Ein Igel im Wald" })
+  expect(preview()).toHaveLength(1)
+  typePrompt("Fuchs")
+  expect(preview()).toHaveLength(0)
+
+  enhance()
+  typePrompt("Dachs")
+  typePrompt("Fuchs")
+  fire(MANAGER.PROMPT_ENHANCED, { prompt: "Ein Fuchs im Wald" })
+  expect(preview()).toHaveLength(0)
+})
+
 describe("media URL", () => {
   it.each(["image", "video", "audio"] as const)("shows no URL field for an attached %s", (type) => {
     const media = { type, url: "https://example.org/media" }

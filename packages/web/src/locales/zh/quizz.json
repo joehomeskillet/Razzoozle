@@ -39,7 +39,7 @@
       "linkOrAi": "链接或 AI 图片",
       "enhanceButton": "改进描述",
       "enhancing": "优化中",
-      "enhancedLabel": "将如何生成",
+      "enhancedLabel": "改写建议",
       "rawLabel": "你的输入",
       "editPromptPlaceholder": "描述对图片的修改",
       "editButton": "用文本编辑图片",
@@ -373,6 +373,7 @@
     "zoneCount_other": "{{count}} 个区域"
   },
   "picker": {
+    "lastLoaded": "上次加载的目录条目",
     "clearSearch": "清除搜索"
   }
 }

@@ -194,7 +194,7 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
 
               {error && (
                 <p
-                  className="w-full text-sm font-semibold text-[var(--state-wrong)]"
+                  className="w-full text-sm font-semibold text-status-offline-text"
                   role="alert"
                 >
                   {error}

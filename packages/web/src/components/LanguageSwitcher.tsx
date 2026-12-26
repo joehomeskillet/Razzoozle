@@ -23,6 +23,7 @@ const LanguageSwitcher = ({ consoleTheme = false, entry = false }: { consoleThem
       onValueChange={(lang) => i18n.changeLanguage(lang)}
     >
       <Select.Trigger
+        aria-label={t("common:language.label")}
         className={clsx(
           "flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-surface px-2 py-1.5 text-sm font-semibold transition-colors duration-150 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
           consoleTheme ? "text-ink hover:bg-surface-2" : "text-field-ink hover:bg-field-cream",

@@ -38,7 +38,7 @@ interface MediaEmptyCardProps {
   generating: boolean
   enhancing: boolean
   aiPrompt: string
-  setAiPrompt: Dispatch<SetStateAction<string>>
+  setAiPrompt: (value: string) => void
   enhancedPrompt: string | null
   setPickerOpen: Dispatch<SetStateAction<boolean>>
   handleChangeMedia: (e: ChangeEvent<HTMLInputElement>) => void
@@ -212,19 +212,17 @@ const MediaEmptyCard = ({
             disabled={generating}
           />
 
-          {/* A/B preview block: raw input vs. the prompt the server will use. */}
+          {/* Show the suggested rewrite alongside the author's input. */}
           {enhancedPrompt !== null && (
-            <div className="w-full rounded-lg border border-brand-primary/30 bg-brand-primary/5 p-2 text-left">
+            <div className="w-full rounded-lg border border-hairline bg-surface-2 p-2 text-left">
               <p className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">
                 {t("quizz:question.media.rawLabel", {
                   defaultValue: "Deine Eingabe",
                 })}
               </p>
               <p className="mb-2 text-sm text-ink-muted">{aiPrompt}</p>
-              <p className="text-xs font-semibold tracking-wide text-brand-primary uppercase">
-                {t("quizz:question.media.enhancedLabel", {
-                  defaultValue: "So wird generiert",
-                })}
+              <p className="text-xs font-semibold tracking-wide text-ink-medium uppercase">
+                {t("quizz:question.media.enhancedLabel")}
               </p>
               <p className="text-sm text-ink">{enhancedPrompt}</p>
             </div>

@@ -113,6 +113,15 @@ const ConfigSkeleton = () => {
   const [confirmingReset, setConfirmingReset] = useState(false)
   const resetTriggerRef = useRef<HTMLElement | null>(null)
 
+  const copyCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code)
+      toast.success(t("common:copied"))
+    } catch {
+      toast.error(t("manager:skeleton.toast.copyFailed"))
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <input
@@ -126,20 +135,19 @@ const ConfigSkeleton = () => {
       {/* CSS Editor Section */}
       <SectionCard
         icon={<Code2 className="h-5 w-5" />}
-        title={t("manager:skeleton.cssTitle", { defaultValue: "Custom CSS Skeleton" })}
-        description={t("manager:skeleton.cssDescription", {
-          defaultValue: "Passe das globale Stylesheet an. CSS wird auf allen Client-Seiten injiziert.",
-        })}
+        title={t("manager:skeleton.css.title")}
+        description={t("manager:skeleton.css.description")}
       >
         <div className="flex flex-col gap-4">
           <SubGroup>
-            <label className="mb-2 block text-sm font-semibold text-ink">
-              {t("manager:skeleton.cssLabel", { defaultValue: "CSS Code" })}
+            <label htmlFor="skeleton-css" className="mb-2 block text-sm font-semibold text-ink">
+              {t("manager:skeleton.css.label")}
             </label>
             <textarea
+              id="skeleton-css"
               value={cssDraft}
               onChange={(e) => setCssDraft(e.target.value)}
-              placeholder="/* Custom CSS */\nbody {\n  --color-primary: #7c3aed;\n}"
+              placeholder={t("manager:skeleton.css.placeholder")}
               rows={10}
               className="w-full rounded-lg border border-[var(--line)] bg-surface-2 p-3 font-mono text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             />
@@ -150,13 +158,10 @@ const ConfigSkeleton = () => {
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => {
-                navigator.clipboard.writeText(cssDraft)
-                toast.success(t("manager:skeleton.toast.copied"))
-              }}
+              onClick={() => void copyCode(cssDraft)}
             >
               <Copy className="mr-2 h-4 w-4" />
-              {t("manager:common.copy", { defaultValue: "Kopieren" })}
+              {t("common:copy")}
             </Button>
 
             <Button
@@ -167,8 +172,8 @@ const ConfigSkeleton = () => {
               onClick={() => save("css")}
             >
               {savingKind === "css"
-                ? t("manager:common.saving", { defaultValue: "Speichern..." })
-                : t("manager:common.save", { defaultValue: "Speichern" })}
+                ? t("common:saving")
+                : t("manager:skeleton.css.save")}
             </Button>
           </div>
         </div>
@@ -177,29 +182,26 @@ const ConfigSkeleton = () => {
       {/* JS Editor Section */}
       <SectionCard
         icon={<FileCode className="h-5 w-5" />}
-        title={t("manager:skeleton.jsTitle", { defaultValue: "Custom JS Skeleton" })}
-        description={t("manager:skeleton.jsDescription", {
-          defaultValue: "Füge benutzerdefiniertes JavaScript hinzu. ACHTUNG: JS wird direkt ausgeführt.",
-        })}
+        title={t("manager:skeleton.js.title")}
+        description={t("manager:skeleton.js.description")}
       >
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-2 rounded-lg bg-status-pending-bg p-3 text-sm text-status-pending-text">
             <AlertTriangle className="h-5 w-5 shrink-0" />
             <span>
-              {t("manager:skeleton.jsWarning", {
-                defaultValue: "Sicherheitshinweis: Führe nur vertrauenswürdigen Code aus.",
-              })}
+              {t("manager:skeleton.js.warning")}
             </span>
           </div>
 
           <SubGroup>
-            <label className="mb-2 block text-sm font-semibold text-ink">
-              {t("manager:skeleton.jsLabel", { defaultValue: "JavaScript Code" })}
+            <label htmlFor="skeleton-js" className="mb-2 block text-sm font-semibold text-ink">
+              {t("manager:skeleton.js.label")}
             </label>
             <textarea
+              id="skeleton-js"
               value={jsDraft}
               onChange={(e) => setJsDraft(e.target.value)}
-              placeholder="// Custom JS\nconsole.log('Skeleton loaded');"
+              placeholder={t("manager:skeleton.js.placeholder")}
               rows={10}
               className="w-full rounded-lg border border-[var(--line)] bg-surface-2 p-3 font-mono text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             />
@@ -210,13 +212,10 @@ const ConfigSkeleton = () => {
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => {
-                navigator.clipboard.writeText(jsDraft)
-                toast.success(t("manager:skeleton.toast.copied"))
-              }}
+              onClick={() => void copyCode(jsDraft)}
             >
               <Copy className="mr-2 h-4 w-4" />
-              {t("manager:common.copy", { defaultValue: "Kopieren" })}
+              {t("common:copy")}
             </Button>
 
             <Button
@@ -227,8 +226,8 @@ const ConfigSkeleton = () => {
               onClick={() => setConfirmingJsSave(true)}
             >
               {savingKind === "js"
-                ? t("manager:common.saving", { defaultValue: "Speichern..." })
-                : t("manager:common.save", { defaultValue: "Speichern" })}
+                ? t("common:saving")
+                : t("manager:skeleton.js.save")}
             </Button>
           </div>
         </div>
@@ -237,10 +236,8 @@ const ConfigSkeleton = () => {
       {/* Transfer & Reset Section */}
       <SectionCard
         icon={<Download className="h-5 w-5" />}
-        title={t("manager:skeleton.transferTitle", { defaultValue: "Import & Export" })}
-        description={t("manager:skeleton.transferDescription", {
-          defaultValue: "Sichere dein Theme-Paket als ZIP oder importiere ein bestehendes Skeleton-Paket.",
-        })}
+        title={t("manager:skeleton.transfer.title")}
+        description={t("manager:skeleton.transfer.description")}
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -253,8 +250,8 @@ const ConfigSkeleton = () => {
             >
               <Download className="mr-2 h-4 w-4" />
               {downloading
-                ? t("manager:skeleton.exporting", { defaultValue: "Exportiere..." })
-                : t("manager:skeleton.exportButton", { defaultValue: "Export (ZIP)" })}
+                ? t("manager:skeleton.transfer.downloading")
+                : t("manager:skeleton.transfer.download")}
             </Button>
 
             <Button
@@ -266,8 +263,8 @@ const ConfigSkeleton = () => {
             >
               <Upload className="mr-2 h-4 w-4" />
               {importing
-                ? t("manager:skeleton.importing", { defaultValue: "Importiere..." })
-                : t("manager:skeleton.importButton", { defaultValue: "Import (ZIP)" })}
+                ? t("manager:skeleton.transfer.uploading")
+                : t("manager:skeleton.transfer.upload")}
             </Button>
           </div>
 
@@ -283,8 +280,8 @@ const ConfigSkeleton = () => {
           >
             <RotateCcw className="mr-2 h-4 w-4" />
             {resetting
-              ? t("manager:skeleton.resetting", { defaultValue: "Zurücksetzen..." })
-              : t("manager:skeleton.resetButton", { defaultValue: "Alle Skripte zurücksetzen" })}
+              ? t("manager:skeleton.transfer.resetting")
+              : t("manager:skeleton.transfer.reset")}
           </Button>
         </div>
       </SectionCard>
@@ -292,11 +289,9 @@ const ConfigSkeleton = () => {
       <AlertDialog
         open={confirmingJsSave}
         onOpenChange={(open) => !open && setConfirmingJsSave(false)}
-        title={t("manager:skeleton.jsConfirmTitle", { defaultValue: "JavaScript-Code speichern" })}
-        description={t("manager:skeleton.jsConfirmDescription", {
-          defaultValue: "Der eingegebene JavaScript-Code wird im Browser aller Spieler ausgeführt. Möchtest du fortfahren?",
-        })}
-        confirmLabel={t("manager:common.confirm", { defaultValue: "Bestätigen & Speichern" })}
+        title={t("manager:skeleton.js.confirmTitle")}
+        description={t("manager:skeleton.js.confirm")}
+        confirmLabel={t("manager:skeleton.js.save")}
         onConfirm={() => {
           setConfirmingJsSave(false)
           save("js")

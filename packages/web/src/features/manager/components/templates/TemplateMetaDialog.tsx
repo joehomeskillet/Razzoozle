@@ -73,26 +73,13 @@ const TemplateMetaDialog = ({
 
   const isEditMode = !!template
 
-  const validate = (): boolean => {
-    const newErrors: FormErrors = {}
-
-    if (!form.name.trim()) {
-      newErrors.name = t("templates.form.nameRequired")
-    }
-
-    setErrors(newErrors)
-    return Object.keys(newErrors).length === 0
-  }
-
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setServerError("")
 
-    if (!validate()) {
-      // Focus first invalid field
-      if (errors.name) {
-        nameInputRef.current?.focus()
-      }
+    if (!form.name.trim()) {
+      setErrors({ name: t("templates.form.nameRequired") })
+      nameInputRef.current?.focus()
       return
     }
 
@@ -179,10 +166,13 @@ const TemplateMetaDialog = ({
             placeholder={t("templates.form.namePlaceholder")}
             disabled={loading}
             aria-invalid={!!errors.name}
-            className={errors.name ? "border-[var(--state-wrong)]" : ""}
+            aria-describedby={errors.name ? "template-name-error" : undefined}
+            className={errors.name ? "border-status-offline-text" : ""}
           />
           {errors.name && (
-            <p className="text-xs text-[var(--state-wrong)]">{errors.name}</p>
+            <p id="template-name-error" role="alert" className="text-xs text-status-offline-text">
+              {errors.name}
+            </p>
           )}
         </div>
 
@@ -260,7 +250,7 @@ const TemplateMetaDialog = ({
             data-testid="template-save-btn"
           >
             {loading && <LoaderCircle aria-hidden className="size-4 animate-spin" />}
-            {isEditMode ? t("templates.form.save") : t("templates.create")}
+            {isEditMode ? t("common:save") : t("templates.create")}
           </Button>
         </div>
       </form>

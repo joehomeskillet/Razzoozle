@@ -443,6 +443,7 @@
       "saved": "Plantilla guardada"
     },
     "animatedBg": {
+      "uploadDisabled": "Fondo animado activo",
       "color": "Color de fondo",
       "mode": {
         "animated": "Animado",
@@ -1228,11 +1229,15 @@
       "confirm": "Este código se ejecutará en cada dispositivo conectado. Guarda solo código de confianza.",
       "title": "Anulación JavaScript",
       "description": "JavaScript libre ejecutado en cada dispositivo conectado.",
-      "placeholder": "// console.log(window.razzoozle.theme)",
+      "label": "Código JavaScript",
+      "placeholder": "// Código JavaScript\nconsole.log(window.razzoozle.theme)",
       "warning": "⚠ Este JavaScript se ejecuta en cada dispositivo del jugador — pega solo código de confianza (riesgo de XSS almacenado).",
       "save": "Guardar JavaScript"
     },
     "transfer": {
+      "downloading": "Exportando …",
+      "uploading": "Importando …",
+      "resetting": "Restableciendo …",
       "title": "Transferir esqueleto",
       "description": "Exporta el diseño completo (tokens, CSS, JS, activos) como ZIP o importa un esqueleto preparado.",
       "download": "Descargar esqueleto",
@@ -1247,10 +1252,13 @@
     "css": {
       "title": "Anulación CSS",
       "description": "CSS libre cargado además del tema en todos los dispositivos.",
-      "placeholder": "/* :root { --team-red: #ff0000 } */",
+      "label": "Código CSS",
+      "placeholder": "/* Código CSS */\nbody {\n  font-weight: 400;\n}",
       "save": "Guardar CSS"
     },
     "toast": {
+      "copyFailed": "No se pudo copiar el código",
+      "exported": "Esqueleto exportado",
       "cssSaved": "CSS guardado",
       "jsSaved": "JavaScript guardado",
       "reset": "Restablecido a predeterminados",
@@ -1279,6 +1287,12 @@
     "selectedOfTotal": "{{selected}} de {{total}} seleccionados"
   },
   "templates": {
+    "categories": {
+      "language": "Idiomas",
+      "science": "Ciencias",
+      "history": "Historia",
+      "math": "Matemáticas"
+    },
     "title": "Plantillas",
     "use": "Usar",
     "draft": "Borrador",
@@ -1301,6 +1315,11 @@
     "create": "Nueva plantilla",
     "saveAsTemplate": "Guardar como plantilla",
     "form": {
+      "rename": "Cambiar el nombre de la plantilla",
+      "namePlaceholder": "Nombre de la plantilla",
+      "nameRequired": "Introduce un nombre.",
+      "descriptionPlaceholder": "Descripción breve",
+      "tagsPlaceholder": "Por ejemplo, gramática, nivel A2",
       "name": "Nombre",
       "category": "Categoría",
       "description": "Descripción",
@@ -1327,6 +1346,7 @@
     "seasonInsufficientQuestions": "Las estaciones requieren al menos 4 preguntas puntuadas. Esta partida se juega sin estaciones."
   },
   "cap": {
+    "invalid": "Introduce un número entero del 1 al 200.",
     "title": "Límite de participantes",
     "subtitle": "Número máximo de jugadores simultáneos en la sesión",
     "unlimited": "Ilimitado",

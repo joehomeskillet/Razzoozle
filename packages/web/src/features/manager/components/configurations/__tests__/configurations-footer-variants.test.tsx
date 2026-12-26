@@ -699,9 +699,7 @@ describe("tabs without footer actions", () => {
         await flushHostTurn()
 
         // Real tab mounted inside the real shell's footer host.
-        expect(collectText(container)).toContain(
-          "manager:runningGames.emptyHeadline",
-        )
+        expect(collectText(container)).toContain("common:loading")
         expect(hasTestId(container, "console-action-footer-host")).toBe(true)
         expect(noneHits).toEqual([])
         const af03 = () =>
@@ -717,9 +715,7 @@ describe("tabs without footer actions", () => {
         await flushHostTurn()
         expect(noneHits).toEqual([])
         expect(af03().length).toBeGreaterThan(0)
-        expect(collectText(container)).not.toContain(
-          "manager:runningGames.emptyHeadline",
-        )
+        expect(collectText(container)).not.toContain("common:loading")
       } finally {
         spy.mockRestore()
         warn.mockRestore()

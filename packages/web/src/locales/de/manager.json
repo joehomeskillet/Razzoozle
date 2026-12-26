@@ -644,6 +644,7 @@
       "saved": "Vorlage gespeichert"
     },
     "animatedBg": {
+      "uploadDisabled": "Animierter Hintergrund aktiv",
       "color": "Hintergrundfarbe",
       "mode": {
         "animated": "Animiert",
@@ -1228,11 +1229,15 @@
       "confirm": "Dieser Code wird auf jedem verbundenen Gerät ausgeführt. Nur vertrauenswürdigen Code speichern.",
       "title": "JavaScript-Override",
       "description": "Freies JavaScript, das auf jedem verbundenen Gerät ausgeführt wird.",
-      "placeholder": "// console.log(window.razzoozle.theme)",
+      "label": "JavaScript-Code",
+      "placeholder": "// JavaScript-Code\nconsole.log(window.razzoozle.theme)",
       "warning": "⚠ Dieses JavaScript läuft auf jedem Spieler-Gerät — nur vertrauenswürdigen Code einfügen (stored-XSS-Risiko).",
       "save": "JavaScript speichern"
     },
     "transfer": {
+      "downloading": "Export läuft …",
+      "uploading": "Import läuft …",
+      "resetting": "Wird zurückgesetzt …",
       "title": "Skeleton übertragen",
       "description": "Exportiere das komplette Design (Tokens, CSS, JS, Assets) als ZIP oder importiere ein vorbereitetes Skeleton.",
       "download": "Skeleton herunterladen",
@@ -1247,10 +1252,13 @@
     "css": {
       "title": "CSS-Override",
       "description": "Freies CSS, das zusätzlich zum Theme auf allen Geräten geladen wird.",
-      "placeholder": "/* :root { --team-red: #ff0000 } */",
+      "label": "CSS-Code",
+      "placeholder": "/* CSS-Code */\nbody {\n  font-weight: 400;\n}",
       "save": "CSS speichern"
     },
     "toast": {
+      "copyFailed": "Der Code konnte nicht kopiert werden",
+      "exported": "Skeleton exportiert",
       "cssSaved": "CSS gespeichert",
       "jsSaved": "JavaScript gespeichert",
       "reset": "Auf Standard zurückgesetzt",
@@ -1279,6 +1287,12 @@
     "selectedOfTotal": "{{selected}} von {{total}} ausgewählt"
   },
   "templates": {
+    "categories": {
+      "language": "Sprachen",
+      "science": "Naturwissenschaften",
+      "history": "Geschichte",
+      "math": "Mathematik"
+    },
     "title": "Vorlagen",
     "use": "Verwenden",
     "draft": "Entwurf",
@@ -1301,6 +1315,11 @@
     "create": "Neue Vorlage",
     "saveAsTemplate": "Als Vorlage speichern",
     "form": {
+      "rename": "Vorlage umbenennen",
+      "namePlaceholder": "Name der Vorlage",
+      "nameRequired": "Gib einen Namen ein.",
+      "descriptionPlaceholder": "Kurze Beschreibung",
+      "tagsPlaceholder": "Zum Beispiel Grammatik, Niveau A2",
       "name": "Name",
       "category": "Kategorie",
       "description": "Beschreibung",
@@ -1327,6 +1346,7 @@
     "seasonInsufficientQuestions": "Jahreszeiten brauchen mindestens 4 gewertete Fragen. Dieses Spiel läuft ohne Jahreszeiten."
   },
   "cap": {
+    "invalid": "Gib eine ganze Zahl von 1 bis 200 ein.",
     "title": "Teilnehmer-Limit",
     "subtitle": "Maximale Anzahl gleichzeitiger Spieler in der Session",
     "unlimited": "Unbegrenzt",

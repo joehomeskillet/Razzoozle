@@ -183,14 +183,12 @@ const AssetPreview = ({
 
       {disabled && (
         <p className="text-sm font-medium text-[var(--ink-subtle)]">
-          {t("manager:theme.animatedBg.uploadDisabled", {
-            defaultValue: "Animierter Hintergrund aktiv",
-          })}
+          {t("manager:theme.animatedBg.uploadDisabled")}
         </p>
       )}
 
       {displayError && (
-        <p className="text-sm font-semibold text-[var(--state-wrong)]" role="alert">
+        <p className="text-sm font-semibold text-status-offline-text" role="alert">
           {displayError}
         </p>
       )}

@@ -3,12 +3,15 @@ import Select from "@razzoozle/web/components/Select"
 import LabelRow from "@razzoozle/web/components/ui/LabelRow"
 import clsx from "clsx"
 import { Users } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useId, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+// A string holds an invalid custom draft. Only an explicit unlimited choice is null.
+export type ParticipantCapDraft = number | null | string
+
 export interface ParticipantCapSettingProps {
-  value?: number | null // null or 0 = unlimited
-  onChange: (cap: number | null) => void
+  value?: ParticipantCapDraft
+  onChange: (cap: ParticipantCapDraft) => void
   disabled?: boolean
   testIdPrefix?: string
   className?: string
@@ -33,8 +36,10 @@ export function ParticipantCapSetting({
   variant = "card",
 }: ParticipantCapSettingProps) {
   const { t } = useTranslation()
+  const errorId = useId()
+  const invalid = typeof value === "string"
   const isCustom =
-    value != null && value > 0 && !PRESET_VALUES.has(value)
+    invalid || (value != null && value > 0 && !PRESET_VALUES.has(value))
   const [customMode, setCustomMode] = useState(isCustom)
 
   const selectValue = useMemo(() => {
@@ -45,6 +50,12 @@ export function ParticipantCapSetting({
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value
+    if (variant === "compact") {
+      const cap = Number(raw)
+      onChange(Number.isInteger(cap) && cap >= 1 && cap <= 200 ? cap : raw)
+      return
+    }
+
     if (raw === "") {
       onChange(null)
       return
@@ -80,7 +91,7 @@ export function ParticipantCapSetting({
                   onChange(null)
                 } else if (v === "custom") {
                   setCustomMode(true)
-                  if (value == null || PRESET_VALUES.has(value)) {
+                  if (!isCustom) {
                     onChange(30)
                   }
                 } else {
@@ -110,12 +121,19 @@ export function ParticipantCapSetting({
                 disabled={disabled}
                 className="w-24 min-h-11"
                 data-testid={`${testIdPrefix}participant-cap-input`}
+                aria-invalid={invalid || undefined}
+                aria-describedby={invalid ? errorId : undefined}
                 aria-label={t("manager:cap.custom", {
                   defaultValue: "Benutzerdefiniert",
                 })}
               />
             )}
           </div>
+          {invalid && (
+            <p id={errorId} className="mt-1 text-sm text-status-offline-text">
+              {t("manager:cap.invalid")}
+            </p>
+          )}
         </LabelRow>
       </div>
     )
