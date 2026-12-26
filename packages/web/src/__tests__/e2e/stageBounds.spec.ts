@@ -1420,6 +1420,13 @@ for (const viewport of PLAYER_VIEWPORTS) {
       await expect(tile).toHaveCSS("background-color", fill)
     })
 
+    test("the scroll hint is gone once the tiles have slid in", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" })
+      await openBoard(page, viewport, "solo", { question: "Wähle die Hauptstadt", type: "choice", answers: ["Bern", "Paris", "Rom", "Wien"] })
+      await expect(page.getByTestId("solo-choice-tile-3")).toBeInViewport({ ratio: 1 })
+      await expect(page.getByTestId("stage-scroll-hint")).toHaveCount(0, { timeout: 3000 })
+    })
+
     test("HV3 confirm actions only change fill when enabled", async ({ page }) => {
       await openBoard(page, viewport, "solo", {
         question: "Die Hauptstadt ist …",

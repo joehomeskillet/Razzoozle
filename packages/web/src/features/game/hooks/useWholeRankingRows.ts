@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState, type UIEvent } from "react"
 
+/** A host can scroll the list. The first scroll shows the rows that did not fit. */
 export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, teamCount = 0) {
   const viewport = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -7,6 +8,9 @@ export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, 
     visibleRows: rows.length,
     teamsBesideRows: false,
   })
+
+  const [scrolled, setScrolled] = useState(false)
+  const onScroll = (event: UIEvent<HTMLElement>) => setScrolled(event.currentTarget.scrollTop > 0)
 
   useLayoutEffect(() => {
     const frame = viewport.current
@@ -51,5 +55,12 @@ export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, 
     return () => observer.disconnect()
   }, [rows, enabled, teamCount])
 
-  return { viewport, list, visibleRows, teamsBesideRows, remaining: Math.max(0, rows.length - visibleRows) }
+  return {
+    viewport,
+    list,
+    onScroll,
+    visibleRows: scrolled ? rows.length : visibleRows,
+    teamsBesideRows,
+    remaining: scrolled ? 0 : Math.max(0, rows.length - visibleRows),
+  }
 }

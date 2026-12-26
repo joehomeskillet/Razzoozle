@@ -433,6 +433,33 @@ for (const viewport of [{ width: 1280, height: 720 }, laptop]) {
 }
 
 for (const status of ["SHOW_LEADERBOARD", "FINISHED"]) {
+  for (const viewport of [{ width: 1280, height: 720 }, laptop, { width: 1600, height: 900 }]) {
+    test(`the host sees whole rows on ${status} at ${viewport.width} and the rest after scrolling`, async ({ page }) => {
+      const leaderboard = players(25)
+      await openStage(page, viewport, status === "SHOW_LEADERBOARD"
+        ? { leaderboard, oldLeaderboard: leaderboard }
+        : finished(25), { status })
+      const hint = page.getByTestId("ranking-more")
+      await expect(hint).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      await shoot(page, `host-${status}`)
+      const rows = page.locator("[data-ranking-row]")
+      const shown = page.locator("[data-ranking-row]:visible")
+      const count = await shown.count()
+      expect(count).toBeGreaterThan(4)
+      for (const row of await shown.all()) await expect(row).toBeInViewport({ ratio: 1 })
+      expect(await hint.textContent()).toContain(String(await rows.count() - count))
+      await rows.first().evaluate((row) => {
+        let scroller = row.parentElement!
+        while (!/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement!
+        scroller.scrollTo(0, scroller.scrollHeight)
+      })
+      // Scrolling stops at whole pixels, the rows do not.
+      await expect(rows.last()).toBeInViewport({ ratio: 0.98 })
+      await expect(hint).toHaveCount(0)
+    })
+  }
+
   test(`the hint for more players keeps its height on a 4K projector on ${status}`, async ({ page }) => {
     const leaderboard = players(60)
     await openStage(page, { width: 3840, height: 2160 }, status === "SHOW_LEADERBOARD"

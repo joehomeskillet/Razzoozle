@@ -241,8 +241,9 @@ const Leaderboard = ({
   const { t } = useTranslation()
   const isDisplay = useGameAudience() === "display"
   const teamCount = teamStandings?.length ?? 0
-  const { viewport, list, visibleRows, remaining, teamsBesideRows } =
-    useWholeRankingRows(displayedLeaderboard, isDisplay, teamCount)
+  // Below a team board the host scrolls from the start.
+  const { viewport, list, onScroll, visibleRows, remaining, teamsBesideRows } =
+    useWholeRankingRows(displayedLeaderboard, isDisplay || teamCount === 0, teamCount)
 
   // Load server name overrides once on mount.
   useEffect(() => {
@@ -401,6 +402,7 @@ const Leaderboard = ({
 
       <div
         ref={viewport}
+        onScroll={onScroll}
         data-testid="leaderboard-table"
         className={clsx(
           "min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto touch-pan-y touch-pinch-zoom overscroll-contain",
@@ -447,7 +449,7 @@ const Leaderboard = ({
                       }}
                       className={clsx(
                         "leaderboard-row relative flex w-full flex-col gap-1 px-3 py-2 text-base sm:px-4 sm:text-3xl lg:text-[clamp(1.5rem,4vh,4rem)]",
-                        isDisplay && index >= visibleRows && "lg:invisible",
+                        index >= visibleRows && "lg:invisible",
                       )}
                     >
                       {/* Main row: rank + avatar + name + streak + points */}
@@ -517,6 +519,11 @@ const Leaderboard = ({
       {isDisplay && (
         <p data-testid="ranking-more" className="hidden h-12 shrink-0 pt-1 text-center font-medium leading-none whitespace-nowrap text-field-ink lg:block lg:text-[clamp(1.25rem,2.5vh,2.5rem)]">
           {remaining > 0 && t("game:leaderboard.andMore", { count: remaining })}
+        </p>
+      )}
+      {!isDisplay && remaining > 0 && (
+        <p data-testid="ranking-more" className="pointer-events-none absolute inset-x-0 bottom-1 mx-auto hidden w-fit rounded-full border border-hairline bg-surface px-4 py-1 text-lg font-semibold text-field-ink lg:block">
+          {t("game:leaderboard.andMore", { count: remaining })}
         </p>
       )}
     </section>
