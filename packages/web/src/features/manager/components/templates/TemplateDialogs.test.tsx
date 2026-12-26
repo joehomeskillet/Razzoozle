@@ -130,7 +130,8 @@ it("fills the dialog and files a template without a choice under its own categor
   await flushAct(() => root.render(<TemplateMetaDialog open onOpenChange={vi.fn()} onSaved={vi.fn()} />))
   const byId = (id: string) => propsOf(descendants(container).find((node) => node.getAttribute("id") === `template-${id}`)!)
   for (const id of ["name", "category", "description", "tags"]) expect(byId(id).className.split(" ")).toContain("w-full")
-  expect(byId("category").className).not.toContain("sm:w-auto")
+  // On a wide screen a select never fills the dialog (design.md, Select-Breiten).
+  expect(byId("category").className.split(" ").filter((name: string) => name.startsWith("sm:w-"))).toEqual(["sm:w-72"])
 
   const options = descendants(container).filter((node) => node.tagName === "OPTION").map(propsOf)
   expect(options.find(({ value }) => value === byId("category").value).children).toBe("templates.categoryCustom")

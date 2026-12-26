@@ -183,7 +183,7 @@ const TemplateMetaDialog = ({
           </label>
           <Select
             id="template-category"
-            className="sm:w-full"
+            className="sm:w-72"
             value={form.category}
             onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
             disabled={loading}
