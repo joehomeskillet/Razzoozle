@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server"
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 
 import Input from "./Input"
 
@@ -11,6 +11,13 @@ it("lets the classes of the caller replace the defaults", () => {
   expect(search).toEqual(expect.arrayContaining(["rounded-lg", "pl-10", "text-base"]))
   expect(search).not.toContain("rounded-theme")
   expect(search).not.toContain("text-lg")
+})
+
+it("leaves a number field on the wheel, which would change its value", () => {
+  const blur = vi.fn()
+  Input({ type: "number" }).props.onWheel({ currentTarget: { blur } })
+  expect(blur).toHaveBeenCalledOnce()
+  expect(Input({}).props.onWheel).toBeUndefined()
 })
 
 it("shows placeholders lighter than entered text", () => {

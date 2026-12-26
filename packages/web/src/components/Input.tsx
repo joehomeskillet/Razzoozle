@@ -21,6 +21,8 @@ const Input = ({
     ref={ref}
     type={type}
     className={twMerge(fieldClasses, "px-3 placeholder:font-normal", className)}
+    // The wheel changes a focused number field. Left first, it scrolls the page.
+    onWheel={type === "number" ? (event) => event.currentTarget.blur() : undefined}
     {...otherProps}
   />
 )
