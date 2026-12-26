@@ -121,6 +121,7 @@ type DomDocument = {
   body: DomNode
   documentElement: DomNode
   defaultView: DomWindow
+  getElementById: (id: string) => DomNode | null
   createElement: (tag: string) => DomNode
   createElementNS: (ns: string, tag: string) => DomNode
   createTextNode: (text: string) => DomNode
@@ -308,6 +309,7 @@ function createDocument(): DomDocument {
     defaultView: win,
     body: null!,
     documentElement: null!,
+    getElementById: (id: string) => findNode(doc.documentElement, (node) => node.getAttribute("id") === id),
     createElement: (_tag: string): DomNode => null!,
     createElementNS: (_ns: string, _tag: string): DomNode => null!,
     createTextNode: (_text: string): DomNode => null!,
@@ -516,10 +518,10 @@ function classErrorNode(): DomNode | null {
   return findNode(container!, (node) => node.getAttribute("id") === "emoji-pin-error")
 }
 
-function mountClassJoin() {
+function mountClassJoin(displayName = CLASS_NAME) {
   usePlayerStore.getState().join("game-1", {
     klassen: true,
-    roster: [{ studentId: 1, displayName: CLASS_NAME, alreadyJoined: false }],
+    roster: [{ studentId: 1, displayName, alreadyJoined: false }],
   })
   mount(<PlayerAuthPage />)
   selectClassName()
@@ -555,13 +557,13 @@ function submitClassJoin() {
   })
 }
 
-function expectClassLogin() {
+function expectClassLogin(username = CLASS_NAME) {
   expect(socketHarness.emit).toHaveBeenCalledWith(
     EVENTS.PLAYER.LOGIN,
     expect.objectContaining({
       gameId: "game-1",
       data: expect.objectContaining({
-        username: CLASS_NAME,
+        username,
         studentId: 1,
         emojiPin: PIN_SYMBOLS,
       }),
@@ -831,6 +833,21 @@ describe("PlayerAuthPage error messages", () => {
     expect(options[0]?.textContent).toContain("Bruno")
     expect(search.value).toBe("B")
   })
+
+  it.each(["A", "Christopher Zimmermann"])(
+    "submits the roster name %s after the prefetch timer runs without a game file list",
+    (name) => {
+      vi.useFakeTimers()
+      try {
+        mountClassJoin(name)
+        act(() => vi.runOnlyPendingTimers())
+      } finally {
+        vi.useRealTimers()
+      }
+      submitClassJoin()
+      expectClassLogin(name)
+    },
+  )
 
   it("sends one class login per attempt and unlocks on rejection", () => {
     mountClassJoin()
@@ -1149,9 +1166,10 @@ describe("PlayerAuthPage game prefetch", () => {
   beforeEach(() => {
     fetchFile.mockClear()
     vi.stubGlobal("fetch", fetchFile)
-    Object.assign(document, {
-      getElementById: (id: string) => id === "game-files" ? { textContent: JSON.stringify(files) } : null,
-    })
+    const manifest = document.createElement("script")
+    manifest.setAttribute("id", "game-files")
+    manifest.textContent = JSON.stringify(files)
+    document.body.appendChild(manifest)
   })
 
   it("fetches the game files at idle after the room accepts the code", async () => {
