@@ -520,6 +520,64 @@ it("drops a previous team choice when switching to Deep Sea", async () => {
   }
 })
 
+it.each(["", "0", "201", "2.5"])("requires a valid custom cap before applying (%j)", async (invalid) => {
+  currentUseConfig.mockReturnValue(fullConfig)
+  mockedEmit.mockClear()
+  const container = await mount(<ConfigSelectQuizz />)
+  const byId = (id: string) =>
+    reactProps(findElement(container, (node) => node.getAttribute("data-testid") === id)!)
+  const change = (id: string, value: string) =>
+    React.act(async () => byId(id).onChange({ target: { value } }))
+  try {
+    await clickOn(container, "quizz-row-q-1")
+    await clickOn(container, "play-options-btn")
+    await change("select-quizz-participant-cap-select", "custom")
+    await change("select-quizz-participant-cap-input", invalid)
+    expect(String(byId("select-quizz-participant-cap-input").value)).toBe(invalid)
+    expect(byId("select-quizz-participant-cap-input")["aria-invalid"]).toBe(true)
+    expect(byId("play-options-apply-btn").disabled).toBe(true)
+    await clickOn(container, "play-options-cancel-btn")
+    expect(byId("play-options-discard-apply-btn").disabled).toBe(true)
+
+    await change("select-quizz-participant-cap-input", "73")
+    await clickOn(container, "play-options-discard-apply-btn")
+    await clickOn(container, "quizz-start-btn")
+    const modes = mockedEmit.mock.calls.find(([event]) => event === EVENTS.GAME.CREATE)?.[1].selectedModes
+    expect(modes.participantCap).toBe(73)
+  } finally {
+    await resetHarness()
+  }
+})
+
+it("moves the single quiz tab stop and selection with the arrow keys", async () => {
+  currentUseConfig.mockReturnValue({
+    ...fullConfig,
+    quizz: [{ ...QUIZZ, id: "q-2", subject: "Astronomy Bee" }, QUIZZ],
+  })
+  const container = await mount(<ConfigSelectQuizz />)
+  const row = (id: string) =>
+    findElement(container, (node) => node.getAttribute("data-testid") === `quizz-row-${id}`)!
+  const radios = [row("q-1"), row("q-2")]
+  const group = findElement(container, (node) => node.getAttribute("role") === "radiogroup")!
+  const focus = vi.fn()
+  const preventDefault = vi.fn()
+  Object.assign(group, { querySelectorAll: () => radios })
+  Object.assign(radios[1], { focus, click: () => reactProps(radios[1]).onClick() })
+  try {
+    await clickOn(container, "quizz-row-q-1")
+    expect(radios.map((node) => reactProps(node).tabIndex)).toEqual([0, -1])
+    await React.act(async () => reactProps(group).onKeyDown({
+      key: "ArrowDown", target: radios[0], currentTarget: group, preventDefault,
+    }))
+    expect(preventDefault).toHaveBeenCalledOnce()
+    expect(focus).toHaveBeenCalledOnce()
+    expect(radios.map((node) => reactProps(node).tabIndex)).toEqual([-1, 0])
+    expect(reactProps(radios[1])["aria-checked"]).toBe(true)
+  } finally {
+    await resetHarness()
+  }
+})
+
 it("reports why the server refused to open the game and allows another try", async () => {
   currentUseConfig.mockReturnValue(fullConfig)
   mockedEmit.mockClear()

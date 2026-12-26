@@ -83,7 +83,7 @@ const SubmissionCard = ({
   handleReject,
   handleTogglePreview,
 }: SubmissionCardProps) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
 
   const previewOpen = previewId === s.id
   const fullQuestion = fullById(s.id)
@@ -149,7 +149,7 @@ const SubmissionCard = ({
         })}
         {" · "}
         {t("manager:submissions.submittedAt", {
-          date: formatDate(s.submittedAt),
+          date: formatDate(s.submittedAt, i18n?.language),
         })}
       </p>
 

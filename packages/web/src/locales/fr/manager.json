@@ -443,6 +443,7 @@
       "saved": "Modèle enregistré"
     },
     "animatedBg": {
+      "uploadDisabled": "Arrière-plan animé actif",
       "color": "Couleur d’arrière-plan",
       "mode": {
         "animated": "Animé",
@@ -1228,11 +1229,15 @@
       "confirm": "Ce code s'exécutera sur chaque appareil connecté. Enregistre uniquement du code de confiance.",
       "title": "Substitution JavaScript",
       "description": "JavaScript libre exécuté sur chaque appareil connecté.",
-      "placeholder": "// console.log(window.razzoozle.theme)",
+      "label": "Code JavaScript",
+      "placeholder": "// Code JavaScript\nconsole.log(window.razzoozle.theme)",
       "warning": "⚠ Ce JavaScript s'exécute sur chaque appareil du joueur — colle uniquement du code de confiance (risque de XSS stocké).",
       "save": "Enregistrer JavaScript"
     },
     "transfer": {
+      "downloading": "Exportation en cours …",
+      "uploading": "Importation en cours …",
+      "resetting": "Réinitialisation en cours …",
       "title": "Transférer le squelette",
       "description": "Exporte le design complet (tokens, CSS, JS, actifs) en ZIP ou importe un squelette préparé.",
       "download": "Télécharger le squelette",
@@ -1247,10 +1252,13 @@
     "css": {
       "title": "Substitution CSS",
       "description": "CSS libre chargé en plus du thème sur tous les appareils.",
-      "placeholder": "/* :root { --team-red: #ff0000 } */",
+      "label": "Code CSS",
+      "placeholder": "/* Code CSS */\nbody {\n  font-weight: 400;\n}",
       "save": "Enregistrer CSS"
     },
     "toast": {
+      "copyFailed": "Impossible de copier le code",
+      "exported": "Squelette exporté",
       "cssSaved": "CSS enregistré",
       "jsSaved": "JavaScript enregistré",
       "reset": "Réinitialisé aux paramètres par défaut",
@@ -1279,6 +1287,12 @@
     "selectedOfTotal": "{{selected}} sur {{total}} sélectionnés"
   },
   "templates": {
+    "categories": {
+      "language": "Langues",
+      "science": "Sciences",
+      "history": "Histoire",
+      "math": "Mathématiques"
+    },
     "title": "Modèles",
     "use": "Utiliser",
     "draft": "Brouillon",
@@ -1301,6 +1315,11 @@
     "create": "Nouveau modèle",
     "saveAsTemplate": "Enregistrer comme modèle",
     "form": {
+      "rename": "Renommer le modèle",
+      "namePlaceholder": "Nom du modèle",
+      "nameRequired": "Saisis un nom.",
+      "descriptionPlaceholder": "Courte description",
+      "tagsPlaceholder": "Par exemple, grammaire, niveau A2",
       "name": "Nom",
       "category": "Catégorie",
       "description": "Description",
@@ -1327,6 +1346,7 @@
     "seasonInsufficientQuestions": "Les saisons nécessitent au moins 4 questions qui rapportent des points. Cette partie se joue sans saisons."
   },
   "cap": {
+    "invalid": "Saisis un nombre entier de 1 à 200.",
     "title": "Limite de participants",
     "subtitle": "Nombre maximal de joueurs simultanés dans la session",
     "unlimited": "Illimité",

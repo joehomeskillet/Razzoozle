@@ -166,7 +166,7 @@ const configuredStatus = () =>
   findProps(
     profile(),
     "span",
-    (props) => props["aria-label"] === "manager:profile.aiKeys.configured",
+    (props) => props.role === "img" && props["aria-label"] === "manager:profile.aiKeys.configured",
   )
 
 function typeKey() {

@@ -18,7 +18,7 @@ import { useActiveConsoleTab } from "@razzoozle/web/features/manager/contexts/ac
 import { useSelectConsoleTab } from "@razzoozle/web/features/manager/contexts/select-console-tab"
 import { useNavigate } from "@tanstack/react-router"
 import { CircleStop, LogIn, RefreshCw, Radio } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -35,37 +35,21 @@ const RunningGamesSection = () => {
   const navigate = useNavigate()
   const { t } = useTranslation()
   const activeTab = useActiveConsoleTab()
-  const [games, setGames] = useState<GameSummary[]>([])
+  const [games, setGames] = useState<GameSummary[] | null>(null)
   // The game pending an End confirmation; drives the AlertDialog.
   const [pendingEnd, setPendingEnd] = useState<GameSummary | null>(null)
-  const wasActiveBefore = useRef(false)
-
   const refresh = useCallback(() => {
     socket.emit(EVENTS.MANAGER.LIST_GAMES)
   }, [socket])
-
-  // Request the list on mount / reconnect. Re-running on `isConnected` covers a
-  // server restart (deploy) that would otherwise leave the panel stale.
-  useEffect(() => {
-    if (isConnected) {
-      refresh()
-    }
-  }, [isConnected, refresh])
-
-  // Refresh the list when navigating to the Running Games section to prevent
-  // staleness until manual refresh (F2 observation).
-  useEffect(() => {
-    const isNowActive = activeTab === "running"
-    if (isNowActive && !wasActiveBefore.current) {
-      refresh()
-    }
-    wasActiveBefore.current = isNowActive
-  }, [activeTab, refresh])
 
   useEvent(
     EVENTS.MANAGER.GAMES_DATA,
     useCallback((data: GameSummary[]) => setGames(data), []),
   )
+
+  useEffect(() => {
+    if (isConnected && activeTab === "running") refresh()
+  }, [activeTab, isConnected, refresh])
 
   const handleEnd = async () => {
     if (!pendingEnd) {
@@ -115,7 +99,9 @@ const RunningGamesSection = () => {
         />
       </div>
 
-      {games.length === 0 ? (
+      {games === null ? (
+        <p role="status" className="text-sm text-ink-medium">{t("common:loading")}</p>
+      ) : games.length === 0 ? (
         <EmptyState
           icon={Radio}
           headline={t("manager:runningGames.emptyHeadline")}

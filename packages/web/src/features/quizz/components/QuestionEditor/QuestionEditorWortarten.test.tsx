@@ -1,6 +1,6 @@
 import { createInstance } from "i18next"
 import { I18nextProvider } from "react-i18next"
-import { afterEach, beforeEach, expect, it } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import quizzDe from "@razzoozle/web/locales/de/quizz.json"
 
@@ -93,6 +93,24 @@ it("reactivates the remaining words after deleting the last active word", async 
     disabledTokens: [],
   })
   expect(find((props) => props["data-testid"] === "wortarten-editor-pos-0").disabled).toBe(false)
+})
+
+it("gives each last-word warning its full three seconds", async () => {
+  await mount()
+  vi.useFakeTimers()
+  try {
+    const reject = () => click(find((props) => props["data-testid"] === "wortarten-editor-disable-0"))
+    const advance = (ms: number) => perform(() => vi.advanceTimersByTime(ms))
+    reject()
+    advance(2900)
+    reject()
+    advance(100)
+    expect(findAll((props) => props.role === "alert")).toHaveLength(1)
+    advance(2900)
+    expect(findAll((props) => props.role === "alert")).toHaveLength(0)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it("keeps Paul's assignment while typing and deleting a word before it", async () => {

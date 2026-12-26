@@ -1,6 +1,6 @@
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { reconcileWortartenTokens, tokensMatchSentence } from "@razzoozle/web/features/quizz/wortartenTokens"
-import { useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 // Fixed German POS label set (v1). Matches rust/protocol/src/quizz.rs — the
@@ -22,6 +22,8 @@ const QuestionEditorWortarten = () => {
   const { t } = useTranslation("quizz")
   const sentenceId = useId()
   const [toastError, setToastError] = useState<string>("")
+  const warningTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(warningTimer.current), [])
 
   const sentence = currentQuestion.sentence ?? ""
   const tokens = currentQuestion.tokens ?? []
@@ -66,7 +68,8 @@ const QuestionEditorWortarten = () => {
             "Mindestens ein Wort muss aktiv sein",
           ),
         )
-        setTimeout(() => setToastError(""), 3000)
+        clearTimeout(warningTimer.current)
+        warningTimer.current = setTimeout(() => setToastError(""), 3000)
         return
       }
 

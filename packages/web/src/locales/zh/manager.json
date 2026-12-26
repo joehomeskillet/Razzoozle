@@ -644,6 +644,7 @@
       "saved": "模板已保存"
     },
     "animatedBg": {
+      "uploadDisabled": "动态背景已启用",
       "color": "背景颜色",
       "mode": {
         "animated": "动画",
@@ -1228,11 +1229,15 @@
       "confirm": "此代码将在每个连接的设备上运行。仅保存受信任的代码。",
       "title": "JavaScript 覆盖",
       "description": "在每个连接的设备上执行的自由格式 JavaScript。",
-      "placeholder": "// console.log(window.razzoozle.theme)",
+      "label": "JavaScript 代码",
+      "placeholder": "// JavaScript 代码\nconsole.log(window.razzoozle.theme)",
       "warning": "⚠ 此 JavaScript 在每个玩家设备上运行 — 仅粘贴受信任的代码（存储型 XSS 风险）。",
       "save": "保存 JavaScript"
     },
     "transfer": {
+      "downloading": "正在导出…",
+      "uploading": "正在导入…",
+      "resetting": "正在重置…",
       "title": "传输骨架",
       "description": "将完整设计（标记、CSS、JS、资产）导出为 ZIP 或导入预制的骨架。",
       "download": "下载骨架",
@@ -1247,10 +1252,13 @@
     "css": {
       "title": "CSS 覆盖",
       "description": "自由格式 CSS，除主题外在所有设备上加载。",
-      "placeholder": "/* :root { --team-red: #ff0000 } */",
+      "label": "CSS 代码",
+      "placeholder": "/* CSS 代码 */\nbody {\n  font-weight: 400;\n}",
       "save": "保存 CSS"
     },
     "toast": {
+      "copyFailed": "无法复制代码",
+      "exported": "框架已导出",
       "cssSaved": "CSS 已保存",
       "jsSaved": "JavaScript 已保存",
       "reset": "已重置为默认值",
@@ -1279,6 +1287,12 @@
     "selectedOfTotal": "已选择 {{selected}} 个（共 {{total}} 个）"
   },
   "templates": {
+    "categories": {
+      "language": "语言",
+      "science": "科学",
+      "history": "历史",
+      "math": "数学"
+    },
     "title": "模板",
     "use": "使用",
     "draft": "草稿",
@@ -1300,6 +1314,11 @@
     "create": "新模板",
     "saveAsTemplate": "保存为模板",
     "form": {
+      "rename": "重命名模板",
+      "namePlaceholder": "模板名称",
+      "nameRequired": "请输入名称。",
+      "descriptionPlaceholder": "简短描述",
+      "tagsPlaceholder": "例如：语法，A2 级",
       "name": "名称",
       "category": "分类",
       "description": "描述",
@@ -1327,6 +1346,7 @@
     "seasonInsufficientQuestions": "季节模式至少需要 4 道计分题。本局将不启用季节。"
   },
   "cap": {
+    "invalid": "请输入 1 到 200 之间的整数。",
     "title": "参与人数上限",
     "subtitle": "会话中同时在线玩家的最大数量",
     "unlimited": "无限制",

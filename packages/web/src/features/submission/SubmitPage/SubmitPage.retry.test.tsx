@@ -18,6 +18,7 @@ vi.mock("@razzoozle/web/experiences/shared/test-utils/dom-shim", async (importOr
       doc.createElement = (tag) => {
         const node = create(tag)
         return Object.assign(node, {
+          focus() { doc.activeElement = node },
           insertBefore(child: DomElement, before: DomElement) {
             node.appendChild(child)
             node.children.pop()
@@ -40,7 +41,10 @@ vi.mock("react-hot-toast", async () => ({
   default: (await import("@razzoozle/web/features/manager/components/configurations/testHarness")).toast,
 }))
 vi.mock("motion/react", () => ({
-  motion: { section: ({ children }: { children: ReactNode }) => children },
+  motion: {
+    section: ({ children }: { children: ReactNode }) => children,
+    div: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  },
   useReducedMotion: () => true,
 }))
 vi.mock("@razzoozle/web/features/theme/store", () => ({ useThemeStore: () => ({ theme: {} }) }))
@@ -67,7 +71,6 @@ vi.mock("./RevealSection", () => ({
   default: ({ index, children }: { index: number; children: ReactNode }) =>
     [0, 2, 3, 4].includes(index) ? children : null,
 }))
-vi.mock("./SubmitSuccessCard", () => ({ default: () => <h2>Success</h2> }))
 
 function* elements(root: DomElement): Generator<DomElement> {
   yield root
@@ -138,6 +141,9 @@ it("locks the real sentence field and custom controls until the matching reply",
   expect(submit().disabled).toBe(true)
   await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
   expect(field("INPUT")).toBeUndefined()
+  const heading = field("H2")!
+  expect(props(heading)).toMatchObject({ tabIndex: -1, children: "submit:success.title" })
+  expect(document.activeElement).toBe(heading)
   await act(async () => { vi.advanceTimersByTime(1) })
   expect(unconfirmed()).toBe(false)
 })

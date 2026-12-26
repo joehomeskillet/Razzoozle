@@ -644,6 +644,7 @@
       "saved": "Template saved"
     },
     "animatedBg": {
+      "uploadDisabled": "Animated background is active",
       "color": "Background color",
       "mode": {
         "animated": "Animated",
@@ -1228,11 +1229,15 @@
       "confirm": "This code will run on every connected device. Only save trusted code.",
       "title": "JavaScript override",
       "description": "Free-form JavaScript executed on every connected device.",
-      "placeholder": "// console.log(window.razzoozle.theme)",
+      "label": "JavaScript code",
+      "placeholder": "// JavaScript code\nconsole.log(window.razzoozle.theme)",
       "warning": "⚠ This JavaScript runs on every player device — only paste trusted code (stored-XSS risk).",
       "save": "Save JavaScript"
     },
     "transfer": {
+      "downloading": "Exporting …",
+      "uploading": "Importing …",
+      "resetting": "Resetting …",
       "title": "Transfer skeleton",
       "description": "Export the complete design (tokens, CSS, JS, assets) as a ZIP or import a prepared skeleton.",
       "download": "Download skeleton",
@@ -1247,10 +1252,13 @@
     "css": {
       "title": "CSS override",
       "description": "Free-form CSS loaded in addition to the theme on all devices.",
-      "placeholder": "/* :root { --team-red: #ff0000 } */",
+      "label": "CSS code",
+      "placeholder": "/* CSS code */\nbody {\n  font-weight: 400;\n}",
       "save": "Save CSS"
     },
     "toast": {
+      "copyFailed": "Could not copy the code",
+      "exported": "Skeleton exported",
       "cssSaved": "CSS saved",
       "jsSaved": "JavaScript saved",
       "reset": "Reset to defaults",
@@ -1279,6 +1287,12 @@
     "selectedOfTotal": "{{selected}} of {{total}} selected"
   },
   "templates": {
+    "categories": {
+      "language": "Languages",
+      "science": "Science",
+      "history": "History",
+      "math": "Mathematics"
+    },
     "title": "Templates",
     "use": "Use",
     "draft": "Draft",
@@ -1301,6 +1315,11 @@
     "create": "New Template",
     "saveAsTemplate": "Save as Template",
     "form": {
+      "rename": "Rename template",
+      "namePlaceholder": "Template name",
+      "nameRequired": "Enter a name.",
+      "descriptionPlaceholder": "Short description",
+      "tagsPlaceholder": "For example, grammar, level A2",
       "name": "Name",
       "category": "Category",
       "description": "Description",
@@ -1327,6 +1346,7 @@
     "seasonInsufficientQuestions": "Seasons need at least 4 scored questions. This game will run without seasons."
   },
   "cap": {
+    "invalid": "Enter a whole number from 1 to 200.",
     "title": "Participant limit",
     "subtitle": "Maximum number of simultaneous players in the session",
     "unlimited": "Unlimited",

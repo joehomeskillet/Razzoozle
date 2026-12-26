@@ -71,8 +71,16 @@ const TemplatePickerDialog = ({
     const cats = new Set(templates.map((t) => t.category))
     return Array.from(cats).sort()
   }, [templates])
-  const categoryLabel = (category: string) =>
-    category === "custom" ? t("manager:templates.categoryCustom") : category
+  const categoryLabel = (category: string) => {
+    switch (category) {
+      case "custom": return t("manager:templates.categoryCustom")
+      case "language": return t("manager:templates.categories.language")
+      case "science": return t("manager:templates.categories.science")
+      case "history": return t("manager:templates.categories.history")
+      case "math": return t("manager:templates.categories.math")
+      default: return category
+    }
+  }
 
   // Filter templates by search query and category
   const filteredTemplates = useMemo(() => {
@@ -169,7 +177,7 @@ const TemplatePickerDialog = ({
           hint={
             error === t("manager:templates.loadError") ? undefined : error
           }
-          action={{ label: "Erneut versuchen", onClick: handleRetry }}
+          action={{ label: t("common:offlinePage.retry"), onClick: handleRetry }}
           className="mt-6"
         />
       )
@@ -276,7 +284,7 @@ const TemplatePickerDialog = ({
                     {
                       key: `template-rename-${template.id}`,
                       icon: Edit,
-                      label: "Umbenennen",
+                      label: t("manager:templates.form.rename"),
                       onClick: () => onRename(template),
                     },
                     {

@@ -39,7 +39,7 @@
       "linkOrAi": "Link or AI image",
       "enhanceButton": "Improve description",
       "enhancing": "Optimizing",
-      "enhancedLabel": "How it will be generated",
+      "enhancedLabel": "Suggested improvement",
       "rawLabel": "Your input",
       "editPromptPlaceholder": "Describe the change to the image",
       "editButton": "Edit image with text",
@@ -373,6 +373,7 @@
     "zoneCount_other": "{{count}} zones"
   },
   "picker": {
+    "lastLoaded": "Last loaded catalog entries",
     "clearSearch": "Clear search"
   }
 }
