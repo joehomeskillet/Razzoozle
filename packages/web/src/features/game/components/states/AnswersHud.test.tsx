@@ -107,6 +107,7 @@ it.each(["join", "reconnect"])("keeps the host total from a %s before the HUD mo
     fire(EVENTS.GAME.STATUS, status)
   }
   fire(EVENTS.GAME.TOTAL_PLAYERS, 5)
+  if (source === "reconnect") fire(EVENTS.GAME.STATUS, status)
   render(<Stage show />)
   expect(hasText("4/5")).toBe(true)
 

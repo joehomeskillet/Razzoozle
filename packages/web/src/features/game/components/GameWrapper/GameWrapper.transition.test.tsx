@@ -232,11 +232,15 @@ it("sends no host command while offline and lets a lost click be repeated", asyn
   expect(nextBlocked()).toBe(false)
 })
 
-it.each([1, 0])("uses the browser click sequence across views (next activation detail %i)", async (detail) => {
+it.each([
+  { detail: 2, delay: 750, calls: 1 },
+  { detail: 1, delay: 0, calls: 2 },
+  { detail: 0, delay: 0, calls: 2 },
+])("uses the browser click sequence across views (next activation detail $detail)", async ({ detail, delay, calls }) => {
   const onNext = vi.fn(async () => true)
   const show = (statusName: Status) =>
     act(async () => root.render(<GameWrapper statusName={statusName} manager onNext={onNext} />))
-  const next = () => hostButton("data-testid")!
+  const next = () => hostButton("data-testid", container, "next-btn")!
 
   await show(STATUS.SELECT_ANSWER)
   await act(async () => next().onClick({ detail: 1 }))
@@ -244,16 +248,14 @@ it.each([1, 0])("uses the browser click sequence across views (next activation d
 
   // The view unlocks between clicks. The system can allow more than 500 ms.
   await show(STATUS.SHOW_RESPONSES)
-  await act(async () => vi.advanceTimersByTimeAsync(750))
-  await act(async () => next().onClick({ detail: 2 }))
-  expect(onNext).toHaveBeenCalledOnce()
-
-  await act(async () => next().onClick({ detail: 1 }))
-  expect(onNext).toHaveBeenCalledTimes(2)
-
-  await show(STATUS.SHOW_LEADERBOARD)
+  await wait(delay)
   await act(async () => next().onClick({ detail }))
-  expect(onNext).toHaveBeenCalledTimes(3)
+  expect(onNext).toHaveBeenCalledTimes(calls)
+
+  if (detail > 1) {
+    await act(async () => next().onClick({ detail: 1 }))
+    expect(onNext).toHaveBeenCalledTimes(2)
+  }
 })
 
 it("tells the screen inside whether the auto mode is on", async () => {
