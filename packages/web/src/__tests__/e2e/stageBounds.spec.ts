@@ -3898,3 +3898,32 @@ for (const viewport of [{ width: 1024, height: 768 }, { width: 1280, height: 720
     })
   }
 }
+
+// Hard line breaks take a whole line each, however short they are.
+const TWELVE_LINES = Array.from({ length: 12 }, (_, i) => `Zeile ${i + 1} im Lied`).join("\\\n") + " stimmt?"
+for (const viewport of [{ width: 1024, height: 768 }, { width: 1280, height: 720 }, { width: 1366, height: 657 }, { width: 1366, height: 768 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  for (const screen of ["host", "beamer"]) {
+    test(`${screen} keeps four answers in view below a question of twelve lines at ${size}`, async ({ page }) => {
+      expect(TWELVE_LINES).toHaveLength(213)
+      const question = { question: TWELVE_LINES, answers: ["Zwei Erdplatten drückten gegeneinander.", "Gletscher schoben den Schutt zusammen.", "Vulkane wurden vom Rhein abgetragen.", "Der Wind brachte Sand aus der Sahara."] }
+      for (const [status, data] of [
+        ["SELECT_ANSWER", { ...choiceQuestion, ...question }],
+        ["SHOW_RESPONSES", { ...question, type: "choice", responses: { 0: 6, 1: 4, 2: 13, 3: 1 }, solutions: [2] }],
+      ] as const) {
+        await openStage(page, viewport, { status, manager: screen === "host", beamer: screen === "beamer", data })
+        const tiles = question.answers.map((answer) => page.getByText(answer, { exact: true }).locator("xpath=ancestor::*[contains(@class, 'rounded-theme')][1]"))
+        await expect(tiles[3]!).toBeVisible()
+        await shoot(page, `r93j-zwoelf-${screen}-${status}-${size}`)
+        for (const tile of tiles) expect.soft(await hiddenEdges(tile), status).toEqual([])
+        expect.soft(await tooSmall(page), status).toEqual([])
+        // The host can scroll the question, the class cannot.
+        if (screen === "host") continue
+        const heading = page.getByRole("heading")
+        expect.soft(await hiddenEdges(heading), status).toEqual([])
+        expect.soft(await heading.evaluate((el) => el.parentElement!.scrollHeight - el.parentElement!.clientHeight), status).toBeLessThanOrEqual(1)
+      }
+    })
+  }
+}
