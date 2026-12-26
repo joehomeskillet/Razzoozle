@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
+import deManager from "../../locales/de/manager.json" with { type: "json" }
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const FIXTURE_URL = "https://editor-layout-fixture.invalid/"
@@ -797,6 +798,44 @@ const TITLE = "Der Igel im Laubhaufen"
 const quizTitle = (page: Page) => page.locator("#quizz-subject-input")
 const slides = (page: Page) => page.locator('[id^="slide-"][role=button]')
 const saveButton = (page: Page) => page.getByRole("button", { name: "Speichern", exact: true })
+
+for (const action of ["Probe spielen", "Als Vorlage speichern"]) {
+  test(`German confirmation keeps words intact for ${action} at 1366px`, async ({ page }) => {
+    await openFixture(page, { width: 1366, height: 768 }, "renderShell", { subject: TITLE, questions: [choice] })
+    await page.evaluate(() => document.body.classList.add("font-display"))
+    await quizTitle(page).fill(`${TITLE}!`)
+    await page.getByRole("button", { name: action, exact: true }).click()
+    const dialog = page.getByRole("alertdialog")
+    await expect(dialog.getByRole("button")).toHaveCount(3)
+    await page.evaluate(() => document.fonts.ready)
+    const splitWords = await dialog.evaluate((panel) => {
+      const split: string[] = []
+      const range = document.createRange()
+      for (const button of panel.querySelectorAll("button")) {
+        const nodes = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
+        while (nodes.nextNode()) {
+          const node = nodes.currentNode
+          for (const match of node.textContent!.matchAll(/\S+/g)) {
+            range.setStart(node, match.index)
+            range.setEnd(node, match.index + match[0].length)
+            if (range.getClientRects().length > 1) split.push(match[0])
+          }
+        }
+      }
+      return split
+    })
+    expect(splitWords).toEqual([])
+  })
+}
+
+test("AI help stays visible inside the dialog on a phone", async ({ page }) => {
+  await openFixture(page, { width: 390, height: 844 }, "renderShell", { subject: TITLE, questions: [choice] })
+  const { title, help } = deManager.ai.generate
+  await page.getByRole("button", { name: title }).click()
+  const dialog = page.getByRole("dialog", { name: title })
+  await expect(dialog.getByText(help.text)).toHaveCSS("opacity", "1")
+  await expect(dialog.getByText(help.text)).toBeInViewport({ ratio: 1 })
+})
 
 test("optional media keeps four answers in view and reopens a link draft on return", async ({ page }) => {
   await openFixture(page, { width: 1366, height: 768 }, "renderShell", {

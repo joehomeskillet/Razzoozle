@@ -201,7 +201,7 @@ const LowLatencyHealth = () => {
           role="region"
           tabIndex={-1}
           aria-label={t("manager:lowLatency.title")}
-          className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-surface p-3 text-sm text-field-ink shadow-xl max-sm:inset-x-0 max-sm:top-full max-sm:mx-auto"
+          className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-surface p-3 text-sm text-field-ink shadow-xl outline-none max-sm:inset-x-0 max-sm:top-full max-sm:mx-auto"
         >
           <div className="mb-2 flex items-center justify-between">
             <span className="font-bold">{t("manager:lowLatency.title")}</span>

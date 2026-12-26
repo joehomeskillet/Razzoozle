@@ -452,10 +452,10 @@ describe("assignTriggerClass — Pseudo-element structure (SDD §7, R9)", () => 
     expect(assignTriggerClass).toContain("hover:text-accent-contrast")
   })
 
-  it("assignTriggerClass reserves the area of its vertical touch extension", () => {
+  it("assignTriggerClass extends the touch target without making a single row taller", () => {
     expect(assignTriggerClass).toContain("before:absolute")
     expect(assignTriggerClass).toContain("before:-inset-y-3")
-    expect(assignTriggerClass).toContain("my-3")
+    expect(assignTriggerClass).not.toContain("my-3")
     expect(assignTriggerClass).toContain("before:content-['']")
   })
 

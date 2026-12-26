@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next"
-import { twMerge } from "tailwind-merge"
+import { twMerge } from "@razzoozle/web/utils/twMerge"
 
 interface Props {
   className?: string

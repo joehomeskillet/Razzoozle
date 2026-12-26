@@ -4,7 +4,7 @@ import {
 } from "@razzoozle/web/features/game/utils/dicebear"
 import clsx from "clsx"
 import { useEffect, useMemo, useState } from "react"
-import { twMerge } from "tailwind-merge"
+import { twMerge } from "@razzoozle/web/utils/twMerge"
 
 interface Props {
   src?: string

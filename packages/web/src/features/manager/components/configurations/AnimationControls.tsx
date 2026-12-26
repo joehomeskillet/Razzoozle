@@ -123,7 +123,6 @@ const AnimationControls = ({ value, onChange }: AnimationControlsProps) => {
           size="md"
           type="button"
           onClick={replay}
-          className="text-[var(--color-primary)] outline-1 -outline-offset-1 outline-[var(--border-hairline)]"
         >
           <RefreshCw className="size-4" aria-hidden />
           {t("manager:theme.animation.replay")}

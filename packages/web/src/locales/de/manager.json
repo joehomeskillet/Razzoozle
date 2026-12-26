@@ -454,7 +454,6 @@
       "openInEditor": "Im Editor öffnen",
       "countValue": "Fragen: {{count}}",
       "help": {
-        "aria": "Hilfe zu den KI-Funktionen",
         "text": "«Frage aus Thema» erzeugt eine komplette Frage mit Antworten. «Distraktoren» füllt leere Antwortfelder mit plausiblen falschen Optionen. Du siehst immer zuerst eine Vorschau und entscheidest mit «Übernehmen» oder «Verwerfen»."
       },
       "preview": {

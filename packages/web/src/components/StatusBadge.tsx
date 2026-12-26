@@ -1,6 +1,6 @@
 import clsx from "clsx"
 import type { PropsWithChildren } from "react"
-import { twMerge } from "tailwind-merge"
+import { twMerge } from "@razzoozle/web/utils/twMerge"
 
 export type StatusType = "online" | "offline" | "pending"
 

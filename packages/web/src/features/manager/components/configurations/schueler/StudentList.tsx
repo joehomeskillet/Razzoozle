@@ -146,7 +146,7 @@ const StudentList = ({
         // Compact class chips (LabelChip pattern) + assign trigger.
         // SDD §9.1 / chipBase: text-xs px-2.5 py-0.5 rounded-full, flex-wrap.
         const footer = (student.classes.length > 0 || availableClasses.length > 0) && (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-6">
             {student.classes.map((c) => (
               <span
                 key={c.id}

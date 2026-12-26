@@ -700,7 +700,6 @@
       "openInEditor": "Ouvrir dans l'éditeur",
       "countValue": "Questions : {{count}}",
       "help": {
-        "aria": "Aide sur les fonctions IA",
         "text": "« Question à partir du sujet » crée une question complète avec ses réponses. « Distracteurs » remplit les champs de réponse vides avec des options fausses plausibles. Tu vois toujours d’abord un aperçu et tu décides avec « Appliquer » ou « Ignorer »."
       },
       "preview": {

@@ -1,7 +1,7 @@
 import clsx from "clsx"
 import type { InputHTMLAttributes } from "react"
 import { forwardRef, useEffect, useRef } from "react"
-import { twMerge } from "tailwind-merge"
+import { twMerge } from "@razzoozle/web/utils/twMerge"
 
 type Props = InputHTMLAttributes<HTMLInputElement> & {
   label?: React.ReactNode

@@ -454,7 +454,6 @@
       "openInEditor": "Open in editor",
       "countValue": "Questions: {{count}}",
       "help": {
-        "aria": "Help with the AI features",
         "text": "“Question from topic” creates a complete question with answers. “Distractors” fills empty answer fields with plausible wrong options. You always see a preview first and decide with “Apply” or “Discard”."
       },
       "preview": {

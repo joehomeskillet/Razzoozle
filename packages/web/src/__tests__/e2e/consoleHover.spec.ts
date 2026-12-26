@@ -58,8 +58,9 @@ test.beforeAll(async () => {
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
             import AlertDialog from "@razzoozle/web/components/AlertDialog"
             import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
-            import Badge, { assignTriggerClass } from "@razzoozle/web/components/manager/Badge"
-            import LabelChip from "@razzoozle/web/components/labels/LabelChip"
+            import Badge from "@razzoozle/web/components/manager/Badge"
+            import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
+            import QuizzList from "@razzoozle/web/features/manager/components/configurations/quizzes/QuizzList"
             import { SettingRowDescription, SettingRowStatusMessage } from "@razzoozle/web/components/ui/SettingRowMeta"
             import Input from "@razzoozle/web/components/Input"
             import DateInput from "@razzoozle/web/components/DateInput"
@@ -72,6 +73,8 @@ test.beforeAll(async () => {
             import NavItem from "@razzoozle/web/features/manager/components/console/NavItem"
             import SelectableRow from "@razzoozle/web/features/manager/components/console/SelectableRow"
             import Configurations from "@razzoozle/web/features/manager/components/configurations"
+            import AnimationControls from "@razzoozle/web/features/manager/components/configurations/AnimationControls"
+            import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import MediaCard from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/MediaCard"
             import { QuestionTypeSelector } from "@razzoozle/web/features/quizz/components/QuestionTypeSelector"
@@ -87,11 +90,24 @@ test.beforeAll(async () => {
               item: { id: "demo", filename: "Beispiel.png", url: "/thumbnail.svg", size: 100, type: "image", category: "questions", source: "upload", uploadedAt: "2026-12-25T00:00:00Z" },
               isSelected: false, handleCardSelect: () => noop, handleDelete: noop,
             })
+            const quizz = [{ id: "quiz", subject: "Die Alpen", questionCount: 10, labelIds: [1] }]
+            const compound = "Geschwindigkeitsbegrenzungsüberschreitung"
             const panels = {
               media,
-              labels: h("div", { className: "flex flex-wrap items-center gap-1.5" },
-                h(LabelChip, { label: { id: 1, name: "Geografie", color: "blue" }, onRemove: noop }),
-                h("button", { className: assignTriggerClass }, "Zuweisen"),
+              longword: h(Fragment, null,
+                h(Button, { className: "w-full" }, compound),
+                h(Button, { className: "w-full" }, h(Pencil), compound),
+                h(Button, { className: "w-full" }, false, compound),
+              ),
+              animation: h(Fragment, null,
+                h(LanguageSwitcher, { consoleTheme: true }),
+                h(AnimationControls, { value: DEFAULT_THEME.animation, onChange: noop }),
+              ),
+              labels: h(ConfigProvider, { data: { klassenEnabled: true } },
+                h(QuizzList, {
+                  quizz, activeQuizz: quizz, archivedQuizz: [], hasMatches: true, selected: new Set(),
+                  labels: [{ id: 1, name: "Geografie", color: "blue" }, { id: 2, name: "Deutsch", color: "green" }],
+                }),
               ),
               contrast: h("div", { className: "bg-surface-3" },
                 h(SettingRowDescription, { description: "Hinweis" }),
@@ -220,18 +236,54 @@ async function hoverSurface(target: Locator, name: string) {
   await expect(target).toHaveCSS("outline-color", outline)
 }
 
+test("a long compound word still wraps within its button", async ({ page }) => {
+  await open(page, "longword")
+  const buttons = page.getByRole("button")
+  await expect(buttons).toHaveCount(3)
+  await page.evaluate(() => document.fonts.ready)
+  expect(await buttons.evaluateAll(nodes => nodes.map(el => el.scrollWidth - el.clientWidth))).toEqual([0, 0, 0])
+})
+
 test("removing and assigning labels have separate 44px targets", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   await open(page, "labels")
-  const actions = page.getByRole("button")
-  await expect(actions).toHaveCount(2)
-  for (const action of await actions.all()) {
+  const remove = page.getByRole("button", { name: "Geografie entfernen" })
+  const assign = page.getByRole("combobox", { name: deManager.labels.assignLabel })
+  const row = assign.locator("..")
+  await expect(row).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  expect((await row.boundingBox())!.height).toBe((await remove.locator("..").boundingBox())!.height)
+  for (const action of [remove, assign]) {
     expect(await action.evaluate((button) => {
       const { x, y, width, height } = button.getBoundingClientRect()
       return [-21, 21].every(dx => [-21, 21].every(dy =>
         document.elementFromPoint(x + width / 2 + dx, y + height / 2 + dy)?.closest("button") === button))
     })).toBe(true)
   }
+  expect(await row.evaluate(el => {
+    el.style.width = "160px"
+    const chip = el.firstElementChild!
+    const trigger = el.querySelector("button[role=combobox]")!
+    return trigger.getBoundingClientRect().top - chip.getBoundingClientRect().bottom
+  })).toBeCloseTo(24)
 })
+
+for (const control of ["language switch", "replay button"]) {
+  test(`keyboard focus is visible on the ${control}`, async ({ page }) => {
+    await open(page, "animation")
+    const target = control === "language switch"
+      ? page.getByRole("combobox")
+      : page.getByRole("button", { name: deManager.theme.animation.replay })
+    await expect(target).toBeVisible()
+    if (control === "replay button") await page.getByRole("slider").last().focus()
+    await page.keyboard.press("Tab")
+    await expect(target).toBeFocused()
+    await expect(target).toHaveCSS("outline-style", "solid")
+    await expect(target).toHaveCSS("outline-width", "2px")
+    await expect(target).toHaveCSS("outline-offset", "2px")
+    await expect(target).toHaveCSS("outline-color", await token(target, "--color-primary"))
+  })
+}
 
 test("setting hints, statuses and badges have readable contrast", async ({ page }) => {
   await open(page, "contrast")
@@ -320,7 +372,9 @@ test("H02/H03/H04: only the hovered row body or action responds", async ({ page 
   await hoverSurface(trigger, "--surface-2")
   await trigger.click()
   await expect(trigger).toHaveCSS("background-color", await token(trigger, "--accent-tint"))
-  await hoverSurface(page.getByTestId("question-type-option-boolean"), "--surface-2")
+  const otherType = page.getByTestId("question-type-option-boolean")
+  await expect(otherType).toHaveCSS("outline-width", "1px")
+  await hoverSurface(otherType, "--surface-2")
   const choice = page.getByRole("option", { selected: true })
   await expect(choice).toHaveCSS("background-color", await token(choice, "--accent-tint"))
 })

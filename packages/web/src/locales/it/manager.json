@@ -700,7 +700,6 @@
       "openInEditor": "Apri nell'editor",
       "countValue": "Domande: {{count}}",
       "help": {
-        "aria": "Aiuto sulle funzioni IA",
         "text": "«Domanda dal tema» crea una domanda completa con le risposte. «Distrattori» riempie i campi risposta vuoti con opzioni sbagliate plausibili. Vedi sempre prima un’anteprima e decidi con «Applica» o «Scarta»."
       },
       "preview": {
