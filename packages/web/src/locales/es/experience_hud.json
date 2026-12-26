@@ -94,6 +94,10 @@
   },
   "display": {
     "deepSeaTrenchScene": "Escena de fosa marina",
+    "pyramidScene": "Escena de ascenso a la pirámide",
+    "pyramidStandings": "Clasificación del ascenso a la pirámide",
+    "flowerGardenScene": "Escena del jardín de la Batalla floral",
+    "flowerGardenStatic": "Vista estática del jardín de la Batalla floral",
     "pyramidClimbScene": "Escena de ascenso de pirámide",
     "flowerBattleGardenScene": "Escena de jardín de batalla de flores"
   }

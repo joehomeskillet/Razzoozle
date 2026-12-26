@@ -3,6 +3,7 @@ import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { AnswerViewProps } from "@razzoozle/web/features/game/components/answers/types"
 import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
+import { isComposingKey } from "@razzoozle/web/features/game/utils/isComposingKey"
 import SubmitButton from "@razzoozle/web/features/game/components/answers/SubmitButton"
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
@@ -41,7 +42,7 @@ export default function MathematikInput({
             onChange(val)
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !empty) {
+            if (e.key === "Enter" && !isComposingKey(e) && !empty) {
               onSubmit()
             }
           }}

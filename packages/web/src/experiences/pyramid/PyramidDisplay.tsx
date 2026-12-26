@@ -185,7 +185,7 @@ export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: P
       data-testid="pyramid-static-fallback"
       className="relative h-full w-full overflow-hidden"
       role="region"
-      aria-label="Pyramid climb standings (static)"
+      aria-label={t("experience_hud:display.pyramidStandings")}
     >
       <ol
         className="absolute inset-x-8 bottom-[var(--experience-safe-bottom)] z-20"
@@ -227,7 +227,7 @@ export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: P
       >
         testId="pyramid-canvas-slot"
         canvasTestId="pyramid-pixi-canvas"
-        ariaLabel="Pyramid climb scene"
+        ariaLabel={t("experience_hud:display.pyramidScene")}
         className="absolute inset-0"
         quality={quality}
         seed={background.seed}

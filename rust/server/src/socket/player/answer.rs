@@ -89,6 +89,7 @@ fn answer_text_limit(question: &Question) -> usize {
         }),
         // Compact {"x":number,"y":number} with both numbers in [0, 1].
         Some(DropPin) => 64,
+        Some(TypeAnswer) => constants::quizz::TYPE_ANSWER_MAX_CHARS * 4,
         _ => 400,
     }
 }
@@ -373,7 +374,10 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 } else {
                                     answer_text_limit(question)
                                 };
-                                text.len() > MAX_STRUCTURED_ANSWER_BYTES || text.len() > limit
+                                text.len() > MAX_STRUCTURED_ANSWER_BYTES
+                                    || text.len() > limit
+                                    || (question.r#type == Some(QuestionType::TypeAnswer)
+                                        && text.chars().count() > constants::quizz::TYPE_ANSWER_MAX_CHARS)
                             }) {
                                 drop(game);
                                 socket.emit(constants::game::ERROR_MESSAGE, "errors:game.invalidAnswer").ok();
@@ -788,7 +792,15 @@ mod tests {
             ),
             (
                 json!({"type":"type-answer", "acceptedAnswers":["yes"]}),
-                "🎄".repeat(100),
+                "字".repeat(200),
+            ),
+            (
+                json!({"type":"type-answer", "acceptedAnswers":["yes"]}),
+                "a".repeat(200),
+            ),
+            (
+                json!({"type":"type-answer", "acceptedAnswers":["yes"]}),
+                "🎄".repeat(200),
             ),
         ];
 
@@ -903,11 +915,17 @@ mod tests {
                 .is_err()
         );
         client
-            .emit(
+            .emit_with_ack(
                 constants::player::SELECT_CONFIDENCE,
-                serde_json::json!({"gameId": game_id, "confidence": "high", "playerToken": token}),
+                Some(serde_json::json!({"gameId": game_id, "confidence": "high", "playerToken": token})),
             )
             .await;
+        let mut packets = client.poll_packets().await;
+        if !packets.contains("431[") {
+            packets.push('\u{1e}');
+            packets.push_str(&client.poll_packets().await);
+        }
+        assert!(packets.split('\u{1e}').any(|packet| packet == "431[true]"));
         tokio::time::timeout(Duration::from_secs(2), abort.notified())
             .await
             .expect("the last wager should reveal without waiting for a disconnected player");

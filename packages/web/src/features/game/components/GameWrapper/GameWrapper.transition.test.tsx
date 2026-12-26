@@ -176,7 +176,7 @@ it("follows status changes in quick succession", async () => {
   await expectOnly(STATUS.SELECT_ANSWER)
 })
 
-type ButtonProps = { onClick: () => void; className: string; "aria-pressed"?: boolean }
+type ButtonProps = { onClick: () => void; "aria-pressed"?: boolean; "aria-disabled"?: boolean }
 
 /** React props of the first host button whose props match. */
 const hostButton = (name: string, node: DomElement = container, value?: string): ButtonProps | undefined => {
@@ -203,7 +203,7 @@ it("sends no host command while offline and lets a lost click be repeated", asyn
   }
   const auto = () => hostButton("aria-pressed")!
   const next = () => hostButton("data-testid")!
-  const nextBlocked = () => next().className.includes("pointer-events-none")
+  const nextBlocked = () => next()["aria-disabled"]
 
   await showHost(false)
   await act(async () => auto().onClick())
@@ -217,7 +217,12 @@ it("sends no host command while offline and lets a lost click be repeated", asyn
   await act(async () => auto().onClick())
   expect(connection.socket.emit).toHaveBeenCalledOnce()
   expect(auto()["aria-pressed"]).toBe(true)
-  await act(async () => next().onClick())
+  const callsBefore = onNext.mock.calls.length
+  await act(async () => {
+    next().onClick()
+    next().onClick()
+  })
+  expect(onNext).toHaveBeenCalledTimes(callsBefore + 1)
   expect(nextBlocked()).toBe(true)
 
   // That click was lost with the connection; the button must not stay blocked.

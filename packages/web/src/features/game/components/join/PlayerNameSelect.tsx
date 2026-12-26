@@ -2,6 +2,7 @@ import Avatar from "@razzoozle/web/components/Avatar"
 import StatusBadge from "@razzoozle/web/components/StatusBadge"
 import type { RosterEntry } from "@razzoozle/common/types/game/socket"
 import clsx from "clsx"
+import { isComposingKey } from "@razzoozle/web/features/game/utils/isComposingKey"
 import {
   type ChangeEvent,
   type FocusEvent,
@@ -167,7 +168,7 @@ const PlayerNameSelect = ({
   }
 
   const handleListKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (filteredRoster.length === 0) return
+    if (isComposingKey(e) || filteredRoster.length === 0) return
 
     const onList = e.target == null || e.target === e.currentTarget
     const addressed = onList
@@ -214,6 +215,7 @@ const PlayerNameSelect = ({
   }
 
   const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (isComposingKey(e)) return
     if (e.key === "Escape" && !collapsed && value !== null) {
       e.preventDefault()
       closeOnEscape()

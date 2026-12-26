@@ -764,7 +764,8 @@
     "pickerLabel": "Emoji-Auswahl",
     "searchPlaceholder": "Emoji suchen …",
     "loading": "Lädt …",
-    "noResults": "Kein Emoji gefunden"
+    "noResults": "Kein Emoji gefunden",
+    "loadFailed": "Die Emojis konnten nicht geladen werden."
   },
   "nameSelect": {
     "searchLabel": "Finde deinen Namen",
@@ -1080,7 +1081,10 @@
       },
       "status": {
         "selected": "{{level}} gewählt",
-        "submitted": "Auswahl bestätigt"
+        "submitted": "Auswahl bestätigt",
+        "rejected": "Die Auswahl wurde abgelehnt.",
+        "unconfirmed": "Die Bestätigung fehlt. Du kannst es erneut versuchen.",
+        "missingToken": "Deine Spielanmeldung fehlt. Tritt dem Spiel erneut bei."
       }
     }
   },

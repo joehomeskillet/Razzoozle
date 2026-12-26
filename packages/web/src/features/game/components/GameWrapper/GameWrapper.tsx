@@ -137,6 +137,11 @@ const GameWrapper = ({
     setStickyActionCount((count) => Math.max(0, count + (active ? 1 : -1)))
   }, [])
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const unlockNext = useCallback(() => {
+    if (timeoutRef.current !== null) clearTimeout(timeoutRef.current)
+    timeoutRef.current = null
+    setIsDisabled(false)
+  }, [])
 
   // Unlock audio on first user gesture (bypass browser autoplay policy)
   useAudioUnlock()
@@ -219,7 +224,7 @@ const GameWrapper = ({
 
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
     toast.error(t(message))
-    setIsDisabled(false)
+    unlockNext()
   })
 
   // In-game reconnect feedback: when a dropped player rejoins mid-quiz the
@@ -240,12 +245,12 @@ const GameWrapper = ({
   useEffect(() => {
     // Clear any pending timeout when status changes (action succeeded) or the
     // connection was replaced (a click lost with the old one can be repeated)
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current)
+    unlockNext()
+    return () => {
+      if (timeoutRef.current !== null) clearTimeout(timeoutRef.current)
       timeoutRef.current = null
     }
-    setIsDisabled(false)
-  }, [statusName, ready])
+  }, [statusName, ready, unlockNext])
 
   // Preload the "champions" sting while the players answer: the result that may
   // need it comes next, and the lobby stays light.
@@ -263,20 +268,16 @@ const GameWrapper = ({
   )
 
   const handleNext = (event: MouseEvent<HTMLButtonElement>) => {
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current)
-    }
+    if (timeoutRef.current !== null) return
 
     setIsDisabled(true)
     // Arm a timeout: if no new status arrives within ~5s, re-enable the button
     // so the host can retry instead of being permanently stuck. Clear the
     // timeout if statusName changes (status effect above handles it).
-    timeoutRef.current = setTimeout(() => {
-      setIsDisabled(false)
-      timeoutRef.current = null
-    }, 5000)
+    const timeout = setTimeout(unlockNext, 5000)
+    timeoutRef.current = timeout
     void onNext?.(event)?.then((sent) => {
-      if (!sent) setIsDisabled(false)
+      if (!sent && timeoutRef.current === timeout) unlockNext()
     })
   }
 
@@ -565,9 +566,8 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className={clsx("h-auto min-h-11 min-w-11 px-5 max-sm:px-2", {
-                            "pointer-events-none": isDisabled,
-                          })}
+                          className="h-auto min-h-11 min-w-11 px-5 max-sm:px-2 aria-disabled:opacity-60"
+                          aria-disabled={isDisabled}
                           onClick={handleNext}
                         >
                           {t(next)}
@@ -642,9 +642,8 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className={clsx("min-h-11 px-5", {
-                            "pointer-events-none": isDisabled,
-                          })}
+                          className="min-h-11 px-5 aria-disabled:opacity-60"
+                          aria-disabled={isDisabled}
                           onClick={handleNext}
                         >
                           {t(next)}
@@ -777,9 +776,8 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className={clsx("h-auto min-h-11 min-w-11 px-5 max-sm:px-2", {
-                            "pointer-events-none": isDisabled,
-                          })}
+                          className="h-auto min-h-11 min-w-11 px-5 max-sm:px-2 aria-disabled:opacity-60"
+                          aria-disabled={isDisabled}
                           onClick={handleNext}
                         >
                           {t(next)}
@@ -888,11 +886,11 @@ const GameWrapper = ({
                   data-testid="player-footer"
                   className="sticky bottom-0 z-50 flex shrink-0 items-center justify-between bg-[var(--footer-bg)] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-lg font-bold text-[var(--footer-text)]"
                 >
-                  <p className="text-[var(--footer-text)]">
+                  <p className="min-w-0 flex-1 truncate text-[var(--footer-text)]" title={player.username}>
                     {player.username}
                   </p>
                   {!hidePlayerPoints && (
-                    <div className="rounded-lg border border-hairline bg-surface px-3 py-1 text-lg text-field-ink tabular-nums">
+                    <div className="shrink-0 rounded-lg border border-hairline bg-surface px-3 py-1 text-lg text-field-ink tabular-nums">
                       {player.points}
                     </div>
                   )}

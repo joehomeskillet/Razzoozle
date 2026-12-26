@@ -64,7 +64,7 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
         >
           <div
             data-testid="solo-score-toast"
-            className={`${rewardCardClass("toast")} max-sm:h-11`}
+            className={`${rewardCardClass("toast")} min-h-11 max-w-full`}
             style={{ borderLeft: `4px solid ${accent}` }}
           >
             {/* Icon circle */}
@@ -100,13 +100,13 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
 
             {/* Text column */}
             <span className="relative z-10 flex min-w-0 items-baseline gap-2 sm:flex-col sm:items-stretch sm:gap-0">
-              <span className="text-sm font-bold whitespace-nowrap text-field-ink">
+              <span className="min-w-0 text-sm font-bold wrap-anywhere text-field-ink">
                 {label}
               </span>
               {(correct || partial) && (
                 <span
                   aria-hidden
-                  className="text-xl font-black tabular-nums slashed-zero text-field-ink sm:text-3xl"
+                  className="shrink-0 text-xl font-extrabold tabular-nums text-field-ink sm:text-3xl"
                 >
                   +<AnimatedPoints to={points} className="tabular-nums slashed-zero" />
                 </span>

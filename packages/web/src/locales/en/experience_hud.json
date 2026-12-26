@@ -94,6 +94,10 @@
   },
   "display": {
     "deepSeaTrenchScene": "Deep-Sea trench scene",
+    "pyramidScene": "Pyramid climb scene",
+    "pyramidStandings": "Pyramid climb standings",
+    "flowerGardenScene": "Flower Battle garden scene",
+    "flowerGardenStatic": "Static Flower Battle garden view",
     "pyramidClimbScene": "Pyramid climb scene",
     "flowerBattleGardenScene": "Flower Battle garden scene"
   }

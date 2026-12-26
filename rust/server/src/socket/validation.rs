@@ -590,7 +590,7 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
     // acceptedAnswers (when present): non-empty (trimmed) items ≤200 chars, max 20
     if let Some(ref accepted) = question.accepted_answers {
         for a in accepted {
-            if a.chars().count() > 200 {
+            if a.chars().count() > razzoozle_protocol::constants::quizz::TYPE_ANSWER_MAX_CHARS {
                 return Err("errors:quizz.acceptedAnswerTooLong");
             }
             if is_blank(a) {

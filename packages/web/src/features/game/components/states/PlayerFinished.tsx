@@ -99,19 +99,19 @@ const TopThreeLeaderboard = ({
               transition={reveal.spring}
             >
               <Trophy
-                className="size-6"
+                className="size-6 shrink-0"
                 style={{ color: tierColors[rank] }}
                 aria-hidden
               />
-              <div className="flex flex-1 flex-col">
-                <span className="font-semibold text-[color:var(--color-field-ink)]">
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span title={player.username} className="font-semibold text-field-ink max-sm:line-clamp-2 max-sm:wrap-anywhere sm:truncate">
                   {player.username}
                 </span>
                 <span className="text-sm text-[color:var(--color-field-ink)]/60">
                   {t("game:leaderboard.place", { rank })}
                 </span>
               </div>
-              <span className="font-bold tabular-nums text-[color:var(--color-field-ink)]">
+              <span className="shrink-0 font-bold tabular-nums text-field-ink">
                 {player.points}
               </span>
             </motion.div>
@@ -295,6 +295,7 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
                   <div
                     key={id}
                     title={name}
+                    role="group"
                     aria-label={aria}
                     className={clsx(trophyCardClass(tier), isNew && "ring-4", "px-1 py-3 text-xs")}
                   >

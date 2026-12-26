@@ -1,4 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import { isComposingKey } from "@razzoozle/web/features/game/utils/isComposingKey"
 import {
   playerNameScalarLength,
   trimWhiteSpace,
@@ -212,7 +213,7 @@ const Username = () => {
   }
 
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && !isComposingKey(event)) {
       if (klassen) {
         handleLoginClassMode()
       } else {

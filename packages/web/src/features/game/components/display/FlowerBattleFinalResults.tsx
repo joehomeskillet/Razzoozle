@@ -100,7 +100,7 @@ export function FlowerBattleFinalResults({
           return (
             <li
               key={row.key}
-              className="border-primary/40 bg-primary/20 relative flex shrink-0 items-center gap-2 overflow-hidden rounded-theme border px-3 py-3 text-start sm:gap-4 sm:px-5 lg:py-5"
+              className="relative flex shrink-0 items-center gap-2 overflow-hidden rounded-theme border border-hairline bg-surface px-3 py-3 text-start text-field-ink sm:gap-4 sm:px-5 lg:py-5"
             >
               <span className="bg-brand-primary text-primary-contrast-text flex size-9 shrink-0 items-center justify-center rounded-full text-lg font-extrabold tabular-nums sm:size-12 sm:text-2xl lg:size-16 lg:text-4xl">
                 <span className="sr-only">
@@ -115,7 +115,7 @@ export function FlowerBattleFinalResults({
               >
                 {row.name}
               </span>
-              <span className="text-accent shrink-0 text-lg font-bold tabular-nums sm:text-xl lg:text-4xl">
+              <span className="shrink-0 text-lg font-bold tabular-nums sm:text-xl lg:text-4xl">
                 <span className="sr-only">
                   {t("game:podium.points")}: {row.points}
                 </span>

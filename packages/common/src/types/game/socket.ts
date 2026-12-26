@@ -523,6 +523,7 @@ export interface FlowerBattleTargetVote {
 
 export interface ServerToClientEvents {
   connect: () => void
+  disconnect: () => void
 
   // Game events
   [EVENTS.GAME.STATUS]: (_data: {
@@ -720,6 +721,7 @@ export interface ServerToClientEvents {
   // Results events
   [EVENTS.RESULTS.DATA]: (_result: GameResult) => void
   [EVENTS.RESULTS.SHARED_DATA]: (_result: SharedResult) => void
+  [EVENTS.RESULTS.SHARED_NOT_FOUND]: (_id: string) => void
   [EVENTS.RESULTS.BULK_DELETED]: (_outcome: { succeeded: string[]; failed: { id: string; reason: string }[] }) => void
 
   // Display (satellite) events
@@ -1002,7 +1004,7 @@ export interface ClientToServerEvents {
   // Player avatar selection/upload (generic id or data URL)
   [EVENTS.PLAYER.SET_AVATAR]: (_payload: unknown) => void
   [EVENTS.PLAYER.SELECT_TEAM]: (_payload: { teamId: string }) => void
-  [EVENTS.PLAYER.SELECT_CONFIDENCE]: (_payload: PlayerSelectConfidence) => void
+  [EVENTS.PLAYER.SELECT_CONFIDENCE]: (_payload: PlayerSelectConfidence, _ack: (_accepted: boolean) => void) => void
   [EVENTS.PLAYER.RECONNECT]: (_message: {
     gameId: string
     playerToken?: string

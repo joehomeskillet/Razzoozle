@@ -2,11 +2,14 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { SharedResult } from "@razzoozle/common/types/game"
 import {
   cleanup,
+  click,
+  button,
   findAll,
   fire,
   hasText,
   render as renderDom,
   setupDom,
+  socketContextMock,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { act } from "react"
@@ -62,17 +65,56 @@ beforeEach(() => { vi.stubGlobal("__APP_VERSION__", "0.0.0-test") })
 
 const render = () => renderToStaticMarkup(<SharePage id="share-1" />)
 
-it("offers a way home after six seconds without a shared result", async () => {
+it("offers retry on timeout, and accepts late data from a cached server", async () => {
   vi.useFakeTimers()
   setupDom()
   try {
     await renderDom(<SharePage id="share-1" />)
     expect(hasText("common:home")).toBe(false)
     await act(() => { vi.advanceTimersByTime(6000) })
-    expect(hasText("common:home")).toBe(true)
+    expect(hasText("results:share.notFound")).toBe(false)
+    expect(hasText("results:share.timeout")).toBe(true)
+    const retry = button("common:offlinePage.retry")
+    click(retry)
+    expect(vi.mocked(socketContextMock.useSocket().socket.emit).mock.calls
+      .filter(([event, id]) => event === EVENTS.RESULTS.GET_SHARED && id === "share-1")).toHaveLength(2)
+    await act(() => { vi.advanceTimersByTime(6000) })
+    await fire(EVENTS.RESULTS.SHARED_DATA, { id: "share-1", subject: "Quiz", players: [] })
+    expect(hasText("results:share.timeout")).toBe(false)
+    expect(hasText("results:share.copyLink")).toBe(true)
   } finally {
     cleanup()
     vi.useRealTimers()
+  }
+})
+
+it("only reports a missing result for the matching server reply", async () => {
+  setupDom()
+  try {
+    await renderDom(<SharePage id="share-1" />)
+    await fire(EVENTS.RESULTS.SHARED_NOT_FOUND, "other-result")
+    expect(hasText("results:share.notFound")).toBe(false)
+    await fire(EVENTS.RESULTS.SHARED_NOT_FOUND, "share-1")
+    expect(hasText("results:share.notFound")).toBe(true)
+  } finally {
+    cleanup()
+  }
+})
+
+it("labels the native share action on a device that supports it", async () => {
+  setupDom()
+  const share = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal("navigator", { share })
+  const href = "https://fixture.invalid/r/share-1"
+  Object.assign(window, { location: { href } })
+  try {
+    await renderDom(<SharePage id="share-1" />)
+    await fire(EVENTS.RESULTS.SHARED_DATA, { id: "share-1", subject: "Quiz", players: [] })
+    const shareButton = button("results:share.shareLink")
+    await act(async () => shareButton.onClick())
+    expect(share).toHaveBeenCalledExactlyOnceWith({ title: "Quiz", url: href })
+  } finally {
+    cleanup()
   }
 })
 

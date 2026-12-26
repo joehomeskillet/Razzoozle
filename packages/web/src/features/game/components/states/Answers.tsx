@@ -330,7 +330,7 @@ const AnswerQuestion = ({
     if (!trimmed) {
       return
     }
-    if (new TextEncoder().encode(trimmed).byteLength > MAX_ANSWER_TEXT_BYTES) {
+    if (!isTypeAnswer && new TextEncoder().encode(trimmed).byteLength > MAX_ANSWER_TEXT_BYTES) {
       setTextError("errors:game.answerTextTooLong")
       textInputRef.current?.focus()
       return
@@ -599,7 +599,7 @@ const AnswerQuestion = ({
             }
           }}
           onSubmit={submitWortarten}
-          disabled={locked}
+          disabled={locked || !interactive}
           testIdPrefix=""
           sentence={sentence}
           tokens={tokens}

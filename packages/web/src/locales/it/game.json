@@ -755,7 +755,8 @@
     "pickerLabel": "Selettore emoji",
     "searchPlaceholder": "Cerca un emoji…",
     "loading": "Caricamento …",
-    "noResults": "Nessun emoji trovato"
+    "noResults": "Nessun emoji trovato",
+    "loadFailed": "Impossibile caricare le emoji."
   },
   "nameSelect": {
     "searchLabel": "Trova il tuo nome",
@@ -1081,7 +1082,10 @@
       },
       "status": {
         "selected": "{{level}} selezionato",
-        "submitted": "Scelta confermata"
+        "submitted": "Scelta confermata",
+        "rejected": "La scelta è stata rifiutata.",
+        "unconfirmed": "Non è arrivata la conferma. Puoi riprovare.",
+        "missingToken": "Manca la tua sessione di gioco. Unisciti di nuovo alla partita."
       }
     }
   },

@@ -39,33 +39,45 @@ fn register_get_shared(socket: &SocketRef, ctx: HandlerCtx) {
             tokio::spawn(async move {
                 // Path-traversal guard before any filesystem fallback.
                 if crate::state::safe_asset_id(&id).is_err() {
+                    socket.emit(constants::results::SHARED_NOT_FOUND, &id).ok();
                     return;
                 }
 
-                let result = match db::get_result_by_id(&ctx.db_pool, &id, None).await {
-                    Some(result) => Some(result),
+                let db_result = db::try_get_result_by_id(&ctx.db_pool, &id, None).await;
+                let db_checked = db_result.is_ok();
+                let result = match db_result {
+                    Ok(Some(result)) => Ok(Some(result)),
                     // Disk fallback (solo-results / not-yet-backfilled results).
-                    None => read_shared_result(Path::new("config"), &id).await,
+                    _ => read_shared_result(Path::new("config"), &id).await,
                 };
-                if let Some(mut result) = result {
-                    if let serde_json::Value::Object(ref mut obj) = result {
-                        obj.remove("questions");
+                match result {
+                    Ok(Some(mut result)) => {
+                        if let serde_json::Value::Object(ref mut obj) = result {
+                            obj.remove("questions");
+                        }
+                        socket.emit(constants::results::SHARED_DATA, &result).ok();
                     }
-                    socket.emit(constants::results::SHARED_DATA, &result).ok();
+                    Ok(None) if db_checked => {
+                        socket.emit(constants::results::SHARED_NOT_FOUND, &id).ok();
+                    }
+                    _ => tracing::warn!("shared result lookup incomplete"),
                 }
             });
         }
     });
 }
 
-async fn read_shared_result(config: &Path, id: &str) -> Option<serde_json::Value> {
+async fn read_shared_result(config: &Path, id: &str) -> std::io::Result<Option<serde_json::Value>> {
     let name = format!("{id}.json");
+    let mut read_error = None;
     for dir in ["solo-results", "results"] {
-        if let Ok(contents) = tokio::fs::read_to_string(config.join(dir).join(&name)).await {
-            return serde_json::from_str(&contents).ok();
+        match tokio::fs::read_to_string(config.join(dir).join(&name)).await {
+            Ok(contents) => return serde_json::from_str(&contents).map(Some).map_err(std::io::Error::other),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => read_error = Some(error),
         }
     }
-    None
+    read_error.map_or(Ok(None), Err)
 }
 
 /// Manager (auth-gated): full result detail for the Results tab.
@@ -245,9 +257,41 @@ async fn disk_fallback_prefers_solo_and_does_not_replace_malformed_json() {
     for dir in ["results", "solo-results"] {
         std::fs::create_dir(root.join(dir)).unwrap();
         std::fs::write(root.join(dir).join("round.json"), format!(r#""{dir}""#)).unwrap();
-        assert_eq!(read_shared_result(root, "round").await.unwrap(), dir);
+        assert_eq!(read_shared_result(root, "round").await.unwrap().unwrap(), dir);
     }
     std::fs::write(root.join("solo-results/round.json"), "{").unwrap();
-    assert!(read_shared_result(root, "round").await.is_none());
-    assert!(read_shared_result(root, "missing").await.is_none());
+    assert!(read_shared_result(root, "round").await.is_err());
+    assert!(read_shared_result(root, "missing").await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn shared_lookup_reports_a_missing_id_on_the_wire() {
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    use crate::state::{GameRegistry, QuizFixture};
+    use std::sync::Arc;
+    use tokio::sync::RwLock;
+
+    let (client, io, socket, server) = PollingSocketClient::connect().await;
+    let registry = GameRegistry::new(&None, QuizFixture::load().unwrap()).await;
+    register_get_shared(
+        &socket,
+        HandlerCtx {
+            registry: Arc::new(RwLock::new(registry)),
+            io,
+            client_id: "test-client".into(),
+            db_pool: None,
+            session_token: None,
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        },
+    );
+    let id = uuid::Uuid::new_v4().to_string();
+    client
+        .emit(constants::results::GET_SHARED, serde_json::json!(id))
+        .await;
+    assert_eq!(
+        client.poll_events().await,
+        vec![(constants::results::SHARED_NOT_FOUND.into(), serde_json::json!(id))],
+    );
+    server.abort();
 }

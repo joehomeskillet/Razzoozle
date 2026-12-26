@@ -70,6 +70,7 @@ test.beforeAll(async () => {
             export function useEvent(event, handler) {
               useEffect(() => {
                 if (event === EVENTS.RESULTS.SHARED_DATA && window.shared) handler(window.shared)
+                if (event === EVENTS.RESULTS.SHARED_NOT_FOUND && window.sharedMissing) handler(window.sharedMissing)
                 if (event === EVENTS.GAME.START_COOLDOWN) window.countdown = handler
               }, [event, handler])
             }
@@ -132,6 +133,7 @@ test.beforeAll(async () => {
                 id: path.slice(3), subject, players, date: "2026-12-25",
                 recap: path === "/r/recap" ? { superlatives } : undefined,
               }
+              window.sharedMissing = path === "/r/missing" ? "missing" : null
               if (path === "/brand") useThemeStore.setState(({ theme }) => ({ theme: { ...theme, appTitle: subject } }))
               const stage = (component, data, props) => h("div", {
                 className: "flex min-h-dvh flex-col px-4", style: { "--game-fg": "var(--color-field-ink)" },
@@ -258,7 +260,7 @@ test.describe("recap layout", () => {
     })
   }
 
-  for (const [width, height] of [[390, 844], [820, 1180], [1366, 768], [390, 664], [360, 640], [375, 667], [440, 956]]) {
+  for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [1366, 768], [1920, 1080], [820, 1180], [390, 664], [360, 640]]) {
     const size = `${width}x${height}`
     test(`shared awards and controls fit at ${size}`, async ({ page }) => {
       await page.setViewportSize({ width, height })
@@ -268,15 +270,18 @@ test.describe("recap layout", () => {
         const pause = recap.getByRole("button", { name: copy.recap.pause })
         const next = recap.getByRole("button", { name: copy.recap.advance })
         const winner = recap.getByText("Lena", { exact: true })
+        await pause.click()
+        await expect(recap.getByRole("button", { name: copy.recap.resume })).toHaveAttribute("aria-pressed", "true")
         await expect(winner).toBeVisible()
         await page.evaluate(() => document.fonts.ready)
+        await winner.scrollIntoViewIfNeeded()
         await shoot(page, `pk6-share-recap-${language}-${size}`)
         await expect.soft(winner).toBeInViewport({ ratio: 1 })
         const area = (await recap.boundingBox())!
         const winnerBox = (await winner.boundingBox())!
         const progress = (await recap.getByText("1 / 1", { exact: true }).boundingBox())!
         expect.soft(winnerBox.y + winnerBox.height).toBeLessThanOrEqual(progress.y)
-        for (const control of [pause, next]) {
+        for (const control of [recap.getByRole("button", { name: copy.recap.resume }), next]) {
           const box = (await control.boundingBox())!
           expect.soft(box.height).toBeGreaterThanOrEqual(44)
           expect.soft(box.width).toBeGreaterThanOrEqual(44)
@@ -286,8 +291,6 @@ test.describe("recap layout", () => {
             return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
           })).toBe(true)
         }
-        await pause.click()
-        await expect(recap.getByRole("button", { name: copy.recap.resume })).toHaveAttribute("aria-pressed", "true")
         await next.click()
         await expect(recap).toBeHidden()
         await expect(page.getByRole("heading", { name: subject })).toBeVisible()

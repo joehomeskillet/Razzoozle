@@ -755,7 +755,8 @@
     "pickerLabel": "Emoji picker",
     "searchPlaceholder": "Search emoji…",
     "loading": "Loading …",
-    "noResults": "No emoji found"
+    "noResults": "No emoji found",
+    "loadFailed": "Could not load the emojis."
   },
   "nameSelect": {
     "searchLabel": "Find your name",
@@ -1081,7 +1082,10 @@
       },
       "status": {
         "selected": "{{level}} selected",
-        "submitted": "Choice confirmed"
+        "submitted": "Choice confirmed",
+        "rejected": "The choice was rejected.",
+        "unconfirmed": "No confirmation received. You can try again.",
+        "missingToken": "Your player session is missing. Rejoin the game."
       }
     }
   },

@@ -426,7 +426,7 @@ describe("GardenBattleCanvasHost markup", () => {
     expect(html).toContain('data-fallback-reason="static"')
     expect(html).toContain('data-quality="static"')
     expect(html).toContain('role="region"')
-    expect(html).toContain("Flower Battle garden scene (static)")
+    expect(html).toContain('aria-label="experience_hud:display.flowerGardenStatic"')
     expect(html).not.toContain('data-testid="garden-pixi-canvas"')
   })
 
@@ -436,7 +436,7 @@ describe("GardenBattleCanvasHost markup", () => {
     )
     expect(html).toContain('data-testid="garden-pixi-canvas"')
     expect(html).toContain('role="region"')
-    expect(html).toContain('aria-label="Flower Battle garden scene"')
+    expect(html).toContain('aria-label="experience_hud:display.flowerGardenScene"')
     expect(html).not.toContain('aria-describedby="garden-status"')
     expect(html).not.toContain('id="garden-status"')
   })
