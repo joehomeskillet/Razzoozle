@@ -1199,13 +1199,9 @@ impl Game {
         true
     }
 
-    /// A lost login reply can leave the previous socket alive. Only a new
-    /// socket of the same identified browser may retry that student's PIN.
-    pub(crate) fn blocks_class_login(player: &Player, client_id: &str, socket_id: &str) -> bool {
-        player.connected
-            && (matches!(client_id, "" | "unknown")
-                || player.client_id != client_id
-                || player.id == socket_id)
+    /// Only the same identified browser may retry a lost login reply.
+    pub(crate) fn blocks_class_login(player: &Player, client_id: &str) -> bool {
+        player.connected && (matches!(client_id, "" | "unknown") || player.client_id != client_id)
     }
 
     /// Hand a student's slot to the browser they just signed in
@@ -1220,9 +1216,11 @@ impl Game {
         socket_id: &str,
     ) -> Option<(Player, String)> {
         let student = Some(student_id.to_string());
-        if self.players.iter().any(|p| {
-            p.identifier_hash == student && Self::blocks_class_login(p, client_id, socket_id)
-        }) {
+        if self
+            .players
+            .iter()
+            .any(|p| p.identifier_hash == student && Self::blocks_class_login(p, client_id))
+        {
             return None;
         }
         let idx = self

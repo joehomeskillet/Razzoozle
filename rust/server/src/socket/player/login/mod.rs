@@ -112,7 +112,6 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
             let registry = registry.clone();
             let db_pool = db_pool.clone();
             let client_id = ctx.client_id.clone();
-            let socket_id = socket.id.to_string();
 
             tokio::spawn(async move {
                 if invite_code.len() != 6 {
@@ -134,7 +133,7 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
                             let active: Vec<i64> = game_data
                                 .players
                                 .iter()
-                                .filter(|p| Game::blocks_class_login(p, &client_id, &socket_id))
+                                .filter(|p| Game::blocks_class_login(p, &client_id))
                                 .filter_map(student_id_from_player)
                                 .collect();
                             (
@@ -190,6 +189,18 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+fn confirm_join(socket: &SocketRef, game_id: &str, player: &Player) {
+    socket
+        .emit(
+            constants::game::SUCCESS_JOIN,
+            &razzoozle_protocol::game::GameSuccessJoin {
+                game_id: game_id.to_owned(),
+                player_token: player.player_token.clone(),
+            },
+        )
+        .ok();
 }
 
 pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
@@ -260,7 +271,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     let active: Vec<i64> = game
                                         .players
                                         .iter()
-                                        .filter(|p| Game::blocks_class_login(p, &client_id, &socket_id))
+                                        .filter(|p| Game::blocks_class_login(p, &client_id))
                                         .filter_map(student_id_from_player)
                                         .collect();
                                     (
@@ -369,11 +380,23 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     // A closed lobby only lets players back into their own slot.
                                     let join_open = join_rejection.is_none();
                                     let mut ghost_old_socket_ids = Vec::new();
-                                    let replacing_active_socket = is_klassen && game.players.iter()
-                                        .any(|p| p.connected && p.client_id == client_id && p.id != socket_id);
+                                    let mut replacing_active_socket = false;
                                     let resumed = if is_klassen && game_ended {
                                         None
                                     } else if is_klassen {
+                                        if let Some(player) = game.players.iter().find(|p| {
+                                            p.connected && p.client_id == client_id
+                                                && student_id_from_player(p) == admit_student_id
+                                        }) {
+                                            // A lost reply needs no new token or roster update.
+                                            if player.id == socket_id {
+                                                confirm_join(&socket, game_id, player);
+                                                drop(game);
+                                                send_player_state(&socket, &game_ref, game_id, &client_id);
+                                                return;
+                                            }
+                                            replacing_active_socket = true;
+                                        }
                                         class_login::resume_class_slot(
                                             &mut game,
                                             admit_student_id,
@@ -530,15 +553,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
 
                                 socket.join(game_id_ret.clone()).ok();
 
-                                socket
-                                    .emit(
-                                        constants::game::SUCCESS_JOIN,
-                                        &razzoozle_protocol::game::GameSuccessJoin {
-                                            game_id: game_id_ret.clone(),
-                                            player_token: player.player_token.clone(),
-                                        },
-                                    )
-                                    .ok();
+                                confirm_join(&socket, &game_id_ret, &player);
 
                                 // The lobby screen belongs to the lobby. Whoever joins or
                                 // resumes a running game gets that game's current state.

@@ -376,7 +376,7 @@ mod tests {
         );
 
         // The tablet never received its token. Its first socket is still connected.
-        for (index, taken) in [(1, true), (2, false)] {
+        for (index, taken) in [(0, false), (1, true), (2, false)] {
             clients[index]
                 .emit(constants::player::JOIN, serde_json::json!(invite_code))
                 .await;
@@ -385,12 +385,29 @@ mod tests {
         }
         let mut wrong_pin = login.clone();
         wrong_pin["data"]["emojiPin"] = serde_json::json!(["4", "3", "2", "1"]);
-        clients[2].emit(constants::player::LOGIN, wrong_pin).await;
-        assert_eq!(
-            clients[2].poll_events().await[0].1,
-            "errors:game.invalidCredentials"
-        );
+        for index in [0, 2] {
+            clients[index]
+                .emit(constants::player::LOGIN, wrong_pin.clone())
+                .await;
+            assert_eq!(
+                clients[index].poll_events().await[0].1,
+                "errors:game.invalidCredentials"
+            );
+        }
+        // A timeout can precede the disconnect. Replay the reply on the same socket.
         let old_token = game_ref.lock().unwrap().players[0].player_token.clone();
+        clients[0]
+            .emit(constants::player::LOGIN, login.clone())
+            .await;
+        let mut retry = clients[0].poll_events().await;
+        assert_eq!(retry[0].0, constants::game::SUCCESS_JOIN);
+        assert_eq!(retry[0].1["playerToken"].as_str(), old_token.as_deref());
+        if retry.len() == 1 {
+            retry.extend(clients[0].poll_events().await);
+        }
+        assert_eq!(retry[1].0, constants::player::SUCCESS_RECONNECT);
+        assert_eq!(retry[1].1["player"]["points"], 700);
+
         clients[2].emit(constants::player::LOGIN, login).await;
         assert_eq!(
             clients[2].poll_events().await[0].0,
