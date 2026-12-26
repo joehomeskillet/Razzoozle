@@ -101,11 +101,11 @@ const contrastRatio = (control: Locator) =>
 
 const violet = "rgb(124, 58, 237)"
 
-async function expectOutline(control: Locator) {
+async function expectOutline(control: Locator, offset = "2px") {
   await expect(control).toBeFocused()
   await expect(control).toHaveCSS("outline-style", "solid")
   await expect(control).toHaveCSS("outline-width", "2px")
-  await expect(control).toHaveCSS("outline-offset", "2px")
+  await expect(control).toHaveCSS("outline-offset", offset)
   await expect(control).toHaveCSS("outline-color", violet)
 }
 
@@ -249,9 +249,9 @@ for (const viewport of [{ width: 1280, height: 800 }, desktop, { width: 1920, he
     const group = menu.getByText("Inhalte", { exact: true })
     expect.soft(await contrastRatio(group)).toBeGreaterThanOrEqual(4.5)
     const items = menu.getByRole("menuitem")
-    await expectOutline(items.nth(0))
+    await expectOutline(items.nth(0), "-2px")
     await page.keyboard.press("ArrowDown")
-    await expectOutline(items.nth(1))
+    await expectOutline(items.nth(1), "-2px")
   })
 }
 
