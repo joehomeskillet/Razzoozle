@@ -20,6 +20,7 @@
 use crate::db;
 use crate::question_type_wire;
 use crate::state::{Game, GameRegistry};
+use razzoozle_engine::chunks::shuffle_chunks_with_guard;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
@@ -334,7 +335,7 @@ async fn open_answer_window(
             == Some("sentence-builder")
         {
             if let Some(chunks) = &question.chunks {
-                let shuffled = payloads::shuffle_chunks_with_guard(chunks.clone());
+                let shuffled = shuffle_chunks_with_guard(chunks, &mut rand::thread_rng());
                 game.shuffled_chunks = Some(shuffled.clone());
                 Some(shuffled)
             } else {

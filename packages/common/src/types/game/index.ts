@@ -234,6 +234,7 @@ export interface PlayerRecap {
     accuracyPct: number
     correct: number
     wrong: number
+    partial?: number
     missed?: number
     fastestMs: number | null
     peakStreak: number

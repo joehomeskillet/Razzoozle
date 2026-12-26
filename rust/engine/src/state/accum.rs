@@ -15,6 +15,7 @@ pub struct RecapStat {
     pub peak_streak: i32,
     pub correct: i32,
     pub wrong: i32,
+    pub partial: i32,
     pub answered: i32,
     pub missed: i32,
     pub best_climb: i32,

@@ -286,7 +286,7 @@ fn is_pause_char(c: char) -> bool {
 }
 
 /// Shuffles an array using Fisher-Yates algorithm with a provided RNG.
-/// Retries up to 10 times if the result equals the input order (elementwise).
+/// For three or more chunks, retries up to 10 times if the order is unchanged.
 /// Returns the original array if all elements are identical or length < 2.
 pub fn shuffle_chunks_with_guard<R: Rng>(chunks: &[String], rng: &mut R) -> Vec<String> {
     if chunks.len() < 2 {
@@ -301,7 +301,7 @@ pub fn shuffle_chunks_with_guard<R: Rng>(chunks: &[String], rng: &mut R) -> Vec<
     let mut shuffled = shuffle_array(chunks, rng);
     let mut attempts = 0;
 
-    while attempts < 10 && arrays_equal(&shuffled, chunks) {
+    while chunks.len() > 2 && attempts < 10 && arrays_equal(&shuffled, chunks) {
         shuffled = shuffle_array(chunks, rng);
         attempts += 1;
     }
@@ -437,19 +437,16 @@ mod tests {
 
     #[test]
     fn test_shuffle_handles_2_element_array() {
+        use rand::rngs::mock::StepRng;
+
         let chunks = vec!["a".to_string(), "b".to_string()];
-        let mut rng = StdRng::seed_from_u64(42);
-        let shuffled = shuffle_chunks_with_guard(&chunks, &mut rng);
+        let upper_half = 0x8000_0000_8000_0000;
+        let mut keep_order = StepRng::new(upper_half, upper_half);
+        assert_eq!(shuffle_chunks_with_guard(&chunks, &mut keep_order), chunks);
 
-        assert_eq!(shuffled.len(), 2);
-
-        let mut shuffled_sorted = shuffled.clone();
-        shuffled_sorted.sort();
-
-        let mut chunks_sorted = chunks.clone();
-        chunks_sorted.sort();
-
-        assert_eq!(shuffled_sorted, chunks_sorted);
+        let mut swap_order = StepRng::new(0, 0);
+        let reversed: Vec<_> = chunks.iter().rev().cloned().collect();
+        assert_eq!(shuffle_chunks_with_guard(&chunks, &mut swap_order), reversed);
     }
 
     #[test]

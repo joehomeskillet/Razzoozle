@@ -1778,6 +1778,15 @@ pub(crate) mod tests {
             game.selected_modes.end_screen = Some(end_screen);
             game.players.clone_from(&players);
             game.engine.players = players;
+            game.engine.recap_stats.insert(
+                "client-Bob".into(),
+                razzoozle_engine::state::RecapStat {
+                    username: "Bob".into(),
+                    answered: 1,
+                    partial: 1,
+                    ..Default::default()
+                },
+            );
             let game_ref = Arc::new(Mutex::new(game));
 
             crate::socket::lifecycle::finish_and_broadcast(&io, &game_ref, &game_id, None).await;
@@ -1801,6 +1810,13 @@ pub(crate) mod tests {
                     status["data"].get("autoMode").is_none(),
                     "mode={mode:?}: player FINISHED must omit autoMode: {status}"
                 );
+                if client_index == 0 {
+                    let recap = &status["data"]["recap"]["myRecap"];
+                    assert_eq!(recap["partial"], 1);
+                    assert_eq!(recap["wrong"], 0);
+                } else {
+                    assert!(status["data"].get("recap").is_none());
+                }
 
                 let terminal = events
                     .iter()

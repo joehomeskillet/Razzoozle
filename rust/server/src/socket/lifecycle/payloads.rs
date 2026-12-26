@@ -2,31 +2,6 @@ use super::*;
 use crate::socket::status_emit::broadcast_status_locked;
 use razzoozle_protocol::status::WaitData;
 
-/// Shuffles chunks using Fisher-Yates, retrying up to 10 times
-/// to ensure the result differs from the input order.
-pub(crate) fn shuffle_chunks_with_guard(chunks: Vec<String>) -> Vec<String> {
-    use rand::seq::SliceRandom;
-    use rand::thread_rng;
-
-    let is_equal = |a: &[String], b: &[String]| -> bool {
-        if a.len() != b.len() {
-            return false;
-        }
-        a.iter().zip(b.iter()).all(|(x, y)| x == y)
-    };
-
-    let mut rng = thread_rng();
-    let mut shuffled = chunks.clone();
-    let mut attempts = 0;
-
-    while attempts < 10 && is_equal(&shuffled, &chunks) {
-        shuffled.shuffle(&mut rng);
-        attempts += 1;
-    }
-
-    shuffled
-}
-
 /// Builds a SELECT_ANSWER payload. `question_start_at_server_ms` is passed
 /// separately from `server_now_ms` (rather than always being "now") so this
 /// doubles as a resync builder: `manager:adjustTimer` (pacing.rs) re-emits this

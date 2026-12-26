@@ -82,6 +82,9 @@ pub struct MyRecap {
     pub accuracy_pct: i32,
     pub correct: i32,
     pub wrong: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub partial: Option<i32>,
     #[serde(default)]
     pub missed: i32,
     #[ts(type = "number | null")]

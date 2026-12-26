@@ -3,6 +3,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     Json,
 };
+use razzoozle_engine::chunks::shuffle_chunks_with_guard;
 use razzoozle_engine::eval::{evaluate_answer, AnswerInput};
 use razzoozle_engine::state::is_scored_question;
 use razzoozle_protocol::quizz::{Question, QuestionType, Quizz, SequencingItem};
@@ -23,31 +24,6 @@ use crate::state::safe_asset_id;
 const SOLUTION_LOOKUP_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
 
 // ── Solo play types ─────────────────────────────────────────────────────────
-
-/// Shuffles chunks using Fisher-Yates, retrying up to 10 times
-/// to ensure the result differs from the input order.
-fn shuffle_chunks_with_guard(chunks: Vec<String>) -> Vec<String> {
-    use rand::seq::SliceRandom;
-    use rand::thread_rng;
-
-    let is_equal = |a: &[String], b: &[String]| -> bool {
-        if a.len() != b.len() {
-            return false;
-        }
-        a.iter().zip(b.iter()).all(|(x, y)| x == y)
-    };
-
-    let mut rng = thread_rng();
-    let mut shuffled = chunks.clone();
-    let mut attempts = 0;
-
-    while attempts < 10 && is_equal(&shuffled, &chunks) {
-        shuffled.shuffle(&mut rng);
-        attempts += 1;
-    }
-
-    shuffled
-}
 
 /// Reads the installation key for solo item ids, creating it on first use. It
 /// lives next to the game snapshots, so rounds survive a restart.
@@ -470,7 +446,7 @@ pub async fn handle_get_quiz_solo(
                 if q.r#type.as_ref().map(|t| question_type_wire(t)) == Some("sentence-builder") {
                     q.chunks
                         .as_ref()
-                        .map(|chunks| shuffle_chunks_with_guard(chunks.clone()))
+                        .map(|chunks| shuffle_chunks_with_guard(chunks, &mut rand::thread_rng()))
                 } else {
                     None
                 };
@@ -1440,24 +1416,6 @@ mod tests {
         assert!(json.contains("\"tokens\""));
         assert!(json.contains("\"posSet\""));
         assert!(!json.contains("\"chunks\""));
-    }
-
-    #[test]
-    fn test_solo_question_sentence_builder_shuffled() {
-        let chunks = vec![
-            "Das".to_string(),
-            "ist".to_string(),
-            "ein".to_string(),
-            "Test".to_string(),
-        ];
-        let shuffled = shuffle_chunks_with_guard(chunks.clone());
-
-        // Verify shuffled is different from original (with high probability after 10 attempts)
-        // This may occasionally fail due to randomness, but with 4+ items it's extremely rare
-        if chunks.len() > 3 {
-            // Only assert if we have enough items to reliably shuffle
-            assert_ne!(chunks, shuffled);
-        }
     }
 
     /// Generated quizzes number their items in solution order.
