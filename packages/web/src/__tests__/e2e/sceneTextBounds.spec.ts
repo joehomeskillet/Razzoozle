@@ -348,17 +348,52 @@ for (const size of [{ width: 1024, height: 768 }, sizes[1], sizes[2]]) {
         expect(fish).not.toContain(undefined)
         const canvas = (await page.locator("canvas").first().boundingBox())!
         expect(fish.filter(f => f.left < 0 || f.right > canvas.width)).toEqual([])
-        // Best first, by the middle: the drawings differ in length. Equal scores share a place, apart from the sway.
+        // Best first, by the middle: the drawings differ in length. Equal scores may stand apart, but never past a better one.
         const middle = fish.map(f => (f.left + f.right) / 2)
-        for (let i = 1; i < count; i += 1) {
-          const gap = middle[i - 1] - middle[i]
-          if (progress(i) === progress(i - 1)) expect(Math.abs(gap)).toBeLessThan(8)
-          else expect(gap).toBeGreaterThan(0)
-        }
+        const passed = middle.flatMap((x, i) => middle.filter((other, j) => progress(j) < progress(i) && other >= x))
+        expect(passed).toEqual([])
       }
     }
   })
 }
+
+test("the whole class stays on screen when the window turns upright", async ({ page }) => {
+  test.setTimeout(120_000)
+  // Six scores of four children each.
+  const progress = (i: number) => 1 - Math.floor(i / 4) / 5
+  for (const beamer of [true, false]) {
+    for (const scored of [false, true]) {
+      await page.setViewportSize(sizes[1])
+      await show(page, { ...field(24, i => scored ? progress(i) : 0), phase: "resolution" }, { beamer })
+      for (const size of [{ width: 1080, height: 1920 }, { width: 768, height: 1024 }, { width: 390, height: 844 }, sizes[1]]) {
+        await page.setViewportSize(size)
+        await page.waitForTimeout(800)
+        await shoot(page, `${beamer ? "" : "host-"}sea-turned-${scored ? "race" : "start"}-${size.width}`)
+        const drawn = new Map((await readScene(page)).fish.map(f => [f.text, f]))
+        const fish = Array.from({ length: 24 }, (_, i) => drawn.get(`fish-p${i}`)!)
+        expect(fish).not.toContain(undefined)
+        const canvas = (await page.locator("canvas").first().boundingBox())!
+        expect(fish.filter(f => f.left < 0 || f.right > canvas.width)).toEqual([])
+        const middle = fish.map(f => (f.left + f.right) / 2)
+        if (scored) expect(middle.flatMap((x, i) => middle.filter((other, j) => progress(j) < progress(i) && other >= x))).toEqual([])
+      }
+    }
+  }
+})
+
+test("no fish covers the name of another child with equal points on the host", async ({ page }) => {
+  for (const size of [{ width: 1024, height: 768 }, sizes[1], sizes[2]]) {
+    await page.setViewportSize(size)
+    // A third each in front, in the middle and without points.
+    await show(page, { ...field(24, i => 1 - Math.floor(i / 8) / 2), phase: "resolution" }, { beamer: false })
+    await shoot(page, "host-sea-equal-groups")
+    const { texts, fish } = await readScene(page)
+    const shown = texts.filter(t => t.label === "fishNameLabel")
+    expect(shown.length).toBeGreaterThanOrEqual(12)
+    const middles = shown.map(t => ({ ...t, left: (t.left + t.right) / 2 - 2, right: (t.left + t.right) / 2 + 2 }))
+    expect(middles.flatMap(name => fish.filter(f => crossing(name, f)).map(f => [name.text, f.text]))).toEqual([])
+  }
+})
 
 test("40 fish leave out names instead of stacking them", async ({ page }) => {
   await page.setViewportSize(sizes[2])

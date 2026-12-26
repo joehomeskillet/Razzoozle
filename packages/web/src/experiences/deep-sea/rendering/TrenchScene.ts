@@ -82,8 +82,10 @@ export { FishReactionController } from "./fishSlot"
 const GAME_COMPLETE_PHASE = "game_complete"
 // Fallback for snapshots without a known quiz length.
 const DEFAULT_QUESTION_COUNT = 12
-/** Half a fish with its sway: the last one keeps this distance to the left edge. */
-const RACE_TAIL_ROOM = 100
+/** Half a fish with its sway: the first and the last one keep this distance to the edges. */
+const RACE_EDGE_ROOM = 100
+/** All four columns of the starting line. */
+const START_LINE_WIDTH = 960
 /**
  * Parallax scroll factors (docs/design/deepsea-sidescroll.md §2). Each
  * factor maps `group.x = -cameraX · factor`; higher = faster = closer.
@@ -411,6 +413,7 @@ export function createTrenchScene(
   let lastPlayerIds: string[] = []
   let leaderProgress = 0
   let leaderWorldX = 0
+  let scores: number[] = []
   let cutX = 0
   let destroyed = false
   let revision = 0
@@ -431,12 +434,26 @@ export function createTrenchScene(
    * World X of a fish. Before the first score the class waits at the start. Then
    * it shares the water between the left edge and the leader, whom the camera
    * follows: the world grows with the quiz, so its own scale would leave most
-   * fish behind the screen.
+   * fish behind the screen. An upright window also cuts off the leader's place,
+   * so both ends keep to the part in view.
    */
   const raceX = (progress: number, startOffset: number): number => {
-    if (leaderProgress === 0) return leaderWorldX + startOffset
-    const tailX = Math.min(leaderWorldX, camera.getTargetX() + cutX + RACE_TAIL_ROOM)
-    return leaderWorldX - (leaderWorldX - tailX) * (1 - progress / leaderProgress)
+    const left = camera.getTargetX() + cutX + RACE_EDGE_ROOM
+    const right = camera.getTargetX() + TRENCH_LOGICAL_WIDTH - cutX - RACE_EDGE_ROOM
+    if (leaderProgress === 0) {
+      const startX = Math.max(left, leaderWorldX)
+      return startX + startOffset * Math.min(1, (right - startX) / START_LINE_WIDTH)
+    }
+    const headX = Math.min(right, leaderWorldX)
+    const tailX = Math.min(left, headX)
+    const at = (score: number) => tailX + (headX - tailX) * (score / leaderProgress)
+    const x = at(progress)
+    // The host has the names above the fish. Equal scores spread out a little there,
+    // so they do not cover each other, but never as far as the next better one.
+    if (display || scores.filter((score) => score === progress).length < 2) return x
+    const better = scores.filter((score) => score > progress)
+    const room = (better.length > 0 ? at(Math.min(...better)) : right) - x
+    return x + startOffset * Math.min(0.5, room / START_LINE_WIDTH)
   }
 
   let nameEdges: [left: number, right: number] = [0, 0]
@@ -538,6 +555,7 @@ export function createTrenchScene(
       }
       leaderProgress = leader?.progress ?? 0
       leaderWorldX = worldXForProgress(leaderProgress, questionCount)
+      scores = players.map((p) => p.progress)
       const previousX = camera.getCameraX()
       const startX = leader && slots.get(leader.playerId)?.reaction.glideX()
       const leaderJump = startX != null && Math.abs(leaderWorldX - startX) > TRENCH_LOGICAL_WIDTH

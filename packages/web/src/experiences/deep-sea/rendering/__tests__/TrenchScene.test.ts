@@ -446,14 +446,17 @@ describe("createTrenchScene", () => {
     })
     for (const f of fish) {
       expect(f.y).toBe(lanes.get(f.label))
-      expect(f.x).toBeCloseTo(worldXForProgress(0.3, 12))
+      // All have the same points: a little apart from the leader's place, for the names.
+      const ahead = f.x - worldXForProgress(0.3, 12)
+      expect(ahead).toBeGreaterThanOrEqual(0)
+      expect(ahead).toBeLessThanOrEqual(360)
     }
     scene.updateSnapshot({ players: players.slice(0, 1), background: BACKGROUND })
     expect(fish[0]!.y).toBe(540)
     scene.destroy()
   })
 
-  it.each([[1920, 1080], [1366, 768], [1024, 768]])("keeps the whole class on screen in the order of its points at %ix%i", (width, height) => {
+  it.each([[1920, 1080], [1366, 768], [1024, 768], [768, 1024], [1080, 1920], [390, 844]])("keeps the whole class on screen in the order of its points at %ix%i", (width, height) => {
     for (const count of [2, 24, 30]) {
       const { app } = fakeApp(width, height)
       const scene = createTrenchScene(app, { palette: TEST_PALETTE, reducedMotion: true })
@@ -465,24 +468,56 @@ describe("createTrenchScene", () => {
         background: BACKGROUND,
         questionCount: 10,
       })
-      scene.updateSnapshot(race(false))
-      scene.updateSnapshot(race(true))
-      fishLayer(scene).onRender?.({} as never)
-
-      const { cameraX } = scene.getE2EIdentity()
-      const cut = Math.max(0, -scene.root.x / scene.root.scale.x)
-      const x = race(true).players.map(({ playerId }) =>
-        fishLayer(scene).getChildByLabel(`fish-${playerId}`)!.x - cameraX)
-      for (const at of x) {
-        expect(at).toBeGreaterThanOrEqual(cut + 90)
-        expect(at).toBeLessThanOrEqual(1920 - cut - 90)
+      const places = () => {
+        fishLayer(scene).onRender?.({} as never)
+        const { cameraX } = scene.getE2EIdentity()
+        const cut = Math.max(0, -scene.root.x / scene.root.scale.x)
+        const x = race(true).players.map(({ playerId }) =>
+          fishLayer(scene).getChildByLabel(`fish-${playerId}`)!.x - cameraX)
+        for (const at of x) {
+          expect(at).toBeGreaterThanOrEqual(cut + 90)
+          expect(at).toBeLessThanOrEqual(1920 - cut - 90)
+        }
+        return x
       }
-      for (let i = 1; i < count; i += 1) {
-        if (progress(i) === progress(i - 1)) expect(x[i]).toBe(x[i - 1])
-        else expect(x[i]).toBeLessThan(x[i - 1]!)
+      scene.updateSnapshot(race(false))
+      places()
+      scene.updateSnapshot(race(true))
+      const x = places()
+      // Equal scores may stand apart, but never past a better one.
+      for (let i = 0; i < count; i += 1) {
+        for (let j = 0; j < i; j += 1) if (progress(j) > progress(i)) expect(x[j]).toBeGreaterThan(x[i]!)
+      }
+
+      // The window turns while nobody scores.
+      const { scale, position } = scene.root
+      scale.set(Math.max(height / 1920, width / 1080))
+      position.set((height - 1920 * scale.x) / 2, (width - 1080 * scale.x) / 2)
+      const turned = places()
+      for (let i = 0; i < count; i += 1) {
+        for (let j = 0; j < i; j += 1) if (progress(j) > progress(i)) expect(turned[j]).toBeGreaterThan(turned[i]!)
       }
       scene.destroy()
     }
+  })
+
+  it("sets fish with equal points apart on the host, so their names stay readable", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE, reducedMotion: true })
+    // A class of 24: eight without points, eight in the middle, eight ahead, each group side by side.
+    const score = (i: number) => Math.floor(i / 8) / 2
+    const players = Array.from({ length: 24 }, (_, i) =>
+      player({ playerId: String(i).padStart(2, "0"), name: "Alexandrine Wüthrich", progress: score(i) }))
+    scene.updateSnapshot({ players, background: BACKGROUND, questionCount: 10 })
+    const fish = players.map(({ playerId }) => fishLayer(scene).getChildByLabel(`fish-${playerId}`)!)
+    for (const [i, a] of fish.entries()) {
+      for (const [j, b] of fish.entries()) {
+        if (score(i) > score(j)) expect(a.x).toBeGreaterThan(b.x)
+        // A name stands above its fish, where the two lanes before have theirs.
+        if (i < j && score(i) === score(j) && b.y - a.y < 60) expect(Math.abs(a.x - b.x)).toBeGreaterThanOrEqual(120)
+      }
+    }
+    scene.destroy()
   })
 
   it("lets a fish without points glide back when another one scores", () => {
@@ -501,7 +536,8 @@ describe("createTrenchScene", () => {
     scene.updateSnapshot(race(1))
     expect(x()).toBe(start)
     for (let i = 0; i < 60; i += 1) tick()
-    expect(x() - scene.getE2EIdentity().cameraX).toBeCloseTo(100, 0)
+    // At the left edge, a little apart from the others without points.
+    expect(x() - scene.getE2EIdentity().cameraX).toBeCloseTo(100 + 240, 0)
     scene.destroy()
   })
 
