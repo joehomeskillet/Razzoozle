@@ -1153,6 +1153,43 @@ test("class lobby keeps both sides level with an odd row and short names", async
   }
 })
 
+test("class lobby PIN does not shrink when the side columns become available", async ({ page }) => {
+  test.setTimeout(120_000)
+  const count = 24
+  const players = classPlayers(count)
+  const pin = page.getByTestId("game-pin")
+  const fontSize = () => pin.evaluate(element => parseFloat(getComputedStyle(element).fontSize))
+  const expectPinFits = async (label: string, qrLabel: string) => {
+    const [first, last] = await pin.locator("span").all()
+    expect((await box(first)).y).toBeCloseTo((await box(last)).y, 0)
+    const pinBox = await box(pin)
+    expect(overlaps(pinBox, await box(page.getByText(label, { exact: true })))).toBe(false)
+    expect(overlaps(pinBox, await box(page.getByRole("button", { name: qrLabel })))).toBe(false)
+  }
+  await openPage(page, { width: 1024, height: 719 }, { path: HOST, players })
+  let previous = await fontSize()
+
+  for (const viewport of [
+    { width: 1050, height: 720 },
+    { width: 1100, height: 768 },
+    { width: 1279, height: 768 },
+    { width: 1280, height: 768 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await expect(page.locator("[data-side]")).toHaveCount(count)
+    const current = await fontSize()
+    expect.soft(current, sizeOf(viewport)).toBeGreaterThanOrEqual(previous)
+    previous = current
+    await assertClassSideColumns(page, viewport, "host", count, false)
+    await expectPinFits(deGame.gamePinLabel, deGame.enlargeQr)
+  }
+
+  const tall = { width: 1024, height: 1200 }
+  await openPage(page, tall, { path: HOST, players, lang: "fr" })
+  await assertClassSideColumns(page, tall, "host", count, false, "fr")
+  await expectPinFits(frGame.gamePinLabel, frGame.enlargeQr)
+})
+
 test("class lobby unbalanced teams keeps host roster grid and fits beamer side columns", async ({ page }) => {
   const unbalanced = classPlayers(24).map((p, i) => ({ ...p, teamId: i < 16 ? "red" : "blue" }))
   await openPage(page, LAPTOP, { path: HOST, players: unbalanced })

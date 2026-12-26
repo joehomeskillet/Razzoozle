@@ -24,20 +24,12 @@ export const QuestionEditorMediaView = ({
   const questionMedia = currentQuestion.media
   const { t } = useTranslation()
   const [pickerOpen, setPickerOpen] = useState(false)
-  // A typed URL is only a draft until its media type is chosen, so a half-done
-  // or cleared input never ends up in the question. Bound to the question id.
-  const [urlDraft, setUrlDraft] = useState({
-    questionId: "",
-    url: "",
-    error: "",
-  })
-  const draft = urlDraft.questionId === currentQuestion.id ? urlDraft : undefined
-  const mediaUrl = draft ? draft.url : (questionMedia?.url ?? "")
+  const mediaUrl = currentQuestion.mediaUrlDraft ?? questionMedia?.url ?? ""
+  const [urlError, setUrlError] = useState<{ questionId: string; url: string; message: string }>()
   const urlInputRef = useRef<HTMLInputElement>(null)
   // The medium that did not load. Any change makes a new object and retries.
   const [failedMedia, setFailedMedia] = useState<Media>()
   const loadFailed = !!questionMedia && failedMedia === questionMedia
-  const resetDraft = () => setUrlDraft({ questionId: "", url: "", error: "" })
 
   const {
     fileInputRef,
@@ -60,7 +52,8 @@ export const QuestionEditorMediaView = ({
   } = generation
 
   const handleSelectFromLibrary = (url: string) => {
-    updateQuestion(currentIndex, { media: { type: "image", url } })
+    updateQuestion(currentIndex, { media: { type: "image", url }, mediaUrlDraft: undefined })
+    setUrlError(undefined)
   }
 
   const hadnleChangeMediaType = (type: QuestionMediaType) => () => {
@@ -72,18 +65,18 @@ export const QuestionEditorMediaView = ({
     })
 
     if (!result.success) {
-      setUrlDraft({
+      setUrlError({
         questionId: currentQuestion.id,
         url: mediaUrl,
-        error: result.error.issues[0].message,
+        message: result.error.issues[0].message,
       })
       urlInputRef.current?.focus()
 
       return
     }
 
-    updateQuestion(currentIndex, { media: result.data })
-    resetDraft()
+    updateQuestion(currentIndex, { media: result.data, mediaUrlDraft: undefined })
+    setUrlError(undefined)
   }
 
   const handleRemoveMedia = () => {
@@ -91,22 +84,14 @@ export const QuestionEditorMediaView = ({
       return
     }
 
-    updateQuestion(currentIndex, { media: undefined })
-    resetDraft()
+    updateQuestion(currentIndex, { media: undefined, mediaUrlDraft: undefined })
+    setUrlError(undefined)
   }
 
   const handleChangeMedia = (e: ChangeEvent<HTMLInputElement>) => {
-    setUrlDraft({
-      questionId: currentQuestion.id,
-      url: e.target.value,
-      error: "",
-    })
-
-    // Older questions may still hold a URL without a type; editing it turns it
-    // into a draft as well.
-    if (questionMedia) {
-      updateQuestion(currentIndex, { media: undefined })
-    }
+    const url = e.target.value
+    updateQuestion(currentIndex, { mediaUrlDraft: url === (questionMedia?.url ?? "") ? undefined : url })
+    setUrlError(undefined)
   }
 
   return (
@@ -145,7 +130,7 @@ export const QuestionEditorMediaView = ({
         <MediaEmptyCard
           key={`${currentQuestion.id}:${currentQuestion.type}`}
           mediaUrl={mediaUrl}
-          urlError={draft?.error}
+          urlError={urlError?.questionId === currentQuestion.id && urlError.url === mediaUrl ? urlError.message : undefined}
           imageRequired={currentQuestion.type === "drop-pin"}
           urlInputRef={urlInputRef}
           isManager={isManager}
@@ -160,6 +145,7 @@ export const QuestionEditorMediaView = ({
           handleChangeMedia={handleChangeMedia}
           hadnleChangeMediaType={hadnleChangeMediaType}
           handleUploadClick={handleUploadClick}
+          handleRemoveLegacyMedia={questionMedia ? handleRemoveMedia : undefined}
           handleEnhance={handleEnhance}
           handleGenerate={handleGenerate}
         />

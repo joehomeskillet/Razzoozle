@@ -128,6 +128,7 @@
     "failedToSave": "Le quiz est incomplet. Vérifie que chaque question a un titre et au moins une bonne réponse.",
     "failedToUpdate": "La mise à jour du quiz a échoué",
     "invalidMediaUrl": "L'URL du média doit être une URL valide",
+    "mediaTypePending": "Choisis un type de média avant d’enregistrer.",
     "noQuestions": "Un quiz doit avoir au moins une question",
     "notFound": "Quizz introuvable",
     "questionEmpty": "La question ne peut pas être vide",

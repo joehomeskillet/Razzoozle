@@ -443,6 +443,7 @@ export function projectQuestionForSave<T extends object>(question: T): T {
   const type = typeof record.type === "string" ? record.type : "choice"
   const allowed = new Set<string>(ALLOWED_BY_TYPE[type] ?? ALLOWED_BY_TYPE.choice)
   const next: Record<string, unknown> = { ...record }
+  delete next.mediaUrlDraft
   delete next.sequencingDraft
   delete next.sentenceDraft
   for (const key of TYPE_FIELDS) {

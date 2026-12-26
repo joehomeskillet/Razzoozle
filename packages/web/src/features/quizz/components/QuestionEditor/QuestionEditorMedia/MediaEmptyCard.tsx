@@ -44,6 +44,7 @@ interface MediaEmptyCardProps {
   handleChangeMedia: (e: ChangeEvent<HTMLInputElement>) => void
   hadnleChangeMediaType: (type: QuestionMediaType) => () => void
   handleUploadClick: () => void
+  handleRemoveLegacyMedia?: () => void
   handleEnhance: () => void
   handleGenerate: () => void
 }
@@ -65,6 +66,7 @@ const MediaEmptyCard = ({
   handleChangeMedia,
   hadnleChangeMediaType,
   handleUploadClick,
+  handleRemoveLegacyMedia,
   handleEnhance,
   handleGenerate,
 }: MediaEmptyCardProps) => {
@@ -129,6 +131,11 @@ const MediaEmptyCard = ({
                 })}
           </p>
         </Button>
+        {handleRemoveLegacyMedia && (
+          <Button variant="secondary" size="sm" className="min-h-11" onClick={handleRemoveLegacyMedia} disabled={busy}>
+            {t("common:delete")}
+          </Button>
+        )}
       </div>
 
       <details className="group w-full" open={initiallyOpen}>

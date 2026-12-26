@@ -128,6 +128,7 @@
     "failedToSave": "Il quiz è incompleto, assicurati che tutte le domande abbiano un titolo e almeno una risposta corretta",
     "failedToUpdate": "Impossibile aggiornare il quiz",
     "invalidMediaUrl": "L'URL del media deve essere un URL valido",
+    "mediaTypePending": "Scegli il tipo di contenuto multimediale prima di salvare.",
     "noQuestions": "Un quiz deve avere almeno una domanda",
     "notFound": "Quiz non trovato",
     "questionEmpty": "La domanda non può essere vuota",
