@@ -24,6 +24,7 @@ pub fn compute_round_recap(
     rank_before: &HashMap<String, i32>,
     first_correct_id: Option<&str>,
     has_prior_round: bool,
+    scored: bool,
 ) -> Vec<RoundRecapAward> {
     let eligible: Vec<_> = rows.iter().filter(|r| !r.is_bot).collect();
     if eligible.is_empty() {
@@ -179,7 +180,7 @@ pub fn compute_round_recap(
     }
 
     // 7. most_wrong
-    if awards.len() < 3 {
+    if scored && awards.len() < 3 {
         if let Some(row) = eligible
             .iter()
             .find(|r| r.answered && !r.correct)

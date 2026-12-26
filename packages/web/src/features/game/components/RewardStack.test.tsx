@@ -33,11 +33,17 @@ vi.mock("motion/react", async () => {
 })
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string, options?: { percent?: number }) =>
-    key === "game:streak.streakValue" ? `+${options?.percent}%` : key }),
+  useTranslation: () => ({
+    t: (key: string, options?: { percent?: number }) => {
+      if (key === "game:streak.streakValue") return `+${options?.percent}%`
+      if (key === "game:streak.firstCorrect") return gameDe.streak.firstCorrect
+      return key
+    },
+  }),
 }))
 
 import RewardStack from "./RewardStack"
+import gameDe from "@razzoozle/web/locales/de/game.json"
 
 const BONUS = "game:streak.bonus"
 
@@ -64,6 +70,18 @@ it("keeps the rewards on the result screen", () => {
   render(<RewardStack bonus achievementIds={[]} visible />)
   perform(() => void vi.advanceTimersByTime(60_000))
   expect(hasText(BONUS)).toBe(true)
+})
+
+it("shows the server's first-correct points and leaves the amount out of legacy rewards", () => {
+  render(<RewardStack firstCorrect firstCorrectBonus={95} achievementIds={[]} visible />)
+  expect(hasText("+95")).toBe(true)
+  expect(hasText("Schnellste")).toBe(true)
+
+  cleanup()
+  setupDom()
+  render(<RewardStack firstCorrect achievementIds={[]} visible />)
+  expect(hasText("Schnellste")).toBe(true)
+  expect(hasText("+95")).toBe(false)
 })
 
 it("renders the accent wash with an opacity mask supported by Safari 16.0", () => {

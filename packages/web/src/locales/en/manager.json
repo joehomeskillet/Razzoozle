@@ -144,6 +144,7 @@
     "noResultsHint": "Adjust the search or date filter.",
     "showNames": "Show names",
     "anonymizedPlayer": "Player {{index}}",
+    "unassignedPoints": "Unassigned",
     "stats": {
       "correctAnswers": "Correct answers",
       "playersAnswered": "Players answered",

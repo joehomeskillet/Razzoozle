@@ -47,16 +47,11 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false
   const sorted = [...leaderboard].sort((a, b) => b.score - a.score)
   const ranks = competitionRanks(sorted.map(({ score }) => ({ points: score })))
 
-  // Find the best-match index for the current player.
-  // On a tie (same name + score) we want the LAST matching entry, which
-  // corresponds to the most-recently submitted run (server appends, sort is
-  // stable, so the newest entry comes last before the sort reversal — we pick
-  // the last after sort to stay consistent with "most recent wins").
-  const myIndex = sorted.reduce<number>(
-    (found, e, i) =>
-      e.playerName === playerName && e.score === totalPoints ? i : found,
-    -1,
-  )
+  const hasOwnMarker = sorted.some((entry) => entry.isOwnResult !== undefined)
+  // An older server or a saved result may still have only the name and score.
+  const myIndex = hasOwnMarker
+    ? sorted.findIndex((entry) => entry.isOwnResult === true)
+    : sorted.reduce((found, entry, i) => entry.playerName === playerName && entry.score === totalPoints ? i : found, -1)
 
   return (
     <div className="flex w-full flex-col gap-4">

@@ -60,7 +60,7 @@ fn levenshtein(a: &str, b: &str) -> usize {
         curr[0] = i + 1;
         for (j, b_char) in b.chars().enumerate() {
             let cost = if a_char == b_char { 0 } else { 1 };
-            curr[j + 1] = std::cmp::min(std::cmp::min(prev[j] + 1, curr[j] + 1), prev[j] + cost);
+            curr[j + 1] = (prev[j + 1] + 1).min(curr[j] + 1).min(prev[j] + cost);
         }
         std::mem::swap(&mut prev, &mut curr);
     }
@@ -260,7 +260,12 @@ pub fn evaluate_answer(question: &Question, answer: &AnswerInput) -> EvalResult 
             if let Ok(answer_val) = normalized.parse::<f64>() {
                 if answer_val.is_finite() && correct_val.is_finite() {
                     let diff = (answer_val - correct_val).abs();
-                    let within_tolerance = diff <= tolerance;
+                    // Subtraction can round a decimal boundary outwards. Cap the
+                    // allowance at one millionth of the authored tolerance.
+                    let margin = (2.0 * f64::EPSILON * answer_val.abs().max(correct_val.abs()))
+                        .min(tolerance * 1e-6);
+                    let within_tolerance =
+                        diff <= tolerance || (tolerance > 0.0 && diff - tolerance <= margin);
                     return EvalResult {
                         correct: within_tolerance,
                         base: if within_tolerance { 1.0 } else { 0.0 },
@@ -690,6 +695,32 @@ mod tests {
     }
 
     #[test]
+    fn mathematik_accepts_decimal_boundaries_and_keeps_zero_tolerance_exact() {
+        let mut q = test_question(QuestionType::Mathematik);
+        for (text, solution, tolerance, correct) in [
+            ("1,1", 1.0, 0.1, true),
+            ("0.7", 1.0, 0.3, true),
+            ("1.100001", 1.0, 0.1, false),
+            ("1.0000000000000002", 1.0, 0.0, false),
+            ("1", 1.0, 0.0, true),
+            ("10000000000000002", 1e16, 1.5, false),
+        ] {
+            q.correct = Some(solution);
+            q.tolerance = Some(tolerance);
+            let result = evaluate_answer(
+                &q,
+                &AnswerInput {
+                    answer_key: None,
+                    answer_keys: None,
+                    answer_text: Some(text.to_string()),
+                },
+            );
+            assert_eq!(result.correct, correct, "{text} with tolerance {tolerance}");
+            assert_eq!(result.base, if correct { 1.0 } else { 0.0 });
+        }
+    }
+
+    #[test]
     fn mathematik_outside_tolerance() {
         let mut q = test_question(QuestionType::Mathematik);
         q.correct = Some(42.0);
@@ -999,6 +1030,14 @@ mod tests {
                 answer_text: Some(submitted.to_string()),
             },
         )
+    }
+
+    #[test]
+    fn fuzzy_accepts_one_insertion_deletion_or_substitution() {
+        for submitted in ["Bernn", "Ber", "Berx"] {
+            assert!(fuzzy_type_answer("Bern", submitted).correct, "{submitted}");
+        }
+        assert!(!fuzzy_type_answer("Bern", "Bexx").correct);
     }
 
     #[test]

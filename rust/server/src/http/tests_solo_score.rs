@@ -102,6 +102,16 @@ impl Fixture {
     }
 
     async fn submit_run(&self, quiz_id: &str, submission_id: uuid::Uuid) -> SubmitResult {
+        self.submit_run_with_headers(quiz_id, submission_id, HeaderMap::new())
+            .await
+    }
+
+    async fn submit_run_with_headers(
+        &self,
+        quiz_id: &str,
+        submission_id: uuid::Uuid,
+        headers: HeaderMap,
+    ) -> SubmitResult {
         // Own client IP per call: the per-IP rate limit is not under test.
         static CLIENT: AtomicU8 = AtomicU8::new(0);
         let client = CLIENT.fetch_add(1, Ordering::Relaxed);
@@ -112,7 +122,7 @@ impl Fixture {
         }))
         .unwrap();
         handle_solo_score(
-            HeaderMap::new(),
+            headers,
             ConnectInfo(SocketAddr::from(([10, 78, 0, client], 1))),
             Path(self.key(quiz_id)),
             State(self.state.clone()),
@@ -128,6 +138,51 @@ impl Fixture {
             .await
             .unwrap()
     }
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn solo_score_marks_only_the_confirmed_run_for_opted_in_clients() {
+    let fx = Fixture::new().await;
+    let old = uuid::Uuid::new_v4();
+    let new = uuid::Uuid::new_v4();
+    let _ = fx.submit_run(QUIZ_X, old).await.unwrap();
+    sqlx::query("UPDATE solo_results SET answered_at = '2020-01-01T00:00:00Z' WHERE quiz_id = $1")
+        .bind(fx.key(QUIZ_X))
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+
+    let mut headers = HeaderMap::new();
+    headers.insert("x-solo-score-state", "2".parse().unwrap());
+    let Json(first) = fx
+        .submit_run_with_headers(QUIZ_X, new, headers.clone())
+        .await
+        .unwrap();
+    let Json(retry) = fx
+        .submit_run_with_headers(QUIZ_X, new, headers)
+        .await
+        .unwrap();
+    let Json(legacy) = fx.submit_run(QUIZ_X, new).await.unwrap();
+    fx.cleanup().await;
+
+    for response in [first, retry] {
+        let data = serde_json::to_value(response).unwrap();
+        let rows = data["leaderboard"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        for row in rows {
+            assert_eq!(row["playerName"], "Pi");
+            assert_eq!(row["score"], 1000);
+            let older = row["answeredAt"] == "2020-01-01T00:00:00.000Z";
+            assert_eq!(row["isOwnResult"], json!(!older));
+        }
+    }
+    let legacy = serde_json::to_value(legacy).unwrap();
+    assert!(legacy["leaderboard"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|row| row.get("isOwnResult").is_none()));
 }
 
 async fn solo_request(

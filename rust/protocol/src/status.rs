@@ -260,6 +260,9 @@ pub struct ShowResultData {
     pub first_correct: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    pub first_correct_bonus: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub poll: Option<bool>,
     /// A part of the answer was right. Also in practice questions, which earn no points.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -581,6 +584,7 @@ mod tests {
             bonus: None,
             practice: None,
             first_correct: None,
+            first_correct_bonus: None,
             poll: None,
             partial: None,
             achievements: None,

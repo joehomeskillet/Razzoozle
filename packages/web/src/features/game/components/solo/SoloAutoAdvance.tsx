@@ -14,7 +14,7 @@ export const SoloAutoAdvance = ({ cooldown }: SoloAutoAdvanceProps) => {
     // Transition from "question" display to "answering" (showing answer buttons)
     // after the cooldown animation finishes.
     const id = setTimeout(() => {
-      useSoloStore.setState({ phase: "answering" })
+      useSoloStore.getState().beginAnswering()
     }, cooldown * 1000)
 
     return () => clearTimeout(id)

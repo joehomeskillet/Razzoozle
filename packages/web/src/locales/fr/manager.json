@@ -149,6 +149,7 @@
     "noResultsHint": "Ajuste la recherche ou le filtre de date.",
     "showNames": "Afficher les noms",
     "anonymizedPlayer": "Joueur {{index}}",
+    "unassignedPoints": "Non attribués",
     "stats": {
       "correctAnswers": "Bonnes réponses",
       "playersAnswered": "Joueurs ayant répondu",

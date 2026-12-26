@@ -144,6 +144,7 @@
     "noResultsHint": "Suche oder Datumsfilter anpassen.",
     "showNames": "Namen anzeigen",
     "anonymizedPlayer": "Spieler {{index}}",
+    "unassignedPoints": "Nicht zuordenbar",
     "stats": {
       "correctAnswers": "Richtige Antworten",
       "playersAnswered": "Spieler haben geantwortet",

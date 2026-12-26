@@ -37,7 +37,7 @@
   "startGame": "开始游戏",
   "streak": {
     "bonus": "奖励 ×2",
-    "firstCorrect": "最快 +100",
+    "firstCorrect": "最快",
     "streakTitle": "连击",
     "streakValue": "+{{percent}}%"
   },
