@@ -15,8 +15,8 @@
   },
   "countdown": {
     "secondsLabel": "Sekunden",
-    "ariaLabel_one": "Noch {{count}} Sekunde",
-    "ariaLabel_other": "Noch {{count}} Sekunden"
+    "ariaLabel_one": "Noch {{count}} Sekunde",
+    "ariaLabel_other": "Noch {{count}} Sekunden"
   },
   "statusBanner": {
     "type": {
@@ -86,7 +86,7 @@
   },
   "deepSeaPresenter": {
     "fishCard": {
-      "ariaLabel": "Fisch {{name}} — Rang {{rank}}, {{score}} Punkte, Fortschritt {{progress}}%"
+      "ariaLabel": "Fisch {{name}} — Rang {{rank}}, {{score}} Punkte, Fortschritt {{progress}} %"
     },
     "finalStretch": {
       "badge": "Finale"

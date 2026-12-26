@@ -2,11 +2,11 @@
   "share": {
     "title": "Classement final",
     "datedTitle": "Classement final du {{date}}",
-    "subtitle": "Comment le quiz s'est terminé",
+    "subtitle": "Comment le quiz s’est terminé",
     "copyLink": "Copier le lien",
     "copied": "Lien copié",
     "loading": "Chargement du classement final",
-    "notFound": "Ce résultat n'est plus disponible. Il a peut-être été supprimé.",
+    "notFound": "Ce résultat n’est plus disponible. Il a peut-être été supprimé.",
     "timeout": "Le chargement du résultat prend trop de temps.",
     "shareLink": "Partager",
     "rank": "Rang {{rank}}",

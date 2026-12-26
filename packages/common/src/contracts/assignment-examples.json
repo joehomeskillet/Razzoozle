@@ -340,6 +340,237 @@
       }
     ]
   },
+  "session": {
+    "request": {
+      "params": {
+        "id": "0123456789abcdef0123456789abcdef"
+      }
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "attempts": {
+            "used": 0,
+            "max": 2
+          },
+          "canStart": true,
+          "blockedReason": null,
+          "review": null,
+          "student": {
+            "studentId": 7,
+            "displayName": "Mia Keller"
+          },
+          "state": "open",
+          "deadline": 1800291600000,
+          "outcomes": [],
+          "open": null
+        },
+        "headers": {
+          "cache-control": "no-store"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "attempts": {
+            "used": 0,
+            "max": 2
+          },
+          "canStart": false,
+          "blockedReason": null,
+          "review": null,
+          "student": {
+            "studentId": 7,
+            "displayName": "Mia Keller"
+          },
+          "state": "open",
+          "deadline": 1800291600000,
+          "outcomes": [],
+          "open": {
+            "attemptId": 19,
+            "number": 1,
+            "questions": [
+              {
+                "question": "Was ist ½ + ¼?",
+                "type": "choice",
+                "answers": [
+                  "¾",
+                  "⅔"
+                ],
+                "time": 20,
+                "cooldown": 5
+              },
+              {
+                "question": "Wie sicher fühlst du dich?",
+                "type": "poll",
+                "answers": [
+                  "Sicher",
+                  "Unsicher"
+                ],
+                "time": 20,
+                "cooldown": 5
+              }
+            ],
+            "answers": [
+              {
+                "questionIndex": 0,
+                "correct": true,
+                "points": 1000
+              }
+            ]
+          }
+        },
+        "headers": {
+          "cache-control": "no-store"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "attempts": {
+            "used": 0,
+            "max": 2
+          },
+          "canStart": false,
+          "blockedReason": "closed",
+          "review": {
+            "questions": [
+              {
+                "question": "Was ist ½ + ¼?",
+                "type": "choice",
+                "answers": [
+                  "¾",
+                  "⅔"
+                ],
+                "time": 20,
+                "cooldown": 5,
+                "solutions": [
+                  0
+                ]
+              },
+              {
+                "question": "Wie sicher fühlst du dich?",
+                "type": "poll",
+                "answers": [
+                  "Sicher",
+                  "Unsicher"
+                ],
+                "time": 20,
+                "cooldown": 5
+              }
+            ],
+            "answers": [
+              {
+                "questionIndex": 0,
+                "correct": true,
+                "points": 1000,
+                "answer": {
+                  "answerId": 0
+                }
+              },
+              {
+                "questionIndex": 1,
+                "correct": null,
+                "points": null,
+                "answer": {
+                  "answerId": 1
+                }
+              }
+            ]
+          },
+          "student": {
+            "studentId": 7,
+            "displayName": "Mia Keller"
+          },
+          "state": "closed",
+          "deadline": 1800291600000,
+          "outcomes": [
+            {
+              "attemptId": 19,
+              "number": 1,
+              "score": 1000,
+              "maxScore": 1000,
+              "correctCount": 1,
+              "scoredCount": 1,
+              "answeredCount": 2,
+              "questionCount": 2,
+              "submittedAt": 1800291600000,
+              "endedByDeadline": true
+            }
+          ],
+          "open": null
+        },
+        "headers": {
+          "cache-control": "no-store"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "attempts": {
+            "used": 2,
+            "max": 2
+          },
+          "canStart": false,
+          "blockedReason": "attempt_limit",
+          "review": null,
+          "student": {
+            "studentId": 7,
+            "displayName": "Mia Keller"
+          },
+          "state": "open",
+          "deadline": 1800291600000,
+          "outcomes": [
+            {
+              "attemptId": 19,
+              "number": 1,
+              "score": 1000,
+              "maxScore": 1000,
+              "correctCount": 1,
+              "scoredCount": 1,
+              "answeredCount": 2,
+              "questionCount": 2,
+              "submittedAt": 1800288000000,
+              "endedByDeadline": false
+            },
+            {
+              "attemptId": 20,
+              "number": 2,
+              "score": 1000,
+              "maxScore": 1000,
+              "correctCount": 1,
+              "scoredCount": 1,
+              "answeredCount": 2,
+              "questionCount": 2,
+              "submittedAt": 1800288000000,
+              "endedByDeadline": false
+            }
+          ],
+          "open": null
+        },
+        "headers": {
+          "cache-control": "no-store"
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 401,
+        "code": "login_required",
+        "body": {
+          "error": "login_required"
+        }
+      },
+      {
+        "status": 500,
+        "code": "internal",
+        "body": {
+          "error": "internal"
+        }
+      }
+    ]
+  },
   "attempt": {
     "request": {
       "params": {

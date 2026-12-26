@@ -146,6 +146,12 @@ export const assignmentStudentSessionValidator = attemptAvailability.extend({
   open: assignmentAttemptStateValidator.nullable(),
 })
 
+/** The same state without a new sign-in. Reading it changes nothing. */
+export const assignmentStudentStateValidator = assignmentStudentSessionValidator.omit({
+  token: true,
+  expiresAt: true,
+})
+
 export const assignmentAnswerRequestValidator = answerInput.extend({
   attemptId: positiveInt,
   questionIndex: count,
@@ -212,6 +218,7 @@ export const assignmentReportValidator = z.strictObject({
 
 export type AssignmentPublic = z.output<typeof assignmentPublicValidator>
 export type AssignmentStudentSession = z.output<typeof assignmentStudentSessionValidator>
+export type AssignmentStudentState = z.output<typeof assignmentStudentStateValidator>
 export type AssignmentOutcome = z.output<typeof assignmentOutcomeValidator>
 export type AssignmentAttemptState = z.output<typeof assignmentAttemptStateValidator>
 export type AssignmentVerdict = z.output<typeof assignmentVerdictValidator>
@@ -263,6 +270,11 @@ export const assignmentRoutes = {
       },
       notFound, internal,
     ],
+  },
+  session: {
+    method: "GET", path: `${childPath}/session`, auth: "student-bearer", params: pathId, query: empty,
+    request: noBody, status: 200, response: assignmentStudentStateValidator, headers: noStore,
+    errors: [loginRequired, internal],
   },
   attempt: {
     method: "POST", path: `${childPath}/attempt`, auth: "student-bearer", params: pathId, query: empty,

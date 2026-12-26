@@ -355,7 +355,7 @@ pub async fn delete_quiz(pool: &Option<PgPool>, id: &str, me: Option<i64>) -> Re
                     db.code().as_deref() == Some("23503")
                         && db.constraint() == Some("assignments_quiz_id_fkey")
                 }) {
-                    "errors:quizz.hasAssignments".to_string()
+                    "errors:assignments.hasAssignments".to_string()
                 } else {
                     error.to_string()
                 }

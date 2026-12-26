@@ -4,6 +4,7 @@ import type { GameResult } from "@razzoozle/common/types/game"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import DateInput from "@razzoozle/web/components/DateInput"
+import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
 import BulkNamePreview from "@razzoozle/web/components/manager/BulkNamePreview"
@@ -28,6 +29,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
+import AssignmentList from "./assignments/AssignmentList"
 import { type AckSummary, describeBatch, useAckQueue } from "./useAckQueue"
 
 const formatDate = (iso: string, locale?: string) => {
@@ -58,6 +60,7 @@ const ConfigResults = () => {
   const { socket, isConnected } = useSocket()
   const { results } = useConfig()
   const selectConsoleTab = useSelectConsoleTab()
+  const [assignments, setAssignments] = useState(false)
   const [selectedResult, setSelectedResult] = useState<GameResult | null>(null)
   const [search, setSearch] = useState("")
   const [dateFilter, setDateFilter] = useState("")
@@ -253,11 +256,24 @@ const ConfigResults = () => {
       <div className="mb-4">
         <PageHeader
           title={t("manager:tabs.results")}
-          subtitle={t("manager:result.intro")}
+          subtitle={assignments ? undefined : t("manager:result.intro")}
+          action={
+            <div className="flex flex-wrap gap-2" role="group" aria-label={t("manager:tabs.results")}>
+              <FilterPill active={!assignments} onClick={() => setAssignments(false)}>
+                {t("manager:assignments.gamesTab")}
+              </FilterPill>
+              <FilterPill active={assignments} onClick={() => {
+                wantedDetailId.current = null
+                setAssignments(true)
+              }}>
+                {t("manager:assignments.listTitle")}
+              </FilterPill>
+            </div>
+          }
         />
       </div>
 
-      {results.length === 0 ? (
+      {assignments ? <AssignmentList /> : results.length === 0 ? (
         <div className="flex min-h-0 flex-1 flex-col justify-center">
           <EmptyState
             icon={BarChart3}

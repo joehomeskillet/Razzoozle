@@ -85,7 +85,7 @@ async fn later_quiz_changes_do_not_reach_the_assignment() {
     delete(&f.pool, &f.teacher, &assignment).await.unwrap();
     assert_eq!(delete_quiz().await.unwrap(), 1);
     f.cleanup().await;
-    assert_eq!(refused, "errors:quizz.hasAssignments");
+    assert_eq!(refused, "errors:assignments.hasAssignments");
 }
 
 #[tokio::test]

@@ -5,10 +5,9 @@ use std::sync::Mutex;
 use super::{
     get_now_ms, ASSIGNMENT_MISS_RATE_MAX_PER_CLIENT, AUTH_RATE_MAX_PER_CLIENT,
     GAME_CREATE_RATE_MAX_PER_USER, GAME_CREATE_RATE_WINDOW_MS, KLASSEN_PIN_RATE_MAX,
-    KLASSEN_PIN_RATE_WINDOW_MS, PIN_CHECK_RATE_MAX_PER_CLIENT, PIN_RATE_MAX_KEYS,
-    PIN_RATE_MAX_PER_CLIENT, PIN_RATE_WINDOW_MS, SOLO_RATE_MAX_PER_CLIENT, SOLO_RATE_WINDOW_MS,
-    SUBMISSION_GLOBAL_MAX, SUBMISSION_GLOBAL_WINDOW_MS, SUBMISSION_RATE_MAX_PER_CLIENT,
-    SUBMISSION_RATE_WINDOW_MS,
+    KLASSEN_PIN_RATE_WINDOW_MS, PIN_RATE_MAX_KEYS, PIN_RATE_MAX_PER_CLIENT, PIN_RATE_WINDOW_MS,
+    SOLO_RATE_MAX_PER_CLIENT, SOLO_RATE_WINDOW_MS, SUBMISSION_GLOBAL_MAX,
+    SUBMISSION_GLOBAL_WINDOW_MS, SUBMISSION_RATE_MAX_PER_CLIENT, SUBMISSION_RATE_WINDOW_MS,
 };
 
 #[derive(Debug, Clone)]
@@ -74,7 +73,6 @@ pub struct RateLimiter {
     submission_by_key: Mutex<HashMap<String, RateState>>,
     submission_global: Mutex<RateState>,
     pin_by_key: Mutex<HashMap<String, RateState>>,
-    pin_check_by_client: Mutex<HashMap<String, RateState>>,
     /// A9: per-(game, client_ip) 5 fails / 5 min for klassen live-join.
     klassen_pin_by_key: Mutex<HashMap<String, RateState>>,
     /// A9: per-(game, student_id) 5 fails / 5 min for klassen live-join (per-student throttle).
@@ -91,7 +89,6 @@ impl RateLimiter {
             submission_by_key: Mutex::new(HashMap::new()),
             submission_global: Mutex::new(RateState::new()),
             pin_by_key: Mutex::new(HashMap::new()),
-            pin_check_by_client: Mutex::new(HashMap::new()),
             klassen_pin_by_key: Mutex::new(HashMap::new()),
             student_pin_by_key: Mutex::new(HashMap::new()),
             game_create_by_key: Mutex::new(HashMap::new()),
@@ -253,31 +250,7 @@ impl RateLimiter {
         self.check_submission_rate(key) && self.check_global_submission_rate()
     }
 
-    /// Check if another PIN check is allowed for the given client, whatever its result.
-    /// Returns true if allowed, false if rate-limited.
-    pub fn check_pin_client_rate(&self, key: &str) -> bool {
-        let now = get_now_ms();
-        if let Ok(mut map) = self.pin_check_by_client.lock() {
-            if !map.contains_key(key) && !make_room(&mut map, now, PIN_CHECK_RATE_MAX_PER_CLIENT) {
-                return false;
-            }
-            let entry = map.entry(key.to_string()).or_insert_with(RateState::new);
-            if now.saturating_sub(entry.window_start_ms) > PIN_RATE_WINDOW_MS {
-                entry.count = 0;
-                entry.window_start_ms = now;
-            }
-
-            let is_limited = entry.count >= PIN_CHECK_RATE_MAX_PER_CLIENT;
-            if !is_limited {
-                entry.count += 1;
-            }
-            !is_limited
-        } else {
-            true // lock failed, allow in fail-open mode
-        }
-    }
-
-    /// Check a caller-provided assignment/student, class game/client, or display source key.
+    /// Check a caller-provided class game/client or display source key.
     /// Only failures are stored and counted. The fourth failure within 60 seconds
     /// trips the limit. New keys are denied if the table is full and no entry can be evicted.
     pub fn check_pin_rate(&self, key: &str, failed: bool) -> bool {
@@ -549,41 +522,32 @@ mod tests {
     }
 
     #[test]
-    fn pin_tables_refuse_new_keys_when_every_entry_is_actively_blocked() {
+    fn pin_table_refuses_new_keys_when_every_entry_is_actively_blocked() {
         let limiter = RateLimiter::new();
-        for (table, blocked_count) in [
-            (&limiter.pin_by_key, PIN_RATE_MAX_PER_CLIENT + 1),
-            (&limiter.pin_check_by_client, PIN_CHECK_RATE_MAX_PER_CLIENT),
-        ] {
-            let now = get_now_ms();
-            table.lock().unwrap().extend((0..PIN_RATE_MAX_KEYS).map(|i| {
+        let now = get_now_ms();
+        limiter
+            .pin_by_key
+            .lock()
+            .unwrap()
+            .extend((0..PIN_RATE_MAX_KEYS).map(|i| {
                 (
                     i.to_string(),
-                    RateState { count: blocked_count, window_start_ms: now },
+                    RateState {
+                        count: PIN_RATE_MAX_PER_CLIENT + 1,
+                        window_start_ms: now,
+                    },
                 )
             }));
-        }
 
         assert!(!limiter.check_pin_rate("new", false));
         assert!(!limiter.check_pin_rate("new", true));
-        assert!(!limiter.check_pin_client_rate("new"));
-        for table in [&limiter.pin_by_key, &limiter.pin_check_by_client] {
-            let mut entries = table.lock().unwrap();
+        {
+            let mut entries = limiter.pin_by_key.lock().unwrap();
             assert_eq!(entries.len(), PIN_RATE_MAX_KEYS);
             entries.get_mut("0").unwrap().window_start_ms -= PIN_RATE_WINDOW_MS + 1;
         }
         assert!(limiter.check_pin_rate("new", false));
         assert!(limiter.check_pin_rate("new", true));
-        assert!(limiter.check_pin_client_rate("new"));
-    }
-
-    #[test]
-    fn the_pin_client_table_is_bounded() {
-        let limiter = RateLimiter::new();
-        for i in 0..=PIN_RATE_MAX_KEYS {
-            assert!(limiter.check_pin_client_rate(&format!("client-{i}")));
-        }
-        assert!(limiter.pin_check_by_client.lock().unwrap().len() <= PIN_RATE_MAX_KEYS);
     }
 
     #[test]

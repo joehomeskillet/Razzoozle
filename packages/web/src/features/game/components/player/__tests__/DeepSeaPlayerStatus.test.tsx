@@ -9,7 +9,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       if (key.includes("srSummary")) {
-        return `${options?.name}: ${options?.progressPercent}% Fortschritt, Rang ${options?.rank}, ${options?.score} Punkte.`
+        return `${options?.name}: ${options?.progressPercent}\u00a0% Fortschritt, Rang ${options?.rank}, ${options?.score} Punkte.`
       }
       if (key.includes("unknownPlayer")) {
         return "Unbekannter Fisch"

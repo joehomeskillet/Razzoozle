@@ -1,6 +1,7 @@
 import clsx from "clsx"
 import {
   ChevronDown,
+  ClipboardList,
   SlidersHorizontal,
   Copy,
   Ellipsis,
@@ -272,6 +273,7 @@ const ICON_BAR_ICON_MAP: Record<CompactIconName, LucideIcon> = {
   Plus,
   Copy,
   Create: Plus,
+  Assign: ClipboardList,
   Save,
   Upload,
   Reset: RotateCcw,

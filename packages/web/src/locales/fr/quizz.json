@@ -319,7 +319,7 @@
     "width": "Largeur",
     "height": "Hauteur",
     "percent": "{{value}} %",
-    "zonePosition": "Zone {{index}} : position exacte"
+    "zonePosition": "Zone {{index}} : position exacte"
   },
   "typeCategory": {
     "basic": "Choix",

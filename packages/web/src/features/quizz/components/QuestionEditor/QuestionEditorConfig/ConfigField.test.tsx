@@ -308,7 +308,7 @@ describe("ConfigField + ConfigNumberInput + ConfigSection", () => {
   })
 
   it.each([
-    ["1", "Mindestens 3 Sekunden."],
+    ["1", "Mindestens 3\u00a0Sekunden."],
     ["5.5", quizzDe.question.config.wholeSeconds],
   ])("describes invalid input %s without committing it", async (raw, message) => {
     const i18n = await createI18n()

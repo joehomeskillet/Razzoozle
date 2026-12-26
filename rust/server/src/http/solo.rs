@@ -13,6 +13,7 @@ use std::net::SocketAddr;
 use tracing::warn;
 
 use super::AppState;
+use crate::db::assignments::solo_quiz_access;
 use crate::db::pins::{
     solo_submission_is_stored, store_solo_result, SoloResult, SoloSubmitOutcome,
 };
@@ -20,8 +21,8 @@ use crate::question_type_wire;
 use crate::socket::reveal_helpers::{drop_pin_reveal, format_correct_answer};
 use crate::state::safe_asset_id;
 
-/// Well below the 5 s after which the browser gives up on check-answer.
-const SOLUTION_LOOKUP_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
+/// Below the 5 s after which the browser gives up on check-answer.
+const SOLO_ACCESS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
 // ── Solo play types ─────────────────────────────────────────────────────────
 
@@ -314,12 +315,18 @@ pub struct SoloScoreRequest {
     #[serde(rename = "playerName")]
     pub player_name: String,
     pub answers: Option<Vec<SoloScoreSubmitAnswer>>,
-    #[serde(rename = "assignmentId")]
-    pub assignment_id: Option<String>,
-    #[serde(rename = "studentToken")]
-    pub student_token: Option<String>,
+    #[serde(
+        rename = "assignmentId",
+        default,
+        deserialize_with = "field_is_present"
+    )]
+    legacy_assignment: bool,
     #[serde(rename = "submissionId")]
     pub submission_id: Option<uuid::Uuid>,
+}
+
+fn field_is_present<'de, D: serde::Deserializer<'de>>(value: D) -> Result<bool, D::Error> {
+    serde::de::IgnoredAny::deserialize(value).map(|_| true)
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -329,9 +336,6 @@ pub struct SoloResultEntry {
     pub score: i32,
     #[serde(rename = "answeredAt")]
     pub answered_at: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "assignmentId")]
-    pub assignment_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -436,10 +440,13 @@ pub async fn handle_get_quiz_solo(
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Quiz not found".to_string()))?;
     drop(registry);
 
+    let access = require_solo_access(&headers, &state, &quiz_id).await?;
     Ok(Json(SoloResponse {
         subject: quiz.subject,
         questions: solo_questions(&quiz_id, &quiz.questions),
-        study_allowed: may_see_solutions(&headers, &state, &quiz_id).await.is_ok(),
+        study_allowed: access
+            .solutions(&*state.registry.read().await, &quiz_id)
+            .is_ok(),
     }))
 }
 
@@ -547,6 +554,7 @@ pub async fn handle_check_answer(
 
     drop(registry);
 
+    let access = require_solo_access(&headers, &state, &quiz_id).await?;
     if payload.question_index >= quiz.questions.len() {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -573,11 +581,9 @@ pub async fn handle_check_answer(
     );
 
     Ok(Json(
-        check_answer_response(
-            question,
-            answer_input,
-            may_see_solutions(&headers, &state, &quiz_id),
-        )
+        check_answer_response(question, answer_input, async {
+            access.solutions(&*state.registry.read().await, &quiz_id)
+        })
         .await,
     ))
 }
@@ -611,7 +617,6 @@ async fn check_answer_response(
     };
 
     // A slider value inside the tolerance is correct, but it may not be the exact one.
-    // The verdict never waits long for the solution: a slow or failed lookup drops it.
     if !eval_result.correct || eval_result.base < 1.0 {
         let solution = format_correct_answer(question);
         let zones = drop_pin_reveal(question).filter(|reveal| !reveal.hotspots.is_empty());
@@ -693,83 +698,66 @@ pub fn count_scored_questions(quiz: &Quizz) -> i32 {
         .count() as i32
 }
 
-/// The quiz ID suffices for shared quizzes. Check the quiz itself, since
-/// callers can omit an assignment ID. Never use the DB parser's org fallback.
-fn solution_access(
-    viewer: Option<&crate::db::users::AuthUser>,
-    owner_id: Option<i64>,
-    visibility: Option<&str>,
-    assignments: &[serde_json::Value],
-    registry: &crate::state::GameRegistry,
-    quiz_id: &str,
-) -> Result<(), &'static str> {
-    if viewer.is_some_and(|user| user.role == "admin" || Some(user.user_id) == owner_id) {
-        return Ok(());
-    }
-    if !matches!(visibility, Some("public" | "link" | "org")) {
-        return Err("study_denied");
-    }
-    let now = chrono::Utc::now().timestamp_millis();
-    if assignments.iter().any(|data| !assignment_closed(data, now)) {
-        return Err("assignment_open");
-    }
-    for game in registry.get_all_games() {
-        let game = game.lock().map_err(|_| "study_denied")?;
-        if game.quiz_id == quiz_id
-            && game.engine.phase != razzoozle_engine::state::GamePhase::Finished
-        {
-            return Err("game_live");
-        }
-    }
-    Ok(())
+#[derive(Default)]
+struct SoloAccess {
+    privileged: bool,
+    visibility: Option<String>,
 }
 
-/// One bounded lookup for the solo button, study and feedback after a miss.
-/// Read visibility and deadlines in the same snapshot, before locking the registry.
-async fn may_see_solutions(
+impl SoloAccess {
+    fn solutions(
+        &self,
+        registry: &crate::state::GameRegistry,
+        quiz_id: &str,
+    ) -> Result<(), &'static str> {
+        if self.privileged {
+            return Ok(());
+        }
+        if !matches!(self.visibility.as_deref(), Some("public" | "link" | "org")) {
+            return Err("study_denied");
+        }
+        for game in registry.get_all_games() {
+            let game = game.lock().map_err(|_| "study_denied")?;
+            if game.quiz_id == quiz_id
+                && game.engine.phase != razzoozle_engine::state::GamePhase::Finished
+            {
+                return Err("game_live");
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Check the assignment lock before granting play or returning a verdict.
+async fn require_solo_access(
     headers: &HeaderMap,
     state: &AppState,
     quiz_id: &str,
-) -> Result<(), &'static str> {
-    tokio::time::timeout(SOLUTION_LOOKUP_TIMEOUT, async {
-        let pool = state.db_pool.as_ref().ok_or("study_denied")?;
-        let token = crate::auth::manager_token(headers);
-        let viewer = if token.is_empty() {
-            None
-        } else {
-            crate::db::users::session_user(pool, token)
-                .await
-                .map_err(|error| {
-                    warn!(%error, "Failed to check study session");
-                    "study_denied"
-                })?
-        };
-        let (owner, visibility, assignments) =
-            sqlx::query_as::<_, (Option<i64>, Option<String>, Vec<serde_json::Value>)>(
-                "SELECT owner_id, visibility::text, \
-                 ARRAY(SELECT metadata FROM assignments WHERE quiz_id = $1) \
-                 FROM quizzes WHERE id = $1",
-            )
-            .bind(quiz_id)
-            .fetch_optional(pool)
-            .await
-            .map_err(|error| {
-                warn!(%error, "Failed to check study access");
-                "study_denied"
-            })?
-            .ok_or("study_denied")?;
-        let registry = state.registry.read().await;
-        solution_access(
-            viewer.as_ref(),
-            owner,
-            visibility.as_deref(),
-            &assignments,
-            &registry,
-            quiz_id,
-        )
-    })
+) -> Result<SoloAccess, (StatusCode, String)> {
+    let Some(pool) = &state.db_pool else {
+        // A database-free server has no assignments and cannot disclose solutions.
+        return Ok(SoloAccess::default());
+    };
+    // Without an answer from the database nothing is granted, but it is no lock
+    // either: the browser offers to send the answer again.
+    let unavailable = || (StatusCode::SERVICE_UNAVAILABLE, "unavailable".to_string());
+    let (locked, privileged, visibility) = tokio::time::timeout(
+        SOLO_ACCESS_TIMEOUT,
+        solo_quiz_access(pool, quiz_id, crate::auth::manager_token(headers)),
+    )
     .await
-    .unwrap_or(Err("study_denied"))
+    .map_err(|_| unavailable())?
+    .map_err(|error| {
+        warn!(%error, "Failed to check solo access");
+        unavailable()
+    })?;
+    if locked && !privileged {
+        return Err((StatusCode::FORBIDDEN, "assignment_open".to_string()));
+    }
+    Ok(SoloAccess {
+        privileged,
+        visibility,
+    })
 }
 
 /// Study mode: return quiz questions WITH solutions for free-paced review.
@@ -793,8 +781,9 @@ pub async fn handle_get_quiz_study(
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Quiz not found".to_string()))?;
     drop(registry);
 
-    may_see_solutions(&headers, &state, &quiz_id)
-        .await
+    let access = require_solo_access(&headers, &state, &quiz_id).await?;
+    access
+        .solutions(&*state.registry.read().await, &quiz_id)
         .map_err(|reason| (StatusCode::FORBIDDEN, reason.to_string()))?;
 
     study_response(quiz).map(Json)
@@ -818,6 +807,7 @@ pub async fn handle_practice_score(
     headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(quiz_id): Path<String>,
+    axum::extract::State(state): axum::extract::State<AppState>,
     Json(_payload): Json<serde_json::Value>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
     safe_asset_id(&quiz_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
@@ -828,29 +818,12 @@ pub async fn handle_practice_score(
             "Rate limit exceeded".to_string(),
         ));
     }
+    require_solo_access(&headers, &state, &quiz_id).await?;
     Ok(Json(serde_json::json!({
         "leaderboard": [],
         "message": "Practice score accepted (not ranked)",
         "mode": "practice",
     })))
-}
-
-/// #471: true if a submission arriving at `now_ms` is past `deadline_ms`.
-/// Mirrors the client's `deadline < Date.now()` gate in
-/// `assignment.$assignmentId.tsx` (exactly-on-deadline still passes) so the
-/// server enforces the same rule the client already advertises to players,
-/// instead of a stricter one that would reject submissions the UI told them
-/// were still allowed.
-fn deadline_passed(deadline_ms: i64, now_ms: i64) -> bool {
-    now_ms > deadline_ms
-}
-
-/// An assignment without a deadline stays open.
-fn assignment_closed(metadata: &serde_json::Value, now_ms: i64) -> bool {
-    metadata
-        .get("deadline")
-        .and_then(|v| v.as_i64())
-        .is_some_and(|deadline| deadline_passed(deadline, now_ms))
 }
 
 /// Checks the answers against the current quiz (SEC-05 DoS guards).
@@ -912,16 +885,14 @@ fn validate_solo_answers(
 /// The leaderboard if an earlier delivery of this submission is stored.
 async fn confirm_stored_submission(
     state: &AppState,
-    headers: &HeaderMap,
+    access: &SoloAccess,
     quiz_id: &str,
     payload: &SoloScoreRequest,
 ) -> Result<Option<Json<SoloScoreResponse>>, (StatusCode, String)> {
     let (Some(pool), Some(submission_id)) = (&state.db_pool, payload.submission_id) else {
         return Ok(None);
     };
-    let assignment_id = payload.assignment_id.as_deref();
-    let token = payload.student_token.as_deref();
-    let stored = solo_submission_is_stored(pool, quiz_id, assignment_id, submission_id, token)
+    let stored = solo_submission_is_stored(pool, quiz_id, submission_id)
         .await
         .map_err(|e| {
             warn!("solo_score: looking up the submission failed: {}", e);
@@ -933,9 +904,7 @@ async fn confirm_stored_submission(
     if !stored {
         return Ok(None);
     }
-    solo_leaderboard(state, headers, quiz_id, assignment_id)
-        .await
-        .map(Some)
+    solo_leaderboard(state, access, quiz_id).await.map(Some)
 }
 
 pub async fn handle_solo_score(
@@ -959,9 +928,15 @@ pub async fn handle_solo_score(
         ));
     }
 
-    // ── STRUCTURE VALIDATION (SEC-05 DoS guards) ───────────────────────────────
-    // Prevent oversized payloads: player name, assignment ID, answer text lengths.
+    if payload.legacy_assignment {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "assignment_not_supported".to_string(),
+        ));
+    }
+    let access = require_solo_access(&headers, &state, &quiz_id).await?;
 
+    // ── STRUCTURE VALIDATION (SEC-05 DoS guards) ───────────────────────────────
     // Validate player name (same rule as storedNameValidator in packages/common)
     let player_name = payload.player_name.trim();
     if player_name.is_empty() {
@@ -1000,29 +975,9 @@ pub async fn handle_solo_score(
         ));
     }
 
-    // Validate assignment ID length if present
-    if let Some(ref assignment_id) = payload.assignment_id {
-        if assignment_id.len() > crate::state::SOLO_SCORE_ASSIGNMENT_ID_MAX {
-            warn!(
-                "solo_score: assignmentId exceeds max ({} > {})",
-                assignment_id.len(),
-                crate::state::SOLO_SCORE_ASSIGNMENT_ID_MAX
-            );
-            return Err((
-                StatusCode::BAD_REQUEST,
-                format!(
-                    "Assignment ID exceeds maximum length of {}",
-                    crate::state::SOLO_SCORE_ASSIGNMENT_ID_MAX
-                ),
-            ));
-        }
-    }
-
-
     // A retry whose first delivery was stored succeeds even if the quiz was edited
     // since, so it is recognised before its answers are checked against the quiz.
-    if let Some(confirmed) = confirm_stored_submission(&state, &headers, &quiz_id, &payload).await?
-    {
+    if let Some(confirmed) = confirm_stored_submission(&state, &access, &quiz_id, &payload).await? {
         return Ok(confirmed);
     }
 
@@ -1040,7 +995,7 @@ pub async fn handle_solo_score(
     {
         // The first delivery may have been stored since the lookup above, and the
         // quiz edited after it.
-        return confirm_stored_submission(&state, &headers, &quiz_id, &payload)
+        return confirm_stored_submission(&state, &access, &quiz_id, &payload)
             .await?
             .ok_or(rejection);
     }
@@ -1070,38 +1025,6 @@ pub async fn handle_solo_score(
         }
     };
 
-    // #471: server-side deadline + attempt-limit enforcement for assignment
-    // submissions. Only runs when an assignmentId was actually submitted;
-    // both restrictions inside are independently optional (missing metadata
-    // key = no restriction for that rule) so an assignment without a
-    // deadline or without a max_attempts keeps working exactly as before.
-    // The assignment must exist AND belong to this quiz; both misses answer the
-    // same 404, otherwise results of quiz Y could be filed under quiz X.
-    let mut max_attempts = None;
-    let mut past_deadline = false;
-    if let Some(ref assignment_id) = payload.assignment_id {
-        let metadata: Option<serde_json::Value> =
-            sqlx::query_scalar("SELECT metadata FROM assignments WHERE id = $1 AND quiz_id = $2")
-                .bind(assignment_id)
-                .bind(&quiz_id)
-                .fetch_optional(pool)
-                .await
-                .map_err(|e| super::internal_error("Failed to load assignment", e))?;
-
-        let Some(metadata) = metadata else {
-            warn!(
-                "solo_score: assignment {} not found for quiz {}",
-                assignment_id, quiz_id
-            );
-            return Err((StatusCode::NOT_FOUND, "Assignment not found".to_string()));
-        };
-
-        past_deadline = assignment_closed(&metadata, now.timestamp_millis());
-
-        max_attempts = metadata.get("maxAttempts").and_then(|v| v.as_i64());
-    }
-
-    // Token consumption, attempt limit and INSERT are one transaction.
     let outcome = store_solo_result(
         pool,
         &SoloResult {
@@ -1109,12 +1032,8 @@ pub async fn handle_solo_score(
             player_name,
             score: final_score,
             answered_at: now,
-            assignment_id: payload.assignment_id.as_deref(),
             submission_id: payload.submission_id,
         },
-        payload.student_token.as_deref(),
-        max_attempts,
-        past_deadline,
     )
     .await
     .map_err(|e| {
@@ -1125,47 +1044,19 @@ pub async fn handle_solo_score(
         )
     })?;
 
-    match outcome {
-        SoloSubmitOutcome::Stored => {}
-        SoloSubmitOutcome::DeadlinePassed => {
-            return Err((
-                StatusCode::FORBIDDEN,
-                "Assignment deadline has passed".to_string(),
-            ));
-        }
-        SoloSubmitOutcome::SubmissionConflict => {
-            return Err((
-                StatusCode::CONFLICT,
-                "Submission ID is already in use".to_string(),
-            ));
-        }
-        SoloSubmitOutcome::InvalidToken => {
-            warn!("solo_score: student token not valid for this assignment");
-            return Err((
-                StatusCode::FORBIDDEN,
-                "Student token is invalid, expired, or has already been used".to_string(),
-            ));
-        }
-        SoloSubmitOutcome::LimitReached => {
-            warn!(
-                "solo_score: attempt limit reached for assignment {:?}",
-                payload.assignment_id
-            );
-            return Err((
-                StatusCode::FORBIDDEN,
-                "Maximum number of attempts reached".to_string(),
-            ));
-        }
+    if outcome == SoloSubmitOutcome::SubmissionConflict {
+        return Err((
+            StatusCode::CONFLICT,
+            "Submission ID is already in use".to_string(),
+        ));
     }
-
-    solo_leaderboard(&state, &headers, &quiz_id, payload.assignment_id.as_deref()).await
+    solo_leaderboard(&state, &access, &quiz_id).await
 }
 
 async fn solo_leaderboard(
     state: &AppState,
-    headers: &HeaderMap,
+    access: &SoloAccess,
     quiz_id: &str,
-    assignment_id: Option<&str>,
 ) -> Result<Json<SoloScoreResponse>, (StatusCode, String)> {
     let pool = state.db_pool.as_ref().ok_or_else(|| {
         (
@@ -1173,51 +1064,31 @@ async fn solo_leaderboard(
             "database not configured".to_string(),
         )
     })?;
-    // SELECT leaderboard: ORDER BY score DESC LIMIT 1000
-    // SEC-#856: Filter leaderboard scope to prevent cross-assignment leaks:
-    // - If assignment_id was submitted: return ONLY results from that assignment
-    // - If no assignment_id (anonymous solo): return ONLY results without assignment_id
-    // Never leak cross-assignment results or assignment identifiers to unauthorized clients.
-    let leaderboard: Vec<(String, i32, chrono::DateTime<chrono::Utc>, Option<String>)> =
-    if let Some(assignment_id) = assignment_id {
-        sqlx::query_as(
-            "SELECT player_name, score, answered_at, assignment_id FROM solo_results              WHERE quiz_id = $1 AND assignment_id = $2              ORDER BY score DESC LIMIT 1000"
-        )
-        .bind(quiz_id)
-        .bind(assignment_id)
-        .fetch_all(pool)
-        .await
-    } else {
-        sqlx::query_as(
-            "SELECT player_name, score, answered_at, assignment_id FROM solo_results              WHERE quiz_id = $1 AND assignment_id IS NULL              ORDER BY score DESC LIMIT 1000"
-        )
-        .bind(quiz_id)
-        .fetch_all(pool)
-        .await
-    }
+    let leaderboard: Vec<(String, i32, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+        "SELECT player_name, score, answered_at FROM solo_results
+         WHERE quiz_id = $1 AND assignment_id IS NULL ORDER BY score DESC LIMIT 1000",
+    )
+    .bind(quiz_id)
+    .fetch_all(pool)
+    .await
     .map_err(|e| super::internal_error("Failed to fetch leaderboard", e))?;
 
     let leaderboard = leaderboard
         .into_iter()
-        .map(
-            |(player_name, score, answered_at, assignment_id)| SoloResultEntry {
-                player_name,
-                score,
-                answered_at: answered_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-                assignment_id,
-            },
-        )
+        .map(|(player_name, score, answered_at)| SoloResultEntry {
+            player_name,
+            score,
+            answered_at: answered_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        })
         .collect();
 
     // A game may have started since the solo screen opened, or the run resumed offline.
-    let study_allowed = if assignment_id.is_none() {
-        Some(may_see_solutions(headers, state, quiz_id).await.is_ok())
-    } else {
-        None
-    };
+    let study_allowed = access
+        .solutions(&*state.registry.read().await, quiz_id)
+        .is_ok();
     Ok(Json(SoloScoreResponse {
         leaderboard,
-        study_allowed,
+        study_allowed: Some(study_allowed),
     }))
 }
 
@@ -1677,7 +1548,6 @@ mod tests {
 
     #[tokio::test]
     async fn solution_access_matrix_includes_lobby_and_ignores_finished_games() {
-        use crate::db::users::AuthUser;
         use razzoozle_engine::state::GamePhase;
         let mut quiz = test_quiz();
         quiz.questions[0].answers = Some(vec!["Basel".into(), "Bern".into()]);
@@ -1705,74 +1575,58 @@ mod tests {
             .unwrap();
         let game = registry.get_game_by_id(&game_id).unwrap();
         assert_eq!(game.lock().unwrap().engine.phase, GamePhase::ShowRoom);
-        assert!(solution_access(None, None, Some("org"), &[], &registry, "other").is_ok());
+        let shared = SoloAccess {
+            privileged: false,
+            visibility: Some("org".into()),
+        };
+        assert!(shared.solutions(&registry, "other").is_ok());
 
-        let free = Ok(());
-        let denied = Err("study_denied");
-        let shared = [
-            Err("game_live"),
-            Err("game_live"),
-            Err("assignment_open"),
-            free,
-        ];
-        let open = [serde_json::json!({"deadline": 1}), serde_json::json!({})];
-        let closed = &open[..1];
-        for (visibility, expected) in [
-            (Some("org"), shared),
-            (Some("link"), shared),
-            (Some("public"), shared),
-            (Some("private"), [denied; 4]),
-            (Some("invalid"), [denied; 4]),
-            (None, [denied; 4]),
+        for visibility in [
+            Some("org"),
+            Some("link"),
+            Some("public"),
+            Some("private"),
+            Some("invalid"),
+            None,
         ] {
-            for (role, id, results) in [
-                (None, 0, expected),
-                (Some("student"), 7, expected),
-                (Some("user"), 8, expected),
-                (Some("lehrkraft"), 9, expected),
-                (Some("lehrkraft"), 1, [free; 4]),
-                (Some("user"), 1, [free; 4]),
-                (Some("admin"), 2, [free; 4]),
-            ] {
-                let viewer = role.map(|role| AuthUser {
-                    user_id: id,
-                    role: role.into(),
-                });
-                for ((phase, assignments), result) in [
-                    (GamePhase::ShowRoom, closed),
-                    (GamePhase::SelectAnswer, closed),
-                    (GamePhase::Finished, &open[..]),
-                    (GamePhase::Finished, closed),
-                ]
-                .into_iter()
-                .zip(results)
-                {
+            for privileged in [false, true] {
+                let access = SoloAccess {
+                    privileged,
+                    visibility: visibility.map(str::to_owned),
+                };
+                for phase in [
+                    GamePhase::ShowRoom,
+                    GamePhase::SelectAnswer,
+                    GamePhase::Finished,
+                ] {
                     game.lock().unwrap().engine.phase = phase;
-                    let access = solution_access(
-                        viewer.as_ref(),
-                        Some(1),
-                        visibility,
-                        assignments,
-                        &registry,
-                        "quiz",
-                    );
-                    assert_eq!(access, result, "{role:?}/{id} {visibility:?} {phase:?}");
+                    let expected = if privileged {
+                        Ok(())
+                    } else if !matches!(visibility, Some("org" | "link" | "public")) {
+                        Err("study_denied")
+                    } else if phase != GamePhase::Finished {
+                        Err("game_live")
+                    } else {
+                        Ok(())
+                    };
+                    let access = access.solutions(&registry, "quiz");
+                    assert_eq!(access, expected, "{privileged}/{visibility:?}/{phase:?}");
                     let q = &quiz.questions[0];
                     let input = solo_answer_input("quiz", 0, q, Some(0.0), None, None);
                     let answer = check_answer_response(q, input, std::future::ready(access)).await;
                     assert_eq!(
                         answer.correct_answer.as_deref(),
-                        result.ok().map(|_| "Bern")
+                        expected.ok().map(|_| "Bern")
                     );
                     let missed = solo_answer_input("quiz", 1, &pin, None, None, None);
                     let missed =
                         check_answer_response(&pin, missed, std::future::ready(access)).await;
-                    assert_eq!(missed.drop_pin.is_some(), result.is_ok());
+                    assert_eq!(missed.drop_pin.is_some(), expected.is_ok());
                     let near = solo_answer_input("quiz", 2, &slider, Some(27.0), None, None);
                     let near =
                         check_answer_response(&slider, near, std::future::ready(access)).await;
                     assert!(near.correct);
-                    assert_eq!(near.correct_answer.as_deref(), result.ok().map(|_| "26"));
+                    assert_eq!(near.correct_answer.as_deref(), expected.ok().map(|_| "26"));
                 }
             }
         }
@@ -1782,13 +1636,7 @@ mod tests {
     async fn missing_visibility_keeps_solutions_off_all_three_routes() {
         let mut quiz = test_quiz();
         quiz.questions[0].answers = Some(vec!["Basel".into(), "Bern".into()]);
-        let mut state = solo_test_state("missing", quiz).await;
-        assert_no_solutions(state.clone()).await;
-        let pool = sqlx::postgres::PgPoolOptions::new()
-            .connect_lazy("postgres://127.0.0.1:1/none")
-            .unwrap();
-        pool.close().await;
-        state.db_pool = Some(pool);
+        let state = solo_test_state("missing", quiz).await;
         assert_no_solutions(state).await;
     }
 
@@ -1829,19 +1677,7 @@ mod tests {
     }
 
     #[test]
-    fn assignment_and_live_question_do_not_carry_study_answers() {
-        use serde_json::json;
-        let assignment: super::super::assignments::Assignment = serde_json::from_value(json!({
-            "id": "work", "quizzId": "quiz", "createdAt": 1, "showCorrectAnswers": true,
-            "solutions": [1], "correctAnswer": "Bern", "questions": test_quiz().questions,
-        }))
-        .unwrap();
-        assert_eq!(
-            serde_json::to_value(assignment).unwrap(),
-            json!({
-                "id": "work", "quizzId": "quiz", "createdAt": 1, "showCorrectAnswers": true,
-            })
-        );
+    fn live_question_does_not_carry_study_answers() {
         let mut quiz = test_quiz();
         quiz.questions[0].answers = Some(vec!["Basel".into(), "Bern".into()]);
         quiz.questions[0].submitted_by = Some("Private submitter".into());
@@ -1861,7 +1697,10 @@ mod tests {
         );
         let event = razzoozle_protocol::status::GameStatus::SelectAnswer(data);
         let wire = serde_json::to_value(event).unwrap();
-        assert_eq!(wire["data"]["answers"], json!(["Basel", "Bern"]));
+        assert_eq!(
+            wire["data"]["answers"],
+            serde_json::json!(["Basel", "Bern"])
+        );
         for key in [
             "solutions",
             "correctAnswer",
@@ -1988,7 +1827,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_silent_database_does_not_hold_up_the_verdict() {
+    async fn a_silent_database_blocks_verdict_before_browser_timeout() {
         // Accepts connections and never answers, like an overloaded PostgreSQL.
         let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = silent.local_addr().unwrap().port();
@@ -2005,7 +1844,7 @@ mod tests {
         );
 
         // The browser gives up after 5 s and offers a retry.
-        let Json(response) = tokio::time::timeout(
+        let response = tokio::time::timeout(
             std::time::Duration::from_secs(4),
             handle_check_answer(
                 HeaderMap::new(),
@@ -2021,21 +1860,13 @@ mod tests {
             ),
         )
         .await
-        .expect("the verdict must not wait for the database")
+        .expect("the rejection must precede the browser timeout")
+        .err()
         .unwrap();
-        assert!(!response.correct);
-        assert_eq!(response.correct_answer, None);
-    }
-
-    #[test]
-    fn only_a_past_deadline_closes_an_assignment() {
-        for (metadata, closed) in [
-            (serde_json::json!({}), false),
-            (serde_json::json!({ "deadline": 10_000 }), false),
-            (serde_json::json!({ "deadline": 9_999 }), true),
-        ] {
-            assert_eq!(assignment_closed(&metadata, 10_000), closed, "{metadata}");
-        }
+        assert_eq!(
+            response,
+            (StatusCode::SERVICE_UNAVAILABLE, "unavailable".into())
+        );
     }
 
     #[tokio::test]
@@ -2360,14 +2191,11 @@ mod tests {
 
     #[test]
     fn solo_score_response_leaderboard_shape_unchanged() {
-        // Regression: this WP only changes scoring math, never the response
-        // wire shape (still {leaderboard: [{playerName, score, answeredAt,
-        // assignmentId?}]}).
+        // Free solo results keep their existing leaderboard wire shape.
         let entry = SoloResultEntry {
             player_name: "Alex".to_string(),
             score: 667,
             answered_at: "2026-07-15T12:00:00.000Z".to_string(),
-            assignment_id: None,
         };
         let response = SoloScoreResponse {
             leaderboard: vec![entry],
@@ -2408,19 +2236,6 @@ mod tests {
     }
 
     #[test]
-    fn solo_score_payload_assignment_id_length_cap() {
-        let max_len = crate::state::SOLO_SCORE_ASSIGNMENT_ID_MAX;
-        assert!(
-            max_len >= 100,
-            "assignmentId cap should be reasonable (≥100)"
-        );
-        assert!(
-            max_len <= 1000,
-            "assignmentId cap should not be excessive (≤1000)"
-        );
-    }
-
-    #[test]
     fn solo_score_answer_count_never_exceeds_questions() {
         // This validates the logical check: answers.len() <= quiz.questions.len()
         let quiz = test_quiz(); // [choice, wortarten, word-cloud, poll] = 4 questions
@@ -2438,79 +2253,6 @@ mod tests {
             answer(99, Some(0)), // Out of bounds index
         ];
         assert!(oversized_answers.len() > quiz.questions.len());
-    }
-
-    // ── #471: server-side deadline + attempt-limit enforcement ──────────────
-    //
-    // These construct the "filled-in" case explicitly (deadline_ms /
-    // max_attempts / attempt_count as if an assignmentId metadata row was
-    // actually loaded) rather than going through SoloScoreRequest — the real
-    // client→server wiring for assignmentId is fixed in a separate package
-    // (see #471/#498 contract note); these gate functions are what the
-    // handler calls once that field is populated, and are correct/tested
-    // independently of that wiring.
-
-    #[test]
-    fn deadline_allows_submission_before_deadline() {
-        assert!(!deadline_passed(10_000, 5_000));
-    }
-
-    #[test]
-    fn deadline_rejects_submission_after_deadline() {
-        assert!(deadline_passed(10_000, 10_001));
-    }
-
-    #[test]
-    fn deadline_boundary_exact_deadline_still_allowed() {
-        // Mirrors the client's `deadline < Date.now()` gate: equality passes.
-        assert!(!deadline_passed(10_000, 10_000));
-    }
-
-    // WP-3b: Student token consumption tests
-    // These tests document the expected behavior of SoloScoreRequest with studentToken field.
-    // Integration tests for token consumption against a real DB are in the CI pipeline.
-
-    #[test]
-    fn solo_score_request_accepts_optional_student_token() {
-        // Verify that SoloScoreRequest can deserialize with and without studentToken.
-        use serde_json::json;
-
-        // Without studentToken (backward compatible)
-        let req_no_token: SoloScoreRequest = serde_json::from_value(json!({
-            "playerName": "Alice",
-            "assignmentId": "test-123"
-        }))
-        .expect("must deserialize without studentToken");
-        assert_eq!(req_no_token.player_name, "Alice");
-        assert_eq!(req_no_token.assignment_id, Some("test-123".to_string()));
-        assert_eq!(req_no_token.student_token, None);
-
-        // With studentToken (WP-3b feature)
-        let req_with_token: SoloScoreRequest = serde_json::from_value(json!({
-            "playerName": "Bob",
-            "assignmentId": "test-456",
-            "studentToken": "token_plaintext_example"
-        }))
-        .expect("must deserialize with studentToken");
-        assert_eq!(req_with_token.player_name, "Bob");
-        assert_eq!(req_with_token.assignment_id, Some("test-456".to_string()));
-        assert_eq!(
-            req_with_token.student_token,
-            Some("token_plaintext_example".to_string())
-        );
-    }
-
-    #[test]
-    fn solo_score_request_student_token_optional_field_identity() {
-        // Ensure studentToken is Option<String>, allowing null/missing values.
-        use serde_json::json;
-
-        let req_null: SoloScoreRequest = serde_json::from_value(json!({
-            "playerName": "Charlie",
-            "studentToken": null
-        }))
-        .expect("must accept explicit null");
-        assert_eq!(req_null.student_token, None);
     }
 
     async fn solo_test_state(quiz_id: &str, quiz: Quizz) -> AppState {
@@ -2553,29 +2295,7 @@ mod tests {
         let pool = sqlx::PgPool::connect_lazy("postgres://localhost/unused").unwrap();
         pool.close().await;
         state.db_pool = Some(pool);
-        let response = handle_solo_score(
-            HeaderMap::new(),
-            ConnectInfo("192.0.2.8:4000".parse().unwrap()),
-            Path("rf8-error".into()),
-            axum::extract::State(state.clone()),
-            Json(
-                serde_json::from_value(serde_json::json!({
-                    "playerName": "Ada", "assignmentId": "test"
-                }))
-                .unwrap(),
-            ),
-        )
-        .await
-        .err()
-        .unwrap();
-        assert_eq!(
-            response,
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Failed to load assignment".to_string()
-            )
-        );
-        let response = solo_leaderboard(&state, &HeaderMap::new(), "rf8-error", None)
+        let response = solo_leaderboard(&state, &SoloAccess::default(), "rf8-error")
             .await
             .err()
             .unwrap();

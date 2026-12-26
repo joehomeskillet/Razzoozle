@@ -26,8 +26,7 @@ import type { SortKey } from "./types"
 const MAX_JSON_IMPORT_MB = 32
 const MAX_CSV_IMPORT_MB = 0.25
 
-export const assignmentErrorKey = (message: string) =>
-  message === "errors:quizz.hasAssignments" ? "errors:assignments.hasAssignments" : undefined
+const HAS_ASSIGNMENTS = "errors:assignments.hasAssignments"
 
 export const useQuizzManager = () => {
   const { quizz } = useConfig()
@@ -36,7 +35,7 @@ export const useQuizzManager = () => {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { t } = useTranslation()
   const { busy, enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR, (message) =>
-    toast.error(t(assignmentErrorKey(message) ?? message)),
+    toast.error(t(message)),
   )
   // `busy` flips only after a render. A second click in the same turn still
   // sees the old value, so the lock is armed as soon as a request is accepted.
@@ -119,7 +118,7 @@ export const useQuizzManager = () => {
         replies: {
           [EVENTS.QUIZZ.DELETE_SUCCESS]: (deleted) => deleted.id === id,
           [EVENTS.QUIZZ.ERROR]: (message) => {
-            assignmentError ??= assignmentErrorKey(message)
+            if (message === HAS_ASSIGNMENTS) assignmentError = message
             return message
           },
         },

@@ -43,7 +43,7 @@ beforeEach(async () => {
 it("shows the specific ownership error from label assignment", () => {
   renderToStaticMarkup(<LabelManager />)
   listeners.get(EVENTS.LABEL.ERROR)?.({ message: "errors:label.entityNotOwned" })
-  expect(toast.error).toHaveBeenCalledWith("You don't have permission to edit this entity.")
+  expect(toast.error).toHaveBeenCalledWith("You don’t have permission to edit this entity.")
 })
 
 it("translates bulk deletion errors and ignores other manager errors", () => {

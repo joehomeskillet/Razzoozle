@@ -11,6 +11,106 @@ use crate::db::{
 
 #[tokio::test]
 #[ignore = "requires disposable PostgreSQL"]
+async fn r9s3_account_deletion_serializes_with_answer_and_creation() {
+    for bulk in [false, true] {
+        for creating in [false, true] {
+            let f = Fixture::new(json!([choice()])).await;
+            let assignment = f.assign(None, None).await;
+            let (token, attempt) = f.begin(&assignment, &[]).await;
+            let admin: i64 = sqlx::query_scalar(
+                "INSERT INTO users (username, password_hash, role) VALUES ($1, '-', 'admin') RETURNING id",
+            )
+            .bind(format!("{}-admin", f.run))
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+            let mut gate = f.pool.begin().await.unwrap();
+            // Let the other transaction share the class while deletion waits for it.
+            sqlx::query("SELECT id FROM classes WHERE id = $1 FOR SHARE")
+                .bind(f.class_id)
+                .execute(&mut *gate)
+                .await
+                .unwrap();
+            let deleter = f.clone();
+            let deletion = tokio::spawn(async move {
+                let owner = deleter.teacher.user_id;
+                if bulk {
+                    crate::db::users::bulk_delete(&deleter.pool, admin, vec![owner])
+                        .await
+                        .map(|result| result.succeeded == [owner])
+                } else {
+                    crate::db::users::delete_user_guarded(&deleter.pool, owner)
+                        .await
+                        .map(|outcome| outcome == crate::db::users::DeleteUserOutcome::Deleted)
+                }
+            });
+            f.blocked(1).await;
+
+            let participant = f.clone();
+            let mut work = tokio::spawn(async move {
+                if creating {
+                    let admin = AuthUser {
+                        user_id: admin,
+                        role: "admin".into(),
+                    };
+                    create(&participant.pool, &admin, &participant.new_assignment())
+                        .await
+                        .map(|_| ())
+                } else {
+                    let request = AnswerRequest {
+                        attempt_id: attempt,
+                        question_index: 0,
+                        answer_id: Some(0.0),
+                        ..Default::default()
+                    };
+                    answer_once(&participant.pool, &assignment, &token, &request)
+                        .await
+                        .map(|_| ())
+                }
+            });
+            // A successful participant under the shared gate proves deletion has not
+            // already taken the quiz or assignment row ahead of the class.
+            let completed = tokio::select! {
+                result = &mut work => Some(result.unwrap()),
+                () = f.blocked(2) => None,
+            };
+            gate.rollback().await.unwrap();
+            let (worked, deleted) = within(async {
+                let worked = match completed {
+                    Some(result) => result,
+                    None => work.await.unwrap(),
+                };
+                (worked, deletion.await.unwrap())
+            })
+            .await;
+            sqlx::query("DELETE FROM users WHERE id = $1")
+                .bind(admin)
+                .execute(&f.pool)
+                .await
+                .unwrap();
+            f.cleanup().await;
+            assert!(
+                matches!(deleted, Ok(true)),
+                "bulk={bulk} creating={creating}: {deleted:?}"
+            );
+            if bulk && creating {
+                // The last-admin guard already holds the creator's account in this case.
+                assert!(
+                    matches!(worked, Err(AssignmentError::ClassNotFound)),
+                    "{worked:?}"
+                );
+            } else {
+                assert!(
+                    worked.is_ok(),
+                    "bulk={bulk} creating={creating}: {worked:?}"
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
 async fn r9s4_assignment_creation_and_quiz_deletion_serialize() {
     for assignment_wins in [false, true] {
         let f = Fixture::new(json!([choice()])).await;
@@ -57,7 +157,7 @@ async fn r9s4_assignment_creation_and_quiz_deletion_serialize() {
         f.cleanup().await;
         if assignment_wins {
             assert_eq!(created.unwrap().id, id);
-            assert_eq!(deleted.unwrap_err(), "errors:quizz.hasAssignments");
+            assert_eq!(deleted.unwrap_err(), "errors:assignments.hasAssignments");
         } else {
             assert_eq!(deleted, Ok(1));
             assert!(

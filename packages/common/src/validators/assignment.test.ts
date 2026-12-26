@@ -36,7 +36,7 @@ const errorKey = ({ status, code }: { status: number; code: string }) => `${stat
 describe("Release 9 assignment contract", () => {
   it("covers the same routes in the validators and shared fixtures", () => {
     expect(Object.keys(fixtures).sort()).toEqual(Object.keys(routes).sort())
-    expect(Object.keys(routes)).toHaveLength(17)
+    expect(Object.keys(routes)).toHaveLength(18)
   })
 
   for (const key of Object.keys(routes) as (keyof typeof routes)[]) {

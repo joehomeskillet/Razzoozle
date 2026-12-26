@@ -16,6 +16,7 @@ export type CompactIconName =
   | "Plus"
   | "Copy"
   | "Create"
+  | "Assign"
   | "Save"
   | "Upload"
   | "Reset"

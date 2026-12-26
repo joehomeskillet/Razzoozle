@@ -27,7 +27,7 @@ Do not run `scripts/migrate-apply.sh` against an existing database. It replays e
 
 ## Migration Count
 
-The database schema consists of **29 sequential migrations** (`001` through `029`):
+The database schema consists of **30 sequential migrations** (`001` through `030`):
 
 | Migration | Description |
 |-----------|-------------|
@@ -40,6 +40,7 @@ The database schema consists of **29 sequential migrations** (`001` through `029
 | `027_solo_sessions_token_hash.sql` | Hashed solo-session tokens and consumption timestamp |
 | `028_repair_legacy_organizations.sql` | Reconciles installations that applied the original 025 |
 | `029_catalog_add_requests.sql` | Saved entry for each catalog add request |
+| `030_class_assignments.sql` | Class assignments with attempts and child sign-in. Quizzes with assignments can no longer be deleted |
 
 **Verify locally**:
 ```bash
@@ -262,6 +263,17 @@ If the error persists, **contact the maintainers** with:
 
 SQLx migrations are **forward-only** — there are no "down" migrations to undo individual migration steps.
 
+### From Release 9 Back to 8.x
+
+Release 8.x is not ready while the ledger names migration 030. `db/rollback/030_down.sql` removes it and **deletes all assignments with their attempts**. Free solo results, classes, students and quizzes stay.
+
+1. Back up the database and download the CSV files of assignments that are still needed.
+2. Stop Release 9.
+3. Run `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/rollback/030_down.sql`.
+4. Start the 8.x image and check that `/readyz` answers 200.
+
+Rehearsed on 26 December 2026 with a copy of the test data: the schema matches the one before migration 030, and Release 8.3 passes its game and editor tests on it.
+
 ### To Rollback to a Previous Database State
 
 Follow [Restore from Backup](#2-restore-from-backup) to recover the schema and ledger together. Verify the restored ledger against the already-applied versions before reapplying pending migrations.
@@ -382,7 +394,7 @@ An empty database has no applied migrations. Skip the baseline and run `razzoozl
 ## References
 
 - **ADR 006**: `docs/adr/006-embedded-migration-architecture.md` — Detailed rationale for embedded vs. bash migrations
-- **Migration Source**: `db/migrations/` — All 29 SQL migration files
+- **Migration Source**: `db/migrations/` — All 30 SQL migration files
 - **Migration Runner**: `rust/server/src/migrate.rs` — Embedded migrator implementation, pre-sqlx detection, ledger semantics
 - **Deprecated Script**: `scripts/migrate-apply.sh` — Legacy bash-based migrator kept for reference
 - **PostgreSQL Backup**: [pg_dump documentation](https://www.postgresql.org/docs/current/app-pgdump.html)

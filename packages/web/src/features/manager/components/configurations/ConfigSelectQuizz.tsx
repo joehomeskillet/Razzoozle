@@ -628,8 +628,9 @@ const ConfigSelectQuizz = () => {
 
   const assignmentActions = config.klassenEnabled === true ? [{
     key: "play-assignment",
-    iconName: "Plus",
+    iconName: "Assign",
     intent: "secondary",
+    showLabelOnLaptop: true,
     testId: "play-assignment-btn",
     label: t("manager:assignments.createTitle"),
     onClick: () => {

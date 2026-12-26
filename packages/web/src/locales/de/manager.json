@@ -24,8 +24,8 @@
       "autoToggle": "Auto-Modus umschalten",
       "skipQuestion": "Frage überspringen",
       "revealAnswer": "Lösung anzeigen",
-      "subtractTime": "10 Sekunden abziehen",
-      "addTime": "10 Sekunden hinzufügen"
+      "subtractTime": "10 Sekunden abziehen",
+      "addTime": "10 Sekunden hinzufügen"
     },
     "actionFooter": "Seitenaktionen"
   },
@@ -105,11 +105,11 @@
     "moreActions": "Weitere Optionen",
     "intro": "Quizze erstellen, bearbeiten und organisieren.",
     "readError": "Datei konnte nicht gelesen werden",
-    "importTooLarge": "Die Datei ist zu gross (max. {{limit, number}} MB). Wähle eine kleinere Datei.",
+    "importTooLarge": "Die Datei ist zu gross (max. {{limit, number}} MB). Wähle eine kleinere Datei.",
     "imported": "Quiz importiert",
     "csv": {
       "title": "CSV-Import prüfen",
-      "instructions": "Bei Richtig zählt die erste ausgefüllte Antwort als 1. Du kannst auch den Antworttext eingeben. Ohne Zeitangabe gelten 20 s.",
+      "instructions": "Bei Richtig zählt die erste ausgefüllte Antwort als 1. Du kannst auch den Antworttext eingeben. Ohne Zeitangabe gelten 20 s.",
       "ready_one": "{{count}} Frage wird importiert.",
       "ready_other": "{{count}} Fragen werden importiert.",
       "skipped_one": "{{count}} Zeile wird übersprungen:",
@@ -138,7 +138,7 @@
     "emptyHeadline": "Noch keine Ergebnisse",
     "open": "Ergebnis für «{{name}}» öffnen",
     "paginationOf": " von ",
-    "searchPlaceholder": "Ergebnisse durchsuchen …",
+    "searchPlaceholder": "Ergebnisse durchsuchen …",
     "dateFilter": "Nach Datum filtern",
     "noResults": "Keine passenden Ergebnisse",
     "noResultsHint": "Suche oder Datumsfilter anpassen.",
@@ -300,12 +300,12 @@
     "empty": "Noch keine Medien vorhanden.",
     "emptyHeadline": "Bibliothek ist leer",
     "upload": "Hochladen",
-    "uploading": "Wird hochgeladen…",
+    "uploading": "Wird hochgeladen …",
     "uploaded": "Medium hochgeladen",
     "delete": "Löschen",
     "deleteConfirm": "Medium «{{name}}» wirklich löschen?",
     "search": "Medien durchsuchen",
-    "searchPlaceholder": "Medien durchsuchen …",
+    "searchPlaceholder": "Medien durchsuchen …",
     "noResults": "Keine passenden Medien",
     "noResultsHint": "Suche oder Filter anpassen.",
     "tooLarge": "{{name}}: Datei ist zu gross",
@@ -428,11 +428,11 @@
       "error": "Fehler"
     },
     "model": "Modell",
-    "modelPlaceholder": "z. B. llama3.2:3b",
+    "modelPlaceholder": "z. B. llama3.2:3b",
     "baseUrl": "Basis-URL",
     "baseUrlPlaceholder": "https://…/v1",
     "apiKey": "API-Schlüssel",
-    "apiKeyPlaceholder": "Schlüssel eingeben…",
+    "apiKeyPlaceholder": "Schlüssel eingeben …",
     "keyConfigured": "Schlüssel hinterlegt",
     "keyNotConfigured": "Kein Schlüssel",
     "keySaved": "Schlüssel gespeichert",
@@ -444,7 +444,7 @@
       "anthropic": "Anthropic (Claude)"
     },
     "test": "Verbindung testen",
-    "testing": "Teste…",
+    "testing": "Teste …",
     "testOk": "Verbindung erfolgreich",
     "testFailed": "Verbindung fehlgeschlagen",
     "save": "Speichern",
@@ -537,7 +537,7 @@
     "status": {
       "title": "Verbundene Displays",
       "empty": "Noch kein Display verbunden",
-      "lastSeen": "zuletzt vor {{seconds}}s",
+      "lastSeen": "zuletzt vor {{seconds}} s",
       "online": "Online",
       "stale": "Offline",
       "unnamed": "Beamer"
@@ -710,7 +710,7 @@
     "cooldownSuffix": "s",
     "previewLabels": {
       "cooldown": "Pause",
-      "loading": "Vorschau wird geladen …"
+      "loading": "Vorschau wird geladen …"
     },
     "statusFilter": {
       "approved": "Angenommen",
@@ -761,7 +761,7 @@
       "klassenModeHint": "Klassen-Beitritte aktivieren"
     },
     "selectClass": "Klasse wählen",
-    "chooseClass": "Klasse auswählen …",
+    "chooseClass": "Klasse auswählen …",
     "klassenModeNeedsClass": "Bitte wähle eine Klasse aus",
     "playWithClassList": "Mit Klassenliste spielen",
     "playWithClassListDescription": "Kinder treten mit ihrem Namen aus deiner Klassenliste bei.",
@@ -945,7 +945,7 @@
     "goToPlayTab": "Zum Spielen-Tab"
   },
   "auto": {
-    "nextIn": "Weiter in {{seconds}}s",
+    "nextIn": "Weiter in {{seconds}} s",
     "countdownLabel": "Automatischer Countdown"
   },
   "exit": {
@@ -972,7 +972,7 @@
     "noResults": "Keine passenden Klassen",
     "resetFilters": "Filter zurücksetzen",
     "search": "Klasse suchen",
-    "searchPlaceholder": "Nach Klasse oder Schüler suchen …",
+    "searchPlaceholder": "Nach Klasse oder Schüler suchen …",
     "classNamePlaceholder": "Klassenname",
     "studentCount_one": "{{count}} Schüler",
     "studentCount_other": "{{count}} Schüler",
@@ -990,7 +990,7 @@
     "noStudents": "Keine Schüler in dieser Klasse",
     "errorEmptyName": "Der Name darf nicht leer sein",
     "pickerTitle": "Schüler hinzufügen",
-    "pickerSearchPlaceholder": "Schüler suchen …",
+    "pickerSearchPlaceholder": "Schüler suchen …",
     "pickerEmpty": "Noch keine Schüler vorhanden. Lege neue Schüler in der Schülerverwaltung an.",
     "pickerAlreadyIn": "Bereits in dieser Klasse",
     "pickerHint": "Wähle Schüler aus, die der Klasse «{{className}}» hinzugefügt werden sollen.",
@@ -1066,12 +1066,12 @@
     "noMatchesHeadline": "Keine Treffer",
     "noMatches": "Passe Suche oder Filter an.",
     "selectUser": "Benutzer auswählen: {{name}}",
-    "searchPlaceholder": "Nach Benutzername suchen …",
+    "searchPlaceholder": "Nach Benutzername suchen …",
     "roleFilter": "Rollenfilter",
     "statusFilter": "Statusfilter",
     "roleAll": "Alle Rollen",
     "statusAll": "Alle Status",
-    "usernamePlaceholder": "z.B. max.mustermann",
+    "usernamePlaceholder": "z. B. max.mustermann",
     "passwordPlaceholder": "Mindestens 6 Zeichen",
     "passwordTooShort": "Passwort muss mindestens 6 Zeichen lang sein"
   },
@@ -1127,7 +1127,7 @@
     "createManyDuplicates": "Doppelte Namen: {{count}}. Prüfe sie, bevor du die Schüler anlegst.",
     "createManyRepeated": "doppelt in der Liste",
     "createManyExisting": "schon in der Klasse",
-    "createManySaving": "Schüler werden angelegt …",
+    "createManySaving": "Schüler werden angelegt …",
     "createManyDone": "Angelegte Schüler: {{count}}.",
     "createManyRest": "Die übrigen Namen stehen noch im Feld.",
     "createManyClassGone": "Die Klasse «{{name}}» ist nicht mehr verfügbar. Aktiviere sie wieder oder verwirf die übrigen Namen.",
@@ -1155,7 +1155,7 @@
     "deleteConfirm": "Möchtest du «{{name}}» wirklich endgültig löschen? Alle Klassen-Zuordnungen gehen dabei verloren.",
     "deleted": "Schüler gelöscht",
     "search": "Schüler suchen",
-    "searchPlaceholder": "Nach Name oder Klasse suchen …",
+    "searchPlaceholder": "Nach Name oder Klasse suchen …",
     "noResults": "Keine Schüler gefunden",
     "statusActive": "Aktiv",
     "statusInactive": "Deaktiviert",
@@ -1249,9 +1249,9 @@
       "save": "JavaScript speichern"
     },
     "transfer": {
-      "downloading": "Export läuft …",
-      "uploading": "Import läuft …",
-      "resetting": "Wird zurückgesetzt …",
+      "downloading": "Export läuft …",
+      "uploading": "Import läuft …",
+      "resetting": "Wird zurückgesetzt …",
       "title": "Skeleton übertragen",
       "description": "Exportiere das komplette Design (Tokens, CSS, JS, Assets) als ZIP oder importiere ein vorbereitetes Skeleton.",
       "download": "Skeleton herunterladen",
@@ -1279,7 +1279,7 @@
       "imported": "Skeleton importiert",
       "exportFailed": "Export fehlgeschlagen: {{message}}",
       "importFailed": "Import fehlgeschlagen: {{message}}",
-      "tooLarge": "Datei zu gross (max. 512 KB)"
+      "tooLarge": "Datei zu gross (max. 512 KB)"
     }
   },
   "bulk": {
@@ -1453,7 +1453,8 @@
     "confirmCloseText": "Ab sofort werden keine Antworten mehr angenommen. Begonnene Versuche zählen mit ihrem Stand. Du kannst die Frist später verlängern.",
     "confirmClose": "Schliessen",
     "confirmDeleteTitle": "Auftrag löschen?",
-    "confirmDeleteText": "Der Auftrag und {{count}} Versuche werden endgültig gelöscht. Der Link funktioniert danach nicht mehr.",
+    "confirmDeleteText_one": "Der Auftrag und {{count}} Versuch werden endgültig gelöscht. Der Link funktioniert danach nicht mehr.",
+    "confirmDeleteText_other": "Der Auftrag und {{count}} Versuche werden endgültig gelöscht. Der Link funktioniert danach nicht mehr.",
     "retry": "Nochmals versuchen",
     "csvClass": "Klasse",
     "csvName": "Name",
@@ -1464,7 +1465,7 @@
     "csvPercent": "Prozent",
     "csvSubmittedAt": "Abgegeben am",
     "csvQuestion": "F{{number}}",
-    "attemptDetails": "Versuch {{number}} · {{date}} · {{count}} von {{total}} richtig · {{percent}} %",
+    "attemptDetails": "Versuch {{number}} · {{date}} · {{count}} von {{total}} richtig · {{percent}} %",
     "attemptDetailsUnscored": "Versuch {{number}} · {{date}} · Abgegeben",
     "actions": "Auftragsaktionen"
   }

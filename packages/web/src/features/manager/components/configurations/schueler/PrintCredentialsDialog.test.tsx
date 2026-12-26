@@ -422,14 +422,14 @@ describe("printed credentials", () => {
       )
 
       expect(sent(EVENTS.CLASS.GET_PINS)).toEqual([{ classId: 1 }])
-      expect(collectText(container)).toContain("Loading...")
+      expect(collectText(container)).toContain("Loading…")
 
       await reply(EVENTS.CLASS.ERROR, "errors:class.studentPinFailed")
       await act(async () => {
         vi.advanceTimersByTime(14_999)
       })
 
-      expect(collectText(container)).toContain("Loading...")
+      expect(collectText(container)).toContain("Loading…")
       expect(toast.error).not.toHaveBeenCalled()
       expect(isButtonDisabled(findButtonByText(container, "Print credentials"))).toBe(true)
 
@@ -437,7 +437,7 @@ describe("printed credentials", () => {
         vi.advanceTimersByTime(1)
       })
 
-      expect(collectText(container)).not.toContain("Loading...")
+      expect(collectText(container)).not.toContain("Loading…")
       expect(toast.error).toHaveBeenCalledExactlyOnceWith(
         "The server did not respond. Check the current state.",
       )
@@ -461,7 +461,7 @@ describe("printed credentials", () => {
         classId: 1,
         pins: [{ studentId: 1, pin: "🐱🕷️✈️🐶", active: true }],
       })
-      expect(collectText(container)).not.toContain("Loading...")
+      expect(collectText(container)).not.toContain("Loading…")
 
       await act(async () => {
         vi.advanceTimersByTime(15_000)
@@ -483,21 +483,21 @@ describe("printed credentials", () => {
       )
 
       expect(sent(EVENTS.CLASS.GET_PINS)).toEqual([{ classId: 1 }])
-      expect(collectText(container)).toContain("Loading...")
+      expect(collectText(container)).toContain("Loading…")
 
       await setConnected(false)
-      expect(collectText(container)).not.toContain("Loading...")
+      expect(collectText(container)).not.toContain("Loading…")
       expect(isButtonDisabled(findButtonByText(container, "Print credentials"))).toBe(true)
 
       await setConnected(true)
       expect(sent(EVENTS.CLASS.GET_PINS)).toEqual([{ classId: 1 }, { classId: 1 }])
-      expect(collectText(container)).toContain("Loading...")
+      expect(collectText(container)).toContain("Loading…")
 
       await reply(EVENTS.CLASS.PINS_DATA, {
         classId: 1,
         pins: [{ studentId: 1, pin: "🐱🕷️✈️🐶", active: true }],
       })
-      expect(collectText(container)).not.toContain("Loading...")
+      expect(collectText(container)).not.toContain("Loading…")
       expect(isButtonDisabled(findButtonByText(container, "Print credentials"))).toBe(false)
     })
   })
