@@ -2637,9 +2637,11 @@ async fn result_retries_after_removal_and_restart(finished: bool) {
     let saved = crate::db::get_result_by_id(&live_pool, &result_id, None)
         .await
         .unwrap();
+    let player_id = &saved["players"][0]["playerId"];
+    assert!(player_id.is_string());
     assert_eq!(
         saved["players"],
-        serde_json::json!([{"username": "Alice", "points": 0, "rank": 1}])
+        serde_json::json!([{"username": "Alice", "points": 0, "rank": 1, "playerId": player_id}])
     );
     if !finished {
         assert_eq!(saved["recap"]["endReason"], "abandoned");
