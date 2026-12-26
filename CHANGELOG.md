@@ -18,6 +18,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
+## [Release 8.2] — 2026-12-26
+
+### Changed
+
+- The console navigation is calm: one neutral surface marks the current page, hovering only darkens the text. No violet glow, bar or ring.
+- The final summary on phones and in solo lists partly right answers on their own instead of counting them as wrong.
+- Sentence questions with two parts start in a random order. Before, they were always swapped and gave the answer away.
+- The hint in the pyramid grows with the screen and no longer covers team names on the host.
+
+### Fixed
+
+- Changing the address of an older picture, video or sound in the editor no longer deletes it. Saving asks for the media type first.
+- The PIN in the waiting room no longer gets smaller on wider screens.
+
+### Removed
+
+- Twelve shark pictures that were loaded by the deep sea but never shown.
+
+### Security
+
+- Changes to AI settings and keys and provider tests are logged with the account, never with the key. Provider tests are limited per account.
+- Guessing assignment links is slowed down. New links are longer, existing links stay valid.
+- The event catalogue of the developer mode needs a key.
+
 ## [Release 8.1] — 2026-12-26
 
 ### Fixed
