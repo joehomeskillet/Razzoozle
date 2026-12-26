@@ -304,6 +304,7 @@ describe("assignment page", () => {
   const hanging = Symbol("a request without a reply")
   let replies: Record<string, (Response | Error | typeof hanging)[]>
   let windowListeners: Map<string, (event: object) => void>
+  const reload = vi.fn()
 
   /** Queues the next replies of a route. A list means one of the contract errors. */
   const on = (route: "get" | "login" | "session" | "attempt" | "answer" | "submit", ...next: (object | string | Error | typeof hanging)[]) => {
@@ -322,10 +323,11 @@ describe("assignment page", () => {
     const storage = { getItem: storageAccess, setItem: storageAccess, removeItem: storageAccess }
     Object.assign(window, { sessionStorage: storage, localStorage: storage })
     windowListeners = new Map()
+    reload.mockClear()
     Object.assign(window, {
       addEventListener: (type: string, listener: (event: object) => void) => windowListeners.set(type, listener),
       removeEventListener: (type: string) => windowListeners.delete(type),
-      location: { reload: vi.fn() },
+      location: { reload },
     })
     fetchMock.mockImplementation(async (path, init) => {
       const route = (path as string).split("/")[4] ?? "get"
@@ -517,9 +519,9 @@ describe("assignment page", () => {
     expect(requests().at(-1)).toBe("/logout")
 
     await flushAct(() => windowListeners.get("pageshow")!({ persisted: false }))
-    expect(window.location.reload).not.toHaveBeenCalled()
+    expect(reload).not.toHaveBeenCalled()
     await flushAct(() => windowListeners.get("pageshow")!({ persisted: true }))
-    expect(window.location.reload).toHaveBeenCalledOnce()
+    expect(reload).toHaveBeenCalledOnce()
   })
 
   it("gives up on a hanging start and offers another try", async () => {
