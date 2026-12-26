@@ -5,12 +5,12 @@
  * passing assignmentId through to score submission.
  */
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { motion } from "motion/react"
 import { trimWhiteSpace } from "@razzoozle/common/validators/storedName"
 import Button from "@razzoozle/web/components/Button"
-import Loader from "@razzoozle/web/components/Loader"
+import LoadingScreen from "@razzoozle/web/components/LoadingScreen"
 import { needsNameCorrection, useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
@@ -50,7 +50,7 @@ const AssignmentErrorScreen = ({
   const navigate = useNavigate()
 
   return (
-    <section className="flex h-dvh touch-pan-y touch-pinch-zoom flex-col overflow-y-auto bg-field-cream px-6 py-6 text-center">
+    <section className="flex h-dvh touch-pan-y touch-pinch-zoom flex-col overflow-y-auto px-6 py-6 text-center">
       <div className="m-auto flex w-full max-w-md shrink-0 flex-col items-center gap-4 wrap-anywhere">
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
@@ -65,16 +65,18 @@ const AssignmentErrorScreen = ({
 
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
           {onRetry && (
-            <Button type="button" variant="stage" onClick={onRetry}>
+            <Button type="button" onClick={onRetry}>
               {retryLabel}
             </Button>
           )}
           {onDiscard && (
-            <Button type="button" variant="secondary" size="md" onClick={onDiscard}>
+            <Button type="button" variant="stage" onClick={onDiscard}>
               {t("errors:game.submitDiscard")}
             </Button>
           )}
-          <Button onClick={() => navigate({ to: "/" })}>{t("common:home")}</Button>
+          <Button variant={onRetry ? "stage" : "primary"} onClick={() => navigate({ to: "/" })}>
+            {t("common:home")}
+          </Button>
         </div>
       </div>
     </section>
@@ -228,14 +230,7 @@ const AssignmentPlayPage = () => {
 
   // ─ Loading state
   if (!assignment) {
-    return (
-      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream">
-        <Loader className="h-20" />
-        <p className="text-xl font-bold text-field-ink">
-          {t("common:connecting")}
-        </p>
-      </section>
-    )
+    return <LoadingScreen text={t("common:connecting")} />
   }
 
   // ─ Assignment closed or error
@@ -250,12 +245,7 @@ const AssignmentPlayPage = () => {
 
   // ─ Solo quiz loading
   if (phase === "idle" || phase === "loading") {
-    return (
-      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream">
-        <Loader className="h-20" />
-        <p className="text-xl font-bold text-field-ink">{t("common:connecting")}</p>
-      </section>
-    )
+    return <LoadingScreen text={t("common:connecting")} />
   }
 
   // ─ Name entry
@@ -278,21 +268,7 @@ const AssignmentPlayPage = () => {
     // response arrives, keep the result screen (and its replay) hidden so a
     // second run cannot drop the in-flight submission.
     if (isSubmittingScore) {
-      return (
-        <section
-          role="status"
-          className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream"
-          style={
-            {
-              "--game-fg": "var(--color-field-ink)",
-              color: "var(--game-fg)",
-            } as CSSProperties
-          }
-        >
-          <Loader className="h-20" />
-          <p className="text-xl font-bold">{t("game:sending")}</p>
-        </section>
-      )
+      return <LoadingScreen text={t("game:sending")} />
     }
 
     // #471: the score POST was rejected or never reached the server. Same

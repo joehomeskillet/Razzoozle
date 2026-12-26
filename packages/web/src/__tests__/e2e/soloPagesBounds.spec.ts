@@ -831,6 +831,15 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
             await checkVisible(field)
           }
         }
+        if (path === "/r/shared") {
+          // Shared places look alike: the steps and medals show the rank, not the type.
+          const looks = await Promise.all(["Lena", "Anna", "Lukas"].map(name =>
+            page.getByText(name, { exact: true }).first().evaluate(el => {
+              const points = el.nextElementSibling!.lastElementChild!
+              return [el, points].map(node => getComputedStyle(node).fontSize).join()
+            })))
+          expect(new Set(looks).size).toBe(1)
+        }
         if (path.endsWith("/solo")) await checkMargins(page.locator("h1").locator(".."))
         if (path === "/finished") {
           // A long title wraps, so its lines need their own height at every size.
@@ -840,8 +849,11 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           })).toBeGreaterThanOrEqual(1.1)
           const actions = page.getByTestId("solo-finished-restart").locator("..").locator("button, a")
           await expect(actions).toHaveCount(3)
-          const radii = await actions.evaluateAll(els => els.map(el => getComputedStyle(el).borderRadius))
-          expect(new Set(radii).size).toBe(1)
+          const looks = await actions.evaluateAll(els => els.map(el => {
+            const { borderRadius, boxShadow, fontSize } = getComputedStyle(el)
+            return [borderRadius, boxShadow, fontSize, el.getBoundingClientRect().height].join()
+          }))
+          expect(new Set(looks).size).toBe(1)
           const rows = page.getByTestId("solo-finished-leaderboard").locator("ol li")
           await expect(rows).toHaveCount(3)
           for (const row of await rows.all()) {
@@ -862,8 +874,14 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         if (path === "/finished") {
           const scroller = page.getByTestId("solo-finished-leaderboard").locator("..")
           await scroller.evaluate(el => el.scrollTo(0, el.scrollHeight))
-          await checkVisible(page.getByRole("link", { name: common.home }))
+          const home = page.getByRole("link", { name: common.home })
+          await checkVisible(home)
           await shoot(page, "finished-actions")
+          if (width === 1366) {
+            const rest = await home.evaluate(el => getComputedStyle(el).backgroundColor)
+            await home.hover()
+            await expect(home).not.toHaveCSS("background-color", rest)
+          }
         }
         if (path === "/start") {
           await page.evaluate(() => (window as unknown as { countdown: () => void }).countdown())

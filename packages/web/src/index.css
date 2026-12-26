@@ -451,7 +451,7 @@
   @media (hover: hover) {
     .button-primary:where(:hover:not(:disabled, [aria-disabled="true"])) { @apply bg-primary-hover; }
     button.button-secondary:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-surface-2; }
-    button.button-stage:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-field-cream; }
+    button.button-stage:where(:enabled:hover:not([aria-disabled="true"])), a.button-stage:where(:hover) { @apply bg-field-cream; }
     button.button-danger:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-danger-hover; }
     button.button-ghost:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-surface-3; }
   }

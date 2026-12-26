@@ -6,7 +6,7 @@ import {
 } from "@razzoozle/common/types/game/status"
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
-import Loader from "@razzoozle/web/components/Loader"
+import LoadingScreen from "@razzoozle/web/components/LoadingScreen"
 import { sendPendingAnswer } from "@razzoozle/web/features/game/components/states/Answers"
 import Ended from "@razzoozle/web/features/game/components/states/Ended"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
@@ -695,15 +695,7 @@ const PlayerGamePage = () => {
     return (
       <>
         {gameStatusRegion}
-        <div
-          role="status"
-          className="flex min-h-dvh w-full flex-col items-center justify-center gap-4 text-center"
-        >
-          <Loader className="h-30" />
-          <p className="text-4xl font-bold text-[color:var(--color-field-ink)]">
-            {t("common:connecting")}
-          </p>
-        </div>
+        <LoadingScreen text={t("common:connecting")} />
         {leaveDialog}
       </>
     )

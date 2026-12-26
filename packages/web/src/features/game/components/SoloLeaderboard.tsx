@@ -59,9 +59,9 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false
   )
 
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4">
-      <div className="flex items-center justify-center gap-2 text-2xl font-bold text-[color:var(--game-fg)] drop-shadow-lg">
-        <Trophy className="size-7 text-yellow-300" aria-hidden />
+    <div className="flex w-full flex-col gap-4">
+      <div className="flex items-center justify-center gap-2 text-xl font-bold text-game-fg">
+        <Trophy className="size-6 text-tier-gold-ink" aria-hidden />
         {t("game:solo.soloLeaderboard")}
       </div>
 
@@ -87,10 +87,9 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false
                 variants={reveal.item()}
                 transition={reveal.spring}
                 className={clsx(
-                  "flex items-center gap-3 rounded-xl px-4 py-3 text-[color:var(--color-field-ink)]",
-                  isMe
-                    ? "bg-white ring-2 ring-[var(--color-accent)] shadow-sm"
-                    : "bg-white border border-[var(--border-hairline)] shadow-sm",
+                  "flex items-center gap-3 rounded-theme bg-surface px-4 py-3 text-field-ink",
+                  // Same ink border as the own row in the live results.
+                  isMe ? "border-2 border-field-ink" : "border border-hairline",
                 )}
                 aria-current={isMe ? "true" : undefined}
               >
@@ -99,7 +98,7 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false
                   className={clsx(
                     "shrink-0 text-center font-bold tabular-nums slashed-zero",
                     isMedal
-                      ? "flex size-8 items-center justify-center rounded-full text-base shadow"
+                      ? "flex size-8 items-center justify-center rounded-full text-base"
                       : "w-8 text-xl text-ink-medium",
                     isMedal && MEDAL_COLORS[rank - 1],
                   )}
@@ -112,14 +111,7 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false
 
                 {/* Name + date */}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold">
-                    {entry.playerName}
-                    {isMe && (
-                      <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-[color:var(--color-field-ink)]">
-                        ★
-                      </span>
-                    )}
-                  </p>
+                  <p className="truncate font-bold">{entry.playerName}</p>
                   <p className="text-xs text-ink-medium">{formatDate(entry.answeredAt, i18n.language)}</p>
                 </div>
 

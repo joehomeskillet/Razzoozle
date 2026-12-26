@@ -4,7 +4,7 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import Button from "@razzoozle/web/components/Button"
-import Loader from "@razzoozle/web/components/Loader"
+import LoadingScreen from "@razzoozle/web/components/LoadingScreen"
 import Markdown from "@razzoozle/web/components/Markdown"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { DropPinDisplay } from "@razzoozle/web/features/game/components/displays/DropPinDisplay"
@@ -95,7 +95,7 @@ const StudyPage = () => {
     void load(true)
   }
 
-  if (loading) return <Loader className="mx-auto h-20" />
+  if (loading) return <LoadingScreen text={t("common:connecting")} />
   const q = questions[index]
   const playSolo = () => void navigate({ to: "/quizz/$id/solo", params: { id } })
   if (error || !q) {
@@ -142,7 +142,7 @@ const StudyPage = () => {
                 <Fragment key={i}>
                   {q.segments?.[i]}
                   {fillBlankSpace(q.segments?.[i], "before")}
-                  <strong className="rounded-md bg-state-correct box-decoration-clone px-1.5 py-0.5 text-state-correct-text">
+                  <strong className="rounded-lg bg-state-correct box-decoration-clone px-1.5 py-0.5 text-state-correct-text">
                     {option}
                   </strong>
                   {fillBlankSpace(q.segments?.[i + 1], "after")}
@@ -196,7 +196,7 @@ const StudyPage = () => {
         <Button variant="stage" className="shrink-0" onClick={playSolo}>{t("game:solo.play")}</Button>
       </header>
 
-      <p className="text-sm opacity-70" data-testid="study-progress">
+      <p className="text-sm tabular-nums opacity-70" data-testid="study-progress">
         {t("game:study.progress", {
           defaultValue: "Question {{n}} of {{total}}",
           n: index + 1,
@@ -204,45 +204,45 @@ const StudyPage = () => {
         })}
       </p>
 
-      <section className="rounded-[var(--radius-theme)] border border-hairline bg-surface p-4 shadow-[var(--shadow-flat)]">
+      <section className="flex flex-col gap-4 rounded-theme border border-hairline bg-surface p-4 shadow-flat">
         <h2 className="text-xl font-semibold" data-testid="study-question">
           <Markdown>{q.question}</Markdown>
         </h2>
         {q.type === "wortarten" && q.sentence && (
-          <p className="mt-2 text-lg"><Markdown>{q.sentence}</Markdown></p>
+          <p className="text-lg"><Markdown>{q.sentence}</Markdown></p>
         )}
         {q.media?.url && !(q.type === "drop-pin" && solution) && (
-          <div className="mt-3">
-            <QuestionMedia media={q.media} />
+          <QuestionMedia media={q.media} />
+        )}
+        {!!q.answers?.length && (
+          <div className="flex flex-col gap-2">
+            {(q.type === "word-cloud" || q.type === "brainstorm") && (
+              <p className="text-sm font-semibold">{t("game:examples")}</p>
+            )}
+            <ul className="flex flex-col gap-2">
+              {q.answers.map((a, i) => {
+                const ok = !unscored && q.solutions?.includes(i)
+                return (
+                  <li
+                    key={i}
+                    className={`flex items-center gap-2 rounded-lg border border-hairline px-3 py-2 ${ok ? "bg-state-correct-soft" : ""}`}
+                    data-testid={`study-answer-${i}`}
+                  >
+                    {ok && (
+                      <>
+                        <Check className="size-5 shrink-0" aria-hidden />
+                        <span className="sr-only">{t("game:study.correctAnswer")}</span>
+                      </>
+                    )}
+                    <Markdown>{a}</Markdown>
+                  </li>
+                )
+              })}
+            </ul>
           </div>
         )}
-        {(q.type === "word-cloud" || q.type === "brainstorm") && !!q.answers?.length && (
-          <p className="mt-4 -mb-2 text-sm font-semibold">{t("game:examples")}</p>
-        )}
-        {q.answers && (
-          <ul className="mt-4 flex flex-col gap-2">
-            {q.answers.map((a, i) => {
-              const ok = !unscored && q.solutions?.includes(i)
-              return (
-                <li
-                  key={i}
-                  className={`flex items-center gap-2 rounded-lg border border-hairline px-3 py-2 ${ok ? "bg-state-correct-soft" : ""}`}
-                  data-testid={`study-answer-${i}`}
-                >
-                  {ok && (
-                    <>
-                      <Check className="size-5 shrink-0" aria-hidden />
-                      <span className="sr-only">{t("game:study.correctAnswer")}</span>
-                    </>
-                  )}
-                  <Markdown>{a}</Markdown>
-                </li>
-              )
-            })}
-          </ul>
-        )}
         {solution && (
-          <div className="mt-4" data-testid="study-correct">
+          <div data-testid="study-correct">
             {typeof solution === "string" || Array.isArray(solution) ? (
               <div className="rounded-lg bg-state-correct-soft p-3 text-sm">
                 <p className="font-semibold">{t("game:study.correctAnswer")}</p>
@@ -251,7 +251,7 @@ const StudyPage = () => {
             ) : solution}
           </div>
         )}
-        {q.explanation?.trim() && <p className="mt-2 text-sm opacity-70">{q.explanation}</p>}
+        {q.explanation?.trim() && <p className="text-sm text-ink-medium">{q.explanation}</p>}
       </section>
 
       <footer className="mt-auto flex gap-2">
