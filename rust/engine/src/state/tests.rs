@@ -48,6 +48,30 @@ mod tests {
     }
 
     #[test]
+    fn r93a_lucky_guess_uses_the_extended_window() {
+        for (response_ms, lucky) in [(9_600, false), (29_000, true)] {
+            let mut quiz = fixture_quizz();
+            quiz.questions[0].time = 10;
+            let mut state = GameState::new(quiz, vec![make_player("ada", "Ada")]);
+            state.start().unwrap();
+            state.show_question(0).unwrap();
+            state.open_answers().unwrap();
+            state.answer_time_adjustment_secs = 20;
+            state.set_clock_ms(response_ms);
+            state.record_answer("ada", Some(1), None, None).unwrap();
+            state.reveal(ScoringMode::Speed).unwrap();
+
+            let result = state.result_for("ada").unwrap();
+            assert!(result.correct);
+            assert_eq!(
+                result.achievements.iter().any(|id| id == "lucky_guess"),
+                lucky
+            );
+            assert_eq!(state.recap_stats["ada"].lucky_guess, lucky);
+        }
+    }
+
+    #[test]
     fn full_game_flow_with_fixture_quiz() {
         let quiz = fixture_quizz();
         let mut state = GameState::new(

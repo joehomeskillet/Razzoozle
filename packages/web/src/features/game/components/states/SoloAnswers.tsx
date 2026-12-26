@@ -93,7 +93,7 @@ function SoloQuestionClock({
   const onExpireRef = useRef(onExpire)
   onExpireRef.current = onExpire
   const expiredRef = useRef(false)
-  const [seconds, setSeconds] = useState(totalSeconds)
+  const [seconds, setSeconds] = useState(() => remainingSeconds(endsAt))
 
   useEffect(() => {
     if (paused) return
@@ -129,14 +129,13 @@ function SoloQuestionClock({
 }
 
 const SoloAnswers = ({ quizzId, question }: Props) => {
-  const { submitAnswer, lastResult, phase, submissionId, currentIndex, answers, mode } = useSoloStore()
+  const { submitAnswer, lastResult, phase, submissionId, currentIndex, answers, mode, answerEndsAt } = useSoloStore()
   const muted = useSoundStore((s) => s.muted)
   const { t } = useTranslation()
   const reveal = useReveal()
   const reduced = reveal.reduced
 
-  // Set when a reload opened the result screen: the entry is shown again. The
-  // time that was left is not saved.
+  // Set when a reload opened the result screen: the entry is shown again.
   const [restored] = useState(() => answers.find((a) => a.questionIndex === currentIndex))
   const [selectedKey, setSelectedKey] = useState<number | null>(restored?.answerId ?? null)
   const [multiSelectedKeys, setMultiSelectedKeys] = useState<number[]>(restored?.answerIds ?? [])
@@ -169,7 +168,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   const [expired, setExpired] = useState(false)
   // One deadline for the clock and for every input. The clock only looks once a
   // second, so an input can arrive after the end but before the next tick.
-  const [endsAt] = useState(() => Date.now() + question.time * 1000)
+  const [endsAt] = useState(() => answerEndsAt ?? Date.now() + question.time * 1000)
   // The question this view was mounted for. It stays on screen while it
   // animates out, when the store is already at the next one.
   const [target] = useState({ submissionId, questionIndex: currentIndex })

@@ -114,14 +114,29 @@ impl GameRegistry {
     /// Remove a game from the registry by game_id. Returns true if the game was found and removed,
     /// false otherwise (silent no-op pattern per Node parity).
     pub fn remove_game(&mut self, game_id: &str) -> bool {
+        self.remove_game_with_reason(game_id, "abandoned")
+    }
+
+    pub(crate) fn remove_game_with_reason(&mut self, game_id: &str, reason: &str) -> bool {
         self.empty_games.retain(|e| e.game_id != game_id);
 
         // Try to find the game by id and remove it
         if let Some(game_ref) = self.games_by_id.get(game_id).cloned() {
             let mut game = Self::lock_game_recover(&game_ref);
             game.removal_signal.take();
+            // Legacy snapshots can retain the scores without the per-round statistics.
+            let partial = !matches!(game.engine.phase, GamePhase::ShowRoom | GamePhase::Finished)
+                && (!game.engine.question_stats.is_empty()
+                    || game
+                        .engine
+                        .players
+                        .iter()
+                        .any(|p| p.is_bot != Some(true) && p.points > 0));
+            Self::queue_result(&mut self.result_outbox, &game, partial.then_some(reason));
+            if partial {
+                self.finale_snapshot_saved.notify_one();
+            }
             self.games_by_id.remove(game_id);
-            Self::queue_finished_result(&mut self.result_outbox, &game);
             if self.result_outbox.get(game_id).is_some_and(Option::is_none) {
                 self.result_outbox.remove(game_id);
             }

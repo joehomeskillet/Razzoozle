@@ -91,6 +91,7 @@ const Result = ({
     bonus,
     practice,
     firstCorrect,
+    firstCorrectBonus,
     poll,
     partial: partlyCorrect,
     achievements,
@@ -500,6 +501,7 @@ const Result = ({
         streakBonus={streakBonus && !practice}
         bonus={bonus}
         firstCorrect={firstCorrect}
+        firstCorrectBonus={firstCorrectBonus}
         achievementIds={unlockedIds}
         visible={true}
         bonusPoints={bonusPoints}

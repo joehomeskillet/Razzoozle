@@ -57,7 +57,7 @@
   "rejoin": "Rientra",
   "streak": {
     "bonus": "Bonus ×2",
-    "firstCorrect": "Più veloce +100",
+    "firstCorrect": "Più veloce",
     "streakTitle": "Serie",
     "streakValue": "+{{percent}}%"
   },

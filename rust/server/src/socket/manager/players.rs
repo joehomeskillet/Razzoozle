@@ -282,12 +282,9 @@ fn register_add_bots(socket: &SocketRef, ctx: HandlerCtx) {
                                 Err(_) => continue,
                             };
 
-                            // Mark as bot
-                            if !game.players.is_empty() {
-                                if let Some(last_player) = game.players.last_mut() {
-                                    last_player.is_bot = Some(true);
-                                }
-                            }
+                            // add_player appended the same player to both lists.
+                            game.players.last_mut().unwrap().is_bot = Some(true);
+                            game.engine.players.last_mut().unwrap().is_bot = Some(true);
                             game.player_item_inventories.remove(&player.client_id);
 
                             // Broadcast NEW_PLAYER only to the manager socket

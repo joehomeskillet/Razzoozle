@@ -42,6 +42,18 @@ describe("isAnswerCorrect", () => {
     expect(isAnswerCorrect(makeQuestion(), answer)).toBe(false)
   })
 
+  it.each([
+    ["1,1", 1, 0.1, true],
+    ["0.7", 1, 0.3, true],
+    ["1.100001", 1, 0.1, false],
+    ["1.0000000000000002", 1, 0, false],
+    ["1", 1, 0, true],
+    ["10000000000000002", 1e16, 1.5, false],
+  ] as const)("scores the legacy math value %s against %s with tolerance %s", (answerText, correct, tolerance, expected) => {
+    const question = makeQuestion({ type: "mathematik", correct, tolerance })
+    expect(isAnswerCorrect(question, { playerName: "Ada", answerId: null, answerText })).toBe(expected)
+  })
+
   describe("unscored types (poll, word-cloud, brainstorm, confidence, micro-lesson)", () => {
     it.each(UNSCORED_QUESTION_TYPES)(
       "always returns false for %s questions",

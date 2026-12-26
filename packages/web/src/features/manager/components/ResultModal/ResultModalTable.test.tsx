@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 type ScoreRow = {
   name: string
   points: number
+  playerId?: string
 }
 
 const makeResult = (rows: readonly ScoreRow[]): GameResult => ({
@@ -29,6 +30,7 @@ const makeResult = (rows: readonly ScoreRow[]): GameResult => ({
     username: row.name,
     points: row.points,
     rank: index + 1,
+    playerId: row.playerId,
   })),
   questions: [
     {
@@ -41,6 +43,7 @@ const makeResult = (rows: readonly ScoreRow[]): GameResult => ({
       playerAnswers: rows.map((row) => ({
         playerName: row.name,
         answerId: 0,
+        playerId: row.playerId,
       })),
     },
   ],
@@ -123,7 +126,7 @@ const bodyRows = (markup: string): string[] => {
   const body = bodyStart >= 0 ? markup.slice(bodyStart) : markup
 
   return body
-    .split("<tr")
+    .split(/<tr\b[^>]*>/)
     .slice(1)
     .map((row) =>
       row
@@ -193,6 +196,35 @@ describe("ResultModalTable", () => {
     )
     expect(result.players.map((player) => player.username)).toEqual(playerNames)
     expect(result.players.map((player) => player.points)).toEqual(playerPoints)
+  })
+
+  it("matches duplicate names by result ID even when answers are in a different order", async () => {
+    const result = makeResult([
+      { name: "Mia", points: 1000, playerId: "a" },
+      { name: "Mia", points: 400, playerId: "b" },
+    ])
+    const answers = result.questions[0].playerAnswers
+    answers[0].answerId = 1
+    answers.reverse()
+
+    expect(bodyRows(await renderTable(result))).toEqual([
+      "Spieler 1 B B Falsch 1000",
+      "Spieler 2 A A Richtig 400",
+    ])
+  })
+
+  it("leaves ambiguous legacy points unassigned and keeps unique names working", async () => {
+    const result = makeResult([
+      { name: "Mia", points: 1000 },
+      { name: "Mia", points: 400 },
+      { name: "Ada", points: 0 },
+    ])
+
+    expect(bodyRows(await renderTable(result))).toEqual([
+      "Spieler 3 A A Richtig 0",
+      "— A A Richtig Nicht zuordenbar",
+      "— A A Richtig Nicht zuordenbar",
+    ])
   })
 
   it("keeps the original order when two totals tie", async () => {

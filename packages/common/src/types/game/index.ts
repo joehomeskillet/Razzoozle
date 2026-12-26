@@ -97,6 +97,7 @@ export interface GameUpdateQuestion {
 
 export interface PlayerAnswerRecord {
   playerName: string
+  playerId?: string
   answerId: number | null
   // Multiple-select selected set; null/absent when not applicable.
   answerIds?: number[] | null
@@ -116,6 +117,7 @@ export type QuestionResult = Question & {
 
 export interface GameResultPlayer {
   username: string
+  playerId?: string
   points: number
   rank: number
 }
@@ -182,6 +184,7 @@ export interface SoloScoreEntry {
   playerName: string
   score: number
   answeredAt: string
+  isOwnResult?: boolean
 }
 
 export interface TeamStanding {

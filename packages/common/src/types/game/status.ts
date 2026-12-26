@@ -117,6 +117,7 @@ export interface CommonStatusDataMap {
     bonus?: boolean
     practice?: boolean
     firstCorrect?: boolean
+    firstCorrectBonus?: number
     poll?: boolean
     // A part of the answer was right, also in practice questions (0 points).
     // `message` stays "game:wrong" for tabs that do not know the flag.

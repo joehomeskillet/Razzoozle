@@ -114,6 +114,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await flushAct(() => root.unmount())
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -207,6 +208,54 @@ it("hides the answers when a live game starts and returns to the same question",
   fetchMock.mockImplementation(async () => Response.json(quiz))
   await flushAct(() => reactClick(button(game.study.checkAgain)!))
   expect(readText(container)).toContain("Second?")
+})
+
+it("rechecks a continuously visible study tab without overlapping requests", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+  let finishCheck!: (response: Response) => void
+  fetchMock.mockResolvedValueOnce(Response.json({ subject: "Demo", questions: [{ question: "Solution?" }] }))
+    .mockImplementationOnce(() => new Promise((resolve) => { finishCheck = resolve }))
+  await flushAct(() => root.render(<StudyPage />))
+  await flushAct(() => { vi.advanceTimersByTime(30_000) })
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  await flushAct(() => { vi.advanceTimersByTime(30_000) })
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  await flushAct(() => finishCheck(new Response("assignment_open", { status: 403 })))
+  expect(readText(container)).toContain(errors.assignments.assignment_open)
+  expect(readText(container)).not.toContain("Solution?")
+})
+
+it("waits for fresh study permission before revealing the next solution", async () => {
+  const quiz = { subject: "Demo", questions: [{ question: "First?" }, { question: "Second?", correct: 42 }] }
+  let finishCheck!: (response: Response) => void
+  fetchMock.mockResolvedValueOnce(Response.json(quiz))
+    .mockImplementationOnce(() => new Promise((resolve) => { finishCheck = resolve }))
+  await flushAct(() => root.render(<StudyPage />))
+  await flushAct(() => reactClick(button(game.study.next)!))
+  expect(readText(container)).toContain("First?")
+  expect(readText(container)).not.toContain("Second?")
+  await flushAct(() => finishCheck(new Response("game_live", { status: 403 })))
+  expect(readText(container)).toContain(game.study.gameLive)
+  expect(readText(container)).not.toContain("42")
+  fetchMock.mockResolvedValueOnce(Response.json(quiz))
+  await flushAct(() => reactClick(button(game.study.checkAgain)!))
+  expect(readText(container)).toContain("Second?")
+})
+
+it("scrolls the new study question to the top and keeps focus on Next", async () => {
+  const quiz = { subject: "Demo", questions: [{ question: "First?" }, { question: "Second?" }] }
+  fetchMock.mockImplementation(async () => Response.json(quiz))
+  await flushAct(() => root.render(<StudyPage />))
+  const panel = findElement(container, (el) => el.getAttribute("data-testid") === "study-page")!
+  const next = button(game.study.next)!
+  Object.assign(panel, { scrollTop: 500 })
+  ;(next as unknown as HTMLButtonElement).focus()
+  await flushAct(() => reactClick(next))
+  expect(readText(container)).toContain("Second?")
+  expect(panel).toHaveProperty("scrollTop", 0)
+  expect(button(game.study.next)).toBe(focused)
+  expect(next.getAttribute("disabled")).toBeNull()
+  expect(next.getAttribute("aria-disabled")).toBe("true")
 })
 
 async function study(question: object) {
