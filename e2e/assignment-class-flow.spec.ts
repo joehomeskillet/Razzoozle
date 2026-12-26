@@ -245,7 +245,7 @@ test("Class assignment from handout to deletion on a shared device", async ({ pa
         expect.soft({
           status: failed.status(), retry: failed.headers()["retry-after"], body: await failed.json(),
         }).toEqual({ status: 429, retry: "60", body: { error: "locked", retryAfterSeconds: 60 } })
-        await expect.soft(personal.getByRole("alert")).toContainText(/Warte \d+ Sekunden/)
+        await expect.soft(personal.getByRole("alert")).toContainText(/Warte \d+\sSekunden/)
       } else {
         expect(failed.status()).toBe(403)
         expect(await failed.json()).toEqual({ error: "invalid" })
