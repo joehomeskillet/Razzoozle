@@ -22,7 +22,7 @@ export const QuestionPreview = ({ question }: { question: Question }) => {
   const unit = question.unit ? ` ${question.unit}` : ""
 
   return (
-    <div className="mt-3 space-y-3 rounded-lg bg-[var(--surface-2)] p-3">
+    <div className="mt-3 space-y-3 rounded-lg bg-surface-2 p-3">
       {/* Type badge */}
       <Badge>{t(TYPE_META_BY_ID[type].labelKey)}</Badge>
 
@@ -40,7 +40,7 @@ export const QuestionPreview = ({ question }: { question: Question }) => {
           {(question.chunks ?? []).map((chunk, ci) => (
             <Badge
               key={ci}
-              className="bg-[var(--surface)] break-all text-[var(--ink)]"
+              className="bg-surface break-all text-ink"
             >
               {chunk}
             </Badge>
@@ -59,10 +59,10 @@ export const QuestionPreview = ({ question }: { question: Question }) => {
               <div
                 key={ai}
                 className={clsx(
-                  "flex items-center gap-2 rounded-lg border border-[var(--line)] px-3 py-2 text-sm font-medium",
+                  "flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium",
                   correct
                     ? "bg-status-online-bg text-status-online-text"
-                    : "bg-[var(--surface)] text-[var(--ink)]",
+                    : "bg-surface text-ink",
                 )}
               >
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-xs font-semibold text-ink">
@@ -100,11 +100,11 @@ export const QuestionPreview = ({ question }: { question: Question }) => {
       {/* Slider: min / max / correct */}
       {isSlider && (
         <div className="flex flex-wrap gap-2 text-sm">
-          <span className="rounded-lg bg-[var(--surface)] px-3 py-1.5 text-[var(--ink-muted)] outline-1 -outline-offset-1 outline-[var(--line)]">
+          <span className="rounded-lg bg-surface px-3 py-1.5 text-ink-muted outline-1 -outline-offset-1 outline-line">
             {t("quizz:slider.min")}: {question.min}
             {unit}
           </span>
-          <span className="rounded-lg bg-[var(--surface)] px-3 py-1.5 text-[var(--ink-muted)] outline-1 -outline-offset-1 outline-[var(--line)]">
+          <span className="rounded-lg bg-surface px-3 py-1.5 text-ink-muted outline-1 -outline-offset-1 outline-line">
             {t("quizz:slider.max")}: {question.max}
             {unit}
           </span>
@@ -116,7 +116,7 @@ export const QuestionPreview = ({ question }: { question: Question }) => {
       )}
 
       {/* Timing */}
-      <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--ink-subtle)]">
+      <div className="flex flex-wrap items-center gap-4 text-xs text-ink-subtle">
         <span className="flex items-center gap-1.5">
           <Clock className="size-3.5" aria-hidden />
           {question.time}

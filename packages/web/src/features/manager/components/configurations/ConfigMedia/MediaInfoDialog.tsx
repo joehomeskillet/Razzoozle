@@ -165,18 +165,18 @@ const MediaInfoDialog = ({
             <video
               controls
               src={item.url}
-              className="mt-4 max-h-96 w-full rounded-lg bg-[var(--surface-2)]"
+              className="mt-4 max-h-96 w-full rounded-lg bg-surface-2"
             />
           ) : imgError ? (
-            <div className="mt-4 flex h-48 items-center justify-center rounded-lg bg-[var(--surface-2)]">
-              <ImageOff className="size-12 text-[var(--ink-faint)]" aria-hidden />
+            <div className="mt-4 flex h-48 items-center justify-center rounded-lg bg-surface-2">
+              <ImageOff className="size-12 text-ink-faint" aria-hidden />
             </div>
           ) : (
             <img
               src={item.url}
               alt={mediaDisplayName(item.filename)}
               onError={() => setImgError(true)}
-              className="mt-4 max-h-96 max-w-full rounded-lg bg-[var(--surface-2)] object-contain"
+              className="mt-4 max-h-96 max-w-full rounded-lg bg-surface-2 object-contain"
             />
           )}
 
@@ -185,13 +185,13 @@ const MediaInfoDialog = ({
             {item.category !== "generated" && (
               <Badge>{t(`manager:media.category.${item.category}`)}</Badge>
             )}
-            <Badge className="bg-[var(--surface-3)] text-[var(--ink-medium)]">
+            <Badge className="bg-surface-3 text-ink-medium">
               {t(`manager:media.source.${item.source}`)}
             </Badge>
           </div>
 
           {/* Metadata Details */}
-          <p className="mt-3 text-sm text-[var(--ink-subtle)]">
+          <p className="mt-3 text-sm text-ink-subtle">
             {formatSize(item.size)}
             {item.type === "image" && item.width && item.height
               ? ` · ${item.width}×${item.height}`
@@ -207,8 +207,8 @@ const MediaInfoDialog = ({
             {item.usage && item.usage.length > 0 ? (
               <div className="max-h-48 overflow-y-auto space-y-1">
                 {item.usage.map((entry, idx) => (
-                  <div key={idx} className="text-xs text-[var(--ink-muted)]">
-                    <span className="font-medium text-[var(--ink)]">{entry.quizTitle}</span>
+                  <div key={idx} className="text-xs text-ink-muted">
+                    <span className="font-medium text-ink">{entry.quizTitle}</span>
                     {" — "}
                     {t("manager:media.usage.questionLabel", { index: entry.questionIndex + 1,
                       label: entry.questionLabel })}
@@ -216,7 +216,7 @@ const MediaInfoDialog = ({
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-[var(--ink-muted)]">
+              <p className="text-xs text-ink-muted">
                 {t("manager:media.usage.empty")}
               </p>
             )}

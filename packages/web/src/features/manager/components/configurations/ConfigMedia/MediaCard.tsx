@@ -63,10 +63,10 @@ const MediaCard = ({
     <article
       aria-label={name}
       className={clsx(
-        "relative flex flex-col overflow-hidden rounded-[var(--radius-theme)] border-2 bg-surface transition-colors",
+        "relative flex flex-col overflow-hidden rounded-theme border-2 bg-surface transition-colors",
         isSelected
-          ? "border-[var(--color-primary)]"
-          : "border-[var(--border-hairline)]",
+          ? "border-primary"
+          : "border-hairline",
       )}
     >
       {/* Checkbox overlay — always visible, top-left, enhanced hit area */}
@@ -87,8 +87,8 @@ const MediaCard = ({
           className={clsx(
             "flex size-6 items-center justify-center rounded-lg border-2 transition-colors",
             isSelected
-              ? "border-[var(--color-primary)] bg-[var(--accent-contrast)] text-white" /* token-ok: white-on-accent-contrast, AA per tokens.css */
-              : "border-[var(--line)] bg-[var(--surface)]/90 text-transparent",
+              ? "border-primary bg-[var(--accent-contrast)] text-white" /* token-ok: white-on-accent-contrast, AA per tokens.css */
+              : "border-line bg-surface/90 text-transparent",
           )}
         >
           <Check className="size-4" strokeWidth={3} aria-hidden />
@@ -150,7 +150,7 @@ const MediaCard = ({
 
       {/* Only the filename may truncate. */}
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-2">
-        <p className="truncate text-xs font-semibold text-[var(--ink)]" title={name}>
+        <p className="truncate text-xs font-semibold text-ink" title={name}>
           {name}
         </p>
         <p className="text-xs text-ink-medium">

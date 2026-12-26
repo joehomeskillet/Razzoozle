@@ -74,7 +74,7 @@ const BadgeRow = ({
           <p className="text-base font-semibold wrap-anywhere hyphens-auto text-ink">
             {defaultName}
           </p>
-          <p className="text-xs leading-snug text-[var(--ink-subtle)]">{defaultDesc}</p>
+          <p className="text-xs leading-snug text-ink-subtle">{defaultDesc}</p>
         </div>
         <Button
           variant="ghost"
@@ -165,12 +165,12 @@ const BadgeRow = ({
                 setThresholdDraft(null)
               }}
             />
-            <span className="text-xs font-medium text-[var(--ink-subtle)]">
+            <span className="text-xs font-medium text-ink-subtle">
               {getUnitDisplay(thresholdUnit)}
             </span>
           </div>
           {thresholdHint && (
-            <p className="mt-1 text-xs text-[var(--ink-subtle)]">{thresholdHint}</p>
+            <p className="mt-1 text-xs text-ink-subtle">{thresholdHint}</p>
           )}
         </div>
       )}
@@ -194,11 +194,11 @@ const BadgeRow = ({
               }
             }}
           />
-          <span className="text-xs font-medium text-[var(--ink-subtle)]">
+          <span className="text-xs font-medium text-ink-subtle">
             {t("manager:achievementsConfig.bonus")}
           </span>
         </div>
-        <p className="mt-1 text-xs text-[var(--ink-subtle)]">
+        <p className="mt-1 text-xs text-ink-subtle">
           {t("manager:achievementsConfig.bonusHint")}
         </p>
       </div>

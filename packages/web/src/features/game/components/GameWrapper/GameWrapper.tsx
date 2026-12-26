@@ -385,7 +385,7 @@ const GameWrapper = ({
           {!isConnected && !statusName ? (
             <div className="flex h-full w-full flex-1 flex-col items-center justify-center">
               <Loader className="h-30" />
-              <h1 className="text-4xl font-bold text-[color:var(--game-fg)]">
+              <h1 className="text-4xl font-bold text-game-fg">
                 {t("common:connecting")}
               </h1>
             </div>
@@ -492,7 +492,7 @@ const GameWrapper = ({
                           "relative h-5 w-9 rounded-full transition-colors",
                           autoOn
                             ? "bg-[var(--accent-contrast)]"
-                            : "bg-[var(--surface-4)] supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/20",
+                            : "bg-surface-4 supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/20",
                         )}
                       >
                         <span
@@ -702,7 +702,7 @@ const GameWrapper = ({
                           "relative h-5 w-9 rounded-full transition-colors",
                           autoOn
                             ? "bg-[var(--accent-contrast)]"
-                            : "bg-[var(--surface-4)] supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/20",
+                            : "bg-surface-4 supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/20",
                         )}
                       >
                         <span

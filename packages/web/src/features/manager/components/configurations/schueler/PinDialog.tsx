@@ -36,7 +36,7 @@ const PinDialog = ({ data, onClose, onRequestRegen }: PinDialogProps) => {
       title={t("manager:schueler.pinTitle")}
       subtitle={data.studentName}
     >
-      <p className="mt-2 text-sm text-[var(--ink-subtle)]">
+      <p className="mt-2 text-sm text-ink-subtle">
         {t("manager:schueler.pinHint")}
       </p>
 
@@ -52,7 +52,7 @@ const PinDialog = ({ data, onClose, onRequestRegen }: PinDialogProps) => {
               >
                 {emoji}
               </div>
-              <span className="text-center text-xs font-medium text-[var(--ink-subtle)]">
+              <span className="text-center text-xs font-medium text-ink-subtle">
                 {label}
               </span>
             </div>

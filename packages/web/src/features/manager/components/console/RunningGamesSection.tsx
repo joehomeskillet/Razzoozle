@@ -117,7 +117,7 @@ const RunningGamesSection = () => {
           {games.map((game) => (
             <ListRow
               key={game.gameId}
-              leading={<Radio className="size-5 shrink-0 text-[var(--ink-muted)]" aria-hidden />}
+              leading={<Radio className="size-5 shrink-0 text-ink-muted" aria-hidden />}
               title={game.subject}
               meta={
                 // Scannable state: PIN + player count stay text, the game

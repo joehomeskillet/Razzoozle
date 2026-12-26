@@ -55,8 +55,8 @@ export default function MathematikInput({
             "w-full min-w-0 flex-1 px-5 py-4 text-center text-2xl font-semibold tabular-nums max-sm:placeholder:text-base text-game-fg placeholder:text-ink-subtle focus:ring-0 disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100 disabled:placeholder:text-ink-muted md:text-3xl lg:py-6",
             feedback &&
               (feedback.correct
-                ? "ring-2 ring-[var(--state-correct)]"
-                : "ring-2 ring-[var(--state-wrong)]"),
+                ? "ring-2 ring-state-correct"
+                : "ring-2 ring-state-wrong"),
           )}
         />
         {/* The number pad of an iPhone has no minus key. Always there, so that it

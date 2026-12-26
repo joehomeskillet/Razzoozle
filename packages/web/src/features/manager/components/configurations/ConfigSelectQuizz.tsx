@@ -994,7 +994,7 @@ const ConfigSelectQuizz = () => {
           </>
         }
       >
-        <p className="text-sm text-[var(--ink-subtle)]">
+        <p className="text-sm text-ink-subtle">
           {t("manager:selectQuizz.discardChangesDialog.description")}
         </p>
       </DialogPanel>

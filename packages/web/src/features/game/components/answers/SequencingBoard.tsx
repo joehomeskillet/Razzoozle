@@ -70,7 +70,7 @@ export function SequencingBoard({
       {/* Placed/answer area */}
       <div
         className={clsx(
-          "flex min-h-[52px] flex-wrap content-start items-center gap-2 rounded-[var(--radius-theme)] border border-dashed border-[var(--border-hairline)] p-2.5 shadow-[var(--shadow-flat)] sm:min-h-[64px] sm:p-4",
+          "flex min-h-[52px] flex-wrap content-start items-center gap-2 rounded-theme border border-dashed border-hairline p-2.5 shadow-flat sm:min-h-[64px] sm:p-4",
           feedback == null
             ? disabled ? "bg-surface-3 text-ink-muted" : "bg-surface text-ink-subtle"
             : feedback.correct

@@ -23,10 +23,10 @@ const ResultModalStats = () => {
     ms == null ? "—" : `${(ms / 1000).toFixed(1)} s`
 
   return (
-    <div className="flex shrink-0 divide-x divide-[var(--line)] border-b border-[var(--line)] bg-[var(--surface-2)]">
+    <div className="flex shrink-0 divide-x divide-line border-b border-line bg-surface-2">
       {!isUnscored && (
         <div className={statCell}>
-          <p className="text-xs text-[var(--ink-subtle)]">
+          <p className="text-xs text-ink-subtle">
             {t("manager:result.stats.correctAnswers")}
           </p>
           <div className="flex items-center gap-2">
@@ -63,11 +63,11 @@ const ResultModalStats = () => {
       )}
 
       <div className={statCell}>
-        <p className="text-xs text-[var(--ink-subtle)]">
+        <p className="text-xs text-ink-subtle">
           {t("manager:result.stats.playersAnswered")}
         </p>
         <div className="flex items-center gap-2">
-          <Users className="size-4 text-[var(--ink-medium)]" />
+          <Users className="size-4 text-ink-medium" />
           <span className="text-sm font-semibold tabular-nums">
             {answeredCount}/{totalPlayers}
           </span>
@@ -83,7 +83,7 @@ const ResultModalStats = () => {
             : undefined
         }
       >
-        <p className="text-xs text-[var(--ink-subtle)]">
+        <p className="text-xs text-ink-subtle">
           {t("manager:result.stats.avgResponseTime", {
             defaultValue: "Avg. response",
           })}

@@ -20,7 +20,7 @@ const SubmitLinkCard = () => {
         <p className={fieldLabel}>
           {t("manager:submissions.submitLinkHint")}
         </p>
-        <p className="text-sm text-[var(--ink-subtle)]">
+        <p className="text-sm text-ink-subtle">
           {t("manager:submissions.submitLinkUnavailable")}
         </p>
       </div>
@@ -45,7 +45,7 @@ const SubmitLinkCard = () => {
         {t("manager:submissions.submitLinkHint")}
       </p>
       <div className="flex items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded-lg bg-[var(--surface-2)] px-3 py-2 text-left text-sm text-[var(--ink-muted)] outline-1 -outline-offset-1 outline-[var(--line)]">
+        <code className="min-w-0 flex-1 truncate rounded-lg bg-surface-2 px-3 py-2 text-left text-sm text-ink-muted outline-1 -outline-offset-1 outline-line">
           {submitUrl}
         </code>
         <Button

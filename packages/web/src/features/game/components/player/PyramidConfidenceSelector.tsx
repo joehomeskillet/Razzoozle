@@ -148,8 +148,8 @@ export function PyramidConfidenceSelector({
               className={clsx(
                 "relative rounded-theme border border-hairline px-2 py-3 text-sm font-semibold transition-colors",
                 // Stage ink, not the themeable accent: the ring must stay visible on white.
-                isSelected && "ring-2 ring-[var(--game-fg)]",
-                cardsDisabled ? "cursor-not-allowed bg-surface-3 text-ink-muted" : "bg-[var(--surface)] text-ink",
+                isSelected && "ring-2 ring-game-fg",
+                cardsDisabled ? "cursor-not-allowed bg-surface-3 text-ink-muted" : "bg-surface text-ink",
               )}
             >
               {t(`game:pyramid.confidence.levels.${level}`)}

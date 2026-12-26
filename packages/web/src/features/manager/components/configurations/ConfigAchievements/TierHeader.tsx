@@ -39,11 +39,11 @@ const TierHeader = ({ tier, enabledCount, totalCount }: TierHeaderProps) => {
         {label}
       </Badge>
       {/* Enabled count */}
-      <span className="tabular-nums text-xs font-semibold text-[var(--ink-subtle)]">
+      <span className="tabular-nums text-xs font-semibold text-ink-subtle">
         {enabledCount}/{totalCount}{" "}
         {t("manager:achievements.active")}
       </span>
-      <div className="flex-1 border-t border-[var(--line)]" />
+      <div className="flex-1 border-t border-line" />
     </div>
   )
 }

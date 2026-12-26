@@ -218,7 +218,7 @@ const ConfigCatalog = () => {
                         />
                       }
                       leading={
-                        <Library className="size-5 shrink-0 text-[var(--ink-muted)]" />
+                        <Library className="size-5 shrink-0 text-ink-muted" />
                       }
                       title={entry.question.question}
                       onClick={(event?: ClickEvent) =>
@@ -237,7 +237,7 @@ const ConfigCatalog = () => {
                           <Badge>
                             {t(TYPE_META_BY_ID[type].labelKey)}
                           </Badge>
-                          <Badge className="bg-[var(--surface-3)] text-[var(--ink-medium)]">
+                          <Badge className="bg-surface-3 text-ink-medium">
                             {t(`manager:catalog.source.${source}`)}
                           </Badge>
                           <span>{formatDate(entry.addedAt, i18n?.language)}</span>
@@ -316,7 +316,7 @@ const ConfigCatalog = () => {
                             {entryTags.map((tag, tagIndex) => (
                               <Badge
                                 key={`${tag}-${tagIndex}`}
-                                className="bg-[var(--surface-3)] text-[var(--ink-medium)]"
+                                className="bg-surface-3 text-ink-medium"
                               >
                                 {tag}
                               </Badge>

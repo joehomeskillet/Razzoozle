@@ -183,7 +183,7 @@ const CircularTimer = ({ seconds, total, paused = false, endsAt, size = 88, clas
           "circular-timer-label absolute font-bold tabular-nums",
           // Number tracks the ring colour for a redundant (non-colour-only)
           // urgency cue; instant under reduced motion via the global rule.
-          isUrgent ? "text-[var(--timer-urgent)]" : "text-[color:var(--game-fg)]",
+          isUrgent ? "text-[var(--timer-urgent)]" : "text-game-fg",
           "transition-colors duration-300 motion-reduce:transition-none",
         )}
         aria-hidden="true"

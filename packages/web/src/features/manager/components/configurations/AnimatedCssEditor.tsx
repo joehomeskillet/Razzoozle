@@ -36,10 +36,10 @@ const AnimatedCssEditor = ({ value, onChange }: AnimatedCssEditorProps) => {
       <div className="flex flex-col gap-2">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
-            <p className="text-sm font-semibold text-[var(--ink-muted)]">
+            <p className="text-sm font-semibold text-ink-muted">
               {t("manager:theme.animatedBg.css.title")}
             </p>
-            <p className="text-sm text-[var(--ink-subtle)]">
+            <p className="text-sm text-ink-subtle">
               {t("manager:theme.animatedBg.css.description")}
             </p>
           </div>

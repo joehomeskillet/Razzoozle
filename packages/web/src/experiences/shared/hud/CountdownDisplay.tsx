@@ -29,7 +29,7 @@ export interface CountdownDisplayProps {
  * - critical -> --timer-urgent (canonical timer urgency token, §3·B Timer)
  */
 const TEXT_BY_VARIANT: Record<CountdownVariant, string> = {
-  default: "text-[var(--game-fg)]",
+  default: "text-game-fg",
   warning: "text-[var(--streak-color)]",
   critical: "text-[var(--timer-urgent)]",
 }

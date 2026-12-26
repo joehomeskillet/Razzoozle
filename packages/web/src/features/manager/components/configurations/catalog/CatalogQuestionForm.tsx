@@ -79,7 +79,7 @@ export const CatalogQuestionForm = ({
       {/* `inert` plus disabled controls. Drop-pin zones are divs, so capture stops them too. */}
       <div
         inert={saving}
-        className="flex min-h-0 flex-1 flex-col bg-[var(--surface-2)]"
+        className="flex min-h-0 flex-1 flex-col bg-surface-2"
       >
         <fieldset
           disabled={locked}
@@ -145,7 +145,7 @@ export const CatalogQuestionForm = ({
                 <div className="rounded-theme border border-hairline bg-surface p-4 shadow-flat">
                   <div className="flex flex-wrap gap-2">
                     {labels.length === 0 ? (
-                      <p className="text-sm text-[var(--ink-subtle)]">
+                      <p className="text-sm text-ink-subtle">
                         {t("manager:labels.noLabels")}
                       </p>
                     ) : (
@@ -176,7 +176,7 @@ export const CatalogQuestionForm = ({
         </fieldset>
       </div>
 
-      <footer className="flex shrink-0 justify-end gap-2 border-t border-[var(--line)] bg-[var(--surface)] px-4 py-3 sm:px-6">
+      <footer className="flex shrink-0 justify-end gap-2 border-t border-line bg-surface px-4 py-3 sm:px-6">
         <Button
           type="button"
           variant="secondary"

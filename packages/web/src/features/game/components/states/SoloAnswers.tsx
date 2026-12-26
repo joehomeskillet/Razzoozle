@@ -585,7 +585,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
            ${question.media ? "lg:[&_[data-testid^=solo-choice-tile-]>button]:py-1" : ""}`}>
         {checkRetry && (
           <div role="status" className="mx-auto mb-2 flex w-full max-w-xl flex-col items-center gap-2 px-4">
-            <p className="text-center text-sm text-[color:var(--game-fg)]">
+            <p className="text-center text-sm text-game-fg">
               {t(mode !== "assignment"
                 ? "errors:game.checkAnswerNetwork"
                 : checkRetry === "retryable" ? "errors:assignments.answerNotSent" : "errors:assignments.internal")}
@@ -797,7 +797,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
               <p
                 role="status"
                 data-testid="solo-note"
-                className="mx-auto mb-2 min-h-6 w-full max-w-xl px-4 text-center text-base font-bold text-[color:var(--game-fg)]"
+                className="mx-auto mb-2 min-h-6 w-full max-w-xl px-4 text-center text-base font-bold text-game-fg"
               >
                 {note}
               </p>

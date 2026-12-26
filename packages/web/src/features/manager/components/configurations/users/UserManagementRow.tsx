@@ -109,7 +109,7 @@ export default function UserManagementRow({
           data-testid={`user-select-${user.id}`}
         />
       }
-      leading={<UserCog className="size-5 shrink-0 text-[var(--ink-muted)]" />}
+      leading={<UserCog className="size-5 shrink-0 text-ink-muted" />}
       title={user.username}
       meta={
         <span className="flex flex-wrap items-center gap-2">

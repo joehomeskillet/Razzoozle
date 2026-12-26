@@ -512,7 +512,7 @@ const ConfigGameMode = () => {
                     return (
                       <Badge
                         key={team}
-                        className="gap-1.5 bg-[var(--surface-3)] text-[var(--ink-muted)]"
+                        className="gap-1.5 bg-surface-3 text-ink-muted"
                       >
                         <span
                           className={`size-3 rounded-full ${teamDot(team) ?? ""}`}
@@ -592,7 +592,7 @@ const ConfigGameMode = () => {
                     return (
                       <Badge
                         key={mode}
-                        className="gap-1.5 bg-[var(--surface-3)] text-[var(--ink-muted)]"
+                        className="gap-1.5 bg-surface-3 text-ink-muted"
                       >
                         <Icon className="size-3.5" aria-hidden />
                         {meta.label}
@@ -611,7 +611,7 @@ const ConfigGameMode = () => {
           title={t("manager:gameMode.flowerBattle.name")}
           description={t("manager:gameMode.flowerBattle.description")}
         >
-          <ul className="flex flex-col gap-1 text-xs text-[var(--ink-muted)]">
+          <ul className="flex flex-col gap-1 text-xs text-ink-muted">
             <li>{t("manager:selectQuizz.experienceMode.devicesOnlyHint")}</li>
             <li>{t("manager:selectQuizz.experienceMode.teamsRequiredHint")}</li>
             <li>{t("manager:gameMode.flowerBattle.recommendedParticipants")}</li>

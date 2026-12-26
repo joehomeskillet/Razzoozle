@@ -320,7 +320,7 @@ const SharePage = ({ id }: Props) => {
             <h2 className="max-w-full text-3xl font-extrabold tracking-tight text-balance wrap-anywhere hyphens-auto md:text-4xl">
               {result.subject}
             </h2>
-            <p className="mt-2 text-sm text-[color:var(--color-field-ink)]/80">
+            <p className="mt-2 text-sm text-field-ink/80">
               {formattedDate
                 ? t("results:share.datedTitle", { date: formattedDate })
                 : t("results:share.title")}
@@ -373,7 +373,7 @@ const SharePage = ({ id }: Props) => {
                         ? undefined
                         : { duration: 0.3, delay: idx * 0.05 + 0.8 }
                     }
-                    className="text-field-ink flex min-h-11 w-full items-center gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-lg font-semibold"
+                    className="text-field-ink flex min-h-11 w-full items-center gap-4 rounded-theme border border-hairline bg-surface px-4 py-2 text-lg font-semibold"
                   >
                     <span className="min-w-10 shrink-0 font-bold tabular-nums slashed-zero">
                       {displayRank}.

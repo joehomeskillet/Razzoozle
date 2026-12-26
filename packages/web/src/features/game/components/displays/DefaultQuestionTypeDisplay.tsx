@@ -35,7 +35,7 @@ export function DefaultQuestionTypeDisplay({
   return (
     <div
       className={clsx(
-        "flex flex-col items-center justify-center gap-6 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-8 text-center shadow-[var(--shadow-flat)]",
+        "flex flex-col items-center justify-center gap-6 rounded-theme border border-hairline bg-surface p-8 text-center shadow-flat",
         className,
       )}
       data-testid={`${testIdPrefix}question-type-display-${type}`}
@@ -49,7 +49,7 @@ export function DefaultQuestionTypeDisplay({
 
       <div className="flex flex-col gap-2">
         <h2
-          className="text-[4vh] font-bold tracking-tight text-[var(--game-fg)]"
+          className="text-[4vh] font-bold tracking-tight text-game-fg"
           data-testid={`${testIdPrefix}question-type-label`}
         >
           {t(meta.labelKey)}
@@ -65,10 +65,10 @@ export function DefaultQuestionTypeDisplay({
 
       {responseCount !== undefined && (
         <div
-          className="mt-4 inline-block rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-6 py-3"
+          className="mt-4 inline-block rounded-theme border border-hairline bg-surface px-6 py-3"
           data-testid={`${testIdPrefix}response-counter`}
         >
-          <p className="text-[2.5vh] font-semibold text-[var(--game-fg)] opacity-60">
+          <p className="text-[2.5vh] font-semibold text-game-fg opacity-60">
             {t("game:responses.count", {
               defaultValue: "{{count}} Antworten",
               count: responseCount,

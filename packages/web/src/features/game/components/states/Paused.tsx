@@ -36,7 +36,7 @@ const Paused = () => {
         className="flex flex-col items-center"
       >
         <motion.div variants={reveal.pop(0.8)} transition={reveal.spring}>
-          <Pause className="h-24 w-24 text-[color:var(--game-fg)]" aria-hidden />
+          <Pause className="h-24 w-24 text-game-fg" aria-hidden />
         </motion.div>
         <motion.h2
           variants={reveal.item()}

@@ -103,7 +103,7 @@ export function PyramidItemTargetPicker({
                 ?.focus({ preventScroll: true })
             }
           }}
-          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(92vw,26rem)] rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
+          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(92vw,26rem)] rounded-theme border border-hairline bg-surface p-5 shadow-flat"
         >
           <TargetTeamChips
             candidates={candidates

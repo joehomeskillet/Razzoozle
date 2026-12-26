@@ -39,11 +39,11 @@ const SLIDERS: Array<{
 const RANGE_CLASS = [
   "h-11 w-full cursor-pointer appearance-none bg-transparent",
   // WebKit / Blink track + thumb
-  "[&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[var(--surface-4)]",
-  "[&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[var(--color-primary)] [&::-webkit-slider-thumb]:shadow-sm",
+  "[&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-surface-4",
+  "[&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:shadow-sm",
   // Firefox / Gecko track + thumb
-  "[&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-[var(--surface-4)]",
-  "[&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-[var(--color-primary)] [&::-moz-range-thumb]:shadow-sm",
+  "[&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-surface-4",
+  "[&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-primary [&::-moz-range-thumb]:shadow-sm",
 ].join(" ")
 
 // Static mock rows for the live preview — no game state, no secrets.
@@ -114,7 +114,7 @@ const AnimationControls = ({ value, onChange }: AnimationControlsProps) => {
         `replayKey` re-triggers the reveal. Scoped to this box — never writes
         to the document root or the saved theme. */}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-[var(--ink-subtle)]">
+        <span className="text-xs font-semibold text-ink-subtle">
           {t("manager:theme.animation.previewLabel")}
         </span>
         <Button
@@ -140,12 +140,12 @@ const AnimationControls = ({ value, onChange }: AnimationControlsProps) => {
             key={row}
             variants={reveal.item()}
             transition={row === PREVIEW_ROWS.length ? reveal.tween() : reveal.spring}
-            className="flex min-h-11 items-center gap-3 rounded-lg bg-[var(--surface-2)] px-3 outline-1 -outline-offset-1 outline-[var(--border-hairline)]"
+            className="flex min-h-11 items-center gap-3 rounded-lg bg-surface-2 px-3 outline-1 -outline-offset-1 outline-hairline"
           >
-            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)] text-xs font-bold text-white"> {/* token-ok: white-on-primary, AA per design.md §8·B D6 */}
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-white"> {/* token-ok: white-on-primary, AA per design.md §8·B D6 */}
               {row}
             </span>
-            <span className="h-2 flex-1 rounded-full bg-[var(--surface-4)]" aria-hidden />
+            <span className="h-2 flex-1 rounded-full bg-surface-4" aria-hidden />
           </motion.li>
         ))}
       </motion.ul>

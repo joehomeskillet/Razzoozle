@@ -53,7 +53,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
       className={`flex aspect-[5/2] w-60 items-center px-6 ${ANSWER_TILE_SURFACE}`}
     >
       <div className="relative h-2 w-full rounded-full bg-surface-4 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--surface-muted)]/25">
-        <span className="absolute top-1/2 left-1/2 size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--border-hairline)] bg-[var(--color-accent)] shadow-[var(--shadow-flat)]" />
+        <span className="absolute top-1/2 left-1/2 size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border border-hairline bg-accent shadow-flat" />
       </div>
     </motion.div>
   )
@@ -67,7 +67,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
     >
       <span className="h-3 w-2/3 rounded-full bg-surface-5 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--surface-muted)]/30" />
       <motion.span
-        className="h-7 w-0.5 rounded bg-[var(--color-accent)]"
+        className="h-7 w-0.5 rounded bg-accent"
         animate={reveal.reduced ? undefined : { opacity: [1, 0.2, 1] }}
         transition={{ duration: 1, repeat: Infinity }}
       />
@@ -85,8 +85,8 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
         <span
           key={i}
           className={clsx(
-            "h-6 rounded-full border border-[var(--border-hairline)] shadow-[var(--shadow-flat)]",
-            i % 2 === 0 ? "w-10 bg-white" : "w-14 bg-[var(--color-accent)]",
+            "h-6 rounded-full border border-hairline shadow-flat",
+            i % 2 === 0 ? "w-10 bg-white" : "w-14 bg-accent",
           )}
         />
       ))}
@@ -104,7 +104,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
       {[1, 2, 3, 4].map((n) => (
         <span
           key={n}
-          className="inline-flex h-8 min-w-8 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white px-2 text-sm font-bold tabular-nums text-answer-text shadow-[var(--shadow-flat)]"
+          className="inline-flex h-8 min-w-8 items-center justify-center rounded-theme border border-hairline bg-white px-2 text-sm font-bold tabular-nums text-answer-text shadow-flat"
         >
           {n}
         </span>

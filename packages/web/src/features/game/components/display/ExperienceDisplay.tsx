@@ -178,7 +178,7 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   const progressPct = total > 0 ? Math.round((answered / total) * 100) : 0
 
   const placeholder = (
-    <div className="display-stage flex h-full flex-col items-center justify-center gap-8 p-8 text-center text-[var(--game-fg)]">
+    <div className="display-stage flex h-full flex-col items-center justify-center gap-8 p-8 text-center text-game-fg">
       <div className="flex flex-col items-center gap-4">
         <p className="text-[3vh] font-semibold">{t("roundProgress.label")}</p>
         <div className="h-3 w-64 overflow-hidden rounded-full border border-hairline bg-surface">

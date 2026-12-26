@@ -37,13 +37,13 @@ const ImageSection = ({
   const imageStatusBadge = {
     off: {
       label: t("manager:ai.status.off"),
-      pill: "bg-[var(--surface-3)] text-[var(--ink-medium)]",
-      dot: "bg-[var(--ink-faint)]",
+      pill: "bg-surface-3 text-ink-medium",
+      dot: "bg-ink-faint",
     },
     ready: {
       label: t("manager:ai.status.ready"),
       pill: "bg-status-online-bg text-status-online-text",
-      dot: "bg-[var(--state-correct)]",
+      dot: "bg-state-correct",
     },
   }[imageStatus]
 
@@ -65,9 +65,9 @@ const ImageSection = ({
       <div className="space-y-6">
         {settings.image.providers.map((provider) => (
           <div key={provider.id}>
-            <p className="font-semibold text-[var(--ink)]">{provider.label}</p>
+            <p className="font-semibold text-ink">{provider.label}</p>
             {provider.baseUrl && (
-              <p className="break-all text-sm text-[var(--ink-subtle)]">
+              <p className="break-all text-sm text-ink-subtle">
                 {provider.baseUrl}
               </p>
             )}

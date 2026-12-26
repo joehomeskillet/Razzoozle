@@ -32,7 +32,7 @@ const SelectAllControl = ({
         data-testid={dataTestId}
       />
       <span
-        className="ml-auto text-sm tabular-nums text-[var(--ink-subtle)]"
+        className="ml-auto text-sm tabular-nums text-ink-subtle"
         aria-live="polite"
       >
         {t("manager:bulk.selectedOfTotal", { selected: selectedCount, total: totalCount })}
