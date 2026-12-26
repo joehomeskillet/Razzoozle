@@ -12,6 +12,7 @@ import { act } from "react"
 import { createInstance, type TFunction } from "i18next"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
+import toast from "react-hot-toast"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EVENTS } from "@razzoozle/common/constants"
@@ -825,7 +826,7 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
       useAnswerStore.getState().reset()
     })
 
-    const reconnectInto = (name: Status, data: unknown) =>
+    const reconnectInto = (name: Status, data: unknown, flowerBattleVote?: unknown) =>
       handlerFor(EVENTS.PLAYER.SUCCESS_RECONNECT)({
         gameId: "game-a",
         player: { username: "Ada", points: 0 },
@@ -833,7 +834,20 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
         currentQuestion: { current: 2, total: 9 },
         alreadyAnswered: false,
         flowerBattlePlayerStatus: makeFlowerStatus({ teamId: "blue" }),
+        flowerBattleVote,
       })
+
+    it("confirms the child's own vote without asking them to submit again", () => {
+      vi.mocked(toast.success).mockClear()
+      reconnectInto(STATUS.WAIT, closed)
+      expect(toast.success).not.toHaveBeenCalled()
+      reconnectInto(STATUS.WAIT, closed, { powerup: "acid_rain" })
+      expect(vi.mocked(toast.success).mock.lastCall?.[0]).toContain("options.acid_rain.name")
+      reconnectInto(STATUS.WAIT, closed, { targetTeam: "red" })
+      expect(vi.mocked(toast.success).mock.lastCall?.[0]).toContain("teams.red")
+      expect(playerStore.receiveFlowerBattlePowerupOffered).not.toHaveBeenCalled()
+      expect(playerStore.receiveFlowerBattlePowerupSelected).not.toHaveBeenCalled()
+    })
 
     it.each([
       [STATUS.SHOW_PREPARED, {}, { offer, selection: null }],
