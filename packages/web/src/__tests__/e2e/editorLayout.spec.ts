@@ -981,6 +981,8 @@ test("a decimal comma counts in the maths fields", async ({ page }) => {
   await expect(slides(page).first()).toContainText("-0.75 ± 0.1")
 })
 
+const answerTime = (page: Page) => page.locator('aside input[type=number][max="120"]')
+
 test("the wheel scrolls and leaves numbers as they are", async ({ page }) => {
   await openFixture(page, laptop, "renderShell", { subject: TITLE, questions: [{ ...slider, step: 1 }] })
   const fields = page.locator("input[type=number]")
@@ -992,8 +994,30 @@ test("the wheel scrolls and leaves numbers as they are", async ({ page }) => {
     await page.mouse.wheel(0, 120)
     await page.mouse.wheel(0, 120)
     await expect(field).toHaveValue(before)
-    await expect(field).not.toBeFocused()
+    await expect(field).toBeFocused()
   }
+  // Leaving the field would turn a value that is still wrong into the maximum.
+  const seconds = answerTime(page)
+  await seconds.click()
+  await page.keyboard.press("ControlOrMeta+a")
+  await page.keyboard.type("999")
+  await page.mouse.wheel(0, 120)
+  await page.mouse.wheel(0, 120)
+  await expect(seconds).toHaveValue("999")
+  await expect(seconds).toBeFocused()
+  await page.keyboard.press("Backspace")
+  await expect(seconds).toHaveValue("99")
+})
+
+test("the page scrolls under a focused number field", async ({ page }) => {
+  await openFixture(page, { width: 390, height: 500 }, "renderShell", { subject: TITLE, questions: [{ ...slider, step: 1 }] })
+  const seconds = answerTime(page)
+  await seconds.click()
+  const { y } = await box(seconds)
+  await page.mouse.wheel(0, -120)
+  await expect.poll(async () => (await box(seconds)).y).toBeGreaterThan(y + 50)
+  await expect(seconds).toHaveValue(String(slider.time))
+  await expect(seconds).toBeFocused()
 })
 
 for (const [type, add, field] of [
@@ -1677,6 +1701,27 @@ for (const { name, question, message, field, fix } of fieldCases) {
     })
   }
 }
+
+test("saving a pair without a right option turns the note at its options into the message", async ({ page }) => {
+  await openFixture(page, { width: 390, height: 844 }, "renderShell", { subject: TITLE, questions: [{ ...base, type: "matching", leftItems: [
+    { label: "Hund", options: ["Welpe", "Kätzchen"], correctIndex: 0 },
+    { label: "Katze", options: ["Welpe", "Kätzchen"], correctIndex: -1 },
+  ] }] })
+  await saveButton(page).click()
+  const option = page.getByTestId("matching-item-1-correct-0")
+  await expect(option).toBeFocused()
+  await expect(option).toHaveAccessibleDescription("Markiere eine Antwort als richtig.")
+  // Each pair has its note, and none stands above the question as well.
+  const notes = page.getByText("Markiere eine Antwort als richtig.").filter({ visible: true })
+  await expect(notes).toHaveCount(2)
+  const color = (index: number) => notes.nth(index).evaluate((el) => getComputedStyle(el).color)
+  await expect.poll(() => color(1)).not.toBe(await color(0))
+  await expect(notes.nth(1)).toBeInViewport({ ratio: 1 })
+  await shoot(page, "field-missing-pair-option-390x844")
+
+  await page.getByTestId("matching-item-1-correct-1").check()
+  await expect.poll(() => color(1)).toBe(await color(0))
+})
 
 // Hidden labels made the whole editor scrollable, and moving to the mistake took the header along.
 for (const viewport of [{ width: 1366, height: 768 }, { width: 1280, height: 720 }, { width: 1024, height: 768 }]) {
