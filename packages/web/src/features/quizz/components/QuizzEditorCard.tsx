@@ -122,6 +122,11 @@ const QuizzEditorCard = ({
         aria-label={t("quizz:slideLabel", { index: index + 1 })}
         aria-describedby={descriptionId}
         onClick={onClick}
+        onMouseDown={(e) => {
+          // Moving the focus folds the actions of the last card. The list would then
+          // slide away under the pointer and the click of a multi-selection be lost.
+          if (e.ctrlKey || e.metaKey || e.shiftKey) e.preventDefault()
+        }}
         onKeyDown={handleKeyDown}
         className={clsx(
           "relative flex h-17 cursor-pointer flex-col justify-center rounded-lg px-2 py-1 transition-colors duration-150",
