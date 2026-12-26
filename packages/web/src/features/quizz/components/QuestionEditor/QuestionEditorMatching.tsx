@@ -57,7 +57,7 @@ const QuestionEditorMatching = () => {
         <div key={i} className="flex flex-col gap-2 rounded-lg border border-line p-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-semibold text-ink-muted">
-              #{i + 1}
+              {t("quizz:matching.groupLegend", { index: i + 1 })}
             </span>
             <button
               type="button"
@@ -75,9 +75,7 @@ const QuestionEditorMatching = () => {
             type="text"
             value={item.label}
             onChange={(e) => setItem(i, { ...item, label: e.target.value })}
-            placeholder={t("quizz:matching.labelPlaceholder", {
-              defaultValue: "Left label",
-            })}
+            placeholder={t("quizz:matching.labelPlaceholder")}
             className="min-h-11 min-w-0 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             data-testid={`matching-label-${i}`}
           />

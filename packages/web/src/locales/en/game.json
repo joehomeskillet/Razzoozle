@@ -1116,13 +1116,13 @@
     "low": "Guessed"
   },
   "microLesson": {
-    "slideCounter": "Slide {{current}} of {{total}}",
-    "goToSlide": "Go to slide {{index}}",
+    "slideCounter": "Section {{current}} of {{total}}",
+    "goToSlide": "Go to section {{index}}",
     "prev": "Back",
     "next": "Next",
-    "complete": "Finish lesson",
-    "done": "Lesson complete!",
-    "notCompleted": "Lesson not finished"
+    "complete": "Finish study note",
+    "done": "Study note read",
+    "notCompleted": "Study note not finished"
   },
   "lobby": {
     "showAll": "Show all",

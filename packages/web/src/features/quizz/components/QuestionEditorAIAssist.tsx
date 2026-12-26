@@ -224,7 +224,7 @@ const QuestionEditorAIAssist = () => {
     useCallback(
       (message: string) => {
         finishRequest()
-        toast.error(t(message))
+        toast.error(t(message === "errors:ai.notConfigured" ? "manager:ai.generate.notConfigured" : message))
       },
       [finishRequest, t],
     ),
@@ -372,10 +372,7 @@ const QuestionEditorAIAssist = () => {
                 role="tooltip"
                 className="pointer-events-none absolute top-full right-0 z-20 mt-1 w-60 rounded-lg bg-[var(--ink)] px-3 py-2 text-xs leading-relaxed text-[var(--surface)] opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
               >
-                {t("manager:ai.generate.help.text", {
-                  defaultValue:
-                    "„Frage aus Thema“ erzeugt eine komplette Frage mit Antworten. „Distraktoren“ füllt leere Antwortfelder mit plausiblen falschen Optionen. Du siehst immer zuerst eine Vorschau und entscheidest mit „Übernehmen“ oder „Verwerfen“.",
-                })}
+                {t("manager:ai.generate.help.text")}
               </span>
             </span>
           </div>
@@ -410,7 +407,6 @@ const QuestionEditorAIAssist = () => {
                 className="block text-xs font-medium text-[var(--ink-medium)]"
               >
                 {t("manager:ai.generate.distractorsCountValue", {
-                  defaultValue: "Antworten: {{count}}",
                   count: distractorsCount,
                 })}
               </label>
@@ -423,7 +419,6 @@ const QuestionEditorAIAssist = () => {
                   step={1}
                   value={distractorsCount}
                   aria-valuetext={t("manager:ai.generate.distractorsCountValue", {
-                    defaultValue: "Antworten: {{count}}",
                     count: distractorsCount,
                   })}
                   onChange={(event) =>
@@ -468,17 +463,13 @@ const QuestionEditorAIAssist = () => {
               className="space-y-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-2)] p-3"
             >
               <p className="text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase">
-                {t("manager:ai.generate.preview.label", {
-                  defaultValue: "Vorschau",
-                })}
+                {t("manager:ai.generate.preview.label")}
               </p>
 
               {pendingResult.kind === "question" ? (
                 <p className="text-sm font-medium break-words text-[var(--ink)]">
                   {pendingResult.question.question?.trim() ||
-                    t("manager:ai.generate.preview.noQuestion", {
-                      defaultValue: "(Keine Fragestellung)",
-                    })}
+                    t("manager:ai.generate.preview.noQuestion")}
                 </p>
               ) : null}
 
@@ -499,9 +490,7 @@ const QuestionEditorAIAssist = () => {
                       </span>
                       <span className="min-w-0">
                         {answer?.trim() ||
-                          t("manager:ai.generate.preview.emptyAnswer", {
-                            defaultValue: "(leer)",
-                          })}
+                          t("manager:ai.generate.preview.emptyAnswer")}
                       </span>
                     </li>
                   ))}
@@ -517,9 +506,7 @@ const QuestionEditorAIAssist = () => {
               <div className="flex flex-col gap-2 pt-1 sm:flex-row">
                 {!typeChanged && (
                   <Button type="button" size="sm" onClick={applyPending}>
-                    {t("manager:ai.generate.preview.apply", {
-                      defaultValue: "Übernehmen",
-                    })}
+                    {t("manager:ai.generate.preview.apply")}
                   </Button>
                 )}
                 <Button
@@ -528,9 +515,7 @@ const QuestionEditorAIAssist = () => {
                   size="sm"
                   onClick={discardPending}
                 >
-                  {t("manager:ai.generate.preview.discard", {
-                    defaultValue: "Verwerfen",
-                  })}
+                  {t("manager:ai.generate.preview.discard")}
                 </Button>
               </div>
             </motion.div>

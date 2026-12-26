@@ -52,7 +52,7 @@ async function selectType(page: Page, typeLabel: string) {
     .catch(() => false)
 
   if (dialogVisible) {
-    const confirmBtn = dialog.getByRole("button").filter({ hasText: "Wechsel bestätigen" }).first()
+    const confirmBtn = dialog.getByRole("button").filter({ hasText: "Typ wechseln" }).first()
     await confirmBtn.click()
     await expect(dialog).not.toBeVisible({ timeout: 5_000 })
   }
@@ -65,7 +65,7 @@ async function selectType(page: Page, typeLabel: string) {
 }
 
 async function selectSlide(page: Page, slideNum: number) {
-  const slideBtn = page.locator(`[role="button"][aria-label="Folie ${slideNum}"]`).first()
+  const slideBtn = page.locator(`[role="button"][aria-label="Frage ${slideNum}"]`).first()
   await slideBtn.click()
   await page.waitForLoadState("networkidle")
 }
@@ -228,7 +228,7 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
       const dialog = page.getByRole("alertdialog")
       await expect(dialog).toBeVisible({ timeout: 10_000 })
 
-      const confirmBtn = dialog.getByRole("button", { name: "Wechsel bestätigen" }).first()
+      const confirmBtn = dialog.getByRole("button", { name: "Typ wechseln" }).first()
       await confirmBtn.click()
       await expect(dialog).not.toBeVisible({ timeout: 5_000 })
 
@@ -261,14 +261,14 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     await page.goto("/manager/quizz")
     await page.locator("#quizz-subject-input").fill(subject)
 
-    await selectType(page, "Slider (Zahl)")
+    await selectType(page, "Zahl schätzen")
     await fillQuestionText(page, "Rate 0–10")
 
-    const minInput = page.getByLabel(/min|minimum/i)
+    const minInput = page.getByLabel("Kleinster Wert", { exact: true })
     await expect(minInput).toBeVisible({ timeout: 10_000 })
     await minInput.fill("0")
-    await page.getByLabel(/max|maximum/i).fill("100")
-    await page.getByLabel(/richtig|correct|answer/i).fill("50")
+    await page.getByLabel("Grösster Wert", { exact: true }).fill("100")
+    await page.getByLabel("Richtige Zahl", { exact: true }).fill("50")
 
     await saveQuiz(page)
 
@@ -280,9 +280,9 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
 
     await hardReload(page)
 
-    await expect(page.getByLabel(/min|minimum/i)).toHaveValue("0")
-    await expect(page.getByLabel(/max|maximum/i)).toHaveValue("100")
-    await expect(page.getByLabel(/richtig|correct|answer/i)).toHaveValue("50")
+    await expect(page.getByLabel("Kleinster Wert", { exact: true })).toHaveValue("0")
+    await expect(page.getByLabel("Grösster Wert", { exact: true })).toHaveValue("100")
+    await expect(page.getByLabel("Richtige Zahl", { exact: true })).toHaveValue("50")
 
     await page.goto("/manager/config/quiz")
     const b = page.getByLabel(new RegExp(`${escapeRegExp(subject)}.*bearbeiten`))

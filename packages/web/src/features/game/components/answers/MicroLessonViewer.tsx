@@ -84,7 +84,6 @@ export function MicroLessonViewer({
         <div ref={headerRef} className="flex scroll-mt-6 items-center justify-between border-b border-[var(--border-hairline)] pb-4">
           <span className="text-sm font-semibold text-[color:var(--game-fg)]/70">
             {t("game:microLesson.slideCounter", {
-              defaultValue: "Folie {{current}} von {{total}}",
               current: currentIndex + 1,
               total: slides.length,
             })}
@@ -99,7 +98,6 @@ export function MicroLessonViewer({
                 onClick={() => setCurrentIndex(idx)}
                 className="flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-colors duration-150 enabled:hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 aria-label={t("game:microLesson.goToSlide", {
-                  defaultValue: "Zu Folie {{index}} wechseln",
                   index: idx + 1,
                 })}
               >
@@ -182,7 +180,7 @@ export function MicroLessonViewer({
             {isLast ? (
               <>
                 <CheckCircle className="mr-1 h-4 w-4" />
-                {t("game:microLesson.complete", { defaultValue: "Lektion abschliessen" })}
+                {t("game:microLesson.complete")}
               </>
             ) : (
               <>

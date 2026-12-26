@@ -1,6 +1,6 @@
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import clsx from "clsx"
-import { Minus, Plus } from "lucide-react"
+import { Minus } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -64,7 +64,7 @@ const QuestionEditorAcceptedAnswers = () => {
 
   return (
     <div className="z-10 flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-semibold text-[var(--ink-muted)]">
           {t("quizz:typeAnswer.acceptedAnswersLabel")}
         </span>
@@ -74,9 +74,9 @@ const QuestionEditorAcceptedAnswers = () => {
           disabled={acceptedAnswers.length >= 20}
           aria-label={t("quizz:typeAnswer.addAcceptedAnswer")}
           aria-describedby={acceptedAnswers.length < 1 ? minErrorId : undefined}
-          className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-4)] text-[var(--ink-medium)] transition-colors enabled:hover:bg-surface-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex min-h-11 items-center justify-center rounded-lg bg-surface-4 px-3 py-2 text-sm font-semibold text-ink-medium transition-colors enabled:hover:bg-surface-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <Plus className="size-5" />
+          {t("quizz:typeAnswer.addAcceptedAnswer")}
         </button>
       </div>
 

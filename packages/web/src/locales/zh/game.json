@@ -1112,13 +1112,13 @@
     "low": "随便猜的"
   },
   "microLesson": {
-    "slideCounter": "第 {{current}} 张，共 {{total}} 张",
-    "goToSlide": "转到第 {{index}} 张",
+    "slideCounter": "第 {{current}} 节，共 {{total}} 节",
+    "goToSlide": "转到第 {{index}} 节",
     "prev": "上一张",
     "next": "下一张",
-    "complete": "完成课程",
-    "done": "课程完成！",
-    "notCompleted": "未完成课程"
+    "complete": "完成学习笔记",
+    "done": "已阅读学习笔记",
+    "notCompleted": "学习笔记未完成"
   },
   "lobby": {
     "showAll": "显示全部",

@@ -44,7 +44,7 @@ vi.mock("@razzoozle/web/features/quizz/components/MediaPickerModal", () => ({
 }))
 
 const { MANAGER } = EVENTS
-const GENERATE = "quizz:question.media.aiGenerate"
+const GENERATE = "quizz:question.media.generateImage"
 const input = (placeholder: string) =>
   find((p) => p.placeholder === placeholder)
 const type = (placeholder: string, value: string) =>
@@ -254,7 +254,7 @@ describe("generated and uploaded images", () => {
     const savedFilename = `${filename.slice(0, -4)}-11112222.webp`
     const url = `/media/questions/${savedFilename}`
 
-    click(button("common:delete"))
+    click(button("quizz:question.media.removeImage"))
     fire(EVENTS.MEDIA.UPLOAD_SUCCESS)
     fire(EVENTS.MEDIA.DATA, [
       { filename: savedFilename, url, category: "questions", type: "image" },
@@ -268,7 +268,7 @@ describe("generated and uploaded images", () => {
 })
 
 it.each([
-  [GENERATE, "quizz:question.media.aiGenerate"],
+  [GENERATE, "quizz:question.media.generateImage"],
   ["quizz:question.media.enhanceButton", "quizz:question.media.enhancing"],
 ])("shows a running AI request (%s) again after a look at another slide", (start, running) => {
   mountEditor(<QuestionEditorMedia />, [choice("A"), choice("B")])
@@ -339,7 +339,7 @@ describe("media URL", () => {
     expect(editor.currentQuestion.media).toEqual({ url: "https://example.org/a" })
     expect(input("quizz:question.mediaUrlPlaceholder").value).toBe("")
 
-    click(button("common:delete"))
+    click(button("quizz:question.media.removeMedia"))
     expect(editor.currentQuestion.media).toBeUndefined()
     expect(editor.currentQuestion.mediaUrlDraft).toBeUndefined()
   })
@@ -373,7 +373,7 @@ describe("broken media and rejected URL", () => {
     expect(alerts()).toHaveLength(1)
     expect(shows("/media/gone.webp")).toBe(false)
     // The way out stays.
-    expect(button("common:delete")).toBeDefined()
+    expect(button("quizz:question.media.removeImage")).toBeDefined()
 
     perform(() => editor.updateQuestion(0, image("/media/ok.webp")))
 

@@ -36,7 +36,7 @@ async function fillSentence(page: Page) {
   await chooseType(page, "Satzbau")
   await questionField(page).fill("Welcher Satz ist richtig?")
   await sentenceField(page).fill("Der Hund rennt.")
-  await button(page, "Automatisch erzeugen").click()
+  await button(page, "In Bausteine teilen").click()
   await expect(
     page.getByPlaceholder("Baustein", { exact: true }).first(),
   ).toHaveValue("Der")
@@ -310,7 +310,7 @@ test("08 a missing quiz link offers a way back", async ({
     page.getByText(/^(Quiz nicht gefunden|Kein Quiz gefunden)\.?$/),
   ).toBeVisible()
   const backName =
-    /^(Zurück(?: (?:zur Quizliste|zu den Quizzen|zur Übersicht))?|Beenden)$/
+    /^(Zurück(?: (?:zur Quizliste|zu den Quizzen|zur Übersicht))?|Schliessen)$/
   await page
     .getByRole("link", { name: backName })
     .or(page.getByRole("button", { name: backName }))
@@ -333,6 +333,7 @@ test("09 deleting one slide keeps the other selected questions", async ({
   await expect(slide(page, 2)).toHaveAttribute("aria-pressed", "true")
   await expect(slide(page, 4)).toHaveAttribute("aria-pressed", "true")
   await button(page, "Frage löschen").first().click()
+  await expect(page.getByRole("alertdialog")).toContainText("Frage 1 «Einzeln löschen» löschen?")
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Löschen", exact: true })
@@ -350,12 +351,12 @@ test("10 catalog picker loads a known entry", async ({ page, fixture }) => {
   await fillChoice(page, catalogPrompt)
   await button(page, "Antwort entfernen").click()
   await button(page, "Antwort entfernen").click()
-  await button(page, "In Katalog speichern").click()
+  await button(page, "Frage 1 in Katalog speichern").click()
   trackCatalogEntry()
   await expect(
     page.getByText("Frage im Katalog gespeichert", { exact: true }),
   ).toBeVisible()
-  await button(page, "Beenden").click()
+  await button(page, "Schliessen").click()
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Verwerfen", exact: true })
@@ -364,7 +365,7 @@ test("10 catalog picker loads a known entry", async ({ page, fixture }) => {
   await expect(panel.getByText(catalogPrompt, { exact: true })).toBeVisible()
 
   await newQuiz(page, title)
-  await button(page, "Aus Katalog einfügen").click()
+  await button(page, "Aus Katalog").click()
   const picker = page.getByRole("dialog", {
     name: "Frage aus Katalog wählen",
     exact: true,
@@ -374,7 +375,7 @@ test("10 catalog picker loads a known entry", async ({ page, fixture }) => {
     .fill(catalogPrompt)
   await expect(picker.getByText(catalogPrompt, { exact: true })).toBeVisible()
   await picker
-    .getByRole("button", { name: "Aus Katalog einfügen", exact: true })
+    .getByRole("button", { name: "Einfügen", exact: true })
     .click()
   await expect(picker).toBeHidden()
   await expect(questionField(page)).toHaveValue(catalogPrompt)
@@ -429,7 +430,7 @@ test("11 vocabulary generation leaves the following question intact", async ({
   await page.getByPlaceholder("Wort", { exact: true }).fill("Hund")
   await page.getByPlaceholder("Übersetzung", { exact: true }).fill("dog")
   await button(page, "Fragen erstellen").click()
-  const slides = page.getByRole("button", { name: /^Folie \d+$/ })
+  const slides = page.getByRole("button", { name: /^Frage \d+$/ })
   await expect(slides.filter({ hasText: "Hund" })).toHaveCount(1)
   const following = slides.filter({ hasText: "Nachfolgende Frage" })
   await expect(following).toHaveCount(1)
@@ -442,13 +443,13 @@ test("12 solo accepts the correct half-step slider answer", async ({
   fixture: { title },
 }) => {
   await newQuiz(page, title)
-  await chooseType(page, "Slider (Zahl)")
+  await chooseType(page, "Zahl schätzen")
   await questionField(page).fill("Welche Zahl liegt zwischen 1 und 2?")
   for (const [name, value] of Object.entries({
-    Min: "0",
-    Max: "4",
-    Richtig: "1.5",
-    Schritt: "0.5",
+    "Kleinster Wert": "0",
+    "Grösster Wert": "4",
+    "Richtige Zahl": "1.5",
+    Schrittweite: "0.5",
   })) {
     await page.getByRole("spinbutton", { name, exact: true }).fill(value)
   }

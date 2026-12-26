@@ -154,6 +154,7 @@ export const QuestionEditorMediaView = ({
       {questionMedia?.type && (
         <MediaEditPanel
           busy={busy}
+          mediaType={questionMedia.type}
           canEditImage={canEditImage}
           editPrompt={editPrompt}
           setEditPrompt={setEditPrompt}

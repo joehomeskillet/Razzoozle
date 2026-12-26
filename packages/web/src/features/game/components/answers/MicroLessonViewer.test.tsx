@@ -2,12 +2,14 @@ import { act } from "react"
 import { cleanup, find, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { describe, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
+import gameDe from "@razzoozle/web/locales/de/game.json"
 import { MicroLessonViewer } from "./MicroLessonViewer"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, options?: { defaultValue?: string; current?: number; total?: number; index?: number }) => {
-      let str = options?.defaultValue ?? key
+      const label = key.replace("game:microLesson.", "") as keyof typeof gameDe.microLesson
+      let str = gameDe.microLesson[label] ?? options?.defaultValue ?? key
       if (options?.current) str = str.replace("{{current}}", String(options.current))
       if (options?.total) str = str.replace("{{total}}", String(options.total))
       if (options?.index) str = str.replace("{{index}}", String(options.index))
@@ -29,7 +31,7 @@ describe("MicroLessonViewer Component (Issue #470 / SDD #470)", () => {
 
     expect(html).toContain("Einführung in Antigravity")
     expect(html).toContain("Antigravity ist das neue Agentic Platform System.")
-    expect(html).toContain("Folie 1 von 2")
+    expect(html).toContain("Abschnitt 1 von 2")
   })
 
   it("formats each line while preserving numbered and bulleted prefixes", () => {
@@ -80,7 +82,7 @@ describe("MicroLessonViewer Component (Issue #470 / SDD #470)", () => {
 
   it.each([false, true])("sets disabled=%s on every slide button", (disabled) => {
     const html = renderToStaticMarkup(<MicroLessonViewer slides={sampleSlides} disabled={disabled} />)
-    const dots = html.match(/<button[^>]*aria-label="Zu Folie [12] wechseln"[^>]*>/g) ?? []
+    const dots = html.match(/<button[^>]*aria-label="Zu Abschnitt [12] wechseln"[^>]*>/g) ?? []
     expect(dots).toHaveLength(sampleSlides.length)
     for (const dot of dots) expect(dot.includes('disabled=""')).toBe(disabled)
   })
@@ -93,7 +95,7 @@ describe("MicroLessonViewer Component (Issue #470 / SDD #470)", () => {
     expect(html).toContain("Einführung in Antigravity")
     expect(html).not.toContain('data-testid="microlesson-dots"')
     expect(html).not.toContain('data-testid="microlesson-prev"')
-    expect(html).not.toContain("Folie 1 von 1")
+    expect(html).not.toContain("Abschnitt 1 von 1")
   })
 
   it("disables prev button on first slide", () => {

@@ -46,12 +46,10 @@ const ConfigNumberInput = ({
 
   const hint = belowMin
     ? t("quizz:question.config.rangeMin", {
-        defaultValue: "Mindestens {{min}} Sekunden.",
         min,
       })
     : aboveMax
       ? t("quizz:question.config.rangeMax", {
-          defaultValue: "Höchstens {{max}} Sekunden.",
           max,
         })
       : notInteger

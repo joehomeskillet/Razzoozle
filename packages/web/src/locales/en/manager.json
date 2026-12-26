@@ -47,7 +47,7 @@
   "mediaPicker": {
     "title": "Choose from library",
     "search": "Search",
-    "searchPlaceholder": "Search images …",
+    "searchPlaceholder": "Search images…",
     "empty": "No images in the library yet. Upload some in the Media tab.",
     "noResults": "No matching images found.",
     "openButton": "From library"
@@ -55,7 +55,7 @@
   "quizz": {
     "create": "Create Quiz",
     "delete": "Delete quiz",
-    "deleteConfirm": "Are you sure you want to delete \"{{name}}\"? This action cannot be undone.",
+    "deleteConfirm": "Are you sure you want to delete “{{name}}”? This action cannot be undone.",
     "deleted": "Quiz deleted",
     "duplicate": "Duplicate “{{name}}”",
     "duplicated": "Quiz duplicated",
@@ -81,7 +81,7 @@
     "showArchived": "Show archive",
     "hideArchived": "Hide archive",
     "search": "Search quizzes",
-    "searchPlaceholder": "Search by topic …",
+    "searchPlaceholder": "Search quizzes…",
     "sort": "Sort",
     "sortNameAsc": "Name A–Z",
     "sortCountDesc": "Most questions",
@@ -115,9 +115,12 @@
       "unclosedQuote": "A quotation mark is never closed. Nothing was read from here on.",
       "textAfterQuote": "There is more text after a closing quotation mark.",
       "extraColumns": "This row has more fields than the header.",
-      "invalidCorrectIndex": "correctIndex must point to a filled-in answer. Only filled-in answers are counted, starting at 0.",
-      "invalidField": "Invalid value in “{{field}}”."
-    }
+      "invalidCorrectIndex": "Column correctIndex: the number of the correct answer, starting at 0. Only filled answers count.",
+      "invalidField": "Invalid value in “{{field}}”.",
+      "sampleFile": "Sample file"
+    },
+    "importPreviewTitle": "Import preview",
+    "sortLastEdited": "Last edited"
   },
   "result": {
     "delete": "Delete result",
@@ -354,11 +357,11 @@
     "addManual": "Create new question",
     "saveToCatalog": "Save to catalog",
     "saved": "Question saved to catalog",
-    "insert": "Insert from catalog",
+    "insert": "Insert",
     "insertTitle": "Pick a question from the catalog",
     "insertSuccess": "Question inserted",
     "delete": "Remove from catalog",
-    "deleteConfirm": "Remove the question \"{{name}}\" from the catalog?",
+    "deleteConfirm": "Remove the question “{{name}}” from the catalog?",
     "deleted": "Question removed",
     "edit": "Edit",
     "view": "View",
@@ -366,7 +369,7 @@
     "tags": "Tags",
     "tagsPlaceholder": "e.g. geography, easy",
     "search": "Search",
-    "searchPlaceholder": "Search the catalog …",
+    "searchPlaceholder": "Search the catalog…",
     "noResults": "No matching questions",
     "noResultsHint": "Adjust your search or filters.",
     "count": "{{count}} question",
@@ -385,9 +388,9 @@
       "all": "All",
       "label": "Visibility"
     },
-    "selectEntry": "Select \"{{name}}\"",
-    "editEntry": "Edit \"{{name}}\"",
-    "viewEntry": "View \"{{name}}\"",
+    "selectEntry": "Select “{{name}}”",
+    "editEntry": "Edit “{{name}}”",
+    "viewEntry": "View “{{name}}”",
     "locked": "Only your own questions can be changed.",
     "bulkSelected": "{{count}} selected",
     "bulkDelete": "Delete",
@@ -395,7 +398,9 @@
     "bulkDeleteConfirm_one": "{{count}} selected question will be permanently removed from the catalog.",
     "bulkDeleteConfirm_other": "{{count}} selected questions will be permanently removed from the catalog.",
     "savedCount": "{{count}} questions saved to the catalog",
-    "discardDescription": "Your changes to this question will be lost."
+    "discardDescription": "Your changes to this question will be lost.",
+    "openPicker": "From catalog",
+    "saveQuestionToCatalog": "Save question {{index}} to catalog"
   },
   "ai": {
     "title": "AI settings",
@@ -438,11 +443,11 @@
     "save": "Save",
     "saved": "AI settings saved",
     "generate": {
-      "title": "Create question with AI",
+      "title": "AI help for this question",
       "topic": "Topic",
       "topicPlaceholder": "e.g. Swiss geography",
-      "fromTopic": "Question from topic",
-      "distractors": "Suggest answers",
+      "fromTopic": "Suggest a full question",
+      "distractors": "Suggest wrong answers",
       "quiz": "Generate quiz",
       "quizTitle": "Generate quiz from topic",
       "generating": "Generating…",
@@ -450,12 +455,12 @@
       "applied": "Applied",
       "quizCreated": "Quiz created",
       "quizDraft": "Draft opened in the editor. Mark the missing correct answers.",
-      "notConfigured": "No text provider configured. Set up the AI first.",
+      "notConfigured": "AI for questions isn’t set up yet.",
       "openInEditor": "Open in editor",
       "countValue": "Questions: {{count}}",
       "help": {
         "aria": "Help with the AI features",
-        "text": "“Question from topic” creates a complete question with answers. “Distractors” fills empty answer fields with plausible wrong options. You always see a preview first and decide with “Apply” or “Discard”."
+        "text": "You review each suggestion before it is applied."
       },
       "preview": {
         "label": "Preview",
@@ -465,7 +470,11 @@
         "discard": "Discard",
         "typeChanged": "The question type has changed since. Discard the suggestion and generate it again."
       },
-      "distractorsCountValue": "Answers: {{count}}"
+      "configure": "Set up AI",
+      "distractorsCountValue_one": "{{count}} wrong answer",
+      "distractorsCountValue_other": "{{count}} wrong answers",
+      "freeSlots_one": "{{count}} slot available",
+      "freeSlots_other": "{{count}} slots available"
     },
     "privacy": {
       "local": "Local model on your server. Your inputs never leave the server.",
@@ -1298,7 +1307,7 @@
     "draft": "Draft",
     "open": "From Template",
     "dialogTitle": "Choose Template",
-    "searchPlaceholder": "Search templates …",
+    "searchPlaceholder": "Search templates…",
     "allCategories": "All",
     "categoryCustom": "Custom",
     "questionCount_one": "{{count}} question",
@@ -1312,7 +1321,7 @@
     "loadError": "Could not load templates.",
     "edit": "Edit",
     "delete": "Delete",
-    "create": "New Template",
+    "create": "Create your own template",
     "saveAsTemplate": "Save as Template",
     "form": {
       "rename": "Rename template",
@@ -1335,7 +1344,8 @@
     "deleted": "Template deleted",
     "createError": "Could not create template.",
     "saveError": "Could not save template.",
-    "deleteError": "Could not delete template."
+    "deleteError": "Could not delete template.",
+    "quizTitle": "Quiz title"
   },
   "balanceTeams": "Balance teams",
   "startWarning": {

@@ -1116,13 +1116,13 @@
     "low": "Al azar"
   },
   "microLesson": {
-    "slideCounter": "Diapositiva {{current}} de {{total}}",
-    "goToSlide": "Ir a la diapositiva {{index}}",
+    "slideCounter": "Sección {{current}} de {{total}}",
+    "goToSlide": "Ir a la sección {{index}}",
     "prev": "Atrás",
     "next": "Siguiente",
-    "complete": "Terminar la lección",
-    "done": "¡Lección completada!",
-    "notCompleted": "Lección sin terminar"
+    "complete": "Terminar la nota de estudio",
+    "done": "Nota de estudio leída",
+    "notCompleted": "Nota de estudio sin terminar"
   },
   "lobby": {
     "showAll": "Ver todos",
