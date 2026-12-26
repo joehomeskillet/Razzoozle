@@ -59,13 +59,15 @@ pub async fn get_submissions_full(
 
 /// Load submissions from the database.
 /// Returns a vector of serde_json objects with SubmissionMeta shape (or array of submission objects).
-/// Only a successful query can confirm an empty list.
+/// Without a database there are no submissions. A failed query preserves the last config.
 /// `me`: None = unfiltered (admin); Some(id) = only that owner's rows.
 pub async fn get_submissions(
     pool: &Option<PgPool>,
     me: Option<i64>,
 ) -> Option<Vec<serde_json::Value>> {
-    let pool = pool.as_ref()?;
+    let Some(pool) = pool else {
+        return Some(Vec::new());
+    };
 
     let rows: Vec<(
         String,
