@@ -25,13 +25,26 @@ const PIN_SYMBOLS = ["🐱", "🐶", "🐭", "🐹"]
 
 const socketHarness = vi.hoisted(() => {
   const handlers = new Map<string, Set<(message: unknown) => void>>()
+  const listeners = new Set<() => void>()
   return {
+    connected: true,
     emit: vi.fn(),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    setConnected(connected: boolean) {
+      this.connected = connected
+      for (const listener of listeners) listener()
+    },
     fire(event: string, message: unknown) {
       for (const cb of handlers.get(event) ?? []) cb(message)
     },
     reset() {
       handlers.clear()
+      this.connected = true
       this.emit.mockReset()
     },
     listen(event: string, cb: (message: unknown) => void) {
@@ -66,7 +79,10 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
   return {
     useSocket: () => ({
       socket: { emit: socketHarness.emit },
-      isConnected: true,
+      isConnected: React.useSyncExternalStore(
+        socketHarness.subscribe,
+        () => socketHarness.connected,
+      ),
       connect: () => undefined,
     }),
     useEvent: (event: string, callback: (message: unknown) => void) => {
@@ -607,6 +623,69 @@ function expectLinkedClassError(message: string) {
   expectAttemptKept()
   expect(toastError).not.toHaveBeenCalled()
 }
+
+describe("connection loss while joining", () => {
+  const drop = () => act(() => socketHarness.setConnected(false))
+  const restore = () => act(() => socketHarness.setConnected(true))
+  const byTestId = (id: string) => findNode(container!, (node) => node.getAttribute("data-testid") === id)!
+
+  it("keeps the name, holds back the login and allows an unconfirmed one again", () => {
+    vi.useFakeTimers()
+    try {
+      mount(<Username />)
+      typeName("Mias")
+      act(pressEnter)
+      drop()
+      act(pressEnter)
+      expect(socketHarness.emit).toHaveBeenCalledTimes(1)
+      expect(byTestId("join-submit").hasAttribute("disabled")).toBe(true)
+      expect(byTestId("join-submit").textContent).toBe(commonDe.reconnecting)
+      // The lost attempt must not end in an error of its own.
+      act(() => { vi.advanceTimersByTime(8000) })
+      expect(errorNode()).toBeNull()
+
+      restore()
+      expect(inputNode().value).toBe("Mias")
+      submit()
+      expect(socketHarness.emit).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("keeps the class list, the name and the emoji PIN", () => {
+    beginClassAttempt()
+    drop()
+    const button = byTestId("class-join-submit")
+    expect(button.hasAttribute("disabled")).toBe(true)
+    expect(button.textContent).toBe(commonDe.reconnecting)
+    restore()
+    expectAttemptKept()
+    submitClassJoin()
+    expect(socketHarness.emit).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps a typed PIN and joins with a linked one again", () => {
+    search.pin = "012345"
+    mount(<PlayerAuthPage />)
+    drop()
+    expect(byTestId("join-submit").textContent).toBe(commonDe.reconnecting)
+    restore()
+    expect(socketHarness.emit).toHaveBeenCalledTimes(2)
+    expect(socketHarness.emit).toHaveBeenLastCalledWith(EVENTS.PLAYER.JOIN, "012345")
+    act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound"))
+
+    act(() => {
+      reactHandler(byTestId("pin-input-digit-0"), "onPaste")({ preventDefault: vi.fn(), clipboardData: { getData: () => "987 654" } })
+    })
+    drop()
+    const form = findNode(container!, (node) => node.tagName === "FORM")!
+    act(() => reactHandler(form, "onSubmit")({ preventDefault: vi.fn() }))
+    restore()
+    expect(socketHarness.emit).toHaveBeenCalledTimes(2)
+    expect(byTestId("pin-input-digit-0").value).toBe("9")
+  })
+})
 
 describe("Username", () => {
   it("sends one login on repeated Enter and allows retry after a room response", () => {

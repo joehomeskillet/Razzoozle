@@ -31,6 +31,7 @@ const Room = () => {
   const { t } = useTranslation()
 
   const cleanPin = invitation.replace(/\s/gu, "")
+  const linkedPin = pin?.replace(/\s/gu, "")
   const invalid = error === "game:join.unknown" || error === "game:join.incomplete"
 
   const clearJoinTimeout = useCallback(() => {
@@ -61,7 +62,7 @@ const Room = () => {
 
   const handleJoin = (event?: FormEvent<HTMLFormElement | HTMLButtonElement>) => {
     event?.preventDefault()
-    if (isJoining) return
+    if (isJoining || !isConnected) return
     if (cleanPin.length !== PIN_LENGTH) {
       setError("game:join.incomplete")
       const missing = invitation.padEnd(PIN_LENGTH).indexOf(" ")
@@ -108,16 +109,24 @@ const Room = () => {
     setSelectAllSignal((count) => count + 1)
   })
 
+  // The answer to a request under way is lost with the connection. A linked PIN
+  // is sent again below, a typed one with the button.
   useEffect(() => {
-    if (!isConnected || !pin || hasJoinedRef.current) {
+    if (isConnected || timeoutRef.current === null) return
+    clearJoinTimeout()
+    setIsJoining(false)
+    if (cleanPin === linkedPin) hasJoinedRef.current = false
+  }, [isConnected, cleanPin, linkedPin, clearJoinTimeout])
+
+  useEffect(() => {
+    if (!isConnected || !linkedPin || hasJoinedRef.current) {
       return
     }
 
     hasJoinedRef.current = true
-    const code = pin.replace(/\s/gu, "")
-    if (/^\d{6}$/u.test(code)) setInvitation(code)
-    startJoin(code)
-  }, [pin, isConnected, startJoin])
+    if (/^\d{6}$/u.test(linkedPin)) setInvitation(linkedPin)
+    startJoin(linkedPin)
+  }, [linkedPin, isConnected, startJoin])
 
   useEffect(() => clearJoinTimeout, [clearJoinTimeout])
 
@@ -148,11 +157,11 @@ const Room = () => {
         type="submit"
         onClick={handleJoin}
         className="entry-send"
-        disabled={isJoining}
+        disabled={isJoining || !isConnected}
         aria-busy={isJoining}
         aria-live="polite"
       >
-        {isJoining ? (
+        {!isConnected ? t("common:reconnecting") : isJoining ? (
           <><Clock aria-hidden />{t("game:join.checking")}</>
         ) : (
           t("game:join.play")
