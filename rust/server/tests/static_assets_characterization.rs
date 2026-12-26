@@ -1,8 +1,7 @@
 //! Characterization test for static asset serving behavior.
 //!
 //! Documents the current behavior of path-traversal protection, MIME-type
-//! detection, and file-serving in both `assets.rs` and `static_files.rs`
-//! before refactoring into `safe_static_file` module (MOD-002).
+//! detection, and file-serving in `assets.rs` and `static_files.rs`.
 
 use axum::http::{header, HeaderMap, StatusCode};
 use std::fs;

@@ -98,10 +98,9 @@ describe("DEEP_SEA_SCENE_ASSET_URLS", () => {
     }
   })
 
-  it("declares minimal required aliases — one per category ensures essential groups load", () => {
+  it("declares the essential fish, coral and terrain aliases", () => {
     expect(DEEP_SEA_SCENE_REQUIRED_ALIASES).toEqual([
       "fish_flat_01",
-      "shark_pose_01",
       "coral_branch_orange",
       "rock_cluster",
     ])
@@ -141,7 +140,27 @@ describe("loadDeepSeaRasterTexture", () => {
 })
 
 describe("loadDeepSeaSceneAssets", () => {
-  it("loads every vendor PNG, marks complete, and hydrates the fish/shark/flora/terrain/decor groups", async () => {
+  it("is ready with only the essential fish, coral and terrain textures", async () => {
+    const essentialAliases = ["fish_flat_01", "coral_branch_orange", "rock_cluster"] as const
+    const essentialUrls = essentialAliases.map((alias) => DEEP_SEA_SCENE_ASSET_URLS[alias])
+    stubHappyPathDom()
+    vi.stubGlobal("Image", class extends ImageFake {
+      override set src(value: string) {
+        queueMicrotask(() => {
+          if (essentialUrls.includes(value)) this.onload?.()
+          else this.onerror?.()
+        })
+      }
+    })
+
+    const loaded = await loadDeepSeaSceneAssets()
+
+    expect(loaded.diagnostics.loadedAliases).toEqual(essentialAliases)
+    expect(loaded.complete).toBe(true)
+    loaded.release?.()
+  })
+
+  it("loads every vendor PNG, marks complete, and hydrates the fish/flora/terrain/decor groups", async () => {
     stubHappyPathDom()
     const loaded = await loadDeepSeaSceneAssets()
 
@@ -155,10 +174,7 @@ describe("loadDeepSeaSceneAssets", () => {
     // sprite. Splitting it into clipped frames is issue #1276.
     expect(loaded.fish.fish_flat_01).toBeDefined()
     expect(loaded.fish.fish_flat_14).toBeDefined()
-    expect(loaded.sharks.shark_pose_01).toBeDefined()
-    // shark_variant_sheet was a contact sheet and is gone; coral and kelp are
-    // separate groups now, so the kelp slots stop drawing coral.
-    expect(loaded.sharks.shark_variant_01).toBeDefined()
+    // Keep coral and kelp in separate groups so kelp slots draw kelp.
     expect(loaded.coral.coral_branch_crimson).toBeDefined()
     expect(loaded.kelp.kelp_blade_01).toBeDefined()
     expect(loaded.terrain.rock_cluster).toBeDefined()
@@ -173,7 +189,6 @@ describe("loadDeepSeaSceneAssets", () => {
 
     const groups = [
       loaded.fish,
-      loaded.sharks,
       loaded.coral,
       loaded.kelp,
       loaded.terrain,
@@ -198,7 +213,7 @@ describe("loadDeepSeaSceneAssets", () => {
     // Required aliases failed to load, so complete is false
     expect(loaded.complete).toBe(false)
     expect(loaded.fish).toEqual({})
-    expect(loaded.sharks).toEqual({})
+    expect(loaded.texturesByAlias).toEqual({})
   })
 
   it("releases only its own uncached textures once (idempotent)", async () => {

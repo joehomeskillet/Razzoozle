@@ -34,6 +34,7 @@ interface FinishedScreenProps {
 
 export interface RecapStats {
   correct: number
+  partial: number
   wrong: number
   missed: number
   accuracyPct: number
@@ -49,7 +50,8 @@ export function calculateSoloRecapStats(
   const correct = scoredAnswers.filter((a) => a.correct).length
   // Counted apart, as in the live game.
   const missed = scoredAnswers.filter((a) => a.missed).length
-  const wrong = scoredAnswers.length - correct - missed
+  const partial = scoredAnswers.filter((a) => !a.correct && !a.missed && a.points > 0).length
+  const wrong = scoredAnswers.length - correct - partial - missed
   const accuracyPct =
     scoredAnswers.length > 0
       ? Math.round((correct / scoredAnswers.length) * 100)
@@ -64,7 +66,7 @@ export function calculateSoloRecapStats(
     peakStreak = Math.max(peakStreak, streak)
   }
 
-  return { correct, wrong, missed, accuracyPct, peakStreak }
+  return { correct, partial, wrong, missed, accuracyPct, peakStreak }
 }
 
 // Personal recap for a solo round, parity with PlayerFinished's MyRecapCard
@@ -72,12 +74,13 @@ export function calculateSoloRecapStats(
 // nothing to report there (not a gap, just no such measurement in solo).
 const SoloRecapCard = ({ answers }: { answers: SoloQuestionResult[] }) => {
   const { t } = useTranslation()
-  const { correct, wrong, missed, accuracyPct, peakStreak } =
+  const { correct, partial, wrong, missed, accuracyPct, peakStreak } =
     calculateSoloRecapStats(answers)
 
   const stats: { label: string; value: string }[] = [
     { label: t("game:recap.myCard.accuracy"), value: `${accuracyPct}%` },
     { label: t("game:recap.myCard.correct"), value: `${correct}` },
+    ...(partial > 0 ? [{ label: t("game:partlyCorrect"), value: `${partial}` }] : []),
     { label: t("game:recap.myCard.wrong"), value: `${wrong}` },
     ...(missed > 0 ? [{ label: t("game:recap.myCard.missed"), value: `${missed}` }] : []),
     {

@@ -410,10 +410,8 @@ const Room = ({ data, controls = true }: Props) => {
                 data-invite-code={inviteCode}
                 data-join-url={buildJoinUrl(inviteCode, webUrl)}
                 className={clsx(
-                  "font-extrabold tabular-nums slashed-zero",
-                  tightCentre
-                    ? "text-[clamp(3rem,min(8vh,6vw),7rem)] leading-none"
-                    : "text-5xl lg:text-[clamp(3rem,9vh,7rem)]",
+                  "text-5xl font-extrabold tabular-nums slashed-zero lg:text-[clamp(3rem,min(8.4vh,6.5vw),7rem)] xl:text-[clamp(3rem,9vh,7rem)]",
+                  tightCentre && "leading-none",
                 )}
               >
                 {formattedPin}

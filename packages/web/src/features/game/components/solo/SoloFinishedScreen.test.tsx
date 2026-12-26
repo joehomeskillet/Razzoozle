@@ -86,15 +86,19 @@ it("counts unanswered questions apart from wrong ones", () => {
     { questionIndex: 1, correct: false, points: 667, achievements: [] },
     { questionIndex: 2, correct: false, points: 0, achievements: [], missed: true },
     { questionIndex: 3, correct: false, points: 0, achievements: [], missed: true, poll: true },
+    { questionIndex: 4, correct: false, points: 0, achievements: [] },
+    { questionIndex: 5, correct: false, points: 20, achievements: [], poll: true },
   ]
   expect(calculateSoloRecapStats(answers)).toEqual({
-    correct: 1, wrong: 1, missed: 1, accuracyPct: 33, peakStreak: 1,
+    correct: 1, partial: 1, wrong: 1, missed: 1, accuracyPct: 25, peakStreak: 1,
   })
   const card = (shown: SoloQuestionResult[]) => renderToStaticMarkup(
     <FinishedScreen subject="Quiz" totalPoints={0} leaderboard={[]} playerName="Alex" answers={shown} />,
   )
   expect(card(answers)).toContain("game:recap.myCard.missed")
   expect(card(answers.slice(0, 2))).not.toContain("game:recap.myCard.missed")
+  expect(card(answers)).toContain("game:partlyCorrect")
+  expect(card(answers.slice(0, 1))).not.toContain("game:partlyCorrect")
 })
 
 describe("calculateSoloRecapStats – unscored (poll) handling", () => {

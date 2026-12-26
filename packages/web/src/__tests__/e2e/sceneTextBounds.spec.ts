@@ -228,8 +228,10 @@ async function shoot(page: Page, name: string) {
   if (dir) await page.screenshot({ path: join(dir, `${name}-${width}x${height}.png`) })
 }
 
-const crossing = (a: SceneText, b: SceneText) =>
-  Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+type Bounds = Pick<SceneText, "left" | "right" | "top" | "bottom">
+
+const crossing = (a: Bounds, b: Bounds, slack = 1) =>
+  Math.min(a.right, b.right) - Math.max(a.left, b.left) > slack && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > slack
 
 /** The names in the standings. */
 const hudNames = (texts: SceneText[]) => texts.filter(t => t.label.startsWith("hud-name-"))
@@ -244,7 +246,8 @@ async function expectReadable(page: Page) {
   // Drawn at the size shown, not stretched.
   expect(texts.filter(t => t.resolution < 1)).toEqual([])
   expect(texts.flatMap((a, i) => texts.slice(i + 1).filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
-  expect([...texts, ...hud, ...dom].flatMap(a => fish.filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
+  // Fish sway, so their boxes breathe by a fraction of a pixel.
+  expect([...texts, ...hud, ...dom].flatMap(a => fish.filter(b => crossing(a, b, 2)).map(b => [a, b]))).toEqual([])
   expect([...hud, ...dom].flatMap(a => names.filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
   expect(fish.filter(f => f.top < 0 || f.bottom > height)).toEqual([])
   return texts
@@ -412,4 +415,24 @@ test("the host console keeps its sizes", async ({ page }) => {
       expect(texts.find(t => t.label === label)!.fontSize).toBeCloseTo(fontSize, 0)
     }
   }
+})
+
+test("the host pyramid ranking hint scales and clears the top-step team names", async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  const hint = page.getByText(deGame.finalResults.pyramidRanking)
+  const hintSizes: number[] = []
+  for (const size of [ratios[4], ratios[1], ratios[5]]) {
+    await page.setViewportSize(size)
+    await show(page, scenes["pyramid-top"], { beamer: false })
+    await expect(hint).toBeInViewport({ ratio: 1 })
+    const { x, y, width, height } = (await hint.boundingBox())!
+    const canvas = (await page.locator('[data-ready="true"] canvas').boundingBox())!
+    const bounds = { left: x - canvas.x, right: x + width - canvas.x, top: y - canvas.y, bottom: y + height - canvas.y }
+    const names = (await readScene(page)).texts.filter(({ label }) => label === "climber-label")
+    expect(names).toHaveLength(4)
+    expect.soft(names.filter(name => crossing(name, bounds)), `${size.width}x${size.height}`).toEqual([])
+    hintSizes.push(await hint.evaluate(element => parseFloat(getComputedStyle(element).fontSize)))
+  }
+  expect(hintSizes[2]).toBeGreaterThan(Math.max(hintSizes[0], hintSizes[1]))
 })

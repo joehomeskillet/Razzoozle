@@ -431,7 +431,7 @@ test.describe("game theme stays out of the console", () => {
     const pinned = await page.locator("section.console-shell").evaluate((shell) => {
       const probe = shell.appendChild(document.createElement("i"))
       probe.style.cssText =
-        "background: var(--accent-tint); color: var(--accent-contrast)"
+        "background: var(--surface-4); color: var(--ink)"
       const { backgroundColor, color } = getComputedStyle(probe)
       probe.remove()
       return { backgroundColor, color }

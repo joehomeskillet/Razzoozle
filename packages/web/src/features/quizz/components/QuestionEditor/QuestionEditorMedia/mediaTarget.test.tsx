@@ -285,12 +285,20 @@ it.each([
 })
 
 describe("media URL", () => {
+  it.each(["image", "video", "audio"] as const)("shows no URL field for an attached %s", (type) => {
+    const media = { type, url: "https://example.org/media" }
+    mountEditor(<QuestionEditorMedia />, [choice("A", ["a", "b"], { media })])
+
+    expect(findAll((props) => props["data-testid"] === "media-url-input")).toEqual([])
+    expect(editor.currentQuestion.media).toEqual(media)
+  })
+
   it("is not part of the question before a type is chosen", () => {
     mountEditor(<QuestionEditorMedia />, [choice("A")])
 
     typeUrl("https://example.org/a.mp3")
     expect(editor.currentQuestion.media).toBeUndefined()
-    expect(editor.isDirty).toBe(false)
+    expect(editor.isDirty).toBe(true)
 
     click(button("quizz:question.media.audio"))
     expect(editor.currentQuestion.media).toEqual({
@@ -299,7 +307,7 @@ describe("media URL", () => {
     })
   })
 
-  it("leaves no empty medium behind when cleared, even for old data", () => {
+  it("keeps a legacy medium while its URL field is being cleared", () => {
     mountEditor(<QuestionEditorMedia />, [
       choice("A", ["a", "b"], { media: { url: "https://example.org/a" } }),
     ])
@@ -309,8 +317,12 @@ describe("media URL", () => {
 
     typeUrl("")
 
-    expect(editor.currentQuestion.media).toBeUndefined()
+    expect(editor.currentQuestion.media).toEqual({ url: "https://example.org/a" })
     expect(input("quizz:question.mediaUrlPlaceholder").value).toBe("")
+
+    click(button("common:delete"))
+    expect(editor.currentQuestion.media).toBeUndefined()
+    expect(editor.currentQuestion.mediaUrlDraft).toBeUndefined()
   })
 
   it("does not carry the draft over to another question", () => {

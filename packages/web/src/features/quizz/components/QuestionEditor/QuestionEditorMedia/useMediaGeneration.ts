@@ -97,7 +97,7 @@ export const useMediaGeneration = () => {
       return
     }
 
-    updateQuestionById(op.questionId, { media: { type: "image", url } })
+    updateQuestionById(op.questionId, { media: { type: "image", url }, mediaUrlDraft: undefined })
 
     if (op.questionId === questionId) {
       setEditPrompt("")

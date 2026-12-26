@@ -21,7 +21,6 @@ function makeLoadedAssets(
 ): DeepSeaSceneLoadedAssets {
   return {
     fish: {},
-    sharks: {},
     coral: {},
     kelp: {},
     terrain: {},

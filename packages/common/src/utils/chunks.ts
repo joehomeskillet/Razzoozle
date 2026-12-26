@@ -295,7 +295,7 @@ export function autoGenerateChunks(sentence: string): string[] {
 
 /**
  * Shuffles an array using Fisher-Yates algorithm.
- * Retries up to 10 times if the result equals the input order (elementwise).
+ * For three or more chunks, retries up to 10 times if the order is unchanged.
  * Pure function with no side effects.
  */
 export function shuffleChunksWithGuard(chunks: string[]): string[] {
@@ -322,7 +322,7 @@ export function shuffleChunksWithGuard(chunks: string[]): string[] {
   let shuffled = shuffleArray(chunks)
   let attempts = 0
 
-  while (attempts < 10 && isEqual(shuffled, chunks)) {
+  while (chunks.length > 2 && attempts < 10 && isEqual(shuffled, chunks)) {
     shuffled = shuffleArray(chunks)
     attempts += 1
   }

@@ -22,6 +22,24 @@ const keys = Array.from(
   ([, key]) => key,
 )
 
+it.each([undefined, 0, 2])("shows the partial-answer tile only for a positive count (%s)", (partial) => {
+  const data: CommonStatusDataMap["FINISHED"] = {
+    subject: "Quiz",
+    rank: 1,
+    top: [],
+    recap: {
+      myRecap: {
+        accuracyPct: 25, achievements: [], correct: 1, fastestMs: null, peakStreak: 1, rank: 1, wrong: 1,
+        ...(partial === undefined ? {} : { partial }),
+      },
+    },
+  }
+  const html = renderToStaticMarkup(<PlayerFinished data={data} />)
+  expect(html).toMatch(/>1<\/span><span[^>]*>game:recap.myCard.wrong<\/span>/)
+  if (partial) expect(html).toMatch(/>2<\/span><span[^>]*>game:partlyCorrect<\/span>/)
+  else expect(html).not.toContain("game:partlyCorrect")
+})
+
 it.each(Object.entries({ de, en, es, fr, it: it_, zh }))("names every highlight of the server in %s", async (lng, game) => {
   const i18n = createInstance()
   await i18n.init({ lng, fallbackLng: false, ns: ["game"], resources: { [lng]: { game } } })

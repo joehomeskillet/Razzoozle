@@ -1636,7 +1636,8 @@ mod tests {
                         username: "Alice".into(),
                         correct: 2,
                         wrong: 1,
-                        answered: 3,
+                        partial: 1,
+                        answered: 4,
                         peak_streak: 2,
                         ..Default::default()
                     },
@@ -1716,6 +1717,7 @@ mod tests {
                 success["status"]["data"]["recap"]["myRecap"]["correct"], 2,
                 "mode={mode:?}: reconnect must carry own recap: {success}"
             );
+            assert_eq!(success["status"]["data"]["recap"]["myRecap"]["partial"], 1);
             assert!(
                 success["status"]["data"]["recap"]
                     .get("superlatives")

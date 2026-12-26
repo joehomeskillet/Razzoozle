@@ -18,6 +18,8 @@ export type QuestionWithId = Question & {
   sequencingDraft?: string
   /** Typed sentence whose chunks are not updated yet, excluded from the saved quiz. */
   sentenceDraft?: string
+  /** Typed link awaiting a media type, excluded from the saved quiz. */
+  mediaUrlDraft?: string
 }
 
 interface QuizzEditorContextType {
@@ -48,7 +50,7 @@ interface QuizzEditorContextType {
    * Patch a question by its editor id, for async results that may land after
    * the selection or order changed. No-op if the question is gone.
    */
-  updateQuestionById: (_id: string, _patch: Partial<Question>) => void
+  updateQuestionById: (_id: string, _patch: Partial<Omit<QuestionWithId, "id">>) => void
   /**
    * Insert complete questions at `index` with fresh editor ids (never merged
    * with the defaults) and select the first inserted one.
@@ -364,7 +366,7 @@ const QuizzEditorState = ({
     }))
   }
 
-  const updateQuestionById = (id: string, patch: Partial<Question>) => {
+  const updateQuestionById: QuizzEditorContextType["updateQuestionById"] = (id, patch) => {
     setDeck((prev) => ({
       ...prev,
       questions: prev.questions.map((q) =>

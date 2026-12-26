@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { afterEach, describe, it, expect, vi } from "vitest"
 import { autoGenerateChunks, shuffleChunksWithGuard } from "./chunks"
 import { questionValidator } from "../validators/quizz"
 
@@ -45,6 +45,8 @@ describe("autoGenerateChunks", () => {
 })
 
 describe("shuffleChunksWithGuard", () => {
+  afterEach(() => vi.restoreAllMocks())
+
   it("returns a permutation of input", () => {
     const chunks = ["a", "b", "c", "d", "e", "f"]
     const shuffled = shuffleChunksWithGuard(chunks)
@@ -52,26 +54,14 @@ describe("shuffleChunksWithGuard", () => {
     expect(shuffled.sort()).toEqual(chunks.sort())
   })
 
-  it("returns different order from input for 6 distinct elements across 50 runs", () => {
-    const chunks = ["a", "b", "c", "d", "e", "f"]
-    let differentCount = 0
-
-    for (let i = 0; i < 50; i++) {
-      const shuffled = shuffleChunksWithGuard(chunks)
-      const isEqual = chunks.every((val, idx) => val === shuffled[idx])
-      if (!isEqual) {
-        differentCount++
-      }
-    }
-
-    expect(differentCount).toBeGreaterThan(0)
-  })
-
-  it("handles 2-element array", () => {
+  it.each([
+    [0.75, ["a", "b"]],
+    [0.25, ["b", "a"]],
+  ] as const)("allows either order for two elements (random draw %s)", (draw, expected) => {
     const chunks = ["a", "b"]
-    const shuffled = shuffleChunksWithGuard(chunks)
-    expect(shuffled.length).toBe(2)
-    expect(shuffled.sort()).toEqual(chunks.sort())
+    const random = vi.spyOn(Math, "random").mockReturnValueOnce(draw).mockReturnValue(0)
+    expect(shuffleChunksWithGuard(chunks)).toEqual(expected)
+    expect(random).toHaveBeenCalledTimes(1)
   })
 
   it("handles identical elements (returns unchanged when unavoidable)", () => {
@@ -80,11 +70,13 @@ describe("shuffleChunksWithGuard", () => {
     expect(shuffled).toEqual(chunks)
   })
 
-  it("retries shuffle up to 10 times to avoid input order", () => {
-    const chunks = ["unique_a", "unique_b", "unique_c", "unique_d"]
-    const shuffled = shuffleChunksWithGuard(chunks)
-    const isEqual = chunks.every((val, idx) => val === shuffled[idx])
-    expect(isEqual).toBe(false)
+  it("retries when three chunks are still in solution order", () => {
+    const random = vi.spyOn(Math, "random")
+      .mockReturnValueOnce(0.99)
+      .mockReturnValueOnce(0.99)
+      .mockReturnValue(0)
+    expect(shuffleChunksWithGuard(["a", "b", "c"])).toEqual(["b", "c", "a"])
+    expect(random).toHaveBeenCalledTimes(4)
   })
 })
 

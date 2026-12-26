@@ -479,6 +479,7 @@ mod tests {
                 peak_streak: 42,
                 correct: 10,
                 wrong: 5,
+                partial: 0,
                 answered: 15,
                 missed: 0,
                 best_climb: 3,
@@ -586,31 +587,54 @@ mod tests {
     }
 
     #[test]
-    fn player_recap_counts_missed_scored_questions_in_accuracy() {
+    fn player_recap_counts_partial_and_missed_scored_questions_in_accuracy() {
         let mut quiz = fixture_quizz();
+        let mut fill_blank = quiz.questions[0].clone();
+        fill_blank.r#type = Some(QuestionType::FillBlank);
+        fill_blank.slots = Some(vec![
+            razzoozle_protocol::quizz::Slot {
+                options: vec!["yes".into(), "no".into()],
+                correct_index: 0,
+            };
+            2
+        ]);
+        quiz.questions.insert(1, fill_blank);
         let mut practice = quiz.questions[0].clone();
         practice.practice = Some(true);
         quiz.questions.push(practice);
         let mut state = GameState::new(quiz, vec![make_player("player1", "Alice")]);
         state.start().unwrap();
         state.show_question(0).unwrap();
-        for index in 0..3 {
+        for index in 0..4 {
             state.open_answers().unwrap();
             if index == 0 {
                 state.record_answer("player1", Some(1), None, None).unwrap();
+            } else if index == 1 {
+                state
+                    .record_answer("player1", None, None, Some("[0,1]".into()))
+                    .unwrap();
             }
             state.reveal(ScoringMode::Speed).unwrap();
+            if index == 1 {
+                let result = state.result_for("player1").unwrap();
+                assert!(result.partial);
+                assert!(result.points > 0);
+                assert_eq!(result.streak, 0);
+            }
             state.leaderboard_view().unwrap();
-            if index < 2 {
+            if index < 3 {
                 state.next_or_finish().unwrap();
             }
         }
 
         let recap = state.build_player_recap("player1").unwrap().my_recap;
-        assert_eq!(recap.accuracy_pct, 50);
+        assert_eq!(recap.accuracy_pct, 33);
         assert_eq!(recap.missed, 1);
         assert_eq!(recap.correct, 1);
         assert_eq!(recap.wrong, 0);
+        assert_eq!(recap.rank, 1);
+        assert_eq!(recap.peak_streak, 1);
+        assert_eq!(serde_json::to_value(recap).unwrap()["partial"], 1);
     }
 
     #[test]

@@ -43,6 +43,13 @@ async fn resolve_provider_key(
 /// Generate text via the active provider. Returns the raw model string (secret-scanned).
 pub async fn generate_text(opts: GenerateTextOptions) -> Result<String, String> {
     let settings = crate::socket::ai_config::get_ai_settings();
+    generate_text_with_settings(&settings, opts).await
+}
+
+pub(super) async fn generate_text_with_settings(
+    settings: &Value,
+    opts: GenerateTextOptions,
+) -> Result<String, String> {
     let active_id = settings["text"]["activeProvider"].as_str();
 
     if active_id.is_none() || active_id.unwrap() == "off" {

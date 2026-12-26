@@ -1,23 +1,11 @@
 /**
  * Vite-resolved URLs for licensed Deep-Sea vendor PNG/SVG assets
- * (shark sprites, fish, coral, kelp, rock and shell/starfish decor — see
+ * (fish, coral, kelp, rock and shell/starfish decor — see
  * packages/web/src/assets/experiences/deep-sea/source/LICENSE-SOURCES.md).
  *
  * Paths are hashed by the bundler; never hard-code public absolute URLs.
  */
 
-import sharkPose01Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-pose-01.png?url"
-import sharkPose02Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-pose-02.png?url"
-import sharkPose03Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-pose-03.png?url"
-import sharkPose04Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-pose-04.png?url"
-import sharkPose05Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-pose-05.png?url"
-import sharkPose06Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-pose-06.png?url"
-import sharkPose07Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-pose-07.png?url"
-import sharkPose08Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-pose-08.png?url"
-import sharkVariant01Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-variant-01.png?url"
-import sharkVariant02Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-variant-02.png?url"
-import sharkVariant03Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-variant-03.png?url"
-import sharkVariant04Url from "../../../assets/experiences/deep-sea/vendor/shark/shark-variant-04.png?url"
 import fishFlat01Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-01.png?url"
 import fishFlat02Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-02.png?url"
 import fishFlat03Url from "../../../assets/experiences/deep-sea/vendor/fish/fish-flat-03.png?url"
@@ -65,18 +53,6 @@ import decorStarfishOrangeUrl from "../../../assets/experiences/deep-sea/vendor/
 
 /** Stable Pixi / diagnostics alias -> Vite-hashed asset URL. */
 export const DEEP_SEA_SCENE_ASSET_URLS = {
-  shark_pose_01: sharkPose01Url,
-  shark_pose_02: sharkPose02Url,
-  shark_pose_03: sharkPose03Url,
-  shark_pose_04: sharkPose04Url,
-  shark_pose_05: sharkPose05Url,
-  shark_pose_06: sharkPose06Url,
-  shark_pose_07: sharkPose07Url,
-  shark_pose_08: sharkPose08Url,
-  shark_variant_01: sharkVariant01Url,
-  shark_variant_02: sharkVariant02Url,
-  shark_variant_03: sharkVariant03Url,
-  shark_variant_04: sharkVariant04Url,
   fish_flat_01: fishFlat01Url,
   fish_flat_02: fishFlat02Url,
   fish_flat_03: fishFlat03Url,
@@ -127,13 +103,11 @@ export type DeepSeaSceneAssetAlias = keyof typeof DEEP_SEA_SCENE_ASSET_URLS
 
 /**
  * Aliases the happy-path scene must hydrate for `complete` to be `true`.
- * Minimum viable set: one representative per category (fish, shark, flora, terrain).
- * Ensures no entire asset group is missing; individual variants (e.g., fish_flat_02)
- * are optional and will not block scene completion.
+ * Minimum viable set: one fish, one coral and one terrain texture.
+ * Other textures are optional and will not block scene completion.
  */
 export const DEEP_SEA_SCENE_REQUIRED_ALIASES = [
   "fish_flat_01",
-  "shark_pose_01",
   "coral_branch_orange",
   "rock_cluster",
 ] as const satisfies readonly DeepSeaSceneAssetAlias[]

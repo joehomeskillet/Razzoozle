@@ -183,6 +183,7 @@ impl GameState {
                 accuracy_pct,
                 correct: stat.correct,
                 wrong: stat.wrong,
+                partial: (stat.partial > 0).then_some(stat.partial),
                 missed: stat.missed,
                 fastest_ms: stat.fastest_ms,
                 peak_streak: stat.peak_streak,

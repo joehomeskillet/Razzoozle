@@ -319,8 +319,10 @@ ein Vokabular für beide Endpunkte, damit WP-S2, WP-S4 und WP-C4 nicht drei Dial
 (Client zeigt den vorhandenen Closed-Screen); Antwort erhält
 `"requiresPin": true|false` (= `assigned_student_id IS NOT NULL`), damit die Spieler-Route
 weiss, ob Freitext-`NameScreen` (heute 246-256) oder Token-Pfad gilt. Geleakt wird für eine
-erratene ID weiterhin nur `quizzId`+Frist — die ID ist opak (12 Zeichen), und keine
-Ergebnis- oder Schülerdaten hängen an dieser Route.
+erratene ID weiterhin nur `quizzId`+Frist. Die ID ist opak. Neue IDs haben 32
+Hex-Zeichen und bestehende Links bleiben gültig. Unbekannte IDs unterliegen einem
+Kontingent von 120 pro Minute und Client-Adresse. Danach liefert die Route `429`
+mit `Retry-After`. Ergebnis- oder Schülerdaten hängen nicht an dieser Route.
 
 **`GET /api/assignment/:id/results`** — Rollen-Gate bleibt; **neu, zwingend:** Owner-Check
 `assignments.owner_id = <session user id>` → `403` bei Mismatch (heute fehlend,

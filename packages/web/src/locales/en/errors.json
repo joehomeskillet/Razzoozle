@@ -133,6 +133,7 @@
     "failedToSave": "Quiz is incomplete, make sure all questions have a title and at least one correct answer",
     "failedToUpdate": "Failed to update quiz",
     "invalidMediaUrl": "Media URL must be a valid URL",
+    "mediaTypePending": "Choose a media type before saving.",
     "noQuestions": "A quiz must have at least one question",
     "notFound": "Quiz not found",
     "questionEmpty": "Question cannot be empty",

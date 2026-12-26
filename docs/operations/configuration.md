@@ -201,14 +201,14 @@ Must be set together with `BOOTSTRAP_ADMIN_USER` to enable admin account creatio
 
 **Supports**: `DEV_API_KEY_FILE`
 
-**Required**: Yes for `GET /metrics` and `GET /api/v1/observability/logs/{server,client}`
+**Required**: Yes for `GET /metrics` and `GET /api/v1/observability/{events,schema,logs/server,logs/client}`
 
 **Default**: Unset
 
 Auth behavior by route:
 - `GET /metrics`: Always requires a non-empty `DEV_API_KEY` (via `Authorization: Bearer` or `X-Manager-Token`), even when `RAZZOOLE_DEV` is unset; fails closed (`401`) if unset.
 - `GET /api/v1/observability/logs/server` and `/client`: Require `RAZZOOLE_DEV=1` (`404` otherwise) **and** non-empty `DEV_API_KEY` (`401` otherwise). Accepts `Bearer`, `X-Manager-Token`, or `?token=`.
-- `GET /api/v1/observability/events` and `/schema`: Require `RAZZOOLE_DEV=1` (`404` otherwise); if `DEV_API_KEY` is set, require a matching token; if unset in dev mode, allow access.
+- `GET /api/v1/observability/events` and `/schema`: Require `RAZZOOLE_DEV=1` (`404` otherwise) and a non-empty `DEV_API_KEY` (`401` otherwise). Accepts `Bearer`, `X-Manager-Token`, or `?token=`.
 
 ---
 

@@ -13,7 +13,7 @@ Dieses Dokument katalogisiert alle Drittquellen-Assets für die Deep-Sea-Erfahru
 **Download-Datum:** 2026-08-06  
 **Account:** Vecteezy Account 171370  
 **Verarbeitungs-Workflow:** EPS → Ghostscript PNG + ImageMagick Transparenz-Keying + Alpha-Bounding-Box Freistellung  
-**Gesamt-Dateien gerendert:** 43 einzelne Motive + 5 Referenz-Sheets  
+**PNG-Bestand:** 43 einzelne Motive + 3 Referenz-Sheets\
 **Kategorien:** Fische (14), Korallen/Anemonen (12), Kelp/Seegras (7), Fels (1), Deko (9)
 
 ---
@@ -250,8 +250,9 @@ Originale ZIPs und extrahierte EPS-Dateien wurden archiviert, aber nicht ins Rep
 
 ### Integrity Manifest
 
-SHA256-Prüfsummen für alle 43 Einzelmotive + 5 Referenz-Sheets:
-- `source/deep-sea-vendor-sha256.txt` (aktualisiert per WP vp-assets-ds, 2026-08-06)
+SHA256-Prüfsummen für alle 43 Einzelmotive + 3 Referenz-Sheets:
+- `source/deep-sea-vendor-sha256.txt` (aktualisiert am 26.12.2026)
+- Die Prüfsummen der fünf in `697455cef` angepassten Korallen- und Kelp-Dateien wurden nachgeführt.
 
 ---
 
@@ -285,14 +286,9 @@ packages/web/src/assets/experiences/deep-sea/
     │   ├── bubble-cluster-01.png, bubble-cluster-02.png (2 Blasen-Cluster)
     │   ├── ocean-life-sheet.png (Referenz-Composite, 6×4 Layout)
     │   └── frame-map.md
-    ├── rock/
-    │   ├── rock-cluster.png (1 Fels-Cluster)
-    │   └── frame-map.md
-    └── shark/
-        ├── shark-pose-01.png … shark-pose-08.png (8 Posen, HERKUNFT UNGEKLAERT)
-        ├── shark-pose-sheet.png (Composite, HERKUNFT UNGEKLAERT)
-        ├── shark-variant-01.png … shark-variant-04.png (4 Varianten, HERKUNFT UNGEKLAERT)
-        └── shark-variant-sheet.png (Composite, HERKUNFT UNGEKLAERT)
+    └── rock/
+        ├── rock-cluster.png (1 Fels-Cluster)
+        └── frame-map.md
 ```
 
 ---
@@ -317,22 +313,7 @@ packages/web/src/assets/experiences/deep-sea/
 | Kelp/Seegras | 75051588, 82087620, 82170674 | 7 Individual | (in `reef-flora-sheet.png`) | ✅ Complete |
 | Deko (Muscheln, Seestern, Blasen) | 82170674 | 9 Individual | `ocean-life-sheet.png` | ✅ Complete |
 | Fels | 82087614 | 1 Individual | (in `frame-map.md`) | ✅ Complete |
-| **Hai-Assets** | **HERKUNFT UNGEKLAERT** | **12 Individual** | **2 Sheets** | ⚠️ Unverified |
-| **Gesamt dokumentiert** | **5 Sets** | **43 Individual + 5 Sheets** | — | ✅ Complete |
-
----
-
-## Unresolved Assets
-
-### Shark Poses & Variants (HERKUNFT UNGEKLAERT)
-
-Für die Shark-Dateien im `vendor/shark/`-Verzeichnis (insgesamt 12 PNG-Dateien + 2 Referenz-Sheets) konnte die ursprüngliche Vecteezy-Set-ID oder Lizenzquelle in der Commit-Message nicht identifiziert werden. Mögliche Quellen:
-
-1. **Separate WP-Commit:** Assets könnten in einem früheren Commit gepusht worden sein (vor WP vp-assets-ds)
-2. **Externe Quelle:** Ggf. nicht von Vecteezy (Kenney.nl, itch.io, etc.)
-3. **Lizenz-Nachverfolgung:** Dokumentation steht aus
-
-**Aktion erforderlich:** Herkunft prüfen; sofern nicht lizenzierbar, Dateien kennzeichnen oder entfernen.
+| **Gesamt dokumentiert** | **5 Sets** | **43 Individual + 3 Sheets** | — | ✅ Complete |
 
 ---
 
@@ -353,5 +334,6 @@ Für die Shark-Dateien im `vendor/shark/`-Verzeichnis (insgesamt 12 PNG-Dateien 
 
 | Datum | Änderung | WP-ID |
 |-------|----------|-------|
+| 2026-12-26 | 12 Hai-Motive und 2 Referenz-Sheets wegen ungeklärter Herkunft und Lizenz entfernt. 43 Einzelmotive und 3 Referenz-Sheets verbleiben. | NA3 (#1389) |
 | 2026-08-13 | Umfassendes LICENSE-SOURCES-Manifest erstellt; 5 Vecteezy-Sets vollständig dokumentiert (78576420, 82170674, 75051588, 82087620, 82087614); 43 Einzelmotive + 5 Referenz-Sheets inventarisiert; Shark-Assets als HERKUNFT UNGEKLAERT markiert | wp-899-b3 |
 | 2026-08-06 | Initiale Asset-Download, Verarbeitung (EPS→PNG, Alpha-Bounding-Box), Manifest-Grundgerüst | vp-assets-ds |

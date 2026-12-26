@@ -92,6 +92,7 @@ test.beforeAll(async () => {
               import { useEffect } from "react"
               const listeners = new Map()
               export const replies = {}
+              export const sent = {}
               const socket = {
                 connected: true,
                 // Requests with a time limit are answered through their acknowledgement.
@@ -107,7 +108,8 @@ test.beforeAll(async () => {
                 },
                 off(event, callback) { listeners.get(event)?.delete(callback) },
                 onAny() {},
-                emit(event) {
+                emit(event, payload) {
+                  sent[event] = payload
                   const reply = replies[event]
                   if (reply) setTimeout(() => {
                     for (const callback of listeners.get(reply[0]) ?? []) callback(reply[1])
@@ -144,7 +146,7 @@ test.beforeAll(async () => {
             import CatalogPickerModal from "@razzoozle/web/features/quizz/components/CatalogPickerModal"
             import { CatalogQuestionModal } from "@razzoozle/web/features/manager/components/configurations/catalog/CatalogQuestionModal"
             import { EVENTS } from "@razzoozle/common/constants"
-            import { replies } from "${SOCKET}"
+            import { replies, sent } from "${SOCKET}"
             import i18n from "@razzoozle/web/i18n"
 
             const prepare = async () => {
@@ -197,6 +199,8 @@ test.beforeAll(async () => {
               createRoot(document.getElementById("root")).render(createElement(RouterProvider, { router }))
               await document.fonts.ready
             }
+
+            window.lastQuizUpdate = () => sent[EVENTS.QUIZZ.UPDATE]
 
             const mount = async (element) => {
               await prepare()
@@ -1176,6 +1180,36 @@ test("a rejected drop-pin URL keeps the image requirement at the field until att
   await image.click()
   await expect(required).toHaveCount(0)
   await expect(slides(page).locator("img")).toHaveAttribute("src", dropPin.media.url)
+})
+
+test("editing a legacy media URL keeps it until a replacement is attached", async ({ page }) => {
+  const media = { url: `${FIXTURE_URL}old.svg` }
+  const replacement = `${FIXTURE_URL}star.svg`
+  await openFixture(page, { width: 1366, height: 768 }, "renderShell", {
+    subject: TITLE, questions: [{ ...choice, media }],
+  })
+  const address = page.getByTestId("media-url-input")
+  const savedQuestion = () => page.evaluate(() =>
+    (window as unknown as { lastQuizUpdate: () => { questions: unknown[] } | undefined })
+      .lastQuizUpdate()?.questions[0],
+  )
+  await address.fill(replacement)
+  await saveButton(page).click()
+  expect(await savedQuestion()).toBeUndefined()
+  await expect(address).toBeFocused()
+  await expect(address).toHaveAccessibleDescription(/Wähle den Medientyp vor dem Speichern/)
+
+  await address.clear()
+  await saveButton(page).click()
+  expect(await savedQuestion()).toMatchObject({ media })
+  await expect(page.getByRole("alertdialog")).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  await address.fill(replacement)
+  await page.getByRole("button", { name: "Bild", exact: true }).click()
+  await saveButton(page).click()
+  expect(await savedQuestion()).toMatchObject({ media: { type: "image", url: replacement } })
+  expect(await savedQuestion()).not.toHaveProperty("mediaUrlDraft")
 })
 
 test("a restored draft with an unknown type and empty title remains editable", async ({ page }) => {
