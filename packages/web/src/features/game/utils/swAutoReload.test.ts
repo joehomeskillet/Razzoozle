@@ -210,7 +210,6 @@ describe("initSwAutoReload", () => {
     ["/party/game-1", "SHOW_RESULT"],
     ["/party/manager/game-1", "SHOW_LEADERBOARD"],
     ["/quizz/quiz-1/solo", null],
-    ["/quizz/quiz-1/assignment/task-1", null],
   ])("defers reload on %s (status %s) until the route is left", async (path, name) => {
     setupGlobals({})
     router.state.location.pathname = path
@@ -225,6 +224,30 @@ describe("initSwAutoReload", () => {
     expect(reloadMock).not.toHaveBeenCalled()
 
     goTo("/")
+    expect(reloadMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("changes over on the assignment page as long as no attempt is on show", async () => {
+    setupGlobals({})
+    router.state.location.pathname = "/quizz/quiz-1/assignment/task-1"
+    const { initSwAutoReload } = await import("./swAutoReload")
+
+    initSwAutoReload(router)
+    fireControllerChange()
+    expect(reloadMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps an open assignment attempt and changes over after it", async () => {
+    setupGlobals({})
+    router.state.location.pathname = "/quizz/quiz-1/assignment/task-1"
+    const { holdReloadForAttempt, initSwAutoReload } = await import("./swAutoReload")
+
+    initSwAutoReload(router)
+    holdReloadForAttempt(true)
+    fireControllerChange()
+    expect(reloadMock).not.toHaveBeenCalled()
+
+    holdReloadForAttempt(false)
     expect(reloadMock).toHaveBeenCalledTimes(1)
   })
 
