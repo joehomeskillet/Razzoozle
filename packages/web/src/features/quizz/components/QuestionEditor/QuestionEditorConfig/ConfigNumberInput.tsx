@@ -116,7 +116,6 @@ const ConfigNumberInput = ({
       <Input
         id={id ?? field?.inputId}
         name={name}
-        variant="sm"
         type="number"
         min={min}
         max={max}
@@ -129,8 +128,8 @@ const ConfigNumberInput = ({
         onBlur={handleBlur}
         onKeyDown={handleKeyDown}
         className={clsx(
-          "min-h-11 w-full",
-          isInvalid && "border-[var(--danger-bg)]",
+          "w-full",
+          isInvalid && "border-status-offline-text",
         )}
       />
       {hint && (

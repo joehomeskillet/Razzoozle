@@ -22,6 +22,7 @@
       "pointsDouble": "Doubles",
       "pointsNone": "Aucun (entraînement)",
       "pointsHint": "Les points comptent double en partie en direct.",
+      "unscored": "Sans points",
       "secondsRange": "{{min}}–{{max}} s"
     },
     "deleteQuestion": "Supprimer la question",
@@ -74,7 +75,7 @@
     "unit": "Unité",
     "unitPlaceholder": "ex. kWh",
     "offGridHint": "Aucune réponse sélectionnable ne correspond exactement à la valeur cible. Avec {{value}}, tu t’en approches au maximum.",
-    "acceptedRange": "Réponses acceptées : de {{min}} à {{max}}",
+    "acceptedRange": "Valeurs acceptées de {{min}} à {{max}}",
     "title": "Nombre et solution"
   },
   "subjectInputLabel": "Titre du quizz",
@@ -317,9 +318,9 @@
   "typeCategory": {
     "basic": "Choix",
     "survey": "Sondage et Retour",
-    "numeric": "Numérique",
+    "numeric": "Nombres",
     "text": "Saisie Texte",
-    "arrangement": "Arrangement"
+    "arrangement": "Ordonner et associer"
   },
   "typechange": {
     "confirmTitle": "Changer le type de question ?",

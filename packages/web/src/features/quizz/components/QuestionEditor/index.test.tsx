@@ -263,7 +263,7 @@ it.each(["before", "after"])(
     ])
     click(button("manager:ai.generate.title"))
     typeInto(TOPIC, "Tiere")
-    click(button("manager:ai.generate.fromTopic"))
+    click(button("manager:ai.generate.requestQuestion"))
     if (arrives === "before") answer()
     perform(() =>
       editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
@@ -274,7 +274,7 @@ it.each(["before", "after"])(
     if (arrives === "after") answer()
 
     expect(findAll((p) => p.placeholder === TOPIC)).toHaveLength(1)
-    expect(findAll((p) => p.children === "manager:ai.generate.preview.apply")).toEqual([])
+    expect(findAll((p) => p.children === "manager:ai.generate.preview.replaceQuestion")).toEqual([])
     expect(editor.currentQuestion).toMatchObject({ question: "Igel", acceptedAnswers: ["hérisson"] })
   },
 )

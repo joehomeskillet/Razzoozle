@@ -22,6 +22,7 @@
       "pointsDouble": "Double",
       "pointsNone": "None (practice)",
       "pointsHint": "Double points apply in live games.",
+      "unscored": "Unscored",
       "secondsRange": "{{min}}–{{max}} s"
     },
     "deleteQuestion": "Delete question",
@@ -74,7 +75,7 @@
     "unit": "Unit",
     "unitPlaceholder": "e.g. kWh",
     "offGridHint": "No selectable answer matches the target exactly. {{value}} is as close as you can get.",
-    "acceptedRange": "Counts as correct: {{min}} to {{max}}",
+    "acceptedRange": "Accepted as correct: {{min}} to {{max}}",
     "title": "Number and solution"
   },
   "subjectInputLabel": "Quiz title",
@@ -317,9 +318,9 @@
   "typeCategory": {
     "basic": "Choice",
     "survey": "Survey & Feedback",
-    "numeric": "Numeric",
+    "numeric": "Numbers",
     "text": "Text Input",
-    "arrangement": "Arrangement"
+    "arrangement": "Ordering and matching"
   },
   "typechange": {
     "confirmTitle": "Change question type?",

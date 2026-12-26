@@ -96,6 +96,9 @@ async fn emit_config_for_user(socket: &SocketRef, ctx: &HandlerCtx, user: &AuthU
         plugins: Some(plugins),
         observability: None,
         submit_token,
+        text_ai_configured: Some(super::super::ai_provider::text_provider_configured(
+            &super::super::ai_config::get_ai_settings(),
+        )),
         klassen_enabled,
         end_screen_modes,
         experience_modes_enabled,

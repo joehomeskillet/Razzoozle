@@ -22,6 +22,7 @@
       "pointsDouble": "Dobles",
       "pointsNone": "Sin puntos (práctica)",
       "pointsHint": "Los puntos dobles se aplican en partidas en directo.",
+      "unscored": "Sin puntuación",
       "secondsRange": "{{min}}–{{max}} s"
     },
     "deleteQuestion": "Eliminar pregunta",
@@ -74,7 +75,7 @@
     "unit": "Unidad",
     "unitPlaceholder": "p. ej. kWh",
     "offGridHint": "Ninguna respuesta seleccionable coincide exactamente con el valor objetivo. Con {{value}} te acercas lo máximo posible.",
-    "acceptedRange": "Cuenta como correcto: de {{min}} a {{max}}",
+    "acceptedRange": "Se acepta como correcto de {{min}} a {{max}}",
     "title": "Número y solución"
   },
   "subjectInputLabel": "Título del cuestionario",
@@ -317,9 +318,9 @@
   "typeCategory": {
     "basic": "Selección",
     "survey": "Encuesta y Retroalimentación",
-    "numeric": "Numérico",
+    "numeric": "Números",
     "text": "Entrada de Texto",
-    "arrangement": "Disposición"
+    "arrangement": "Ordenar y relacionar"
   },
   "typechange": {
     "confirmTitle": "¿Cambiar tipo de pregunta?",
