@@ -2,8 +2,8 @@
  * Production deep-sea-scene vendor PNG loader (dsw-2).
  *
  * Happy path:
- *   1. Load each Vite-hashed vendor PNG (licensed art — shark poses/variants,
- *      fish, coral/kelp flora, rock terrain, shell/starfish decor)
+ *   1. Load each Vite-hashed vendor PNG (fish, coral/kelp flora,
+ *      rock terrain, shell/starfish decor)
  *   2. Measure the decoded raster and size the canvas via the shared CORE-5
  *      ×3-DPR raster budget (`DEEP_SEA_RASTER_BUDGET`) — measured per alias,
  *      never a guessed constant
@@ -34,7 +34,6 @@ import {
  * Defined locally until dsw-1 integrates DEEP_SEA_RASTER_BUDGET into svg-bake/configs.ts.
  */
 const DEEP_SEA_RASTER_BUDGET: readonly RasterBudgetEntry[] = [
-  { aliasPattern: (alias) => alias.startsWith("shark_"), maxSide: 1024 },
   { aliasPattern: (alias) => alias.startsWith("fish_"), maxSide: 512 },
   {
     aliasPattern: (alias) =>
@@ -57,8 +56,6 @@ type DeepSeaAliasGroup = Partial<Record<DeepSeaSceneAssetAlias, Texture>>
 export interface DeepSeaSceneLoadedAssets {
   /** Fish textures (`fish_*`). */
   fish: DeepSeaAliasGroup
-  /** Shark poses, variants and reference sheets (`shark_*`). */
-  sharks: DeepSeaAliasGroup
   /** Coral flora (`coral_*`). */
   coral: DeepSeaAliasGroup
   /** Kelp flora (`kelp_*`). */
@@ -236,9 +233,6 @@ export async function loadDeepSeaSceneAssets(): Promise<DeepSeaSceneLoadedAssets
 
   return {
     fish: pickAliasGroup(texturesByAlias, (alias) => alias.startsWith("fish_")),
-    sharks: pickAliasGroup(texturesByAlias, (alias) =>
-      alias.startsWith("shark_"),
-    ),
     coral: pickAliasGroup(texturesByAlias, (alias) =>
       alias.startsWith("coral_"),
     ),

@@ -62,7 +62,6 @@ import {
   type TrenchRenderQuality,
 } from "./atmosphere"
 import type { DeepSeaSceneLoadedAssets } from "../assets/loadDeepSeaSceneAssets"
-import { createSharkView, type SharkView } from "./sharkView"
 import { createCelebrationSparklePool, type CelebrationPool } from "./deepsea-celebration-effect"
 import { createRoundStartEffectPool, type RoundStartEffectPool } from "./deepsea-roundstart-effect"
 import {
@@ -81,14 +80,6 @@ export { FishReactionController } from "./fishSlot"
  * not the enum's PascalCase spelling).
  */
 const GAME_COMPLETE_PHASE = "game_complete"
-/**
- * Removed for pure fish race (WP-FISH-DIR) — predators (shark dash) are
- * disabled client-side. The return-path is kept below so the asset pipeline,
- * edge-trigger guards and cleanup stay intact and reversible via a single
- * constant flip. Server-side chase logic, if added later, lives in
- * `rust/server/src/socket/` and is intentionally out-of-scope here.
- */
-const SHARK_ENABLED = false
 // Fallback for snapshots without a known quiz length.
 const DEFAULT_QUESTION_COUNT = 12
 /**
@@ -415,7 +406,6 @@ export function createTrenchScene(
   const maxColumns = display ? 3 : 4
   let namesStale = false
   const onNameFont = (): void => { namesStale = true }
-  const sharks = new Map<string, SharkView>()
   let lastPlayerIds: string[] = []
   let destroyed = false
   let revision = 0
@@ -498,12 +488,6 @@ export function createTrenchScene(
       syncFishTransform(slot)
       applyIdleSway(slot, globalTimeSec, reducedMotion)
     }
-
-    if (SHARK_ENABLED) {
-      for (const shark of sharks.values()) {
-        shark.update(deltaMs)
-      }
-    }
   }
   app.ticker?.add?.(onTick)
 
@@ -559,14 +543,6 @@ export function createTrenchScene(
           slots.delete(id)
         }
       }
-      if (SHARK_ENABLED) {
-        for (const [id, shark] of sharks) {
-          if (!nextIds.has(id)) {
-            shark.destroy()
-            sharks.delete(id)
-          }
-        }
-      }
 
       for (const player of players) {
         // WP-DS-B3: IMMER Welt-Koordinaten — dieselbe Skala wie die Kamera
@@ -611,24 +587,6 @@ export function createTrenchScene(
 
           if (player.lastCorrect === false && slot.lastCorrect !== false) {
             slot.reaction.shake()
-
-            // Removed for pure fish race (WP-FISH-DIR) — shark visual spawn disabled.
-            if (SHARK_ENABLED) {
-              // Trigger shark dash at incorrect-answer edge.
-              let shark = sharks.get(player.playerId)
-              if (!shark) {
-                const sharkTextures = assets ? toTextureList(assets.sharks) : []
-                shark = createSharkView({
-                  container: layers.predators,
-                  paletteColor: palette.predator,
-                  seed: player.playerId,
-                  textures: sharkTextures.length > 0 ? sharkTextures : undefined,
-                  reducedMotion,
-                })
-                sharks.set(player.playerId, shark)
-              }
-              shark.dash(slot.laneY)
-            }
           }
           slot.lastCorrect = player.lastCorrect
           slot.lastAnswered = player.answered
@@ -715,12 +673,6 @@ export function createTrenchScene(
       celebrationPool.destroy()
       roundStartPool.destroy()
       app.ticker?.remove?.(onTick)
-      if (SHARK_ENABLED) {
-        for (const shark of sharks.values()) {
-          shark.destroy()
-        }
-        sharks.clear()
-      }
       slots.clear()
       fernSections.clear()
       mittelSections.clear()
