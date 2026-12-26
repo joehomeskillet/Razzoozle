@@ -492,7 +492,7 @@ const Room = ({ data, controls = true }: Props) => {
               type="button"
               data-testid="balance-teams-btn"
               onClick={balanceTeams}
-              className="button-primary bg-brand-primary text-primary-contrast-text min-h-11 rounded-md px-4 py-2 text-sm font-bold shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="button-primary bg-brand-primary text-primary-contrast-text min-h-11 rounded-md px-4 py-2 text-sm font-bold shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
             >
               {t("manager:balanceTeams")}
             </button>
@@ -541,7 +541,7 @@ const Room = ({ data, controls = true }: Props) => {
                 <button
                   type="button"
                   aria-label={t("common:close")}
-                  className="-mt-3 -mr-3 flex size-11 shrink-0 items-center justify-center self-end rounded-full bg-surface transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className="-mt-3 -mr-3 flex size-11 shrink-0 items-center justify-center self-end rounded-full bg-surface transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
                 >
                   <X className="size-6" aria-hidden />
                 </button>

@@ -9,4 +9,4 @@ export const popoverContentClass =
   "console-shell rounded-theme border border-hairline bg-surface shadow-flat"
 
 export const popoverItemClass =
-  "flex min-h-11 cursor-pointer items-center rounded-lg px-3 py-1.5 text-sm text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary hover:bg-surface-3 focus:bg-surface-3"
+  "flex min-h-11 cursor-pointer items-center rounded-lg px-3 py-1.5 text-sm text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary hover:bg-surface-3 focus:bg-surface-3"

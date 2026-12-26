@@ -215,7 +215,7 @@ const RewardRow = ({
           focusedRef.current = false
           startTimer()
         }}
-        className={`${medal ? "absolute top-1 right-1" : "relative"} z-20 flex size-11 shrink-0 items-center justify-center rounded-full text-field-ink transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary`}
+        className={`${medal ? "absolute top-1 right-1" : "relative"} z-20 flex size-11 shrink-0 items-center justify-center rounded-full text-field-ink transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary`}
       >
         <X className="size-4" aria-hidden="true" />
       </button>

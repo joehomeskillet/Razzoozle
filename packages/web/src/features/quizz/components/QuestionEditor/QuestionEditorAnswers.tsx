@@ -260,7 +260,7 @@ const AnswerTiles = () => {
                   data-testid={`answer-input-${i}`}
                   aria-labelledby={labelId}
                   data-field-message={issueId}
-                  className="min-h-11 w-full rounded-lg border-0 bg-surface/40 px-3 py-2 font-semibold text-answer-text placeholder:font-normal placeholder:text-answer-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className="min-h-11 w-full rounded-lg border-0 bg-surface/40 px-3 py-2 font-semibold text-answer-text placeholder:font-normal placeholder:text-answer-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
                   placeholder={t("quizz:addAnswerPlaceholder")}
                   value={answer}
                   onChange={(e) => updateAnswer(i, e.target.value)}
@@ -282,7 +282,7 @@ const AnswerTiles = () => {
                     aria-describedby={rule ? ruleId : undefined}
                     data-field-message={rule && i === firstToMark ? ruleId : undefined}
                     className={clsx(
-                      "group flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-invalid:outline-2 aria-invalid:outline-offset-2 aria-invalid:outline-answer-text disabled:cursor-not-allowed disabled:opacity-40",
+                      "group flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary aria-invalid:outline-2 aria-invalid:outline-offset-2 aria-invalid:outline-answer-text disabled:cursor-not-allowed disabled:opacity-40",
                       // On a phone, the rule stays in view above the second tile.
                       isSolutionError && "scroll-mt-52",
                     )}

@@ -138,7 +138,7 @@ const QuestionEditorTitle = () => {
         id={inputId}
         aria-label={inputLabel}
         rows={1}
-        className="field-sizing-content min-h-12 w-full min-w-0 resize-none break-words rounded-theme border-0 bg-transparent p-4 text-center text-xl font-semibold text-ink placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="field-sizing-content min-h-12 w-full min-w-0 resize-none break-words rounded-theme border-0 bg-transparent p-4 text-center text-xl font-semibold text-ink placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
         placeholder={t("quizz:question.placeholder")}
         value={currentQuestion.question}
         onChange={handleChangeQuestion}

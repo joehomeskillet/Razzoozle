@@ -181,7 +181,7 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
           aria-label={title ?? label}
           title={title ?? label}
           data-testid={key}
-          className={`flex w-full min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+          className={`flex w-full min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary ${
             disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
           } ${
             destructive

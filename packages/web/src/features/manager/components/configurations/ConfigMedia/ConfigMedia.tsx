@@ -371,7 +371,7 @@ const ConfigMedia = () => {
           className={clsx(
             "-mx-0.5 grid auto-rows-min grid-cols-2 gap-2 rounded-theme p-0.5 transition-colors sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8",
             dragActive &&
-              "outline-2 -outline-offset-2 outline-dashed outline-primary",
+              "outline-2 -outline-offset-2 outline-dashed outline-brand-primary",
           )}
         >
           {filtered.map((item) => {

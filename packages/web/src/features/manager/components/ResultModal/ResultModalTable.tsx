@@ -108,7 +108,7 @@ const ResultModalTable = () => {
         aria-label={t("manager:result.table.label")}
         // The pinned cells would cover the scroller's own focus outline.
         className={clsx(
-          "relative after:pointer-events-none after:absolute after:inset-0 after:z-30 after:-outline-offset-2 after:outline-primary",
+          "relative after:pointer-events-none after:absolute after:inset-0 after:z-30 after:-outline-offset-2 after:outline-brand-primary",
           scrollerFocusVisible && "after:outline-2",
         )}
       >

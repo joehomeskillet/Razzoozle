@@ -200,7 +200,7 @@ const AvatarPicker = () => {
           className={clsx(
             // A shadow, because Safari before 16.4 draws outlines without round corners.
             "rounded-full ring-3 ring-primary ring-offset-2 ring-offset-surface transition",
-            "focus-visible:outline-2 focus-visible:outline-offset-7 focus-visible:outline-primary",
+            "focus-visible:outline-2 focus-visible:outline-offset-7 focus-visible:outline-brand-primary",
           )}
         >
           <Avatar src={selected} name={username} size={PREVIEW_SIZE} />

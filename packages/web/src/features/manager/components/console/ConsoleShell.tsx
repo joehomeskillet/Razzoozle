@@ -617,7 +617,7 @@ const ConsoleShell = ({
             // scrollPaddingBottom / pb-20 clearance for ActionFooter overlay.
             className={clsx(
               "console-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-4 sm:p-6",
-              "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+              "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary",
             )}
           >
             <div key={activeKey} className="flex min-h-0 flex-1 animate-tab-in flex-col">
