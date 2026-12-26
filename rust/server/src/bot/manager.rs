@@ -337,21 +337,19 @@ async fn submit_bot_answer(
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
 
-    let record_result = {
-        let mut game = game_ref.lock().unwrap();
-        if !game.answer_window_open() {
-            return;
-        }
-        game.engine.set_clock_ms(server_now_ms);
-        game.engine
-            .record_answer(&client_id, answer_key, answer_keys, answer_text)
-    };
-
-    if record_result.is_err() {
+    let mut game = game_ref.lock().unwrap();
+    if !game.answer_window_open() {
+        return;
+    }
+    game.engine.set_clock_ms(server_now_ms);
+    if game
+        .engine
+        .record_answer(&client_id, answer_key, answer_keys, answer_text)
+        .is_err()
+    {
         return;
     }
 
-    let game = game_ref.lock().unwrap();
     let answer_count = game.completed_player_count() as i32;
     io.to(game_id.clone())
         .emit(

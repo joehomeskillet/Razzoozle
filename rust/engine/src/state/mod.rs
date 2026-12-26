@@ -117,6 +117,8 @@ pub struct GameState {
     question_opened_at_ms: i64,
     /// Least response time of a new answer, see [`Self::reopen_answers`].
     response_floor_ms: i64,
+    /// Signed host timer changes for this round, excluding restart grace.
+    pub answer_time_adjustment_secs: i64,
     pub last_round_rank_before: HashMap<String, i32>,
     pub game_counters: HashMap<String, GameCounter>,
     pub recap_stats: HashMap<String, RecapStat>,
@@ -142,6 +144,7 @@ impl GameState {
             clock_ms: 0,
             question_opened_at_ms: 0,
             response_floor_ms: 0,
+            answer_time_adjustment_secs: 0,
             last_round_rank_before: HashMap::new(),
             game_counters: HashMap::new(),
             recap_stats: HashMap::new(),
@@ -398,6 +401,11 @@ impl GameState {
 
         self.scoring_mode = scoring_mode;
         let question = self.current_question().clone();
+        // All answers use the same window at reveal. A shorter window must
+        // never lower the points for an answer the server already accepted.
+        let scoring_secs = i64::from(question.time)
+            .saturating_add(self.answer_time_adjustment_secs.max(0))
+            .clamp(1, i64::from(i32::MAX)) as i32;
 
         let scored = is_scored_question(&question);
 
@@ -439,7 +447,7 @@ impl GameState {
                     correct,
                     base_factor,
                     answer.response_time_ms,
-                    question.time,
+                    scoring_secs,
                     streak_before,
                     &question,
                     scoring_mode,

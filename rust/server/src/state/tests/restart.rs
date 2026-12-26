@@ -306,6 +306,26 @@ async fn ben_answers_and_both_score(restarted: &Restarted, resumed: &Resumed) {
     assert_eq!(game.engine.questions_history.len(), 1);
 }
 
+#[tokio::test]
+async fn r92a_reopening_a_snapshot_keeps_the_hosts_time_extension() {
+    let restarted = Restarted::after_with(12, true, ExperienceMode::Classic, |game| {
+        game.shift_deadline(10);
+    })
+    .await;
+    let resumed = restarted.resume().await;
+    ben_answers_and_both_score(&restarted, &resumed).await;
+    let game = restarted.game().await;
+    assert_eq!(
+        game.lock()
+            .unwrap()
+            .engine
+            .result_for("ada")
+            .unwrap()
+            .points,
+        800
+    );
+}
+
 async fn wager(restarted: &Restarted, resumed: &Resumed, index: usize) {
     resumed.clients[index]
         .emit(

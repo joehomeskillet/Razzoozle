@@ -241,6 +241,8 @@ pub struct Game {
     // During ShowQuestion this holds the reading deadline. SelectAnswer sets
     // it alongside `deadline_ms`, and adjustTimer shifts both answer clocks.
     pub deadline_instant: Option<tokio::time::Instant>,
+    /// Removed with the registry entry to cancel any lifecycle wait.
+    pub removal_signal: Option<tokio::sync::watch::Sender<()>>,
     // Wall-clock moment (ms since UNIX epoch) the CURRENT question's answer
     // window opened. Immutable for the life of the question — unlike
     // `deadline_ms`, adjustTimer does NOT shift this — so a resync payload
@@ -448,6 +450,7 @@ impl Game {
             experience_revision: AtomicI32::new(0),
             deadline_ms: 0,
             deadline_instant: None,
+            removal_signal: Some(tokio::sync::watch::Sender::new(())),
             question_start_at_server_ms: 0,
             interrupted_question: None,
             window_participants: None,
@@ -997,7 +1000,8 @@ impl Game {
     /// SelectAnswer while a FlowerBattle target vote delays the reveal. Check it
     /// under the same lock that records the answer.
     pub fn answer_window_open(&self) -> bool {
-        self.engine.phase == GamePhase::SelectAnswer
+        self.removal_signal.is_some()
+            && self.engine.phase == GamePhase::SelectAnswer
             && self
                 .deadline_instant
                 .is_some_and(|deadline| tokio::time::Instant::now() < deadline)
@@ -1046,6 +1050,9 @@ impl Game {
         self.deadline_ms = self.deadline_ms.saturating_add(delta_seconds * 1000).max(0);
 
         if let Some(instant) = self.deadline_instant {
+            if self.engine.phase == GamePhase::SelectAnswer {
+                self.engine.answer_time_adjustment_secs += delta_seconds;
+            }
             let shifted = if delta_seconds >= 0 {
                 instant.checked_add(Duration::from_secs(delta_seconds as u64))
             } else {
