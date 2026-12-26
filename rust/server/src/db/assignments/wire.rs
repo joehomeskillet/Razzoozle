@@ -111,6 +111,7 @@ pub struct Outcome {
     pub score: i32,
     pub max_score: i32,
     pub correct_count: usize,
+    pub partial_count: usize,
     pub scored_count: usize,
     pub answered_count: usize,
     pub question_count: usize,

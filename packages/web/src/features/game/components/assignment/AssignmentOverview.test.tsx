@@ -79,6 +79,18 @@ it("says why the last action did not work", () => {
   expect(overview({}, { error: "errors:assignments.answerNotSent" }).text).toContain(errors.assignments.answerNotSent)
 })
 
+it("shows positive partial counts in the overview and after submission", () => {
+  const partial = { ...first, partialCount: 1, scoredCount: 2, maxScore: 2000, score: 1500 }
+  const wrong = { ...partial, attemptId: 42, number: 2, partialCount: 0, score: 1000 }
+  const session = { ...fresh, outcomes: [partial, wrong] }
+  expect(overview(session).text).toContain("Dein bestes Ergebnis: 1 von 2 richtig · 75 % 1 · Teilweise richtig")
+  expect(overview(session).text).toContain("Versuch 1 1 von 2 richtig · 75 % 1 · Teilweise richtig Versuch 2 1 von 2 richtig · 50 %")
+  expect(overview({ outcomes: [wrong] }).text).not.toContain(game.partlyCorrect)
+  expect(render(<AssignmentResult {...actions} session={session} />).text).not.toContain(game.partlyCorrect)
+  expect(render(<AssignmentResult {...actions} session={{ ...session, outcomes: [partial] }} />).text)
+    .toContain("1 von 2 richtig · 75 % 1 · Teilweise richtig")
+})
+
 it.each([
   [fresh.deadline, true, "open", text.reviewAfterDeadline],
   [null, true, "open", text.reviewAfterClose],

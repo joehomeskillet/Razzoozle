@@ -104,6 +104,7 @@ export const assignmentOutcomeValidator = z.strictObject({
   score: count,
   maxScore: count,
   correctCount: count,
+  partialCount: count,
   scoredCount: count,
   answeredCount: count,
   questionCount: count,

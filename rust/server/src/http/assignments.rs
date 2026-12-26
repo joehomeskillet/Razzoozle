@@ -145,6 +145,20 @@ fn open_attempt(id: &str, open: &db::OpenAttempt) -> Value {
     data
 }
 
+// Cached Release 9 clients validate the original response strictly.
+fn extended_state(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-assignment-state")
+        .is_some_and(|state| state == "2")
+}
+
+fn remove_partial_count(outcome: &mut Value) {
+    outcome
+        .as_object_mut()
+        .expect("outcome is an object")
+        .remove("partialCount");
+}
+
 fn student_state_response(
     headers: &HeaderMap,
     id: &str,
@@ -154,14 +168,16 @@ fn student_state_response(
     if let Some(open) = open {
         data["open"] = open_attempt(id, open);
     }
-    // Cached clients use a strict validator for the original response.
-    if headers
-        .get("x-assignment-state")
-        .is_none_or(|state| state != "2")
-    {
+    if !extended_state(headers) {
         data.as_object_mut()
             .expect("student state is an object")
             .remove("showSolutions");
+        for outcome in data["outcomes"]
+            .as_array_mut()
+            .expect("outcomes is an array")
+        {
+            remove_partial_count(outcome);
+        }
     }
     data
 }
@@ -259,13 +275,15 @@ async fn submit(
     Path(id): Path<String>,
     State(state): State<AppState>,
     payload: Payload,
-) -> Result<Json<db::SubmitResult>> {
+) -> Result<Json<Value>> {
     let token = student_token(&headers, &id)?;
     let pool = pool(&state)?;
     let request: Submit = attempt_request(pool, &id, token, payload).await?;
-    Ok(Json(
-        db::submit(pool, &id, token, request.attempt_id).await?,
-    ))
+    let mut data = json!(db::submit(pool, &id, token, request.attempt_id).await?);
+    if !extended_state(&headers) {
+        remove_partial_count(&mut data["outcome"]);
+    }
+    Ok(Json(data))
 }
 
 async fn logout(
@@ -327,9 +345,23 @@ async fn results(
     headers: HeaderMap,
     Path(id): Path<String>,
     State(state): State<AppState>,
-) -> Result<Json<db::AssignmentReport>> {
+) -> Result<Json<Value>> {
     let (pool, user) = authorize_manager_request(&headers, &state).await?;
-    Ok(Json(db::report(pool, &user, &id).await?))
+    let mut data = json!(db::report(pool, &user, &id).await?);
+    if !extended_state(&headers) {
+        for student in data["students"]
+            .as_array_mut()
+            .expect("students is an array")
+        {
+            for attempt in student["attempts"]
+                .as_array_mut()
+                .expect("attempts is an array")
+            {
+                remove_partial_count(attempt);
+            }
+        }
+    }
+    Ok(Json(data))
 }
 
 async fn update(

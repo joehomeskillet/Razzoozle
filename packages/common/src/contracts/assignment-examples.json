@@ -240,6 +240,7 @@
               "score": 1000,
               "maxScore": 1000,
               "correctCount": 1,
+              "partialCount": 0,
               "scoredCount": 1,
               "answeredCount": 2,
               "questionCount": 2,
@@ -279,6 +280,7 @@
               "score": 1000,
               "maxScore": 1000,
               "correctCount": 1,
+              "partialCount": 0,
               "scoredCount": 1,
               "answeredCount": 2,
               "questionCount": 2,
@@ -291,6 +293,7 @@
               "score": 1000,
               "maxScore": 1000,
               "correctCount": 1,
+              "partialCount": 0,
               "scoredCount": 1,
               "answeredCount": 2,
               "questionCount": 2,
@@ -505,6 +508,7 @@
               "score": 1000,
               "maxScore": 1000,
               "correctCount": 1,
+              "partialCount": 0,
               "scoredCount": 1,
               "answeredCount": 2,
               "questionCount": 2,
@@ -542,6 +546,7 @@
               "score": 1000,
               "maxScore": 1000,
               "correctCount": 1,
+              "partialCount": 0,
               "scoredCount": 1,
               "answeredCount": 2,
               "questionCount": 2,
@@ -554,6 +559,7 @@
               "score": 1000,
               "maxScore": 1000,
               "correctCount": 1,
+              "partialCount": 0,
               "scoredCount": 1,
               "answeredCount": 2,
               "questionCount": 2,
@@ -791,6 +797,9 @@
       "params": {
         "id": "0123456789abcdef0123456789abcdef"
       },
+      "headers": {
+        "x-assignment-state": "2"
+      },
       "body": {
         "attemptId": 19
       }
@@ -812,6 +821,7 @@
             "score": 1000,
             "maxScore": 1000,
             "correctCount": 1,
+            "partialCount": 0,
             "scoredCount": 1,
             "answeredCount": 2,
             "questionCount": 2,
@@ -880,6 +890,7 @@
             "score": 1000,
             "maxScore": 1000,
             "correctCount": 1,
+            "partialCount": 0,
             "scoredCount": 1,
             "answeredCount": 2,
             "questionCount": 2,
@@ -1114,6 +1125,9 @@
     "request": {
       "params": {
         "id": "0123456789abcdef0123456789abcdef"
+      },
+      "headers": {
+        "x-assignment-state": "2"
       }
     },
     "success": [
@@ -1167,6 +1181,7 @@
                   "score": 1000,
                   "maxScore": 1000,
                   "correctCount": 1,
+                  "partialCount": 0,
                   "scoredCount": 1,
                   "answeredCount": 2,
                   "questionCount": 2,

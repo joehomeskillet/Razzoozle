@@ -1150,7 +1150,7 @@
     "start": "Start",
     "progress": "You’re on question {{number}} of {{total}}.",
     "resume": "Continue",
-    "bestResult": "Your best result: {{count}} of {{total}} correct",
+    "bestResult": "Your best result: {{result}}",
     "tryAgain": "Try again",
     "pastDeadline": "The deadline has passed.",
     "deadlineAnswersCount": "Your answers up to the deadline count.",

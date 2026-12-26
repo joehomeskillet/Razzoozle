@@ -494,10 +494,11 @@ for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [
     // The attempt waits until it is handed in.
     await expect(page.getByRole("alert")).toHaveText(failures.notSubmitted)
     await step("10-nicht-abgegeben")
-    const outcome = { ...examples.submit.success[0].body.outcome, score: 1500, maxScore: 2000, scoredCount: 2 }
+    const outcome = { ...examples.submit.success[0].body.outcome, score: 1500, maxScore: 2000, scoredCount: 2, partialCount: 1 }
     replies.submit = [{ json: { ...examples.submit.success[0].body, outcome } }]
     await button(text.retrySending).click()
     await expect(page.getByText("1 von 2 richtig · 75 %")).toBeVisible()
+    await expect(page.getByText("1 · Teilweise richtig", { exact: true })).toBeInViewport({ ratio: 1 })
     await expect(page.getByText("Noch 1 Versuch")).toBeVisible()
     await expect(page.getByText(text.reviewAfterDeadline)).toBeInViewport({ ratio: 1 })
     await expect(button(text.done)).toBeInViewport({ ratio: 1 })
@@ -526,6 +527,8 @@ for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [
     replies.session = [{ json: ended }]
     await button(text.login).click()
     await expect(page.getByText(text.deadlineAnswersCount)).toBeVisible()
+    await expect(page.getByText("Dein bestes Ergebnis: 1 von 2 richtig · 75 %")).toBeVisible()
+    await expect(page.getByText("1 · Teilweise richtig", { exact: true })).toBeInViewport({ ratio: 1 })
     await expect(page.getByText("Mia")).toHaveCount(0)
     await step("13-geschlossen")
 

@@ -1150,7 +1150,7 @@
     "start": "Inizia",
     "progress": "Sei alla domanda {{number}} di {{total}}.",
     "resume": "Continua",
-    "bestResult": "Il tuo miglior risultato: {{count}} su {{total}} corrette",
+    "bestResult": "Il tuo miglior risultato: {{result}}",
     "tryAgain": "Riprova",
     "pastDeadline": "La scadenza è passata.",
     "deadlineAnswersCount": "Contano le risposte date entro la scadenza.",

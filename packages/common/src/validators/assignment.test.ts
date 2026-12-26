@@ -73,6 +73,15 @@ describe("Release 9 assignment contract", () => {
 
   const loginWithReview = examples.login.success[2]!.body
   const review = loginWithReview.review!
+  it("requires a nonnegative integer partial count in extended outcomes", () => {
+    const { outcome } = examples.submit.success[0]!.body
+    const schema = assignmentRoutes.submit.response.shape.outcome
+    expect(schema.parse({ ...outcome, partialCount: 1 })).toMatchObject({ partialCount: 1 })
+    for (const partialCount of [undefined, -1, 0.5]) {
+      expect(schema.safeParse({ ...outcome, partialCount }).success).toBe(false)
+    }
+  })
+
   it.each([
     ["public", assignmentPublicValidator, examples.get.success[0]!.body, "version"],
     ["session", assignmentRoutes.login.response, loginWithReview, "student"],
@@ -148,6 +157,24 @@ describe("assignment HTTP clients", () => {
       expect(path).toBe(`/api/assignment/${params.id}/${route}`)
       expect(new Headers(init?.headers).get("X-Assignment-State")).toBe(examples[route].request.headers["x-assignment-state"])
     }
+  })
+
+  it("requests extended outcomes for submission and manager results", async () => {
+    const submitted = examples.submit.success[0]!.body
+    const report = examples.results.success[0]!.body
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(submitted))
+      .mockResolvedValueOnce(Response.json(report))
+    vi.stubGlobal("fetch", fetchMock)
+    const { params, body } = examples.submit.request
+    await expect(assignmentApi.submit(params.id, "example-student", body)).resolves.toEqual(submitted)
+    await expect(managerAssignmentsApi.results(params.id)).resolves.toEqual(report)
+    expect(fetchMock.mock.calls.map(([path, init]) => [
+      path, new Headers(init?.headers).get("X-Assignment-State"),
+    ])).toEqual([
+      [`/api/assignment/${params.id}/submit`, "2"],
+      [`/api/assignment/${params.id}/results`, "2"],
+    ])
   })
 
   it("refuses a cached legacy response, then accepts an uncached v2 GET", async () => {
