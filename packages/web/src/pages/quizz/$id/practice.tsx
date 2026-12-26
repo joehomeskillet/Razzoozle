@@ -24,7 +24,6 @@ const PracticePage = () => {
     currentIndex,
     subject,
     playerName,
-    totalPoints,
     autoAdvance,
     toggleAutoAdvance,
     error,
@@ -82,7 +81,6 @@ const PracticePage = () => {
     <SoloShell
       variant="solo"
       playerName={playerName || "—"}
-      totalPoints={totalPoints}
       phaseKey={currentIndex}
       questionCurrent={currentIndex + 1}
       questionTotal={questions.length}
@@ -120,9 +118,6 @@ const PracticePage = () => {
             {t("game:practice.finished", {
               defaultValue: "Practice complete",
             })}
-          </p>
-          <p data-testid="practice-score">
-            {t("game:solo.yourScore")}: {totalPoints}
           </p>
           <p className="text-sm text-[color:var(--game-fg)]/70">
             {t("game:practice.notRanked", {

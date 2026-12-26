@@ -101,6 +101,9 @@ pub struct SelectedModes {
     /// each joiner to the smallest team (TEAMS order as tie-break).
     #[serde(default)]
     pub team_assignment: TeamAssignment,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub round_recap: Option<bool>,
 }
 
 /// End-screen display mode (mutually exclusive)
@@ -430,6 +433,7 @@ mod tests {
                 team_mode: Some(true),
                 klassen: Some(false),
                 end_screen: Some(EndScreen::Top3),
+                round_recap: Some(true),
                 participant_cap: None,
                 experience_mode: None,
                 team_assignment: TeamAssignment::default(),
@@ -439,6 +443,7 @@ mod tests {
         };
         let json = serde_json::to_value(&payload).unwrap();
         assert_eq!(json["classId"], 7);
+        assert_eq!(json["selectedModes"]["roundRecap"], true);
         let parsed: GameCreate = serde_json::from_value(json).unwrap();
         assert!(matches!(parsed, GameCreate::CreatePayload(_)));
     }
@@ -464,6 +469,7 @@ mod tests {
             team_mode: Some(false),
             klassen: None,
             end_screen: None,
+            round_recap: None,
             participant_cap: None,
             experience_mode: None,
             team_assignment: TeamAssignment::default(),
@@ -472,6 +478,7 @@ mod tests {
         let parsed: SelectedModes = serde_json::from_value(json).unwrap();
         assert_eq!(parsed.team_mode, Some(false));
         assert!(parsed.scoring_mode.is_none());
+        assert!(parsed.round_recap.is_none());
         assert_eq!(parsed.team_assignment, TeamAssignment::SelfAssign);
     }
 
@@ -482,6 +489,7 @@ mod tests {
             team_mode: None,
             klassen: None,
             end_screen: None,
+            round_recap: None,
             participant_cap: Some(50),
             experience_mode: None,
             team_assignment: TeamAssignment::default(),

@@ -3,8 +3,7 @@ use super::HandlerCtx;
 use crate::socket::manager::game_flow::experience;
 use crate::state::socket_role;
 use razzoozle_protocol::constants;
-use razzoozle_protocol::game::EndScreen;
-use razzoozle_protocol::game::GameCreate;
+use razzoozle_protocol::game::{EndScreen, ExperienceMode, GameCreate};
 use razzoozle_protocol::status::ScoringMode;
 use socketioxide::extract::{Data, SocketRef};
 use tracing::info;
@@ -292,6 +291,9 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                                 validated_experience_mode,
                                 team_assignment,
                             );
+                            if matches!(validated_experience_mode, None | Some(ExperienceMode::Classic)) {
+                                g.selected_modes.round_recap = selected_modes.as_ref().and_then(|m| m.round_recap);
+                            }
                         }
 
                         // Emit manager:gameCreated with protocol type

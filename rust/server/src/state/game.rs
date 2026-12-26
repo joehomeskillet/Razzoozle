@@ -460,6 +460,7 @@ impl Game {
                 team_mode: None,
                 klassen: None,
                 end_screen: None,
+                round_recap: None,
                 participant_cap: None,
                 experience_mode: None,
                 team_assignment: Default::default(),
@@ -894,7 +895,7 @@ impl Game {
                 data,
             )) => (Self::status_wire_name(status), data.clone()),
             _ => {
-                if phase == GamePhase::ShowResult {
+                if matches!(phase, GamePhase::ShowResult | GamePhase::ShowRoundRecap) {
                     if let Some(personal) = self.last_show_result_data.get(socket_id) {
                         match serde_json::to_value(personal) {
                             Ok(data) => return ("SHOW_RESULT".to_string(), data),

@@ -267,7 +267,7 @@ const RecapSequence = ({
 
 
   const current = cards[step]
-  const awardsTitle = t("game:recap.awardsTitle", {
+  const awardsTitle = roundAwards ? t("game:roundRecap.title") : t("game:recap.awardsTitle", {
     defaultValue: "Auszeichnungen",
   })
 
@@ -384,7 +384,7 @@ const RecapSequence = ({
                     <path d={ICON_PATHS[current.glyph]} fill="currentColor" />
                   </motion.svg>
                 </span>
-                <p className="text-xl font-extrabold text-field-ink wrap-anywhere md:text-3xl lg:text-4xl [@media(height>=54rem)]:lg:text-6xl">
+                <p className="text-xl font-bold text-field-ink wrap-anywhere hyphens-auto md:text-3xl lg:text-4xl [@media(height>=54rem)]:lg:text-6xl">
                   {t(current.label, { defaultValue: current.labelFallback })}
                 </p>
               </div>
@@ -405,7 +405,7 @@ const RecapSequence = ({
                     className="mx-auto md:min-h-32 md:min-w-32 md:text-5xl! [@media(height>=54rem)]:lg:min-h-52 [@media(height>=54rem)]:lg:min-w-52 [@media(height>=54rem)]:lg:text-7xl!"
                   />
                 )}
-                <p className="text-xl font-black text-field-ink wrap-anywhere md:text-3xl lg:text-4xl [@media(height>=54rem)]:lg:text-6xl">
+                <p className="text-xl font-bold text-field-ink wrap-anywhere hyphens-auto md:text-3xl lg:text-4xl [@media(height>=54rem)]:lg:text-6xl">
                   {current.winnerName}
                 </p>
                 {current.value ? (
@@ -432,10 +432,10 @@ const RecapSequence = ({
               >
                 <path d={ICON_PATHS[RECAP_FINAL_GLYPH]} fill="currentColor" />
               </svg>
-              <p className="text-3xl font-black text-[color:var(--game-fg)] md:text-4xl">
-                {t("game:recap.podiumCue", {
-                  defaultValue: "Und jetzt: Das Podium",
-                })}
+              <p className="text-3xl font-bold text-field-ink md:text-4xl">
+                {roundAwards
+                  ? t(total ? "game:roundRecap.complete" : "game:roundRecap.noAwards")
+                  : t("game:recap.podiumCue", { defaultValue: "Und jetzt: Das Podium" })}
               </p>
             </motion.div>
           )}
@@ -466,7 +466,7 @@ const RecapSequence = ({
 
           {/* Pause/Resume + Weiter buttons via shared Button component */}
           {controls && (
-            <div className="flex items-center gap-2 md:gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-2">
               <Button
                 variant="secondary"
                 size="md"
@@ -477,6 +477,11 @@ const RecapSequence = ({
                   ? t("game:recap.resume")
                   : t("game:recap.pause")}
               </Button>
+              {roundAwards && onComplete && (
+                <Button variant="ghost" size="md" onClick={fireComplete}>
+                  {t("common:skip")}
+                </Button>
+              )}
               <Button
                 variant="primary"
                 size="md"

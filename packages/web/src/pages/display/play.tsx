@@ -301,7 +301,7 @@ const DisplayPlayPage = () => {
     void navigate({ to: "/display", replace: true })
   })
 
-  const { status, experienceTransition, isPaused, recapProgress } =
+  const { status, experienceTransition, isPaused, recapProgress, roundRecapProgress } =
     useManagerGameSession(undefined, { shownGameId: gameId })
 
   useEvent("connect", reconnectDisplay)
@@ -444,6 +444,7 @@ const DisplayPlayPage = () => {
                 controls: false,
               })}
               {...(visibleStatus.name === STATUS.FINISHED && { recapProgress })}
+              {...(visibleStatus.name === STATUS.SHOW_ROUND_RECAP && { progress: roundRecapProgress })}
             />
           )
         )}

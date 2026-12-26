@@ -295,6 +295,8 @@
     "pause": "Pausa"
   },
   "roundRecap": {
+    "noAwards": "Nessun premio in questo turno.",
+    "complete": "Riepilogo completato",
     "title": "Momenti salienti del round",
     "fastest_finger": "Dito più veloce",
     "first_correct": "Prima risposta corretta",
@@ -857,6 +859,8 @@
     "empty": "Nessuna domanda"
   },
   "practice": {
+    "action": "Esercitati",
+    "studyHint": "Studiando vedi le soluzioni. Esercitandoti rispondi senza punti né classifica.",
     "banner": "Esercizio senza classifica",
     "finished": "Esercitazione completata",
     "notRanked": "Non classificato — solo esercitazione"

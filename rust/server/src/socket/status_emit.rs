@@ -556,7 +556,7 @@ fn status_must_exclude_display_room(experience_mode: Option<ExperienceMode>) -> 
 }
 
 /// Same DiceBear rule as the podium, applied to every award the projector shows.
-fn projector_round_recap(awards: Option<&[RoundRecapAward]>) -> Option<Vec<RoundRecapAward>> {
+pub(super) fn projector_round_recap(awards: Option<&[RoundRecapAward]>) -> Option<Vec<RoundRecapAward>> {
     let awards = awards?;
     Some(
         awards
@@ -623,6 +623,10 @@ fn project_classic_round_status(
             });
             Some((Status::ShowLeaderboard, projection))
         }
+        GameStatus::ShowRoundRecap(data) if data.round.is_some() => Some((Status::ShowRoundRecap, serde_json::json!({
+            "roundRecap": projector_round_recap(Some(&data.round_recap)),
+            "round": data.round,
+        }))),
         GameStatus::Finished(_) => {
             game.final_results_projection.as_ref()?;
             let (_, mut data) = game.display_join_status();
@@ -1006,6 +1010,7 @@ pub fn complete_manager_reconnect(
         }
     } else {
         super::display::emit_muted(socket, &game);
+        super::display::emit_lobby_players(socket, &game);
     }
     // A signed-in second window shows the stage as well, so it needs the pause too.
     super::display::emit_paused(socket, &game);
@@ -2291,6 +2296,7 @@ pub(crate) mod tests {
         assert_eq!(
             status_to_experience_phase(&GameStatus::ShowRoundRecap(ShowRoundRecapData {
                 round_recap: vec![],
+                round: None,
             })),
             Some(ExperiencePhase::WorldTransition)
         );

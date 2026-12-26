@@ -169,6 +169,7 @@ function SatelliteManagerPage() {
             {...((status.name === STATUS.SHOW_ROOM ||
               status.name === STATUS.SHOW_ROUND_RECAP) && { controls: false })}
             {...(status.name === STATUS.FINISHED && { recapProgress: session.recapProgress })}
+            {...(status.name === STATUS.SHOW_ROUND_RECAP && { progress: session.roundRecapProgress })}
           />
         )
       ) : (

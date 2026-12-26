@@ -190,13 +190,18 @@ describe("satellite lobby", () => {
   it("shows the paired beamer lobby without team or roster actions", async () => {
     await render(<DisplayPlayPage />)
     await receive(EVENTS.GAME.STATUS, { name: "SHOW_ROOM", data: LOBBY })
-    for (const player of PLAYERS) {
-      await receive(EVENTS.MANAGER.NEW_PLAYER, player)
-    }
+    const lobbyPlayers = EVENTS.DISPLAY.LOBBY_PLAYERS
+    await receive(lobbyPlayers, { players: [{ id: "opaque", username: "Ada", avatar: null, teamId: "red" }] })
 
     expect(rawTextOf(container)).toContain("123456")
     expect(textOf(container)).toContain("Ada")
     expect(countHostButtons(container)).toBe(0)
+
+    await receive(lobbyPlayers, { players: [{ id: "opaque", username: "Lena", avatar: null, teamId: "blue" }] })
+    expect(textOf(container)).toContain("Lena")
+    expect(textOf(container)).not.toContain("Ada")
+    await receive(lobbyPlayers, { players: [] })
+    expect(textOf(container)).not.toContain("Lena")
   })
 
   it.each([

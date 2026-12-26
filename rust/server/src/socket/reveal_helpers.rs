@@ -736,6 +736,13 @@ pub async fn perform_reveal_and_broadcast(
                 )
             };
             let round_recap_opt = (!round_recap.is_empty()).then_some(round_recap);
+            let player_round_recap = if matches!(game.selected_modes.experience_mode, None | Some(ExperienceMode::Classic))
+                && game.selected_modes.round_recap == Some(true)
+            {
+                super::status_emit::projector_round_recap(Some(round_recap_opt.as_deref().unwrap_or_default()))
+            } else {
+                None
+            };
 
             game.last_show_result_data.clear();
 
@@ -786,6 +793,7 @@ pub async fn perform_reveal_and_broadcast(
                     show_result_data.correct_token_pos = correct_token_pos.clone();
                     show_result_data.poll = Some(is_unscored);
                     show_result_data.bonus = Some(bonus_flag && result.correct && !is_practice);
+                    show_result_data.round_recap = player_round_recap.clone();
                     show_result_data.streak_bonus =
                         Some(result.correct && result.streak > 1 && !is_practice);
                     show_result_data.practice = question.practice;

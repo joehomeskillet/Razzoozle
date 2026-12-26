@@ -495,23 +495,12 @@
   },
   "satellite": {
     "title": "Satellite Display",
-    "description": "Attach a Raspberry Pi or a beamer PC as a big screen. The satellite shows the host view (waiting room, questions, results) on the big screen, while you drive the whole game from your phone. No laptop needed at the party.",
     "howto": "Open this address on the projector or scan the QR code. Enter the pairing code from the projector in the field below.",
     "codePlaceholder": "ABC123",
     "codeLabel": "Pairing code",
     "pair": "Pair",
     "openHere": "Open on this device",
-    "paired": "Display paired",
-    "step1": "Connect the Pi or projector to the internet. Open the address of this console there, but replace /manager and everything after it with /display — the big screen then shows a pairing code.",
-    "step3": "Your phone stays the remote: start, next and auto-mode are all driven from here.",
-    "hint": "Pairing only works once a game is running — the code needs the live game and your manager password.",
-    "step1Result": "The big screen then shows a 6-digit code like «ABC123».",
-    "step2Enter": "Start a game and tap «Satellite» at the top of the game header. Enter the code shown on the big screen there.",
-    "step2Result": "Tap «Pair» to test the connection. If it works, «Display paired» appears.",
-    "troubleCode": "«Invalid or expired code»: The code is wrong or too old (it is valid for only 5 minutes). Reload the /display page on the big screen — it then shows a fresh code — and type it exactly as shown.",
-    "troubleNotConnected": "«Display not connected»: The projector or Pi lost the connection. Check that it is still online and reload the /display page. On your own network a firewall may block it — then the ports for the Razzoozle server must be opened.",
-    "troubleGame": "«Game not found» or «Invalid password»: Pairing only works while your game is running and you are signed in as the host. Restart the game or sign in again, then try once more right away.",
-    "troubleTitle": "If pairing doesn’t work"
+    "paired": "Display paired"
   },
   "sim": {
     "button": "Bots (Sim)",
@@ -740,6 +729,8 @@
     "edited": "Submission saved"
   },
   "selectQuizz": {
+    "roundRecap": "Recap after every round",
+    "roundRecapClassicOnly": "Round recaps are available in classic games only.",
     "copySoloLink": "Copy solo link",
     "copyStudyLink": "Copy study link",
     "studyLinkHint": "Study link: Children can’t see answers while a graded assignment is open or a live game is in progress.",
@@ -796,7 +787,6 @@
         }
       },
       "devicesOnlyHint": "Questions appear on player devices only",
-      "previewPlaceholder": "Preview coming soon",
       "teamsRequiredHint": "This mode works best with at least two teams.",
       "skippedQuestions": "{{count}} questions can't be used in this mode and will be skipped",
       "lockedHint": "Locked. An admin can enable experience modes in the Mode tab."
@@ -1357,7 +1347,6 @@
   "cap": {
     "invalid": "Enter a whole number from 1 to 200.",
     "title": "Participant limit",
-    "subtitle": "Maximum number of simultaneous players in the session",
     "unlimited": "Unlimited",
     "custom": "Custom"
   },
