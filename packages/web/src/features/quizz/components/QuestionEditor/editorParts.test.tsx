@@ -168,6 +168,24 @@ it("an option goes back to its own blank only", () => {
   expect(findAll((p) => p.children === UNDO)).toHaveLength(1)
 })
 
+it("keeps a right option that was chosen after the removal", () => {
+  mountEditor(<QuestionEditorFillBlank />, [stored("fill-blank", { segments: ["", ""], slots: [slot("a", "b", "c")] })])
+  const choose = (index: number) => perform(() => findAll((p) => p.type === "radio")[index].onChange())
+  click(byLabel("quizz:fillBlank.removeOption 2"))
+  choose(1)
+  choose(0)
+  click(button(UNDO))
+  expect(editor.currentQuestion.slots?.[0]).toEqual({ options: ["a", "b", "c"], correctIndex: 0 })
+})
+
+it("keeps a sentence typed after a chunk was removed", () => {
+  mountEditor(<QuestionEditorSentence />, [stored("sentence-builder", { chunks: ["a", "b", "c"] })])
+  click(byLabel("quizz:sentenceBuilder.removeChunk 1"))
+  change((p) => p["data-testid"] === "sentence-builder-sentence", "Der Hund bellt")
+  click(button(UNDO))
+  expect(editor.currentQuestion).toMatchObject({ chunks: ["a", "b", "c"], sentenceDraft: "Der Hund bellt" })
+})
+
 it("shows the sentence preview only for chunks with text", () => {
   mountEditor(<QuestionEditorSentence />, [stored("sentence-builder", { chunks: ["", ""] })])
   expect(hasText("quizz:sentenceBuilder.preview")).toBe(false)

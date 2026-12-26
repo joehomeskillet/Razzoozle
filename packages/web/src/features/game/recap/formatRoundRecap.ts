@@ -25,7 +25,7 @@ export function formatRoundRecapValue(
   switch (key) {
     case "fastest_finger":
     case "slowest_player":
-      return `${(value / 1000).toFixed(1)}s`
+      return `${(value / 1000).toFixed(1)}\u00a0s`
     case "streak":
     case "highest_round_score":
     case "rank_climber":

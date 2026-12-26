@@ -1,4 +1,5 @@
 import Radio from "@razzoozle/web/components/Radio"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AddButton, EntryInput, insertAt, RemoveButton, UndoNotice, useRemoved } from "./editorParts"
 
@@ -28,6 +29,7 @@ export function QuestionEditorSlotOptions({
   const { t } = useTranslation(["quizz", "errors"])
   const options = slot.options.length >= 2 ? slot.options : ["", ""]
   const [removed, setRemoved] = useRemoved<{ index: number; text: string; correct: boolean }>(options.length)
+  const [chosenSince, setChosenSince] = useState(false)
 
   const setOption = (idx: number, value: string) => {
     const next = options.slice()
@@ -47,6 +49,7 @@ export function QuestionEditorSlotOptions({
     let correctIndex = slot.correctIndex
     if (idx === correctIndex) correctIndex = 0
     else if (idx < correctIndex) correctIndex -= 1
+    setChosenSince(false)
     setRemoved(options[idx].trim() ? { index: idx, text: options[idx], correct: idx === slot.correctIndex } : null)
     onChange({ options: next, correctIndex: Math.min(correctIndex, next.length - 1) })
   }
@@ -56,7 +59,7 @@ export function QuestionEditorSlotOptions({
     onChange({
       options: insertAt(options, index, text),
       // Removing the right one marked the first. A choice made since then stays.
-      correctIndex: correct && slot.correctIndex === 0
+      correctIndex: correct && !chosenSince
         ? index
         : slot.correctIndex + (slot.correctIndex >= index ? 1 : 0),
     })
@@ -81,7 +84,10 @@ export function QuestionEditorSlotOptions({
             <Radio
               name={`${testIdPrefix}-correct`}
               checked={slot.correctIndex === idx}
-              onChange={() => onChange({ options, correctIndex: idx })}
+              onChange={() => {
+                setChosenSince(true)
+                onChange({ options, correctIndex: idx })
+              }}
               aria-label={t(`quizz:${i18nPrefix}.correctOption`, { index: idx + 1 })}
               data-testid={`${testIdPrefix}-correct-${idx}`}
             />

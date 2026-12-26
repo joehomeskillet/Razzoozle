@@ -133,7 +133,7 @@ const QuestionEditorSentence = () => {
         {removed && (
           <UndoNotice
             onUndo={() => {
-              updateQuestion(currentIndex, { chunks: insertAt(chunks, removed.index, removed.text), sentenceDraft: undefined })
+              updateQuestion(currentIndex, { chunks: insertAt(chunks, removed.index, removed.text) })
               setRemoved(null)
             }}
           />

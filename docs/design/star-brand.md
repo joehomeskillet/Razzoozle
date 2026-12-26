@@ -68,7 +68,9 @@ Die Größenklasse richtet sich nach der endgültigen logischen Renderhöhe im U
 
 ### Brand-Backdrop
 
-Für Login, Spieler-Lobby und Presenter-Lobby erhält `CreamBackdrop.tsx` eine Brand-Motivvariante:
+Die Presenter-Lobby zeigt seit Release 8.3 zwei grosse, ruhige Augen (`StageEyes` in `CreamBackdrop.tsx`) statt Bubbles und Sparkles. Figuren der Kinder kommen einmal herein und stehen dann still.
+
+Für Login und Spieler-Lobby erhält `CreamBackdrop.tsx` eine Brand-Motivvariante:
 
 - Keine Lucide-Akademieicons und keine `blur(64px)`-Blobs.
 - Verwendet werden gefüllte, scharfe Bubbles, Vierpunkt-Sparkles und kleine Sterne.

@@ -2,6 +2,7 @@ import Button from "@razzoozle/web/components/Button"
 import Card from "@razzoozle/web/components/Card"
 import Input from "@razzoozle/web/components/Input"
 import { EditorFeedbackContext } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
+import { isComposingKey } from "@razzoozle/web/features/game/utils/isComposingKey"
 import clsx from "clsx"
 import { ChevronDown, Plus, Undo2, X } from "lucide-react"
 import {
@@ -17,11 +18,12 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 
-const FIELDS = 'input:not([type="radio"])'
+// Fields in a folded section cannot take the focus.
+const FIELDS = 'input:not([type="radio"]):not(:disabled):not(details:not([open]) *)'
 
 /** Enter moves on to the next field. In the last one it does nothing. */
 export const focusNextField = (event: KeyboardEvent<HTMLElement>) => {
-  if (event.key !== "Enter" || event.defaultPrevented || event.nativeEvent.isComposing) return
+  if (event.key !== "Enter" || event.defaultPrevented || isComposingKey(event)) return
   const fields = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(FIELDS))
   const index = fields.indexOf(event.target as HTMLElement)
   if (index < 0) return

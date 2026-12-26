@@ -1,4 +1,5 @@
 import Markdown from "@razzoozle/web/components/Markdown"
+import { isComposingKey } from "@razzoozle/web/features/game/utils/isComposingKey"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { type ChangeEvent, type KeyboardEvent, useId, useLayoutEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
@@ -121,7 +122,7 @@ const QuestionEditorTitle = () => {
   }
 
   const handleTitleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+    if (e.key === "Enter" && !isComposingKey(e)) {
       e.preventDefault()
       focusFirstField()
     }

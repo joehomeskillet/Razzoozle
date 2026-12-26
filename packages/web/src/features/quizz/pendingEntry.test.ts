@@ -31,4 +31,13 @@ describe("a typed media link", () => {
     expect(issue).toBeUndefined()
     expect(adopted).toMatchObject({ media: { type: "image", url: "https://example.org/a.png" }, mediaUrlDraft: undefined })
   })
+
+  it("waits for a confirmation when zones were drawn on another picture", () => {
+    const { question: kept, issue } = adoptPendingEntry({
+      ...question, type: "drop-pin" as const, mediaUrlDraft: "https://example.org/b.png",
+      hotspots: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }],
+    })
+    expect(issue).toEqual({ path: ["media"], message: "errors:quizz.mediaTypePending" })
+    expect(kept).not.toHaveProperty("media")
+  })
 })

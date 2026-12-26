@@ -51,8 +51,9 @@ export const adoptPendingEntry = <T extends Entry>(input: T): PendingEntry<T> =>
   if (question.mediaUrlDraft !== undefined && (question.type as string) !== "vokabelliste") {
     const url = question.mediaUrlDraft.trim()
     if (url && url !== question.media?.url) {
-      // A place in a picture leaves nothing to choose.
-      const isImage = question.type === "drop-pin"
+      // A place in a picture leaves nothing to choose. Zones drawn on another
+      // picture must be seen on the new one before they are saved.
+      const isImage = question.type === "drop-pin" && !question.hotspots?.length
       const message = mediaUrlProblem(url) ?? (isImage ? undefined : "errors:quizz.mediaTypePending")
       if (message) return { question, issue: { path: ["media"], message } }
       question = { ...question, media: { type: "image", url } }

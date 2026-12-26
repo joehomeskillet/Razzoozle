@@ -321,7 +321,7 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
 
   it.each([
     ["most_correct", 3, "3×"],
-    ["fastest_finger", 1500, "1.5 s"],
+    ["fastest_finger", 1500, "1.5\u00a0s"],
     ["biggest_climber", 2, "+2"],
     ["comeback_kid", 4, "+4"],
   ] as const)("shows the unit of %s on the award", (key, value, label) => {

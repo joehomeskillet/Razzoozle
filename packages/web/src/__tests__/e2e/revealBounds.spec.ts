@@ -314,9 +314,9 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
         test(`drop-pin preview recovers from a broken ${hotspotSpace}-space image`, async ({ page }) => {
           const question = { type: "drop-pin", hotspotSpace }
           const image = page.locator("[data-pin-space] img")
-          await show(page, "preview", { ...question, media: { url: "data:image/png;base64,AA==" } })
+          await show(page, "preview", { ...question, media: { type: "image", url: "data:image/png;base64,AA==" } })
           await expect(image).toHaveCSS("display", "none")
-          await show(page, "preview", { ...question, media: { url: dropPin.imageUrl } })
+          await show(page, "preview", { ...question, media: { type: "image", url: dropPin.imageUrl } })
           await expect(image).toBeVisible()
           await expect(image).toHaveJSProperty("naturalWidth", 200)
         })
