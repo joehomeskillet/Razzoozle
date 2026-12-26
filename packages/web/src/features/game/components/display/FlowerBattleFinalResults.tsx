@@ -80,12 +80,12 @@ export function FlowerBattleFinalResults({
       <header className="shrink-0 text-center">
         <h2
           id={headingId}
-          className="font-display text-4xl font-extrabold tracking-tight"
+          className="font-display text-4xl font-extrabold tracking-tight text-balance lg:text-stage-title"
         >
           {heading}
         </h2>
         {Boolean(projection.winnerTeamIds?.length) && (
-          <p className="mt-2 text-lg font-semibold sm:text-xl">
+          <p className="mt-2 text-lg font-semibold text-balance sm:text-xl lg:text-stage-value">
             {t("game:finalResults.flowerRanking")}
           </p>
         )}

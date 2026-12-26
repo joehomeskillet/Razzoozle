@@ -77,11 +77,12 @@ export function SlotDropdownBoard({
           : `slot-select-${slotIdx}`
       }
       className={clsx(
-        "min-h-11 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] py-2 pr-10 pl-3 text-base font-medium text-[color:var(--game-fg)] shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+        ANSWER_TILE_SURFACE,
+        // Without focus:ring-0 the shadow utility shows the blue ring of the forms plugin.
+        "min-h-11 py-2 pr-10 pl-3 text-base font-medium text-game-fg focus:ring-0 lg:text-stage-label",
         fillRow ? "min-w-0 flex-1" : "min-w-[10rem]",
         "disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100",
-        feedback?.correct && "border-[var(--state-correct)]",
-        feedback && !feedback.correct && "border-[var(--state-wrong)]",
+        feedback && (feedback.correct ? "border-state-correct" : "border-state-wrong"),
       )}
       aria-label={
         labels?.[slotIdx] ??
@@ -115,7 +116,7 @@ export function SlotDropdownBoard({
         data-testid={isSolo ? "solo-slot-board" : "slot-board"}
       >
         {segments && segments.length > 0 ? (
-          <p className="flex flex-wrap items-center gap-x-1 gap-y-2 text-base leading-relaxed text-[color:var(--game-fg)] md:text-lg">
+          <p className="flex flex-wrap items-center gap-x-1 gap-y-2 text-base leading-relaxed text-game-fg md:text-lg lg:text-stage-label">
             {slotOptions.map((options, i) => (
               <span key={i} className="inline-flex flex-wrap items-center gap-1">
                 <span>{segments[i] ?? ""}</span>
@@ -136,7 +137,7 @@ export function SlotDropdownBoard({
               className="flex items-center justify-between gap-2 sm:gap-3"
             >
               {labels?.[i] != null && (
-                <span className="min-w-[5.5rem] max-w-[45%] shrink-0 break-words text-sm font-semibold text-[color:var(--game-fg)]">
+                <span className="min-w-[5.5rem] max-w-[45%] shrink-0 break-words text-sm font-semibold text-game-fg lg:text-stage-label">
                   {labels[i]}
                 </span>
               )}
@@ -147,7 +148,7 @@ export function SlotDropdownBoard({
       </div>
 
       {!allFilled && !disabled && (
-        <p className="text-center text-sm text-[color:var(--game-fg)]/60">
+        <p className="text-center text-sm text-game-fg/70 lg:text-stage-label">
           {t(`game:${i18nPrefix}.fillAllSlots`, {
             defaultValue: "Please fill all blanks",
           })}
@@ -160,7 +161,7 @@ export function SlotDropdownBoard({
         // gap to the board that the tighter gap-2 there takes away.
         className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 flex justify-center bg-field-cream px-4 pt-3 pb-1 empty:hidden sm:pt-2"
       >
-        <StageAction className="max-w-xl px-4">
+        <StageAction>
           <SubmitButton
             onClick={onSubmit}
             disabled={disabled || !allFilled}

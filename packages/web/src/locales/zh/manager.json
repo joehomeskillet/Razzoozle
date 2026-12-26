@@ -50,9 +50,14 @@
     "searchPlaceholder": "搜索图片…",
     "empty": "媒体库中还没有图片。请在“媒体”标签页中上传一些。",
     "noResults": "未找到匹配的图片。",
-    "openButton": "从媒体库"
+    "openButton": "媒体库"
   },
   "quizz": {
+    "withAi": "用 AI 创建",
+    "aiUnavailable": "尚未为测验配置 AI。",
+    "aiNeedsAdmin": "请先联系管理员启用 AI 提供商。",
+    "importErrors": "文件错误",
+    "importMore": "更多题目（{{count}}）",
     "create": "创建测验",
     "delete": "删除测验",
     "deleteConfirm": "确定要删除“{{name}}”吗？此操作无法撤销。",
@@ -62,7 +67,7 @@
     "export": "将“{{name}}”导出为 JSON",
     "exportMenu": "导出",
     "exported": "测验已导出为 JSON",
-    "import": "从 JSON 或 CSV 导入测验",
+    "import": "导入",
     "none": "尚未创建测验",
     "notFound": "未找到测验",
     "pleaseCreate": "请先创建一个测验",
@@ -104,6 +109,7 @@
     "imported": "测验已导入",
     "csv": {
       "title": "检查 CSV 导入",
+      "instructions": "在 correctIndex 列中，第一个已填写的答案编号为 0。未指定时间时，每题默认 20 秒。",
       "ready_one": "将导入 {{count}} 道题目。",
       "ready_other": "将导入 {{count}} 道题目。",
       "skipped_one": "将跳过 {{count}} 行：",
@@ -111,10 +117,11 @@
       "line": "第 {{line}} 行",
       "confirm": "导入",
       "emptyFile": "文件为空。",
-      "missingHeaders": "需要 question、answer1、answer2 和 correctIndex 列。",
+      "missingHeaders": "请包含 question、answer1、answer2 和 correctIndex，或 Frage、Antwort 1、Antwort 2 和 Richtig。",
       "unclosedQuote": "有引号未闭合。从此处起的内容均未读取。",
       "textAfterQuote": "右引号后还有其他文本。",
       "extraColumns": "此行的字段数多于表头。",
+      "invalidCorrectAnswer": "Richtig 列应填写已填写答案的编号（从 1 开始）或答案文本。",
       "invalidCorrectIndex": "correctIndex 列：正确答案的编号，从 0 开始，只计算已填写的答案。",
       "invalidField": "“{{field}}”中的值无效。",
       "sampleFile": "示例文件"
@@ -448,6 +455,12 @@
       "topicPlaceholder": "例如：瑞士地理",
       "fromTopic": "建议一道完整的题目",
       "distractors": "建议错误选项",
+      "requestQuestion": "建议题目",
+      "requestDistractors": "建议答案",
+      "replaceHint": "将替换题目、答案选项和正确答案。",
+      "noFreeSlots": "所有答案位置均已填满。",
+      "distractorCount": "建议数量",
+      "distractorsNeedAnswer": "请先填写题目并标记一个正确答案。",
       "quiz": "生成测验",
       "quizTitle": "根据主题生成测验",
       "generating": "生成中…",
@@ -465,6 +478,9 @@
         "label": "预览",
         "noQuestion": "（无题目）",
         "emptyAnswer": "（空）",
+        "replaceQuestion": "替换题目和正确答案",
+        "fillAnswers": "填充空白答案",
+        "noChanges": "该建议不会改变现有内容。",
         "apply": "应用",
         "discard": "放弃",
         "typeChanged": "题型已更改。请放弃该建议并重新生成。"
@@ -1285,6 +1301,7 @@
     "selectedOfTotal": "已选择 {{selected}} 个（共 {{total}} 个）"
   },
   "templates": {
+    "useTitle": "从模板创建测验",
     "categories": {
       "language": "语言",
       "science": "科学",

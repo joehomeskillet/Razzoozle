@@ -49,7 +49,7 @@ export function AnswerRevealPanel({
   const estimatedWidth = presenterPairs?.reduce((sum, { token, pos }) => sum + token.length + pos.length + 5, 0) ?? 0
   const compactPairs = presenterPairs && presenterPairs.length >= 5 && estimatedWidth >= presenterPairs.length * 33
   const gridFont = estimatedWidth >= 850 ? "text-lg md:text-xl" : "text-xl md:text-2xl"
-  const baseClasses = `${ANSWER_TILE_SURFACE} p-(--game-space-4) rounded-theme ${compactPairs ? "w-full " : ""}${className || ""}`.trim()
+  const baseClasses = `${ANSWER_TILE_SURFACE} p-4 ${compactPairs ? "w-full " : ""}${className || ""}`.trim()
   const titleClasses = isPresenter ? "text-xl md:text-2xl" : "text-sm"
   const contentClasses = isPresenter
     ? "text-4xl md:text-5xl"

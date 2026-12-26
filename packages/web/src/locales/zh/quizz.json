@@ -1,5 +1,5 @@
 {
-  "addAnswerPlaceholder": "添加一个答案…",
+  "addAnswerPlaceholder": "输入答案",
   "addQuestion": "添加题目",
   "answerInputLabel": "答案 {{label}}",
   "answersCountSuffix": " 个答案",
@@ -22,6 +22,7 @@
       "pointsDouble": "双倍",
       "pointsNone": "无（练习）",
       "pointsHint": "双倍分数适用于实时游戏。",
+      "unscored": "不计分",
       "secondsRange": "{{min}}–{{max}} 秒"
     },
     "deleteQuestion": "删除题目",
@@ -55,7 +56,10 @@
       "replaceImage": "替换图片",
       "removeImage": "移除图片",
       "removeMedia": "移除媒体",
-      "youtubeUnsupported": "此处无法播放 YouTube 链接。请输入视频文件的直接地址。"
+      "youtubeUnsupported": "此处无法播放 YouTube 链接。请输入视频文件的直接地址。",
+      "more": "更多",
+      "generate": "生成",
+      "applyEdit": "修改"
     },
     "mediaUrlPlaceholder": "地址（https://…）",
     "placeholder": "输入题目",
@@ -74,7 +78,7 @@
     "unit": "单位",
     "unitPlaceholder": "例如：kWh",
     "offGridHint": "没有任何可选答案能与目标值完全一致。选择 {{value}} 可以尽可能接近目标值。",
-    "acceptedRange": "算作正确：{{min}} 到 {{max}}",
+    "acceptedRange": "{{min}} 到 {{max}} 均算正确",
     "title": "数字与答案"
   },
   "subjectInputLabel": "测验标题",
@@ -136,19 +140,15 @@
       "fuzzy": "允许少量错别字"
     },
     "minAnswersRequired": "至少需要一个答案",
-    "acceptedAnswerItemLabel": "正确答案 {{index}}",
-    "emptyAcceptedAnswer": "答案不能为空"
+    "acceptedAnswerItemLabel": "正确答案 {{index}}"
   },
   "microLesson": {
-    "linesCount_one": "{{count}} 行",
-    "linesCount_other": "{{count}} 行",
     "addLinePlaceholder": "输入学习笔记",
     "lineInputLabel": "学习笔记 {{label}}",
     "addLineCountLabel": "添加行",
     "removeLineCountLabel": "移除行"
   },
   "addAnswerCountLabel": "添加答案",
-  "removeAnswerCountLabel": "移除答案",
   "bulkSelected": "已选择 {{count}} 项",
   "bulkDelete": "删除",
   "bulkDeleteConfirm": "确定要删除所选的题目吗？",
@@ -250,10 +250,16 @@
     "incompleteQuestions_one": "有 {{count}} 道题未完成：{{numbers}}",
     "incompleteQuestions_other": "有 {{count}} 道题未完成：{{numbers}}",
     "questionDeleted": "题目已删除",
+    "questionsDeleted": "题目已删除",
+    "typeChanged": "题型已更改",
+    "incomplete": "未完成",
+    "correctLabels": "正确答案：{{label}}",
+    "testBlocked": "浏览器已拦截试玩窗口。请再次点击“试玩”。",
     "undo": "撤销",
     "keepOneQuestion": "至少要保留一道题",
     "answerRemoved": "答案已移除",
-    "emptyMarkedAnswer": "标记为正确的答案 {{label}} 为空。"
+    "emptyMarkedAnswer": "标记为正确的答案 {{label}} 为空。",
+    "entryRemoved": "条目已移除"
   },
   "sequencing": {
     "itemsLabel": "按正确顺序排列的项目",
@@ -312,14 +318,15 @@
     "top": "上边",
     "width": "宽度",
     "height": "高度",
-    "percent": "{{value}}%"
+    "percent": "{{value}}%",
+    "zonePosition": "区域 {{index}}：精确位置"
   },
   "typeCategory": {
     "basic": "选择",
     "survey": "问卷与反馈",
-    "numeric": "数值",
+    "numeric": "数字",
     "text": "文本输入",
-    "arrangement": "排序"
+    "arrangement": "排序与配对"
   },
   "typechange": {
     "confirmTitle": "更改问题类型?",

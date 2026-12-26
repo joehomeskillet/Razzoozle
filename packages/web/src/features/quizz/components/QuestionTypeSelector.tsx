@@ -9,26 +9,19 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 import { createPortal } from "react-dom"
-import clsx from "clsx"
 import { ChevronDown } from "lucide-react"
+import Button from "@razzoozle/web/components/Button"
 import type { QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
-import { TYPE_META } from "@razzoozle/web/lib/questionTypeMeta"
+import { TYPE_META, TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
 import QuestionTypeDropdownList from "./QuestionTypeDropdownList"
-import {
-  rowShellBase,
-  rowRestState,
-  rowHoverState,
-  rowSelectedState,
-  rowFocusState,
-  rowShellDensity,
-} from "@razzoozle/web/features/manager/components/console/rowStyles"
 
 export interface QuestionTypeSelectorProps {
   currentType: QuestionTypeKey
   onTypeChange: (next: QuestionTypeKey) => void
   excludeTypes?: QuestionTypeKey[]
+  showDescription?: boolean
 }
 
 const POPOVER_GAP = 8
@@ -41,24 +34,30 @@ const INITIAL_OVERLAY_STYLE: CSSProperties = { position: "fixed", visibility: "h
  */
 function positionDropdown(
   triggerRect: DOMRect,
-  contentRect: { width: number; height: number },
+  contentHeight: number,
 ): CSSProperties {
   const viewportRight = window.innerWidth - POPOVER_VIEWPORT_PAD
   const left = Math.min(viewportRight, Math.max(POPOVER_VIEWPORT_PAD, triggerRect.left))
   const width = Math.max(0, Math.min(viewportRight, triggerRect.right) - left)
 
-  const spaceBelow = window.innerHeight - triggerRect.bottom - POPOVER_GAP
-  const placeAbove =
-    spaceBelow < contentRect.height && triggerRect.top > spaceBelow
+  const viewportBottom = window.innerHeight - POPOVER_VIEWPORT_PAD
+  const belowTop = Math.max(POPOVER_VIEWPORT_PAD, triggerRect.bottom + POPOVER_GAP)
+  const aboveBottom = Math.min(viewportBottom, triggerRect.top - POPOVER_GAP)
+  const spaceBelow = viewportBottom - belowTop
+  const spaceAbove = aboveBottom - POPOVER_VIEWPORT_PAD
+  const placeAbove = spaceBelow < contentHeight && spaceAbove > spaceBelow
+  const maxHeight = Math.max(0, placeAbove ? spaceAbove : spaceBelow)
 
-  let top = placeAbove
-    ? triggerRect.top - contentRect.height - POPOVER_GAP
-    : triggerRect.bottom + POPOVER_GAP
-
-  const maxTop = window.innerHeight - contentRect.height - POPOVER_VIEWPORT_PAD
-  top = Math.max(POPOVER_VIEWPORT_PAD, Math.min(top, maxTop))
-
-  return { position: "fixed", top, left, zIndex: 50, width }
+  return {
+    position: "fixed",
+    left,
+    zIndex: 50,
+    width,
+    maxHeight,
+    ...(placeAbove
+      ? { bottom: window.innerHeight - aboveBottom }
+      : { top: belowTop }),
+  }
 }
 
 function getListboxOptions(
@@ -88,11 +87,16 @@ export function QuestionTypeSelector({
   currentType,
   onTypeChange,
   excludeTypes = [],
+  showDescription = false,
 }: QuestionTypeSelectorProps) {
   const { t } = useTranslation("quizz")
   const config = useManagerStore((s) => s.config)
   const klassenEnabled = config?.klassenEnabled ?? false
   const listboxId = useId()
+  const descriptionId = `${listboxId}-description`
+  const classModeHintId = `${listboxId}-classes`
+  const showClassModeHint = !klassenEnabled && TYPE_META.some(({ id, requiresKlassen }) =>
+    requiresKlassen && id !== currentType && !excludeTypes.includes(id))
 
   const triggerRef = useRef<HTMLButtonElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
@@ -102,8 +106,7 @@ export function QuestionTypeSelector({
   const [isOpen, setIsOpen] = useState(false)
   const [style, setStyle] = useState(INITIAL_OVERLAY_STYLE)
 
-  // Get the current type's metadata for the trigger display
-  const currentTypeMeta = TYPE_META.find((t) => t.id === currentType)
+  const currentTypeMeta = Object.hasOwn(TYPE_META_BY_ID, currentType) ? TYPE_META_BY_ID[currentType] : undefined
   const CurrentTypeIcon = currentTypeMeta?.icon
 
   // Update overlay position on open, resize, scroll
@@ -112,10 +115,10 @@ export function QuestionTypeSelector({
     const overlay = overlayRef.current
     if (!trigger || !overlay || !isOpen) return
 
-    const next = positionDropdown(
-      trigger.getBoundingClientRect(),
-      overlay.getBoundingClientRect(),
-    )
+    const listbox = overlay.firstElementChild
+    const clippedHeight = listbox ? listbox.scrollHeight - listbox.clientHeight : 0
+    const anchor = trigger.parentElement ?? trigger
+    const next = positionDropdown(anchor.getBoundingClientRect(), overlay.getBoundingClientRect().height + clippedHeight)
     setStyle({ ...next, visibility: "visible" })
   }, [isOpen])
 
@@ -268,7 +271,6 @@ export function QuestionTypeSelector({
     }
 
     if (e.key === "Tab") {
-      e.preventDefault()
       e.stopPropagation()
       setIsOpen(false)
       triggerRef.current?.focus()
@@ -308,61 +310,62 @@ export function QuestionTypeSelector({
   return (
     <div className="min-w-0">
       {/* Trigger Button */}
-      <button
+      <Button
         ref={triggerRef}
         type="button"
+        variant="secondary"
+        className="w-full aria-expanded:bg-accent-tint"
+        classNameContent="w-full justify-between text-left"
         data-testid="question-type-trigger"
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={isOpen ? listboxId : undefined}
         aria-label={triggerAriaLabel}
+        aria-describedby={showDescription && currentTypeMeta ? descriptionId : undefined}
         onClick={handleTriggerClick}
         onKeyDown={handleTriggerKeyDown}
-        className={clsx(
-          rowShellBase,
-          "min-h-11 w-full",
-          rowShellDensity.compact,
-          "flex items-center justify-between gap-3",
-          "transition-colors",
-          rowFocusState,
-          isOpen ? rowSelectedState : clsx(rowRestState, rowHoverState),
-        )}
       >
-        <span className="flex min-w-0 items-center gap-3">
+        <span className="flex min-w-0 items-center gap-2">
           {CurrentTypeIcon && (
-            <CurrentTypeIcon className="size-4 shrink-0 text-[var(--ink-muted)]" />
+            <CurrentTypeIcon className="size-5 shrink-0" aria-hidden />
           )}
-          <span className="truncate text-sm font-medium text-[var(--ink)]">
-            {currentTypeMeta && t(currentTypeMeta.labelKey)}
-          </span>
+          <span className="min-w-0 wrap-anywhere">{currentTypeLabel || selectTypeLabel}</span>
         </span>
-        <ChevronDown
-          className={clsx(
-            "size-4 shrink-0 text-[var(--ink-muted)] transition-transform",
-            isOpen && "rotate-180",
-          )}
-        />
-      </button>
+        <ChevronDown className={isOpen ? "rotate-180" : undefined} aria-hidden />
+      </Button>
+      {showDescription && currentTypeMeta && (
+        <p id={descriptionId} className="mt-1 text-xs text-ink-subtle">{t(currentTypeMeta.descKey)}</p>
+      )}
 
       {/* Dropdown Overlay (Portal) */}
       {isOpen &&
         createPortal(
           <div
             ref={overlayRef}
-            id={listboxId}
-            role="listbox"
-            aria-label={selectTypeLabel}
-            data-testid="question-type-list"
             style={style}
             onKeyDown={handleOverlayKeyDown}
-            className="console-shell console-scroll animate-menu-in max-h-96 overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--surface-4)] p-1 shadow-lg"
+            className="console-shell flex flex-col overflow-hidden rounded-theme border border-hairline bg-surface shadow-flat"
           >
-            <QuestionTypeDropdownList
-              currentType={currentType}
-              onSelect={handleOptionSelect}
-              excludeTypes={excludeTypes}
-              klassenEnabled={klassenEnabled}
-            />
+            <div
+              id={listboxId}
+              role="listbox"
+              aria-label={selectTypeLabel}
+              aria-describedby={showClassModeHint ? classModeHintId : undefined}
+              data-testid="question-type-list"
+              className="console-scroll min-h-0 overflow-y-auto overscroll-contain p-1"
+            >
+              <QuestionTypeDropdownList
+                currentType={currentType}
+                onSelect={handleOptionSelect}
+                excludeTypes={excludeTypes}
+                klassenEnabled={klassenEnabled}
+              />
+            </div>
+            {showClassModeHint && (
+              <p id={classModeHintId} className="shrink-0 border-t border-hairline px-3 py-2 text-xs text-ink-subtle">
+                {t("quizz:type.classModeHint")}
+              </p>
+            )}
           </div>,
           triggerRef.current?.closest('[role="dialog"], dialog') ?? document.body,
         )}

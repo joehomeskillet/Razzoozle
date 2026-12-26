@@ -30,7 +30,7 @@ import {
 } from "./helpers/editor"
 
 const sentenceField = (page: Page) =>
-  page.getByPlaceholder("Gib den korrekten Satz ein...")
+  page.getByPlaceholder(/^Gib den korrekten Satz ein/)
 
 async function fillSentence(page: Page) {
   await chooseType(page, "Satzbau")
@@ -332,7 +332,9 @@ test("09 deleting one slide keeps the other selected questions", async ({
   await slide(page, 4).click({ modifiers: ["Control"] })
   await expect(slide(page, 2)).toHaveAttribute("aria-pressed", "true")
   await expect(slide(page, 4)).toHaveAttribute("aria-pressed", "true")
-  await button(page, "Frage löschen").first().click()
+  // Only the open card and the one with the keyboard focus show their actions.
+  await slide(page, 1).focus()
+  await slide(page, 1).locator("..").getByRole("button", { name: "Frage löschen" }).click()
   await expect(page.getByRole("alertdialog")).toContainText("Frage 1 «Einzeln löschen» löschen?")
   await page
     .getByRole("alertdialog")
@@ -349,8 +351,8 @@ test("10 catalog picker loads a known entry", async ({ page, fixture }) => {
   const { title, catalogPrompt, trackCatalogEntry } = fixture
   await newQuiz(page, title)
   await fillChoice(page, catalogPrompt)
-  await button(page, "Antwort entfernen").click()
-  await button(page, "Antwort entfernen").click()
+  await button(page, "Antwort D entfernen").click()
+  await button(page, "Antwort C entfernen").click()
   await button(page, "Frage 1 in Katalog speichern").click()
   trackCatalogEntry()
   await expect(

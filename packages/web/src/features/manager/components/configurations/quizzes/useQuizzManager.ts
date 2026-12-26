@@ -1,6 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import type { Quizz, QuizzWithId } from "@razzoozle/common/types/game"
-import { quizzValidator } from "@razzoozle/common/validators/quizz"
+import type { Quizz, QuizzMeta, QuizzWithId } from "@razzoozle/common/types/game"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useNavigate } from "@tanstack/react-router"
@@ -10,7 +9,13 @@ import { useTranslation } from "react-i18next"
 
 import { type AckSummary, describeBatch, useAckQueue } from "../useAckQueue"
 import { downloadQuizzJson } from "./downloadQuizzJson"
-import { prepareCsvImport, type CsvImportPreview } from "./importQuizzFile"
+import {
+  decodeQuizFile,
+  importTitleValidator,
+  prepareCsvImport,
+  prepareJsonImport,
+  type QuizzImportPreview,
+} from "./importQuizzFile"
 import type { SortKey } from "./types"
 
 // Checked before the file is read, because parsing blocks the main thread.
@@ -52,9 +57,10 @@ export const useQuizzManager = () => {
   } | null>(null)
   // Bulk delete dialog state; selection now managed by useEntitySelection in ConfigManageQuizz
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
-  const [importPreview, setImportPreview] = useState<CsvImportPreview | null>(
+  const [importPreview, setImportPreview] = useState<QuizzImportPreview | null>(
     null,
   )
+  const importConfirmed = useRef(false)
 
   // Live search + sort applied to both the active and archived sections.
   const { activeQuizz, archivedQuizz, hasMatches } = useMemo(() => {
@@ -63,12 +69,16 @@ export const useQuizzManager = () => {
     const matchesSearch = (subject: string) =>
       query.length === 0 || subject.toLowerCase().includes(query)
 
-    const sortFn = (
-      a: { subject: string; questionCount?: number },
-      b: { subject: string; questionCount?: number },
-    ) => {
+    const updatedAt = (quiz: QuizzMeta) => {
+      const date = Date.parse(quiz.updatedAt ?? "")
+      return Number.isNaN(date) ? Number.NEGATIVE_INFINITY : date
+    }
+    const sortFn = (a: QuizzMeta, b: QuizzMeta) => {
       if (sortKey === "name-asc") {
         return a.subject.localeCompare(b.subject)
+      }
+      if (sortKey === "updated-desc") {
+        return updatedAt(b) - updatedAt(a) || a.subject.localeCompare(b.subject)
       }
 
       const countA = a.questionCount ?? 0
@@ -207,7 +217,7 @@ export const useQuizzManager = () => {
       notify("manager:quizz.imported"),
     )
 
-  const handleImport = (e: ChangeEvent<HTMLInputElement>) => {
+  const handleImport = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
 
     if (!file) {
@@ -224,58 +234,35 @@ export const useQuizzManager = () => {
       return
     }
 
-    const reader = new FileReader()
-
-    reader.onload = (event) => {
-      const text = event.target?.result as string
-
-      if (isCsv) {
-        const subject = file.name.replace(/\.csv$/i, "").trim() || file.name
-        setImportPreview(prepareCsvImport(subject, text))
-        return
-      }
-
-      let data: unknown = null
-
-      try {
-        data = JSON.parse(text)
-      } catch {
-        toast.error(t("manager:quizz.invalidJson"))
-
-        return
-      }
-
-      const result = quizzValidator.safeParse(data)
-
-      if (!result.success) {
-        const [{ message: key, path }] = result.error.issues
-        const message = t([key, "manager:quizz.invalidJson"])
-        toast.error(
-          path[0] === "questions" && typeof path[1] === "number"
-            ? t("quizz:editor.slideError", { index: path[1] + 1, message })
-            : message,
-        )
-
-        return
-      }
-
-      saveImport(result.data)
+    const subject = file.name.replace(/\.(csv|json)$/i, "").trim() || file.name
+    let text: string
+    try {
+      text = decodeQuizFile(await file.arrayBuffer(), isCsv)
+    } catch {
+      setImportPreview({
+        format: isCsv ? "csv" : "json",
+        subject,
+        questions: [],
+        quizz: null,
+        errors: [{ line: 1, message: "manager:quizz.readError", field: "" }],
+      })
+      return
     }
 
-    reader.onerror = () => {
-      reader.abort()
-      toast.error(
-        t("manager:quizz.readError", {
-          defaultValue: "Datei konnte nicht gelesen werden",
-        }),
-      )
-    }
+    importConfirmed.current = false
+    setImportPreview(isCsv ? prepareCsvImport(subject, text) : prepareJsonImport(subject, text))
+  }
 
-    reader.readAsText(file)
+  const setImportTitle = (subject: string) => {
+    setImportPreview((preview) => preview && { ...preview, subject })
   }
 
   const confirmImport = () => {
-    if (importPreview?.quizz) saveImport(importPreview.quizz)
+    if (!importPreview?.quizz || importConfirmed.current) return
+    const title = importTitleValidator.safeParse(importPreview.subject.trim())
+    if (!title.success) return
+    importConfirmed.current = true
+    saveImport({ ...importPreview.quizz, subject: title.data })
     setImportPreview(null)
   }
 
@@ -310,6 +297,7 @@ export const useQuizzManager = () => {
     handleArchived,
     handleImport,
     importPreview,
+    setImportTitle,
     confirmImport,
     dismissImportPreview,
   }

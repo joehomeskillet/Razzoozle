@@ -128,7 +128,7 @@ const DisplayStatusCard = () => {
     >
       <Button
         ref={triggerRef}
-        variant="secondary"
+        variant="stage"
         size="sm"
         onClick={() => setOpen((v) => !v)}
         title={t("manager:display.status.title")}

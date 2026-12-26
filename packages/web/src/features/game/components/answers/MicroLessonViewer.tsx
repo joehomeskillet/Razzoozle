@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, CheckCircle } from "lucide-react"
 import { Fragment, useEffect, useRef, useState, type MouseEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
+import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 
 export interface MicroLessonSlide {
@@ -74,15 +75,16 @@ export function MicroLessonViewer({
   return (
     <div
       className={clsx(
-        "mx-auto flex w-full max-w-4xl flex-col gap-6 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]",
+        ANSWER_TILE_SURFACE,
+        "mx-auto flex w-full max-w-4xl flex-col gap-6 p-6",
         className,
       )}
       data-testid={`${testIdPrefix}microlesson-container`}
     >
       {/* Header & Progress Indicator */}
       {player && slides.length > 1 && (
-        <div ref={headerRef} className="flex scroll-mt-6 items-center justify-between border-b border-[var(--border-hairline)] pb-4">
-          <span className="text-sm font-semibold text-[color:var(--game-fg)]/70">
+        <div ref={headerRef} className="flex scroll-mt-6 items-center justify-between border-b border-hairline pb-4">
+          <span className="text-sm font-semibold tabular-nums text-game-fg/70">
             {t("game:microLesson.slideCounter", {
               current: currentIndex + 1,
               total: slides.length,
@@ -96,7 +98,8 @@ export function MicroLessonViewer({
                 type="button"
                 disabled={disabled}
                 onClick={() => setCurrentIndex(idx)}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-colors duration-150 enabled:hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                aria-current={idx === currentIndex ? "step" : undefined}
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-colors enabled:hover:bg-field-cream"
                 aria-label={t("game:microLesson.goToSlide", {
                   index: idx + 1,
                 })}
@@ -154,18 +157,18 @@ export function MicroLessonViewer({
       </div>
 
       {/* Controls Footer */}
-      <StageAction className="max-w-4xl flex-col px-4">
+      <StageAction>
         <div className="flex items-center justify-end gap-2">
           {slides.length > 1 && (
             <Button
               className="mr-auto"
               type="button"
-              variant="secondary"
+              variant="stage"
               disabled={disabled || isFirst}
               onClick={handlePrev}
               data-testid={`${testIdPrefix}microlesson-prev`}
             >
-              <ChevronLeft className="mr-1 h-4 w-4" />
+              <ChevronLeft aria-hidden />
               {t("game:microLesson.prev", { defaultValue: "Zurück" })}
             </Button>
           )}
@@ -179,13 +182,13 @@ export function MicroLessonViewer({
           >
             {isLast ? (
               <>
-                <CheckCircle className="mr-1 h-4 w-4" />
+                <CheckCircle aria-hidden />
                 {t("game:microLesson.complete")}
               </>
             ) : (
               <>
                 {t("game:microLesson.next", { defaultValue: "Weiter" })}
-                <ChevronRight className="ml-1 h-4 w-4" />
+                <ChevronRight aria-hidden />
               </>
             )}
           </Button>

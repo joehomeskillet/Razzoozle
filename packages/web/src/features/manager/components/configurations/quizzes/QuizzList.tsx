@@ -227,8 +227,11 @@ const QuizzList = ({
       .filter((l: Label | undefined) => l) as Label[]
   }
 
-  // Wide: edit and duplicate stay inline. Below sm, D13 allows at most two
-  // visible actions, so duplicate moves into the overflow menu.
+  const openEditor = (quizzId: string) => {
+    void navigate({ to: "/manager/quizz/$quizzId", params: { quizzId } })
+  }
+
+  // The title opens the editor at every width. Keep the edit icon on wide rows.
   const buildActiveActions = (
     q: QuizzMeta,
   ): {
@@ -236,12 +239,6 @@ const QuizzList = ({
     overflowWide: ListRowAction[]
     overflowNarrow: ListRowAction[]
   } => {
-    const goEdit = () => {
-      void navigate({
-        to: "/manager/quizz/$quizzId",
-        params: { quizzId: q.id },
-      })
-    }
     // Short visible menu text. The full name stays on `title`, which the menu
     // and the icon button use as the accessible name. A title without spaces
     // would otherwise widen the right-anchored menu past a 390px viewport.
@@ -281,7 +278,8 @@ const QuizzList = ({
           key: "edit",
           icon: SquarePen,
           label: t("manager:quizz.edit", { name: q.subject }),
-          onClick: goEdit,
+          onClick: () => openEditor(q.id),
+          className: "max-sm:hidden",
         },
         { ...duplicate, className: "max-sm:hidden" },
       ],
@@ -291,7 +289,7 @@ const QuizzList = ({
   }
 
   // Wide: edit, export and restore stay inline. Below sm, export and restore
-  // join the overflow menu so at most two controls remain (edit + menu).
+  // join the overflow menu so only the row body and menu stay visible.
   const buildArchivedActions = (
     q: QuizzMeta,
   ): {
@@ -327,12 +325,8 @@ const QuizzList = ({
           key: "edit",
           icon: SquarePen,
           label: t("manager:quizz.edit", { name: q.subject }),
-          onClick: () => {
-            void navigate({
-              to: "/manager/quizz/$quizzId",
-              params: { quizzId: q.id },
-            })
-          },
+          onClick: () => openEditor(q.id),
+          className: "max-sm:hidden",
         },
         { ...exportAction, className: "max-sm:hidden" },
         { ...restore, className: "max-sm:hidden" },
@@ -392,6 +386,8 @@ const QuizzList = ({
                 <ListChecks className="size-5 shrink-0 text-[var(--ink-muted)]" />
               }
               title={q.subject}
+              bodyLabel={q.subject}
+              onClick={() => openEditor(q.id)}
               meta={questionCountMeta(q.questionCount)}
               actions={visible}
               overflow={
@@ -520,6 +516,8 @@ const QuizzList = ({
                       <ListChecks className="size-5 shrink-0 text-[var(--ink-muted)]" />
                     }
                     title={q.subject}
+                    bodyLabel={q.subject}
+                    onClick={() => openEditor(q.id)}
                     meta={archivedMeta}
                     actions={visible}
                     overflow={

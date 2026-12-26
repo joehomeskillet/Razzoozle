@@ -60,10 +60,10 @@ export const StatusBanner = ({ message, type }: StatusBannerProps) => {
       data-testid="hud-status-banner"
       role="status"
       aria-live="polite"
-      className={`inline-flex items-center gap-2 rounded-[var(--radius-theme)] border border-l-4 border-[var(--border-hairline)] ${ACCENT_BY_TYPE[type]} text-answer-text bg-white px-5 py-3 shadow-xl`}
+      className={`inline-flex items-center gap-2 rounded-theme border border-l-4 border-hairline ${ACCENT_BY_TYPE[type]} bg-surface text-field-ink px-5 py-3 shadow-xl`}
     >
-      <span className="text-sm font-semibold">{t(TYPE_LABEL_KEY[type])}</span>
-      <span className="text-sm">{message}</span>
+      <span className="text-sm font-semibold lg:text-stage-label lg:leading-tight">{t(TYPE_LABEL_KEY[type])}</span>
+      <span className="text-sm lg:text-stage-label lg:leading-tight">{message}</span>
     </div>
   )
 }

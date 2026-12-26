@@ -503,6 +503,7 @@ const Room = ({ data, controls = true }: Props) => {
             <button
               ref={qrTriggerRef}
               type="button"
+              data-testid="join-qr"
               aria-label={t("game:enlargeQr")}
               className={clsx(
                 "flex w-50 shrink-0 cursor-pointer flex-col items-center gap-1 rounded-xl bg-surface p-3 text-field-ink shadow-sm transition-colors max-sm:p-2 duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
@@ -560,7 +561,7 @@ const Room = ({ data, controls = true }: Props) => {
             </AlertDialog.Content>
           </AlertDialog.Portal>
         </AlertDialog.Root> : (
-          <div className={clsx(
+          <div data-testid="join-qr" className={clsx(
             "w-50 shrink-0 rounded-theme border border-hairline bg-surface p-3",
             useRosterGrid ? "lg:w-[clamp(10.5rem,40vh_-_8rem,26rem)]" : "lg:w-[clamp(12.5rem,46vh_-_8rem,28rem)]",
           )}>
@@ -680,7 +681,7 @@ const Room = ({ data, controls = true }: Props) => {
             }}
             className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
           >
-            <AlertDialog.Title className="text-xl font-bold">
+            <AlertDialog.Title className="text-lg font-semibold">
               {t("manager:kickPlayer.title")}
             </AlertDialog.Title>
             <AlertDialog.Description className="mt-2 text-field-ink/70">

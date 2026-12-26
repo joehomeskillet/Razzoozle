@@ -2,11 +2,12 @@ import clsx from "clsx"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useStickyActions } from "@razzoozle/web/features/game/audience"
-import { ANSWERS_COLORS, ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
+import { ANSWERS_COLORS, ANSWER_CHIP, ANSWER_TILE_SURFACE, PRESS_FEEDBACK } from "@razzoozle/web/features/game/utils/answers"
 import {
   StageAction,
   useHasActionRowPortal,
 } from "@razzoozle/web/features/game/components/stage/QuestionStage"
+import SubmitButton from "./SubmitButton"
 import type { AnswerViewProps } from "./types"
 
 export interface SequencingItem {
@@ -20,8 +21,6 @@ export interface SequencingBoardValue {
 }
 
 export type Props = AnswerViewProps<SequencingBoardValue>
-
-const PRESS_FEEDBACK = "transition-transform duration-150 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
 
 export function SequencingBoard({
   value,
@@ -81,7 +80,7 @@ export function SequencingBoard({
         {...(isSolo && { "data-testid": "solo-sequencing-answer-bar" })}
       >
         {value.placed.length === 0 ? (
-          <p className="text-sm">
+          <p className="text-sm lg:text-stage-label">
             {feedback ? t("game:reveal.noAnswer") : t("game:sequencing.tapHint")}
           </p>
         ) : (
@@ -93,7 +92,7 @@ export function SequencingBoard({
               disabled={disabled}
               {...(isSolo && { "data-testid": `solo-sequencing-placed-${chip.id}` })}
               className={clsx(
-                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] sm:px-4 sm:py-3 md:text-lg",
+                ANSWER_CHIP,
                 disabled
                   ? "cursor-not-allowed bg-surface-3 text-ink-muted"
                   : [colors.get(chip.id), PRESS_FEEDBACK],
@@ -113,7 +112,7 @@ export function SequencingBoard({
         className={clsx(ANSWER_TILE_SURFACE, "p-2.5 sm:p-4")}
         {...(isSolo && { "data-testid": "solo-sequencing-bank" })}
       >
-        <p className="mb-1.5 text-sm font-semibold text-[color:var(--game-fg)] sm:mb-2">
+        <p className="mb-1.5 text-sm font-semibold text-game-fg sm:mb-2 lg:text-stage-label">
           {t("game:sequencing.itemBank")} ({value.bank.length})
         </p>
         <div className="flex flex-wrap gap-2">
@@ -125,7 +124,7 @@ export function SequencingBoard({
               disabled={disabled}
               data-testid={isSolo ? `solo-sequencing-bank-${chip.id}` : `sequencing-item-${idx}`}
               className={clsx(
-                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] sm:px-4 sm:py-3 md:text-lg",
+                ANSWER_CHIP,
                 disabled
                   ? "cursor-not-allowed bg-surface-3 text-ink-muted"
                   : [colors.get(chip.id), PRESS_FEEDBACK],
@@ -147,18 +146,14 @@ export function SequencingBoard({
         // gap to the board that the tighter gap-2 there takes away.
         className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 bg-field-cream px-4 pt-3 pb-1 empty:hidden sm:pt-2"
       >
-        <StageAction className="max-w-4xl flex-col px-4">
-          <button
-            type="button"
+        <StageAction>
+          <SubmitButton
             onClick={onSubmit}
             disabled={disabled || !isComplete}
-            data-testid={isSolo ? "solo-sequencing-submit" : "sequencing-submit"}
-            className={clsx(
-              "button-primary bg-brand-primary min-h-11 w-full rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-primary-contrast-text transition duration-150 motion-safe:enabled:active:scale-[0.97] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
-            )}
+            testId={isSolo ? "solo-sequencing-submit" : "sequencing-submit"}
           >
             {t("game:sequencing.submit")}
-          </button>
+          </SubmitButton>
         </StageAction>
       </div>
     </div>

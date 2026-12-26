@@ -56,7 +56,7 @@ export function DefaultQuestionTypeDisplay({
         </h2>
 
         <p
-          className="text-[2vh] font-medium text-[var(--game-fg)] opacity-75"
+          className="text-stage-label font-medium text-game-fg opacity-75"
           data-testid={`${testIdPrefix}question-type-description`}
         >
           {t(meta.descKey)}

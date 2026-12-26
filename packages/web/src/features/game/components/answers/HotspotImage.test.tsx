@@ -173,7 +173,7 @@ describe("HotspotImage switch access", () => {
     // The theme may set a white primary colour, so it must not back the label.
     const { className } = byTestId("hotspot-fineSteps")
     expect(className).toContain("bg-surface")
-    expect(className).toContain("text-[color:var(--game-fg)]")
+    expect(className).toContain("text-game-fg")
     expect(className).not.toContain("text-white")
   })
 

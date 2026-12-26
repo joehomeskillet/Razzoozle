@@ -1,5 +1,5 @@
 {
-  "addAnswerPlaceholder": "Add an answer…",
+  "addAnswerPlaceholder": "Enter an answer",
   "addQuestion": "Add question",
   "answerInputLabel": "Answer {{label}}",
   "answersCountSuffix": " answers",
@@ -22,6 +22,7 @@
       "pointsDouble": "Double",
       "pointsNone": "None (practice)",
       "pointsHint": "Double points apply in live games.",
+      "unscored": "Unscored",
       "secondsRange": "{{min}}–{{max}} s"
     },
     "deleteQuestion": "Delete question",
@@ -55,7 +56,10 @@
       "replaceImage": "Replace image",
       "removeImage": "Remove image",
       "removeMedia": "Remove media",
-      "youtubeUnsupported": "YouTube links can’t be played here. Enter the direct address of a video file."
+      "youtubeUnsupported": "YouTube links can’t be played here. Enter the direct address of a video file.",
+      "more": "More",
+      "generate": "Generate",
+      "applyEdit": "Apply change"
     },
     "mediaUrlPlaceholder": "Address (https://…)",
     "placeholder": "Enter question",
@@ -74,7 +78,7 @@
     "unit": "Unit",
     "unitPlaceholder": "e.g. kWh",
     "offGridHint": "No selectable answer matches the target exactly. {{value}} is as close as you can get.",
-    "acceptedRange": "Counts as correct: {{min}} to {{max}}",
+    "acceptedRange": "Accepted as correct: {{min}} to {{max}}",
     "title": "Number and solution"
   },
   "subjectInputLabel": "Quiz title",
@@ -136,19 +140,15 @@
       "fuzzy": "Allow minor typos"
     },
     "minAnswersRequired": "At least one answer required",
-    "acceptedAnswerItemLabel": "Correct answer {{index}}",
-    "emptyAcceptedAnswer": "Answer cannot be empty"
+    "acceptedAnswerItemLabel": "Correct answer {{index}}"
   },
   "microLesson": {
-    "linesCount_one": "{{count}} line",
-    "linesCount_other": "{{count}} lines",
     "addLinePlaceholder": "Enter a study note",
     "lineInputLabel": "Study note {{label}}",
     "addLineCountLabel": "Add line",
     "removeLineCountLabel": "Remove line"
   },
   "addAnswerCountLabel": "Add answer",
-  "removeAnswerCountLabel": "Remove answer",
   "bulkSelected": "{{count}} selected",
   "bulkDelete": "Delete",
   "bulkDeleteConfirm": "Really delete the selected questions?",
@@ -250,10 +250,16 @@
     "incompleteQuestions_one": "{{count}} question is incomplete: {{numbers}}",
     "incompleteQuestions_other": "{{count}} questions are incomplete: {{numbers}}",
     "questionDeleted": "Question deleted",
+    "questionsDeleted": "Questions deleted",
+    "typeChanged": "Question type changed",
+    "incomplete": "Incomplete",
+    "correctLabels": "{{label}} correct",
+    "testBlocked": "Test play was blocked. Select Test play again.",
     "undo": "Undo",
     "keepOneQuestion": "At least one question must remain",
     "answerRemoved": "Answer removed",
-    "emptyMarkedAnswer": "Answer {{label}} is marked correct but is empty."
+    "emptyMarkedAnswer": "Answer {{label}} is marked correct but is empty.",
+    "entryRemoved": "Entry removed"
   },
   "sequencing": {
     "itemsLabel": "Items in the correct order",
@@ -312,14 +318,15 @@
     "top": "Top",
     "width": "Width",
     "height": "Height",
-    "percent": "{{value}} %"
+    "percent": "{{value}} %",
+    "zonePosition": "Zone {{index}}: exact position"
   },
   "typeCategory": {
     "basic": "Choice",
     "survey": "Survey & Feedback",
-    "numeric": "Numeric",
+    "numeric": "Numbers",
     "text": "Text Input",
-    "arrangement": "Arrangement"
+    "arrangement": "Ordering and matching"
   },
   "typechange": {
     "confirmTitle": "Change question type?",

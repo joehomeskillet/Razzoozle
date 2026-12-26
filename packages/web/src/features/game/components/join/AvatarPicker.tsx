@@ -184,7 +184,7 @@ const AvatarPicker = () => {
 
   return (
     <div className="flex w-full flex-col items-center gap-3 sm:gap-5">
-      <p className="text-lg font-bold text-[var(--ink)]">
+      <p className="text-lg font-bold text-field-ink">
         {t("game:avatar.title")}
       </p>
 
@@ -221,15 +221,14 @@ const AvatarPicker = () => {
                 aria-pressed={active}
                 onClick={() => handleStyleChange(value)}
                 className={clsx(
-                  "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 text-[0.65rem] font-semibold leading-tight transition-colors",
-                  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+                  "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg border px-0.5 py-1.5 text-xs font-semibold transition-colors",
                   active
                     ? "button-primary border-primary bg-brand-primary text-primary-contrast-text"
                     : "border-[var(--border-hairline)] bg-[var(--surface-2)] text-[var(--ink-muted)] hover:bg-[var(--surface-3)]",
                 )}
               >
                 {STYLE_ICONS[value]}
-                <span className="max-w-full truncate px-0.5">
+                <span className="max-w-full text-center wrap-anywhere hyphens-auto">
                   {t(`game:avatar.style.${value}`)}
                 </span>
               </button>
@@ -238,10 +237,9 @@ const AvatarPicker = () => {
         </div>
 
         <Button
-          variant="secondary"
-          size="sm"
+          variant="stage"
           onClick={reroll}
-          className="h-auto min-h-11 w-full max-w-xs"
+          className="w-full max-w-xs"
         >
           {t("game:avatar.reroll")}
         </Button>
@@ -264,7 +262,7 @@ const AvatarPicker = () => {
           disabled={uploading}
           aria-describedby="avatar-upload-hint"
           onClick={() => fileInputRef.current?.click()}
-          className="min-h-11 underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
+          className="min-h-11 rounded-lg underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-60"
         >
           {uploading ? t("game:avatar.uploading") : t("game:avatar.upload")}
         </button>

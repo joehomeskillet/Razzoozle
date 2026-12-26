@@ -75,12 +75,12 @@ export function PyramidFinalResults({
       <header className="shrink-0 text-center">
         <h2
           id={headingId}
-          className="font-display text-4xl font-extrabold tracking-tight"
+          className="font-display text-4xl font-extrabold tracking-tight text-balance lg:text-stage-title"
         >
           {heading}
         </h2>
         {teams.length > 0 && (
-          <p className="mt-2 text-base font-semibold sm:text-xl">
+          <p className="mt-2 text-base font-semibold text-balance sm:text-xl lg:text-stage-value">
             {t("game:finalResults.pyramidRanking")}
           </p>
         )}

@@ -8,6 +8,8 @@ export interface ParsedQuestionRow {
   line: number
 }
 
+export const DEFAULT_QUIZ_IMPORT_TIME = 20
+
 export type CsvErrorCode =
   | "emptyFile"
   | "missingHeaders"
@@ -17,6 +19,7 @@ export type CsvErrorCode =
   | "emptyQuestion"
   | "tooFewAnswers"
   | "invalidCorrectIndex"
+  | "invalidCorrectAnswer"
 
 export interface CsvRowError {
   /** 1-based line of the record in the original file, 0 for an empty file. */
@@ -109,11 +112,24 @@ const textAfterQuote = (line: number): CsvRowError => ({
   message: "Text after a closing quote",
 })
 
-const requiredHeaders = ["question", "answer1", "answer2", "correctindex"]
+const headerAliases = new Map(Object.entries({
+  frage: "question",
+  antwort1: "answer1",
+  antwort2: "answer2",
+  antwort3: "answer3",
+  antwort4: "answer4",
+  zeit: "timelimit",
+}))
+
+const normalizeHeader = (cell: string) => {
+  const key = cell.toLowerCase()
+  return headerAliases.get(key.replace(/\s+/g, "")) ?? key
+}
 
 const hasRequiredHeaders = (record: CsvRecord | undefined) => {
-  const cells = record?.cells.map((cell) => cell.toLowerCase()) ?? []
-  return requiredHeaders.every((column) => cells.includes(column))
+  const cells = record?.cells.map(normalizeHeader) ?? []
+  return ["question", "answer1", "answer2"].every((column) => cells.includes(column)) &&
+    (cells.includes("correctindex") || cells.includes("richtig"))
 }
 
 export function parseQuestionCsv(csvText: string): ParseResult {
@@ -149,13 +165,14 @@ export function parseQuestionCsv(csvText: string): ParseResult {
     return { questions, errors: [textAfterQuote(headerRecord.line)] }
   }
 
-  const header = headerRecord.cells.map((cell) => cell.toLowerCase())
+  const header = headerRecord.cells.map(normalizeHeader)
   const qIdx = header.indexOf("question")
   const a1Idx = header.indexOf("answer1")
   const a2Idx = header.indexOf("answer2")
   const correctIdx = header.indexOf("correctindex")
+  const richtigIdx = header.indexOf("richtig")
 
-  if (qIdx === -1 || a1Idx === -1 || a2Idx === -1 || correctIdx === -1) {
+  if (qIdx === -1 || a1Idx === -1 || a2Idx === -1 || (correctIdx === -1 && richtigIdx === -1)) {
     return {
       questions: [],
       errors: [
@@ -163,7 +180,7 @@ export function parseQuestionCsv(csvText: string): ParseResult {
           line: headerRecord.line,
           code: "missingHeaders",
           message:
-            "Missing required headers: question, answer1, answer2, correctIndex",
+            "Missing required headers: question, answer1, answer2, and correctIndex or Richtig",
         },
       ],
     }
@@ -209,14 +226,19 @@ export function parseQuestionCsv(csvText: string): ParseResult {
       continue
     }
 
-    // correctIndex counts the filled answers and skips empty answer columns.
-    const correctCell = cols[correctIdx] ?? ""
-    const correctAnswerIndex = /^\d+$/.test(correctCell) ? Number(correctCell) : -1
+    // Positions count filled answers. Only Richtig accepts an answer's text.
+    const correctCell = cols[correctIdx === -1 ? richtigIdx : correctIdx] ?? ""
+    const position = /^\d+$/.test(correctCell) ? Number(correctCell) : -1
+    const correctAnswerIndex = correctIdx !== -1
+      ? position
+      : answers[position - 1] === undefined ? answers.indexOf(correctCell) : position - 1
     if (!answers[correctAnswerIndex]) {
       errors.push({
         line: record.line,
-        code: "invalidCorrectIndex",
-        message: `Invalid correctIndex: ${correctCell}`,
+        code: correctIdx === -1 ? "invalidCorrectAnswer" : "invalidCorrectIndex",
+        message: correctIdx === -1
+          ? `Invalid Richtig: ${correctCell}`
+          : `Invalid correctIndex: ${correctCell}`,
       })
       continue
     }
@@ -228,7 +250,7 @@ export function parseQuestionCsv(csvText: string): ParseResult {
       question: questionText,
       answers,
       correctAnswerIndex,
-      timeLimitSeconds: timeCell ? Number(timeCell) : 30,
+      timeLimitSeconds: timeCell ? Number(timeCell) : DEFAULT_QUIZ_IMPORT_TIME,
       type: cols[typeIdx] || "choice",
     })
   }

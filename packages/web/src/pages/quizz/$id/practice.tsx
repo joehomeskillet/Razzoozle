@@ -5,7 +5,7 @@ import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import Button from "@razzoozle/web/components/Button"
-import Loader from "@razzoozle/web/components/Loader"
+import LoadingScreen from "@razzoozle/web/components/LoadingScreen"
 import { SoloResultAutoAdvance } from "@razzoozle/web/features/game/components/solo/SoloAutoAdvance"
 import SoloFooterControls from "@razzoozle/web/features/game/components/solo/SoloFooterControls"
 import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
@@ -61,7 +61,7 @@ const PracticePage = () => {
       </SoloMessageCard>
     )
   }
-  if (phase === "loading" || phase === "idle") return <Loader className="mx-auto h-20" />
+  if (phase === "loading" || phase === "idle") return <LoadingScreen text={t("common:connecting")} />
 
   const banner = t("game:practice.banner")
   if (phase === "name") {
@@ -124,17 +124,19 @@ const PracticePage = () => {
               defaultValue: "Not ranked — practice only",
             })}
           </p>
-          <Button
-            size="lg"
-            onClick={() => {
-              finishedRef.current = false
-              reset()
-              load()
-            }}
-          >
-            {t("game:solo.replay")}
-          </Button>
-          <Button variant="stage" onClick={goHome}>{t("common:home")}</Button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button
+              size="lg"
+              onClick={() => {
+                finishedRef.current = false
+                reset()
+                load()
+              }}
+            >
+              {t("game:solo.replay")}
+            </Button>
+            <Button size="lg" variant="stage" onClick={goHome}>{t("common:home")}</Button>
+          </div>
         </div>
       )}
       {phase === "result" && autoAdvance && <SoloResultAutoAdvance />}

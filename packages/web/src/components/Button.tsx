@@ -47,6 +47,10 @@ const sizeClasses: Record<ButtonSize, string> = {
   icon: "size-11 p-0",
 }
 
+/** The look of a Button for a link, which stays a link. */
+export const buttonClass = (variant: ButtonVariant, size: ButtonSize, className?: string) =>
+  twMerge(baseClasses, "text-center", variantClasses[variant], sizeClasses[size], className)
+
 const Button = forwardRef<HTMLButtonElement, Props>(
   (
     {

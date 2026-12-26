@@ -18,6 +18,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
+## [Release 8.3] — 2026-12-26
+
+### Added
+
+- The question editor undoes deleting a question, changing its type and removing an answer, a pair or a blank.
+- Saving an incomplete quiz lists every question that needs work. A click leads to the field.
+- The quiz list offers four ways to start: from a template, import, with AI, or empty. It can be sorted by last edited.
+- Imports show a preview with an editable title and name the lines that do not fit. German column names work, and tables saved by Excel keep their umlauts.
+- Practice stands beside study on the solo start page and after a solo game.
+- A round recap after every question can be switched on for classic games. It is off by default.
+- A paired projector shows the names and figures of the children in the waiting room.
+
+### Changed
+
+- The question list shows text, type, time and solution of each question. Pictures, sound and video take one line until they are used.
+- Every question type uses the same cards, rows and buttons. Time and points fit beside the question without scrolling on a laptop.
+- The waiting room has two large, calm eyes behind the PIN. Figures arrive once and then stand still.
+- Buttons, fields, dialogs, focus frames and type sizes follow one rule in the console, the game, solo, submissions and on the projector.
+- AI help says at once when no provider is set up and leads to the settings.
+
+### Fixed
+
+- AI suggestions never overwrite a filled answer and only report success when something changed.
+- The points card in solo no longer covers a long question on small phones.
+- Several rare faults in live games, the console and submitted questions.
+
+### Removed
+
+- Ten components that were never connected.
+
 ## [Release 8.2] — 2026-12-26
 
 ### Changed

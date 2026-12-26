@@ -3,7 +3,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { RecapProgress } from "@razzoozle/common/types/game/socket"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
-import Loader from "@razzoozle/web/components/Loader"
+import LoadingScreen from "@razzoozle/web/components/LoadingScreen"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import { ExperiencePauseNotice } from "@razzoozle/web/features/game/components/display/ExperiencePauseNotice"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
@@ -313,17 +313,7 @@ const ManagerGamePage = () => {
   }
 
   if (!status) {
-    return (
-      <div
-        role="status"
-        className="flex h-dvh w-full flex-col items-center justify-center gap-4 text-center"
-      >
-        <Loader className="h-30" />
-        <p className="text-4xl font-bold text-[color:var(--color-field-ink)]">
-          {t("common:connecting")}
-        </p>
-      </div>
-    )
+    return <LoadingScreen text={t("common:connecting")} />
   }
 
   // The socket WP attaches `autoAdvanceMs` to the SHOW_RESULT / SHOW_LEADERBOARD
@@ -396,7 +386,7 @@ const ManagerGamePage = () => {
         toolbarAction={
           isGameComplete && (
             <Button
-              variant="secondary"
+              variant="stage"
               size="sm"
               className="min-h-11 focus-visible:outline-field-ink"
               onClick={handleShowLeaderboard}
@@ -469,7 +459,7 @@ const ManagerGamePage = () => {
             }}
             className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,37rem)] rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
           >
-            <AlertDialog.Title className="text-xl font-bold">
+            <AlertDialog.Title className="text-lg font-semibold">
               {t("manager:exit.title", {
                 defaultValue: "Spiel wirklich beenden?",
               })}

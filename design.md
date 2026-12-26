@@ -171,6 +171,8 @@ Use `Button` for `primary`, `secondary` (console), `stage` (game), `ghost` and `
 | `lg` | `min-h-12 px-6 py-2 text-lg` |
 | `icon` | `size-11 p-0` and an accessible name |
 
+A link that looks like a button stays a link and takes its classes from `buttonClass(variant, size)`. Each view has one `primary` action, buttons in a group share one size.
+
 **Cards and spacing**
 
 - Stage and editor `Card` uses `flex flex-col gap-4 rounded-theme border border-hairline bg-surface p-4 shadow-flat`. On stage use `text-game-fg`.
@@ -181,15 +183,19 @@ Use `Button` for `primary`, `secondary` (console), `stage` (game), `ghost` and `
 
 **Answer tile** — `relative flex items-center gap-3 px-4 py-3 rounded-theme bg-answer-N text-answer-text border border-hairline` + a shape icon (the non-color separator). On reveal: swap to `bg-state-correct text-state-correct-text` / `bg-state-wrong text-state-wrong-text` **in place**, keep the ring — never animate out. Long words break inside the tile and icons keep their size (`min-w-0 flex-1 wrap-anywhere`, icon `shrink-0`). `ConfidenceSelector` uses the same tiles in three equal columns.
 
-**Answer submit** — `SubmitButton` fills its `StageAction`; the width cap (`max-w-xl`) belongs to the `StageAction`, not to the button.
+**Answer submit** — every board sends with `SubmitButton`, also the two forms (`form` prop). It fills its `StageAction`, which owns the width cap (`max-w-xl`) and the side padding.
+
+**Field message** — `FIELD_ERROR` with a leading `AlertTriangle size-4`, so colour is not the only sign.
 
 **Input** uses the shared field rules in D15. Large game fields keep `text-lg`. Use `tabular-nums` for PINs.
 
 **Dialogs and popovers** use `rounded-theme shadow-flat`. Dialogs use a fixed `bg-black/40` scrim, `p-6`, 1rem side clearance, `max-h-dvh` with the Chrome 100 fallback, and `console-scroll overflow-y-auto`. Leave 24px before the `flex flex-wrap justify-end gap-2` footer.
 
-**Leaderboard row** — `flex items-center justify-between px-4 py-2 rounded-theme bg-surface border border-hairline text-game-fg tabular-nums`. Rank deltas use the `--rank-up` and `--rank-down` tokens.
+**Loading screen** — `LoadingScreen` fills the page while a connection, a quiz or a score is on its way: loader `h-20`, text `text-xl font-bold`, from `lg` `text-stage-value`. Do not draw a second one.
 
-**Tier badge** — `inline-flex px-2 py-0.5 rounded-full text-sm` + fill per §3 tier token: bronze → `text-white`; silver / gold / diamant → `text-answer-text` (ink, **never white**).
+**Leaderboard row** — `flex items-center justify-between px-4 py-2 rounded-theme bg-surface border border-hairline text-game-fg tabular-nums`. A player's own row has `border-2 border-field-ink` instead, without a fill or a star. Rank deltas use the `--rank-up` and `--rank-down` tokens.
+
+**Tier badge** — `inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold` + fill per §3 tier token: bronze → `text-white`; silver / gold / diamant → `text-answer-text` (ink, **never white**).
 
 **Team chip** — Use the team fill and its derived ink label from §3 Teams.
 
@@ -211,7 +217,7 @@ Use `Button` for `primary`, `secondary` (console), `stage` (game), `ghost` and `
 - Body and headings use Rubik Variable (`--font-display`). Preload only Latin. Local Arial and Roboto use adjusted metrics, followed by CJK system fonts.
 - Use 400 for body text, 500 for labels, 600 for buttons and card headings, 700 for titles, questions and scores, 800 for PINs, final scores and awards. Reserve uppercase for console group headings.
 - Counters, scores, timers, ranks and PINs use `tabular-nums`. Rubik lacks a slashed zero. Use `wrap-anywhere hyphens-auto text-balance` on questions and titles. Keep PINs together.
-- Host and projector text uses `text-stage-title` (2.5–6rem at 6vh, line height 1.2), `text-stage-value` (1.5–2.5rem at 3vh) and `text-stage-label` (1–1.75rem at 2.2vh). Keep the toolbar compact.
+- Host and projector text uses `text-stage-title` (2.5–6rem at 6vh, line height 1.2), `text-stage-value` (1.5–2.5rem at 3vh) and `text-stage-label` (1–1.75rem at 2.2vh). Nothing but the toolbar is smaller than 2.2 % of the screen height. Titles share `STAGE_TITLE`; beside a picture the question shrinks to 4.8vh before an answer leaves the screen. Keep the toolbar compact.
 - Components combining classes import `twMerge` from `@razzoozle/web/utils/twMerge` so theme radii, stage type sizes and flat shadows replace their defaults.
 
 ---
@@ -684,7 +690,7 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 ### Dialogs of the Host
 
 - All of them use the surface card and scrim from §3·B, `text-field-ink`, and the shared `Button`: `stage` to cancel, `danger` to remove or end.
-- The display status panel uses the same viewport height limit as the pairing panel and scrolls internally. On the pairing screen, the app title and fullscreen control share a header. The pairing content scrolls between this header and the waiting message when space runs out.
+- The display status panel uses the same viewport height limit as the pairing panel and scrolls internally. On the pairing screen, the app title and fullscreen control share a header. The pairing content scrolls between this header and the waiting message when space runs out. The address and the waiting message use `text-stage-label` in full ink. The pairing code gives back the letter spacing after its last letter, so it stands in the middle.
 
 ### Recaps
 
@@ -752,7 +758,8 @@ Player-facing game views use the same stage tokens and guardrails as the Present
 - Join form text (`Username`, `PlayerNameSelect`, `EmojiPinInput`): `text-field-ink`, hints and placeholders `text-field-ink/70`, hover and active row `bg-field-cream`. A chosen class name stands in full above the search field; the join button only says «join» (`game:classJoin.submit` in both forms) and points at that line with `aria-describedby`. Choosing a name focuses the first empty PIN field and leaves the emoji picker closed. An empty class list shows one `role="status"` line and no controls; a search without a hit keeps the search field. With two fields both labels are visible. Only errors about the name set `aria-invalid` and sit under the name; every other error sits before the button.
 - **Solo result.** The footer button names what comes next: `game:solo.next`, on the last question `game:solo.finish` («Zum Ergebnis») or `game:solo.finishAssignment`. It does not move; the celebration belongs to `ScoreToast`. On phones the finished screen shows the quiz title at `text-xl`, below the weight of the score. An empty leaderboard says «no results» only after the server answered: it reads `common:loading` while the score is on its way and is left out after a failed submission. The result stays after a reload or a visit to the study or trophy page until «Nochmal spielen»; leaving a running round keeps it too. Unanswered questions get their own tile, and the rate then takes the full row, so no tile stands alone.
 - **Solo verdict.** When the answer is checked, verdict and solution scroll into view above the action row (`SoloAnswers`, `scrollIntoView` with `block: "nearest"`). Colour never carries the verdict alone: solo and assignments name it in `ScoreToast`, practice in the `solo-note` line, which holds its place from the start so the answers do not move. A slider value inside the tolerance is right, and the card still names the exact one. A missed pin shows the right zones, and the line above the picture says so.
-- **Solo messages.** Load errors and the study lock use `SoloMessageCard`: the message, then the primary way on (`common:offlinePage.retry` or `game:study.checkAgain`), then the `stage` button.
+- **Solo messages.** Load errors and the study lock use `SoloMessageCard`: the message, then the primary way on (`common:offlinePage.retry` or `game:study.checkAgain`), then the `stage` button. When an assignment could not be handed in, sending it again is the primary action.
+- **Shared result (`/r/:id`).** The three podium columns use the same type. Steps and medals show the rank, so shared places look alike.
 - The emoji picker focuses its search on opening, except when a slot is tapped on a touch screen (`pointer: coarse`): the keyboard would cover the symbols. When its data arrives, it scrolls into view only while focus remains inside or on a slot. The keyboard-active emoji keeps an inset `outline-field-ink` even when the pointer hovers over another symbol.
 
 ### Critical Prohibition: No Console or Presenter Cross-Leakage

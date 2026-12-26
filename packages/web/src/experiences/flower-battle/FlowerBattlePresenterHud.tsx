@@ -197,10 +197,10 @@ const FlowerBattleSeasonRow = ({
       data-season-kind={season.current}
       data-weather-kind={activeWeather?.kind}
       role="status"
-      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink"
+      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-field-ink lg:px-3 lg:text-stage-label"
     >
       <span className="sr-only">{ariaSentence}</span>
-      <SeasonIcon aria-hidden="true" className="size-3.5" />
+      <SeasonIcon aria-hidden="true" className="size-3.5 lg:size-5" />
       <span aria-hidden="true">{seasonName}</span>
       {activeWeather ? (
         <>
@@ -210,7 +210,7 @@ const FlowerBattleSeasonRow = ({
             const weatherMeta = WEATHER_NAME_KEY[activeWeather.kind]
             return (
               <>
-                <WeatherIcon aria-hidden="true" className="size-3.5" />
+                <WeatherIcon aria-hidden="true" className="size-3.5 lg:size-5" />
                 <span aria-hidden="true">
                   {t(weatherMeta.i18nKey, {
                     defaultValue: weatherMeta.defaultValue,

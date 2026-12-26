@@ -33,11 +33,11 @@ describe("ROUND_RECAP_EMOJI", () => {
 
 describe("formatRoundRecapValue", () => {
   it("formats fastest_finger ms to seconds with one decimal", () => {
-    expect(formatRoundRecapValue("fastest_finger", 1500)).toBe("1.5s")
+    expect(formatRoundRecapValue("fastest_finger", 1500)).toBe("1.5\u00a0s")
   })
 
   it("formats slowest_player ms to seconds", () => {
-    expect(formatRoundRecapValue("slowest_player", 1500)).toBe("1.5s")
+    expect(formatRoundRecapValue("slowest_player", 1500)).toBe("1.5\u00a0s")
   })
 
   it("renders count keys as the integer string", () => {

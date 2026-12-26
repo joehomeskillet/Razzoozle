@@ -45,18 +45,12 @@ export default function SliderInput({
       {!readOnly && <div
         data-testid="slider-value-display"
         className={clsx(
-          "text-5xl font-bold text-[color:var(--game-fg)] [font-variant-numeric:tabular-nums_slashed-zero]",
-          testIdPrefix === "solo-" && "drop-shadow-lg",
-          feedback && (
-            feedback.correct
-              ? "ring-2 ring-[var(--state-correct)]"
-              : "ring-2 ring-[var(--state-wrong)]"
-          ),
-          "lg:text-[clamp(3rem,8vh,8rem)]"
+          "rounded-theme px-4 text-center text-5xl font-bold tabular-nums text-game-fg lg:text-[clamp(3rem,8vh,8rem)]",
+          feedback && (feedback.correct ? "ring-2 ring-state-correct" : "ring-2 ring-state-wrong"),
         )}
       >
         {value}
-        {unit ? ` ${unit}` : ""}
+        {unit && <span className="text-[0.6em] font-medium">{` ${unit}`}</span>}
       </div>}
 
       {/* Slider input */}
@@ -80,7 +74,7 @@ export default function SliderInput({
       />}
 
       {/* Min/Mid/Max labels */}
-      <div className="grid w-full grid-cols-3 gap-2 text-sm font-semibold wrap-anywhere text-[color:var(--game-fg)]/70 lg:text-[clamp(1rem,2.5vh,2rem)]">
+      <div className="grid w-full grid-cols-3 gap-2 text-sm font-semibold wrap-anywhere tabular-nums text-game-fg/70 lg:text-stage-label">
         <span className="text-left">
           {min}
           {unit ? ` ${unit}` : ""}
@@ -93,7 +87,7 @@ export default function SliderInput({
       </div>
 
       {/* Submit button */}
-      {!readOnly && <StageAction className="max-w-xl px-4">
+      {!readOnly && <StageAction>
         <SubmitButton
           onClick={onSubmit}
           disabled={disabled}

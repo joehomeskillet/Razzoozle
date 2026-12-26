@@ -26,14 +26,16 @@ describe("WordCloudDisplay Component (Issue #467 / SDD #467)", () => {
     expect(html).toContain('data-testid="word-cloud-empty"')
   })
 
-  it("stacks the input and submit button on small screens", () => {
+  it("stacks the form on small screens and submits it from the action row", () => {
     const html = renderToStaticMarkup(
       <WordCloudDisplay words={[]} onSubmitWord={vi.fn()} />,
     )
 
     expect(html).toMatch(/<form[^>]*class="[^"]*\bflex-col\b[^"]*\bsm:flex-row\b/)
     expect(html).toMatch(/<input[^>]*class="[^"]*\bw-full\b/)
-    expect(html).toMatch(/<button[^>]*class="[^"]*\bw-full\b[^"]*\bsm:w-auto\b/)
+    const formId = /<form id="([^"]+)"/.exec(html)?.[1]
+    expect(formId).toBeDefined()
+    expect(html).toContain(`<button type="submit" form="${formId}"`)
   })
 
   it("renders all word items with counts", () => {
@@ -91,7 +93,7 @@ describe("WordCloudDisplay Component (Issue #467 / SDD #467)", () => {
     expect(sizeMatch).toBeTruthy()
     expect(Number(sizeMatch![1])).toBeLessThanOrEqual(1.25)
     expect(longWordItem).toContain("max-w-full")
-    expect(longWordItem).toContain("rounded-2xl")
+    expect(longWordItem).toContain("rounded-theme")
     expect(longWordItem).not.toContain("rounded-full")
     expect(html).toContain("wrap-anywhere")
   })

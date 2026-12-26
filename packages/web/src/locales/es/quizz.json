@@ -1,5 +1,5 @@
 {
-  "addAnswerPlaceholder": "Añadir una respuesta…",
+  "addAnswerPlaceholder": "Escribe una respuesta",
   "addQuestion": "Añadir pregunta",
   "answerInputLabel": "Respuesta {{label}}",
   "answersCountSuffix": " respuestas",
@@ -22,6 +22,7 @@
       "pointsDouble": "Dobles",
       "pointsNone": "Sin puntos (práctica)",
       "pointsHint": "Los puntos dobles se aplican en partidas en directo.",
+      "unscored": "Sin puntuación",
       "secondsRange": "{{min}}–{{max}} s"
     },
     "deleteQuestion": "Eliminar pregunta",
@@ -55,7 +56,10 @@
       "replaceImage": "Sustituir imagen",
       "removeImage": "Quitar imagen",
       "removeMedia": "Quitar archivo multimedia",
-      "youtubeUnsupported": "Los enlaces de YouTube no se pueden reproducir aquí. Introduce la dirección directa de un archivo de vídeo."
+      "youtubeUnsupported": "Los enlaces de YouTube no se pueden reproducir aquí. Introduce la dirección directa de un archivo de vídeo.",
+      "more": "Más",
+      "generate": "Generar",
+      "applyEdit": "Modificar"
     },
     "mediaUrlPlaceholder": "Dirección (https://…)",
     "placeholder": "Escribe la pregunta",
@@ -74,7 +78,7 @@
     "unit": "Unidad",
     "unitPlaceholder": "p. ej. kWh",
     "offGridHint": "Ninguna respuesta seleccionable coincide exactamente con el valor objetivo. Con {{value}} te acercas lo máximo posible.",
-    "acceptedRange": "Cuenta como correcto: de {{min}} a {{max}}",
+    "acceptedRange": "Se acepta como correcto de {{min}} a {{max}}",
     "title": "Número y solución"
   },
   "subjectInputLabel": "Título del cuestionario",
@@ -136,19 +140,15 @@
       "fuzzy": "Permitir pequeños errores de escritura"
     },
     "minAnswersRequired": "Se requiere al menos una respuesta",
-    "acceptedAnswerItemLabel": "Respuesta correcta {{index}}",
-    "emptyAcceptedAnswer": "La respuesta no puede estar vacía"
+    "acceptedAnswerItemLabel": "Respuesta correcta {{index}}"
   },
   "microLesson": {
-    "linesCount_one": "{{count}} línea",
-    "linesCount_other": "{{count}} líneas",
     "addLinePlaceholder": "Escribe una nota de estudio",
     "lineInputLabel": "Nota de estudio {{label}}",
     "addLineCountLabel": "Añadir línea",
     "removeLineCountLabel": "Eliminar línea"
   },
   "addAnswerCountLabel": "Añadir respuesta",
-  "removeAnswerCountLabel": "Eliminar respuesta",
   "bulkSelected": "{{count}} seleccionadas",
   "bulkDelete": "Eliminar",
   "bulkDeleteConfirm": "¿Seguro que quieres eliminar las preguntas seleccionadas?",
@@ -250,10 +250,16 @@
     "incompleteQuestions_one": "{{count}} pregunta está incompleta: {{numbers}}",
     "incompleteQuestions_other": "{{count}} preguntas están incompletas: {{numbers}}",
     "questionDeleted": "Pregunta eliminada",
+    "questionsDeleted": "Preguntas eliminadas",
+    "typeChanged": "Tipo de pregunta cambiado",
+    "incomplete": "Incompleta",
+    "correctLabels": "Solución: {{label}}",
+    "testBlocked": "El navegador ha bloqueado la prueba. Vuelve a pulsar el botón de prueba.",
     "undo": "Deshacer",
     "keepOneQuestion": "Debe quedar al menos una pregunta",
     "answerRemoved": "Respuesta quitada",
-    "emptyMarkedAnswer": "La respuesta {{label}}, marcada como correcta, está vacía."
+    "emptyMarkedAnswer": "La respuesta {{label}}, marcada como correcta, está vacía.",
+    "entryRemoved": "Entrada quitada"
   },
   "sequencing": {
     "itemsLabel": "Elementos en el orden correcto",
@@ -312,14 +318,15 @@
     "top": "Arriba",
     "width": "Ancho",
     "height": "Alto",
-    "percent": "{{value}} %"
+    "percent": "{{value}} %",
+    "zonePosition": "Zona {{index}}: posición exacta"
   },
   "typeCategory": {
     "basic": "Selección",
     "survey": "Encuesta y Retroalimentación",
-    "numeric": "Numérico",
+    "numeric": "Números",
     "text": "Entrada de Texto",
-    "arrangement": "Disposición"
+    "arrangement": "Ordenar y relacionar"
   },
   "typechange": {
     "confirmTitle": "¿Cambiar tipo de pregunta?",

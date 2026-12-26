@@ -252,50 +252,43 @@ const items = (count: number) => {
 }
 const zone = { x: 0.1, y: 0.1, w: 0.2, h: 0.2 }
 
-// Removing is locked at the minimum and reacts above it.
-const removals: { type: string; least: Question; more: Question; lockedCount: number }[] = [
-  { type: "choice", least: choice(2), more: choice(3), lockedCount: 1 },
+// Removing is offered only above the minimum.
+const removals: { type: string; least: Question; more: Question }[] = [
   {
     type: "type-answer",
     least: { type: "type-answer", acceptedAnswers: ["a"] },
     more: { type: "type-answer", acceptedAnswers: ["a", "b"] },
-    lockedCount: 1,
   },
   {
     type: "sentence-builder",
     least: { type: "sentence-builder", chunks: ["a", "b"] },
     more: { type: "sentence-builder", chunks: ["a", "b", "c"] },
-    lockedCount: 2,
   },
-  { type: "sequencing", least: items(2), more: items(3), lockedCount: 2 },
+  { type: "sequencing", least: items(2), more: items(3) },
   {
     type: "fill-blank",
     least: { type: "fill-blank", slots: [slot(2)], segments: ["", ""] },
     more: { type: "fill-blank", slots: [slot(3), slot(3)], segments: ["", "", ""] },
-    lockedCount: 3,
   },
   {
     type: "matching",
     least: { type: "matching", leftItems: [{ label: "l", ...slot(2) }] },
     more: { type: "matching", leftItems: [{ label: "l", ...slot(3) }, { label: "r", ...slot(3) }] },
-    lockedCount: 3,
   },
   {
     type: "drop-pin",
     least: { type: "drop-pin", media: { type: "image", url: PIXEL }, hotspotSpace: "image", hotspots: [zone] },
     more: { type: "drop-pin", media: { type: "image", url: PIXEL }, hotspotSpace: "image", hotspots: [zone, zone] },
-    lockedCount: 1,
   },
 ]
-const minus = (page: Page) => page.locator("main button:has(svg.lucide-minus)")
+const removers = (page: Page) => page.locator("main button:has(svg.lucide-x)")
 
-for (const { type, least, more, lockedCount } of removals) {
-  test(`${type}: removing shows danger, darkens while active and is still while locked`, async ({ page }) => {
+for (const { type, least, more } of removals) {
+  test(`${type}: removing shows danger, darkens on hover and is gone at the minimum`, async ({ page }) => {
     await openEditor(page, least)
-    await expect(minus(page)).toHaveCount(lockedCount)
-    for (const button of await minus(page).all()) await expectLocked(page, button)
+    await expect(removers(page)).toHaveCount(0)
     await openEditor(page, more)
-    const active = await minus(page).all()
+    const active = await removers(page).all()
     expect(active.length).toBeGreaterThan(0)
     for (const button of active) await expectRemoves(page, button)
     await shoot(page.locator("main"), `${type}-remove`)
@@ -303,16 +296,32 @@ for (const { type, least, more, lockedCount } of removals) {
 
   test(`${type}: adding hovers with a neutral surface`, async ({ page }) => {
     await openEditor(page, more)
-    const plus = await page.locator("main button:has(svg.lucide-plus)").all()
+    const plus = type === "type-answer"
+      ? await page.getByRole("button", { name: "Add another spelling" }).all()
+      : await page.locator("main button:has(svg.lucide-plus)").all()
     expect(plus.length).toBeGreaterThan(0)
     for (const button of plus) await expectNeutral(page, button)
     await shoot(page.locator("main"), `${type}-add`)
   })
 }
 
-test("a full answer list locks adding", async ({ page }) => {
+test("a full answer list offers no more adding", async ({ page }) => {
   await openEditor(page, choice(4))
-  await expectLocked(page, page.locator("main button:has(svg.lucide-plus)"))
+  await expect(page.locator("main button:has(svg.lucide-plus)")).toHaveCount(0)
+})
+
+test("removing a tile stays quiet on its colour and readable", async ({ page }) => {
+  await openEditor(page, choice(2))
+  await expect(removers(page)).toHaveCount(0)
+  await openEditor(page, choice(4))
+  await expect(removers(page)).toHaveCount(4)
+  for (const button of await removers(page).all()) {
+    await expectNeutral(page, button)
+    expect(await contrast(button)).toBeGreaterThanOrEqual(4.5)
+    await page.mouse.move(0, 0)
+    expect(await contrast(button)).toBeGreaterThanOrEqual(4.5)
+  }
+  await shoot(page.locator("main"), "choice-remove")
 })
 
 for (const question of [items(3), { type: "sentence-builder", chunks: ["a", "b", "c"] }]) {
@@ -329,20 +338,19 @@ for (const question of [items(3), { type: "sentence-builder", chunks: ["a", "b",
 
 test("primary editor actions hover only while they can run", async ({ page }) => {
   await openEditor(page, { type: "sentence-builder", chunks: ["a", "b"] })
-  const generate = page.getByRole("button", { name: "Auto-generate" })
+  const generate = page.getByRole("button", { name: "Split into blocks" })
   await expectNeutral(page, generate)
-  await generate.locator("..").locator("input").fill("")
+  await page.getByTestId("sentence-builder-sentence").fill("")
   await expectLocked(page, generate)
 
   await openEditor(page, { type: "vokabelliste" })
   const create = page.getByRole("button", { name: "Create Questions" })
-  const remove = page.locator("main button:has(svg.lucide-x)")
   await expectLocked(page, create)
-  await expectLocked(page, remove)
+  await expect(removers(page)).toHaveCount(0)
   await page.getByPlaceholder("Word", { exact: true }).fill("Hund")
   await expectNeutral(page, create)
   await page.locator("main button:has(svg.lucide-plus)").click()
-  await expectRemoves(page, remove.first())
+  await expectRemoves(page, removers(page).first())
 })
 
 for (const [colorPrimary, colorMix] of [
@@ -361,7 +369,7 @@ for (const [colorPrimary, colorMix] of [
       expect(await contrast(target)).toBeGreaterThanOrEqual(4.5)
     }
     await open(page, [{ type: "sentence-builder", chunks: ["a", "b"] }], { colorPrimary })
-    await expectReadable(page.getByRole("button", { name: "Auto-generate" }))
+    await expectReadable(page.getByRole("button", { name: "Split into blocks" }))
     await shoot(page.locator("main"), `primary-${colorPrimary.slice(1)}-${colorMix}`)
     await open(page, [{ type: "vokabelliste" }], { colorPrimary })
     await page.getByPlaceholder("Word", { exact: true }).fill("Hund")
@@ -370,9 +378,10 @@ for (const [colorPrimary, colorMix] of [
 }
 
 test("removing stays readable on the public form", async ({ page }) => {
-  for (const { type, more } of removals.slice(0, 3)) {
+  // Of these forms, the public page has the first two.
+  for (const { type, more } of removals.slice(0, 2)) {
     await open(page, [more], { colorPrimary: "#ffffff" })
-    const active = await minus(page).all()
+    const active = await removers(page).all()
     expect(active.length).toBeGreaterThan(0)
     for (const button of active) await expectRemoves(page, button)
     await shoot(page.locator("main"), `public-${type}-remove`)
@@ -397,7 +406,7 @@ test("the correct-answer switch lifts its mark and keeps its surface", async ({ 
 test("a slide reacts on its own surface, not under its action buttons", async ({ page }) => {
   await open(page, [choice(2), choice(3)], { backgroundImage: DARK_BACKGROUND })
   for (const slide of await page.locator("[id^=slide-][role=button]").all()) {
-    await expect(slide.locator("img[aria-hidden]")).toHaveJSProperty("naturalWidth", 160)
+    await expect(slide.locator("img")).toHaveCount(0)
     const number = slide.locator("span").first()
     await page.mouse.move(0, 0)
     expect((await look(slide.locator(".."))).backgroundColor).toBe("rgb(255, 255, 255)")
@@ -407,6 +416,7 @@ test("a slide reacts on its own surface, not under its action buttons", async ({
     expect(over.cursor).toBe("pointer")
     expect(await contrast(number)).toBeGreaterThanOrEqual(4.5)
     await shoot(slide.locator(".."), "slide")
+    await slide.focus()
     await slide.locator("..").getByRole("checkbox").hover()
     expect(await look(slide)).toEqual(rest)
   }
@@ -417,6 +427,8 @@ test("a checked slide keeps its accent surface on hover", async ({ page }) => {
   const slide = page.locator("[id^=slide-][role=button]").last()
   const checkbox = slide.locator("..").getByRole("checkbox")
   const unselected = await look(slide)
+  await expect(checkbox).toBeHidden()
+  await slide.focus()
   await checkbox.click()
   await expect(checkbox).toBeChecked()
   await expect(slide).toHaveAttribute("aria-pressed", "true")
@@ -428,18 +440,13 @@ test("a checked slide keeps its accent surface on hover", async ({ page }) => {
   expect((await hover(page, slide)).over.backgroundColor).toBe("rgb(249, 250, 251)")
 })
 
-test("selects and checkboxes show the pointer unless locked", async ({ page }) => {
+test("selects show the pointer unless locked", async ({ page }) => {
   await openEditor(page, { type: "type-answer", acceptedAnswers: ["a"] })
   const cursor = async (locator: Locator) => (await look(locator)).cursor
   expect(await cursor(page.getByTestId("select"))).toBe("pointer")
   expect(await cursor(page.getByTestId("select-locked"))).toBe("not-allowed")
-  expect(await cursor(page.locator("main select"))).toBe("pointer")
-  const boxes = page.locator("aside label input[type=checkbox]")
-  await expect(boxes).toHaveCount(2)
-  for (const box of await boxes.all()) {
-    expect(await cursor(box)).toBe("pointer")
-    expect(await cursor(box.locator(".."))).toBe("pointer")
-  }
+  expect(await cursor(page.getByRole("combobox", { name: "How closely must the answer match?" }))).toBe("pointer")
+  expect(await cursor(page.getByRole("combobox", { name: "Points" }))).toBe("pointer")
 })
 
 test.describe("touch", () => {
@@ -448,17 +455,16 @@ test.describe("touch", () => {
   test("a tap leaves no hover colour behind", async ({ page }) => {
     await openEditor(page, choice(2))
     const add = page.locator("main button:has(svg.lucide-plus)")
-    const remove = minus(page)
     const rest = await look(add)
-    const removeRest = await look(remove)
     await add.tap()
-    await expect(add).toBeEnabled()
-    expect((await look(add)).backgroundColor).toBe(rest.backgroundColor)
+    await expect(removers(page)).toHaveCount(3)
+    // The pressed colour ends with the tap.
+    await expect.poll(async () => (await look(add)).backgroundColor).toBe(rest.backgroundColor)
+    const removeRest = await look(removers(page).first())
     await add.tap()
-    await expect(add).toBeDisabled()
-    expect((await look(add)).backgroundColor).toBe(rest.backgroundColor)
-    await remove.tap()
-    await expect(add).toBeEnabled()
-    expect((await look(remove)).backgroundColor).toBe(removeRest.backgroundColor)
+    await expect(removers(page)).toHaveCount(4)
+    await removers(page).first().tap()
+    await expect(removers(page)).toHaveCount(3)
+    await expect.poll(async () => (await look(removers(page).first())).backgroundColor).toBe(removeRest.backgroundColor)
   })
 })

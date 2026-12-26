@@ -50,13 +50,13 @@ export function DropPinReveal({
       className={clsx("mx-auto flex w-full max-w-2xl flex-col gap-3", className)}
       data-testid="drop-pin-reveal"
     >
-      <p className="flex items-center justify-center gap-2 text-center text-sm font-semibold text-field-ink md:text-xl">
+      <p className="flex items-center justify-center gap-2 text-center text-sm font-semibold text-field-ink md:text-xl lg:text-[clamp(1.25rem,2.2vh,1.75rem)]">
         <Check aria-hidden className="size-5 shrink-0 rounded-full bg-state-correct text-state-correct-text" />
         {t("game:dropPin.correctLocation")}
         {" · "}
         {t("quizz:preview.zoneCount", { count: hotspots.length })}
       </p>
-      <div className="overflow-hidden rounded-xl border border-hairline bg-surface">
+      <div className="overflow-hidden rounded-theme border border-hairline bg-surface">
         <div ref={frameRef} className="relative aspect-video w-full">
           <img src={imageUrl} alt="" className="h-full w-full object-contain" draggable={false} onLoad={measure} />
           {ready && hotspots.map((zone, index) => (

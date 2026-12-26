@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 
 import Button from "@razzoozle/web/components/Button"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { STAGE_TITLE } from "@razzoozle/web/features/game/utils/answers"
 
 interface Props {
   // The player route forwards the GAME.RESET payload.
@@ -28,7 +29,7 @@ const Ended = ({ onResume }: Props) => {
         <DoorOpen className="h-24 w-24 text-[color:var(--game-fg)]" aria-hidden />
       </motion.div>
       <motion.h2
-        className="mt-5 text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]"
+        className={`mt-5 ${STAGE_TITLE}`}
         variants={reveal.item()}
         transition={reveal.spring}
       >
@@ -42,7 +43,7 @@ const Ended = ({ onResume }: Props) => {
         </motion.div>
       ) : (
         <motion.p
-          className="mt-4 text-center text-xl font-semibold text-[color:var(--game-fg)]/80"
+          className="mt-4 text-center text-xl font-semibold text-balance text-game-fg/80 lg:text-stage-value"
           variants={reveal.item()}
           transition={reveal.spring}
         >

@@ -28,7 +28,7 @@ it("reveals the contrast digit and its rotating tile together", async () => {
     const [tile, digit] = frame.children as DomElement[]
     expect(tile).toBeDefined()
     expect(digit).toBeDefined()
-    expect(tile?.getAttribute("class")).toContain("bg-primary")
+    expect(tile?.getAttribute("class")).toContain("bg-brand-primary")
     expect(digit?.getAttribute("class")).toContain("text-primary-contrast-text")
     expect(digit).toHaveProperty("textContent", "5")
   } finally {

@@ -185,22 +185,34 @@ it("offers Edit for drafts and Use only for templates the server can turn into q
     to: "/manager/template/$templateId", params: { templateId: "draft" },
   })
   await flushAct(() => propsOf(rowAction("ready", "use")!).onClick())
-  expect(api.createQuizFromTemplate).toHaveBeenCalledExactlyOnceWith("ready")
-  expect(api.navigate).toHaveBeenLastCalledWith({ to: "/manager/quizz/quiz-from-template" })
+  expect(api.createQuizFromTemplate).not.toHaveBeenCalled()
+  const field = descendants(container).find((node) => node.getAttribute("id") === "template-quiz-title")!
+  expect(propsOf(field).value).toBe("Draft")
+  act(() => propsOf(field).onChange({ target: { value: "Named copy" } }))
+  const form = descendants(container).find((node) => node.getAttribute("id") === "template-use-form")!
+  await flushAct(() => {
+    const event = { preventDefault: vi.fn() }
+    propsOf(form).onSubmit(event)
+    propsOf(form).onSubmit(event)
+  })
+  expect(api.createQuizFromTemplate).toHaveBeenCalledExactlyOnceWith("ready", "Named copy")
+  expect(api.navigate).toHaveBeenLastCalledWith({
+    to: "/manager/quizz/$quizzId", params: { quizzId: "quiz-from-template" },
+  })
 })
 
-it("localizes the custom category in the template filter and in the list", async () => {
+it("names a single category on the row and hides the category filters", async () => {
   api.listTemplates.mockResolvedValue([{ ...template, category: "custom", questionCount: 1, canUse: true }])
   await flushAct(() => root.render(<TemplatePickerDialog open onOpenChange={vi.fn()} onRename={vi.fn()} onCreate={vi.fn()} />))
   const texts = descendants(container).flatMap((node) => [propsOf(node)?.children].flat())
-  expect(texts).toContain("manager:templates.categoryCustom")
+  expect(texts).not.toContain("manager:templates.allCategories")
   expect(texts).toContain("manager:templates.categoryCustom · manager:templates.questionCount")
 })
 
 it("filters templates by category consistently and hides admin actions for teachers", async () => {
   api.role = "user"
   api.listTemplates.mockResolvedValue([
-    { ...template, id: "m1", name: "Algebra", category: "math", questionCount: 1, canUse: true },
+    { ...template, id: "m1", name: "Algebra", category: "custom", questionCount: 1, canUse: true },
     { ...template, id: "s1", name: "Bio", category: "science", questionCount: 1, canUse: true },
     { ...template, id: "d1", name: "Draft", category: "science", questionCount: 0, canUse: false },
   ])
@@ -220,6 +232,10 @@ it("filters templates by category consistently and hides admin actions for teach
   expect(rowAction("m1", "use")).toBeDefined()
   expect(rowAction("d1", "edit")).toBeUndefined()
   expect(descendants(container).find((node) => node.getAttribute("data-testid") === "template-create-btn")).toBeUndefined()
+  expect(descendants(container).some((node) =>
+    node.tagName === "BUTTON" &&
+    node.children.some((child) => (child as { nodeValue?: string }).nodeValue === "manager:templates.categoryCustom"),
+  )).toBe(true)
 
   const sciencePill = descendants(container).find(
     (node) =>

@@ -2,6 +2,7 @@ import NumberInput from "@razzoozle/web/components/NumberInput"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { EditorCard } from "./editorParts"
 
 /** Stored when the draft is not a number. -1 is outside 0–6, so Zod and Rust reject it. */
 const REJECT_DECIMALS = -1
@@ -112,70 +113,72 @@ const QuestionEditorMathe = () => {
   }
 
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-surface-3 p-4 shadow-[var(--shadow-flat)]">
-      <label className="flex flex-col gap-2 text-sm font-semibold text-ink-muted">
-        {t("mathematik.correct", { defaultValue: "Correct answer" })}
-        <NumberInput
-          step="any"
-          inputMode="decimal"
-          data-testid="mathe-correct"
-          value={correctText}
-          aria-invalid={correct.error != null}
-          aria-describedby="mathe-correct-hint"
-          onChange={(event) => {
-            const raw = event.target.value
-            setCorrectText(raw)
-            write("correct", parseMatheCorrect(raw).value)
-          }}
-        />
-        <span id="mathe-correct-hint" className="text-xs font-normal text-status-offline-text">
-          {errorText(correct.error, "correct")}
-        </span>
-      </label>
+    <EditorCard title={t("type.mathematik")} hint={t("noAnswers.mathematik")}>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-ink-muted">
+          {t("mathematik.correct", { defaultValue: "Correct answer" })}
+          <NumberInput
+            step="any"
+            inputMode="decimal"
+            data-testid="mathe-correct"
+            value={correctText}
+            aria-invalid={correct.error != null}
+            aria-describedby="mathe-correct-hint"
+            onChange={(event) => {
+              const raw = event.target.value
+              setCorrectText(raw)
+              write("correct", parseMatheCorrect(raw).value)
+            }}
+          />
+          <span id="mathe-correct-hint" className="text-xs font-normal text-status-offline-text">
+            {errorText(correct.error, "correct")}
+          </span>
+        </label>
 
-      <label className="flex flex-col gap-2 text-sm font-semibold text-ink-muted">
-        {t("mathematik.tolerance", { defaultValue: "Tolerance" })}
-        <NumberInput
-          step="any"
-          min={0}
-          inputMode="decimal"
-          data-testid="mathe-tolerance"
-          value={toleranceText}
-          aria-invalid={tolerance.error != null}
-          aria-describedby="mathe-tolerance-hint"
-          onChange={(event) => {
-            const raw = event.target.value
-            setToleranceText(raw)
-            write("tolerance", parseMatheTolerance(raw).value)
-          }}
-        />
-        <span id="mathe-tolerance-hint" className="text-xs font-normal text-status-offline-text">
-          {errorText(tolerance.error, "tolerance")}
-        </span>
-      </label>
+        <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-ink-muted">
+          {t("mathematik.tolerance", { defaultValue: "Tolerance" })}
+          <NumberInput
+            step="any"
+            min={0}
+            inputMode="decimal"
+            data-testid="mathe-tolerance"
+            value={toleranceText}
+            aria-invalid={tolerance.error != null}
+            aria-describedby="mathe-tolerance-hint"
+            onChange={(event) => {
+              const raw = event.target.value
+              setToleranceText(raw)
+              write("tolerance", parseMatheTolerance(raw).value)
+            }}
+          />
+          <span id="mathe-tolerance-hint" className="text-xs font-normal text-status-offline-text">
+            {errorText(tolerance.error, "tolerance")}
+          </span>
+        </label>
 
-      <label className="flex flex-col gap-2 text-sm font-semibold text-ink-muted">
-        {t("mathematik.decimals", { defaultValue: "Decimal places" })}
-        <NumberInput
-          min={0}
-          max={6}
-          step={1}
-          inputMode="numeric"
-          data-testid="mathe-decimals"
-          value={decimalsText}
-          aria-invalid={decimals.error != null}
-          aria-describedby="mathe-decimals-hint"
-          onChange={(event) => {
-            const raw = event.target.value
-            setDecimalsText(raw)
-            write("decimals", parseMatheDecimals(raw).value)
-          }}
-        />
-        <span id="mathe-decimals-hint" className="text-xs font-normal text-status-offline-text">
-          {errorText(decimals.error, "decimals")}
-        </span>
-      </label>
-    </div>
+        <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-ink-muted">
+          {t("mathematik.decimals", { defaultValue: "Decimal places" })}
+          <NumberInput
+            min={0}
+            max={6}
+            step={1}
+            inputMode="numeric"
+            data-testid="mathe-decimals"
+            value={decimalsText}
+            aria-invalid={decimals.error != null}
+            aria-describedby="mathe-decimals-hint"
+            onChange={(event) => {
+              const raw = event.target.value
+              setDecimalsText(raw)
+              write("decimals", parseMatheDecimals(raw).value)
+            }}
+          />
+          <span id="mathe-decimals-hint" className="text-xs font-normal text-status-offline-text">
+            {errorText(decimals.error, "decimals")}
+          </span>
+        </label>
+      </div>
+    </EditorCard>
   )
 }
 

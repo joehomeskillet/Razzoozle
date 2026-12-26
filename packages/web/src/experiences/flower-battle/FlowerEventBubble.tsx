@@ -149,7 +149,7 @@ export function FlowerEventBubble({ event, onDismiss }: FlowerEventBubbleProps) 
     >
       <div
         data-testid="flower-event-bubble-card"
-        className="border-line bg-surface-2 text-ink relative inline-flex max-w-[80vw] items-center gap-3 rounded-2xl border-2 px-5 py-3 shadow-md"
+        className="border-line bg-surface-2 text-ink relative inline-flex max-w-[80vw] items-center gap-3 rounded-theme border-2 px-5 py-3 shadow-flat"
       >
         {/* Comic accent burst — small SVG sticker that anchors the bubble to the
             comic language. Pure stroke + current color, no hardcoded hex. */}
@@ -162,7 +162,7 @@ export function FlowerEventBubble({ event, onDismiss }: FlowerEventBubbleProps) 
         >
           <path d="M12 1 14.5 8.5 22 11l-7.5 2.5L12 22l-2.5-8.5L2 11l7.5-2.5z" />
         </svg>
-        <span id={labelId} className="text-base font-semibold md:text-lg">
+        <span id={labelId} className="text-base font-semibold md:text-lg lg:text-stage-label lg:leading-tight">
           {message}
         </span>
       </div>

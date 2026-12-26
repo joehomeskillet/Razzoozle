@@ -2,9 +2,11 @@ import { EVENTS, SUBMISSION_CATEGORIES } from "@razzoozle/common/constants"
 import type { SubmissionCategory } from "@razzoozle/common/constants"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
 import Button from "@razzoozle/web/components/Button"
+import Card from "@razzoozle/web/components/Card"
 import Input from "@razzoozle/web/components/Input"
 import LanguageSwitcher from "@razzoozle/web/components/LanguageSwitcher"
 import Loader from "@razzoozle/web/components/Loader"
+import Select from "@razzoozle/web/components/Select"
 import {
   useEvent,
   useSocket,
@@ -253,23 +255,23 @@ const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
       transition={
         reducedMotion ? undefined : { duration: 0.32, ease: "easeOut" }
       }
-      className="relative z-10 flex max-h-[92vh] min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-3xl bg-gray-50 shadow-2xl supports-[height:100svh]:max-h-[92svh]"
+      className="relative z-10 flex max-h-[92vh] min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-theme border border-hairline bg-surface-2 shadow-flat supports-[height:100svh]:max-h-[92svh]"
     >
       {/* Branded header band — same treatment as the /manager/config console. */}
       <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex min-w-0 items-center gap-2 font-bold text-gray-900">
+          <div className="flex min-w-0 items-center gap-2 font-bold text-ink">
             <Brand theme={theme} compact />
           </div>
-          <span aria-hidden className="hidden h-5 w-px bg-gray-300 sm:block" />
-          <h1 className="hidden truncate text-lg font-semibold text-gray-700 sm:block">
+          <span aria-hidden className="hidden h-5 w-px bg-surface-5 sm:block" />
+          <h1 className="hidden truncate text-lg font-semibold text-ink-muted sm:block">
             {t("submit:form.title")}
           </h1>
         </div>
         <div className="ml-auto flex items-center gap-2">
           <LanguageSwitcher />
         </div>
-        <h1 className="w-full truncate text-base font-semibold text-gray-700 sm:hidden">
+        <h1 className="w-full truncate text-base font-semibold text-ink-muted sm:hidden">
           {t("submit:form.title")}
         </h1>
       </header>
@@ -279,8 +281,8 @@ const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
         {/* Sunken gray surface so the white form cards read clearly. This is
             the single scroll owner. Extra pb keeps the last block clear of the
             sticky submit bar. */}
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain bg-gray-50 p-4 pb-10 [scrollbar-width:none] sm:p-6 sm:pb-12 [&::-webkit-scrollbar]:hidden">
-          <p className="mb-4 text-sm leading-6 text-gray-600">
+        <div className="nav-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-4 pb-10 sm:p-6 sm:pb-12">
+          <p className="mb-4 text-sm leading-6 text-ink-medium">
             {t("submit:form.subtitle")}
           </p>
 
@@ -303,36 +305,34 @@ const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
           {/* Primary column — the question itself. */}
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             <RevealSection index={0} label={t("submit:form.section.name")}>
-              <div className="rounded-2xl bg-white p-2 shadow-sm">
-                <label htmlFor={NAME_INPUT_ID} className="sr-only">
-                  {t("submit:form.namePlaceholder")}
-                </label>
-                <Input
-                  id={NAME_INPUT_ID}
-                  value={submittedBy}
-                  onChange={(e) => handleNameChange(e.target.value)}
-                  placeholder={t("submit:form.namePlaceholder")}
-                  className="min-h-11 w-full rounded-xl"
-                  autoComplete="name"
-                  aria-invalid={nameInvalid ? true : undefined}
-                  aria-describedby={nameInvalid ? NAME_ERROR_ID : undefined}
-                />
-                {nameInvalid && fieldError && (
-                  <p
-                    id={NAME_ERROR_ID}
-                    role="alert"
-                    className="mt-1.5 rounded-lg bg-state-wrong-soft px-3 py-2 text-xs font-semibold text-field-ink"
-                  >
-                    {t(fieldError.message)}
-                  </p>
-                )}
-              </div>
+              <label htmlFor={NAME_INPUT_ID} className="sr-only">
+                {t("submit:form.namePlaceholder")}
+              </label>
+              <Input
+                id={NAME_INPUT_ID}
+                value={submittedBy}
+                onChange={(e) => handleNameChange(e.target.value)}
+                placeholder={t("submit:form.namePlaceholder")}
+                className="w-full"
+                autoComplete="name"
+                aria-invalid={nameInvalid ? true : undefined}
+                aria-describedby={nameInvalid ? NAME_ERROR_ID : undefined}
+              />
+              {nameInvalid && fieldError && (
+                <p
+                  id={NAME_ERROR_ID}
+                  role="alert"
+                  className="rounded-lg bg-state-wrong-soft px-3 py-2 text-sm font-semibold text-field-ink"
+                >
+                  {t(fieldError.message)}
+                </p>
+              )}
             </RevealSection>
 
             <RevealSection index={1} label={t("quizz:question.config.questionType")}>
-              <div className="rounded-2xl bg-surface p-4 shadow-sm">
+              <Card>
                 <QuestionEditorConfig section="type" excludeTypes={EXCLUDED_TYPES} />
-              </div>
+              </Card>
             </RevealSection>
 
             <RevealSection
@@ -383,9 +383,9 @@ const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
           {/* Secondary column — media + settings (stable across type switches). */}
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             <RevealSection index={4} label={t("submit:form.section.media")}>
-              <div className="overflow-hidden rounded-2xl bg-white shadow-sm [&_audio]:max-w-full [&_img]:max-w-full [&_video]:max-w-full [&>div]:min-h-0">
+              <Card className="overflow-hidden p-0 [&_audio]:max-w-full [&_img]:max-w-full [&_video]:max-w-full [&>div]:min-h-0">
                 <QuestionEditorMedia />
-              </div>
+              </Card>
             </RevealSection>
 
             <RevealSection
@@ -393,12 +393,12 @@ const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
               index={5}
               label={t("submit:form.section.settings")}
             >
-              <div className="rounded-2xl bg-surface p-4 shadow-sm">
+              <Card>
                 <QuestionEditorConfig
                   section="details"
                   issue={fieldError?.target === "settings" ? fieldError : undefined}
                 />
-              </div>
+              </Card>
             </RevealSection>
 
             {/* WP-17 — optional public topic category. A sibling of the
@@ -409,28 +409,26 @@ const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
                 defaultValue: "Kategorie (optional)",
               })}
             >
-              <div className="rounded-2xl bg-white p-4 shadow-sm">
-                <label htmlFor="submit-category" className="sr-only">
-                  {t("submit:category.label", {
-                    defaultValue: "Kategorie (optional)",
-                  })}
-                </label>
-                <select
-                  id="submit-category"
-                  value={category}
-                  onChange={(e) =>
-                    setCategory(e.target.value as SubmissionCategory | "")
-                  }
-                  className="focus-visible:outline-primary min-h-11 w-full rounded-xl bg-white px-3 py-2 text-gray-900 outline-1 -outline-offset-1 outline-gray-200 focus-visible:outline-2 focus-visible:-outline-offset-2"
-                >
-                  <option value="">—</option>
-                  {SUBMISSION_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {t(`submit:category.${cat}`, { defaultValue: cat })}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <label htmlFor="submit-category" className="sr-only">
+                {t("submit:category.label", {
+                  defaultValue: "Kategorie (optional)",
+                })}
+              </label>
+              <Select
+                id="submit-category"
+                value={category}
+                onChange={(e) =>
+                  setCategory(e.target.value as SubmissionCategory | "")
+                }
+                className="sm:w-full"
+              >
+                <option value="">—</option>
+                {SUBMISSION_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {t(`submit:category.${cat}`, { defaultValue: cat })}
+                  </option>
+                ))}
+              </Select>
             </RevealSection>
           </div>
         </fieldset>
@@ -439,7 +437,7 @@ const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
       </div>
 
       {/* Footer submit bar — pinned to the panel bottom. */}
-      <div className="shrink-0 border-t border-gray-200 bg-white px-4 py-3 sm:px-6">
+      <div className="shrink-0 border-t border-line bg-surface px-4 py-3 sm:px-6">
         {status === "retry" && (
           <p role="alert" className="mb-2 text-center text-sm font-semibold text-ink">
             {t("submit:form.unconfirmed")}
@@ -449,8 +447,7 @@ const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
           onClick={handleSubmit}
           disabled={awaiting}
           aria-busy={awaiting}
-          className="min-h-11 w-full rounded-xl xl:mx-auto xl:block xl:max-w-lg"
-          size="md"
+          className="w-full xl:mx-auto xl:block xl:max-w-lg"
         >
           {awaiting && <Loader className="size-5" />}
           <span>
@@ -469,12 +466,6 @@ const SubmitPage = ({ token }: { token?: string }) => {
 
   return (
     <div className="relative flex min-h-svh flex-col items-center justify-center overflow-hidden p-3 sm:p-5">
-      {/* Warm cream front-of-house field behind everything — the /submit page
-          is part of the pre-game ENTRY, so it shares the same `.cream-field`
-          surface (cream background + soft glows) as the rest of the game.
-          The white form cards sit on top unchanged. */}
-      <div className="cream-field absolute inset-0 -z-10 overflow-hidden" />
-
       {/* Playful field of popping "?" glyphs — sits behind the form surface. */}
       <QuestionMarksField />
 

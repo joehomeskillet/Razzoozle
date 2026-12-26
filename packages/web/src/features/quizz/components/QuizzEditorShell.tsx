@@ -6,16 +6,17 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import QuestionEditor from "@razzoozle/web/features/quizz/components/QuestionEditor"
 import QuizzEditorHeader, {
   EditorFeedbackContext,
+  validateEditorQuiz,
   type EditorFieldIssue,
   type QuizzEditorHeaderProps,
   type UnconfirmedCreate,
 } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
 import QuizzEditorSidebar from "@razzoozle/web/features/quizz/components/QuizzEditorSidebar"
 import { slideElementId } from "@razzoozle/web/features/quizz/components/QuizzEditorCard"
-import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { useQuizzEditor, type QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/constants"
 import clsx from "clsx"
-import { useCallback, useEffect, useId, useRef, useState, type SyntheticEvent } from "react"
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type SyntheticEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { v7 as uuid } from "uuid"
 // Side-effect: defines `--accent-tint` / `--accent-contrast`, the derived theme
@@ -174,8 +175,8 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
   const { t, i18n } = useTranslation()
   const username = useManagerStore((state) => state.username)
   const {
-    quizzId, updatedAt, createSnapshot, isDirty, currentIndex, currentQuestion, questions,
-    setSubject, setThemeId, insertQuestions, removeQuestions, setCurrentIndex,
+    quizzId, updatedAt, createSnapshot, isDirty, currentIndex, currentQuestion, questions, subject, themeId,
+    setSubject, setThemeId, restoreQuestions, setCurrentIndex, undoKind, undo,
   } = useQuizzEditor()
   const mode = props.templateMode ? "template" : "quiz"
   const [instance, setInstance] = useState(() => (!openDraft && formerDraftId()) || uuid())
@@ -198,6 +199,29 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
   const discardCurrent = useRef<(() => void) | null>(null)
   const openedDraft = useRef(false)
   const [issue, setIssue] = useState<EditorFieldIssue | null>(null)
+  const [submitted, setSubmitted] = useState(new Map<QuestionWithId, EditorFieldIssue>())
+  const setIssues = (issues: Map<QuestionWithId, EditorFieldIssue>, focus: boolean) => {
+    setSubmitted(issues)
+    setIssue(focus ? issues.values().next().value ?? null : null)
+  }
+  const invalid = useMemo(() => {
+    const failedIds = new Set(Array.from(submitted.keys(), (q) => q.id))
+    const changed = questions.filter((q) => failedIds.has(q.id) && !submitted.has(q))
+    const errors = changed.length ? validateEditorQuiz({ subject, themeId, questions: changed }).errors : null
+    const updated = new Map(changed.map((q, i) => [q, errors?.get(i)]))
+    return questions.flatMap((q, index) => {
+      const error = updated.get(q)
+      const problem = error ? {
+        questionId: q.id, path: error.path,
+        message: t(i18n.exists(error.message) ? error.message : "quizz:editor.invalidField", { label: error.label }),
+      } : submitted.get(q)
+      return problem ? [{ index, problem }] : []
+    })
+  }, [submitted, questions, subject, themeId, t, i18n])
+  const jumpTo = ({ index, problem }: typeof invalid[number]) => {
+    setCurrentIndex(index)
+    setIssue({ ...problem })
+  }
   const questionFrame = useRef<HTMLDivElement>(null)
   const issueId = useId()
   const activeIssue = issue?.questionId === currentQuestion.id ? issue : null
@@ -304,11 +328,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     const target = draftKey(username, mode, quizzId, quizzId ? undefined : id)
     setSubject(draft.subject)
     setThemeId(draft.themeId)
-    if (draft.questions.length > 0) {
-      insertQuestions(0, draft.questions)
-      removeQuestions(questions.map((_, index) => draft.questions.length + index))
-    }
-    setCurrentIndex(0)
+    restoreQuestions(draft.questions)
     setDraftVersion(draft.updatedAt)
     // Only the original may repeat its create. A copy becomes a quiz of its own.
     unconfirmedCreate.current = copied ? null : draft.unconfirmedCreate ?? null
@@ -378,9 +398,11 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     } else if (field === "slots" || field === "leftItems") {
       const prefix = field === "slots" ? `fillblank-slot-${index}` : `matching-item-${index}`
       const option = activeIssue.path[3]
-      control = activeIssue.path[2] === "options" && typeof option === "number"
-        ? byTestId(`${prefix}-opt-${option}`)
-        : byTestId(`${prefix}-correct-0`)
+      control = field === "leftItems" && (activeIssue.path[2] === "label" || position === undefined)
+        ? byTestId(`matching-label-${index}`)
+        : activeIssue.path[2] === "options" && typeof option === "number"
+          ? byTestId(`${prefix}-opt-${option}`)
+          : byTestId(`${prefix}-correct-0`)
       control ??= byTestId(field === "slots" ? "fillblank-add-slot" : `matching-label-${index}`) ??
         byTestId("matching-add-item")
     } else if (field === "segments" || field === "hotspots") {
@@ -447,13 +469,13 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
   const blockDraftInput = draftOffered ? (event: SyntheticEvent) => event.stopPropagation() : undefined
 
   return (
-    <div className="relative flex h-svh flex-col overflow-hidden">
+    <div className="relative flex h-svh flex-col overflow-clip p-2 sm:p-3">
       {/* Solid app surface — content sits here, never on the page background.
           .console-shell pins --accent-tint and related tokens for the Quiz
           Editor's derived theme colors (active type selector, header band).
           overflow-clip, not hidden: focusing a mistake must not scroll the header away. */}
-      <div className="console-shell relative z-10 m-2 flex min-h-0 flex-1 flex-col overflow-clip rounded-[var(--radius-theme)] bg-[var(--surface-2)] shadow-lg sm:m-3 2xl:mx-auto 2xl:w-full 2xl:max-w-[110rem]">
-        <EditorFeedbackContext.Provider value={{ issue: activeIssue, setIssue, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate }}>
+      <div className="console-shell relative z-10 flex min-h-0 flex-1 flex-col overflow-clip rounded-theme bg-surface-2 shadow-flat 2xl:mx-auto 2xl:w-full 2xl:max-w-440">
+        <EditorFeedbackContext.Provider value={{ issue: activeIssue, setIssues, setIssue, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate }}>
           <fieldset
             className={clsx("relative z-20 m-0 min-w-0 shrink-0 border-0 p-0", lockedStyle)}
             disabled={draftOffered}
@@ -522,10 +544,45 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
           onPointerDownCapture={blockDraftInput}
           onKeyDownCapture={blockDraftInput}
         >
-          <QuizzEditorSidebar />
+          <QuizzEditorSidebar errors={new Set(invalid.map(({ problem }) => problem.questionId))} />
           <div ref={questionFrame} className="flex min-h-0 flex-1 flex-col overflow-hidden" onChange={() => clearIssueOf(currentQuestion.id)}>
+            {undoKind && (
+              <div role="status" className="mx-4 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-lg bg-surface pl-3 text-sm text-ink sm:mx-6">
+                {t({
+                  type: "quizz:editor.typeChanged",
+                  delete: "quizz:editor.questionDeleted",
+                  deleteMany: "quizz:editor.questionsDeleted",
+                }[undoKind])}
+                <Button size="sm" variant="secondary" onClick={() => {
+                  undo()
+                  window.requestAnimationFrame(() => {
+                    document.querySelector<HTMLElement>('[id^="slide-"][aria-current="true"]')?.focus()
+                  })
+                }}>{t("quizz:editor.undo")}</Button>
+              </div>
+            )}
+            {invalid.length > 0 && (
+              <div role="alert" className="mx-4 mt-2 max-h-24 shrink-0 overflow-y-auto rounded-lg bg-status-offline-bg px-3 text-sm font-medium text-status-offline-text sm:mx-6 xl:mr-84">
+                {t("quizz:editor.incompleteQuestions", { count: invalid.length, numbers: "" })}
+                {invalid.map((entry, i) => (
+                  <Fragment key={entry.problem.questionId}>
+                    {i > 0 && ", "}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="min-w-11"
+                      aria-label={t("quizz:slideLabel", { index: entry.index + 1 })}
+                      onClick={() => jumpTo(entry)}
+                    >
+                      <span className="tabular-nums underline">{entry.index + 1}</span>
+                    </Button>
+                  </Fragment>
+                ))}
+              </div>
+            )}
             {activeIssue && (
-              <p id={issueId} className="shrink-0 px-3 py-1 text-sm text-status-offline-text">
+              <p id={issueId} className="shrink-0 px-4 py-1 text-sm text-status-offline-text sm:px-6">
                 {t("quizz:editor.slideError", { index: currentIndex + 1, message: activeIssue.message })}
               </p>
             )}

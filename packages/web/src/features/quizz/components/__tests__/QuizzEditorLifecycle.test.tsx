@@ -7,7 +7,6 @@ import { TemplateApiError } from "@razzoozle/web/lib/templatesApi"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { useQuizzManager } from "@razzoozle/web/features/manager/components/configurations/quizzes/useQuizzManager"
-import { FakeFileReader } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import { Route as ConfigLayout } from "@razzoozle/web/pages/manager/config"
 import { Route as QuizLayout } from "@razzoozle/web/pages/manager/quizz/layout"
 import {
@@ -230,7 +229,7 @@ const pressSave = () => keyboard?.({ ctrlKey: true, key: "s", preventDefault: vi
 const button = (element: DomElement, label: string): HTMLButtonElement | undefined => {
   const propsKey = Object.keys(element).find((key) => key.startsWith("__reactProps"))
   const props = propsKey ? Reflect.get(element, propsKey) : undefined
-  if (element.tagName === "BUTTON" && [props?.children?.props?.children].flat().includes(label)) {
+  if (element.tagName === "BUTTON" && (props?.["aria-label"] === label || [props?.children?.props?.children].flat().includes(label))) {
     return element as unknown as HTMLButtonElement
   }
   for (const child of element.children) {
@@ -322,9 +321,6 @@ const inputs = (key: string, value: unknown) => descendants(container)
   .map(propsOf)
 const typeInto = (placeholder: string, value: string) =>
   act(() => inputs("placeholder", placeholder)[0].onChange({ target: { value } }))
-const press = (label: string) => act(() => descendants(container)
-  .filter((node) => node.tagName === "BUTTON").map(propsOf)
-  .find(({ children }) => children === label).onClick())
 /** The change event of any question field, once it reaches the frame around the editor. */
 const editFrame = () => act(() => descendants(container)
   .filter((node) => node.tagName === "DIV").map(propsOf)
@@ -549,7 +545,7 @@ it("requires an explicit answer on a new question and after removing its marked 
 
   act(() => mark("C").onClick())
   act(() => descendants(container).map(propsOf)
-    .find((props) => props?.["aria-label"] === "quizz:removeAnswerCountLabel").onClick())
+    .filter((props) => props?.["aria-label"] === "quizz:typeAnswer.removeAcceptedAnswer").at(-1).onClick({}))
   expect(mark("A")["aria-pressed"]).toBe(false)
   act(() => mark("B").onClick())
   expect(hasText("errors:quizz.noSolution")).toBe(false)
@@ -581,7 +577,7 @@ it("blocks leaving with an unopened Wortarten slide until its words match the se
   const sentence = descendants(container).find((node) => propsOf(node)?.placeholder === "quizz:wortarten.sentencePlaceholder")!
   expect(sentence.getAttribute("aria-invalid")).toBe("true")
   const description = document.getElementById(sentence.getAttribute("aria-describedby")!)
-  expect(description?.textContent).toBe("Question 2: quizz:wortarten.tokensMismatch")
+  expect(description?.textContent).toBe("quizz:wortarten.tokensMismatch")
   expect(io.scrollSlide).toHaveBeenCalledWith(slideElementId(editor.currentQuestion.id), { block: "nearest", inline: "nearest" })
   await vi.waitFor(() => expect(document.activeElement).toBe(sentence))
 
@@ -676,6 +672,68 @@ it("saves a true/false question with an explicitly marked answer after a type sw
   expect(event).toBe(EVENTS.QUIZZ.SAVE)
   expect(payload.questions[0]).toMatchObject({ type: "boolean", answers: ["Wahr", "Falsch"], solutions: [0] })
   expect(payload.questions[0].slots).toBeUndefined()
+})
+
+const saveDialog = () => {
+  const dialog = descendants(container).find((node) => node.getAttribute("role") === "alertdialog")!
+  propsOf(button(dialog, "common:save") as unknown as DomElement).onClick()
+}
+
+it("reserves the test tab on click, then plays the newly confirmed quiz and adopts its URL", async () => {
+  await mount("/manager/quizz/")
+  const tab = { opener: window, location: { replace: vi.fn() }, close: vi.fn() }
+  window.open = vi.fn().mockReturnValue(tab)
+  act(() => {
+    editor.setSubject("Test")
+    editor.updateQuestion(0, question)
+  })
+  act(() => click("quizz:editor.testPlay"))
+  act(saveDialog)
+  expect(window.open).toHaveBeenCalledTimes(1)
+  expect(tab.opener).toBeNull()
+  expect(tab.location.replace).not.toHaveBeenCalled()
+  const [{ requestId }] = sent(EVENTS.QUIZZ.SAVE)
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { requestId, id: "quiz-1" }))
+  expect(tab.location.replace).toHaveBeenCalledWith("/quizz/quiz-1/solo")
+  expect(router.state.location.pathname).toBe("/manager/quizz/quiz-1")
+})
+
+it("closes the reserved tab on a refused save without playing the old version", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  const tab = { location: { replace: vi.fn() }, close: vi.fn() }
+  window.open = vi.fn().mockReturnValue(tab)
+  act(() => editor.setSubject("Edited"))
+  act(() => click("quizz:editor.testPlay"))
+  act(saveDialog)
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave"))
+  expect(tab.close).toHaveBeenCalledOnce()
+  expect(tab.location.replace).not.toHaveBeenCalled()
+  expect(editor.isDirty).toBe(true)
+})
+
+it("only creates the template once after the changed quiz is saved", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  act(() => editor.setSubject("New title"))
+  act(() => click("manager:templates.saveAsTemplate"))
+  act(saveDialog)
+  expect(io.createTemplate).not.toHaveBeenCalled()
+  const [{ requestId }] = sent(EVENTS.QUIZZ.UPDATE)
+  await act(async () => reply(EVENTS.QUIZZ.UPDATE_SUCCESS, { requestId, id: "quiz-1" }))
+  expect(io.createTemplate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    name: "New title", fromQuizId: "quiz-1",
+  }))
+})
+
+it("ignores a double click while creating a template", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  await act(async () => {
+    click("manager:templates.saveAsTemplate")
+    click("manager:templates.saveAsTemplate")
+  })
+  expect(io.createTemplate).toHaveBeenCalledTimes(1)
 })
 
 it("names the field that keeps a quiz from being saved as a template", async () => {
@@ -849,7 +907,7 @@ it.each(["word", "translation"] as const)("blocks conversion when a row has only
   }))
   const before = editor.currentQuestion
 
-  press("quizz:vokabel.createQuestions")
+  act(() => click("quizz:vokabel.createQuestions"))
 
   expect(editor.currentQuestion).toEqual(before)
   expect(hasText("quizz:vokabel.incompleteRow 2")).toBe(true)
@@ -858,7 +916,7 @@ it.each(["word", "translation"] as const)("blocks conversion when a row has only
   act(() => inputs("placeholder", placeholder)[1].onChange({ target: { value: missingValue } }))
   expect(hasText("quizz:vokabel.incompleteRow 2")).toBe(false)
 
-  press("quizz:vokabel.createQuestions")
+  act(() => click("quizz:vokabel.createQuestions"))
   expect(editor.questions.map((item) => [item.question, item.acceptedAnswers])).toEqual([
     ["Hund", ["chien"]], ["Katze", ["chat"]],
   ])
@@ -872,7 +930,8 @@ it("keeps the word pairs across slides, a declined type change and a session end
   act(() => click("quizz:typechange.confirmButton"))
   typeInto(WORD, "Hund")
   typeInto(TRANSLATION, "chien")
-  press("quizz:vokabel.translationToWord")
+  act(() => propsOf(descendants(container).find((node) => propsOf(node)?.value === "word-to-translation")!)
+    .onChange({ target: { value: "translation-to-word" } }))
 
   const expectWords = () => {
     expect(inputs("placeholder", WORD).map(({ value }) => value)).toEqual(["Hund"])
@@ -892,7 +951,7 @@ it("keeps the word pairs across slides, a declined type change and a session end
   act(() => click("quizz:editor.restoreDraft"))
   expectWords()
 
-  press("quizz:vokabel.createQuestions")
+  act(() => click("quizz:vokabel.createQuestions"))
   expect(editor.questions.map((item) => item.question)).toEqual(["chien", "Second?"])
   expect(editor.questions[0]).toMatchObject({ type: "type-answer", acceptedAnswers: ["Hund"] })
 })
@@ -917,11 +976,11 @@ it.each(["", "Tiernamen"])("asks for the questions of a word list titled %j befo
   act(() => editor.updateQuestion(0, { question: title }))
   act(pressSave)
   expect(hasText(message)).toBe(true)
-  await expectFocus((node) => propsOf(node)?.children === "quizz:vokabel.createQuestions")
+  await expectFocus((node) => node.getAttribute("data-testid") === "vokabel-create")
   act(() => editor.updateQuestion(0, { question: "" }))
   act(pressSave)
 
-  press("quizz:vokabel.createQuestions")
+  act(() => click("quizz:vokabel.createQuestions"))
 
   expect(editor.currentQuestion).toMatchObject({ type: "type-answer", question: "Hund" })
   expect(hasText(message)).toBe(false)
@@ -1049,11 +1108,8 @@ it("focuses and describes the blank micro-lesson field after saving", async () =
 
   const nodes = descendants(container)
   const title = nodes.find((node) => node.getAttribute("aria-label") === "quizz:question.inputLabel")
-  const label = nodes.find((node) =>
-    node.tagName === "LABEL" && Reflect.get(node, "textContent") === "quizz:microLesson.lineInputLabel 1")
-  const answerId = label?.getAttribute("for")
-  const answer = answerId && document.getElementById(answerId)
-  if (!title || !label || !answer) throw new Error("Missing micro-lesson editor fields")
+  const answer = nodes.find((node) => node.getAttribute("aria-label") === "quizz:microLesson.lineInputLabel 1")
+  if (!title || !answer) throw new Error("Missing micro-lesson editor fields")
 
   act(pressSave)
 
@@ -1063,7 +1119,6 @@ it("focuses and describes the blank micro-lesson field after saving", async () =
   const description = document.getElementById(answer.getAttribute("aria-describedby")!)
   expect(description?.textContent).toBe("errors:quizz.answerEmpty")
   await vi.waitFor(() => expect(document.activeElement).toBe(answer))
-  expect(answer.getAttribute("aria-labelledby")).toBe(label.getAttribute("id"))
 })
 
 it("opens a stored micro-lesson without answers, takes a line and saves it", async () => {
@@ -1073,7 +1128,7 @@ it("opens a stored micro-lesson without answers, takes a line and saves it", asy
   expect(editor.currentQuestion.answers).toBeUndefined()
 
   const lines = () => descendants(container).filter((node) =>
-    node.tagName === "INPUT" && node.getAttribute("id")?.includes("-answer-"))
+    node.tagName === "INPUT" && node.getAttribute("data-testid")?.startsWith("answer-input-"))
   expect(lines()).toHaveLength(1)
   const [line] = lines()
   const propsKey = Object.keys(line).find((key) => key.startsWith("__reactProps"))!
@@ -1170,12 +1225,7 @@ it.each(["create", "update"])("keeps a timed-out %s pending until its original c
 
 it("does not adopt the id of an import that is confirmed during the first save", async () => {
   await mount("/manager/config/quiz")
-  vi.stubGlobal("FileReader", FakeFileReader)
-  const files = [new File([JSON.stringify({ subject: "Import", questions: [question] })], "a.json")]
-  await act(async () => {
-    quizList.handleImport({ target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-  })
+  await importQuiz("Import")
   await act(async () => router.navigate({ to: "/manager/quizz" }))
   act(() => {
     editor.setSubject("New quiz")
@@ -1449,12 +1499,12 @@ it("ignores replies that belong to another request", async () => {
 })
 
 const importQuiz = async (subject: string) => {
-  vi.stubGlobal("FileReader", FakeFileReader)
   const files = [new File([JSON.stringify({ subject, questions: [question] })], "quiz.json")]
-  await act(async () => {
-    quizList.handleImport({ target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>)
-    await vi.waitFor(() => expect(sent(EVENTS.QUIZZ.SAVE).at(-1)).toMatchObject({ subject }))
-  })
+  await act(async () => quizList.handleImport({
+    target: { files, value: "" },
+  } as unknown as ChangeEvent<HTMLInputElement>))
+  expect(quizList.importPreview?.subject).toBe(subject)
+  act(() => quizList.confirmImport())
 }
 
 it("does not apply late replies for quiz A to quiz B", async () => {
@@ -1896,7 +1946,7 @@ const expectHint = async (testId: string, message: string) => {
   expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
   const field = descendants(container).find((node) => node.getAttribute("data-testid") === testId)!
   expect(field.getAttribute("aria-invalid")).toBe("true")
-  expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe(`Question 1: ${message}`)
+  expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe(message)
   await vi.waitFor(() => expect(document.activeElement).toBe(field))
 }
 const NEW_ITEM = "quizz:sequencing.newItemPlaceholder"
@@ -2098,14 +2148,8 @@ it("ends a missing quiz lookup with a route back to the list", async () => {
 
 it("attributes overlapping import and editor load replies to their own requests", async () => {
   await mount("/manager/config/quiz")
-  vi.stubGlobal("FileReader", FakeFileReader)
   for (const subject of ["Import A", "Import B"]) {
-    const files = [new File([JSON.stringify({ subject, questions: [question] })], "quiz.json")]
-    const list = quizList
-    await act(async () => {
-      list.handleImport({ target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>)
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
+    await importQuiz(subject)
   }
 
   await act(async () => router.navigate({ to: "/manager/quizz/$quizzId", params: { quizzId: "missing" } }))
@@ -2260,7 +2304,7 @@ it("focuses the duplicate answer input even around an empty slot", async () => {
   )!
   expect(duplicateInput.getAttribute("aria-invalid")).toBe("true")
   const desc = document.getElementById(duplicateInput.getAttribute("aria-describedby")!)
-  expect(desc?.textContent).toBe("Question 1: errors:quizz.duplicateAnswer")
+  expect(desc?.textContent).toBe("errors:quizz.duplicateAnswer")
   await vi.waitFor(() => expect(document.activeElement).toBe(duplicateInput))
 })
 
@@ -2288,7 +2332,7 @@ it("focuses the duplicate sequencing item even after reordering", async () => {
   )!
   expect(duplicateInput.getAttribute("aria-invalid")).toBe("true")
   const desc = document.getElementById(duplicateInput.getAttribute("aria-describedby")!)
-  expect(desc?.textContent).toBe("Question 1: errors:quizz.sequencingDuplicateLabel")
+  expect(desc?.textContent).toBe("errors:quizz.sequencingDuplicateLabel")
   await vi.waitFor(() => expect(document.activeElement).toBe(duplicateInput))
 })
 
@@ -2317,7 +2361,7 @@ it("focuses an untagged active Wortarten word on save and normalizes disabled wo
   )!
   expect(missingSelect.getAttribute("aria-invalid")).toBe("true")
   const desc = document.getElementById(missingSelect.getAttribute("aria-describedby")!)
-  expect(desc?.textContent).toBe("Question 1: errors:quizz.wortartenMissingPos")
+  expect(desc?.textContent).toBe("errors:quizz.wortartenMissingPos")
   await vi.waitFor(() => expect(document.activeElement).toBe(missingSelect))
 
   act(() => propsOf(missingSelect).onChange({ target: { value: "2" } }))

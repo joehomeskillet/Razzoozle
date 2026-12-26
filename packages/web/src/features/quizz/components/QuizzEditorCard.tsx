@@ -1,60 +1,27 @@
 import type { DraggableProvidedDragHandleProps } from "@hello-pangea/dnd"
-import { MEDIA_TYPES } from "@razzoozle/common/constants"
-import type { QuestionMedia } from "@razzoozle/common/types/game"
+import Button from "@razzoozle/web/components/Button"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import { type QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import QuestionPreview from "@razzoozle/web/features/quizz/components/QuestionPreview"
-import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
 import clsx from "clsx"
 import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  BookmarkPlus,
   Check,
+  CircleAlert,
   Copy,
   GripVertical,
-  Music,
   Trash2,
-  Video,
 } from "lucide-react"
 import {
-  useState,
   useSyncExternalStore,
   type KeyboardEvent,
   type MouseEvent,
 } from "react"
 import { useTranslation } from "react-i18next"
-import { twMerge } from "@razzoozle/web/utils/twMerge"
-
-const SlideMedia = ({ media }: { media?: QuestionMedia }) => {
-  if (media?.type === MEDIA_TYPES.IMAGE) {
-    return (
-      <img
-        src={media.url}
-        alt=""
-        className="mx-auto max-h-10 w-auto rounded-md md:max-h-14"
-      />
-    )
-  }
-
-  if (media?.type === MEDIA_TYPES.VIDEO) {
-    return <Video className="mx-auto size-10 text-gray-400" />
-  }
-
-  if (media?.type === MEDIA_TYPES.AUDIO) {
-    return <Music className="mx-auto size-10 text-gray-400" />
-  }
-
-  return null
-}
-
-// Always visible with a 44px target: touch devices have no hover (design.md D8).
-const actionBase =
-  "flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-const actionClass = `${actionBase} text-ink-subtle hover:bg-surface-3 hover:text-ink`
-const moveActionClass = `${actionClass} disabled:pointer-events-none disabled:opacity-40`
-
 // Follow the same 768px breakpoint as the sidebar's drag direction.
 let desktopRail: MediaQueryList | undefined
 const getDesktopRail = () =>
@@ -92,10 +59,9 @@ interface Props {
   onMove: (_step: -1 | 1) => void
   /** Wires the library's pointer, touch and keyboard sensors to the handle. */
   dragHandleProps?: DraggableProvidedDragHandleProps | null
-  /** Background image asset ref (from the quiz's theme). */
-  backgroundImage?: string | null
-  /** Background gradient for color-only themes. */
-  backgroundGradient?: string
+  incomplete?: boolean
+  saving: boolean
+  onSaveToCatalog: () => void
 }
 
 const QuizzEditorCard = ({
@@ -111,8 +77,9 @@ const QuizzEditorCard = ({
   onDelete,
   onMove,
   dragHandleProps,
-  backgroundImage,
-  backgroundGradient,
+  incomplete,
+  saving,
+  onSaveToCatalog,
 }: Props) => {
   const { t } = useTranslation("quizz")
   const questionText = question.question?.trim() ?? ""
@@ -129,11 +96,8 @@ const QuizzEditorCard = ({
   )
   const MoveBackIcon = isVertical ? ArrowUp : ArrowLeft
   const MoveForwardIcon = isVertical ? ArrowDown : ArrowRight
-  // The theme may point to a background file that no longer exists. Fall back
-  // to the gradient instead of the browser's broken-image icon.
-  const [failedBackground, setFailedBackground] = useState<string | null>(null)
-  const showBackground =
-    !!backgroundImage && backgroundImage !== failedBackground
+  const catalogLabel = t("manager:catalog.saveQuestionToCatalog", { index: index + 1 })
+  const descriptionId = `${slideElementId(question.id)}-description`
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -144,14 +108,9 @@ const QuizzEditorCard = ({
 
   return (
     <div
-      className={twMerge(
-        clsx(
-          "relative flex flex-col rounded-lg border-2 border-gray-200 bg-surface transition-colors",
-          {
-            "border-primary": isActive,
-            "border-primary ring-primary ring-2 ring-offset-1": selected,
-          },
-        ),
+      className={clsx(
+        "group rounded-lg border bg-surface",
+        isActive ? "border-brand-primary outline-1 outline-brand-primary" : "border-hairline",
       )}
     >
       <div
@@ -161,81 +120,72 @@ const QuizzEditorCard = ({
         aria-current={isActive ? "true" : undefined}
         aria-pressed={selected ? "true" : undefined}
         aria-label={t("quizz:slideLabel", { index: index + 1 })}
+        aria-describedby={descriptionId}
         onClick={onClick}
+        onMouseDown={(e) => {
+          // Moving the focus folds the actions of the last card. The list would then
+          // slide away under the pointer and the click of a multi-selection be lost.
+          if (e.ctrlKey || e.metaKey || e.shiftKey) e.preventDefault()
+        }}
         onKeyDown={handleKeyDown}
         className={clsx(
-          "relative flex h-28 cursor-pointer flex-col justify-between gap-1 overflow-hidden rounded-t-lg py-2 pr-2 pl-12 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-          (question.media || question.type === "drop-pin") && "md:h-36",
+          "relative flex h-17 cursor-pointer flex-col justify-center rounded-lg px-2 py-1 transition-colors duration-150",
           selected ? "bg-accent-tint" : "hover:bg-surface-2",
         )}
       >
-        {showBackground ? (
-          <img
-            src={backgroundImage}
-            alt=""
-            aria-hidden
-            onError={() => setFailedBackground(backgroundImage)}
-            className="pointer-events-none absolute inset-0 size-full object-cover opacity-20 select-none"
-          />
-        ) : (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-1.5"
-            style={{ background: backgroundGradient }}
-          />
-        )}
-
-        <div className="relative z-10 flex shrink-0 items-baseline gap-1">
-          <span className="text-xs font-semibold text-ink">{index + 1}</span>
-          <p className="min-w-0 flex-1 truncate text-left text-xs font-semibold text-gray-700">
-            {question.question || t(TYPE_META_BY_ID[question.type ?? "choice"]?.labelKey ?? "quizz:type.unknown")}
-          </p>
-        </div>
-
-        {/* The drop-pin preview shows the picture itself, with its zones. */}
-        {question.type !== "drop-pin" && (
-          <div className="relative z-10">
-            <SlideMedia media={question.media} />
+        <div id={descriptionId} className="flex flex-col gap-1">
+          <div className={clsx("flex gap-2 text-sm leading-5", question.media?.type === "image" && "pr-16")}>
+            <span className="relative w-4 shrink-0 text-center font-semibold text-ink-muted tabular-nums">
+              {index + 1}
+              {incomplete && <CircleAlert className="absolute left-0 top-5 size-4 text-status-offline-text" aria-hidden />}
+              {selected && !incomplete && <Check className="absolute left-0 top-5 size-4 text-primary-readable" aria-hidden />}
+            </span>
+            <p className="line-clamp-2 min-w-0 wrap-anywhere font-semibold text-ink hyphens-auto">
+              {questionText || t("quizz:question.placeholder")}
+            </p>
           </div>
-        )}
-
-        <QuestionPreview question={question} />
+          <QuestionPreview question={question} />
+          {incomplete && <span className="sr-only">{t("quizz:editor.incomplete")}</span>}
+        </div>
       </div>
 
-      <div className="absolute top-0 left-0 z-20 flex flex-col">
-        <button
+      <div className={clsx(
+        "items-center justify-between border-t border-line",
+        isActive ? "flex" : "hidden group-focus-within:flex",
+      )}>
+        <Button
+          variant="ghost"
+          size="icon"
           type="button"
           {...dragHandleProps}
           aria-label={t("quizz:reorderSlideLabel", { index: index + 1 })}
-          className={actionClass}
+          title={t("quizz:reorderSlideLabel", { index: index + 1 })}
         >
-          <GripVertical className="size-4" aria-hidden />
-        </button>
-
-        <button
+          <GripVertical aria-hidden />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
           type="button"
           role="checkbox"
           aria-checked={selected}
           aria-label={t("quizz:selectSlideLabel", { index: index + 1 })}
+          title={t("quizz:selectSlideLabel", { index: index + 1 })}
           onClick={onToggleSelect}
-          className={actionClass}
         >
           <span
             aria-hidden
             className={clsx(
-              "flex size-5 items-center justify-center rounded-md border-2",
-              selected
-                ? "border-primary bg-accent-contrast text-white"
-                : "border-ink-subtle bg-surface text-transparent",
+              "flex size-5 items-center justify-center rounded-lg border-2",
+              selected ? "border-brand-primary bg-brand-primary text-primary-contrast-text" : "border-ink-subtle",
             )}
           >
-            <Check className="size-3.5" />
+            {selected && <Check className="size-4" />}
           </span>
-        </button>
-      </div>
-
-      <div className="flex border-t border-line">
-        <button
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
           id={slideMoveElementId(question.id, -1)}
           type="button"
           disabled={index === 0}
@@ -243,11 +193,12 @@ const QuizzEditorCard = ({
           aria-label={moveBackLabel}
           title={moveBackLabel}
           aria-describedby={slideElementId(question.id)}
-          className={moveActionClass}
         >
-          <MoveBackIcon className="size-4" aria-hidden />
-        </button>
-        <button
+          <MoveBackIcon aria-hidden />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
           id={slideMoveElementId(question.id, 1)}
           type="button"
           disabled={!canMoveDown}
@@ -255,35 +206,44 @@ const QuizzEditorCard = ({
           aria-label={moveForwardLabel}
           title={moveForwardLabel}
           aria-describedby={slideElementId(question.id)}
-          className={moveActionClass}
         >
-          <MoveForwardIcon className="size-4" aria-hidden />
-        </button>
-
-        <button
+          <MoveForwardIcon aria-hidden />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
           type="button"
           onClick={onDuplicate}
           aria-label={t("quizz:question.duplicateQuestion")}
           title={t("quizz:question.duplicateQuestion")}
-          className={actionClass}
+          aria-describedby={slideElementId(question.id)}
         >
-          <Copy className="size-4" aria-hidden />
-        </button>
-
-        {canDelete && (
+          <Copy aria-hidden />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          type="button"
+          disabled={saving}
+          onClick={onSaveToCatalog}
+          aria-label={catalogLabel}
+          title={catalogLabel}
+        >
+          <BookmarkPlus aria-hidden />
+        </Button>
+        {canDelete ? (
           <AlertDialog
             trigger={
-              <button
+              <Button
+                variant="danger"
+                size="icon"
                 type="button"
                 aria-label={t("quizz:question.deleteQuestion")}
                 title={t("quizz:question.deleteQuestion")}
-                className={clsx(
-                  actionBase,
-                  "bg-status-offline-bg text-status-offline-text hover:bg-danger-hover",
-                )}
+                aria-describedby={slideElementId(question.id)}
               >
-                <Trash2 className="size-4" aria-hidden />
-              </button>
+                <Trash2 aria-hidden />
+              </Button>
             }
             title={t("quizz:question.deleteQuestion")}
             description={questionStart
@@ -292,6 +252,17 @@ const QuizzEditorCard = ({
             confirmLabel={t("common:delete")}
             onConfirm={onDelete}
           />
+        ) : (
+          <Button
+            variant="danger"
+            size="icon"
+            type="button"
+            disabled
+            aria-label={t("quizz:question.deleteQuestion")}
+            title={t("quizz:editor.keepOneQuestion")}
+          >
+            <Trash2 aria-hidden />
+          </Button>
         )}
       </div>
     </div>

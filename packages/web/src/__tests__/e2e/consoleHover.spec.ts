@@ -150,7 +150,7 @@ test.beforeAll(async () => {
                 h(NavItem, { label: "Aktiv", icon: Image, active: true }),
                 h(QuizzEditorCard, {
                   question: { id: "demo", type: "choice", question: "Frage", answers: ["A", "B"], correctAnswers: [0] },
-                  index: 0, canDelete: true, onClick: noop, onDuplicate: noop, onDelete: noop, onMove: noop,
+                  index: 0, isActive: true, canDelete: true, onClick: noop, onDuplicate: noop, onDelete: noop, onMove: noop,
                 }),
               ),
               stage: h(Fragment, null, h(LanguageSwitcher), h(Button, { disabled: true }, "Bühne gesperrt")),

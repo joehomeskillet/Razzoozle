@@ -18,6 +18,9 @@ const open = async (page: Page, query = "") => {
   await expect(page.getByTestId("drop-pin-zone-0")).toBeVisible()
 }
 
+/** The number fields of a zone are folded away. */
+const openFields = (page: Page, zone = 0) => page.locator("summary").nth(zone).click()
+
 const saved = async (page: Page): Promise<{ hotspots: Zone[]; hotspotSpace?: string }> =>
   JSON.parse(await page.getByTestId("saved").innerText())
 
@@ -89,10 +92,12 @@ for (const [width, height, deviceScaleFactor] of [
     test("both 22px zone centres take precedence over the neighbouring grip", async ({ page }) => {
       await openNarrow(page)
       const [left] = (await saved(page)).hotspots
+      await openFields(page)
       // The field already shows the rounded width, so only a detour stores it.
       await page.getByTestId("droppin-w-0").fill("20")
       await page.getByTestId("droppin-w-0").fill((left.w * 100).toFixed(2))
       await page.getByTestId("droppin-add-zone").click()
+      await openFields(page, 1)
       await page.getByTestId("droppin-w-1").fill(percent(left.w))
       await page.getByTestId("droppin-y-1").fill(percent(left.y))
       await page.getByTestId("droppin-h-1").fill(percent(left.h))
@@ -116,7 +121,7 @@ for (const [width, height, deviceScaleFactor] of [
       expect(leftMoved[0].y).toBeGreaterThan(before[0].y)
     })
 
-    test("the zone keeps its selection fill and loses its outline when tabbing to x", async ({ page }) => {
+    test("the zone keeps its selection fill and loses its outline when tabbing on", async ({ page }) => {
       await openNarrow(page)
       const zone = page.getByTestId("drop-pin-zone-0")
       await zone.focus()
@@ -126,7 +131,7 @@ for (const [width, height, deviceScaleFactor] of [
       const selectionFill = await zone.evaluate((element) => getComputedStyle(element).backgroundColor)
 
       await page.keyboard.press("Tab")
-      await expect(page.getByTestId("droppin-x-0")).toBeFocused()
+      await expect(page.locator("summary")).toBeFocused()
       await expect(zone).toHaveCSS("outline-style", "none")
       await expect(zone).toHaveCSS("box-shadow", "none")
       await expect(zone).toHaveCSS("background-color", selectionFill)
@@ -173,6 +178,7 @@ for (const [grip, dx, dy] of [
 test("the selected inner zone moves and resizes above the surrounding zone", async ({ page }) => {
   await open(page, "?w=0.35&x=0.3")
   await page.getByTestId("droppin-add-zone").click()
+  await openFields(page, 1)
   for (const [field, value] of Object.entries({ x: "10", y: "10", w: "75", h: "80" })) {
     await page.getByTestId(`droppin-${field}-1`).fill(value)
   }
@@ -384,6 +390,7 @@ test("adding a zone leaves the keyboard draft open for Escape", async ({ page })
 
 test("a cleared coordinate stays empty and decimals can be typed", async ({ page }) => {
   await open(page, "?w=0.3")
+  await openFields(page)
   const x = page.getByTestId("droppin-x-0")
 
   await x.click()
@@ -399,6 +406,7 @@ test("a cleared coordinate stays empty and decimals can be typed", async ({ page
 
 test("a coordinate beyond the picture is refused with the allowed range", async ({ page }) => {
   await open(page, "?w=0.25")
+  await openFields(page)
   const x = page.getByTestId("droppin-x-0")
 
   await x.fill("90")
