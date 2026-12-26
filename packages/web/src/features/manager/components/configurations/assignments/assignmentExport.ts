@@ -22,6 +22,12 @@ export function bestAttempt(student: Student) {
   return best
 }
 
+// Spreadsheets read this form as a date, in the time zone of the teacher's device.
+const localTime = (timestamp: number) => {
+  const { date, time } = deadlineFields(timestamp)
+  return `${date} ${time}`
+}
+
 export const percent = (attempt?: AssignmentOutcome) =>
   attempt?.maxScore ? Math.round(100 * attempt.score / attempt.maxScore) : null
 
@@ -41,7 +47,7 @@ export function buildAssignmentCsv({ assignment, questions, students }: Assignme
     rows.push([
       assignment.className, student.displayName, t(studentState[student.state]), student.attemptsUsed,
       best?.score ?? "", best?.maxScore ?? "", percent(best) ?? "",
-      best ? new Date(best.submittedAt).toISOString() : "",
+      best ? localTime(best.submittedAt) : "",
       ...questions.map(({ index, scored }) => scored ? points.get(index) ?? "" : ""),
     ].map(csvField).join(","))
   }

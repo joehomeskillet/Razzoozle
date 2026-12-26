@@ -1,14 +1,16 @@
 import { assignmentReportValidator } from "@razzoozle/common/validators/assignment"
 import manager from "@razzoozle/web/locales/de/manager.json"
 import { createInstance } from "i18next"
-import { beforeAll, expect, it } from "vitest"
+import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import examples from "../../../../../../../common/src/contracts/assignment-examples.json"
 import { assignmentFilename, buildAssignmentCsv } from "./assignmentExport"
 
 const i18n = createInstance()
 beforeAll(async () => {
+  vi.stubEnv("TZ", "Europe/Zurich")
   await i18n.init({ lng: "de", resources: { de: { manager } } })
 })
+afterAll(() => { vi.unstubAllEnvs() })
 const report = assignmentReportValidator.parse(examples.results.success[0].body)
 const { assignment, students: [mia] } = report
 const first = mia.attempts[0]
@@ -25,7 +27,7 @@ it("exports the later best attempt, with columns by question index and no identi
   const missing = { ...mia, displayName: "Ann", state: "not_started" as const, attemptsUsed: 0, attempts: [] }
   const csv = buildAssignmentCsv({ ...report, students: [student, missing] }, i18n.t)
   expect(csv).toBe(header +
-    '"Klasse 4b","Mia Keller","Abgegeben","3","750","1000","75","2027-01-18T17:00:00.000Z","750",""\r\n' +
+    '"Klasse 4b","Mia Keller","Abgegeben","3","750","1000","75","2027-01-18 18:00","750",""\r\n' +
     '"Klasse 4b","Ann","Nicht begonnen","0","","","","","",""\r\n')
   expect(csv).not.toContain(assignment.id)
   expect(assignmentFilename(assignment, new Date(2027, 0, 9))).toBe("auftrag-bruchrechnen-1-klasse-4b-2027-01-09.csv")
@@ -54,7 +56,7 @@ it.each([assignment.classId, null])("includes only submitted former members, cla
 })
 
 it("leaves percent and question cells blank when nothing is scored", () => {
-  const outcome = { ...first, score: 0, maxScore: 0, answers: [first.answers[1]] }
+  const outcome = { ...first, submittedAt: Date.UTC(2027, 5, 1, 6, 5), score: 0, maxScore: 0, answers: [first.answers[1]] }
   const csv = buildAssignmentCsv({ ...report, questions: [report.questions[1]], students: [{ ...mia, attempts: [outcome] }] }, i18n.t)
-  expect(csv).toContain('"Abgegeben","1","0","0","","' + new Date(first.submittedAt).toISOString() + '",""\r\n')
+  expect(csv).toContain('"Abgegeben","1","0","0","","2027-06-01 08:05",""\r\n')
 })
