@@ -92,6 +92,12 @@ describe("backdrop while the theme loads", () => {
     vi.unstubAllGlobals()
   })
 
+  /** The validator is loaded with the first design. */
+  const reply = (to: typeof gameReply, theme: Partial<typeof DEFAULT_THEME>) => act(async () => {
+    to(null, theme as typeof DEFAULT_THEME)
+    await vi.dynamicImportSettled()
+  })
+
   it.each([
     ["/", false],
     ["/manager", false],
@@ -128,7 +134,7 @@ describe("backdrop while the theme loads", () => {
       await open(path)
       if (path === "/display/play") act(() => pairDisplay({ gameId: "a" }))
       expect(emit).toHaveBeenCalledWith("game:theme", "a", expect.any(Function))
-      act(() => gameReply(null, { ...DEFAULT_THEME, appTitle: "Map" }))
+      await reply(gameReply, { ...DEFAULT_THEME, appTitle: "Map" })
       act(() => pushTheme({ ...DEFAULT_THEME, appTitle: "Global" }))
       expect(document.title).toBe("Map")
       expect(useThemeStore.getState().theme.appTitle).toBe("Map")
@@ -158,7 +164,7 @@ describe("backdrop while the theme loads", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
     expect(emit).toHaveBeenCalledTimes(2)
     expect(emit).toHaveBeenLastCalledWith("game:theme", "a", expect.any(Function))
-    act(() => gameReply(null, { ...DEFAULT_THEME, appTitle: "Map" }))
+    await reply(gameReply, { ...DEFAULT_THEME, appTitle: "Map" })
     expect(document.title).toBe("Map")
 
     pathname = "/party/b"
@@ -179,13 +185,19 @@ describe("backdrop while the theme loads", () => {
     expect(emit).toHaveBeenCalledTimes(4)
   })
 
+  it("fills an older quiz design with the defaults", async () => {
+    await open("/party/a")
+    await reply(gameReply, { appTitle: "Map" })
+    expect(useThemeStore.getState().theme).toMatchObject({ appTitle: "Map", answerColors: DEFAULT_THEME.answerColors })
+  })
+
   it("ignores a late reply from the previous game", async () => {
     await open("/party/a")
     expect(emit).toHaveBeenCalled()
     const first = gameReply
     await open("/party/b")
-    act(() => gameReply(null, { ...DEFAULT_THEME, appTitle: "New" }))
-    act(() => first(null, { ...DEFAULT_THEME, appTitle: "Old" }))
+    await reply(gameReply, { ...DEFAULT_THEME, appTitle: "New" })
+    await reply(first, { ...DEFAULT_THEME, appTitle: "Old" })
     expect(document.title).toBe("New")
   })
 
