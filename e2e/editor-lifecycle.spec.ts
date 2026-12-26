@@ -332,7 +332,9 @@ test("09 deleting one slide keeps the other selected questions", async ({
   await slide(page, 4).click({ modifiers: ["Control"] })
   await expect(slide(page, 2)).toHaveAttribute("aria-pressed", "true")
   await expect(slide(page, 4)).toHaveAttribute("aria-pressed", "true")
-  await button(page, "Frage löschen").first().click()
+  // Only the open card and the one with the keyboard focus show their actions.
+  await slide(page, 1).focus()
+  await slide(page, 1).locator("..").getByRole("button", { name: "Frage löschen" }).click()
   await expect(page.getByRole("alertdialog")).toContainText("Frage 1 «Einzeln löschen» löschen?")
   await page
     .getByRole("alertdialog")
