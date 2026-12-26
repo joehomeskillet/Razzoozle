@@ -149,6 +149,7 @@
     "noResultsHint": "Ajusta la búsqueda o el filtro de fecha.",
     "showNames": "Mostrar nombres",
     "anonymizedPlayer": "Jugador {{index}}",
+    "unassignedPoints": "Sin asignar",
     "slider": {
       "average": "Media de las estimaciones:",
       "correctAnswer": "Respuesta correcta:",

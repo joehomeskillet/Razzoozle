@@ -292,6 +292,9 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         snapshot["consoleDetachedAtMs"] = detached_at_ms.into();
     }
     // Set these separately: the json! literal above is at the macro recursion limit.
+    if !game.engine.result_player_ids.is_empty() {
+        snapshot["resultPlayerIds"] = serde_json::json!(game.engine.result_player_ids);
+    }
     if !game.flower_battle_votes.is_empty() {
         // Keep expired ballots too: the next reveal still has to count them.
         snapshot["flowerBattleVotes"] = serde_json::json!(game.flower_battle_votes);
@@ -1037,6 +1040,10 @@ fn game_from_snapshot_with_version(
     ) {
         engine.questions_history = history;
     }
+    engine.result_player_ids = snap
+        .get("resultPlayerIds")
+        .and_then(|ids| serde_json::from_value(ids.clone()).ok())
+        .unwrap_or_default();
 
     let real_player_ids: std::collections::HashSet<String> = players
         .iter()

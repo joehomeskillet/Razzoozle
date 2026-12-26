@@ -1282,6 +1282,7 @@ impl Game {
         self.players.push(player.clone());
         // Also add to engine's players list
         self.engine.players.push(player.clone());
+        self.engine.result_player_ids.remove(&client_id);
         self.player_item_inventories
             .insert(client_id, PlayerItemInventory::default());
         self.touch();

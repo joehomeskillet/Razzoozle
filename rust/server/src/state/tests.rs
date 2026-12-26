@@ -1381,6 +1381,7 @@ fn g1_rejoin_during_resolution_sends_personal_show_result() {
             bonus: None,
             practice: None,
             first_correct: None,
+            first_correct_bonus: None,
             poll: None,
             partial: None,
             achievements: None,

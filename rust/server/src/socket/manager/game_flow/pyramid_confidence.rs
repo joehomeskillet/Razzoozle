@@ -161,6 +161,7 @@ mod tests {
             streak: 0,
             partial: false,
             first_correct: false,
+            first_correct_bonus: None,
             response_time_ms: 100,
             answered: true,
             achievements: vec![],

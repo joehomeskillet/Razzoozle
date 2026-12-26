@@ -919,6 +919,11 @@ impl PendingGameResult {
             .map(
                 |(player, rank)| razzoozle_protocol::results_display::GameResultPlayer {
                     username: player.username.clone(),
+                    player_id: game
+                        .engine
+                        .result_player_ids
+                        .get(&player.client_id)
+                        .cloned(),
                     points: player.points,
                     rank,
                 },
