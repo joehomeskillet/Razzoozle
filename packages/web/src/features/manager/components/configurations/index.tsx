@@ -372,6 +372,7 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
             disabled={loggingOut}
             title={t("manager:logout")}
             aria-label={t("manager:logout")}
+            className={navItemState(false)}
           >
             <LogOut className="size-5" />
           </Button>

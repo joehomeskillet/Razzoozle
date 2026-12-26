@@ -52,7 +52,7 @@ const NavItem = ({
       // item is active.
       tabIndex={active ? 0 : -1}
       className={clsx(
-        "relative flex min-h-11 items-center gap-3 rounded-theme text-sm font-semibold transition-colors duration-150",
+        "relative flex min-h-11 items-center gap-3 rounded-lg text-sm font-semibold transition-colors duration-150",
         "focus-visible:outline-brand-primary focus-visible:outline-2 focus-visible:-outline-offset-2",
         isVertical
           ? "w-full px-3 py-2.5 text-left"
