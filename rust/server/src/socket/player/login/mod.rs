@@ -359,7 +359,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     }
                                 };
 
-                                let (game_id_ret, manager_socket_id, player, total_players, ghost_old_socket_ids) =
+                                let (game_id_ret, manager_socket_id, player, ghost_old_socket_ids) =
                                 {
                                     let mut game = game_ref.lock().unwrap();
 
@@ -500,9 +500,8 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
 
                                     let game_id = game.game_id.clone();
                                     let manager_socket_id = game.manager_socket_id.clone();
-                                    let total_players = game.players.len();
 
-                                    (game_id, manager_socket_id, player, total_players, ghost_old_socket_ids)
+                                    (game_id, manager_socket_id, player, ghost_old_socket_ids)
                                 };
 
                                 reindex_player_socket(
@@ -565,12 +564,15 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     }
                                 }
 
-                                crate::socket::display::broadcast_lobby_players(
-                                    &io_handle, &game_ref.lock().unwrap(),
-                                );
+                                #[cfg(test)]
+                                tests::before_publish_total_players(&socket).await;
+                                // A later join may finish first. Read and publish the
+                                // current roster in the same game critical section.
+                                let game = game_ref.lock().unwrap();
+                                crate::socket::display::broadcast_lobby_players(&io_handle, &game);
                                 io_handle
                                     .to(game_id_ret)
-                                    .emit(constants::game::TOTAL_PLAYERS, &(total_players as i32))
+                                    .emit(constants::game::TOTAL_PLAYERS, &(game.players.len() as i32))
                                     .ok();
                             }
                             None => {

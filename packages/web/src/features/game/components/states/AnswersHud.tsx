@@ -5,6 +5,7 @@ import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer
 import { GameHud } from "@razzoozle/web/features/game/components/stage/GameHud"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
@@ -80,6 +81,11 @@ const AnswersHud = ({
       ? deadlineHere(monoNow() + clockOffsetMs, answerDeadlineAtServerMs)
       : localEnd
   const [totalAnswer, setTotalAnswer] = useState(answeredCount ?? 0)
+  // totalPlayer is the roster from the moment the question opened. A join can
+  // arrive before this counter mounts; the session already stored that broadcast.
+  const sessionRoster = useManagerStore((state) => audience === "player" ? null : state.totalPlayers)
+  const [playerRoster, setPlayerRoster] = useState<number | undefined>(undefined)
+  const roster = (audience === "player" ? playerRoster : sessionRoster) ?? totalPlayer
   const sfxPop = useSfx(useSoundUrl("answersSound"), 0.1)
 
   // Server-authoritative countdown (low-latency mode only). We derive "now" on
@@ -169,6 +175,10 @@ const AnswersHud = ({
     sfxPop()
   })
 
+  useEvent(EVENTS.GAME.TOTAL_PLAYERS, (count) => {
+    if (audience === "player" && typeof count === "number") setPlayerRoster(count)
+  })
+
   return (
     <GameHud
       // Kahoot-style circular countdown. `cooldown` is the remaining
@@ -176,7 +186,7 @@ const AnswersHud = ({
       // server-clock path above); `totalTime` includes any host adjustments.
       timer={<CircularTimer seconds={cooldown} total={totalTime} endsAt={ringEnd} size={audience === "player" ? 72 : "clamp(6rem, 14vh, 11.25rem)"} />}
       answered={totalAnswer}
-      total={totalPlayer}
+      total={roster}
       sending={sending}
       submitted={submitted}
       submittedTestId="answer-submitted"

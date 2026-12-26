@@ -822,6 +822,10 @@ export interface ClientToServerEvents {
     gameId: string
     // This tab's last confirmed connection, replaced if it still holds the host slot.
     previousSocketId?: string
+    // Set by a second view of the same host. Omitting it still asks for the seat.
+    displayOnly?: boolean
+    // A first probe without a handoff must leave the recorded host's seat intact.
+    preserveHost?: boolean
   }) => void
   [EVENTS.MANAGER.LEAVE]: (
     _message: { gameId: string } | { detachGameId: string },

@@ -244,8 +244,7 @@ const GameWrapper = ({
   })
 
   useEffect(() => {
-    // Clear any pending timeout when status changes (action succeeded) or the
-    // connection was replaced (a click lost with the old one can be repeated)
+    // The view changed or the connection was replaced, so unlock the button.
     unlockNext()
     return () => {
       if (timeoutRef.current !== null) clearTimeout(timeoutRef.current)
@@ -269,7 +268,8 @@ const GameWrapper = ({
   )
 
   const handleNext = (event: MouseEvent<HTMLButtonElement>) => {
-    if (timeoutRef.current !== null) return
+    // The browser counts repeated clicks even if the view already advanced.
+    if ((event?.detail ?? 0) > 1 || timeoutRef.current !== null) return
 
     setIsDisabled(true)
     // Arm a timeout: if no new status arrives within ~5s, re-enable the button
