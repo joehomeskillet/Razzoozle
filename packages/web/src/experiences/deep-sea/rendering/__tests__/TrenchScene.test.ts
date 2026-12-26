@@ -453,6 +453,58 @@ describe("createTrenchScene", () => {
     scene.destroy()
   })
 
+  it.each([[1920, 1080], [1366, 768], [1024, 768]])("keeps the whole class on screen in the order of its points at %ix%i", (width, height) => {
+    for (const count of [2, 24, 30]) {
+      const { app } = fakeApp(width, height)
+      const scene = createTrenchScene(app, { palette: TEST_PALETTE, reducedMotion: true })
+      // The server sends each score as a share of the best one. Two fifths have none yet.
+      const progress = (i: number) => Math.max(0, 1 - i / (count * 0.6))
+      const race = (scored: boolean) => ({
+        players: Array.from({ length: count }, (_, i) =>
+          player({ playerId: String((i * 7) % 31), rank: i + 1, progress: scored ? progress(i) : 0 })),
+        background: BACKGROUND,
+        questionCount: 10,
+      })
+      scene.updateSnapshot(race(false))
+      scene.updateSnapshot(race(true))
+      fishLayer(scene).onRender?.({} as never)
+
+      const { cameraX } = scene.getE2EIdentity()
+      const cut = Math.max(0, -scene.root.x / scene.root.scale.x)
+      const x = race(true).players.map(({ playerId }) =>
+        fishLayer(scene).getChildByLabel(`fish-${playerId}`)!.x - cameraX)
+      for (const at of x) {
+        expect(at).toBeGreaterThanOrEqual(cut + 90)
+        expect(at).toBeLessThanOrEqual(1920 - cut - 90)
+      }
+      for (let i = 1; i < count; i += 1) {
+        if (progress(i) === progress(i - 1)) expect(x[i]).toBe(x[i - 1])
+        else expect(x[i]).toBeLessThan(x[i - 1]!)
+      }
+      scene.destroy()
+    }
+  })
+
+  it("lets a fish without points glide back when another one scores", () => {
+    const { app, tick } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    const race = (progress: number) => ({
+      players: Array.from({ length: 17 }, (_, i) =>
+        player({ playerId: String(i).padStart(2, "0"), progress: i === 0 ? progress : 0 })),
+      background: BACKGROUND,
+      questionCount: 1,
+      phase: "resolution",
+    })
+    const x = () => fishLayer(scene).getChildByLabel("fish-02")!.x
+    scene.updateSnapshot(race(0))
+    const start = x()
+    scene.updateSnapshot(race(1))
+    expect(x()).toBe(start)
+    for (let i = 0; i < 60; i += 1) tick()
+    expect(x() - scene.getE2EIdentity().cameraX).toBeCloseTo(100, 0)
+    scene.destroy()
+  })
+
   it("gives each of 25 names its own line on a display", () => {
     const { app } = fakeApp()
     const scene = createTrenchScene(app, { palette: TEST_PALETTE, display: true })
@@ -535,7 +587,7 @@ describe("createTrenchScene", () => {
         players: Array.from({ length: 34 }, (_, i) => {
           const playerId = String(i)
           const rank = playerId === leader ? 1 : playerId === second ? 2 : i + 3
-          return player({ playerId, rank, name: `Alexandrine Wüthrich ${i}`, progress: rank === 1 ? 0.5214 : rank === 2 ? 0.5 : 0 })
+          return player({ playerId, rank, name: `Alexandrine Wüthrich ${i}`, progress: rank === 1 ? 0.5 : rank === 2 ? 0.325 : 0 })
         }),
         background: BACKGROUND,
       })

@@ -186,7 +186,7 @@ type SceneText = {
 function readScene(page: Page): Promise<{ texts: SceneText[], fish: SceneText[], hud: SceneText[], dom: SceneText[] }> {
   return page.evaluate(() => {
     type Node = {
-      label: string, text?: string, visible: boolean, children: Node[], resolution: number
+      label: string, text?: string, visible: boolean, children: Node[], resolution: number, parent: Node
       style?: { fontSize: number }, worldTransform: { d: number }
       getBounds: () => { minX: number, maxX: number, minY: number, maxY: number }
     }
@@ -209,7 +209,7 @@ function readScene(page: Page): Promise<{ texts: SceneText[], fish: SceneText[],
       else if (/^hud-(value|score|overflow)/.test(node.label)) {
         const digits = node.children.filter(({ label }) => label !== "hud-zero-slash")
         add(texts, node, digits[0], digits.map(({ text }) => text).join(""))
-      } else if (node.label === "fishSprite") add(fish, node, node, "")
+      } else if (node.label === "fishSprite") add(fish, node, node, node.parent.parent.label)
       else if (node.label === "presenter-hud-graphics") add(hud, node, node, "")
       else node.children.forEach(visit)
     }
@@ -333,6 +333,33 @@ test("a class of 30 keeps most names at the start", async ({ page }) => {
   expect(labels.flatMap(a => fish.filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
 })
 
+for (const size of [{ width: 1024, height: 768 }, sizes[1], sizes[2]]) {
+  test(`the whole class stays on screen in the order of its points at ${size.width}x${size.height}`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize(size)
+    for (const beamer of [true, false]) {
+      for (const count of [2, 24, 30]) {
+        // Each score as a share of the best one, as the server sends it. The last ones have none.
+        const progress = (i: number) => Math.max(0, 1 - i / (count * 0.8))
+        await show(page, { ...field(count, progress), phase: "resolution" }, { beamer })
+        await shoot(page, `${beamer ? "" : "host-"}sea-class-${count}`)
+        const drawn = new Map((await readScene(page)).fish.map(f => [f.text, f]))
+        const fish = Array.from({ length: count }, (_, i) => drawn.get(`fish-p${i}`)!)
+        expect(fish).not.toContain(undefined)
+        const canvas = (await page.locator("canvas").first().boundingBox())!
+        expect(fish.filter(f => f.left < 0 || f.right > canvas.width)).toEqual([])
+        // Best first, by the middle: the drawings differ in length. Equal scores share a place, apart from the sway.
+        const middle = fish.map(f => (f.left + f.right) / 2)
+        for (let i = 1; i < count; i += 1) {
+          const gap = middle[i - 1] - middle[i]
+          if (progress(i) === progress(i - 1)) expect(Math.abs(gap)).toBeLessThan(8)
+          else expect(gap).toBeGreaterThan(0)
+        }
+      }
+    }
+  })
+}
+
 test("40 fish leave out names instead of stacking them", async ({ page }) => {
   await page.setViewportSize(sizes[2])
   for (const progress of [0, 0.25]) {
@@ -351,8 +378,8 @@ for (const size of [sizes[2], ...ratios]) {
     test.setTimeout(120_000)
     await page.setViewportSize(size)
     for (const count of [25, 34, 40]) {
-      // Half of them at the finish, the rest 350 to 550px behind.
-      const progress = (i: number) => i % 2 === 0 ? 1 : 1 - (350 + (i * 37) % 200) / 17_280
+      // Half of them at the finish, the rest 350 to 550px behind where nothing is cut off.
+      const progress = (i: number) => i % 2 === 0 ? 1 : 1 - (350 + (i * 37) % 200) / 1180
       await show(page, { ...field(count, progress), phase: "resolution" })
       await shoot(page, `sea-finish-${count}`)
       const { texts, hud } = await readScene(page)

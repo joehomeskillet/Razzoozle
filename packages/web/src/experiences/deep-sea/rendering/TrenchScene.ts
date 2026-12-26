@@ -82,6 +82,8 @@ export { FishReactionController } from "./fishSlot"
 const GAME_COMPLETE_PHASE = "game_complete"
 // Fallback for snapshots without a known quiz length.
 const DEFAULT_QUESTION_COUNT = 12
+/** Half a fish with its sway: the last one keeps this distance to the left edge. */
+const RACE_TAIL_ROOM = 100
 /**
  * Parallax scroll factors (docs/design/deepsea-sidescroll.md §2). Each
  * factor maps `group.x = -cameraX · factor`; higher = faster = closer.
@@ -407,6 +409,9 @@ export function createTrenchScene(
   let namesStale = false
   const onNameFont = (): void => { namesStale = true }
   let lastPlayerIds: string[] = []
+  let leaderProgress = 0
+  let leaderWorldX = 0
+  let cutX = 0
   let destroyed = false
   let revision = 0
   let fadeMs = 120
@@ -422,13 +427,33 @@ export function createTrenchScene(
   // Pre-compute fish texture list for deterministic selection.
   const fishTextures = assets ? toTextureList(assets.fish) : []
 
-  if (display) {
-    let nameEdges: [left: number, right: number] = [0, 0]
-    // Per rendered frame, because a resize moves the edges without a tick.
-    // Registered after the standings, which therefore have their new place here.
-    layers.playerFish.onRender = () => {
-      const scale = root.scale.x
-      const cutX = Math.max(0, -root.x / scale)
+  /**
+   * World X of a fish. Before the first score the class waits at the start. Then
+   * it shares the water between the left edge and the leader, whom the camera
+   * follows: the world grows with the quiz, so its own scale would leave most
+   * fish behind the screen.
+   */
+  const raceX = (progress: number, startOffset: number): number => {
+    if (leaderProgress === 0) return leaderWorldX + startOffset
+    const tailX = Math.min(leaderWorldX, camera.getTargetX() + cutX + RACE_TAIL_ROOM)
+    return leaderWorldX - (leaderWorldX - tailX) * (1 - progress / leaderProgress)
+  }
+
+  let nameEdges: [left: number, right: number] = [0, 0]
+  // Per rendered frame, because a resize moves the edges without a tick.
+  // Registered after the standings, which therefore have their new place here.
+  layers.playerFish.onRender = () => {
+    const scale = root.scale.x
+    const cut = Math.max(0, -root.x / scale)
+    if (cut !== cutX) {
+      cutX = cut
+      for (const [id, slot] of slots) {
+        slot.reaction.snapTo(raceX(slot.lastProgress, lanes.get(id)!.startOffset))
+        syncFishTransform(slot)
+      }
+      namesStale = true
+    }
+    if (display) {
       // A display wider than 16:9 cuts off the top and bottom of the stage.
       const cutY = Math.max(0, -root.y / scale)
       // The HTML at the bottom grows like useDisplayTypeScale.
@@ -511,8 +536,8 @@ export function createTrenchScene(
       for (const p of players) {
         if (!leader || p.progress > leader.progress) leader = p
       }
-      const leaderProgress = leader?.progress ?? 0
-      const leaderWorldX = worldXForProgress(leaderProgress, questionCount)
+      leaderProgress = leader?.progress ?? 0
+      leaderWorldX = worldXForProgress(leaderProgress, questionCount)
       const previousX = camera.getCameraX()
       const startX = leader && slots.get(leader.playerId)?.reaction.glideX()
       const leaderJump = startX != null && Math.abs(leaderWorldX - startX) > TRENCH_LOGICAL_WIDTH
@@ -545,14 +570,9 @@ export function createTrenchScene(
       }
 
       for (const player of players) {
-        // WP-DS-B3: IMMER Welt-Koordinaten — dieselbe Skala wie die Kamera
-        // (die auf DEFAULT_QUESTION_COUNT gepinnt ist). Ein Legacy-Fallback
-        // hier liesse Kamera und Fische auseinanderlaufen: die Kamera pannt
-        // in die Welt, die Fische blieben im 1920-px-Feld zurück.
         const lane = lanes.get(player.playerId)!
         const laneY = lane.y * TRENCH_LOGICAL_HEIGHT
-        const targetX = worldXForProgress(player.progress, questionCount)
-          + (player.progress === 0 ? lane.startOffset : 0)
+        const targetX = raceX(player.progress, lane.startOffset)
         let slot = slots.get(player.playerId)
         if (!slot) {
           // Deterministically select fish texture for this player.
@@ -579,7 +599,7 @@ export function createTrenchScene(
           slot.laneY = laneY
           if (snap || rosterChanged || Math.abs(targetX - startX) > TRENCH_LOGICAL_WIDTH) {
             slot.reaction.snapTo(targetX)
-          } else if (player.progress !== slot.lastProgress) {
+          } else if (targetX !== slot.reaction.targetX()) {
             // Retarget from the visible position, including interrupted glides.
             slot.reaction.boost(startX, targetX, player.progress > slot.lastProgress)
           }
