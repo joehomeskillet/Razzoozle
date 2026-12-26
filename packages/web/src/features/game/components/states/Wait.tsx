@@ -179,10 +179,10 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
           </span>
           {/* Mini bar chart: tallest bar hints at uneven team sizes */}
           <span className="ml-auto flex h-5 items-end gap-0.5" aria-hidden>
-            <span className="h-full w-1.5 rounded-sm bg-[var(--team-red)]" />
-            <span className="h-2 w-1.5 rounded-sm bg-[var(--team-blue)]" />
-            <span className="h-3.5 w-1.5 rounded-sm bg-[var(--team-green)]" />
-            <span className="h-2.5 w-1.5 rounded-sm bg-[var(--team-yellow)]" />
+            <span className="h-full w-1.5 rounded-sm bg-team-red" />
+            <span className="h-2 w-1.5 rounded-sm bg-team-blue" />
+            <span className="h-3.5 w-1.5 rounded-sm bg-team-green" />
+            <span className="h-2.5 w-1.5 rounded-sm bg-team-yellow" />
           </span>
         </motion.div>
       )}

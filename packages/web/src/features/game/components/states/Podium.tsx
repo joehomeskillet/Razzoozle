@@ -169,20 +169,20 @@ const usePodiumAnimation = (
 
 const medalColor = [
   {
-    background: "bg-[var(--tier-gold)]",
-    border: "border-[var(--tier-gold)]",
+    background: "bg-tier-gold",
+    border: "border-tier-gold",
     // gold tier → ink label (ink reads on the light-gold fill)
-    text: "text-[color:var(--color-field-ink)]",
+    text: "text-field-ink",
   },
   {
-    background: "bg-[var(--tier-silver)]",
-    border: "border-[var(--tier-silver)]",
+    background: "bg-tier-silver",
+    border: "border-tier-silver",
     // silver tier → ink label
-    text: "text-[color:var(--color-field-ink)]",
+    text: "text-field-ink",
   },
   {
-    background: "bg-[var(--tier-bronze)]",
-    border: "border-[var(--tier-bronze)]",
+    background: "bg-tier-bronze",
+    border: "border-tier-bronze",
     // bronze tier → white label
     text: "text-white",
   },
@@ -464,7 +464,7 @@ const SingleWinner = ({
         <p className="mb-2 text-lg font-semibold text-field-ink lg:text-stage-value">
           {t("game:podium.firstPlace")}
         </p>
-        <p className="text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-5xl">
+        <p className="text-3xl font-bold text-game-fg md:text-4xl lg:text-5xl">
           {p.username}
         </p>
       </div>
@@ -932,10 +932,10 @@ const Podium = ({
                             name={player.username}
                             size={32}
                           />
-                          <span className="min-w-0 flex-1 font-bold text-[color:var(--game-fg)] max-lg:line-clamp-2 max-lg:wrap-anywhere lg:truncate" title={player.username}>
+                          <span className="min-w-0 flex-1 font-bold text-game-fg max-lg:line-clamp-2 max-lg:wrap-anywhere lg:truncate" title={player.username}>
                             {player.username}
                           </span>
-                          <span className="shrink-0 font-bold tabular-nums text-[color:var(--game-fg)]">
+                          <span className="shrink-0 font-bold tabular-nums text-game-fg">
                             {player.points}
                           </span>
                         </div>

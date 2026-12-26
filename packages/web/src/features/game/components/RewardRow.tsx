@@ -39,7 +39,7 @@ import {
  * visual surface both cards share.
  */
 export const rewardCardClass = (tone: "compact" | "toast" = "compact") =>
-  `relative flex items-center gap-3 overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white text-[color:var(--color-field-ink)] ${tone === "toast" ? "px-5 py-1 shadow-xl sm:py-3" : "py-2.5 pr-3 pl-2.5 shadow-md"}`
+  `relative flex items-center gap-3 overflow-hidden rounded-theme border border-hairline bg-white text-field-ink ${tone === "toast" ? "px-5 py-1 shadow-xl sm:py-3" : "py-2.5 pr-3 pl-2.5 shadow-md"}`
 
 /**
  * Leading accent wash background without color-mix() (unsupported in Chrome <111

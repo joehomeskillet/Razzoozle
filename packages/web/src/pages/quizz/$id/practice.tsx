@@ -126,7 +126,7 @@ const PracticePage = () => {
               defaultValue: "Practice complete",
             })}
           </p>
-          <p className="text-sm text-[color:var(--game-fg)]/70">
+          <p className="text-sm text-game-fg/70">
             {t("game:practice.notRanked", {
               defaultValue: "Not ranked — practice only",
             })}

@@ -6,7 +6,7 @@ export const clampQuizCount = (value: number) =>
 export const providerStatusClass = (configured: boolean) =>
   configured
     ? "bg-status-online-bg text-status-online-text"
-    : "bg-[var(--surface-3)] text-[var(--ink-medium)]"
+    : "bg-surface-3 text-ink-medium"
 
 // Static privacy/help copy per provider. Local stays on-host; the cloud
 // providers transmit topic + question text to an external service. Custom

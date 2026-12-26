@@ -81,7 +81,7 @@ const SelectableRow = ({
         "flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
         selected
           ? "border-[var(--accent-contrast)] bg-[var(--accent-contrast)] text-white" // token-ok: white-on-accent-contrast, AA per tokens.css §design.md
-          : "border-[var(--line)] bg-[var(--surface)]",
+          : "border-line bg-surface",
       )}
     >
       {selected && <Check className="size-4" strokeWidth={3} />}

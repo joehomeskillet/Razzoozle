@@ -315,7 +315,7 @@ const ConfigKlassen = () => {
       </p>
       <p>{t("manager:classes.deleteImpactStudents", { count: totalStudents })}</p>
       <p>{t("manager:classes.deleteImpactLabels", { count: totalLabels })}</p>
-      <p className="text-xs text-[var(--ink-subtle)]">{t("manager:classes.deleteKeepNote")}</p>
+      <p className="text-xs text-ink-subtle">{t("manager:classes.deleteKeepNote")}</p>
     </div>
   )
 
@@ -461,7 +461,7 @@ const ConfigKlassen = () => {
         contentTestId="create-class-dialog"
         title={t("manager:classes.createTitle")}
       >
-        <p className="mt-2 text-sm text-[var(--ink-subtle)]">
+        <p className="mt-2 text-sm text-ink-subtle">
           {t("manager:classes.createDescription")}
         </p>
         <form onSubmit={(event) => {
@@ -500,7 +500,7 @@ const ConfigKlassen = () => {
         titleId="edit-class-dialog-title"
         title={t("manager:classes.editTitle")}
       >
-        <p className="mt-2 text-sm text-[var(--ink-subtle)]">
+        <p className="mt-2 text-sm text-ink-subtle">
           {t("manager:classes.editDescription")}
         </p>
         <form onSubmit={(event) => {
@@ -605,7 +605,7 @@ const ConfigKlassen = () => {
         titleId="edit-student-dialog-title"
         title={t("manager:classes.editStudentTitle")}
       >
-        <p className="mt-2 text-sm text-[var(--ink-subtle)]">
+        <p className="mt-2 text-sm text-ink-subtle">
           {t("manager:classes.editStudentDescription")}
         </p>
         <form onSubmit={(event) => {

@@ -73,7 +73,7 @@ const QuestionEditor = ({ excludeTypes, children }: QuestionEditorProps) => {
 
         {!isVokabelliste && (
           <div className={opening ? "animate-console-enter" : undefined} style={{ animationDelay: "30ms" }}>
-            <div data-testid="question-media-card" className="overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)] [&_audio]:max-w-full [&_img]:max-w-full [&_video]:max-w-full">
+            <div data-testid="question-media-card" className="overflow-hidden rounded-theme border border-hairline bg-surface shadow-flat [&_audio]:max-w-full [&_img]:max-w-full [&_video]:max-w-full">
               <QuestionEditorMediaView generation={mediaGeneration} />
             </div>
           </div>

@@ -335,7 +335,7 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
           onClick={() => onSelect("play")}
           aria-label={t("manager:tabs.play")}
           className={clsx(
-            "flex min-h-11 min-w-11 max-w-full items-center justify-center rounded-[var(--radius-theme)] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+            "flex min-h-11 min-w-11 max-w-full items-center justify-center rounded-theme transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
             active.key !== "play" && "hover:bg-surface-2",
           )}
         >

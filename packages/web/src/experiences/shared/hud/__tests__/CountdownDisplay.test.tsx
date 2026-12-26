@@ -71,7 +71,7 @@ describe("CountdownDisplay (HUD primitive)", () => {
   })
 
   it.each([
-    ["default", "text-[var(--game-fg)]"],
+    ["default", "text-game-fg"],
     ["warning", "text-[var(--streak-color)]"],
     ["critical", "text-[var(--timer-urgent)]"],
   ] as const)("variant %s uses its token-mapped text class", (variant, cls) => {

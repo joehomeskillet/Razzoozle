@@ -40,7 +40,7 @@ export default function ResetPasswordDialog({
       subtitle={<span className="break-words">{user.username}</span>}
       title={
         <span className="flex items-center gap-2">
-          <Key aria-hidden="true" className="size-5 text-[var(--ink-muted)]" />
+          <Key aria-hidden="true" className="size-5 text-ink-muted" />
           <span>{t("manager:users.resetPasswordTitle")}</span>
         </span>
       }

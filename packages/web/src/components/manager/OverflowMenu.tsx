@@ -161,7 +161,7 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
         }
       }}
       className={clsx(
-        "console-scroll animate-menu-in inset-auto m-0 min-w-40 max-w-full overflow-y-auto rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]",
+        "console-scroll animate-menu-in inset-auto m-0 min-w-40 max-w-full overflow-y-auto rounded-theme border border-hairline bg-surface p-1 shadow-flat",
         fallback?.dialog ? "absolute" : "fixed",
         fallback && "z-50",
         fallback?.consoleTheme && "console-shell",
@@ -181,12 +181,12 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
           aria-label={title ?? label}
           title={title ?? label}
           data-testid={key}
-          className={`flex w-full min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
+          className={`flex w-full min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
             disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
           } ${
             destructive
               ? "text-status-offline-text enabled:hover:bg-status-offline-bg"
-              : "text-[var(--ink-muted)] enabled:hover:bg-[var(--surface-3)]"
+              : "text-ink-muted enabled:hover:bg-surface-3"
           }`}
         >
           <Icon className="size-5 flex-shrink-0" aria-hidden />

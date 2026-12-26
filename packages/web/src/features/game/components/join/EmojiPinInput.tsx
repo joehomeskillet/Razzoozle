@@ -338,9 +338,9 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
             className={clsx(
               "flex size-12 min-h-11 min-w-11 items-center justify-center rounded-lg border-2 text-4xl transition-colors duration-150",
               {
-                "border-[var(--border-hairline)] bg-[var(--surface)]": !error,
-                "border-[var(--state-wrong)] bg-[var(--surface)]": error,
-                "ring-2 ring-[var(--color-primary)] ring-offset-2":
+                "border-hairline bg-surface": !error,
+                "border-state-wrong bg-surface": error,
+                "ring-2 ring-primary ring-offset-2":
                   activeSlot === i,
                 "cursor-pointer hover:bg-field-cream": !disabled && !value[i],
                 "cursor-default opacity-60": disabled,
@@ -352,7 +352,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
             }}
           >
             {value[i] || (
-              <span className="text-xl text-[var(--border-hairline)]">·</span>
+              <span className="text-xl text-hairline">·</span>
             )}
           </div>
         ))}

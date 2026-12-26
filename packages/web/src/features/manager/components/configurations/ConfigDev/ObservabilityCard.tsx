@@ -51,15 +51,15 @@ export const ObservabilityCard = ({
           className={
             isConnected
               ? "gap-1.5 py-1 bg-status-online-bg text-status-online-text"
-              : "gap-1.5 py-1 bg-[var(--surface-3)] text-[var(--ink-subtle)]"
+              : "gap-1.5 py-1 bg-surface-3 text-ink-subtle"
           }
         >
           <span
             aria-hidden
             className={
               isConnected
-                ? "size-2 rounded-full bg-[var(--state-correct)]"
-                : "size-2 rounded-full bg-[var(--ink-faint)]"
+                ? "size-2 rounded-full bg-state-correct"
+                : "size-2 rounded-full bg-ink-faint"
             }
           />
           {t("dev.observability.serverHealth")}

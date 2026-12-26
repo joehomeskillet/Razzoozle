@@ -161,7 +161,7 @@ const TextProviderSection = ({
                       }
                       className="h-11 w-full cursor-pointer accent-brand-primary"
                     />
-                    <span className="w-10 shrink-0 text-right text-lg font-bold tabular-nums text-[var(--ink)]">
+                    <span className="w-10 shrink-0 text-right text-lg font-bold tabular-nums text-ink">
                       {temperature.toFixed(1)}
                     </span>
                   </div>
@@ -202,7 +202,7 @@ const TextProviderSection = ({
                         ? t("manager:ai.keyConfigured")
                         : t("manager:ai.keyNotConfigured")}
                     </Badge>
-                    <Badge className="bg-[var(--surface-3)] text-[var(--ink-medium)]">
+                    <Badge className="bg-surface-3 text-ink-medium">
                       {t(`manager:ai.kind.${selectedProvider.kind}`)}
                     </Badge>
                   </div>

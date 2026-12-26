@@ -123,7 +123,7 @@ const SubmissionCard = ({
               <StatusBadge status={s.status} />
               {/* WP-17 — surface the moderator note on rejected cards. */}
               {s.status === "rejected" && rejRecord?.rejectionReason && (
-                <p className="text-sm text-[var(--ink)]">
+                <p className="text-sm text-ink">
                   {t("manager:submissions.rejectedBecause", { reason: rejRecord?.rejectionReason })}
                 </p>
               )}
@@ -143,7 +143,7 @@ const SubmissionCard = ({
         <p className="line-clamp-2 font-semibold wrap-anywhere hyphens-auto text-ink">{s.question}</p>
       )}
 
-      <p className="mt-1 text-sm text-[var(--ink-subtle)]">
+      <p className="mt-1 text-sm text-ink-subtle">
         {t("manager:submissions.submittedBy", {
           name: s.submittedBy,
         })}
@@ -233,13 +233,13 @@ const SubmissionCard = ({
         (fullQuestion ? (
           <QuestionPreview question={fullQuestion} />
         ) : (
-          <p className="mt-3 rounded-lg bg-[var(--surface-2)] p-3 text-sm text-[var(--ink-subtle)]">
+          <p className="mt-3 rounded-lg bg-surface-2 p-3 text-sm text-ink-subtle">
             {t("manager:submissions.previewLabels.loading")}
           </p>
         ))}
 
       {isPending && approvingId === s.id && (
-        <div className="mt-3 space-y-2 rounded-lg bg-[var(--surface-2)] p-3">
+        <div className="mt-3 space-y-2 rounded-lg bg-surface-2 p-3">
           <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-ink-muted">
             <Checkbox
               checked={approveToCatalog}
@@ -247,7 +247,7 @@ const SubmissionCard = ({
             />
             <span>{t("manager:catalog.approveToCatalog")}</span>
           </label>
-          <p className="text-sm text-[var(--ink-subtle)]">
+          <p className="text-sm text-ink-subtle">
             {t("manager:catalog.approveToCatalogHint")}
           </p>
           {!approveToCatalog && (
@@ -267,7 +267,7 @@ const SubmissionCard = ({
               {t("manager:catalog.saveToCatalog")}
             </Button>
           ) : quizzList.length === 0 ? (
-            <p className="text-sm text-[var(--ink-subtle)]">
+            <p className="text-sm text-ink-subtle">
               {t("manager:quizz.notFound")}
             </p>
           ) : (

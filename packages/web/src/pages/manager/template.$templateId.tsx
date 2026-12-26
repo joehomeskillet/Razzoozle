@@ -57,8 +57,8 @@ const TemplateEditPage = () => {
   // Loading state
   if (isLoading) {
     return (
-      <div className="flex h-svh items-center justify-center bg-[var(--surface)]">
-        <Loader className="text-[var(--ink-muted)] max-h-23" />
+      <div className="flex h-svh items-center justify-center bg-surface">
+        <Loader className="text-ink-muted max-h-23" />
       </div>
     )
   }
@@ -66,7 +66,7 @@ const TemplateEditPage = () => {
   // Error state
   if (error) {
     return (
-      <div className="flex h-svh items-center justify-center bg-[var(--surface)] p-4">
+      <div className="flex h-svh items-center justify-center bg-surface p-4">
         <EmptyState
           icon={AlertCircle}
           headline={error}

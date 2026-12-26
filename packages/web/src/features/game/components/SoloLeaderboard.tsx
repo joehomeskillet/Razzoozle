@@ -66,7 +66,7 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false
       </div>
 
       {sorted.length === 0 ? (
-        <p role={loading ? "status" : undefined} className="text-center text-[color:var(--game-fg)]/70">
+        <p role={loading ? "status" : undefined} className="text-center text-game-fg/70">
           {loading ? t("common:loading") : t("game:solo.noScores", "—")}
         </p>
       ) : (

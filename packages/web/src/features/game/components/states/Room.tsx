@@ -254,7 +254,7 @@ const Room = ({ data, controls = true }: Props) => {
     gridRowStart: Math.floor(place / (2 * SIDE_COLS)) + 1,
   })
   const overflowCount = (
-    <span className="flex h-[clamp(2.5rem,5.5vh,3rem)] min-w-[clamp(2.5rem,5.5vh,3rem)] items-center justify-center rounded-full border border-[var(--border-hairline)] bg-surface px-3 text-[clamp(1rem,2.2vh,1.25rem)] font-bold text-field-ink tabular-nums">
+    <span className="flex h-[clamp(2.5rem,5.5vh,3rem)] min-w-[clamp(2.5rem,5.5vh,3rem)] items-center justify-center rounded-full border border-hairline bg-surface px-3 text-[clamp(1rem,2.2vh,1.25rem)] font-bold text-field-ink tabular-nums">
       + {hiddenCount}
     </span>
   )
@@ -397,7 +397,7 @@ const Room = ({ data, controls = true }: Props) => {
             </div>
 
             {!tightCentre && (
-              <div className="my-4 h-0.5 w-full max-sm:my-2 bg-[var(--border-hairline)] md:mx-4 md:h-full md:w-0.5" />
+              <div className="my-4 h-0.5 w-full max-sm:my-2 bg-hairline md:mx-4 md:h-full md:w-0.5" />
             )}
 
             <div className={tightCentre ? "flex items-center gap-3" : undefined}>
@@ -466,22 +466,22 @@ const Room = ({ data, controls = true }: Props) => {
             <div
               role="status"
               data-testid="teams-unbalanced-badge"
-              className="flex items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-1.5 shadow-sm"
+              className="flex items-center gap-2 rounded-lg border border-hairline bg-surface px-3 py-1.5 shadow-sm"
             >
               <span
-                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface-3)] text-[var(--ink-muted)]"
+                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-3 text-ink-muted"
                 aria-hidden
               >
                 <Scale className="size-3.5" strokeWidth={2.25} />
               </span>
-              <span className="text-sm font-semibold text-[var(--ink)]">
+              <span className="text-sm font-semibold text-ink">
                 {t("game:teams.unbalanced")}
               </span>
               <span className="flex h-4 items-end gap-0.5" aria-hidden>
-                <span className="h-full w-1 rounded-sm bg-[var(--team-red)]" />
-                <span className="h-1.5 w-1 rounded-sm bg-[var(--team-blue)]" />
-                <span className="h-3 w-1 rounded-sm bg-[var(--team-green)]" />
-                <span className="h-2 w-1 rounded-sm bg-[var(--team-yellow)]" />
+                <span className="h-full w-1 rounded-sm bg-team-red" />
+                <span className="h-1.5 w-1 rounded-sm bg-team-blue" />
+                <span className="h-3 w-1 rounded-sm bg-team-green" />
+                <span className="h-2 w-1 rounded-sm bg-team-yellow" />
               </span>
             </div>
           )}
@@ -530,7 +530,7 @@ const Room = ({ data, controls = true }: Props) => {
             <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
             <AlertDialog.Content
               ref={qrContentRef}
-              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,44rem)] flex-col items-center gap-2 rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
+              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,44rem)] flex-col items-center gap-2 rounded-theme border border-hairline bg-surface p-6 text-field-ink shadow-flat"
             >
               <AlertDialog.Title className="sr-only">
                 {t("game:joinInstruction")}
@@ -540,7 +540,7 @@ const Room = ({ data, controls = true }: Props) => {
                 <button
                   type="button"
                   aria-label={t("common:close")}
-                  className="-mt-3 -mr-3 flex size-11 shrink-0 items-center justify-center self-end rounded-full bg-surface transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                  className="-mt-3 -mr-3 flex size-11 shrink-0 items-center justify-center self-end rounded-full bg-surface transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <X className="size-6" aria-hidden />
                 </button>
@@ -631,7 +631,7 @@ const Room = ({ data, controls = true }: Props) => {
           waiting headline reads in field ink — the previous --game-fg white
           was near-invisible on cream. */}
       {displayedTotalPlayers === 0 && (
-        <h2 className="mb-4 text-4xl font-bold text-[color:var(--color-field-ink)]">
+        <h2 className="mb-4 text-4xl font-bold text-field-ink">
           {t(text)}
         </h2>
       )}
@@ -679,7 +679,7 @@ const Room = ({ data, controls = true }: Props) => {
               const target = card?.isConnected ? card : qrTriggerRef.current
               target?.focus({ preventScroll: true })
             }}
-            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
+            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-theme border border-hairline bg-surface p-6 text-field-ink shadow-flat"
           >
             <AlertDialog.Title className="text-lg font-semibold">
               {t("manager:kickPlayer.title")}

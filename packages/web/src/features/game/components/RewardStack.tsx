@@ -152,7 +152,7 @@ const RewardStack = ({
     if (firstCorrect) {
       result.push({
         id: "bonus_first",
-        icon: <Zap className="size-6 text-[var(--color-accent)]" aria-hidden="true" />,
+        icon: <Zap className="size-6 text-accent" aria-hidden="true" />,
         title: t("game:streak.firstCorrect"),
         accent: "var(--answer-2)",
         durationMs: 4000,

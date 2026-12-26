@@ -85,12 +85,12 @@ const QuizGenSection = ({
 
       <div aria-live="polite" className="min-h-5">
         {generating && (
-          <p className="text-sm text-[var(--ink-subtle)]">
+          <p className="text-sm text-ink-subtle">
             {t("manager:ai.generate.generating")}
           </p>
         )}
         {!generating && !textConfigured && (
-          <p className="text-sm text-[var(--ink-subtle)]">
+          <p className="text-sm text-ink-subtle">
             {t("manager:ai.generate.notConfigured")}
           </p>
         )}

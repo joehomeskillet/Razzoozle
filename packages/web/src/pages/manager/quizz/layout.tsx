@@ -101,8 +101,8 @@ function RouteComponent() {
 
   if (!config) {
     return (
-      <div className="flex h-svh items-center justify-center bg-[var(--surface-2)]">
-        <Loader className="max-h-23 text-[var(--ink-muted)]" />
+      <div className="flex h-svh items-center justify-center bg-surface-2">
+        <Loader className="max-h-23 text-ink-muted" />
       </div>
     )
   }

@@ -395,7 +395,7 @@ const QuestionEditorDropPin = () => {
                     role="group"
                     aria-label={zoneLabel(zone, index)}
                     className={clsx(
-                      "absolute cursor-move border-2 border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+                      "absolute cursor-move border-2 border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                       active ? "z-10 bg-primary/30" : "bg-primary/15",
                       // Dashed: keyboard draft.
                       !live && !sameZone(zone, persisted[index]) && "border-dashed",

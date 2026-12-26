@@ -226,7 +226,7 @@ const CreateStudentsDialog = ({
                     {t("manager:schueler.createManyDuplicates", { count: duplicates })}
                   </p>
                 )}
-                <ol className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-[var(--radius-theme)] border border-hairline p-3 text-sm text-ink">
+                <ol className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-theme border border-hairline p-3 text-sm text-ink">
                   {preview.map(({ label, note }, i) => (
                     <li key={i} className="wrap-anywhere">
                       {label}

@@ -119,13 +119,13 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
           return (
             <li
               key={slot}
-              className="flex flex-col gap-2 rounded-[var(--radius-theme)] bg-[var(--surface-2)] p-3 outline-1 -outline-offset-1 outline-[var(--border-hairline)] sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-2 rounded-theme bg-surface-2 p-3 outline-1 -outline-offset-1 outline-hairline sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-[var(--ink-muted)]">
+                <p className="truncate text-sm font-semibold text-ink-muted">
                   {t(`manager:theme.sounds.slots.${slot}`)}
                 </p>
-                <p className="text-xs font-medium text-[var(--ink-subtle)]">
+                <p className="text-xs font-medium text-ink-subtle">
                   {override
                     ? t("manager:theme.sounds.custom")
                     : t("manager:theme.sounds.default")}

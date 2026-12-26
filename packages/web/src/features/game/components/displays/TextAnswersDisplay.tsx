@@ -77,7 +77,7 @@ const TextAnswersDisplay = ({
                 <span className="ml-4 flex shrink-0 items-center gap-2 font-bold tabular-nums">
                   {count}
                   {isMatch && (
-                    <Check className="size-6 text-[var(--state-correct)] md:size-8 lg:size-10" />
+                    <Check className="size-6 text-state-correct md:size-8 lg:size-10" />
                   )}
                 </span>
               </motion.div>

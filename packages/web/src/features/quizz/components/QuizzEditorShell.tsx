@@ -491,14 +491,14 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
           </p>
         )}
         {draftOffered && (
-          <div ref={draftControls} className="flex max-h-60 shrink-0 flex-col items-start gap-2 overflow-y-auto border-b border-[var(--line)] bg-[var(--surface)] px-3 py-2">
+          <div ref={draftControls} className="flex max-h-60 shrink-0 flex-col items-start gap-2 overflow-y-auto border-b border-line bg-surface px-3 py-2">
             <p role="status" className="text-sm font-medium text-ink">{t("quizz:editor.draftLocked")}</p>
             {offeredDrafts.map((item, index) => {
               const textId = `${issueId}-draft-${index}`
               return (
                 <div key={item.key} className="flex flex-wrap items-center gap-2">
-                  <p id={textId} role="status" className="text-sm text-[var(--ink-muted)]">
-                    {!quizzId && item.draft.subject && <strong className="mr-2 text-[var(--ink)]">{item.draft.subject}</strong>}
+                  <p id={textId} role="status" className="text-sm text-ink-muted">
+                    {!quizzId && item.draft.subject && <strong className="mr-2 text-ink">{item.draft.subject}</strong>}
                     {t("quizz:editor.draftFound", { date: new Date(item.draft.savedAt).toLocaleString(i18n.language) })}
                   </p>
                   <Button size="sm" variant="secondary" className="min-h-11" aria-describedby={textId} disabled={!ownsInstance} onClick={() => restoreDraft(item)}>{t("quizz:editor.restoreDraft")}</Button>

@@ -178,7 +178,7 @@ function SatelliteManagerPage() {
           className="flex flex-1 flex-col items-center justify-center gap-[3vh] text-center"
         >
           <Loader className="h-[12vh]" />
-          <p className="text-[3vh] font-bold text-[color:var(--game-fg)]">
+          <p className="text-[3vh] font-bold text-game-fg">
             {t("display:waitingForGame", {
               defaultValue: "Waiting for the game to start…",
             })}

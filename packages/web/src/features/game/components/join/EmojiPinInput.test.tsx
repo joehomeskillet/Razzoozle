@@ -114,6 +114,6 @@ it("shows the pin error in ink on the soft wrong background with a warning icon"
   expect(alert?.[0]).toContain("text-field-ink")
   expect(alert?.[0]).toContain("bg-state-wrong-soft")
   expect(alert?.[0]).toContain("<svg")
-  expect(alert?.[0]).not.toContain("text-[var(--state-wrong)]")
+  expect(alert?.[0]).not.toContain("text-state-wrong")
   expect(alert?.[0]).toContain("Falscher Pin")
 })

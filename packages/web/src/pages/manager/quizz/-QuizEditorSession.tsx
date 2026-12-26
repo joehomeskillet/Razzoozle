@@ -77,7 +77,7 @@ export const QuizEditorSession = ({ initialId, openDraft, onOpenDraft, draftGuar
   if (initialId && !quizz) {
     const lostDraft = error === "errors:quizz.notFound" ? findDrafts(username, initialId).at(0) : undefined
     return (
-      <div className="flex h-svh flex-col items-center justify-center bg-[var(--surface-2)] p-4">
+      <div className="flex h-svh flex-col items-center justify-center bg-surface-2 p-4">
         {error || !isConnected ? (
           <EmptyState
             icon={AlertCircle}
@@ -87,7 +87,7 @@ export const QuizEditorSession = ({ initialId, openDraft, onOpenDraft, draftGuar
               onClick: () => void navigate({ to: "/manager/config/$tab", params: { tab: "quiz" } }),
             }}
           />
-        ) : <Loader className="max-h-23 text-[var(--ink-muted)]" />}
+        ) : <Loader className="max-h-23 text-ink-muted" />}
         {lostDraft && (
           <Button variant="secondary" onClick={() => onOpenDraft(lostDraft)}>
             {t("quizz:editor.openDraftAsNew")}
