@@ -53,6 +53,11 @@
     "openButton": "Aus Bibliothek"
   },
   "quizz": {
+    "withAi": "Mit KI",
+    "aiUnavailable": "Für Quizze ist noch keine KI eingerichtet.",
+    "aiNeedsAdmin": "Ein Administrator muss zuerst einen KI-Anbieter aktivieren.",
+    "importErrors": "Fehler in der Datei",
+    "importMore": "Weitere Fragen ({{count}})",
     "create": "Quiz erstellen",
     "delete": "Quiz löschen",
     "deleteConfirm": "Möchtest du «{{name}}» wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
@@ -60,7 +65,7 @@
     "duplicate": "«{{name}}» duplizieren",
     "duplicated": "Quiz dupliziert",
     "edit": "«{{name}}» bearbeiten",
-    "import": "Quiz aus JSON oder CSV importieren",
+    "import": "Importieren",
     "export": "«{{name}}» als JSON exportieren",
     "exportMenu": "Exportieren",
     "exported": "Quiz als JSON exportiert",
@@ -104,6 +109,7 @@
     "imported": "Quiz importiert",
     "csv": {
       "title": "CSV-Import prüfen",
+      "instructions": "Bei Richtig zählt die erste ausgefüllte Antwort als 1. Du kannst auch den Antworttext eingeben. Ohne Zeitangabe gelten 20 s.",
       "ready_one": "{{count}} Frage wird importiert.",
       "ready_other": "{{count}} Fragen werden importiert.",
       "skipped_one": "{{count}} Zeile wird übersprungen:",
@@ -111,10 +117,11 @@
       "line": "Zeile {{line}}",
       "confirm": "Importieren",
       "emptyFile": "Die Datei ist leer.",
-      "missingHeaders": "Die Spalten question, answer1, answer2 und correctIndex werden benötigt.",
+      "missingHeaders": "Die Datei braucht Frage, Antwort 1, Antwort 2 und Richtig oder question, answer1, answer2 und correctIndex.",
       "unclosedQuote": "Ein Anführungszeichen wird nicht geschlossen. Ab hier wurde nichts gelesen.",
       "textAfterQuote": "Nach einem schliessenden Anführungszeichen steht weiterer Text.",
       "extraColumns": "Die Zeile enthält mehr Felder als die Kopfzeile.",
+      "invalidCorrectAnswer": "Richtig muss die Nummer einer ausgefüllten Antwort ab 1 oder den Antworttext enthalten.",
       "invalidCorrectIndex": "Spalte correctIndex: Nummer der richtigen Antwort, die erste zählt als 0. Gezählt werden nur ausgefüllte Antworten.",
       "invalidField": "Ungültiger Wert in «{{field}}».",
       "sampleFile": "Beispieldatei"
@@ -1285,6 +1292,7 @@
     "selectedOfTotal": "{{selected}} von {{total}} ausgewählt"
   },
   "templates": {
+    "useTitle": "Quiz aus Vorlage erstellen",
     "categories": {
       "language": "Sprachen",
       "science": "Naturwissenschaften",

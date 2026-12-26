@@ -1,6 +1,7 @@
 import Button from "@razzoozle/web/components/Button"
 import FilterGroup from "@razzoozle/web/components/manager/FilterGroup"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
+import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
 import Select from "@razzoozle/web/components/Select"
 import SelectAllControl from "@razzoozle/web/components/manager/SelectAllControl"
@@ -13,6 +14,7 @@ import { useMemo, useRef, useState } from "react"
 
 import { useLabelManager } from "../labels/useLabelManager"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import TemplatePickerDialog from "@razzoozle/web/features/manager/components/templates/TemplatePickerDialog"
 import TemplateMetaDialog from "@razzoozle/web/features/manager/components/templates/TemplateMetaDialog"
@@ -20,6 +22,7 @@ import QuizzDialogs from "./QuizzDialogs"
 import QuizzList from "./QuizzList"
 import type { SortKey } from "./types"
 import type { TemplateMeta } from "@razzoozle/web/lib/templatesApi"
+import ConfigAI from "../ai/ConfigAI"
 import { useQuizzManager } from "./useQuizzManager"
 
 const ConfigManageQuizz = () => {
@@ -50,10 +53,24 @@ const ConfigManageQuizz = () => {
     handleArchived,
     handleImport,
     importPreview,
+    setImportTitle,
     confirmImport,
     dismissImportPreview,
   } = useQuizzManager()
   const { t } = useTranslation()
+  const role = useManagerStore((state) => state.role)
+  const [aiOpen, setAiOpen] = useState(false)
+  const openAi = () => {
+    if (role === "admin") {
+      void navigate({ to: "/manager/config/$tab", params: { tab: "ai" } })
+    } else {
+      setAiOpen(true)
+    }
+  }
+  const openProfile = () => {
+    setAiOpen(false)
+    void navigate({ to: "/manager/config/$tab", params: { tab: "profile" } })
+  }
   const importPreviewId = "quizz-csv-preview"
   const { klassenEnabled } = useConfig()
   const { labels } = useLabelManager()
@@ -127,7 +144,7 @@ const ConfigManageQuizz = () => {
           accept=".json,.csv"
           className="hidden"
           data-testid="quizz-file-input"
-          onChange={handleImport}
+          onChange={(event) => void handleImport(event)}
         />
 
         {quizz.length > 0 && (
@@ -152,6 +169,9 @@ const ConfigManageQuizz = () => {
               >
                 <option value="name-asc">
                   {t("manager:quizz.sortNameAsc")}
+                </option>
+                <option value="updated-desc">
+                  {t("manager:quizz.sortLastEdited")}
                 </option>
                 <option value="count-desc">
                   {t("manager:quizz.sortCountDesc")}
@@ -256,6 +276,7 @@ const ConfigManageQuizz = () => {
           setPendingDuplicate={setPendingDuplicate}
           handleDuplicate={handleDuplicate}
           importPreview={importPreview}
+          setImportTitle={setImportTitle}
           importPreviewId={importPreviewId}
           confirmImport={confirmImport}
           dismissImportPreview={dismissImportPreview}
@@ -275,6 +296,7 @@ const ConfigManageQuizz = () => {
             intent: "secondary",
             testId: "quizz-template-btn",
             label: t("manager:templates.open"),
+            showLabelOnLaptop: true,
             onClick: () => setTemplatePickerOpen(true),
           },
           {
@@ -283,8 +305,21 @@ const ConfigManageQuizz = () => {
             intent: "secondary",
             testId: "quizz-import-btn",
             label: t("manager:quizz.import"),
+            showLabelOnLaptop: true,
             popup: { hasPopup: "dialog", controls: importPreviewId, expanded: Boolean(importPreview) },
             onClick: () => fileInputRef.current?.click(),
+          },
+          {
+            key: "quizz-ai",
+            iconName: "Sparkles",
+            intent: "secondary",
+            testId: "quizz-ai-btn",
+            label: t("manager:quizz.withAi"),
+            showLabelOnLaptop: true,
+            popup: role === "admin" ? undefined : {
+              hasPopup: "dialog", controls: "quiz-ai-dialog", expanded: aiOpen,
+            },
+            onClick: openAi,
           },
           {
             key: "quizz-create",
@@ -296,6 +331,18 @@ const ConfigManageQuizz = () => {
           },
         ]}
       />
+
+      <DialogPanel
+        open={aiOpen}
+        onOpenChange={setAiOpen}
+        contentId="quiz-ai-dialog"
+        titleId="quiz-ai-title"
+        title={t("manager:ai.generate.quizTitle")}
+      >
+        <div className="mt-4">
+          {aiOpen && <ConfigAI onConfigureProfile={openProfile} />}
+        </div>
+      </DialogPanel>
 
       <TemplatePickerDialog
         open={templatePickerOpen}

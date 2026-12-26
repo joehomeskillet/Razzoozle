@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Save,
   SkipForward,
+  Sparkles,
   Trash2,
   Upload,
   type LucideIcon,
@@ -276,6 +277,7 @@ const ICON_BAR_ICON_MAP: Record<CompactIconName, LucideIcon> = {
   Reset: RotateCcw,
   Import: ImportIcon,
   Template: LayoutTemplate,
+  Sparkles,
   Delete: Trash2,
   Overflow: Ellipsis,
   SlidersHorizontal,
@@ -361,8 +363,8 @@ export function IconBarButton({
         // On phones the hint anchors to the dock, so it cannot leave the console.
         "inline-flex h-11 items-center justify-center rounded-lg sm:relative",
         // Primary keeps its label beside the icon at every width, including 390px.
-        // Secondary actions stay the compact 44×44 icon button.
         intent === "primary" ? "w-auto min-w-11 gap-2 px-3" : "w-11",
+        action.showLabelOnLaptop && "lg:w-auto lg:min-w-11 lg:gap-2 lg:px-3",
         "transition-colors motion-reduce:transition-none",
         action.disabled
           ? "cursor-not-allowed bg-surface-3 text-ink-medium"
@@ -377,10 +379,13 @@ export function IconBarButton({
         aria-hidden
         strokeWidth={2}
       />
-      {intent === "primary" && (
+      {(intent === "primary" || action.showLabelOnLaptop) && (
         <span
           data-footer-label="true"
-          className="whitespace-nowrap text-sm font-semibold"
+          className={clsx(
+            "whitespace-nowrap text-sm font-semibold",
+            intent !== "primary" && "hidden lg:inline",
+          )}
         >
           {action.label}
         </span>

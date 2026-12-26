@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest"
 import { parseQuestionCsv } from "./csvQuestionParser"
 
 describe("csvQuestionParser Utility (Issue #479 / SDD #479)", () => {
+  it("reads German columns with one-based positions or the answer text", () => {
+    const result = parseQuestionCsv(
+      "Frage;Antwort 1;Antwort2;Antwort 3;Antwort 4;Richtig;Zeit\n" +
+      "Erste?;Eins;Zwei;Drei;Vier;2;25\n" +
+      "Zweite?;Eins;Zwei;;Vier;Vier;\n" +
+      "Dritte?;Eins;Zwei;;;0;",
+    )
+    expect(result.questions.map(({ correctAnswerIndex, timeLimitSeconds }) =>
+      [correctAnswerIndex, timeLimitSeconds])).toEqual([[1, 25], [2, 20]])
+    expect(result.errors).toEqual([expect.objectContaining({
+      code: "invalidCorrectAnswer", line: 4,
+    })])
+  })
   const validCsv = `question,answer1,answer2,answer3,answer4,correctIndex,timeLimit,type
 Was ist HTML?,Hypertext,Prototyp,Design,Datenbank,0,20,choice
 Wie viel ist 2+2?,3,4,,,1,15,choice`

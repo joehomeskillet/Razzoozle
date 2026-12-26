@@ -53,6 +53,11 @@
     "openButton": "From library"
   },
   "quizz": {
+    "withAi": "With AI",
+    "aiUnavailable": "AI has not been set up for quizzes yet.",
+    "aiNeedsAdmin": "An administrator needs to activate an AI provider first.",
+    "importErrors": "File errors",
+    "importMore": "More questions ({{count}})",
     "create": "Create Quiz",
     "delete": "Delete quiz",
     "deleteConfirm": "Are you sure you want to delete “{{name}}”? This action cannot be undone.",
@@ -62,7 +67,7 @@
     "export": "Export “{{name}}” as JSON",
     "exportMenu": "Export",
     "exported": "Quiz exported as JSON",
-    "import": "Import quiz from JSON or CSV",
+    "import": "Import",
     "none": "No quiz created yet",
     "notFound": "No quiz found",
     "pleaseCreate": "Please create a quiz first",
@@ -104,6 +109,7 @@
     "imported": "Quiz imported",
     "csv": {
       "title": "Check CSV import",
+      "instructions": "In correctIndex, the first filled answer is 0. With no time specified, questions get 20 seconds.",
       "ready_one": "{{count}} question will be imported.",
       "ready_other": "{{count}} questions will be imported.",
       "skipped_one": "{{count}} line will be skipped:",
@@ -111,10 +117,11 @@
       "line": "Line {{line}}",
       "confirm": "Import",
       "emptyFile": "The file is empty.",
-      "missingHeaders": "The columns question, answer1, answer2 and correctIndex are required.",
+      "missingHeaders": "Include question, answer1, answer2 and correctIndex, or Frage, Antwort 1, Antwort 2 and Richtig.",
       "unclosedQuote": "A quotation mark is never closed. Nothing was read from here on.",
       "textAfterQuote": "There is more text after a closing quotation mark.",
       "extraColumns": "This row has more fields than the header.",
+      "invalidCorrectAnswer": "Richtig needs a filled answer’s number starting at 1, or its text.",
       "invalidCorrectIndex": "Column correctIndex: the number of the correct answer, starting at 0. Only filled answers count.",
       "invalidField": "Invalid value in “{{field}}”.",
       "sampleFile": "Sample file"
@@ -1285,6 +1292,7 @@
     "selectedOfTotal": "{{selected}} of {{total}} selected"
   },
   "templates": {
+    "useTitle": "Create quiz from template",
     "categories": {
       "language": "Languages",
       "science": "Science",

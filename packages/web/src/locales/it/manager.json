@@ -33,6 +33,11 @@
     "openButton": "Dalla libreria"
   },
   "quizz": {
+    "withAi": "Con l’IA",
+    "aiUnavailable": "L’IA non è ancora configurata per i quiz.",
+    "aiNeedsAdmin": "Un amministratore deve prima attivare un fornitore di IA.",
+    "importErrors": "Errori nel file",
+    "importMore": "Altre domande ({{count}})",
     "create": "Crea quiz",
     "delete": "Elimina quiz",
     "deleteConfirm": "Sei sicuro di voler eliminare «{{name}}»? Questa azione non può essere annullata.",
@@ -42,7 +47,7 @@
     "export": "Esporta «{{name}}» come JSON",
     "exportMenu": "Esporta",
     "exported": "Quiz esportato come JSON",
-    "import": "Importa quiz da JSON o CSV",
+    "import": "Importa",
     "none": "Nessun quiz creato ancora",
     "notFound": "Nessun quiz trovato",
     "pleaseCreate": "Per favore crea prima un quiz",
@@ -84,6 +89,7 @@
     "imported": "Quiz importato",
     "csv": {
       "title": "Controlla importazione CSV",
+      "instructions": "In correctIndex, la prima risposta compilata è la 0. Se non indichi un tempo, ogni domanda dura 20 secondi.",
       "ready_one": "{{count}} domanda verrà importata.",
       "ready_other": "{{count}} domande verranno importate.",
       "skipped_one": "{{count}} riga verrà saltata:",
@@ -91,10 +97,11 @@
       "line": "Riga {{line}}",
       "confirm": "Importa",
       "emptyFile": "Il file è vuoto.",
-      "missingHeaders": "Servono le colonne question, answer1, answer2 e correctIndex.",
+      "missingHeaders": "Includi question, answer1, answer2 e correctIndex, oppure Frage, Antwort 1, Antwort 2 e Richtig.",
       "unclosedQuote": "Una virgoletta non viene chiusa. Da qui in poi non è stato letto nulla.",
       "textAfterQuote": "Dopo una virgoletta di chiusura c’è altro testo.",
       "extraColumns": "La riga contiene più campi dell’intestazione.",
+      "invalidCorrectAnswer": "Richtig deve contenere il numero di una risposta compilata a partire da 1, oppure il suo testo.",
       "invalidCorrectIndex": "Colonna correctIndex: numero della risposta corretta. La prima vale 0. Contano solo le risposte compilate.",
       "invalidField": "Valore non valido in «{{field}}».",
       "sampleFile": "File di esempio"
@@ -1285,6 +1292,7 @@
     "selectedOfTotal": "{{selected}} di {{total}} selezionati"
   },
   "templates": {
+    "useTitle": "Crea quiz dal modello",
     "categories": {
       "language": "Lingue",
       "science": "Scienze",

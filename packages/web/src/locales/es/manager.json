@@ -53,6 +53,11 @@
     "openButton": "De la biblioteca"
   },
   "quizz": {
+    "withAi": "Con IA",
+    "aiUnavailable": "Aún no se ha configurado la IA para los cuestionarios.",
+    "aiNeedsAdmin": "Un administrador debe activar primero un proveedor de IA.",
+    "importErrors": "Errores en el archivo",
+    "importMore": "Más preguntas ({{count}})",
     "create": "Crear cuestionario",
     "delete": "Eliminar cuestionario",
     "deleteConfirm": "¿Estás seguro de que quieres eliminar «{{name}}»? Esta acción no se puede deshacer.",
@@ -63,7 +68,7 @@
     "exportMenu": "Exportar",
     "exported": "Cuestionario exportado como JSON",
     "edit": "Editar «{{name}}»",
-    "import": "Importar cuestionario desde JSON o CSV",
+    "import": "Importar",
     "invalidJson": "Archivo JSON inválido o incompleto",
     "none": "Aún no se ha creado ningún cuestionario",
     "notFound": "No se encontró ningún cuestionario",
@@ -104,6 +109,7 @@
     "imported": "Cuestionario importado",
     "csv": {
       "title": "Revisar importación CSV",
+      "instructions": "En correctIndex, la primera respuesta completada es la 0. Sin tiempo indicado, se asignan 20 segundos por pregunta.",
       "ready_one": "Se importará {{count}} pregunta.",
       "ready_other": "Se importarán {{count}} preguntas.",
       "skipped_one": "Se omitirá {{count}} línea:",
@@ -111,10 +117,11 @@
       "line": "Línea {{line}}",
       "confirm": "Importar",
       "emptyFile": "El archivo está vacío.",
-      "missingHeaders": "Se necesitan las columnas question, answer1, answer2 y correctIndex.",
+      "missingHeaders": "Incluye question, answer1, answer2 y correctIndex, o Frage, Antwort 1, Antwort 2 y Richtig.",
       "unclosedQuote": "Hay unas comillas sin cerrar. No se ha leído nada a partir de aquí.",
       "textAfterQuote": "Hay más texto después de unas comillas de cierre.",
       "extraColumns": "La fila tiene más campos que la cabecera.",
+      "invalidCorrectAnswer": "Richtig debe contener el número de una respuesta completada a partir del 1, o su texto.",
       "invalidCorrectIndex": "Columna correctIndex: número de la respuesta correcta. La primera cuenta como 0. Solo se cuentan las respuestas rellenadas.",
       "invalidField": "Valor no válido en «{{field}}».",
       "sampleFile": "Archivo de ejemplo"
@@ -1285,6 +1292,7 @@
     "selectedOfTotal": "{{selected}} de {{total}} seleccionados"
   },
   "templates": {
+    "useTitle": "Crear cuestionario desde plantilla",
     "categories": {
       "language": "Idiomas",
       "science": "Ciencias",
