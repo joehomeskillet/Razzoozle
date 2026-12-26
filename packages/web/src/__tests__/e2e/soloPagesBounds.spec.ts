@@ -534,8 +534,10 @@ test.describe("recap layout", () => {
         await expect.soft(winner).toBeInViewport({ ratio: 1 })
         const area = (await recap.boundingBox())!
         const winnerBox = (await winner.boundingBox())!
-        const progress = (await recap.getByText("1 / 1", { exact: true }).boundingBox())!
-        expect.soft(winnerBox.y + winnerBox.height).toBeLessThanOrEqual(progress.y)
+        // A single card shows no counter, so the controls follow the winner.
+        await expect(recap.getByText("1 / 1", { exact: true })).toHaveCount(0)
+        const controls = (await recap.getByRole("button", { name: copy.recap.resume }).boundingBox())!
+        expect.soft(winnerBox.y + winnerBox.height).toBeLessThanOrEqual(controls.y)
         for (const control of [recap.getByRole("button", { name: copy.recap.resume }), next]) {
           const box = (await control.boundingBox())!
           expect.soft(box.height).toBeGreaterThanOrEqual(44)
