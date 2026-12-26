@@ -157,6 +157,30 @@ describe("backdrop while the theme loads", () => {
     expect(document.title).toBe("School")
   })
 
+  it("retries an unavailable solo design until it loads or the player leaves", async () => {
+    vi.useFakeTimers()
+    const unavailable = { ok: false, status: 503 }
+    soloTheme.mockResolvedValue(unavailable)
+      .mockResolvedValueOnce(unavailable)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ appTitle: "Map" }) })
+    pathname = "/quizz/abc/solo"
+    await act(async () => root.render(<App />))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+      await vi.dynamicImportSettled()
+    })
+    expect(soloTheme).toHaveBeenCalledTimes(2)
+    expect(document.title).toBe("Map")
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(soloTheme).toHaveBeenCalledTimes(2)
+    pathname = "/quizz/xyz/practice"
+    await act(async () => root.render(<App />))
+    pathname = "/manager"
+    await act(async () => root.render(<App />))
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(soloTheme).toHaveBeenCalledTimes(3)
+  })
+
   it("retries a timed-out theme request only while playing the same game", async () => {
     await open("/party/manager/a")
     vi.useFakeTimers()
