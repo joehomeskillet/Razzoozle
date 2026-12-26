@@ -803,6 +803,7 @@ pub async fn bulk_delete(
     }
 
     if !to_delete.is_empty() {
+        lock_account_dependents(&mut tx, &to_delete).await?;
         sqlx::query("DELETE FROM users WHERE id = ANY($1)")
             .bind(&to_delete)
             .execute(&mut *tx)
@@ -821,6 +822,58 @@ pub enum DeleteUserOutcome {
     Deleted,
     NotFound,
     LastActiveAdmin,
+}
+
+/// Foreign key actions can reach an assignment before its class. Lock the
+/// affected rows in the same order as the explicit class and assignment paths.
+async fn lock_account_dependents(
+    conn: &mut sqlx::PgConnection,
+    users: &[i64],
+) -> Result<(), sqlx::Error> {
+    let classes: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM classes WHERE owner_id = ANY($1) ORDER BY id FOR UPDATE",
+    )
+    .bind(users)
+    .fetch_all(&mut *conn)
+    .await?;
+    // Creation takes the quiz after the class and before the student.
+    sqlx::query("SELECT id FROM quizzes WHERE owner_id = ANY($1) ORDER BY id FOR NO KEY UPDATE")
+        .bind(users)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(
+        "SELECT id FROM assignments WHERE owner_id = ANY($1) OR class_id = ANY($2) \
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(users)
+    .bind(&classes)
+    .execute(&mut *conn)
+    .await?;
+    let students: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM students WHERE owner_id = ANY($1) OR class_id = ANY($2) \
+         OR id IN (SELECT student_id FROM class_students WHERE class_id = ANY($2)) \
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(users)
+    .bind(&classes)
+    .fetch_all(&mut *conn)
+    .await?;
+    sqlx::query(
+        "SELECT id FROM class_students WHERE class_id = ANY($1) OR student_id = ANY($2) \
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(&classes)
+    .bind(&students)
+    .execute(&mut *conn)
+    .await?;
+    for sql in [
+        "SELECT 1 FROM assignment_access WHERE student_id = ANY($1) \
+         ORDER BY assignment_id, student_id FOR UPDATE",
+        "SELECT id FROM assignment_attempts WHERE student_id = ANY($1) ORDER BY id FOR UPDATE",
+    ] {
+        sqlx::query(sql).bind(&students).execute(&mut *conn).await?;
+    }
+    Ok(())
 }
 
 /// Delete a user with the last-admin guard enforced INSIDE a single
@@ -876,6 +929,16 @@ pub async fn delete_user_guarded(
         // (changed concurrently — guard is moot) or more than one active
         // admin remains — safe to proceed.
     }
+
+    let locked = sqlx::query_scalar::<_, i64>("SELECT id FROM users WHERE id = $1 FOR UPDATE")
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if locked.is_none() {
+        tx.rollback().await?;
+        return Ok(DeleteUserOutcome::NotFound);
+    }
+    lock_account_dependents(&mut tx, &[user_id]).await?;
 
     // sessions.user_id -> users.id ON DELETE CASCADE (migration 007): deleting
     // the user row atomically removes their sessions in this same
