@@ -312,6 +312,7 @@
     "removeFromClassFailed": "无法将学生从班级中移除",
     "getStudentClassesFailed": "无法加载学生的班级",
     "listAllStudentsFailed": "无法加载学生列表",
+    "studentsFailed": "无法加载此班级的学生",
     "createStudentFailed": "无法创建学生",
     "invalidBirthdate": "出生日期无效",
     "studentPinFailed": "无法加载登录码",

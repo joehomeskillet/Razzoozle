@@ -4,7 +4,7 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -14,6 +14,7 @@ interface Class {
   createdAt: string
   studentCount?: number
   students?: Student[]
+  studentsError?: boolean
   ownerName?: string
   labelIds?: number[]
   active?: boolean
@@ -50,6 +51,8 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   const { t } = useTranslation()
 
   const [classes, setClasses] = useState<Class[]>([])
+  // class:error carries no class id. This is the roster request still in flight.
+  const rosterRequestRef = useRef<number | null>(null)
   const [allStudents, setAllStudents] = useState<AllStudent[]>([])
   const [search, setSearch] = useState("")
 
@@ -78,20 +81,26 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
 
   useEvent(EVENTS.CLASS.DATA, (data: Class[]) => {
     setClasses((prev) =>
-      data.map((c) => ({
-        ...c,
-        students: c.students ?? prev.find((p) => p.id === c.id)?.students ?? [],
-      })),
+      data.map((c) => {
+        const previous = prev.find((p) => p.id === c.id)
+        return {
+          ...c,
+          // The list has a count only. Keep a roster that already arrived.
+          students: c.students ?? previous?.students,
+          studentsError: previous?.studentsError,
+        }
+      }),
     )
   })
 
   useEvent(
     EVENTS.CLASS.STUDENTS_DATA,
     (data: { classId: number; students: Student[] }) => {
+      if (rosterRequestRef.current === data.classId) rosterRequestRef.current = null
       setClasses((prev) =>
         prev.map((c) =>
           c.id === data.classId
-            ? { ...c, students: data.students }
+            ? { ...c, students: data.students, studentsError: false }
             : c
         )
       )
@@ -133,24 +142,24 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
     EVENTS.CLASS.STUDENT_ADDED,
     (data: { id: number; displayName: string; firstName?: string | null; lastName?: string | null; classId: number }) => {
       setClasses((prev) =>
-        prev.map((c) =>
-          c.id === data.classId
-            ? {
-                ...c,
-                studentCount: (c.studentCount ?? (c.students ?? []).length) + 1,
-                students: [
-                  ...(c.students ?? []),
-                  {
-                    id: data.id,
-                    displayName: data.displayName,
-                    firstName: data.firstName,
-                    lastName: data.lastName,
-                    createdAt: new Date().toISOString(),
-                  },
-                ],
-              }
-            : c
-        )
+        prev.map((c) => {
+          if (c.id !== data.classId) return c
+          const student = {
+            id: data.id,
+            displayName: data.displayName,
+            firstName: data.firstName,
+            lastName: data.lastName,
+            createdAt: new Date().toISOString(),
+          }
+          if (c.students === undefined) {
+            return { ...c, studentCount: (c.studentCount ?? 0) + 1 }
+          }
+          return {
+            ...c,
+            studentCount: (c.studentCount ?? c.students.length) + 1,
+            students: [...c.students, student],
+          }
+        })
       )
       toast.success(t("manager:classes.studentAdded"))
     }
@@ -159,13 +168,14 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   useEvent(EVENTS.CLASS.STUDENT_REMOVED, (data: { studentId: number }) => {
     setClasses((prev) =>
       prev.map((c) => {
-        const hadStudent = (c.students ?? []).some((s) => s.id === data.studentId)
+        if (c.students === undefined) return c
+        const hadStudent = c.students.some((s) => s.id === data.studentId)
         return {
           ...c,
           studentCount: hadStudent
-            ? Math.max(0, (c.studentCount ?? (c.students ?? []).length) - 1)
+            ? Math.max(0, (c.studentCount ?? c.students.length) - 1)
             : c.studentCount,
-          students: (c.students ?? []).filter((s) => s.id !== data.studentId),
+          students: c.students.filter((s) => s.id !== data.studentId),
         }
       })
     )
@@ -180,16 +190,16 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
     (data: { studentId: number; classId: number }) => {
       setClasses((prev) =>
         prev.map((c) => {
-          if (c.id !== data.classId) {
+          if (c.id !== data.classId || c.students === undefined) {
             return c
           }
-          const hadStudent = (c.students ?? []).some((s) => s.id === data.studentId)
+          const hadStudent = c.students.some((s) => s.id === data.studentId)
           return {
             ...c,
             studentCount: hadStudent
-              ? Math.max(0, (c.studentCount ?? (c.students ?? []).length) - 1)
+              ? Math.max(0, (c.studentCount ?? c.students.length) - 1)
               : c.studentCount,
-            students: (c.students ?? []).filter((s) => s.id !== data.studentId),
+            students: c.students.filter((s) => s.id !== data.studentId),
           }
         }),
       )
@@ -216,18 +226,18 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
           if (c.id !== data.classId) {
             return c
           }
-          if (c.students === undefined) {
-            return { ...c, studentCount: (c.studentCount ?? 0) + 1 }
-          }
-          if (c.students.some((s) => s.id === data.studentId)) {
+          const roster = c.students
+          if (roster?.some((s) => s.id === data.studentId)) {
             return c
           }
+          // A move names one student. Record that student even while the rest
+          // of the roster is still unloaded, and keep the known count.
           const student = allStudents.find((s) => s.id === data.studentId)
           return {
             ...c,
-            studentCount: (c.studentCount ?? c.students.length) + 1,
+            studentCount: (c.studentCount ?? roster?.length ?? 0) + 1,
             students: [
-              ...c.students,
+              ...(roster ?? []),
               {
                 id: data.studentId,
                 displayName: student?.displayName ?? "",
@@ -255,7 +265,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
       setClasses((prev) =>
         prev.map((c) => ({
           ...c,
-          students: (c.students ?? []).map((s) =>
+          students: c.students?.map((s) =>
             s.id === data.id ? { ...s, ...changes } : s
           ),
         }))
@@ -303,6 +313,15 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   })
 
   useEvent(EVENTS.CLASS.ERROR, (message: string) => {
+    if (message === "errors:class.studentsFailed") {
+      const classId = rosterRequestRef.current
+      rosterRequestRef.current = null
+      if (classId !== null) {
+        setClasses((prev) =>
+          prev.map((c) => (c.id === classId ? { ...c, studentsError: true } : c)),
+        )
+      }
+    }
     toast.error(t(message))
     onFormSettled?.(undefined, message)
     if ([
@@ -322,6 +341,10 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   }, [isConnected, socket])
 
   const handleFetchStudents = useCallback((classId: number) => {
+    rosterRequestRef.current = classId
+    setClasses((prev) =>
+      prev.map((c) => (c.id === classId ? { ...c, studentsError: false } : c)),
+    )
     socket.emit(EVENTS.CLASS.GET_STUDENTS, classId)
   }, [socket])
 

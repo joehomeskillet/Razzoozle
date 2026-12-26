@@ -6,7 +6,7 @@ export const useMediaSelection = ({
   deleteMedia,
 }: {
   filtered: MediaMeta[]
-  deleteMedia: (ids: string[]) => void
+  deleteMedia: (ids: string[], onSettled?: (summary: { failed: number }) => void) => void
 }) => {
   // Multi-select state keyed by media id. `anchor` is the pivot for Shift+click
   // range selection (set on the last plain/ctrl click). Pattern mirrors
@@ -51,9 +51,13 @@ export const useMediaSelection = ({
 
   const handleBulkDelete = () => {
     const ids = filtered.filter((item) => selected.has(item.id)).map((item) => item.id)
-    if (ids.length > 0) deleteMedia(ids)
-    clearSelection()
-    setBulkDeleteOpen(false)
+    if (ids.length === 0) return
+    deleteMedia(ids, (summary) => {
+      if (summary.failed === 0) {
+        clearSelection()
+        setBulkDeleteOpen(false)
+      }
+    })
   }
 
   // Card click → toggle membership. Plain click toggles a single card; Shift

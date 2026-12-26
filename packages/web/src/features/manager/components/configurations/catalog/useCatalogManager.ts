@@ -30,6 +30,8 @@ type DeleteBatch = {
   ok: number
   failed: number
   error: string | null
+  okIds: string[]
+  bulk: boolean
 }
 
 type PendingSave = CatalogSaveRequest & {
@@ -70,6 +72,13 @@ export const useCatalogManager = () => {
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const deleteBatchRef = useRef<DeleteBatch | null>(null)
+  const selectionRef = useRef<{
+    clear: () => void
+    deselect: (ids: readonly string[]) => void
+  }>({
+    clear: () => {},
+    deselect: () => {},
+  })
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
     question: string
@@ -137,10 +146,15 @@ export const useCatalogManager = () => {
 
       if (batch.failed > 0) {
         toast.error(describeBatch(t, batch))
+        if (batch.bulk) selectionRef.current.deselect(batch.okIds)
       } else {
         toast.success(
           batch.ok === 1 ? t("manager:catalog.deleted") : describeBatch(t, batch),
         )
+        if (batch.bulk) {
+          selectionRef.current.clear()
+          setBulkDeleteOpen(false)
+        }
       }
 
       if (batch.ok > 0 && isConnected) {
@@ -238,9 +252,10 @@ export const useCatalogManager = () => {
         return false
       }
 
-      batch.pending.shift()
+      const finished = batch.pending.shift()
       if (error === undefined) {
         batch.ok += 1
+        if (finished !== undefined) batch.okIds.push(finished)
       } else {
         batch.failed += 1
         batch.error ??= error
@@ -371,6 +386,7 @@ export const useCatalogManager = () => {
     [filteredEntries],
   )
   const selection = useEntitySelection(selectableEntryIds)
+  selectionRef.current = selection
 
   const openAddModal = (event?: ClickEvent) => {
     setOpener(resetTriggerFromClick(event))
@@ -396,7 +412,7 @@ export const useCatalogManager = () => {
     settleSave()
   }, [settleSave])
 
-  const deleteEntries = (ids: string[]) => {
+  const deleteEntries = (ids: string[], bulk = false) => {
     if (deleteBatchRef.current || pendingSaveRef.current) return
 
     const allowed = ids.filter(
@@ -417,6 +433,8 @@ export const useCatalogManager = () => {
       ok: 0,
       failed: 0,
       error: null,
+      okIds: [],
+      bulk,
     }
     deleteBatchRef.current = batch
     setDeleting(true)
@@ -433,9 +451,7 @@ export const useCatalogManager = () => {
   }
 
   const handleBulkDelete = () => {
-    deleteEntries([...selection.selected])
-    selection.clear()
-    setBulkDeleteOpen(false)
+    deleteEntries([...selection.selected], true)
   }
 
   const handleLabelAssign = (entryId: string, labelIds: number[]) => {
