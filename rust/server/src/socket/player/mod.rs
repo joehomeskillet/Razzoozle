@@ -53,7 +53,9 @@ pub(super) fn broadcast_player_update(
     }
 
     if let Some(game_ref) = registry.get_game_by_id(game_id) {
-        emit_leaderboard(io_handle, game_id, &game_ref.lock().unwrap().players);
+        let game = game_ref.lock().unwrap();
+        emit_leaderboard(io_handle, game_id, &game.players);
+        super::display::broadcast_lobby_players(io_handle, &game);
     }
 }
 

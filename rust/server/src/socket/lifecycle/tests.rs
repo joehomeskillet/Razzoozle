@@ -21,6 +21,53 @@ async fn registered_game() -> (Arc<RwLock<GameRegistry>>, String, Arc<Mutex<Game
     (Arc::new(RwLock::new(registry)), id, game_ref)
 }
 
+/// Serve the real socket handlers on loopback for the WZ1 Playwright flow.
+#[tokio::test]
+#[ignore = "loopback fixture for the interactive browser test"]
+async fn round_recap_browser_fixture() {
+    use socketioxide::extract::{SocketRef, TryData};
+
+    let mut quiz = QuizFixture::load().unwrap();
+    quiz.questions.truncate(2);
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    registry.reload_quizzes(std::collections::HashMap::from([("learn".into(), quiz)]));
+    let registry = Arc::new(RwLock::new(registry));
+    let (layer, io) = SocketIo::builder().build_layer();
+    let handle = io.clone();
+    io.ns("/", move |socket: SocketRef, TryData(auth): TryData<serde_json::Value>| {
+        let auth = auth.unwrap_or_default();
+        let role = auth["role"].as_str().unwrap_or("player");
+        let ctx = crate::socket::HandlerCtx {
+            registry: registry.clone(),
+            io: handle.clone(),
+            client_id: format!("browser-{role}"),
+            db_pool: None,
+            session_token: (role == "host").then(|| crate::socket::p1_test_session(1, "user")),
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        };
+        crate::socket::register_all(&socket, &ctx);
+    });
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (done, mut done_rx) = tokio::sync::mpsc::channel(1);
+    let router = axum::Router::new()
+        .route("/fixture/done", axum::routing::post(move || async move {
+            done.send(()).await.ok();
+        }))
+        .layer(layer);
+    println!("WZ1_BROWSER_URL=http://{address}");
+    tokio::time::timeout(Duration::from_secs(180), async move {
+        axum::serve(listener, router)
+            .with_graceful_shutdown(async move { done_rx.recv().await; })
+            .await
+    })
+    .await
+    .expect("browser fixture timed out")
+    .unwrap();
+}
+
 #[tokio::test]
 async fn rf8_live_sequence_hides_item_ids() {
     use crate::socket::status_emit::tests::PollingSocketClient;
@@ -1149,80 +1196,79 @@ async fn wp958f_resume_answers_locked_then_resolution_order() {
     assert_eq!(g.flower_battle_effects.stage_of("blue"), 5);
 }
 
-/// WP #1366: With PER_ROUND_RECAP_ENABLED = false (default), the flow skips
-/// the SHOW_ROUND_RECAP phase and transitions directly from SHOW_RESULT
-/// (the reveal dwell) to SHOW_LEADERBOARD. This test verifies that the direct
-/// transition occurs by asserting the phase changes immediately after reveal
-/// completes, without an intermediate ShowRoundRecap state.
-/// To re-enable the per-round recap (for future testing or phased rollout),
-/// set const PER_ROUND_RECAP_ENABLED = true above and this test documents
-/// what the old path would have looked like.
 #[tokio::test(start_paused = true)]
-async fn per_round_recap_disabled_transitions_direct_to_leaderboard() {
-    let quiz = QuizFixture::load().expect("fixture quiz loads");
-    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
-    let mut quizzes = std::collections::HashMap::new();
-    quizzes.insert("test-quiz".to_string(), quiz);
-    registry.reload_quizzes(quizzes);
-    let (game_id, _invite_code, _host_token) = registry
-        .create_game(
-            "manager-socket".to_string(),
-            Some("test-quiz".to_string()),
-            "manager-client-1".to_string(),
-            None,
-            false,
-            serde_json::json!({"enabled": false, "clockSync": true}),
-            None,
-        )
-        .unwrap();
+async fn per_round_recap_respects_the_game_option_and_finishes_the_last_round() {
+    use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
 
-    let game_ref = registry.get_game_by_id(&game_id).unwrap();
-    {
-        let mut game = game_ref.lock().unwrap();
-        game.add_player(
-            "player-socket".to_string(),
-            "client-1".to_string(),
-            "Alice".to_string(),
-            None,
-        )
-        .unwrap();
-        game.engine.start().unwrap();
-        game.engine.show_question(0).unwrap();
-        game.engine.open_answers().unwrap();
-        // Fixture Q0 solutions:[1] — a lone correct answerer triggers the
-        // round's fastest_finger recap award, so temp_round_recap is
-        // non-empty after reveal.
-        game.engine
-            .record_answer("client-1", Some(1), None, None)
-            .unwrap();
-    }
+    for (enabled, classic, last) in [
+        (false, true, false),
+        (true, false, false),
+        (true, true, false),
+        (true, true, true),
+    ] {
+        let (registry, id, game_ref) = registered_game().await;
+        let (_layer, io) = SocketIo::builder().build_layer();
+        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+        let index = {
+            let mut game = game_ref.lock().unwrap();
+            game.selected_modes.round_recap = enabled.then_some(true);
+            if !classic {
+                game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+            }
+            let mut snapshot = game_to_snapshot(&game);
+            let mut restored = game_from_snapshot(&snapshot).unwrap();
+            assert_eq!(restored.selected_modes.round_recap == Some(true), enabled);
+            snapshot["selectedModes"].as_object_mut().unwrap().remove("roundRecap");
+            assert_ne!(game_from_snapshot(&snapshot).unwrap().selected_modes.round_recap, Some(true));
 
-    let (_layer, io) = SocketIo::builder().build_layer();
-    io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
-
-    // Real production reveal — populates game.temp_round_recap.
-    perform_reveal_and_broadcast(game_ref.clone(), game_id.clone(), io.clone(), false).await;
-
-    {
-        let game = game_ref.lock().unwrap();
-        // With PER_ROUND_RECAP_ENABLED = false, the engine must NOT be in
-        // ShowRoundRecap phase. The phase transitions directly from ShowResult
-        // (reveal) to the leaderboard phase. Since reveal keeps the phase at
-        // ShowResult and only the lifecycle advances it, we verify that the
-        // reveal is complete by checking the temp_round_recap is populated
-        // (awards were computed) and the engine is still in ShowResult.
-        assert!(
-            game.temp_round_recap
-                .as_ref()
-                .is_some_and(|r| !r.is_empty()),
-            "reveal should have populated non-empty awards (fastest_finger)"
-        );
-        assert_eq!(
-            game.engine.phase,
-            GamePhase::ShowResult,
-            "phase remains ShowResult; lifecycle will advance directly to leaderboard \
-             (skipping the old ShowRoundRecap phase via PER_ROUND_RECAP_ENABLED = false)"
-        );
+            restored.engine.quiz.questions.truncate(if last { 1 } else { 2 });
+            game.engine.quiz = restored.engine.quiz;
+            assert_eq!(game.engine.quiz.questions.len(), if last { 1 } else { 2 });
+            game.auto_mode = true;
+            game.add_player("player".into(), "client".into(), "Alice".into(), None).unwrap();
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            game.engine.record_answer("client", Some(1), None, None).unwrap();
+            game.engine.current_question_index
+        };
+        let reveal = perform_reveal_and_broadcast(game_ref.clone(), id.clone(), io.clone(), false).await;
+        let flow = {
+            let registry = registry.clone();
+            let game_ref = game_ref.clone();
+            let id = id.clone();
+            tokio::spawn(async move {
+                show_round_leaderboard(&io, &registry, &game_ref, &id, index, classic, reveal).await
+            })
+        };
+        tokio::task::yield_now().await;
+        tokio::time::advance(Duration::from_secs(RESULT_DWELL_SECS as u64)).await;
+        tokio::task::yield_now().await;
+        if enabled && classic {
+            {
+                let mut game = game_ref.lock().unwrap();
+                assert_eq!(game.engine.phase, GamePhase::ShowRoundRecap);
+                assert_eq!(game.manager_reconnect_status().0, "SHOW_ROUND_RECAP");
+                assert_eq!(game.display_join_status().0, "SHOW_ROUND_RECAP");
+                let (status, _) = game.player_reconnect_status_for("player");
+                assert_eq!(status, "SHOW_RESULT");
+                game.display_recap = Some((0, true));
+                game.pause_resume.notify_waiters();
+            }
+            tokio::task::yield_now().await;
+            tokio::time::advance(Duration::from_secs(20)).await;
+            {
+                let mut game = game_ref.lock().unwrap();
+                assert_eq!(game.engine.phase, GamePhase::ShowRoundRecap);
+                game.display_recap = Some((0, false));
+                game.pause_resume.notify_waiters();
+                if last {
+                    game.cooldown_abort.as_ref().unwrap().notify_one();
+                }
+            }
+        }
+        flow.await.unwrap();
+        assert_eq!(game_ref.lock().unwrap().engine.phase, if last { GamePhase::Finished } else { GamePhase::ShowLeaderboard });
     }
 }
 

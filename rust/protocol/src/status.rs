@@ -449,6 +449,9 @@ pub enum MatchMode {
 #[ts(export)]
 pub struct ShowRoundRecapData {
     pub round_recap: Vec<RoundRecapAward>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub round: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

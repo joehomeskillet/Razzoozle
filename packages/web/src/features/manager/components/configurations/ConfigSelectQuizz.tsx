@@ -5,12 +5,9 @@ import type {
 } from "@razzoozle/common/types/game/socket"
 import Button from "@razzoozle/web/components/Button"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
-import {
-  RadioGroup,
-  type RadioGroupOption,
-} from "@razzoozle/web/components/Radio"
+import { RadioGroup } from "@razzoozle/web/components/Radio"
 import Select from "@razzoozle/web/components/Select"
-import { ActionFooterCompact, LabelRow } from "@razzoozle/web/components/ui"
+import { ActionFooterCompact, LabelRow, ToggleField } from "@razzoozle/web/components/ui"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import {
   useEvent,
@@ -91,102 +88,6 @@ const EXPERIENCE_MODE_OPTIONS: readonly ExperienceModeOption[] = [
     requiresTeams: true,
   },
 ]
-
-export interface ExperienceModeSectionProps {
-  /** Parsed CSV allow-list (lowercase csvTokens) — parent computes it once. */
-  unlockedExperienceModes: ReadonlySet<string>
-  experienceMode: ExperienceModeKey
-  onExperienceModeChange: (next: ExperienceModeKey) => void
-}
-
-/**
- * Experience-mode RadioGroup + its own visibility gate (WP-EXP-05). Renders
- * `null` when no mode is unlocked. Extracted out of ConfigSelectQuizz's
- * `{selected && (...)}` panel (only mounts after a quiz-row click, which a
- * static SSR render can never simulate) so the "exactly 3 options" +
- * "hidden until unlocked" behavior stays independently testable.
- */
-export const ExperienceModeSection = ({
-  unlockedExperienceModes,
-  experienceMode,
-  onExperienceModeChange,
-}: ExperienceModeSectionProps) => {
-  const { t } = useTranslation()
-
-  const active = EXPERIENCE_MODE_OPTIONS.some((opt) =>
-    unlockedExperienceModes.has(opt.csvToken),
-  )
-
-  if (!active) {
-    return null
-  }
-
-  const selectedOption = EXPERIENCE_MODE_OPTIONS.find(
-    (opt) => opt.key === experienceMode,
-  )
-
-  const options: RadioGroupOption[] = EXPERIENCE_MODE_OPTIONS.map((opt) => {
-    const Icon = opt.icon
-    return {
-      value: opt.key,
-      disabled: !unlockedExperienceModes.has(opt.csvToken),
-      label: (
-        <span className="flex items-start gap-3">
-          <Icon
-            className="mt-0.5 size-5 shrink-0 text-[var(--ink-muted)]"
-            aria-hidden
-          />
-          <span className="flex flex-col gap-0.5">
-            <span className="text-sm font-medium text-[var(--ink)]">
-              {t(`manager:selectQuizz.experienceMode.options.${opt.key}.name`)}
-            </span>
-            <span className="text-xs font-normal text-[var(--ink-muted)]">
-              {t(
-                `manager:selectQuizz.experienceMode.options.${opt.key}.description`,
-              )}
-            </span>
-            <span className="text-xs font-normal text-[var(--ink-muted)]">
-              {t("manager:selectQuizz.experienceMode.devicesOnlyHint")}
-            </span>
-          </span>
-        </span>
-      ),
-    }
-  })
-
-  return (
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium text-[var(--ink)]">
-        {t("manager:selectQuizz.experienceMode.label")}
-      </legend>
-      <RadioGroup
-        name="experience-mode"
-        value={experienceMode}
-        onChange={(v) => onExperienceModeChange(v as ExperienceModeKey)}
-        options={options}
-        aria-label={t("manager:selectQuizz.experienceMode.label")}
-        data-testid="experience-mode-group"
-      />
-      {/* Vorschau-Platzhalter — layout slot only, no artwork (WP-EXP-05). */}
-      <div
-        role="group"
-        aria-label={t("manager:selectQuizz.experienceMode.previewPlaceholder")}
-        className="flex h-24 items-center justify-center rounded-[var(--radius-theme)] border border-dashed border-[var(--border-hairline)] bg-[var(--surface)]"
-        data-testid="experience-mode-preview"
-      >
-        <div
-          aria-hidden
-          className="flex items-center gap-2 text-[var(--ink-muted)]"
-        >
-          {selectedOption && <selectedOption.icon className="size-5" />}
-          <span className="text-xs">
-            {t("manager:selectQuizz.experienceMode.previewPlaceholder")}
-          </span>
-        </div>
-      </div>
-    </fieldset>
-  )
-}
 
 export const getPlayActionDisabledReasons = (
   selected: string | null,
@@ -340,6 +241,7 @@ const ConfigSelectQuizz = () => {
   const [klassenMode, setKlassenMode] = useState(false)
   const [classId, setClassId] = useState<string>("")
   const [endScreen, setEndScreen] = useState<string>("full")
+  const [roundRecap, setRoundRecap] = useState(false)
   const [participantCap, setParticipantCap] = useState<number | null>(null)
   const [experienceMode, setExperienceMode] =
     useState<ExperienceModeKey>("classic")
@@ -478,6 +380,7 @@ const ConfigSelectQuizz = () => {
       klassenMode,
       classId,
       endScreen,
+      roundRecap,
       participantCap,
       experienceMode,
     }),
@@ -488,6 +391,7 @@ const ConfigSelectQuizz = () => {
       klassenMode,
       classId,
       endScreen,
+      roundRecap,
       participantCap,
       experienceMode,
     ],
@@ -527,6 +431,7 @@ const ConfigSelectQuizz = () => {
       setKlassenMode,
       setClassId,
       setEndScreen,
+      setRoundRecap,
       setParticipantCap,
       setExperienceMode,
     })
@@ -600,6 +505,11 @@ const ConfigSelectQuizz = () => {
       }
     }
 
+    if (roundRecap && (!selectedModes.experienceMode || selectedModes.experienceMode === "classic")) {
+      selectedModes.roundRecap = true
+      hasCustomModes = true
+    }
+
     if (config.teamMode === true) {
       // E-13: pyramid_climb / flower_battle imply team play — force team
       // mode + assignment even when the standalone team toggle is off.
@@ -653,6 +563,7 @@ const ConfigSelectQuizz = () => {
     klassenMode,
     classId,
     endScreen,
+    roundRecap,
     participantCap,
     experienceModesActive,
     experienceMode,
@@ -906,6 +817,15 @@ const ConfigSelectQuizz = () => {
         </LabelRow>
       )}
 
+      <ToggleField
+        id="play-round-recap"
+        label={t("manager:selectQuizz.roundRecap")}
+        description={t("manager:selectQuizz.roundRecapClassicOnly")}
+        checked={draft.roundRecap && (!experienceModesActive || draft.experienceMode === "classic")}
+        disabled={footerControlsDisabled || (experienceModesActive && draft.experienceMode !== "classic")}
+        onChange={(checked) => setDraft((prev) => ({ ...prev, roundRecap: checked }))}
+      />
+
       <EndScreenModeField
         modes={endScreenModesList}
         value={draft.endScreen}
@@ -916,7 +836,6 @@ const ConfigSelectQuizz = () => {
       />
 
       <ParticipantCapSetting
-        variant="compact"
         value={draft.participantCap}
         onChange={(cap) =>
           setDraft((prev) => ({ ...prev, participantCap: cap }))

@@ -163,7 +163,6 @@ const Result = ({
     )
 
   // Hide round recap for players; only managers/presenters see the highlights
-  const showRoundRecap = audience !== "player"
 
   const answerUrl = useSoundUrl(firstCorrect ? "podiumFirst" : correct ? "results" : "boump")
   const playAnswer = useSfx(neutral ? undefined : answerUrl, firstCorrect ? 0.6 : correct ? 0.2 : 0.3)
@@ -514,7 +513,7 @@ const Result = ({
           />
         </div>
       )}
-      {showRoundRecap && <RoundRecapStrip awards={roundRecap ?? []} />}
+      {roundRecap && <RoundRecapStrip awards={roundRecap} />}
     </section>
   )
 }

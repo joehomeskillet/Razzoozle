@@ -36,7 +36,13 @@ pub(super) fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
                 // lobby_hard_remove=true (unlike transport disconnect, #83).
                 let result = {
                     let mut registry = registry.write().await;
-                    registry.mark_player_disconnected(&socket_id, true)
+                    let result = registry.mark_player_disconnected(&socket_id, true);
+                    if let Some((game_id, _, _, _, true)) = &result {
+                        if let Some(game) = registry.get_game_by_id(game_id) {
+                            crate::socket::display::broadcast_lobby_players(&io_handle, &game.lock().unwrap());
+                        }
+                    }
+                    result
                 };
 
                 if let Some((

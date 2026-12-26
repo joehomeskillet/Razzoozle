@@ -266,23 +266,12 @@
   },
   "satellite": {
     "title": "Schermo satellite",
-    "description": "Collega un Raspberry Pi o un PC con proiettore come schermo grande. Il satellite mostra la vista host (sala d’attesa, domande, risultati) sullo schermo grande, mentre tu controlli tutto il gioco dal telefono. Nessun laptop necessario.",
     "howto": "Apri questo indirizzo sul proiettore o scansiona il codice QR. Inserisci qui sotto il codice di associazione mostrato sullo schermo.",
     "codePlaceholder": "ABC123",
     "pair": "Abbina",
     "openHere": "Apri su questo dispositivo",
     "paired": "Schermo abbinato",
-    "step1": "Collega il Pi o il proiettore a internet. Apri lì l’indirizzo di questa console, ma sostituisci /manager e tutto ciò che segue con /display — lo schermo grande mostra allora un codice di abbinamento.",
-    "step3": "Il telefono resta il telecomando: avvio, avanti e modalità automatica si controllano da qui.",
-    "hint": "L’abbinamento funziona solo con una partita in corso — il codice richiede la partita attiva e la tua password da manager.",
-    "codeLabel": "Codice di abbinamento",
-    "step1Result": "Il grande schermo mostra quindi un codice di 6 cifre come «ABC123».",
-    "step2Enter": "Avvia una partita e tocca «Satellite» in alto nell’intestazione del gioco. Inserisci lì il codice mostrato sul grande schermo.",
-    "step2Result": "Tocca «Abbina» per testare la connessione. Se funziona, compare «Schermo abbinato».",
-    "troubleCode": "«Codice non valido o scaduto»: il codice è errato o troppo vecchio (è valido solo 5 minuti). Ricarica la pagina /display sul grande schermo — mostrerà un codice nuovo — e digitalo esattamente come appare.",
-    "troubleNotConnected": "«Schermo non connesso»: il proiettore o il Pi ha perso la connessione. Controlla che sia ancora online e ricarica la pagina /display. Su una rete propria un firewall può bloccarlo; in tal caso vanno aperte le porte per il server Razzoozle.",
-    "troubleGame": "«Partita non trovata» o «Password non valida»: l’abbinamento funziona solo finché la tua partita è in corso e sei connesso come conduttore. Riavvia la partita o accedi di nuovo, poi riprova subito.",
-    "troubleTitle": "Se l’abbinamento non funziona"
+    "codeLabel": "Codice di abbinamento"
   },
   "sim": {
     "button": "Bots (Sim)",
@@ -732,6 +721,8 @@
     }
   },
   "selectQuizz": {
+    "roundRecap": "Riepilogo dopo ogni turno",
+    "roundRecapClassicOnly": "Il riepilogo del turno è disponibile solo nella modalità classica.",
     "copySoloLink": "Copia link solo",
     "copyStudyLink": "Copia il link per studiare",
     "studyLinkHint": "Link per studiare: i bambini non vedono le soluzioni finché è aperto un compito con voto o è in corso una partita dal vivo.",
@@ -788,7 +779,6 @@
         }
       },
       "devicesOnlyHint": "Le domande appaiono solo sui dispositivi dei giocatori",
-      "previewPlaceholder": "Anteprima in arrivo",
       "teamsRequiredHint": "Questa modalità funziona meglio con almeno due squadre.",
       "skippedQuestions": "{{count}} domande non possono essere usate in questa modalità e verranno saltate",
       "lockedHint": "Bloccato. Un admin può attivare le modalità esperienza nella scheda Modalità."
@@ -1348,7 +1338,6 @@
   "cap": {
     "invalid": "Inserisci un numero intero da 1 a 200.",
     "title": "Limite di partecipanti",
-    "subtitle": "Numero massimo di giocatori simultanei nella sessione",
     "unlimited": "Illimitato",
     "custom": "Personalizzato"
   },

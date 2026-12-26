@@ -301,6 +301,8 @@
     "pause": "Pausa"
   },
   "roundRecap": {
+    "noAwards": "No hay premios en esta ronda.",
+    "complete": "Resumen terminado",
     "title": "Aspectos destacados de la ronda",
     "fastest_finger": "Dedo más rápido",
     "first_correct": "Primera respuesta correcta",
@@ -857,6 +859,8 @@
     "empty": "Sin preguntas"
   },
   "practice": {
+    "action": "Practicar",
+    "studyHint": "Al estudiar ves las soluciones. Al practicar respondes sin puntos ni clasificación.",
     "banner": "Práctica sin clasificación",
     "finished": "Práctica terminada",
     "notRanked": "Sin ranking — solo práctica"

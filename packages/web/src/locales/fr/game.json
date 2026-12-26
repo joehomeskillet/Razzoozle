@@ -295,6 +295,8 @@
     "pause": "Pause"
   },
   "roundRecap": {
+    "noAwards": "Aucune distinction pour cette manche.",
+    "complete": "Bilan terminé",
     "title": "Temps forts du tour",
     "fastest_finger": "Doigt le plus rapide",
     "first_correct": "Première bonne réponse",
@@ -857,6 +859,8 @@
     "empty": "Aucune question"
   },
   "practice": {
+    "action": "S’entraîner",
+    "studyHint": "En étudiant, tu vois les solutions. En t’entraînant, tu réponds sans points ni classement.",
     "banner": "Entraînement sans classement",
     "finished": "Entraînement terminé",
     "notRanked": "Non classé — entraînement seul"

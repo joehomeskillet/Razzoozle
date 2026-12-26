@@ -287,22 +287,11 @@
   "satellite": {
     "title": "Écran satellite",
     "codeLabel": "Code d'association",
-    "description": "Branche un Raspberry Pi ou un PC-vidéoprojecteur comme grand écran. Le satellite affiche la vue hôte (salle d’attente, questions, résultats) sur le grand écran, pendant que tu pilotes toute la partie depuis ton téléphone. Pas besoin d'ordinateur portable.",
     "howto": "Ouvre cette adresse sur le vidéoprojecteur ou scanne le code QR. Saisis ci-dessous le code de jumelage affiché à l’écran.",
     "codePlaceholder": "ABC123",
     "pair": "Associer",
     "openHere": "Ouvrir sur cet appareil",
-    "paired": "Écran associé",
-    "step1": "Connecte le Pi ou le vidéoprojecteur à internet. Ouvres-y l’adresse de cette console, mais remplace /manager et tout ce qui suit par /display — le grand écran affiche alors un code d’association.",
-    "step3": "Ton téléphone reste la télécommande : démarrer, suivant et le mode auto se pilotent d'ici.",
-    "hint": "L'association n'est possible qu'avec une partie en cours — le code a besoin de la partie active et de ton mot de passe manager.",
-    "step1Result": "Le grand écran affiche alors un code à 6 chiffres comme « ABC123 ».",
-    "step2Enter": "Lance une partie et touche « Satellite » en haut de l’en-tête du jeu. Saisis-y le code affiché sur le grand écran.",
-    "step2Result": "Touche « Associer » pour tester la connexion. Si ça marche, « Écran associé » apparaît.",
-    "troubleCode": "« Code invalide ou expiré » : le code est incorrect ou trop ancien (il n’est valable que 5 minutes). Recharge la page /display sur le grand écran — elle affiche alors un nouveau code — et saisis-le exactement comme indiqué.",
-    "troubleNotConnected": "« Écran non connecté » : le vidéoprojecteur ou le Pi a perdu la connexion. Vérifie qu’il est toujours en ligne et recharge la page /display. Sur ton propre réseau, un pare-feu peut bloquer ; il faut alors ouvrir les ports pour le serveur Razzoozle.",
-    "troubleGame": "« Partie introuvable » ou « Mot de passe invalide » : l’association ne fonctionne que tant que ta partie est en cours et que tu es connecté en tant qu’hôte. Relance la partie ou reconnecte-toi, puis réessaie aussitôt.",
-    "troubleTitle": "Si l’association ne fonctionne pas"
+    "paired": "Écran associé"
   },
   "sim": {
     "button": "Bots (Sim)",
@@ -732,6 +721,8 @@
     }
   },
   "selectQuizz": {
+    "roundRecap": "Bilan après chaque manche",
+    "roundRecapClassicOnly": "Le bilan de manche est réservé au jeu classique.",
     "copySoloLink": "Copier le lien solo",
     "copyStudyLink": "Copier le lien de révision",
     "studyLinkHint": "Lien de révision : les enfants ne voient pas les réponses tant qu’un devoir noté est ouvert ou qu’une partie est en cours.",
@@ -788,7 +779,6 @@
         }
       },
       "devicesOnlyHint": "Les questions n'apparaissent que sur les appareils des joueurs",
-      "previewPlaceholder": "Aperçu à venir",
       "teamsRequiredHint": "Ce mode fonctionne mieux avec au moins deux équipes.",
       "skippedQuestions": "{{count}} questions ne peuvent pas être utilisées dans ce mode et seront ignorées",
       "lockedHint": "Verrouillé. Un admin peut activer les modes d'expérience dans l'onglet Mode."
@@ -1348,7 +1338,6 @@
   "cap": {
     "invalid": "Saisis un nombre entier de 1 à 200.",
     "title": "Limite de participants",
-    "subtitle": "Nombre maximal de joueurs simultanés dans la session",
     "unlimited": "Illimité",
     "custom": "Personnalisé"
   },

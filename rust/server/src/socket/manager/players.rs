@@ -62,6 +62,7 @@ fn register_kick_player(socket: &SocketRef, ctx: HandlerCtx) {
                                 return Err(Refusal::Outdated);
                             }
                             if let Some(client_id) = remove_kicked_player(&mut game, &player_id) {
+                                crate::socket::display::broadcast_lobby_players(&ctx.io, &game);
                                 let bot_manager = game.bot_manager.clone();
                                 let cancel = if client_id.starts_with("bot-") {
                                     Some((bot_manager, client_id))
@@ -307,6 +308,7 @@ fn register_add_bots(socket: &SocketRef, ctx: HandlerCtx) {
                         }
 
                         // Broadcast TOTAL_PLAYERS once
+                        crate::socket::display::broadcast_lobby_players(&ctx.io, &game);
                         let total = game.players.len() as i32;
                         ctx.io.to(game_id.clone())
                             .emit(constants::game::TOTAL_PLAYERS, &total)

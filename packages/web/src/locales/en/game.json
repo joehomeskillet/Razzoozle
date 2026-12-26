@@ -301,6 +301,8 @@
     "pause": "Pause"
   },
   "roundRecap": {
+    "noAwards": "There are no awards this round.",
+    "complete": "Recap complete",
     "title": "Round Highlights",
     "fastest_finger": "Fastest Finger",
     "first_correct": "First Correct Answer",
@@ -857,6 +859,8 @@
     "empty": "No questions"
   },
   "practice": {
+    "action": "Practice",
+    "studyHint": "Study shows the solutions. In practice, you answer questions without points or rankings.",
     "banner": "Practice without rankings",
     "finished": "Practice complete",
     "notRanked": "Not ranked — practice only"
