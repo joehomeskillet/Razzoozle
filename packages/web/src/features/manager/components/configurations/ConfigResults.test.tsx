@@ -16,6 +16,8 @@ import {
 } from "./testHarness"
 
 const ui = vi.hoisted(() => ({
+  views: {} as Record<string, { active: boolean; onClick: () => void }>,
+  assignments: vi.fn(() => null),
   toggleAll: () => {},
   toggleRow: {} as Record<string, () => void>,
   openBulk: () => {},
@@ -41,7 +43,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (awa
 vi.mock("react-i18next", async () => (await import("./testHarness")).i18n)
 vi.mock("react-hot-toast", async () => ({ default: (await import("./testHarness")).toast }))
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
-  useConfig: () => ({ results: ui.results }),
+  useConfig: () => ({ results: ui.results, klassenEnabled: false }),
 }))
 vi.mock("@razzoozle/web/features/manager/contexts/select-console-tab", () => ({
   useSelectConsoleTab: () => ui.selectConsoleTab,
@@ -70,7 +72,16 @@ vi.mock("@razzoozle/web/components/Button", () => ({
   },
 }))
 vi.mock("@razzoozle/web/components/DateInput", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({
+  default: ({ action }: { action: ReactNode }) => action,
+}))
+vi.mock("@razzoozle/web/components/manager/FilterPill", () => ({
+  default: (props: { children: string; active: boolean; onClick: () => void }) => {
+    ui.views[props.children] = props
+    return null
+  },
+}))
+vi.mock("./assignments/AssignmentList", () => ({ default: ui.assignments }))
 vi.mock("@razzoozle/web/features/manager/components/ResultModal", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/console", () => ({
   EmptyState: (props: { action?: { label: string; onClick: () => void } }) => {
@@ -109,6 +120,18 @@ beforeEach(() => {
   return mount(<ConfigResults />)
 })
 afterEach(resetHarness)
+
+it("switches to assignments with class management off and keeps game selection on return", async () => {
+  expect(ui.views["manager:assignments.gamesTab"]?.active).toBe(true)
+  expect(ui.assignments).not.toHaveBeenCalled()
+  await act(async () => ui.toggleRow["Quiz 1"]())
+  await act(async () => ui.views["manager:assignments.listTitle"].onClick())
+  expect(ui.assignments).toHaveBeenCalled()
+  expect(ui.views["manager:assignments.listTitle"].active).toBe(true)
+  await act(async () => ui.views["manager:assignments.gamesTab"].onClick())
+  await act(async () => ui.openBulk())
+  expect(renderToStaticMarkup(ui.description)).toContain("Quiz 1")
+})
 
 it("routes from the empty state to the play tab", async () => {
   await unmount()
