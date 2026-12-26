@@ -186,14 +186,7 @@ const ConfigSchueler = () => {
     </div>
   )
 
-  const deleteBulkDescription = (
-    <div className="space-y-2 text-sm">
-      <p>{namePreview}</p>
-      <p className="text-xs text-ink-subtle">
-        {t("manager:schueler.deleteImpactNote")}
-      </p>
-    </div>
-  )
+  const deleteImpact = t("manager:schueler.deleteImpactNote")
 
   const handleBulkActivate = () => {
     handleBulkSetStudentActive(Array.from(selection.selected), true)
@@ -418,9 +411,9 @@ const ConfigSchueler = () => {
           }
         }}
         title={t("manager:schueler.deleteTitle")}
-        description={t("manager:schueler.deleteConfirm", {
+        description={`${t("manager:schueler.deleteConfirm", {
           name: pendingDeleteStudent?.displayName ?? "",
-        })}
+        })}\n${deleteImpact}`}
         confirmLabel={t("common:delete")}
         onConfirm={handleDeleteStudent}
       />
@@ -496,7 +489,7 @@ const ConfigSchueler = () => {
         title={t("manager:schueler.bulkConfirmTitleDelete", {
           count: selection.selected.size,
         })}
-        description={deleteBulkDescription}
+        description={`${namePreview}\n${deleteImpact}`}
         confirmLabel={t("common:delete")}
         confirmDisabled={bulkActionsDisabled}
         onConfirm={handleBulkDelete}

@@ -1,60 +1,65 @@
 import type { QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
+import type { Question } from "@razzoozle/common/types/game"
 import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/constants"
 import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
+import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 
 interface Props {
   question: QuestionWithId
 }
 
+/** The solution in one line. Where the answers are out of view, their letters say nothing. */
+export const solutionLine = (question: Question, t: TFunction<"quizz">, letters = false) => {
+  const { type = "choice", answers = [], solutions = [], hotspots = [] } = question
+  switch (type) {
+    case "choice":
+    case "multiple-select": {
+      const label = answers.flatMap((answer, i) =>
+        answer.trim() && solutions.includes(i) ? [letters ? ANSWERS_LABELS[i] : answer] : [],
+      ).join(", ")
+      return label && letters ? t("quizz:editor.correctLabels", { label }) : label
+    }
+    case "boolean":
+      return answers[solutions[0]]?.trim()
+    case "slider":
+      return question.correct != null ? `${question.correct} ${question.unit ?? ""}`.trim() : ""
+    case "mathematik":
+      return question.correct != null
+        ? `${question.correct}${question.tolerance ? ` ± ${question.tolerance}` : ""}`
+        : ""
+    case "type-answer":
+      return question.acceptedAnswers?.find((answer) => answer.trim())
+    case "sequencing":
+      return question.correctOrder?.map((id) => question.items?.find((item) => item.id === id)?.label).join(", ")
+    case "sentence-builder":
+      return question.chunks?.join(" ")
+    case "matching":
+      return question.leftItems?.map((item) => item.options[item.correctIndex]).filter(Boolean).join(", ")
+    case "fill-blank":
+      return question.slots?.map((slot) => slot.options[slot.correctIndex]).filter(Boolean).join(", ")
+    case "wortarten":
+      return solutions.flatMap((i, position) =>
+        question.disabledTokens?.includes(position) ? [] : [question.posSet?.[i]],
+      ).filter(Boolean).join(", ")
+    case "drop-pin":
+      return t("quizz:preview.zoneCount", { count: hotspots.length })
+    case "poll":
+      return `${answers.filter((a) => a.trim()).length}${t("quizz:answersCountSuffix")}`
+    default:
+      return answers.find((answer) => answer.trim())
+  }
+}
+
 /** Compact answer key, using the editor's original slots even while some are empty. */
 export default function QuestionPreview({ question }: Props) {
   const { t } = useTranslation("quizz")
-  const { type = "choice", answers = [], solutions = [], media, hotspots = [] } = question
-  const detail = () => {
-    switch (type) {
-      case "choice":
-      case "multiple-select": {
-        const label = answers.flatMap((answer, i) =>
-          answer.trim() && solutions.includes(i) ? [ANSWERS_LABELS[i]] : [],
-        ).join(", ")
-        return label && t("quizz:editor.correctLabels", { label })
-      }
-      case "boolean":
-        return answers[solutions[0]]?.trim()
-      case "slider":
-        return question.correct != null ? `${question.correct} ${question.unit ?? ""}`.trim() : ""
-      case "mathematik":
-        return question.correct != null
-          ? `${question.correct}${question.tolerance ? ` ± ${question.tolerance}` : ""}`
-          : ""
-      case "type-answer":
-        return question.acceptedAnswers?.find((answer) => answer.trim())
-      case "sequencing":
-        return question.correctOrder?.map((id) => question.items?.find((item) => item.id === id)?.label).join(", ")
-      case "sentence-builder":
-        return question.chunks?.join(" ")
-      case "matching":
-        return question.leftItems?.map((item) => item.options[item.correctIndex]).filter(Boolean).join(", ")
-      case "fill-blank":
-        return question.slots?.map((slot) => slot.options[slot.correctIndex]).filter(Boolean).join(", ")
-      case "wortarten":
-        return solutions.flatMap((i, position) =>
-          question.disabledTokens?.includes(position) ? [] : [question.posSet?.[i]],
-        ).filter(Boolean).join(", ")
-      case "drop-pin":
-        return t("quizz:preview.zoneCount", { count: hotspots.length })
-      case "poll":
-        return `${answers.filter((a) => a.trim()).length}${t("quizz:answersCountSuffix")}`
-      default:
-        return answers.find((answer) => answer.trim())
-    }
-  }
+  const { type = "choice", media, hotspots = [] } = question
   const points = isUnscoredQuestionType(type) ? "" : question.practice
     ? t("quizz:question.config.pointsNone")
     : question.bonus ? t("quizz:question.config.pointsDouble") : ""
-  const answer = detail()
+  const answer = solutionLine(question, t, true)
   const summary = [
     t(TYPE_META_BY_ID[type]?.labelKey ?? "quizz:type.unknown"),
     t("game:recap.myCard.seconds", { value: question.time }),

@@ -4,6 +4,9 @@ export type GameAudience = "player" | "presenter" | "display"
 
 export const GameAudienceContext: Context<GameAudience> = createContext<GameAudience>("player")
 
+/** Whether the host's auto mode is on. A countdown to the next screen only makes sense then. */
+export const AutoModeContext: Context<boolean> = createContext(true)
+
 export const StickyActionsContext: Context<(active: boolean) => void> = createContext<(active: boolean) => void>(() => {})
 
 export function useStickyActions(active: boolean): void {

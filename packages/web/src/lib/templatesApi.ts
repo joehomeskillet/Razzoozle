@@ -9,6 +9,7 @@ export type TemplateMeta = {
   description: string
   tags: string[]
   questionCount: number
+  revision?: string
 }
 
 /** Full template with questions, returned by GET /api/templates/:id */
@@ -29,6 +30,9 @@ export type TemplateWriteBody = {
 export type TemplateCreateBody = TemplateWriteBody & {
   fromQuizId?: string
 }
+
+// The editor sends the revision it loaded in this tab, including on repeat saves.
+const revisions = new Map<string, string>()
 
 /** Error thrown by template REST calls, preserving backend `errors:*` i18n keys. */
 export class TemplateApiError extends Error {
@@ -72,7 +76,9 @@ const throwTemplateApiError = async (
  * GET /api/templates
  */
 export const listTemplates = async (): Promise<(TemplateMeta & { canUse: boolean })[]> => {
-  const response = await fetchWithAuth("/api/templates")
+  const response = await fetchWithAuth("/api/templates", {
+    headers: { "X-Template-Revisions": "1" },
+  })
   if (!response.ok) {
     await throwTemplateApiError(response, "Failed to list templates")
   }
@@ -84,11 +90,15 @@ export const listTemplates = async (): Promise<(TemplateMeta & { canUse: boolean
  * GET /api/templates/:id
  */
 export const getTemplate = async (id: string): Promise<TemplateFull> => {
-  const response = await fetchWithAuth(`/api/templates/${encodeURIComponent(id)}`)
+  const response = await fetchWithAuth(`/api/templates/${encodeURIComponent(id)}`, { cache: "no-store" })
   if (!response.ok) {
     await throwTemplateApiError(response, "Failed to get template")
   }
-  return response.json()
+  const template: TemplateFull = await response.json()
+  const revision = response.headers.get("ETag")
+  if (revision) revisions.set(id, revision)
+  else revisions.delete(id)
+  return template
 }
 
 /**
@@ -116,15 +126,18 @@ export const createTemplate = async (
 export const updateTemplate = async (
   id: string,
   body: TemplateWriteBody,
+  revision = revisions.get(id),
 ): Promise<TemplateFull> => {
   const response = await fetchWithAuth(`/api/templates/${encodeURIComponent(id)}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(revision && { "If-Match": revision }) },
     body: JSON.stringify(body),
   })
   if (!response.ok) {
     await throwTemplateApiError(response, "Failed to update template")
   }
+  const savedRevision = response.headers.get("ETag")
+  if (savedRevision && revisions.get(id) === revision) revisions.set(id, savedRevision)
   return response.json()
 }
 
@@ -139,6 +152,7 @@ export const deleteTemplate = async (id: string): Promise<void> => {
   if (!response.ok) {
     await throwTemplateApiError(response, "Failed to delete template")
   }
+  revisions.delete(id)
 }
 
 /**

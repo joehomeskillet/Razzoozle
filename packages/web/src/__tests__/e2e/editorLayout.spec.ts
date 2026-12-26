@@ -935,6 +935,118 @@ test("question rail restores the previous type", async ({ page }) => {
   await expect(page.getByTestId("answer-input-1")).toHaveValue("Bern")
 })
 
+for (const action of ["Frage löschen", "Frage duplizieren"]) {
+  test(`question rail opens a card with one click after: ${action}`, async ({ page }) => {
+    await openFixture(page, laptop, "renderShell", { subject: "Rund um die Schweiz", questions: deck })
+    await slides(page).nth(3).click()
+    await slides(page).nth(3).locator("..").getByRole("button", { name: action }).click()
+    if (action === "Frage löschen") await page.getByRole("alertdialog").getByRole("button", { name: "Löschen" }).click()
+    await expect(page.getByRole("alertdialog")).toHaveCount(0)
+    await expect(page.locator('[id^="slide-"][aria-current="true"]')).toBeFocused()
+
+    const next = slides(page).filter({ hasText: "Turm" })
+    const target = await box(next)
+    await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2)
+    await expect(next).toHaveAttribute("aria-current", "true")
+  })
+}
+
+const questionText = (page: Page) => page.getByRole("textbox", { name: "Frage", exact: true })
+const chooseType = async (page: Page, type: string) => {
+  await page.getByTestId("question-type-trigger").click()
+  await page.getByTestId(`question-type-option-${type}`).click()
+}
+
+test("a new question goes from its type to the text and on to the solution", async ({ page }) => {
+  await openFixture(page, laptop, "renderShell", { subject: TITLE, questions: [{ ...choice, question: "", answers: ["", ""], solutions: [] }] })
+  await chooseType(page, "type-answer")
+  await expect(questionText(page)).toBeFocused()
+  await expect(page.getByRole("button", { name: "Rückgängig" })).toHaveCount(0)
+  await page.keyboard.type("Hauptstadt der Schweiz?")
+  await page.keyboard.press("Enter")
+  await page.keyboard.type("Bern")
+  await expect(slides(page).first()).toContainText("Bern")
+})
+
+test("a decimal comma counts in the maths fields", async ({ page }) => {
+  await openFixture(page, laptop, "renderShell", { subject: TITLE, questions: [{
+    ...choice, type: "mathematik", answers: undefined, solutions: undefined, tolerance: 0, decimals: 2,
+  }] })
+  for (const [field, typed, shown] of [["mathe-correct", "-0,75", "-0.75"], ["mathe-tolerance", "0,1", "0.1"]] as const) {
+    await page.getByTestId(field).click()
+    await page.keyboard.press("ControlOrMeta+a")
+    await page.keyboard.type(typed)
+    await expect(page.getByTestId(field)).toHaveValue(shown)
+  }
+  await expect(slides(page).first()).toContainText("-0.75 ± 0.1")
+})
+
+const answerTime = (page: Page) => page.locator('aside input[type=number][max="120"]')
+
+test("the wheel scrolls and leaves numbers as they are", async ({ page }) => {
+  await openFixture(page, laptop, "renderShell", { subject: TITLE, questions: [{ ...slider, step: 1 }] })
+  const fields = page.locator("input[type=number]")
+  await expect(fields).toHaveCount(6)
+  for (const field of await fields.all()) {
+    const before = await field.inputValue()
+    await field.click()
+    await expect(field).toBeFocused()
+    await page.mouse.wheel(0, 120)
+    await page.mouse.wheel(0, 120)
+    await expect(field).toHaveValue(before)
+    await expect(field).toBeFocused()
+  }
+  // Leaving the field would turn a value that is still wrong into the maximum.
+  const seconds = answerTime(page)
+  await seconds.click()
+  await page.keyboard.press("ControlOrMeta+a")
+  await page.keyboard.type("999")
+  await page.mouse.wheel(0, 120)
+  await page.mouse.wheel(0, 120)
+  await expect(seconds).toHaveValue("999")
+  await expect(seconds).toBeFocused()
+  await page.keyboard.press("Backspace")
+  await expect(seconds).toHaveValue("99")
+})
+
+test("the page scrolls under a focused number field", async ({ page }) => {
+  await openFixture(page, { width: 390, height: 500 }, "renderShell", { subject: TITLE, questions: [{ ...slider, step: 1 }] })
+  const seconds = answerTime(page)
+  await seconds.click()
+  const { y } = await box(seconds)
+  await page.mouse.wheel(0, -120)
+  await expect.poll(async () => (await box(seconds)).y).toBeGreaterThan(y + 50)
+  await expect(seconds).toHaveValue(String(slider.time))
+  await expect(seconds).toBeFocused()
+})
+
+for (const [type, add, field] of [
+  ["choice", "Antwort hinzufügen", "answer-input-2"],
+  ["type-answer", "Weitere Schreibweise", null],
+  ["sentence-builder", "Baustein hinzufügen", null],
+  ["fill-blank", "Lücke hinzufügen", "fillblank-segment-1"],
+  ["matching", "Paar hinzufügen", "matching-label-1"],
+  ["vokabelliste", "Zeile hinzufügen", null],
+] as const) {
+  test(`the cursor lands in the new field of ${type}`, async ({ page }) => {
+    const pair = { options: ["wau", "miau"], correctIndex: 0 }
+    await openFixture(page, laptop, "renderShell", { subject: TITLE, questions: [{
+      ...choice, type, answers: type === "choice" ? ["A", "B"] : undefined, solutions: type === "choice" ? [0] : undefined,
+      acceptedAnswers: ["Bern"], chunks: ["Der Hund", "bellt"], segments: ["Der Hund macht", ""], slots: [pair],
+      leftItems: [{ label: "Hund", ...pair }],
+      vokabel: { direction: "word-to-translation", rows: [{ word: "Hund", translation: "dog" }] },
+    }] })
+    const inputs = page.locator("[data-editor-fields] input:not([type=radio])")
+    const count = await inputs.count()
+    await page.getByRole("button", { name: add, exact: true }).last().click()
+    expect(await inputs.count()).toBeGreaterThan(count)
+    const focused = field ? page.getByTestId(field) : page.locator("input:focus")
+    await expect(focused).toBeFocused()
+    await expect(focused).toHaveValue("")
+    if (type === "matching") await expect(page.getByTestId("matching-item-1-opt-1")).toHaveValue("miau")
+  })
+}
+
 test("question rail test play dialog", async ({ page }) => {
   await openFixture(page, laptop, "renderShell", { subject: "Schweiz", questions: deck })
   await quizTitle(page).fill("Rund um die Schweiz")
@@ -1589,6 +1701,27 @@ for (const { name, question, message, field, fix } of fieldCases) {
     })
   }
 }
+
+test("saving a pair without a right option turns the note at its options into the message", async ({ page }) => {
+  await openFixture(page, { width: 390, height: 844 }, "renderShell", { subject: TITLE, questions: [{ ...base, type: "matching", leftItems: [
+    { label: "Hund", options: ["Welpe", "Kätzchen"], correctIndex: 0 },
+    { label: "Katze", options: ["Welpe", "Kätzchen"], correctIndex: -1 },
+  ] }] })
+  await saveButton(page).click()
+  const option = page.getByTestId("matching-item-1-correct-0")
+  await expect(option).toBeFocused()
+  await expect(option).toHaveAccessibleDescription("Markiere eine Antwort als richtig.")
+  // Each pair has its note, and none stands above the question as well.
+  const notes = page.getByText("Markiere eine Antwort als richtig.").filter({ visible: true })
+  await expect(notes).toHaveCount(2)
+  const color = (index: number) => notes.nth(index).evaluate((el) => getComputedStyle(el).color)
+  await expect.poll(() => color(1)).not.toBe(await color(0))
+  await expect(notes.nth(1)).toBeInViewport({ ratio: 1 })
+  await shoot(page, "field-missing-pair-option-390x844")
+
+  await page.getByTestId("matching-item-1-correct-1").check()
+  await expect.poll(() => color(1)).toBe(await color(0))
+})
 
 // Hidden labels made the whole editor scrollable, and moving to the mistake took the header along.
 for (const viewport of [{ width: 1366, height: 768 }, { width: 1280, height: 720 }, { width: 1024, height: 768 }]) {

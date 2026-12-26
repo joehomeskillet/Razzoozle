@@ -217,7 +217,7 @@ A link that looks like a button stays a link and takes its classes from `buttonC
 - Body and headings use Rubik Variable (`--font-display`). Preload only Latin. Local Arial and Roboto use adjusted metrics, followed by CJK system fonts.
 - Use 400 for body text, 500 for labels, 600 for buttons and card headings, 700 for titles, questions and scores, 800 for PINs, final scores and awards. Reserve uppercase for console group headings.
 - Counters, scores, timers, ranks and PINs use `tabular-nums`. Rubik lacks a slashed zero. Use `wrap-anywhere hyphens-auto text-balance` on questions and titles. Keep PINs together.
-- Host and projector text uses `text-stage-title` (2.5–6rem at 6vh, line height 1.2), `text-stage-value` (1.5–2.5rem at 3vh) and `text-stage-label` (1–1.75rem at 2.2vh). Nothing but the toolbar is smaller than 2.2 % of the screen height. Titles share `STAGE_TITLE`; beside a picture the question shrinks to 4.8vh before an answer leaves the screen. Keep the toolbar compact.
+- Host and projector text uses `text-stage-title` (2.5–6rem at 6vh, line height 1.2), `text-stage-value` (1.5–2.5rem at 3vh) and `text-stage-label` (1–1.75rem at 2.2vh). Nothing but the toolbar is smaller than 2.2 % of the screen height. Titles share `STAGE_TITLE`; beside a picture or beyond 100 characters the question shrinks to 4.8vh, beyond 180, 300 and 450 further down to `text-stage-label`, before an answer leaves the screen (`stageQuestionSize`). A hard line break counts as a whole line. In the reveal the bars give up height next. Keep the toolbar compact.
 - Components combining classes import `twMerge` from `@razzoozle/web/utils/twMerge` so theme radii, stage type sizes and flat shadows replace their defaults.
 
 ---
@@ -695,6 +695,12 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 ### Recaps
 
 - Below `md`, the compact award card scrolls independently of the progress and controls. Keep the opaque control row below the card and its buttons at least 44 px tall. This applies to the shared result, podium and round recap.
+
+### Podium, Standings and Pause
+
+- **Podium with teams.** From `lg` the team ranking stands beside the podium, above the player ranking where there is one, so medals and points stay in view. Phones keep the teams on top.
+- **Overall standings.** Nobody scrolls the projector: its rows shrink to one line of text before players are left out. 30 fit from 960×540, 36 from 1366×657. The list measures how many rows it shows whole, and the last line says how many follow. The host scrolls instead.
+- **Pause.** The host resumes on the paused screen itself, in classic games as in the three worlds. Projector and phones show the notice without a button.
 
 ### Token Set (Stage Only)
 

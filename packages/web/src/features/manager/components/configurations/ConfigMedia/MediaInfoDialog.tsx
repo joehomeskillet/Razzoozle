@@ -45,6 +45,15 @@ export const formatSize = (bytes: number) => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+const usageLabels = {
+  assignment: "manager:assignments.listTitle",
+  result: "manager:tabs.results",
+  catalog: "manager:tabs.catalog",
+  submission: "manager:tabs.submissions",
+  design: "manager:tabs.design",
+  revision: "manager:media.usage.revision",
+} as const
+
 interface MediaInfoDialogProps {
   item: MediaMeta
   open?: boolean
@@ -60,6 +69,10 @@ const MediaInfoDialog = ({
   onCloseAutoFocus,
 }: MediaInfoDialogProps) => {
   const { t, i18n } = useTranslation()
+  const usage: (NonNullable<MediaMeta["usage"]>[number] & {
+    kind?: keyof typeof usageLabels | "restricted"
+  })[] = item.usage ?? []
+  const restricted = usage.filter((entry) => entry.kind === "restricted").length
   const { socket } = useSocket()
   const config = useConfig()
   const { labels } = useLabelManager()
@@ -204,16 +217,25 @@ const MediaInfoDialog = ({
             <p className={fieldLabel}>
               {t("manager:media.usage.heading")}
             </p>
-            {item.usage && item.usage.length > 0 ? (
+            {usage.length > 0 ? (
               <div className="max-h-48 overflow-y-auto space-y-1">
-                {item.usage.map((entry, idx) => (
+                {usage.map((entry, idx) => entry.kind === "restricted" ? null : (
                   <div key={idx} className="text-xs text-ink-muted">
-                    <span className="font-medium text-ink">{entry.quizTitle}</span>
-                    {" — "}
-                    {t("manager:media.usage.questionLabel", { index: entry.questionIndex + 1,
-                      label: entry.questionLabel })}
+                    <span className="font-medium text-ink">
+                      {[entry.kind && t(usageLabels[entry.kind]), entry.quizTitle].filter(Boolean).join(" · ")}
+                    </span>
+                    {entry.kind !== "design" && entry.kind !== "revision" && (
+                      <> — {t("manager:media.usage.questionLabel", {
+                        index: entry.questionIndex + 1, label: entry.questionLabel,
+                      })}</>
+                    )}
                   </div>
                 ))}
+                {restricted > 0 && (
+                  <p className="text-xs text-ink-muted">
+                    {t("manager:media.usage.restricted", { count: restricted })}
+                  </p>
+                )}
               </div>
             ) : (
               <p className="text-xs text-ink-muted">

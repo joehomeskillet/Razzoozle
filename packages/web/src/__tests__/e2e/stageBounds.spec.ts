@@ -4152,3 +4152,72 @@ test.describe("FX5 phone solo layout & focus ring checks", () => {
     })
   }
 })
+
+const LONG_QUESTION = "Welche der folgenden Aussagen über die Entstehung der Alpen und über die Gletscher der letzten Eiszeit im Schweizer Mittelland trifft nach allem, was wir in den letzten drei Wochen besprochen haben, am ehesten zu?"
+const LONG_ANSWERS = [
+  "Zwei Erdplatten drückten gegeneinander und falteten das Gestein.",
+  "Gletscher haben den Schutt aus dem Norden zu Bergen aufgeschüttet.",
+  "Erloschene Vulkane wurden vom Rhein und von der Rhone abgetragen.",
+  "Der Wind hat über Jahrtausende Sand aus der Sahara herangetragen.",
+]
+for (const viewport of [{ width: 1024, height: 768 }, { width: 1280, height: 720 }, { width: 1366, height: 657 }, { width: 1366, height: 768 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  for (const length of [115, 150, LONG_QUESTION.length]) {
+    test(`beamer keeps a question of ${length} characters and every answer in view at ${size}`, async ({ page }) => {
+      const question = LONG_QUESTION.slice(0, length)
+      const titles: string[] = []
+      for (const [status, data] of [
+        ["SELECT_ANSWER", { ...choiceQuestion, question, answers: LONG_ANSWERS }],
+        ["SHOW_RESPONSES", { type: "choice", question, answers: LONG_ANSWERS, responses: { 0: 6, 1: 4, 2: 13, 3: 1 }, solutions: [2] }],
+      ] as const) {
+        await openStage(page, viewport, { status, beamer: true, data })
+        const heading = page.getByRole("heading")
+        const tiles = LONG_ANSWERS.map((answer) => page.getByText(answer, { exact: true }).locator("xpath=ancestor::*[contains(@class, 'rounded-theme')][1]"))
+        await expect(tiles[3]!).toBeVisible()
+        await shoot(page, `r93j-frage-${length}-${status}-${size}`)
+        for (const part of [heading, ...tiles]) expect.soft(await hiddenEdges(part), status).toEqual([])
+        expect.soft(await tooSmall(page), status).toEqual([])
+        // A question that scrolls in its own box is cut off, although its edges look free.
+        expect.soft(await heading.evaluate((el) => el.parentElement!.scrollHeight - el.parentElement!.clientHeight), status).toBeLessThanOrEqual(1)
+        titles.push(await heading.evaluate((el) => getComputedStyle(el).fontSize))
+        if (status === "SHOW_RESPONSES") {
+          const bar = await box(page.getByTestId("distribution-bar-2"))
+          expect.soft(bar.height).toBeGreaterThan(8)
+          expect.soft((await box(tiles[0]!)).y - bar.bottom).toBeGreaterThanOrEqual(8)
+        }
+      }
+      // The question does not jump when the answer is shown.
+      expect(titles[0]).toBe(titles[1])
+    })
+  }
+}
+
+// Hard line breaks take a whole line each, however short they are.
+const TWELVE_LINES = Array.from({ length: 12 }, (_, i) => `Zeile ${i + 1} im Lied`).join("\\\n") + " stimmt?"
+for (const viewport of [{ width: 1024, height: 768 }, { width: 1280, height: 720 }, { width: 1366, height: 657 }, { width: 1366, height: 768 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  for (const screen of ["host", "beamer"]) {
+    test(`${screen} keeps four answers in view below a question of twelve lines at ${size}`, async ({ page }) => {
+      expect(TWELVE_LINES).toHaveLength(213)
+      const question = { question: TWELVE_LINES, answers: ["Zwei Erdplatten drückten gegeneinander.", "Gletscher schoben den Schutt zusammen.", "Vulkane wurden vom Rhein abgetragen.", "Der Wind brachte Sand aus der Sahara."] }
+      for (const [status, data] of [
+        ["SELECT_ANSWER", { ...choiceQuestion, ...question }],
+        ["SHOW_RESPONSES", { ...question, type: "choice", responses: { 0: 6, 1: 4, 2: 13, 3: 1 }, solutions: [2] }],
+      ] as const) {
+        await openStage(page, viewport, { status, manager: screen === "host", beamer: screen === "beamer", data })
+        const tiles = question.answers.map((answer) => page.getByText(answer, { exact: true }).locator("xpath=ancestor::*[contains(@class, 'rounded-theme')][1]"))
+        await expect(tiles[3]!).toBeVisible()
+        await shoot(page, `r93j-zwoelf-${screen}-${status}-${size}`)
+        for (const tile of tiles) expect.soft(await hiddenEdges(tile), status).toEqual([])
+        expect.soft(await tooSmall(page), status).toEqual([])
+        // The host can scroll the question, the class cannot.
+        if (screen === "host") continue
+        const heading = page.getByRole("heading")
+        expect.soft(await hiddenEdges(heading), status).toEqual([])
+        expect.soft(await heading.evaluate((el) => el.parentElement!.scrollHeight - el.parentElement!.clientHeight), status).toBeLessThanOrEqual(1)
+      }
+    })
+  }
+}

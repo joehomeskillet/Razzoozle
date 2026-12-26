@@ -1,5 +1,6 @@
 // The real question canvas: what survives when the media card is taken away.
 import { EVENTS } from "@razzoozle/common/constants"
+import type { Question } from "@razzoozle/common/types/game"
 import QuestionEditorAIAssist from "@razzoozle/web/features/quizz/components/QuestionEditorAIAssist"
 import {
   button,
@@ -16,6 +17,7 @@ import {
   perform,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { adoptPendingEntry } from "@razzoozle/web/features/quizz/pendingEntry"
 import { buildTypePatch } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import type { PropsWithChildren, ReactNode } from "react"
@@ -279,6 +281,66 @@ it.each(["before", "after"])(
     expect(editor.currentQuestion).toMatchObject({ question: "Igel", acceptedAnswers: ["hérisson"] })
   },
 )
+
+const applySuggestion = (suggestion: object) => {
+  click(button("manager:ai.generate.title"))
+  typeInto("manager:ai.generate.topicPlaceholder", "Tiere")
+  click(button("manager:ai.generate.requestQuestion"))
+  fire(EVENTS.AI.QUESTION_GENERATED, { question: { question: "KI", type: editor.currentQuestion.type, ...suggestion } })
+  click(button("manager:ai.generate.preview.replaceQuestion"))
+}
+const removeLast = (label: string) =>
+  click(findAll((p) => String(p["aria-label"]).startsWith(label)).at(-1)!, { detail: 1 })
+const undoOffers = () => findAll((p) => p.children === "quizz:editor.undo").length
+const pair = (label: string) => ({ label, options: ["x", "y"], correctIndex: 0 })
+const slot = (option: string) => ({ options: [option, "y"], correctIndex: 0 })
+const items = (...labels: string[]) => ({
+  items: labels.map((label) => ({ id: label, label })), correctOrder: labels,
+})
+const ANSWER = "quizz:typeAnswer.removeAcceptedAnswer"
+
+// With the same number of entries as before, the old offer would bring the removed one into the new question.
+it.each([
+  ["choice", ANSWER, { answers: ["a", "b", "c"], solutions: [0] }, { answers: ["d", "e"], solutions: [1] }],
+  ["type-answer", ANSWER, { acceptedAnswers: ["a", "b", "c"] }, { acceptedAnswers: ["d", "e"] }],
+  ["sentence-builder", "quizz:sentenceBuilder.removeChunk", { chunks: ["Ich", "gehe", "heim"] }, { chunks: ["Hund", "bellt"] }],
+  ["sequencing", "quizz:sequencing.removeItem", items("a", "b", "c"), items("d", "e")],
+  ["fill-blank", "quizz:fillBlank.removeSlot", { segments: ["1", "2", "3"], slots: [slot("a"), slot("b")] }, { segments: ["4", "5"], slots: [slot("d")] }],
+  ["matching", "quizz:matching.removeItem", { leftItems: [pair("a"), pair("b"), pair("c")] }, { leftItems: [pair("d"), pair("e")] }],
+] as const)("an AI suggestion for %s ends the offer to bring a removed entry back", (type, label, current, suggestion) => {
+  mountEditor(<QuestionEditor />, [
+    { question: "Q", type, time: 20, cooldown: 5, ...current } as unknown as Question,
+  ])
+  removeLast(label)
+  expect(undoOffers()).toBe(1)
+
+  applySuggestion(suggestion)
+  expect(undoOffers()).toBe(0)
+  expect(adoptPendingEntry(editor.currentQuestion).question).toMatchObject(suggestion)
+})
+
+it("suggested wrong answers end the offer to bring a removed answer back", () => {
+  mountEditor(<QuestionEditor />, [choice("Q", ["a", "b", "", "c"])])
+  removeLast(ANSWER)
+  expect(undoOffers()).toBe(1)
+  click(button("manager:ai.generate.title"))
+  click(button("manager:ai.generate.requestDistractors"))
+  fire(EVENTS.AI.DISTRACTORS_GENERATED, { distractors: ["x"] })
+  click(button("manager:ai.generate.preview.fillAnswers"))
+  expect(editor.currentQuestion.answers).toEqual(["a", "b", "x"])
+  expect(undoOffers()).toBe(0)
+})
+
+it("shows the suggested sentence, and a chunk removed from it stays away", () => {
+  const sentence = () => find((p) => p["data-testid"] === "sentence-builder-sentence")
+  mountEditor(<QuestionEditor />, [{ question: "Q", type: "sentence-builder", chunks: ["Ich", "bin", "da"], time: 20, cooldown: 5 }])
+  perform(() => sentence().onChange({ target: { value: "Ich gehe heim" } }))
+  applySuggestion({ chunks: ["Der", "Hund", "bellt"] })
+  expect(sentence().value).toBe("Der Hund bellt")
+
+  removeLast("quizz:sentenceBuilder.removeChunk")
+  expect(adoptPendingEntry(editor.currentQuestion).question.chunks).toEqual(["Der", "Hund"])
+})
 
 it("asks via AlertDialog before discarding typed question text when creating questions from a vocabulary list", () => {
   mountEditor(<QuestionEditor />, [choice("A")])

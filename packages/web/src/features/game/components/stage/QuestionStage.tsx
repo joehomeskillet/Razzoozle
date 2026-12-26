@@ -7,7 +7,7 @@ import { motion } from "motion/react"
 import Markdown from "@razzoozle/web/components/Markdown"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
-import { STAGE_TITLE } from "@razzoozle/web/features/game/utils/answers"
+import { STAGE_TITLE, stageQuestionSize } from "@razzoozle/web/features/game/utils/answers"
 import { CompactTimerContext } from "./GameHud"
 
 const ActionRowContext = createContext<HTMLElement | null>(null)
@@ -187,8 +187,7 @@ export function QuestionStage({
         animate="visible"
         className={clsx(
           "mx-auto inline-flex w-full max-w-7xl flex-1 flex-col items-center gap-(--game-space-5) lg:max-w-[85vw]",
-          // Beside a picture the title gives way before an answer leaves the screen.
-          media && audience !== "player" && "lg:[&>h2]:text-[clamp(2rem,4.8vh,5rem)]",
+          audience !== "player" && stageQuestionSize(question, Boolean(media)),
           !fitContent
             ? "min-h-0 justify-center"
             : media

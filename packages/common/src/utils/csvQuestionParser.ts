@@ -20,6 +20,7 @@ export type CsvErrorCode =
   | "tooFewAnswers"
   | "invalidCorrectIndex"
   | "invalidCorrectAnswer"
+  | "ambiguousCorrectAnswer"
 
 export interface CsvRowError {
   /** 1-based line of the record in the original file, 0 for an empty file. */
@@ -229,6 +230,15 @@ export function parseQuestionCsv(csvText: string): ParseResult {
     // Positions count filled answers. Only Richtig accepts an answer's text.
     const correctCell = cols[correctIdx === -1 ? richtigIdx : correctIdx] ?? ""
     const position = /^\d+$/.test(correctCell) ? Number(correctCell) : -1
+    if (correctIdx === -1 && answers[position - 1] !== undefined &&
+        answers.some((answer, index) => answer === correctCell && index !== position - 1)) {
+      errors.push({
+        line: record.line,
+        code: "ambiguousCorrectAnswer",
+        message: "Richtig names a position and a different answer",
+      })
+      continue
+    }
     const correctAnswerIndex = correctIdx !== -1
       ? position
       : answers[position - 1] === undefined ? answers.indexOf(correctCell) : position - 1

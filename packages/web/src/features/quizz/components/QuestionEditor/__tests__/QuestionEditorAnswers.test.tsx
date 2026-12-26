@@ -130,6 +130,8 @@ function createTestDom() {
           list.filter((l) => !(l.fn === fn && l.capture === capture)),
         )
       },
+      // This shim has no layout or animation frames, so nothing moves the cursor here.
+      closest: () => null,
       contains(target: any): boolean {
         if (target === node) return true
         return children.some((c) => c.contains?.(target))

@@ -9,6 +9,8 @@ use super::{ai_http, ai_secrets, ai_utils};
 use serde_json::{json, Value};
 use sqlx::PgPool;
 
+const INVALID_OUTPUT: &str = "errors:ai.invalidOutput";
+
 #[derive(Debug)]
 pub struct GenerateTextOptions {
     pub system: Option<String>,
@@ -195,9 +197,40 @@ fn str_list(parsed: &Value, key: &str, max: usize) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn llm_index(value: &Value) -> Option<usize> {
+    match value.as_str() {
+        Some(text) => text.trim().parse().ok(),
+        None => value
+            .as_f64()
+            .filter(|index| *index >= 0.0 && index.fract() == 0.0)
+            .map(|index| index as usize),
+    }
+}
+
+fn llm_number(value: &Value) -> Option<f64> {
+    value
+        .as_f64()
+        .or_else(|| value.as_str()?.trim().parse().ok())
+        .filter(|number| number.is_finite())
+}
+
+fn choice_answers(parsed: &Value) -> Vec<&str> {
+    parsed["answers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(4)
+        .map(|value| value.as_str().unwrap_or_default())
+        .collect()
+}
+
 /// Map LLM JSON into a question object the editor / engine understand.
 /// Pure (no network) — unit-tested for every type.
-pub(crate) fn map_llm_to_question(q_type: &str, parsed: &Value, language: &str) -> Value {
+fn map_llm_to_question(
+    q_type: &str,
+    parsed: &Value,
+    language: &str,
+) -> Result<Value, &'static str> {
     let mut built = json!({
         "question": parsed.get("question").and_then(|v| v.as_str()).unwrap_or(""),
         "type": q_type,
@@ -207,10 +240,16 @@ pub(crate) fn map_llm_to_question(q_type: &str, parsed: &Value, language: &str) 
 
     match q_type {
         "choice" => {
-            let answers = str_list(parsed, "answers", 4);
-            let idx = parsed.get("correctIndex").and_then(|v| v.as_u64());
-            built["answers"] = Value::Array(answers.into_iter().map(Value::String).collect());
-            built["solutions"] = json!(idx.as_slice());
+            let answers = choice_answers(parsed);
+            let index = llm_index(&parsed["correctIndex"])
+                .filter(|&index| {
+                    answers
+                        .get(index)
+                        .is_some_and(|answer| !answer.trim().is_empty())
+                })
+                .ok_or(INVALID_OUTPUT)?;
+            built["answers"] = json!(answers);
+            built["solutions"] = json!([index]);
         }
         "boolean" => {
             built["answers"] = if language.starts_with("de") {
@@ -225,14 +264,25 @@ pub(crate) fn map_llm_to_question(q_type: &str, parsed: &Value, language: &str) 
             built["solutions"] = json!(idx.as_slice());
         }
         "multiple-select" => {
-            let answers = str_list(parsed, "answers", 4);
-            let indices: Vec<u64> = parsed
-                .get("correctIndexes")
-                .and_then(|a| a.as_array())
-                .map(|arr| arr.iter().filter_map(|v| v.as_u64()).collect())
-                .unwrap_or_default();
-            built["answers"] = Value::Array(answers.into_iter().map(Value::String).collect());
-            built["solutions"] = Value::Array(indices.into_iter().map(|i| json!(i)).collect());
+            let answers = choice_answers(parsed);
+            let mut indices = Vec::new();
+            for value in parsed["correctIndexes"].as_array().ok_or(INVALID_OUTPUT)? {
+                let index = llm_index(value)
+                    .filter(|&index| {
+                        answers
+                            .get(index)
+                            .is_some_and(|answer| !answer.trim().is_empty())
+                    })
+                    .ok_or(INVALID_OUTPUT)?;
+                if !indices.contains(&index) {
+                    indices.push(index);
+                }
+            }
+            if indices.len() < 2 {
+                return Err(INVALID_OUTPUT);
+            }
+            built["answers"] = json!(answers);
+            built["solutions"] = json!(indices);
         }
         "type-answer" => {
             let accepted = str_list(parsed, "acceptedAnswers", 20);
@@ -286,15 +336,17 @@ pub(crate) fn map_llm_to_question(q_type: &str, parsed: &Value, language: &str) 
             built["correctOrder"] = Value::Array(order);
         }
         "mathematik" => {
-            built["correct"] = json!(parsed
-                .get("correct")
-                .and_then(|v| v.as_f64())
-                .unwrap_or(0.0));
+            built["correct"] = json!(llm_number(&parsed["correct"]).ok_or(INVALID_OUTPUT)?);
             built["tolerance"] = json!(parsed
                 .get("tolerance")
-                .and_then(|v| v.as_f64())
-                .unwrap_or(0.1));
-            built["decimals"] = json!(parsed.get("decimals").and_then(|v| v.as_u64()).unwrap_or(2));
+                .map_or(Some(0.1), llm_number)
+                .filter(|tolerance| *tolerance >= 0.0)
+                .ok_or(INVALID_OUTPUT)?);
+            built["decimals"] = json!(parsed
+                .get("decimals")
+                .map_or(Some(2), llm_index)
+                .filter(|&decimals| decimals <= 6)
+                .ok_or(INVALID_OUTPUT)?);
         }
         "wortarten" => {
             built["sentence"] = json!(parsed
@@ -326,16 +378,20 @@ pub(crate) fn map_llm_to_question(q_type: &str, parsed: &Value, language: &str) 
             built["solutions"] = Value::Array(solutions);
         }
         "fill-blank" => {
-            let mut segments = str_list(parsed, "segments", 16);
+            let mut segments: Vec<_> = parsed["segments"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .take(16)
+                .map(|value| value.as_str().unwrap_or_default())
+                .collect();
             let slots = parsed
                 .get("slots")
                 .and_then(|a| a.as_array())
                 .cloned()
                 .unwrap_or_else(|| vec![json!({ "options": ["A", "B"], "correctIndex": 0 })]);
-            if segments.len() < slots.len() + 1 {
-                segments.resize(slots.len() + 1, String::new());
-            }
-            built["segments"] = Value::Array(segments.into_iter().map(Value::String).collect());
+            segments.resize(segments.len().max(slots.len() + 1), "");
+            built["segments"] = json!(segments);
             built["slots"] = Value::Array(slots);
         }
         "matching" => {
@@ -358,12 +414,15 @@ pub(crate) fn map_llm_to_question(q_type: &str, parsed: &Value, language: &str) 
             built["hotspots"] = Value::Array(hotspots);
         }
         "slider" => {
-            built["min"] = json!(parsed.get("min").and_then(|v| v.as_f64()).unwrap_or(0.0));
-            built["max"] = json!(parsed.get("max").and_then(|v| v.as_f64()).unwrap_or(100.0));
-            built["correct"] = json!(parsed
-                .get("correct")
-                .and_then(|v| v.as_f64())
-                .unwrap_or(50.0));
+            let min = llm_number(&parsed["min"]).ok_or(INVALID_OUTPUT)?;
+            let max = llm_number(&parsed["max"]).ok_or(INVALID_OUTPUT)?;
+            let correct = llm_number(&parsed["correct"]).ok_or(INVALID_OUTPUT)?;
+            if min >= max || !(min..=max).contains(&correct) {
+                return Err(INVALID_OUTPUT);
+            }
+            built["min"] = json!(min);
+            built["max"] = json!(max);
+            built["correct"] = json!(correct);
             if let Some(unit) = parsed.get("unit").and_then(|v| v.as_str()) {
                 built["unit"] = json!(unit);
             }
@@ -383,7 +442,7 @@ pub(crate) fn map_llm_to_question(q_type: &str, parsed: &Value, language: &str) 
         }
     }
 
-    built
+    Ok(built)
 }
 
 /// Generate a single question for any platform type (13 kinds). Language: BCP-47-ish tag.
@@ -414,7 +473,7 @@ pub async fn generate_question(
     .await?;
 
     let parsed = ai_utils::parse_json(&raw)?;
-    let built = map_llm_to_question(q_type, &parsed, language);
+    let built = map_llm_to_question(q_type, &parsed, language)?;
 
     ai_utils::assert_no_secret(&built.to_string())?;
     Ok(built)
@@ -510,26 +569,8 @@ fn map_llm_to_quiz(parsed: &Value, topic: &str) -> Value {
     let questions: Vec<Value> = raw_questions
         .into_iter()
         .map(|q| {
-            let answers: Vec<String> = q
-                .get("answers")
-                .and_then(|a| a.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .take(4)
-                        .map(|v| v.as_str().unwrap_or("").to_string())
-                        .collect()
-                })
-                .unwrap_or_default();
-            let idx = q
-                .get("correctIndex")
-                .and_then(|value| match value.as_str() {
-                    Some(text) => text.trim().parse::<usize>().ok(),
-                    None => value
-                        .as_f64()
-                        .filter(|index| *index >= 0.0 && index.fract() == 0.0)
-                        .map(|index| index as usize),
-                })
-                .filter(|&index| index < answers.len());
+            let answers = choice_answers(&q);
+            let idx = llm_index(&q["correctIndex"]).filter(|&index| index < answers.len());
 
             json!({
                 "question": q.get("question").and_then(|v| v.as_str()).unwrap_or(""),
@@ -618,23 +659,92 @@ mod tests {
     }
 
     #[test]
+    fn generated_single_question_reads_integral_indexes() {
+        for index in [json!(1.0), json!("1")] {
+            let choice = json!({"answers": ["A", "B"], "correctIndex": index});
+            assert_eq!(
+                map_llm_to_question("choice", &choice, "en").unwrap()["solutions"],
+                json!([1])
+            );
+            let multiple = json!({"answers": ["A", "B", "C"], "correctIndexes": [index, "2"]});
+            assert_eq!(
+                map_llm_to_question("multiple-select", &multiple, "en").unwrap()["solutions"],
+                json!([1, 2])
+            );
+        }
+        let with_gap = json!({"answers": ["", "B", "C"], "correctIndex": "1"});
+        let mapped = map_llm_to_question("choice", &with_gap, "en").unwrap();
+        assert_eq!(mapped["answers"][1], "B");
+        assert_eq!(mapped["solutions"], json!([1]));
+    }
+
+    #[test]
+    fn generated_numeric_questions_read_numeric_text() {
+        let math = map_llm_to_question(
+            "mathematik",
+            &json!({"correct": "12", "tolerance": "0", "decimals": "0"}),
+            "en",
+        )
+        .unwrap();
+        assert_eq!(math["correct"], json!(12.0));
+        assert_eq!(math["tolerance"], json!(0.0));
+        assert_eq!(math["decimals"], json!(0));
+        let slider = map_llm_to_question(
+            "slider",
+            &json!({"min": "0", "max": "10", "correct": "7"}),
+            "en",
+        )
+        .unwrap();
+        assert_eq!(slider["min"], json!(0.0));
+        assert_eq!(slider["max"], json!(10.0));
+        assert_eq!(slider["correct"], json!(7.0));
+        for correct in [Value::Null, json!("garbage"), json!("NaN"), json!("1e999")] {
+            let parsed = json!({"min": "0", "max": "10", "correct": correct});
+            assert_eq!(
+                map_llm_to_question("mathematik", &parsed, "en"),
+                Err(INVALID_OUTPUT)
+            );
+            assert_eq!(
+                map_llm_to_question("slider", &parsed, "en"),
+                Err(INVALID_OUTPUT)
+            );
+        }
+        assert_eq!(
+            map_llm_to_question("slider", &json!({"max": 10, "correct": 7}), "en"),
+            Err(INVALID_OUTPUT)
+        );
+    }
+
+    #[test]
+    fn generated_gaps_keep_empty_segments_in_position() {
+        let question = json!({
+            "segments": ["", "", " is blue."],
+            "slots": [{"options": ["The", "A"], "correctIndex": 0}, {"options": ["sky", "tree"], "correctIndex": 0}]
+        });
+        assert_eq!(
+            map_llm_to_question("fill-blank", &question, "en").unwrap()["segments"],
+            question["segments"]
+        );
+    }
+
+    #[test]
     fn does_not_guess_missing_ai_answers() {
         let choice = json!({"question": "Q", "answers": ["A", "B"]});
         assert_eq!(
-            map_llm_to_question("choice", &choice, "en")["solutions"],
-            json!([])
+            map_llm_to_question("choice", &choice, "en"),
+            Err(INVALID_OUTPUT)
         );
         assert_eq!(
-            map_llm_to_question("boolean", &choice, "en")["solutions"],
+            map_llm_to_question("boolean", &choice, "en").unwrap()["solutions"],
             json!([])
         );
         let marked = json!({"question": "Q", "answers": ["A", "B"], "correctIndex": 1});
         assert_eq!(
-            map_llm_to_question("choice", &marked, "en")["solutions"],
+            map_llm_to_question("choice", &marked, "en").unwrap()["solutions"],
             json!([1])
         );
         assert_eq!(
-            map_llm_to_question("boolean", &json!({"answer": false}), "en")["solutions"],
+            map_llm_to_question("boolean", &json!({"answer": false}), "en").unwrap()["solutions"],
             json!([1])
         );
     }
@@ -708,7 +818,7 @@ mod tests {
 
         assert_eq!(cases.len(), 13);
         for (ty, parsed) in cases {
-            let built = map_llm_to_question(ty, parsed, "de");
+            let built = map_llm_to_question(ty, parsed, "de").unwrap();
             assert_eq!(
                 built.get("type").and_then(|v| v.as_str()),
                 Some(*ty),
@@ -729,7 +839,8 @@ mod tests {
                 "slots": [{"options": ["x", "y"], "correctIndex": 1}]
             }),
             "en",
-        );
+        )
+        .unwrap();
         assert_eq!(fill["slots"].as_array().unwrap().len(), 1);
         assert_eq!(fill["segments"].as_array().unwrap().len(), 2);
 
@@ -737,14 +848,15 @@ mod tests {
             "sequencing",
             &json!({"question": "Q", "items": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}]}),
             "en",
-        );
+        ).unwrap();
         assert_eq!(seq["correctOrder"], json!(["a", "b"]));
 
         let pin = map_llm_to_question(
             "drop-pin",
             &json!({"question": "Q", "hotspots": [{"x": 0.5, "y": 0.5, "w": 0.1, "h": 0.1}]}),
             "en",
-        );
+        )
+        .unwrap();
         assert_eq!(pin["hotspotSpace"], json!("image"));
         assert!(pin.get("media").is_none());
         assert!(!pin["hotspots"].as_array().unwrap().is_empty());

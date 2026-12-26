@@ -28,6 +28,16 @@ pub async fn build_and_emit_config(socket: &SocketRef, ctx: &HandlerCtx) {
 
 async fn emit_config_for_user(socket: &SocketRef, ctx: &HandlerCtx, user: &AuthUser) {
     let me = scope_me(user);
+    // Cached clients require submissions to be an array on every config.
+    let Some(submissions) = db::get_submissions(&ctx.db_pool, me).await else {
+        socket
+            .emit(
+                constants::manager::SUBMISSION_ERROR,
+                "errors:generic.description",
+            )
+            .ok();
+        return;
+    };
     let quizz = build_quizz_with_ids(ctx, me).await;
     let (media, media_error) = match db::get_media_list(&ctx.db_pool, me, user.user_id, None).await
     {
@@ -35,7 +45,6 @@ async fn emit_config_for_user(socket: &SocketRef, ctx: &HandlerCtx, user: &AuthU
         Err(error) => (None, Some(error)),
     };
     let results = db::get_results(&ctx.db_pool, me).await;
-    let submissions = db::get_submissions(&ctx.db_pool, me).await;
     let theme_templates = db::get_themes(&ctx.db_pool, me).await;
     let achievements = db::get_achievements(&ctx.db_pool).await;
     // DISK read (spec_plugins.md ruling 2): config/plugins/index.json is the
@@ -68,7 +77,7 @@ async fn emit_config_for_user(socket: &SocketRef, ctx: &HandlerCtx, user: &AuthU
     let payload = razzoozle_protocol::manager::ManagerConfig {
         quizz: serde_json::Value::Array(quizz),
         results: serde_json::Value::Array(results),
-        submissions: serde_json::json!(submissions),
+        submissions: serde_json::Value::Array(submissions),
         media,
         theme_templates: Some(serde_json::Value::Array(theme_templates)),
         team_mode,
@@ -163,7 +172,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn failed_media_query_emits_error_and_omits_media_from_config() {
+    async fn r93h_failed_submission_query_keeps_the_previous_config() {
         let (client, socket, mut ctx, server) =
             connect_with_role(7, "user", "console", empty_registry().await).await;
         let _server = AbortOnDrop(server);
@@ -172,11 +181,40 @@ mod tests {
 
         emit_config_for_user(&socket, &ctx, &user).await;
         let events = client.poll_events().await;
+        assert!(events
+            .iter()
+            .any(|(event, _)| event == constants::manager::SUBMISSION_ERROR));
+        assert!(!events
+            .iter()
+            .any(|(event, _)| event == constants::manager::CONFIG));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn failed_media_query_emits_error_and_omits_media_from_config() {
+        let (client, socket, mut ctx, server) =
+            connect_with_role(7, "user", "console", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        let user = ctx.require_user().await.unwrap();
+        // Fail only the media query. Required config fields must remain readable.
+        let pool = db::test_config_pg_pool().await;
+        sqlx::raw_sql(
+            "CREATE TEMP TABLE media_assets (id text);
+             CREATE TEMP TABLE submissions (LIKE public.submissions);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        ctx.db_pool = Some(pool);
+
+        emit_config_for_user(&socket, &ctx, &user).await;
+        let events = client.poll_events().await;
         let (_, config) = events
             .iter()
             .find(|(event, _)| event == constants::manager::CONFIG)
             .unwrap();
         assert!(config.get("media").is_none(), "{config}");
+        assert_eq!(config["submissions"], serde_json::json!([]));
         assert!(events.iter().any(|(event, payload)| {
             event == constants::manager::ERROR_MESSAGE && payload == "errors:media.loadFailed"
         }));

@@ -24,6 +24,21 @@ it("labels an uploaded image by source without calling its storage bucket genera
   expect(html).not.toContain("manager:media.category.generated")
 })
 
+it("names snapshot and design uses and groups hidden references without details", () => {
+  const usage = ["assignment", "design", "restricted", "restricted"].map((kind) => ({
+    kind, quizId: "", quizTitle: kind === "restricted" ? "Private" : "Map", questionIndex: 0, questionLabel: "",
+  }))
+  const html = renderToStaticMarkup(<MediaInfoDialog open item={{
+    id: "map", filename: "map.webp", url: "/media/questions/map.webp", usage,
+    category: "questions", source: "upload", type: "image", size: 2048,
+    uploadedAt: "2026-01-01T00:00:00Z",
+  }} />)
+  expect(html).toContain("manager:assignments.listTitle")
+  expect(html).toContain("manager:tabs.design")
+  expect(html.split("manager:media.usage.restricted")).toHaveLength(2)
+  expect(html).not.toContain("Private")
+})
+
 // Mock react-dom createPortal to render children inline for SSR.
 vi.mock("react-dom", async () => {
   const actual = await vi.importActual<typeof import("react-dom")>("react-dom")

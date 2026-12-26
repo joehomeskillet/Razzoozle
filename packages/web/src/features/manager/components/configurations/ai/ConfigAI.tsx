@@ -6,7 +6,6 @@ import type {
   AISettingsPublic,
   AITestResult,
 } from "@razzoozle/common/types/ai"
-import type { Quizz } from "@razzoozle/common/types/game"
 import {
   useEvent,
   useSocket,
@@ -54,7 +53,7 @@ const isQuizMistake = (error: string) =>
 
 const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) => {
   const quizOnly = Boolean(onConfigureProfile)
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
   const { t } = useTranslation()
   const navigate = useNavigate()
   // Shared with the import and the editor, whose replies use the same events.
@@ -69,6 +68,7 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
   const [count, setCount] = useState(5)
   const [generating, setGenerating] = useState(false)
   const [generated, setGenerated] = useState(false)
+  const generation = useRef<{ id: string; received: boolean } | null>(null)
   // JSON snapshot of the last server-confirmed savable form. Null until the
   // first SETTINGS event arrives — used to compute the Save button's dirty
   // state without coupling to React effect order.
@@ -82,6 +82,16 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
   }, [socket, quizOnly])
 
   useEvent(EVENTS.USER.AI_KEY_STATUS, setPersonalKeys)
+
+  useEffect(() => () => { generation.current = null }, [socket])
+
+  useEffect(() => {
+    if (!isConnected && generation.current) {
+      generation.current = null
+      setGenerating(false)
+      toast.error(t("errors:connection.interrupted"))
+    }
+  }, [isConnected, t])
 
   useEffect(() => {
     setKeyInput("")
@@ -131,36 +141,51 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
     }, [t]),
   )
 
-  const openDraft = (quizz: Quizz, notify: () => void) => {
-    void import("@razzoozle/web/features/quizz/components/QuizzEditorShell")
-      .then(({ stageGeneratedQuizDraft }) => {
-        const aiQuizDraftKey = stageGeneratedQuizDraft(quizz)
-        notify()
-        return navigate({ to: "/manager/quizz", state: { aiQuizDraftKey } })
-      })
-      .catch(() => toast.error(t("quizz:editor.loadError")))
-      .finally(() => setGenerating(false))
-  }
+  useEvent(EVENTS.AI.QUIZ_GENERATED, ({ quizz, requestId }) => {
+    const current = generation.current
+    if (!socket.connected || !current || current.received || current.id !== requestId) return
+    current.received = true
+    const finish = () => {
+      if (generation.current !== current) return
+      generation.current = null
+      setGenerating(false)
+    }
+    const openDraft = (notify: () => void) => {
+      void import("@razzoozle/web/features/quizz/components/QuizzEditorShell")
+        .then(({ stageGeneratedQuizDraft }) => {
+          if (generation.current !== current || !socket.connected) return
+          const aiQuizDraftKey = stageGeneratedQuizDraft(quizz)
+          notify()
+          return navigate({ to: "/manager/quizz", state: { aiQuizDraftKey } })
+        })
+        .catch(() => {
+          if (generation.current === current) toast.error(t("quizz:editor.loadError"))
+        })
+        .finally(finish)
+    }
 
-  useEvent(EVENTS.AI.QUIZ_GENERATED, ({ quizz }: { quizz: Quizz }) => {
     if (quizz.questions.some((question) => question.type === "choice" && !question.solutions?.length)) {
-      openDraft(quizz, () => toast.success(t("manager:ai.generate.quizDraft")))
+      openDraft(() => toast.success(t("manager:ai.generate.quizDraft")))
       return
     }
     enqueue(
       [
         {
           // Never repeated: no requestId, see saveImport.
-          send: () => socket.emit(EVENTS.QUIZZ.SAVE, quizz),
+          send: ({ complete }) => {
+            if (generation.current === current) socket.emit(EVENTS.QUIZZ.SAVE, quizz)
+            else complete(null)
+          },
           replies: { [EVENTS.QUIZZ.SAVE_SUCCESS]: () => true },
         },
       ],
       ({ error }) => {
+        if (generation.current !== current) return
         if (error && isQuizMistake(error)) {
-          openDraft(quizz, () => toast.error(t(error)))
+          openDraft(() => toast.error(t(error)))
           return
         }
-        setGenerating(false)
+        finish()
         if (error) {
           toast.error(t(error))
           return
@@ -174,9 +199,15 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
   useEvent(
     EVENTS.AI.ERROR,
     useCallback(
-      (message: string) => {
-        setTesting(false)
-        setGenerating(false)
+      (message: string, requestId?: string) => {
+        if (requestId !== undefined) {
+          const current = generation.current
+          if (!current || current.received || current.id !== requestId) return
+          generation.current = null
+          setGenerating(false)
+        } else {
+          setTesting(false)
+        }
         const key = message.startsWith("errors:ai.saveFailed:")
           ? "errors:ai.saveFailed"
           : message
@@ -297,15 +328,20 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
   const generateQuiz = () => {
     const trimmedTopic = topic.trim()
 
-    if (!trimmedTopic) {
+    if (!trimmedTopic || generation.current) return
+    if (!socket.connected) {
+      toast.error(t("errors:connection.offline"))
       return
     }
 
+    const requestId = crypto.getRandomValues(new Uint32Array(4)).join("-")
+    generation.current = { id: requestId, received: false }
     setGenerated(false)
     setGenerating(true)
     socket.emit(EVENTS.AI.GENERATE_QUIZ, {
       topic: trimmedTopic,
       count,
+      requestId,
     })
   }
 

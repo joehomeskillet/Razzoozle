@@ -119,14 +119,13 @@ mod tests {
             .await
             .unwrap();
 
-        let rows = get_students(&opt, class_id, Some(owner)).await;
+        let rows = get_students(&opt, class_id, Some(owner)).await.unwrap();
+        cleanup(&pool, &[owner]).await;
         assert!(
             rows.iter()
-                .any(|r| r["id"] == serde_json::json!(student_id)),
-            "inactive student must still appear in get_students, got {rows:?}"
+                .any(|r| r["id"] == student_id && r["active"] == false),
+            "the manager must see the inactive membership, got {rows:?}"
         );
-
-        cleanup(&pool, &[owner]).await;
     }
 
     /// `students_for_class` orders by display_name ascending, independent of
@@ -146,11 +145,16 @@ mod tests {
             .await
             .unwrap();
 
+        let inactive = add_student(&opt, class_id, "test_cc_sfc_inactive", owner)
+            .await
+            .unwrap();
+        set_student_active(&opt, inactive, false, Some(owner))
+            .await
+            .unwrap();
         let rows = students_for_class(&opt, class_id, owner).await;
+        cleanup(&pool, &[owner]).await;
         let names: Vec<&str> = rows.iter().map(|r| r.display_name.as_str()).collect();
         assert_eq!(names, vec!["test_cc_sfc_alpha", "test_cc_sfc_zeta"]);
-
-        cleanup(&pool, &[owner]).await;
     }
 
     /// An admin may open a teacher's class. Roster and PIN login then key off
@@ -1240,7 +1244,7 @@ mod tests {
         .await
         .unwrap();
 
-        let listed = get_students(&opt, class_id, Some(owner)).await;
+        let listed = get_students(&opt, class_id, Some(owner)).await.unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0]["birthdate"], "2014-03-02");
 
@@ -1268,7 +1272,7 @@ mod tests {
         assert!(stored.0.is_none(), "empty last name clears the column");
         assert!(stored.1.is_none(), "BirthdatePatch::Clear nulls birthdate");
 
-        let listed = get_students(&opt, class_id, Some(owner)).await;
+        let listed = get_students(&opt, class_id, Some(owner)).await.unwrap();
         assert!(
             listed[0].get("birthdate").is_some(),
             "birthdate key is always present"

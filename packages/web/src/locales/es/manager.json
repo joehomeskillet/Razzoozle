@@ -122,6 +122,7 @@
       "textAfterQuote": "Hay más texto después de unas comillas de cierre.",
       "extraColumns": "La fila tiene más campos que la cabecera.",
       "invalidCorrectAnswer": "Richtig debe contener el número de una respuesta completada a partir del 1, o su texto.",
+      "ambiguousCorrectAnswer": "En Richtig, el número coincide con la posición de una respuesta y con el texto de otra. Usa la columna correctIndex para elegir la respuesta sin ambigüedad.",
       "invalidCorrectIndex": "Columna correctIndex: número de la respuesta correcta. La primera cuenta como 0. Solo se cuentan las respuestas rellenadas.",
       "invalidField": "Valor no válido en «{{field}}».",
       "sampleFile": "Archivo de ejemplo"
@@ -584,10 +585,12 @@
       "heading": "Utilizado en",
       "empty": "Aún no se utiliza",
       "questionLabel": "Pregunta {{index}}: {{label}}",
-      "deleteWarning": "Se utiliza en 1 pregunta — eliminarlo no lo eliminará allí.",
-      "deleteWarning_other": "Se utiliza en {{count}} preguntas — eliminarlo no las eliminará allí.",
-      "count": "Se utiliza en 1 pregunta",
-      "count_other": "Se utiliza en {{count}} preguntas"
+      "deleteWarning": "Un uso. Si eliminas el archivo, el enlace dejará de funcionar.",
+      "deleteWarning_other": "{{count}} usos. Si eliminas el archivo, los enlaces dejarán de funcionar.",
+      "count": "Un uso",
+      "count_other": "{{count}} usos",
+      "restricted": "Otros usos sin acceso: {{count}}",
+      "revision": "Historial de diseños"
     },
     "usageBadge": "{{count}}×",
     "unsupported": "{{name}}: formato no compatible (PNG, JPEG, WebP, MP3, WAV, OGG)"
@@ -975,7 +978,7 @@
     "search": "Buscar clase",
     "searchPlaceholder": "Buscar clases o estudiantes…",
     "classNamePlaceholder": "Nombre de la clase",
-    "studentCount": "estudiantes",
+    "studentCount": "miembros",
     "addStudent": "Agregar estudiante",
     "studentAdded": "Estudiante agregado",
     "editStudent": "Editar estudiante",
@@ -1011,8 +1014,8 @@
     "deactivate": "Desactivar",
     "selectAll": "Seleccionar todas las clases",
     "selectFiltered": "Seleccionar todas las clases filtradas",
-    "studentCount_one": "{{count}} estudiante",
-    "studentCount_other": "{{count}} estudiantes"
+    "studentCount_one": "{{count}} miembro",
+    "studentCount_other": "{{count}} miembros"
   },
   "users": {
     "title": "Gestión de Usuarios",
@@ -1153,7 +1156,7 @@
     "removeFromClassConfirm": "¿Deseas quitar a «{{name}}» de la clase «{{className}}»?",
     "removedFromClass": "Eliminado de la clase",
     "deleteTitle": "Eliminar estudiante",
-    "deleteConfirm": "¿Deseas eliminar permanentemente a «{{name}}»? Se perderán todas las asignaciones de clase.",
+    "deleteConfirm": "¿Quieres eliminar definitivamente a «{{name}}»?",
     "deleted": "Estudiante eliminado",
     "search": "Buscar estudiante",
     "searchPlaceholder": "Buscar por nombre o clase…",
@@ -1167,7 +1170,7 @@
     "bulkConfirmTitleActivate": "¿Activar {{count}} alumnos?",
     "bulkConfirmTitleDeactivate": "¿Desactivar {{count}} alumnos?",
     "bulkConfirmTitleDelete": "¿Eliminar {{count}} alumnos?",
-    "deleteImpactNote": "Los resultados se conservan con el nombre anterior.",
+    "deleteImpactNote": "Se eliminarán todas las vinculaciones a clases, los accesos a las tareas y los intentos realizados. Los resultados de las partidas se conservarán con el nombre anterior.",
     "assignDialogTitle": "Asignar clase",
     "assignOnlyActive": "Solo se muestran las clases activas.",
     "selectAll": "Seleccionar todos los alumnos",
@@ -1344,7 +1347,6 @@
     },
     "deleteConfirm": {
       "title": "¿Eliminar plantilla?",
-      "body": "La plantilla se eliminará permanentemente. Esto no se puede deshacer.",
       "confirm": "Eliminar"
     },
     "saved": "Plantilla guardada",

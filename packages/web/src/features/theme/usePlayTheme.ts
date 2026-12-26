@@ -1,0 +1,78 @@
+import { EVENTS } from "@razzoozle/common/constants"
+import { themeValidator } from "@razzoozle/common/validators/theme"
+import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { fetchWithAuth } from "@razzoozle/web/lib/api"
+import { useRouterState } from "@tanstack/react-router"
+import { useLayoutEffect, useState } from "react"
+
+import { applyTheme } from "./apply"
+import { useThemeStore } from "./store"
+
+// Only new clients request a design. Cached clients keep their original event shapes.
+declare module "@razzoozle/common/types/game/socket" {
+  interface ClientToServerEvents {
+    "game:theme": (gameId: string, reply: (theme: unknown) => void) => void
+  }
+}
+
+export function usePlayTheme(path: string) {
+  const { socket, isConnected } = useSocket()
+  const [pairedId, setPairedId] = useState<string>()
+  const queryId = useRouterState({ select: (s) => s.location.search.gameId })
+  const display = /^\/display\/play\/?$/.test(path)
+  useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, ({ gameId }) => {
+    if (display && gameId) setPairedId(gameId)
+  })
+  useEvent(EVENTS.DISPLAY.PAIR_ERROR, () => {
+    if (display && !queryId) setPairedId(undefined)
+  })
+  const gameId = display
+    ? queryId ?? pairedId
+    : /^\/(?:party(?:\/manager)?|satellite)\/([^/]+)\/?$/.exec(path)?.[1]
+  const soloId = /^\/quizz\/([^/]+)\/(?:solo|practice)\/?$/.exec(path)?.[1]
+
+  useLayoutEffect(() => {
+    if (!display) setPairedId(undefined)
+    return () => {
+      const state = useThemeStore.getState()
+      if (state.globalTheme) {
+        state.setPlayTheme(null)
+        applyTheme(state.globalTheme)
+      }
+    }
+  }, [display, gameId, soloId])
+
+  const ready = Boolean(soloId || (gameId && isConnected))
+  useLayoutEffect(() => {
+    if (!ready) return
+    const controller = new AbortController()
+    let retry: ReturnType<typeof setTimeout> | undefined
+    const accept = (value: unknown) => {
+      if (controller.signal.aborted || !value) return
+      const parsed = themeValidator.safeParse(value)
+      if (parsed.success) {
+        useThemeStore.getState().setPlayTheme(parsed.data)
+        applyTheme(useThemeStore.getState().theme)
+      }
+    }
+    if (soloId) {
+      fetchWithAuth(`/api/quizz/${soloId}/solo-theme`, { signal: controller.signal, cache: "no-store" })
+        .then((response) => response.ok ? response.json() : null)
+        .then(accept)
+        .catch(() => { /* The global theme remains available offline. */ })
+    } else if (gameId) {
+      const requestTheme = () => {
+        socket.timeout(5000).emit("game:theme", gameId, (error, theme) => {
+          if (controller.signal.aborted) return
+          if (error) retry = setTimeout(requestTheme, 1000)
+          else accept(theme)
+        })
+      }
+      requestTheme()
+    }
+    return () => {
+      controller.abort()
+      clearTimeout(retry)
+    }
+  }, [gameId, ready, socket, soloId])
+}
