@@ -186,6 +186,7 @@ pub struct StudentState {
     pub student: RosterEntry,
     pub state: &'static str,
     pub deadline: Option<i64>,
+    pub show_solutions: bool,
     pub outcomes: Vec<Outcome>,
     pub open: Option<OpenAttempt>,
     #[serde(flatten)]

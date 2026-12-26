@@ -142,6 +142,7 @@ export const assignmentStudentSessionValidator = attemptAvailability.extend({
   student,
   state: assignmentState,
   deadline,
+  showSolutions: z.boolean(),
   outcomes: z.array(assignmentOutcomeValidator),
   open: assignmentAttemptStateValidator.nullable(),
 })

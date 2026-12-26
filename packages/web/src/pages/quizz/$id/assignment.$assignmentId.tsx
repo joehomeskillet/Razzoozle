@@ -117,6 +117,15 @@ const AssignmentPage = () => {
     : phase === "finished" ? (scoreSent ? "result" : submitError ? "unsent" : "loading")
     : error ? "interrupted" : "questions"
 
+  useEffect(() => {
+    if (view !== "overview" && view !== "result") return
+    const recheck = () => {
+      if (document.visibilityState === "visible") void refreshAssignment({ quiet: true })
+    }
+    document.addEventListener("visibilitychange", recheck)
+    return () => document.removeEventListener("visibilitychange", recheck)
+  }, [view, refreshAssignment])
+
   // The pressed button goes with its view. Keyboard and screen reader continue
   // at the new heading or message, but nothing takes the focus on arrival.
   useEffect(() => {

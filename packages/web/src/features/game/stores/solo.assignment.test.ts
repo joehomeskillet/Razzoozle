@@ -78,6 +78,21 @@ async function play(index = 0) {
   useSoloStore.setState({ phase: "answering" })
 }
 
+it("does not refresh while starting, and discards a refresh overtaken by the start", async () => {
+  await login()
+  let replyToSession!: (response: Response) => void
+  on("session", () => new Promise((resolve) => { replyToSession = resolve }))
+  on("attempt", good("attempt"))
+  const refresh = store().refreshAssignment({ quiet: true })
+  const start = store().openAttempt()
+  expect(await store().refreshAssignment({ quiet: true })).toBe(false)
+  expect(sent("session")).toHaveLength(1)
+  replyToSession(Response.json(ended))
+  expect(await refresh).toBe(false)
+  await start
+  expect(store()).toMatchObject({ phase: "question", assignment: { open: { attemptId: 19 } } })
+})
+
 it("plays an attempt from the login to the result without the browser storage", async () => {
   await play()
   expect(sent("login")[0].body).toEqual({ studentId: 7, pin: "🐱🐶🐭🐹" })

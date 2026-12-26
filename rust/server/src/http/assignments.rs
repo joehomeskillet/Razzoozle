@@ -145,14 +145,29 @@ fn open_attempt(id: &str, open: &db::OpenAttempt) -> Value {
     data
 }
 
-fn with_open_attempt(id: &str, mut data: Value, open: Option<&db::OpenAttempt>) -> Value {
+fn student_state_response(
+    headers: &HeaderMap,
+    id: &str,
+    mut data: Value,
+    open: Option<&db::OpenAttempt>,
+) -> Value {
     if let Some(open) = open {
         data["open"] = open_attempt(id, open);
+    }
+    // Cached clients use a strict validator for the original response.
+    if headers
+        .get("x-assignment-state")
+        .is_none_or(|state| state != "2")
+    {
+        data.as_object_mut()
+            .expect("student state is an object")
+            .remove("showSolutions");
     }
     data
 }
 
 async fn login(
+    headers: HeaderMap,
     Path(id): Path<String>,
     State(state): State<AppState>,
     payload: Payload,
@@ -165,7 +180,8 @@ async fn login(
         return Err(NotFound.into());
     }
     let session = db::login(pool(&state)?, &id, login.student_id, &login.pin).await?;
-    Ok(Json(with_open_attempt(
+    Ok(Json(student_state_response(
+        &headers,
         &id,
         json!(session),
         session.student_state.open.as_ref(),
@@ -179,7 +195,8 @@ async fn session(
 ) -> Result<Json<Value>> {
     let token = student_token(&headers, &id)?;
     let state = db::session(pool(&state)?, &id, token).await?;
-    Ok(Json(with_open_attempt(
+    Ok(Json(student_state_response(
+        &headers,
         &id,
         json!(state),
         state.open.as_ref(),

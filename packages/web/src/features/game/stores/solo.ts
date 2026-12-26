@@ -183,7 +183,7 @@ interface SoloState {
   // Starts or continues an attempt.
   openAttempt: () => Promise<void>
   // Reads the current state for the overview. True if it is up to date now.
-  refreshAssignment: () => Promise<boolean>
+  refreshAssignment: (options?: { quiet?: boolean }) => Promise<boolean>
   submitAttempt: () => Promise<void>
   logoutAssignment: () => void
   // Reopens a finished, unconfirmed score or a retained rejection, or else
@@ -233,6 +233,7 @@ const initialState = {
 // Monotonic run/load generation counter so stale async responses from an
 // earlier quiz or reset run can never overwrite newer state.
 let runSeq = 0
+let openingAssignmentRun: number | null = null
 // Guards against duplicate concurrent check-answer POSTs for the same question
 // within a run (e.g. rapid double-click or timer race).
 let inFlightSubmitKey: string | null = null
@@ -1001,6 +1002,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     const { assignment, refreshAssignment } = get()
     if (!assignment) return
     const myRunSeq = ++runSeq
+    openingAssignmentRun = myRunSeq
     try {
       const open = await api.attempt(assignment.id, assignment.token)
       if (runSeq !== myRunSeq) return
@@ -1011,22 +1013,29 @@ export const useSoloStore = create<SoloState>((set, get) => ({
       // The overview was out of date.
       if (failure === "closed" || failure === "attempt_limit") await refreshAssignment()
       else if (!endSession(failure)) set({ error: failureKey(failure) })
+    } finally {
+      if (openingAssignmentRun === myRunSeq) openingAssignmentRun = null
     }
   },
 
-  refreshAssignment: async () => {
+  refreshAssignment: async ({ quiet = false } = {}) => {
     const { assignment } = get()
     if (!assignment) return false
-    const myRunSeq = ++runSeq
+    if (quiet && (assignment.open || openingAssignmentRun === runSeq)) return false
+    // A foreground check must not supersede a request the child made.
+    const myRunSeq = quiet ? runSeq : ++runSeq
+    const stale = () => runSeq !== myRunSeq || (quiet && get().assignment !== assignment)
     try {
       const state = await api.session(assignment.id, assignment.token)
-      if (runSeq !== myRunSeq) return false
-      set({ phase: "idle", error: null, submitError: null, isSubmittingScore: false, assignment: { ...assignment, ...state } })
+      if (stale()) return false
+      const updated = { ...assignment, ...state }
+      if (quiet && !state.open) set({ assignment: updated })
+      else set({ phase: "idle", error: null, submitError: null, isSubmittingScore: false, assignment: updated })
       return true
     } catch (error) {
-      if (runSeq !== myRunSeq) return false
+      if (stale()) return false
       const failure = assignmentFailure(error)
-      if (!endSession(failure)) set({ error: failureKey(failure), isSubmittingScore: false })
+      if (!endSession(failure) && !quiet) set({ error: failureKey(failure), isSubmittingScore: false })
       return false
     }
   },

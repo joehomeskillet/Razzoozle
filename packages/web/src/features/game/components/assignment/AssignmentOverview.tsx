@@ -28,6 +28,11 @@ const bestOf = (outcomes: AssignmentOutcome[]) =>
   outcomes.reduce((best, next) =>
     next.score > best.score || (next.score === best.score && next.number > best.number) ? next : best)
 
+function reviewNotice({ state, showSolutions, deadline }: AssignmentStudentState) {
+  if (state !== "open" || !showSolutions) return null
+  return deadline === null ? "game:assignments.reviewAfterClose" : "game:assignments.reviewAfterDeadline"
+}
+
 /** One request at a time: both ways on ask the server first. */
 function useBusy() {
   const [busy, setBusy] = useState(false)
@@ -54,6 +59,7 @@ const AssignmentOverview = ({
   const answered = open?.answers.length ?? 0
   const number = attempts.used + 1
   const best = outcomes.length > 0 ? bestOf(outcomes) : null
+  const notice = reviewNotice(session)
 
   const action = open && answered > 0
     ? answered < open.questions.length ? "game:assignments.resume" : "game:assignments.submit"
@@ -93,6 +99,7 @@ const AssignmentOverview = ({
             })}
           </p>
         )}
+        {notice && <p className="text-sm text-field-ink/80">{t(notice)}</p>}
       </div>
 
       {best && (
@@ -137,6 +144,7 @@ export const AssignmentResult = ({ session, error, onOpen, onReview, onLogout }:
   const { outcomes, attempts, canStart, blockedReason, review } = session
   const outcome = outcomes.at(-1)
   const left = attempts.max === null ? null : attempts.max - attempts.used
+  const notice = reviewNotice(session)
 
   return (
     <AssignmentCard>
@@ -154,6 +162,8 @@ export const AssignmentResult = ({ session, error, onOpen, onReview, onLogout }:
                 ? t("game:assignments.unlimitedAttempts")
                 : t(left === 1 ? "game:assignments.remainingAttempt" : "game:assignments.remainingAttempts", { count: left })}
         </p>
+        {session.state === "open" && session.deadline !== null && <AssignmentDeadline deadline={session.deadline} closed={false} />}
+        {notice && <p className="text-sm text-field-ink/80">{t(notice)}</p>}
       </div>
       <div className="flex flex-col gap-2">
         <ErrorLine error={error} />

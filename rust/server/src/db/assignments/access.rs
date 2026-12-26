@@ -215,6 +215,7 @@ impl Access {
         Ok(StudentState {
             state: if self.closed() { "closed" } else { "open" },
             deadline: self.assignment.closes_at.map(|at| at.timestamp_millis()),
+            show_solutions: self.assignment.show_solutions,
             outcomes: self
                 .attempts
                 .iter()
