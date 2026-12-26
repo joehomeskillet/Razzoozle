@@ -45,11 +45,14 @@ interface QuizzEditorContextType {
   isStartQuestion: boolean
   restoreQuestions: (questions: Question[]) => void
   undoKind?: "delete" | "deleteMany" | "type"
+  /** Position of the first question that undo() brings back. */
+  undoIndex?: number
   undo: () => void
   removeQuestion: (_index: number) => void
   removeQuestions: (_indices: number[]) => void
   reorderQuestions: (_from: number, _to: number) => void
-  updateQuestion: (_index: number, _updates: Partial<QuestionWithId>) => void
+  /** `lossless` marks a type change that discards nothing, so it needs no undo. */
+  updateQuestion: (_index: number, _updates: Partial<QuestionWithId>, _lossless?: boolean) => void
   /**
    * Patch a question by its editor id, for async results that may land after
    * the selection or order changed. No-op if the question is gone.
@@ -161,6 +164,7 @@ interface Deck {
   currentIndex: number
   // Only edits and changes of selection carry this forward. Structural changes
   // return a new deck, so the stored positions stay valid for exactly one undo.
+  // A type change ends with the next edit of its question, which undo would lose.
   previous?: {
     kind: "delete" | "type"
     entries: { index: number; question: QuestionWithId }[]
@@ -393,16 +397,19 @@ const QuizzEditorState = ({
     })
   }
 
-  const updateQuestion = (target: number | string, updates: Partial<QuestionWithId>) => {
+  const updateQuestion = (target: number | string, updates: Partial<QuestionWithId>, lossless = false) => {
     setDeck((prev) => {
       const index = typeof target === "number" ? target : prev.questions.findIndex((q) => q.id === target)
       const question = prev.questions[index]
       if (!question) return prev
       const next = { ...question, ...updates, id: question.id }
       const changedType = (question.type ?? "choice") !== (next.type ?? "choice")
+      const editedSince = prev.previous?.kind === "type" && prev.previous.entries[0].index === index
       return {
         ...prev,
-        previous: changedType ? { kind: "type", entries: [{ question, index }] } : prev.previous,
+        previous: changedType && !lossless
+          ? { kind: "type", entries: [{ question, index }] }
+          : editedSince ? undefined : prev.previous,
         questions: prev.questions.map((q, i) => i === index ? next : q),
       }
     })
@@ -441,6 +448,7 @@ const QuizzEditorState = ({
         isStartQuestion: !quizzId && questions.length === 1 && currentQuestion === startQuestion,
         restoreQuestions,
         undoKind: previous && previous.entries.length > 1 ? "deleteMany" : previous?.kind,
+        undoIndex: previous?.entries[0].index,
         undo,
         removeQuestion,
         removeQuestions,

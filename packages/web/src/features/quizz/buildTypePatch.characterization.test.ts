@@ -302,7 +302,7 @@ describe("buildTypePatch — Characterization Matrix", () => {
   })
 
   describe("mathematik type transitions", () => {
-    it("mathematik: sets correct=0, tolerance=0.1, decimals=2 (KNOWN orphaned-field)", () => {
+    it("mathematik: leaves the solution open, sets tolerance=0.1, decimals=2 (KNOWN orphaned-field)", () => {
       const current = {
         type: "choice" as const,
         min: 10,
@@ -314,7 +314,7 @@ describe("buildTypePatch — Characterization Matrix", () => {
       const patch = buildTypePatch(current, "mathematik")
 
       expect(patch.type).toBe("mathematik")
-      expect(patch.correct).toBe(0)
+      expect(patch.correct).toBeUndefined()
       expect(patch.tolerance).toBe(0.1)
       expect(patch.decimals).toBe(2)
       // KNOWN: uses individual clears, not SLIDER_CLEAR spread

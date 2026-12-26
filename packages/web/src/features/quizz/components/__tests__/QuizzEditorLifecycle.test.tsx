@@ -142,7 +142,7 @@ vi.mock("@razzoozle/web/features/game/components/answers/imageContain", async (i
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditorAIAssist", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/quizz/components/QuestionTypeSelector", () => ({
   QuestionTypeSelector: ({ onTypeChange }: { onTypeChange: (type: string) => void }) =>
-    ["choice", "poll", "vokabelliste"].map((type) => (
+    ["choice", "poll", "vokabelliste", "multiple-select", "mathematik"].map((type) => (
       <button key={type} data-testid={`switch-${type}`} onClick={() => onTypeChange(type)} />
     )),
 }))
@@ -358,7 +358,7 @@ const dispatch = (target: DomElement, type: string, init: object = {}) => {
   if (type === "keydown" && !early) keyboard?.(event as unknown as KeyboardEvent)
 }
 
-const switchType = (type: "choice" | "poll" | "vokabelliste") => act(() => {
+const switchType = (type: "choice" | "poll" | "vokabelliste" | "multiple-select" | "mathematik") => act(() => {
   const option = descendants(container).find((node) => node.getAttribute("data-testid") === `switch-${type}`)!
   propsOf(option).onClick()
 })
@@ -830,17 +830,17 @@ it.each(["poll", "word-cloud", "brainstorm", "micro-lesson"] as const)(
   },
 )
 
-it.each(["", "3 − 3?"])("only warns about default mathematics fields for a filled prompt (%j)", async (prompt) => {
+it.each([undefined, 0])("only warns about mathematics fields once there is a solution (%s)", async (correct) => {
   await mount("/manager/quizz/quiz-1")
   const stored: Question = {
-    type: "mathematik", question: prompt, correct: 0, tolerance: 0.1, decimals: 2,
+    type: "mathematik", question: "3 − 3?", correct, tolerance: 0.1, decimals: 2,
     time: 20, cooldown: 5,
   }
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [stored] }))
   switchType("choice")
 
-  expect(hasText("quizz:typechange.confirmTitle")).toBe(Boolean(prompt))
-  if (prompt) {
+  expect(hasText("quizz:typechange.confirmTitle")).toBe(correct === 0)
+  if (correct === 0) {
     expect(editor.currentQuestion).toMatchObject(stored)
     expect(hasText(
       "quizz:typechange.fieldLossWarning quizz:typechange.fieldLabels.correct, quizz:typechange.fieldLabels.tolerance, quizz:typechange.fieldLabels.decimals",
@@ -1081,6 +1081,108 @@ it("restores the bonus flag of an unscored question after visiting another slide
   expect(editor.currentQuestion).toMatchObject({ type: "choice", bonus: true })
 })
 
+const pointsField = () => descendants(container)
+  .filter((node) => node.tagName === "SELECT").map(propsOf)
+  .find((props) => ["normal", "double", "none"].includes(props?.value))!
+const confirmType = (type: "poll" | "mathematik") => {
+  switchType(type)
+  act(() => click("quizz:typechange.confirmButton"))
+}
+
+it("keeps the points chosen after a type change was undone", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, bonus: true }] }))
+  confirmType("poll")
+  act(() => editor.undo())
+  act(() => pointsField().onChange({ target: { value: "none" } }))
+  switchType("multiple-select")
+  expect(pointsField().value).toBe("none")
+})
+
+it("still knows the points of a poll that an undo brought back", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, practice: true }] }))
+  confirmType("poll")
+  confirmType("mathematik")
+  act(() => editor.undo())
+  expect(editor.currentQuestion.type).toBe("poll")
+  switchType("choice")
+  expect(pointsField().value).toBe("none")
+})
+
+it("names the question of a type change and only when something was lost", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, question: "", answers: ["", ""], solutions: [] }, question] }))
+  switchType("poll")
+  expect(hasText("quizz:editor.undo")).toBe(false)
+  expect(editor.undoKind).toBeUndefined()
+
+  act(() => editor.setCurrentIndex(1))
+  confirmType("poll")
+  act(() => editor.setCurrentIndex(0))
+  const undoButton = button(container, "quizz:editor.undo") as unknown as DomElement
+  expect(undoButton.parentNode!.children.map((child) => Reflect.get(child as object, "nodeValue")))
+    .toContain("Question 2: quizz:editor.typeChanged")
+})
+
+it("puts the cursor into the empty question text after the type was chosen", async () => {
+  await mount("/manager/quizz/quiz-1")
+  const blank = { ...question, question: "", answers: ["", ""], solutions: [] }
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [blank, { ...blank, question: "Text" }, blank] }))
+  const label = () => document.activeElement?.getAttribute("aria-label")
+  switchType("mathematik")
+  expect(label()).toBe("quizz:question.inputLabel")
+
+  Object.assign(document, { activeElement: null })
+  act(() => editor.setCurrentIndex(1))
+  switchType("mathematik")
+  // A word list has no question text of its own.
+  act(() => editor.setCurrentIndex(2))
+  switchType("vokabelliste")
+  expect(label()).toBeUndefined()
+})
+
+it("asks for the solution of a new mathematics question instead of saving 0", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, question: "7 mal 8?", answers: ["", ""], solutions: [] }] }))
+  switchType("mathematik")
+  act(pressSave)
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  expect(hasText("errors:quizz.mathematikCorrectMissing")).toBe(true)
+})
+
+it("asks to mark the right option of a copied pair", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{
+    ...question, type: "matching", answers: undefined, solutions: undefined,
+    leftItems: [{ label: "Hund", options: ["wau", "miau"], correctIndex: 0 }, { label: "Katze", options: ["wau", "miau"], correctIndex: -1 }],
+  }] }))
+  act(pressSave)
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  expect(hasText("errors:quizz.noSolution")).toBe(true)
+})
+
+it.each(["edits", "the end of the session"])("keeps the drafts of one quiz in two open tabs apart after %s", async (reason) => {
+  stubLocks()
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  Object.assign(window, { setTimeout, clearTimeout })
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  const a = editor
+  const tabA = openTab()
+  sessionStorage.clear()
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  const b = editor
+  act(() => a.setSubject("Tab A"))
+  act(() => b.setSubject("Tab B"))
+  if (reason === "edits") act(() => { vi.advanceTimersByTime(400) })
+  else await act(async () => reply(EVENTS.MANAGER.UNAUTHORIZED, undefined))
+
+  expect(storedDrafts().map(({ subject }) => subject).sort()).toEqual(["Tab A", "Tab B"])
+  await act(async () => tabA.unmount())
+})
+
 it.each([
   ["word-cloud", "", []],
   ["word-cloud", "Sonne", ["Sonne"]],
@@ -1211,10 +1313,7 @@ it.each(["create", "update"])("keeps a timed-out %s pending until its original c
   expect(editor.subject).toBe("Edited after the timeout")
   expect(editor.isDirty).toBe(true)
   act(() => { vi.advanceTimersByTime(400) })
-  const draftKey = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", "quiz-1"])
-  expect(JSON.parse(localStorage.getItem(draftKey) ?? "null")).toMatchObject({
-    subject: "Edited after the timeout", updatedAt: "v1",
-  })
+  expect(storedDrafts()).toMatchObject([{ subject: "Edited after the timeout", updatedAt: "v1" }])
 
   act(pressSave)
   expect(io.emit).toHaveBeenCalledTimes(2)
@@ -2049,7 +2148,6 @@ it("stores the latest draft before retrying an update with a missing reply", asy
   const [first] = sent(EVENTS.QUIZZ.UPDATE)
   act(() => { vi.advanceTimersByTime(15_000) })
   act(() => editor.setSubject("Latest edit"))
-  const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", "quiz-1"])
   const setItem = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
     throw new Error("storage unavailable")
   })
@@ -2063,7 +2161,7 @@ it("stores the latest draft before retrying an update with a missing reply", asy
   await act(async () => click("quizz:editor.retrySave"))
   expect(io.reload).not.toHaveBeenCalled()
   expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([first, first, first])
-  expect(JSON.parse(localStorage.getItem(key) ?? "null")).toMatchObject({ subject: "Latest edit", updatedAt: "v1" })
+  expect(storedDrafts()).toMatchObject([{ subject: "Latest edit", updatedAt: "v1" }])
 
   act(() => root.render(null))
   // The reloaded page starts on a connection of its own.

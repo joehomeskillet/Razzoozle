@@ -251,7 +251,8 @@ describe("buildTypePatch", () => {
     const patch = buildTypePatch(current, "mathematik")
 
     expect(patch.type).toBe("mathematik")
-    expect(patch.correct).toBe(0)
+    // No default: a forgotten solution must not count as 0.
+    expect(patch.correct).toBeUndefined()
     expect(patch.tolerance).toBe(0.1)
     expect(patch.decimals).toBe(2)
     // ORPHANED-FIELD: uses individual clears, not SLIDER_CLEAR
@@ -905,3 +906,16 @@ describe("boolean solution mapping in singleSolution", () => {
     ).toEqual([1])
   })
 })
+
+it.each(Object.entries({ quizzDe, quizzEn, quizzEs, quizzFr, quizzIt, quizzZh }))(
+  "describes types without technical terms or a contradiction (%s)",
+  (_locale, { type, noAnswers }) => {
+    const technical = /→|bulk|dropdown|en masa|desplegable|en masse|via listes|in blocco|tendina|批量|下拉/i
+    expect(type.vokabellisteDesc).not.toMatch(technical)
+    expect(type.matchingDesc).not.toMatch(technical)
+    // The solution field stands right below, so these two do need an answer.
+    const [noneNeeded] = noAnswers.confidence.split(/[.。]/)
+    expect(noAnswers.mathematik).not.toContain(noneNeeded)
+    expect(noAnswers.slider).not.toContain(noneNeeded)
+  },
+)

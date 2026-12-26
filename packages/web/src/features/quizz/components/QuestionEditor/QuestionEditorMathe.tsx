@@ -1,3 +1,4 @@
+import Input from "@razzoozle/web/components/Input"
 import NumberInput from "@razzoozle/web/components/NumberInput"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { useEffect, useRef, useState } from "react"
@@ -117,15 +118,16 @@ const QuestionEditorMathe = () => {
       <div className="grid gap-4 sm:grid-cols-3">
         <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-ink-muted">
           {t("mathematik.correct", { defaultValue: "Correct answer" })}
-          <NumberInput
-            step="any"
+          {/* Text as in the game: number fields drop or refuse a comma, depending on the browser. */}
+          <Input
             inputMode="decimal"
+            className="w-full"
             data-testid="mathe-correct"
             value={correctText}
             aria-invalid={correct.error != null}
             aria-describedby="mathe-correct-hint"
             onChange={(event) => {
-              const raw = event.target.value
+              const raw = event.target.value.replace(",", ".")
               setCorrectText(raw)
               write("correct", parseMatheCorrect(raw).value)
             }}
@@ -137,16 +139,15 @@ const QuestionEditorMathe = () => {
 
         <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-ink-muted">
           {t("mathematik.tolerance", { defaultValue: "Tolerance" })}
-          <NumberInput
-            step="any"
-            min={0}
+          <Input
             inputMode="decimal"
+            className="w-full"
             data-testid="mathe-tolerance"
             value={toleranceText}
             aria-invalid={tolerance.error != null}
             aria-describedby="mathe-tolerance-hint"
             onChange={(event) => {
-              const raw = event.target.value
+              const raw = event.target.value.replace(",", ".")
               setToleranceText(raw)
               write("tolerance", parseMatheTolerance(raw).value)
             }}

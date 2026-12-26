@@ -430,6 +430,29 @@ it("undoes only the last structural change and keeps undo data out of snapshots"
   expect(titles()).toEqual(["B", "B"])
 })
 
+it("offers to undo a type change only until its question is edited again", () => {
+  mount(quizz("A", "B"))
+  const toTypeAnswer = () => editor.updateQuestion(0, { ...typeAnswer("A"), answers: undefined, solutions: undefined })
+  act(toTypeAnswer)
+  act(() => editor.updateQuestion(1, { question: "B2" }))
+  expect(editor).toMatchObject({ undoKind: "type", undoIndex: 0 })
+
+  act(() => editor.updateQuestion(0, { question: "A2", time: 60 }))
+  expect(editor.undoKind).toBeUndefined()
+  act(() => editor.undo())
+  expect(editor.questions[0]).toMatchObject({ type: "type-answer", question: "A2", time: 60 })
+})
+
+it("has nothing to undo after a type change without a loss, but keeps an open deletion", () => {
+  mount(quizz("A", "B", "C"))
+  act(() => editor.updateQuestion(0, { type: "poll" }, true))
+  expect(editor.undoKind).toBeUndefined()
+
+  act(() => editor.removeQuestion(2))
+  act(() => editor.updateQuestion(1, { type: "poll" }, true))
+  expect(editor.undoKind).toBe("delete")
+})
+
 describe("removing", () => {
   it("never empties the quiz when two removals land in one update", () => {
     mount(quizz("A", "B"))

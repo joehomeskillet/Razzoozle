@@ -50,8 +50,8 @@ interface QuizzEditorShellProps extends QuizzEditorHeaderProps {
   openDraft?: StoredDraft
 }
 
-// `draftId` keeps the drafts of several new quizzes apart. Entries from before
-// it existed end after the null quiz id.
+// `draftId` keeps the drafts of several tabs apart, also of the same quiz.
+// Entries from before it existed end after the quiz id.
 const draftKey = (username: string | null, mode: "quiz" | "template", quizzId: string | null, draftId?: string) =>
   JSON.stringify(["razzoozle:editor-draft", username, mode, quizzId, ...(draftId ? [draftId] : [])])
 
@@ -135,17 +135,15 @@ const removeDraft = (key: string) => {
   }
 }
 
-/** The draft of a quiz, or every draft of a new quiz (newest first) without an id. */
+/** Every draft of a quiz, or of new quizzes without an id. Newest first. */
 export const findDrafts = (username: string | null, quizzId: string | null, mode: "quiz" | "template" = "quiz"): StoredDraft[] => {
   const key = draftKey(username, mode, quizzId)
-  let keys = [key]
-  if (!quizzId) {
-    try {
-      keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? "")
-        .filter((item) => item.startsWith(key.slice(0, -1)))
-    } catch {
-      return []
-    }
+  let keys: string[]
+  try {
+    keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? "")
+      .filter((item) => item.startsWith(key.slice(0, -1)))
+  } catch {
+    return []
   }
   return keys
     .flatMap((item) => {
@@ -176,13 +174,13 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
   const username = useManagerStore((state) => state.username)
   const {
     quizzId, updatedAt, createSnapshot, isDirty, currentIndex, currentQuestion, questions, subject, themeId,
-    setSubject, setThemeId, restoreQuestions, setCurrentIndex, undoKind, undo,
+    setSubject, setThemeId, restoreQuestions, setCurrentIndex, undoKind, undoIndex = 0, undo,
   } = useQuizzEditor()
   const mode = props.templateMode ? "template" : "quiz"
   const [instance, setInstance] = useState(() => (!openDraft && formerDraftId()) || uuid())
   const [lockedId, setLockedId] = useState<string | null>(null)
   const ownsInstance = !navigator.locks || lockedId === instance
-  const storageKey = draftKey(username, mode, quizzId, quizzId ? undefined : instance)
+  const storageKey = draftKey(username, mode, quizzId, instance)
   const [offeredDrafts, setOfferedDrafts] = useState(() => openDraft ? [] : findDrafts(username, quizzId, mode))
   const draftOffered = offeredDrafts.length > 0
   const lockedStyle = draftOffered && (
@@ -271,7 +269,6 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     }
   }, [offeredDrafts, instance])
 
-  // Another tab may keep its own draft of the same quiz under this key.
   const removeOwnDraft = useCallback(() => {
     if (readDraft(storageKey)?.instance === instance) removeDraft(storageKey)
   }, [storageKey, instance])
@@ -325,7 +322,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     const copied = !!draft.instance && draft.instance !== instance
     // An entry that is offered under this editor's own ID stays where it is.
     const id = key === storageKey ? instance : uuid()
-    const target = draftKey(username, mode, quizzId, quizzId ? undefined : id)
+    const target = draftKey(username, mode, quizzId, id)
     setSubject(draft.subject)
     setThemeId(draft.themeId)
     restoreQuestions(draft.questions)
@@ -548,11 +545,11 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
           <div ref={questionFrame} className="flex min-h-0 flex-1 flex-col overflow-hidden" onChange={() => clearIssueOf(currentQuestion.id)}>
             {undoKind && (
               <div role="status" className="mx-4 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-lg bg-surface pl-3 text-sm text-ink sm:mx-6">
-                {t({
-                  type: "quizz:editor.typeChanged",
-                  delete: "quizz:editor.questionDeleted",
-                  deleteMany: "quizz:editor.questionsDeleted",
-                }[undoKind])}
+                {{
+                  type: t("quizz:editor.slideError", { index: undoIndex + 1, message: t("quizz:editor.typeChanged") }),
+                  delete: t("quizz:editor.questionDeleted"),
+                  deleteMany: t("quizz:editor.questionsDeleted"),
+                }[undoKind]}
                 <Button size="sm" variant="secondary" onClick={() => {
                   undo()
                   window.requestAnimationFrame(() => {

@@ -8,6 +8,7 @@ import ConfigField from "@razzoozle/web/features/quizz/components/QuestionEditor
 import ConfigNumberInput from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigNumberInput"
 import ConfigSection from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigSection"
 import QuestionEditorAIAssist from "@razzoozle/web/features/quizz/components/QuestionEditorAIAssist"
+import { QUESTION_TEXT_ID } from "@razzoozle/web/features/quizz/components/QuestionEditor/editorParts"
 import { QuestionTypeSelector } from "@razzoozle/web/features/quizz/components/QuestionTypeSelector"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import {
@@ -114,15 +115,15 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
     updateQuestion(currentIndex, { [key]: value })
   }
 
-  const applyTypeChange = (patch: Partial<Question>) => {
-    const { id, bonus, practice } = currentQuestion
+  const applyTypeChange = (patch: Partial<Question>, lossless = false) => {
+    const { id, type, bonus, practice } = currentQuestion
+    const wasUnscored = isUnscoredQuestionType(type)
     if (isUnscoredQuestionType(patch.type)) {
       // Keep the scoring choices in this editor session, outside unscored questions.
-      if (!scoringDrafts.current.has(id)) scoringDrafts.current.set(id, { bonus, practice })
-      updateQuestion(currentIndex, { ...patch, bonus: undefined, practice: undefined })
+      if (!wasUnscored) scoringDrafts.current.set(id, { bonus, practice })
+      updateQuestion(currentIndex, { ...patch, bonus: undefined, practice: undefined }, lossless)
     } else {
-      updateQuestion(currentIndex, { ...patch, ...scoringDrafts.current.get(id) })
-      scoringDrafts.current.delete(id)
+      updateQuestion(currentIndex, { ...patch, ...(wasUnscored && scoringDrafts.current.get(id)) }, lossless)
     }
   }
 
@@ -136,7 +137,11 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
 
     if (cleared.length === 0) {
       // Non-destructive transition: apply immediately without dialog
-      applyTypeChange(patch)
+      applyTypeChange(patch, true)
+      // The next thing to type is the question. A word list has no text of its own.
+      if (next !== "vokabelliste" && !currentQuestion.question.trim()) {
+        document.getElementById(QUESTION_TEXT_ID)?.focus()
+      }
     } else {
       // Destructive transition: show confirmation dialog
       setPendingChange({ questionId: currentQuestion.id, type: next })
