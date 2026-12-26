@@ -697,7 +697,7 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
             }
         }
         Some(QuestionType::MultipleSelect) => {
-            validate_answer_solutions(&question, 2, "errors:quizz.solutionsMin2", writing)?;
+            validate_answer_solutions(question, 2, "errors:quizz.solutionsMin2", writing)?;
         }
         Some(QuestionType::TypeAnswer) => {
             if question
@@ -889,7 +889,7 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
         Some(QuestionType::Confidence | QuestionType::WordCloud | QuestionType::Brainstorm) => {}
         // choice / boolean / None → default (allows >=1 solution for existing data compat)
         _ => {
-            validate_answer_solutions(&question, 1, "errors:quizz.noSolution", writing)?;
+            validate_answer_solutions(question, 1, "errors:quizz.noSolution", writing)?;
         }
     }
 

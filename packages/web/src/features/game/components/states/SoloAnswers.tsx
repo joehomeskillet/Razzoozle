@@ -35,7 +35,7 @@ import { BrainstormBoard } from "@razzoozle/web/features/game/components/answers
 import { ConfidenceSelector, type ConfidenceLevel } from "@razzoozle/web/features/game/components/answers/ConfidenceSelector"
 import { MicroLessonViewer } from "@razzoozle/web/features/game/components/answers/MicroLessonViewer"
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
-import { type SoloAnswerPayload, useSoloStore } from "@razzoozle/web/features/game/stores/solo"
+import { type CheckAnswerOutcome, type SoloAnswerPayload, useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { fireCenterSalvo } from "@razzoozle/web/features/game/utils/confetti"
@@ -129,7 +129,7 @@ function SoloQuestionClock({
 }
 
 const SoloAnswers = ({ quizzId, question }: Props) => {
-  const { submitAnswer, lastResult, phase, submissionId, currentIndex, assignmentId, answers, mode } = useSoloStore()
+  const { submitAnswer, lastResult, phase, submissionId, currentIndex, answers, mode } = useSoloStore()
   const muted = useSoundStore((s) => s.muted)
   const { t } = useTranslation()
   const reveal = useReveal()
@@ -163,7 +163,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   )
   const [openTokenIndex, setOpenTokenIndex] = useState<number | null>(null)
   const [submitted, setSubmitted] = useState(false)
-  const [checkRetry, setCheckRetry] = useState(false)
+  const [checkRetry, setCheckRetry] = useState<CheckAnswerOutcome | null>(null)
   // What the last check carried. A retry sends this again.
   const [sentPayload, setSentPayload] = useState<SoloAnswerPayload | null>(restored ?? null)
   const [expired, setExpired] = useState(false)
@@ -179,8 +179,11 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     (phase !== "question" && phase !== "answering") ||
     submissionId !== target.submissionId ||
     currentIndex !== target.questionIndex
+  // The server may already have the answer without its reply getting through. In
+  // an assignment the first one counts, so another entry would only mislead.
+  const maybeStored = mode === "assignment" && (checkRetry === "retryable" || checkRetry === "failed")
   // After the deadline only the frozen entry may be sent again.
-  const locked = sendLocked || expired
+  const locked = sendLocked || expired || maybeStored
 
   const popUrl = useSoundUrl("answersSound")
   const resultsUrl = useSoundUrl("results")
@@ -223,7 +226,9 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   // ein richtig/falsch-Urteil (rust/engine/src/eval.rs: correct stets false,
   // nur Poll setzt zusaetzlich `poll: true`). Gemeinsames Merkmal fuer Ton,
   // Haptik und die Feedback-Faerbung der Antwortkacheln unten.
-  const isUnscored = isUnscoredQuestionType(question.type)
+  const isUnscoredType = isUnscoredQuestionType(question.type)
+  // The server can also leave a single question of any other type unscored.
+  const isUnscored = isUnscoredType || lastResult?.poll === true
   const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel | undefined>(
     () => (["high", "medium", "low"] as const)[restored?.answerId ?? -1],
   )
@@ -322,12 +327,15 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   const sendAnswer = (payload: SoloAnswerPayload) => {
     if (sendLocked) return
     setSubmitted(true)
-    setCheckRetry(false)
+    setCheckRetry(null)
     setSentPayload(payload)
     void Promise.resolve(submitAnswer(quizzId, payload, target)).then((outcome) => {
-      if (outcome === "retryable") {
+      if (outcome === "retryable" || outcome === "failed" || outcome === "refused") {
         setSubmitted(false)
-        setCheckRetry(true)
+        setCheckRetry(outcome)
+        // The server cannot read this entry, so open it for a correction. After
+        // the time is up, another try hands the question in without it.
+        if (outcome === "refused") setSentPayload(remainingSeconds(endsAt) > 0 ? null : { missed: true })
       }
     })
   }
@@ -354,7 +362,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   const hasEntry = (): boolean => {
     if (isSlider) return sliderTouched
     if (isMultiSelect) return multiSelectedKeys.length > 0
-    if (isTypeAnswer) return textAnswer.trim() !== ""
+    if (isTypeAnswer || isWordCloud || isBrainstorm) return textAnswer.trim() !== ""
     if (isSentenceBuilder) return placedChips.length > 0
     if (isSequencing) return placedSequencingItems.length > 0
     if (isFillBlank || isMatching) return slotSelections.some((slot) => slot != null)
@@ -365,7 +373,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   }
 
   const handleExpire = () => {
-    if (locked) return
+    if (sendLocked || expired) return
     setExpired(true)
     // What was submitted stays the answer; a later draft does not replace it.
     // A word or idea counts only once it was submitted, so its draft never goes out.
@@ -389,9 +397,10 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       if (!entryClosed()) apply(...args)
     }
 
-  // Retry sends the previously submitted payload.
+  // Retry sends the previously submitted payload, or the corrected entry after a refusal.
   const handleRetry = () => {
     if (sentPayload) sendAnswer(sentPayload)
+    else if (hasEntry()) sendAnswer(currentEntry())
   }
 
   const handleAnswer = (key: number) => () => {
@@ -513,27 +522,28 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
 
   // Show result feedback inline when server responded (phase === "result")
   const resultReady = phase === "result" && lastResult !== null
-  // Assignments are graded and can be repeated, so they keep the solution back.
+  // An assignment keeps the solution back until it is closed.
   // The server names it after a miss and beside a slider value that was only close.
-  const revealed = resultReady && assignmentId === undefined ? lastResult : undefined
+  const revealed = resultReady && mode !== "assignment" ? lastResult : undefined
   const correctAnswer = revealed?.correctAnswer
   const solution = correctAnswer && question.type === "wortarten"
     ? correctAnswer.split(", ").map((pos) => posLabel(pos, t)).join(", ")
     : correctAnswer
 
-  const boardFeedback = resultReady && !partial ? { correct: lastResult.correct } : undefined
+  const verdict = resultReady && !isUnscored ? { correct: lastResult.correct } : undefined
+  const boardFeedback = partial ? undefined : verdict
   // A poll verdict means the server took the word or idea.
   const ownText = resultReady && lastResult.poll ? sentPayload?.answerText : undefined
   // As in the live game, the result shows what was sent and no examples.
   const contributions = ownText ? [ownText] : question.answers ?? []
   // Solo and assignments give the verdict in the score toast, practice has none.
   // Its line keeps its place from the start, so the answers do not move.
-  const verdictLine = mode === "practice" && !isUnscored
+  const verdictLine = mode === "practice" && !isUnscoredType
   const note = ownText && isWordCloud
     ? t("game:wordCloud.thanks")
     : ownText && isBrainstorm
       ? t("game:brainstorm.thanks")
-      : !verdictLine || !resultReady
+      : !verdictLine || !resultReady || isUnscored
         ? undefined
         : partial
           ? `${t("game:partlyCorrect")} +${lastResult.points}`
@@ -576,14 +586,16 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
         {checkRetry && (
           <div role="status" className="mx-auto mb-2 flex w-full max-w-xl flex-col items-center gap-2 px-4">
             <p className="text-center text-sm text-[color:var(--game-fg)]">
-              {t("errors:game.checkAnswerNetwork")}
+              {t(mode !== "assignment"
+                ? "errors:game.checkAnswerNetwork"
+                : checkRetry === "retryable" ? "errors:assignments.answerNotSent" : "errors:assignments.internal")}
             </p>
             <SubmitButton
               onClick={handleRetry}
               disabled={sendLocked}
               testId="solo-check-retry"
             >
-              {t("errors:game.checkAnswerRetry")}
+              {t(mode === "assignment" ? "game:assignments.retrySending" : "errors:game.checkAnswerRetry")}
             </SubmitButton>
           </div>
         )}
@@ -595,7 +607,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             })}
             onSubmit={submitTextAnswer}
             disabled={locked || sentPayload !== null}
-            feedback={resultReady ? { correct: lastResult.correct } : undefined}
+            feedback={verdict}
             testIdPrefix="solo-"
           />
         ) : isMathematik ? (
@@ -604,7 +616,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             onChange={whileOpen(setMathematikAnswer)}
             onSubmit={submitMathematikAnswer}
             disabled={locked}
-            feedback={resultReady ? { correct: lastResult.correct } : undefined}
+            feedback={verdict}
             decimalsHint={decimalsHint}
             testIdPrefix="solo-"
           />
@@ -649,7 +661,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             })}
             onSubmit={submitSentenceBuilder}
             disabled={locked}
-            feedback={resultReady ? { correct: lastResult.correct } : undefined}
+            feedback={verdict}
             testIdPrefix="solo-"
           />
         ) : isDropPin ? (
@@ -661,7 +673,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           testIdPrefix="solo-"
           imageUrl={question.media!.url}
           coordSpace={question.hotspotSpace === "image" ? "image" : "frame"}
-          feedback={resultReady ? { correct: lastResult.correct } : undefined}
+          feedback={verdict}
           hotspots={revealed?.dropPin?.hotspots}
           showZones={revealed?.dropPin !== undefined}
         />
@@ -693,7 +705,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             })}
             onSubmit={submitSequencing}
             disabled={locked}
-            feedback={resultReady ? { correct: lastResult.correct } : undefined}
+            feedback={verdict}
             testIdPrefix="solo-"
           />
         ) : isMultiSelect ? (
@@ -706,7 +718,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             })}
             onSubmit={submitMultiSelect}
             disabled={locked}
-            feedback={resultReady ? { correct: lastResult.correct } : undefined}
+            feedback={verdict}
             testIdPrefix="solo-"
             answers={question.answers ?? []}
           />
@@ -725,7 +737,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             max={question.max ?? 100}
             step={question.step}
             unit={question.unit}
-            feedback={resultReady ? { correct: lastResult.correct } : undefined}
+            feedback={verdict}
             testIdPrefix="solo-"
           />
         ) : isWordCloud ? (
@@ -774,7 +786,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             }}
             onSubmit={() => {}}
             disabled={locked}
-            feedback={resultReady && !isUnscored ? { correct: lastResult.correct } : undefined}
+            feedback={verdict}
             testIdPrefix="solo-"
             answers={question.answers}
           />

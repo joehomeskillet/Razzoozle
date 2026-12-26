@@ -62,7 +62,7 @@
     "streakValue": "+{{percent}}%"
   },
   "submittedBy": "inviata da {{name}}",
-  "typeAnswerPlaceholder": "Scrivi la tua risposta...",
+  "typeAnswerPlaceholder": "Scrivi la tua risposta…",
   "submitAnswer": "Invia",
   "controls": {
     "autoMode": "Modalità auto",
@@ -94,7 +94,7 @@
     "styleLabel": "Stile",
     "useThis": "Usa questo",
     "preview": "Anteprima",
-    "tooLarge": "L'immagine è troppo grande",
+    "tooLarge": "L’immagine è troppo grande",
     "uploadFailed": "Impossibile leggere questa immagine",
     "previewUse": "Usa questo avatar",
     "previewSelected": "Avatar selezionato",
@@ -140,7 +140,7 @@
     },
     "lucky_guess": {
       "name": "Colpo di fortuna",
-      "desc": "Risposta corretta all'ultimo secondo."
+      "desc": "Risposta corretta all’ultimo secondo."
     },
     "speed_demon": {
       "name": "Demone della velocità",
@@ -219,7 +219,7 @@
   },
   "ended": {
     "byHost": {
-      "title": "L'insegnante ha terminato la partita.",
+      "title": "L’insegnante ha terminato la partita.",
       "hint": "Puoi mettere via il dispositivo."
     },
     "resumeHere": "Continua qui"
@@ -260,7 +260,7 @@
     "sticker": {
       "attribution": "Giocato con Razzoozle",
       "create": "Crea sticker",
-      "creating": "Creazione sticker …",
+      "creating": "Creazione sticker…",
       "shared": "Sticker condiviso.",
       "copied": "Sticker copiato negli appunti.",
       "downloaded": "Sticker scaricato.",
@@ -333,7 +333,7 @@
   "correctAnswer": "Corretto!",
   "leave": {
     "title": "Uscire davvero dalla partita?",
-    "description": "Lascerai la partita in corso. Nella sala d’attesa verrai rimosso dall'elenco.",
+    "description": "Lascerai la partita in corso. Nella sala d’attesa verrai rimosso dall’elenco.",
     "confirm": "Esci"
   },
   "classJoin": {
@@ -756,7 +756,7 @@
     "slotAria": "Campo PIN {{slot}} di 4: {{emoji}}",
     "pickerLabel": "Selettore emoji",
     "searchPlaceholder": "Cerca un emoji…",
-    "loading": "Caricamento …",
+    "loading": "Caricamento…",
     "noResults": "Nessun emoji trovato",
     "loadFailed": "Impossibile caricare le emoji."
   },
@@ -795,7 +795,7 @@
   "join": {
     "prompt": "Inserisci il PIN di gioco",
     "play": "Gioca",
-    "checking": "Verifica del PIN …",
+    "checking": "Verifica del PIN…",
     "incomplete": "Inserisci tutte e sei le cifre sullo schermo.",
     "unknown": "PIN non trovato. Controlla le 6 cifre.",
     "identifier": "Identificatore (facoltativo)",
@@ -804,7 +804,7 @@
   "sequencing": {
     "correctOrder": "Ordine corretto",
     "yourOrder": "Il tuo ordine",
-    "tapHint": "Tocca le carte nell'ordine giusto.",
+    "tapHint": "Tocca le carte nell’ordine giusto.",
     "itemBank": "Carte",
     "removeItem": "Rimuovi {{label}}",
     "addItem": "Aggiungi {{label}}",
@@ -830,15 +830,15 @@
     "prompt": "Clicca sul punto giusto",
     "clickImage": "Posiziona il pin",
     "keyboardHint": "Le frecce spostano il pin, con Maiusc a passi più grandi.",
-    "pinPosition": "Pin nell'immagine al {{x}} % da sinistra e al {{y}} % dall'alto",
-    "pinPositionFrame": "Pin nella cornice intorno all'immagine al {{x}} % da sinistra e al {{y}} % dall'alto",
+    "pinPosition": "Pin nell’immagine al {{x}} % da sinistra e al {{y}} % dall’alto",
+    "pinPositionFrame": "Pin nella cornice intorno all’immagine al {{x}} % da sinistra e al {{y}} % dall’alto",
     "moveLeft": "Pin a sinistra",
     "moveUp": "Pin in alto",
     "moveDown": "Pin in basso",
     "moveRight": "Pin a destra",
     "fineSteps": "Passi piccoli",
-    "imageFailed": "Impossibile caricare l'immagine.",
-    "reloadImage": "Ricarica l'immagine",
+    "imageFailed": "Impossibile caricare l’immagine.",
+    "reloadImage": "Ricarica l’immagine",
     "reveal": "Zona corretta",
     "correct": "Colpito!",
     "incorrect": "Mancato",
@@ -869,19 +869,19 @@
   "wordCloud": {
     "thanks": "Grazie per la tua parola!",
     "noAnswer": "Nessuna parola inviata",
-    "inputPlaceholder": "Inserisci un termine...",
+    "inputPlaceholder": "Inserisci un termine…",
     "addWord": "Aggiungi parola",
-    "emptyHint": "In attesa delle risposte dei giocatori...",
+    "emptyHint": "In attesa delle risposte dei giocatori…",
     "wordAria_one": "{{text}} ({{count}} menzione)",
     "wordAria_other": "{{text}} ({{count}} menzioni)"
   },
   "brainstorm": {
     "thanks": "Grazie per la tua idea!",
     "noIdea": "Nessuna idea inviata",
-    "inputPlaceholder": "Condividi la tua idea...",
+    "inputPlaceholder": "Condividi la tua idea…",
     "addIdea": "Invia idea",
     "emptyState": "Nessuna idea inviata ancora. Sii il primo!",
-    "upvoteAria": "Sostieni l'idea '{{text}}' ({{count}} voti)"
+    "upvoteAria": "Sostieni l’idea «{{text}}» ({{count}} voti)"
   },
   "flowerBattlePlayerStatus": {
     "ended": " (terminato)",
@@ -969,7 +969,7 @@
       },
       "shieldBadge": "Protetta",
       "disabledReason": {
-        "recentlyAttacked": "Appena attaccata — scegli un'altra squadra"
+        "recentlyAttacked": "Appena attaccata — scegli un’altra squadra"
       }
     },
     "header": {
@@ -996,7 +996,7 @@
       },
       "partial": {
         "headline": "Parzialmente corretto",
-        "subline": "Un po' di sole per la tua squadra."
+        "subline": "Un po’ di sole per la tua squadra."
       },
       "multipleCorrect": {
         "headline": "Più corrette",
@@ -1064,7 +1064,7 @@
       },
       "push-down": {
         "label": "Fai scendere",
-        "description": "Fai scendere un'altra squadra di un gradino."
+        "description": "Fai scendere un’altra squadra di un gradino."
       },
       "collected": "Hai raccolto {{item}}! ({{amount}})",
       "denied": "{{item}}: non ha funzionato.",
@@ -1131,5 +1131,53 @@
   "lobby": {
     "showAll": "Mostra tutti",
     "showCompact": "Vista compatta"
+  },
+  "assignments": {
+    "quizAndClass": "{{quiz}} · {{className}}",
+    "quizQuestionCount": "{{quiz}} · {{count}} domande",
+    "dueBy": "Da consegnare entro il {{date}}",
+    "dueAt": "Da consegnare entro le {{time}}",
+    "noDeadline": "Nessuna scadenza di consegna",
+    "chooseName": "Chi sei?",
+    "searchName": "Cerca un nome",
+    "nameMissing": "Il mio nome non c’è",
+    "nameMissingHint": "Dillo a chi ti insegna. Ti aggiungerà alla classe.",
+    "pin": "Il tuo PIN emoji",
+    "login": "Accedi",
+    "forgotPin": "Hai dimenticato il PIN? Chiedilo a chi ti insegna.",
+    "hello": "Ciao {{name}}",
+    "logout": "Esci",
+    "attemptNumberOf": "Tentativo {{number}} di {{total}}",
+    "attemptNumber": "Tentativo {{number}}",
+    "start": "Inizia",
+    "progress": "Sei alla domanda {{number}} di {{total}}.",
+    "resume": "Continua",
+    "bestResult": "Il tuo miglior risultato: {{count}} su {{total}} corrette",
+    "tryAgain": "Riprova",
+    "pastDeadline": "La scadenza è passata.",
+    "deadlineAnswersCount": "Contano le risposte date entro la scadenza.",
+    "showReview": "Vedi le soluzioni",
+    "reviewAfterDeadline": "Potrai vedere le soluzioni dopo la scadenza.",
+    "reviewAfterClose": "Potrai vedere le soluzioni quando chi ti insegna chiuderà il compito.",
+    "submitted": "Consegnato",
+    "confirmLogout": "Uscire?",
+    "confirmLogoutHint": "Le tue risposte sono salvate. Puoi continuare più tardi.",
+    "keepPlaying": "Continua a rispondere",
+    "retrySending": "Invia di nuovo",
+    "result": "{{count}} su {{total}} corrette · {{percent}}%",
+    "remainingAttempt": "Rimane {{count}} tentativo",
+    "remainingAttempts": "Rimangono {{count}} tentativi",
+    "unlimitedAttempts": "Tentativi illimitati",
+    "submit": "Consegna",
+    "submitting": "Consegna in corso…",
+    "done": "Fatto",
+    "loggedOut": "Sei uscito. Puoi chiudere la finestra.",
+    "yourAnswer": "La tua risposta: {{answer}}",
+    "correctAnswer": "Risposta corretta: {{answer}}",
+    "correct": "corretta",
+    "partial": "parzialmente corretta",
+    "wrong": "sbagliata",
+    "back": "Indietro",
+    "overview": "Torna al riepilogo"
   }
 }

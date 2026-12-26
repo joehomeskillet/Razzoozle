@@ -556,7 +556,9 @@ fn status_must_exclude_display_room(experience_mode: Option<ExperienceMode>) -> 
 }
 
 /// Same DiceBear rule as the podium, applied to every award the projector shows.
-pub(super) fn projector_round_recap(awards: Option<&[RoundRecapAward]>) -> Option<Vec<RoundRecapAward>> {
+pub(super) fn projector_round_recap(
+    awards: Option<&[RoundRecapAward]>,
+) -> Option<Vec<RoundRecapAward>> {
     let awards = awards?;
     Some(
         awards
@@ -623,10 +625,13 @@ fn project_classic_round_status(
             });
             Some((Status::ShowLeaderboard, projection))
         }
-        GameStatus::ShowRoundRecap(data) if data.round.is_some() => Some((Status::ShowRoundRecap, serde_json::json!({
-            "roundRecap": projector_round_recap(Some(&data.round_recap)),
-            "round": data.round,
-        }))),
+        GameStatus::ShowRoundRecap(data) if data.round.is_some() => Some((
+            Status::ShowRoundRecap,
+            serde_json::json!({
+                "roundRecap": projector_round_recap(Some(&data.round_recap)),
+                "round": data.round,
+            }),
+        )),
         GameStatus::Finished(_) => {
             game.final_results_projection.as_ref()?;
             let (_, mut data) = game.display_join_status();

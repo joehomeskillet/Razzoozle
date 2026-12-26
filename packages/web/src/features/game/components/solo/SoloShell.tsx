@@ -20,7 +20,7 @@ interface SoloShellProps {
   children: React.ReactNode
   questionCurrent?: number
   questionTotal?: number
-  playerName: string
+  playerName?: string
   totalPoints?: number
   /**
    * Key for the AnimatePresence transition around the content slot. Question
@@ -31,6 +31,8 @@ interface SoloShellProps {
   // Keep the optional result-phase controls in the bottom bar, below the
   // player name and score on phones and alongside them on wider screens.
   footerAction?: React.ReactNode
+  /** Takes the place of the mode badge, beside the question counter. */
+  headerAction?: React.ReactNode
   /** Reserve the phone toast strip throughout the answer phase. */
   reserveToastSpace?: boolean
   variant: "solo" | "assignment"
@@ -44,6 +46,7 @@ const SoloShell = ({
   totalPoints,
   phaseKey,
   footerAction,
+  headerAction,
   reserveToastSpace = false,
   variant,
 }: SoloShellProps) => {
@@ -56,7 +59,7 @@ const SoloShell = ({
     >
       <div className="z-10 flex w-full flex-1 flex-col justify-between">
         {/* Top bar: question counter */}
-        <div className="flex w-full items-center justify-between gap-2 p-4">
+        <div className="relative flex w-full items-center justify-between gap-2 p-4">
           <div className="flex shrink-0 justify-start">
             {questionCurrent != null && questionTotal != null && (
               <motion.div
@@ -70,11 +73,13 @@ const SoloShell = ({
               </motion.div>
             )}
           </div>
-          <div className="shrink-0 rounded-lg bg-[var(--surface)] px-4 py-2 text-sm font-semibold text-[color:var(--color-field-ink)]/70">
-            {variant === "solo"
-              ? t("game:badge.solo")
-              : t("game:badge.assignment")}
-          </div>
+          {headerAction ?? (
+            <div className="shrink-0 rounded-lg bg-[var(--surface)] px-4 py-2 text-sm font-semibold text-[color:var(--color-field-ink)]/70">
+              {variant === "solo"
+                ? t("game:badge.solo")
+                : t("game:badge.assignment")}
+            </div>
+          )}
         </div>
 
         {/* Content */}
@@ -99,7 +104,7 @@ const SoloShell = ({
 
         {/* Bottom bar: player name + (optional next action) + points */}
         <div className="z-50 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--border-hairline)] bg-white px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-lg font-bold text-[color:var(--color-field-ink)] sm:flex-nowrap">
-          <p className="min-w-0 flex-1 truncate text-[var(--game-fg)]">{playerName}</p>
+          {playerName !== undefined && <p className="min-w-0 flex-1 truncate text-[var(--game-fg)]">{playerName}</p>}
           {totalPoints !== undefined && <div
             className={
               variant === "solo"
@@ -109,7 +114,7 @@ const SoloShell = ({
           >
             {totalPoints}
           </div>}
-          {footerAction && <div className="w-full min-w-0 sm:w-auto">{footerAction}</div>}
+          {footerAction && <div className={clsx("w-full min-w-0", playerName !== undefined && "sm:w-auto")}>{footerAction}</div>}
         </div>
       </div>
     </section>

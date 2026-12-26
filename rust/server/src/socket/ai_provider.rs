@@ -67,8 +67,8 @@ pub(super) async fn generate_text_with_settings(
     settings: &Value,
     opts: GenerateTextOptions,
 ) -> Result<String, String> {
-    let (active_id, provider) = active_text_provider(settings)
-        .ok_or("errors:ai.notConfigured".to_string())?;
+    let (active_id, provider) =
+        active_text_provider(settings).ok_or("errors:ai.notConfigured".to_string())?;
 
     let key = resolve_provider_key(active_id, opts.user_id, opts.db_pool.as_ref()).await?;
     let kind = provider["kind"].as_str().unwrap_or("openai-compatible");

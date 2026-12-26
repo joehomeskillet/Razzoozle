@@ -9,6 +9,10 @@ const ACTIVE_QUESTION_STATUSES = new Set(["SHOW_QUESTION", "SELECT_ANSWER"])
 // there interrupts the game or loses the solo run, whatever the status is.
 const GAME_ROUTE = /^\/(?:party|quizz)\//u
 
+// An old version cannot hand in to a newer server, so this page changes over as
+// soon as no attempt would be interrupted.
+const ASSIGNMENT_ROUTE = /^\/quizz\/[^/]+\/assignment\//u
+
 // Paired presenter screens. They keep their route when the pairing ends, so the
 // manager store tells whether a game is still on them.
 const DISPLAY_ROUTE = /^\/(?:display\/play|satellite\/)/u
@@ -26,6 +30,7 @@ interface AppRouter {
 let controller: ServiceWorker | null = null
 let refreshing = false
 let updatePending = false
+let attemptOnShow = false
 let router: AppRouter | undefined
 // The router names the next page as soon as a navigation starts. This one stays
 // on screen until the next has loaded.
@@ -44,7 +49,8 @@ const isInGame = (): boolean => {
     paths.some(
       (path) =>
         path &&
-        (GAME_ROUTE.test(path) || (isPaired && DISPLAY_ROUTE.test(path))),
+        ((GAME_ROUTE.test(path) && (attemptOnShow || !ASSIGNMENT_ROUTE.test(path))) ||
+          (isPaired && DISPLAY_ROUTE.test(path))),
     )
   ) {
     return true
@@ -63,11 +69,21 @@ const doReload = (): void => {
   window.location.reload()
 }
 
+// A dialog holds entries that a reload would lose, such as a new deadline.
+const isDialogOpen = (): boolean =>
+  document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
+
 const reloadWhenSafe = (): void => {
-  if (updatePending && !isInGame()) {
+  if (updatePending && !isInGame() && !isDialogOpen()) {
     updatePending = false
     doReload()
   }
+}
+
+/** Told by the assignment page: an open attempt or its result is on the screen. */
+export const holdReloadForAttempt = (onShow: boolean): void => {
+  attemptOnShow = onShow
+  reloadWhenSafe()
 }
 
 // Triggered when a freshly-activated SW takes control. Reloads now when safe,

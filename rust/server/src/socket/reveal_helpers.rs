@@ -736,10 +736,14 @@ pub async fn perform_reveal_and_broadcast(
                 )
             };
             let round_recap_opt = (!round_recap.is_empty()).then_some(round_recap);
-            let player_round_recap = if matches!(game.selected_modes.experience_mode, None | Some(ExperienceMode::Classic))
-                && game.selected_modes.round_recap == Some(true)
+            let player_round_recap = if matches!(
+                game.selected_modes.experience_mode,
+                None | Some(ExperienceMode::Classic)
+            ) && game.selected_modes.round_recap == Some(true)
             {
-                super::status_emit::projector_round_recap(Some(round_recap_opt.as_deref().unwrap_or_default()))
+                super::status_emit::projector_round_recap(Some(
+                    round_recap_opt.as_deref().unwrap_or_default(),
+                ))
             } else {
                 None
             };

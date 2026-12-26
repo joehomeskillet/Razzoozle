@@ -1,3 +1,5 @@
+#[allow(dead_code, unused_imports)] // The routes follow in S2.
+pub mod assignments;
 mod catalog;
 pub mod classes;
 mod config;

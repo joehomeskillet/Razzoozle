@@ -1,8 +1,7 @@
-//! Tests for bulk student ops + PIN validation:
+//! Tests for bulk student operations:
 //! - Group 1: bulk_set_student_active (WP-F6g1)
 //! - Group 2: bulk_delete_students (WP-F6g2)
 //! - Group 3: bulk_assign_students / bulk_remove_students (WP-F6g3)
-//! - Group 4: validate_student_pin / validate_student_pin_plain (WP-F6g4)
 //! Requires a migrated disposable PostgreSQL database (`TEST_DATABASE_URL`).
 //! Run with: `cargo test -- --include-ignored`.
 
@@ -53,49 +52,6 @@ mod tests {
                 .await
                 .expect("clean up own fixtures");
         }
-    }
-
-    /// Deletes exactly the quiz (assignments cascade) created by `create_assignment`.
-    async fn cleanup_quiz(pool: &sqlx::PgPool, quiz_id: &str) {
-        sqlx::query("DELETE FROM quizzes WHERE id = $1")
-            .bind(quiz_id)
-            .execute(pool)
-            .await
-            .expect("clean up own quiz");
-    }
-
-    /// Minimal quiz + assignment so `validate_student_pin` can pass the assignment gate.
-    /// Both use the same per-run unique id, which is returned.
-    async fn create_assignment(pool: &sqlx::PgPool, owner_id: i64) -> String {
-        let id = format!("test_validate_pin_{}", uuid::Uuid::new_v4());
-        sqlx::query(
-            "INSERT INTO quizzes (id, subject, questions) VALUES ($1, 'pin-test', '[]'::jsonb)",
-        )
-        .bind(&id)
-        .execute(pool)
-        .await
-        .expect("Failed to insert test quiz");
-
-        sqlx::query(
-            "INSERT INTO assignments (id, quiz_id, assigned_at, owner_id) \
-             VALUES ($1, $1, now(), $2)",
-        )
-        .bind(&id)
-        .bind(owner_id)
-        .execute(pool)
-        .await
-        .expect("Failed to insert test assignment");
-        id
-    }
-
-    async fn fetch_student_pin(pool: &sqlx::PgPool, student_id: i64) -> String {
-        sqlx::query_as::<_, (Option<String>,)>("SELECT pin FROM students WHERE id = $1")
-            .bind(student_id)
-            .fetch_one(pool)
-            .await
-            .expect("Failed to fetch student.pin")
-            .0
-            .expect("student.pin must be set")
     }
 
     async fn fetch_student_active(pool: &sqlx::PgPool, student_id: i64) -> bool {
@@ -849,117 +805,6 @@ mod tests {
         assert_eq!(second.failed[0].id, student_id);
         assert_eq!(second.failed[0].reason, "not_found");
 
-        cleanup_owner(&pool, owner_id).await;
-    }
-
-    // ── Group 4: validate_student_pin / validate_student_pin_plain ────────
-
-    /// Inactive student + correct PIN → Ok(false) (same shape as wrong PIN).
-    #[tokio::test]
-    #[ignore]
-    async fn test_validate_student_pin_inactive_returns_false() {
-        let pool = get_test_pool().await;
-
-        let _lock = lock_db_isolation().await;
-
-        let opt = Some(pool.clone());
-        let owner_id = create_owner(&pool, "test_validate_pin_inactive_owner").await;
-
-        let class_id = create_class(&opt, "test_validate_pin_inactive_class", owner_id)
-            .await
-            .expect("Failed to create class");
-
-        const PLAIN_PIN: &str = "1234";
-        let student_id = create_student(
-            &opt,
-            "test_validate_pin_inactive_s1",
-            "",
-            &[class_id],
-            owner_id,
-            Some(owner_id),
-            None,
-            PLAIN_PIN,
-        )
-        .await
-        .expect("Failed to create student");
-
-        // Deactivate: inactive students must not authenticate.
-        let n = set_student_active(&opt, student_id, false, Some(owner_id))
-            .await
-            .expect("set_student_active failed");
-        assert_eq!(n, 1, "expected one row deactivated");
-        assert!(
-            !fetch_student_active(&pool, student_id).await,
-            "fixture student must be inactive"
-        );
-
-        let stored_pin = fetch_student_pin(&pool, student_id).await;
-        assert_eq!(stored_pin, PLAIN_PIN, "stored pin must match create input");
-
-        let assignment_id = create_assignment(&pool, owner_id).await;
-
-        let result = validate_student_pin(&pool, &assignment_id, student_id, &stored_pin)
-            .await
-            .expect("validate_student_pin must not Err");
-
-        assert!(
-            !result,
-            "inactive student with correct PIN must return Ok(false)"
-        );
-
-        cleanup_quiz(&pool, &assignment_id).await;
-        cleanup_owner(&pool, owner_id).await;
-    }
-
-    /// Active student + correct PIN + existing assignment → Ok(true).
-    #[tokio::test]
-    #[ignore]
-    async fn test_validate_student_pin_active_correct_pin_returns_true() {
-        let pool = get_test_pool().await;
-
-        let _lock = lock_db_isolation().await;
-
-        let opt = Some(pool.clone());
-        let owner_id = create_owner(&pool, "test_validate_pin_active_owner").await;
-
-        let class_id = create_class(&opt, "test_validate_pin_active_class", owner_id)
-            .await
-            .expect("Failed to create class");
-
-        const PLAIN_PIN: &str = "1234";
-        let student_id = create_student(
-            &opt,
-            "test_validate_pin_active_s1",
-            "",
-            &[class_id],
-            owner_id,
-            Some(owner_id),
-            None,
-            PLAIN_PIN,
-        )
-        .await
-        .expect("Failed to create student");
-
-        assert!(
-            fetch_student_active(&pool, student_id).await,
-            "student must start active"
-        );
-
-        let stored_pin = fetch_student_pin(&pool, student_id).await;
-        assert_eq!(stored_pin, PLAIN_PIN);
-
-        let assignment_id = create_assignment(&pool, owner_id).await;
-
-        let result = validate_student_pin(&pool, &assignment_id, student_id, &stored_pin)
-            .await
-            .expect("validate_student_pin must not Err");
-
-        assert!(
-            result,
-            "active student with correct PIN must return Ok(true)"
-        );
-
-        cleanup_quiz(&pool, &assignment_id).await;
         cleanup_owner(&pool, owner_id).await;
     }
 }

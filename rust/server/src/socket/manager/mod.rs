@@ -1225,7 +1225,7 @@ mod aw2_list_scope_tests {
         admin_server.abort();
         teacher_server.abort();
         sqlx::query("DELETE FROM classes WHERE id = ANY($1)")
-            .bind(&[
+            .bind([
                 admin_active,
                 admin_inactive,
                 teacher_active,

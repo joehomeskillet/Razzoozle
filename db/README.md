@@ -118,7 +118,7 @@ See issue #796 for ongoing decision on when and how to perform this baseline ini
 
 ### Foreign Keys & Cascades
 - `solo_results` → `quizzes` (ON DELETE CASCADE): Solo results orphaned if quiz deleted
-- `assignments` → `quizzes` (ON DELETE CASCADE): Assignments removed if quiz deleted
+- `assignments` → `quizzes` (ON DELETE RESTRICT): A quiz with assignments cannot be deleted
 - `theme_revisions` → `themes` (ON DELETE CASCADE): Revisions removed if theme deleted
 - `game_results` → `quizzes` (ON DELETE SET NULL): Game results preserved if quiz deleted
 - `submissions` → `quizzes` (ON DELETE SET NULL): Submissions preserved if quiz deleted

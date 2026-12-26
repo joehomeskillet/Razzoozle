@@ -30,7 +30,7 @@
     "sunPoints": {
       "label": "Points de soleil"
     },
-    "powerUpChoice": "L'équipe {{teamName}} choisit {{powerUp}}",
+    "powerUpChoice": "L’équipe {{teamName}} choisit {{powerUp}}",
     "powerUp": {
       "fertilizer": "Engrais",
       "sunbeam": "Rayon de soleil",
@@ -43,7 +43,7 @@
       "acidRain": "Prochaine croissance −1"
     },
     "plantCard": {
-      "effectsSummary": "Effets actifs : {{effects}}",
+      "effectsSummary": "Effets actifs : {{effects}}",
       "ariaLabel": "Équipe {{name}} — Étape {{stage}} de {{target}}, points de soleil {{percent}} pour cent",
       "progressAria": "Croissance {{stage}} de {{target}}, points de soleil {{percent}} pour cent"
     },
@@ -64,7 +64,7 @@
         "thunderstorm": "Orage",
         "snow": "Neige"
       },
-      "ariaLabel": "Saison {{season}}, météo actuelle : {{weather}}.",
+      "ariaLabel": "Saison {{season}}, météo actuelle : {{weather}}.",
       "ariaLabelNoWeather": "Saison {{season}}, aucune météo active."
     }
   },
@@ -76,7 +76,7 @@
   "pyramidPresenter": {
     "teamCard": {
       "ariaLabel": "Équipe {{name}} — Étape {{step}} sur {{maxStep}}, rang {{rank}}",
-      "progressAria": "Progression de l'escalade {{step}} sur {{maxStep}}",
+      "progressAria": "Progression de l’escalade {{step}} sur {{maxStep}}",
       "ratioAria": "Taux de réussite du dernier tour {{ratioPercent}} pour cent",
       "streakAria": "Série active — bonus sur la prochaine réponse"
     },
@@ -98,7 +98,7 @@
     "pyramidStandings": "Classement de l’ascension de la pyramide",
     "flowerGardenScene": "Scène du jardin de la Bataille florale",
     "flowerGardenStatic": "Vue statique du jardin de la Bataille florale",
-    "pyramidClimbScene": "Scène d'escalade de pyramide",
+    "pyramidClimbScene": "Scène d’escalade de pyramide",
     "flowerBattleGardenScene": "Scène de bataille de fleurs"
   }
 }

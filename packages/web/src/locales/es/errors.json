@@ -370,5 +370,38 @@
   "themeRevision": {
     "notFound": "No se ha encontrado esta versión del diseño.",
     "restoreFailed": "No se ha podido restaurar la versión del diseño."
+  },
+  "assignments": {
+    "classRequired": "Selecciona una clase.",
+    "class_empty": "Aún no hay alumnos en esta clase.",
+    "class_inactive": "Esta clase está desactivada.",
+    "class_not_found": "No se encontró esta clase.",
+    "quiz_not_found": "No se encontró este cuestionario.",
+    "deadline_in_past": "El plazo debe ser futuro.",
+    "invalidTime": "Esa hora no existe en esa fecha.",
+    "attempts_out_of_range": "Elige entre 1 y 20 intentos o Sin límite.",
+    "id_conflict": "Este identificador de tarea ya está en uso.",
+    "createFailed": "No se pudo crear la tarea.",
+    "saveFailed": "No se pudo guardar el cambio.",
+    "listFailed": "No se pudieron cargar las tareas.",
+    "hasAssignments": "Este cuestionario tiene tareas. Elimínalas primero en Resultados › Tareas.",
+    "assignment_open": "Este cuestionario está asignado como tarea en este momento.",
+    "invalid": "No ha funcionado. Comprueba tu nombre y tu PIN.",
+    "locked": "Demasiados intentos. Espera {{seconds}} segundos o pregúntale a tu profe.",
+    "unavailable": "Esta tarea no está disponible en este momento. Pregúntale a tu profe.",
+    "emptyRoster": "Aún no hay nadie en esta clase.",
+    "not_found": "No se encontró esta tarea.",
+    "rate_limited": "Espera un momento e inténtalo de nuevo.",
+    "login_required": "Vuelve a iniciar sesión. Las respuestas confirmadas están guardadas.",
+    "assignment_closed": "El plazo ha terminado. Cuentan las respuestas que has guardado hasta ahora.",
+    "attempt_limit": "Has usado todos tus intentos.",
+    "attempt_empty": "Responde primero a una pregunta.",
+    "attempt_not_found": "No se encontró este intento.",
+    "invalid_request": "No ha funcionado.",
+    "internal": "No ha funcionado.",
+    "unauthorized": "Inicia sesión en la consola.",
+    "answerNotSent": "No se ha enviado. Comprueba tu conexión.",
+    "notSubmitted": "Aún sin entregar",
+    "submitConnection": "Tus respuestas están guardadas. Comprueba tu conexión."
   }
 }

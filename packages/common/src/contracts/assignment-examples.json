@@ -1,0 +1,1759 @@
+{
+  "get": {
+    "request": {
+      "params": {
+        "id": "0123456789abcdef0123456789abcdef"
+      }
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "version": 2,
+          "id": "0123456789abcdef0123456789abcdef",
+          "quizzId": "bruchrechnen-1",
+          "quizSubject": "Bruchrechnen 1",
+          "className": "Klasse 4b",
+          "state": "open",
+          "deadline": 1800291600000,
+          "maxAttempts": 2,
+          "questionCount": 2,
+          "roster": [
+            {
+              "studentId": 7,
+              "displayName": "Mia Keller"
+            }
+          ]
+        },
+        "headers": {
+          "cache-control": "no-store"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "version": 2,
+          "id": "0123456789abcdef0123456789abcdef",
+          "quizzId": "bruchrechnen-1",
+          "quizSubject": "Bruchrechnen 1",
+          "className": "Klasse 4b",
+          "state": "unavailable",
+          "deadline": 1800291600000,
+          "maxAttempts": 2,
+          "questionCount": 2,
+          "roster": []
+        },
+        "headers": {
+          "cache-control": "no-store"
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 404,
+        "code": "not_found",
+        "body": {
+          "error": "not_found"
+        }
+      },
+      {
+        "status": 429,
+        "code": "rate_limited",
+        "body": {
+          "error": "rate_limited"
+        }
+      },
+      {
+        "status": 500,
+        "code": "internal",
+        "body": {
+          "error": "internal"
+        }
+      }
+    ]
+  },
+  "login": {
+    "request": {
+      "params": {
+        "id": "0123456789abcdef0123456789abcdef"
+      },
+      "body": {
+        "studentId": 7,
+        "pin": "🐱🐶🐭🐹"
+      }
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "attempts": {
+            "used": 0,
+            "max": 2
+          },
+          "canStart": true,
+          "blockedReason": null,
+          "review": null,
+          "token": "example-token",
+          "expiresAt": 1800295200000,
+          "student": {
+            "studentId": 7,
+            "displayName": "Mia Keller"
+          },
+          "state": "open",
+          "deadline": 1800291600000,
+          "outcomes": [],
+          "open": null
+        },
+        "headers": {
+          "cache-control": "no-store"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "attempts": {
+            "used": 0,
+            "max": 2
+          },
+          "canStart": false,
+          "blockedReason": null,
+          "review": null,
+          "token": "example-token",
+          "expiresAt": 1800295200000,
+          "student": {
+            "studentId": 7,
+            "displayName": "Mia Keller"
+          },
+          "state": "open",
+          "deadline": 1800291600000,
+          "outcomes": [],
+          "open": {
+            "attemptId": 19,
+            "number": 1,
+            "questions": [
+              {
+                "question": "Was ist ½ + ¼?",
+                "type": "choice",
+                "answers": [
+                  "¾",
+                  "⅔"
+                ],
+                "time": 20,
+                "cooldown": 5
+              },
+              {
+                "question": "Wie sicher fühlst du dich?",
+                "type": "poll",
+                "answers": [
+                  "Sicher",
+                  "Unsicher"
+                ],
+                "time": 20,
+                "cooldown": 5
+              }
+            ],
+            "answers": [
+              {
+                "questionIndex": 0,
+                "correct": true,
+                "points": 1000
+              }
+            ]
+          }
+        },
+        "headers": {
+          "cache-control": "no-store"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "attempts": {
+            "used": 0,
+            "max": 2
+          },
+          "canStart": false,
+          "blockedReason": "closed",
+          "review": {
+            "questions": [
+              {
+                "question": "Was ist ½ + ¼?",
+                "type": "choice",
+                "answers": [
+                  "¾",
+                  "⅔"
+                ],
+                "time": 20,
+                "cooldown": 5,
+                "solutions": [
+                  0
+                ]
+              },
+              {
+                "question": "Wie sicher fühlst du dich?",
+                "type": "poll",
+                "answers": [
+                  "Sicher",
+                  "Unsicher"
+                ],
+                "time": 20,
+                "cooldown": 5
+              }
+            ],
+            "answers": [
+              {
+                "questionIndex": 0,
+                "correct": true,
+                "points": 1000,
+                "answer": {
+                  "answerId": 0
+                }
+              },
+              {
+                "questionIndex": 1,
+                "correct": null,
+                "points": null,
+                "answer": {
+                  "answerId": 1
+                }
+              }
+            ]
+          },
+          "token": "example-token",
+          "expiresAt": 1800298800000,
+          "student": {
+            "studentId": 7,
+            "displayName": "Mia Keller"
+          },
+          "state": "closed",
+          "deadline": 1800291600000,
+          "outcomes": [
+            {
+              "attemptId": 19,
+              "number": 1,
+              "score": 1000,
+              "maxScore": 1000,
+              "correctCount": 1,
+              "scoredCount": 1,
+              "answeredCount": 2,
+              "questionCount": 2,
+              "submittedAt": 1800291600000,
+              "endedByDeadline": true
+            }
+          ],
+          "open": null
+        },
+        "headers": {
+          "cache-control": "no-store"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "attempts": {
+            "used": 2,
+            "max": 2
+          },
+          "canStart": false,
+          "blockedReason": "attempt_limit",
+          "review": null,
+          "token": "example-token",
+          "expiresAt": 1800295200000,
+          "student": {
+            "studentId": 7,
+            "displayName": "Mia Keller"
+          },
+          "state": "open",
+          "deadline": 1800291600000,
+          "outcomes": [
+            {
+              "attemptId": 19,
+              "number": 1,
+              "score": 1000,
+              "maxScore": 1000,
+              "correctCount": 1,
+              "scoredCount": 1,
+              "answeredCount": 2,
+              "questionCount": 2,
+              "submittedAt": 1800288000000,
+              "endedByDeadline": false
+            },
+            {
+              "attemptId": 20,
+              "number": 2,
+              "score": 1000,
+              "maxScore": 1000,
+              "correctCount": 1,
+              "scoredCount": 1,
+              "answeredCount": 2,
+              "questionCount": 2,
+              "submittedAt": 1800288000000,
+              "endedByDeadline": false
+            }
+          ],
+          "open": null
+        },
+        "headers": {
+          "cache-control": "no-store"
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 400,
+        "code": "invalid_request",
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 403,
+        "code": "invalid",
+        "body": {
+          "error": "invalid"
+        }
+      },
+      {
+        "status": 429,
+        "code": "locked",
+        "body": {
+          "error": "locked",
+          "retryAfterSeconds": 59
+        },
+        "headers": {
+          "retry-after": "59"
+        }
+      },
+      {
+        "status": 404,
+        "code": "not_found",
+        "body": {
+          "error": "not_found"
+        }
+      },
+      {
+        "status": 500,
+        "code": "internal",
+        "body": {
+          "error": "internal"
+        }
+      }
+    ]
+  },
+  "session": {
+    "request": {
+      "params": {
+        "id": "0123456789abcdef0123456789abcdef"
+      }
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "attempts": {
+            "used": 0,
+            "max": 2
+          },
+          "canStart": true,
+          "blockedReason": null,
+          "review": null,
+          "student": {
+            "studentId": 7,
+            "displayName": "Mia Keller"
+          },
+          "state": "open",
+          "deadline": 1800291600000,
+          "outcomes": [],
+          "open": null
+        },
+        "headers": {
+          "cache-control": "no-store"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "attempts": {
+            "used": 0,
+            "max": 2
+          },
+          "canStart": false,
+          "blockedReason": null,
+          "review": null,
+          "student": {
+            "studentId": 7,
+            "displayName": "Mia Keller"
+          },
+          "state": "open",
+          "deadline": 1800291600000,
+          "outcomes": [],
+          "open": {
+            "attemptId": 19,
+            "number": 1,
+            "questions": [
+              {
+                "question": "Was ist ½ + ¼?",
+                "type": "choice",
+                "answers": [
+                  "¾",
+                  "⅔"
+                ],
+                "time": 20,
+                "cooldown": 5
+              },
+              {
+                "question": "Wie sicher fühlst du dich?",
+                "type": "poll",
+                "answers": [
+                  "Sicher",
+                  "Unsicher"
+                ],
+                "time": 20,
+                "cooldown": 5
+              }
+            ],
+            "answers": [
+              {
+                "questionIndex": 0,
+                "correct": true,
+                "points": 1000
+              }
+            ]
+          }
+        },
+        "headers": {
+          "cache-control": "no-store"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "attempts": {
+            "used": 0,
+            "max": 2
+          },
+          "canStart": false,
+          "blockedReason": "closed",
+          "review": {
+            "questions": [
+              {
+                "question": "Was ist ½ + ¼?",
+                "type": "choice",
+                "answers": [
+                  "¾",
+                  "⅔"
+                ],
+                "time": 20,
+                "cooldown": 5,
+                "solutions": [
+                  0
+                ]
+              },
+              {
+                "question": "Wie sicher fühlst du dich?",
+                "type": "poll",
+                "answers": [
+                  "Sicher",
+                  "Unsicher"
+                ],
+                "time": 20,
+                "cooldown": 5
+              }
+            ],
+            "answers": [
+              {
+                "questionIndex": 0,
+                "correct": true,
+                "points": 1000,
+                "answer": {
+                  "answerId": 0
+                }
+              },
+              {
+                "questionIndex": 1,
+                "correct": null,
+                "points": null,
+                "answer": {
+                  "answerId": 1
+                }
+              }
+            ]
+          },
+          "student": {
+            "studentId": 7,
+            "displayName": "Mia Keller"
+          },
+          "state": "closed",
+          "deadline": 1800291600000,
+          "outcomes": [
+            {
+              "attemptId": 19,
+              "number": 1,
+              "score": 1000,
+              "maxScore": 1000,
+              "correctCount": 1,
+              "scoredCount": 1,
+              "answeredCount": 2,
+              "questionCount": 2,
+              "submittedAt": 1800291600000,
+              "endedByDeadline": true
+            }
+          ],
+          "open": null
+        },
+        "headers": {
+          "cache-control": "no-store"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "attempts": {
+            "used": 2,
+            "max": 2
+          },
+          "canStart": false,
+          "blockedReason": "attempt_limit",
+          "review": null,
+          "student": {
+            "studentId": 7,
+            "displayName": "Mia Keller"
+          },
+          "state": "open",
+          "deadline": 1800291600000,
+          "outcomes": [
+            {
+              "attemptId": 19,
+              "number": 1,
+              "score": 1000,
+              "maxScore": 1000,
+              "correctCount": 1,
+              "scoredCount": 1,
+              "answeredCount": 2,
+              "questionCount": 2,
+              "submittedAt": 1800288000000,
+              "endedByDeadline": false
+            },
+            {
+              "attemptId": 20,
+              "number": 2,
+              "score": 1000,
+              "maxScore": 1000,
+              "correctCount": 1,
+              "scoredCount": 1,
+              "answeredCount": 2,
+              "questionCount": 2,
+              "submittedAt": 1800288000000,
+              "endedByDeadline": false
+            }
+          ],
+          "open": null
+        },
+        "headers": {
+          "cache-control": "no-store"
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 401,
+        "code": "login_required",
+        "body": {
+          "error": "login_required"
+        }
+      },
+      {
+        "status": 500,
+        "code": "internal",
+        "body": {
+          "error": "internal"
+        }
+      }
+    ]
+  },
+  "attempt": {
+    "request": {
+      "params": {
+        "id": "0123456789abcdef0123456789abcdef"
+      },
+      "body": {}
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "attemptId": 19,
+          "number": 1,
+          "questions": [
+            {
+              "question": "Was ist ½ + ¼?",
+              "type": "choice",
+              "answers": [
+                "¾",
+                "⅔"
+              ],
+              "time": 20,
+              "cooldown": 5
+            },
+            {
+              "question": "Wie sicher fühlst du dich?",
+              "type": "poll",
+              "answers": [
+                "Sicher",
+                "Unsicher"
+              ],
+              "time": 20,
+              "cooldown": 5
+            }
+          ],
+          "answers": []
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "attemptId": 19,
+          "number": 1,
+          "questions": [
+            {
+              "question": "Was ist ½ + ¼?",
+              "type": "choice",
+              "answers": [
+                "¾",
+                "⅔"
+              ],
+              "time": 20,
+              "cooldown": 5
+            },
+            {
+              "question": "Wie sicher fühlst du dich?",
+              "type": "poll",
+              "answers": [
+                "Sicher",
+                "Unsicher"
+              ],
+              "time": 20,
+              "cooldown": 5
+            }
+          ],
+          "answers": [
+            {
+              "questionIndex": 0,
+              "correct": true,
+              "points": 1000
+            }
+          ]
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 401,
+        "code": "login_required",
+        "body": {
+          "error": "login_required"
+        }
+      },
+      {
+        "status": 409,
+        "code": "closed",
+        "body": {
+          "error": "closed"
+        }
+      },
+      {
+        "status": 409,
+        "code": "attempt_limit",
+        "body": {
+          "error": "attempt_limit"
+        }
+      },
+      {
+        "status": 500,
+        "code": "internal",
+        "body": {
+          "error": "internal"
+        }
+      }
+    ]
+  },
+  "answer": {
+    "request": {
+      "params": {
+        "id": "0123456789abcdef0123456789abcdef"
+      },
+      "body": {
+        "attemptId": 19,
+        "questionIndex": 0,
+        "answerId": 0
+      }
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "questionIndex": 0,
+          "correct": true,
+          "points": 1000,
+          "stored": false
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "questionIndex": 0,
+          "correct": true,
+          "points": 1000,
+          "stored": true
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "questionIndex": 1,
+          "correct": null,
+          "points": null,
+          "stored": false
+        },
+        "request": {
+          "params": {
+            "id": "0123456789abcdef0123456789abcdef"
+          },
+          "body": {
+            "attemptId": 19,
+            "questionIndex": 1,
+            "answerId": 1
+          }
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 400,
+        "code": "invalid_request",
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 401,
+        "code": "login_required",
+        "body": {
+          "error": "login_required"
+        }
+      },
+      {
+        "status": 404,
+        "code": "attempt_not_found",
+        "body": {
+          "error": "attempt_not_found"
+        }
+      },
+      {
+        "status": 409,
+        "code": "attempt_submitted",
+        "body": {
+          "error": "attempt_submitted"
+        }
+      },
+      {
+        "status": 409,
+        "code": "assignment_closed",
+        "body": {
+          "error": "assignment_closed"
+        }
+      },
+      {
+        "status": 500,
+        "code": "internal",
+        "body": {
+          "error": "internal"
+        }
+      }
+    ]
+  },
+  "submit": {
+    "request": {
+      "params": {
+        "id": "0123456789abcdef0123456789abcdef"
+      },
+      "body": {
+        "attemptId": 19
+      }
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "attempts": {
+            "used": 1,
+            "max": 2
+          },
+          "canStart": true,
+          "blockedReason": null,
+          "review": null,
+          "outcome": {
+            "attemptId": 19,
+            "number": 1,
+            "score": 1000,
+            "maxScore": 1000,
+            "correctCount": 1,
+            "scoredCount": 1,
+            "answeredCount": 2,
+            "questionCount": 2,
+            "submittedAt": 1800288000000,
+            "endedByDeadline": false
+          }
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "attempts": {
+            "used": 0,
+            "max": 2
+          },
+          "canStart": false,
+          "blockedReason": "closed",
+          "review": {
+            "questions": [
+              {
+                "question": "Was ist ½ + ¼?",
+                "type": "choice",
+                "answers": [
+                  "¾",
+                  "⅔"
+                ],
+                "time": 20,
+                "cooldown": 5,
+                "solutions": [
+                  0
+                ]
+              },
+              {
+                "question": "Wie sicher fühlst du dich?",
+                "type": "poll",
+                "answers": [
+                  "Sicher",
+                  "Unsicher"
+                ],
+                "time": 20,
+                "cooldown": 5
+              }
+            ],
+            "answers": [
+              {
+                "questionIndex": 0,
+                "correct": true,
+                "points": 1000,
+                "answer": {
+                  "answerId": 0
+                }
+              },
+              {
+                "questionIndex": 1,
+                "correct": null,
+                "points": null,
+                "answer": {
+                  "answerId": 1
+                }
+              }
+            ]
+          },
+          "outcome": {
+            "attemptId": 19,
+            "number": 1,
+            "score": 1000,
+            "maxScore": 1000,
+            "correctCount": 1,
+            "scoredCount": 1,
+            "answeredCount": 2,
+            "questionCount": 2,
+            "submittedAt": 1800291600000,
+            "endedByDeadline": true
+          }
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 400,
+        "code": "invalid_request",
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 401,
+        "code": "login_required",
+        "body": {
+          "error": "login_required"
+        }
+      },
+      {
+        "status": 404,
+        "code": "not_found",
+        "body": {
+          "error": "not_found"
+        }
+      },
+      {
+        "status": 409,
+        "code": "assignment_closed",
+        "body": {
+          "error": "assignment_closed"
+        }
+      },
+      {
+        "status": 409,
+        "code": "attempt_empty",
+        "body": {
+          "error": "attempt_empty"
+        }
+      },
+      {
+        "status": 500,
+        "code": "internal",
+        "body": {
+          "error": "internal"
+        }
+      }
+    ]
+  },
+  "logout": {
+    "request": {
+      "params": {
+        "id": "0123456789abcdef0123456789abcdef"
+      },
+      "body": {}
+    },
+    "success": [
+      {
+        "status": 204
+      }
+    ],
+    "errors": []
+  },
+  "create": {
+    "request": {
+      "body": {
+        "id": "0123456789abcdef0123456789abcdef",
+        "quizzId": "bruchrechnen-1",
+        "classId": 11,
+        "deadline": 1800291600000,
+        "maxAttempts": 2,
+        "showSolutions": true
+      }
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "id": "0123456789abcdef0123456789abcdef",
+          "quizzId": "bruchrechnen-1",
+          "quizSubject": "Bruchrechnen 1",
+          "classId": 11,
+          "className": "Klasse 4b",
+          "createdAt": 1800201600000,
+          "deadline": 1800291600000,
+          "maxAttempts": 2,
+          "showSolutions": true,
+          "state": "open",
+          "questionCount": 2,
+          "maxScore": 1000,
+          "rosterCount": 1,
+          "submittedCount": 0,
+          "attemptCount": 0
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 400,
+        "code": "invalid_request",
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 400,
+        "code": "deadline_in_past",
+        "body": {
+          "error": "deadline_in_past"
+        }
+      },
+      {
+        "status": 400,
+        "code": "attempts_out_of_range",
+        "body": {
+          "error": "attempts_out_of_range"
+        }
+      },
+      {
+        "status": 404,
+        "code": "not_found",
+        "body": {
+          "error": "not_found"
+        }
+      },
+      {
+        "status": 404,
+        "code": "quiz_not_found",
+        "body": {
+          "error": "quiz_not_found"
+        }
+      },
+      {
+        "status": 404,
+        "code": "class_not_found",
+        "body": {
+          "error": "class_not_found"
+        }
+      },
+      {
+        "status": 409,
+        "code": "class_inactive",
+        "body": {
+          "error": "class_inactive"
+        }
+      },
+      {
+        "status": 409,
+        "code": "class_empty",
+        "body": {
+          "error": "class_empty"
+        }
+      },
+      {
+        "status": 409,
+        "code": "id_conflict",
+        "body": {
+          "error": "id_conflict"
+        }
+      },
+      {
+        "status": 401,
+        "code": "unauthorized",
+        "body": {
+          "error": "unauthorized"
+        }
+      },
+      {
+        "status": 500,
+        "code": "internal",
+        "body": {
+          "error": "internal"
+        }
+      }
+    ]
+  },
+  "list": {
+    "request": {
+      "query": {
+        "quizzId": "bruchrechnen-1"
+      }
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "assignments": [
+            {
+              "id": "0123456789abcdef0123456789abcdef",
+              "quizzId": "bruchrechnen-1",
+              "quizSubject": "Bruchrechnen 1",
+              "classId": 11,
+              "className": "Klasse 4b",
+              "createdAt": 1800201600000,
+              "deadline": 1800291600000,
+              "maxAttempts": 2,
+              "showSolutions": true,
+              "state": "open",
+              "questionCount": 2,
+              "maxScore": 1000,
+              "rosterCount": 1,
+              "submittedCount": 0,
+              "attemptCount": 0
+            }
+          ]
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 401,
+        "code": "unauthorized",
+        "body": {
+          "error": "unauthorized"
+        }
+      },
+      {
+        "status": 500,
+        "code": "internal",
+        "body": {
+          "error": "internal"
+        }
+      }
+    ]
+  },
+  "results": {
+    "request": {
+      "params": {
+        "id": "0123456789abcdef0123456789abcdef"
+      }
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "assignment": {
+            "id": "0123456789abcdef0123456789abcdef",
+            "quizzId": "bruchrechnen-1",
+            "quizSubject": "Bruchrechnen 1",
+            "classId": 11,
+            "className": "Klasse 4b",
+            "createdAt": 1800201600000,
+            "deadline": 1800291600000,
+            "maxAttempts": 2,
+            "showSolutions": true,
+            "state": "open",
+            "questionCount": 2,
+            "maxScore": 1000,
+            "rosterCount": 1,
+            "submittedCount": 1,
+            "attemptCount": 1
+          },
+          "questions": [
+            {
+              "index": 0,
+              "title": "Was ist ½ + ¼?",
+              "type": "choice",
+              "scored": true
+            },
+            {
+              "index": 1,
+              "title": "Wie sicher fühlst du dich?",
+              "type": "poll",
+              "scored": false
+            }
+          ],
+          "students": [
+            {
+              "studentId": 7,
+              "displayName": "Mia Keller",
+              "active": true,
+              "inClass": true,
+              "lockedUntil": null,
+              "state": "submitted",
+              "attemptsUsed": 1,
+              "attempts": [
+                {
+                  "attemptId": 19,
+                  "number": 1,
+                  "score": 1000,
+                  "maxScore": 1000,
+                  "correctCount": 1,
+                  "scoredCount": 1,
+                  "answeredCount": 2,
+                  "questionCount": 2,
+                  "submittedAt": 1800288000000,
+                  "endedByDeadline": false,
+                  "answers": [
+                    {
+                      "questionIndex": 0,
+                      "correct": true,
+                      "points": 1000
+                    },
+                    {
+                      "questionIndex": 1,
+                      "correct": null,
+                      "points": null
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 404,
+        "code": "not_found",
+        "body": {
+          "error": "not_found"
+        }
+      },
+      {
+        "status": 401,
+        "code": "unauthorized",
+        "body": {
+          "error": "unauthorized"
+        }
+      },
+      {
+        "status": 500,
+        "code": "internal",
+        "body": {
+          "error": "internal"
+        }
+      }
+    ]
+  },
+  "patch": {
+    "request": {
+      "params": {
+        "id": "0123456789abcdef0123456789abcdef"
+      },
+      "body": {
+        "closeNow": true
+      }
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "id": "0123456789abcdef0123456789abcdef",
+          "quizzId": "bruchrechnen-1",
+          "quizSubject": "Bruchrechnen 1",
+          "classId": 11,
+          "className": "Klasse 4b",
+          "createdAt": 1800201600000,
+          "deadline": 1800288000000,
+          "maxAttempts": 2,
+          "showSolutions": true,
+          "state": "closed",
+          "questionCount": 2,
+          "maxScore": 1000,
+          "rosterCount": 1,
+          "submittedCount": 0,
+          "attemptCount": 0
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 400,
+        "code": "invalid_request",
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 400,
+        "code": "deadline_in_past",
+        "body": {
+          "error": "deadline_in_past"
+        }
+      },
+      {
+        "status": 400,
+        "code": "attempts_out_of_range",
+        "body": {
+          "error": "attempts_out_of_range"
+        }
+      },
+      {
+        "status": 404,
+        "code": "not_found",
+        "body": {
+          "error": "not_found"
+        }
+      },
+      {
+        "status": 401,
+        "code": "unauthorized",
+        "body": {
+          "error": "unauthorized"
+        }
+      },
+      {
+        "status": 500,
+        "code": "internal",
+        "body": {
+          "error": "internal"
+        }
+      }
+    ]
+  },
+  "delete": {
+    "request": {
+      "params": {
+        "id": "0123456789abcdef0123456789abcdef"
+      }
+    },
+    "success": [
+      {
+        "status": 204
+      }
+    ],
+    "errors": [
+      {
+        "status": 404,
+        "code": "not_found",
+        "body": {
+          "error": "not_found"
+        }
+      },
+      {
+        "status": 401,
+        "code": "unauthorized",
+        "body": {
+          "error": "unauthorized"
+        }
+      },
+      {
+        "status": 500,
+        "code": "internal",
+        "body": {
+          "error": "internal"
+        }
+      }
+    ]
+  },
+  "unlock": {
+    "request": {
+      "params": {
+        "id": "0123456789abcdef0123456789abcdef"
+      },
+      "body": {
+        "studentId": 7
+      }
+    },
+    "success": [
+      {
+        "status": 204
+      }
+    ],
+    "errors": [
+      {
+        "status": 404,
+        "code": "not_found",
+        "body": {
+          "error": "not_found"
+        }
+      },
+      {
+        "status": 401,
+        "code": "unauthorized",
+        "body": {
+          "error": "unauthorized"
+        }
+      },
+      {
+        "status": 500,
+        "code": "internal",
+        "body": {
+          "error": "internal"
+        }
+      }
+    ]
+  },
+  "solo": {
+    "request": {
+      "params": {
+        "id": "bruchrechnen-1"
+      }
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "subject": "Bruchrechnen 1",
+          "questions": [
+            {
+              "question": "Was ist ½ + ¼?",
+              "type": "choice",
+              "answers": [
+                "¾",
+                "⅔"
+              ],
+              "time": 20,
+              "cooldown": 5
+            },
+            {
+              "question": "Wie sicher fühlst du dich?",
+              "type": "poll",
+              "answers": [
+                "Sicher",
+                "Unsicher"
+              ],
+              "time": 20,
+              "cooldown": 5
+            }
+          ],
+          "studyAllowed": true
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 400,
+        "code": "invalid_asset_id",
+        "body": "Invalid asset id: contains forbidden characters"
+      },
+      {
+        "status": 429,
+        "code": "rate_limited",
+        "body": "Rate limit exceeded"
+      },
+      {
+        "status": 404,
+        "code": "quiz_not_found",
+        "body": "Quiz not found"
+      },
+      {
+        "status": 403,
+        "code": "assignment_open",
+        "body": "assignment_open"
+      }
+    ]
+  },
+  "checkAnswer": {
+    "request": {
+      "params": {
+        "id": "bruchrechnen-1"
+      },
+      "body": {
+        "questionIndex": 0,
+        "answerId": 0
+      }
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "correct": true,
+          "points": 1000
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 400,
+        "code": "invalid_asset_id",
+        "body": "Invalid asset id: contains forbidden characters"
+      },
+      {
+        "status": 429,
+        "code": "rate_limited",
+        "body": "Rate limit exceeded"
+      },
+      {
+        "status": 400,
+        "code": "invalid_json",
+        "body": "Failed to parse the request body as JSON: EOF while parsing an object at line 1 column 1"
+      },
+      {
+        "status": 413,
+        "code": "body_too_large",
+        "body": "Failed to buffer the request body: length limit exceeded"
+      },
+      {
+        "status": 415,
+        "code": "unsupported_media_type",
+        "body": "Expected request with `Content-Type: application/json`"
+      },
+      {
+        "status": 422,
+        "code": "invalid_json_fields",
+        "body": "Failed to deserialize the JSON body into the target type: missing field at line 1 column 2"
+      },
+      {
+        "status": 404,
+        "code": "quiz_not_found",
+        "body": "Quiz not found"
+      },
+      {
+        "status": 403,
+        "code": "assignment_open",
+        "body": "assignment_open"
+      },
+      {
+        "status": 400,
+        "code": "invalid_question_index",
+        "body": "Invalid question index"
+      },
+      {
+        "status": 400,
+        "code": "invalid_answer_id",
+        "body": "Answer id must be an integer"
+      }
+    ]
+  },
+  "soloScore": {
+    "request": {
+      "params": {
+        "id": "bruchrechnen-1"
+      },
+      "body": {
+        "playerName": "Mia Keller",
+        "answers": [
+          {
+            "questionIndex": 0,
+            "answerId": 0
+          }
+        ],
+        "submissionId": "0b92a9f4-27bb-49c3-884e-165a46039644"
+      }
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "leaderboard": [
+            {
+              "playerName": "Mia Keller",
+              "score": 1000,
+              "answeredAt": "2027-01-18T16:00:00.000Z"
+            }
+          ],
+          "studyAllowed": true
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 400,
+        "code": "invalid_asset_id",
+        "body": "Invalid asset id: contains forbidden characters"
+      },
+      {
+        "status": 429,
+        "code": "rate_limited",
+        "body": "Rate limit exceeded"
+      },
+      {
+        "status": 400,
+        "code": "invalid_json",
+        "body": "Failed to parse the request body as JSON: EOF while parsing an object at line 1 column 1"
+      },
+      {
+        "status": 413,
+        "code": "body_too_large",
+        "body": "Failed to buffer the request body: length limit exceeded"
+      },
+      {
+        "status": 415,
+        "code": "unsupported_media_type",
+        "body": "Expected request with `Content-Type: application/json`"
+      },
+      {
+        "status": 422,
+        "code": "invalid_json_fields",
+        "body": "Failed to deserialize the JSON body into the target type: missing field at line 1 column 2"
+      },
+      {
+        "status": 403,
+        "code": "assignment_open",
+        "body": "assignment_open"
+      },
+      {
+        "status": 400,
+        "code": "assignment_not_supported",
+        "body": "assignment_not_supported",
+        "request": {
+          "params": {
+            "id": "bruchrechnen-1"
+          },
+          "body": {
+            "playerName": "Mia Keller",
+            "assignmentId": "0123456789abcdef0123456789abcdef"
+          }
+        }
+      },
+      {
+        "status": 400,
+        "code": "player_name_required",
+        "body": "Player name is required"
+      },
+      {
+        "status": 400,
+        "code": "player_name_too_short",
+        "body": "errors:auth.usernameTooShort"
+      },
+      {
+        "status": 400,
+        "code": "player_name_too_long",
+        "body": "Player name exceeds maximum length of 100"
+      },
+      {
+        "status": 400,
+        "code": "invalid_player_name",
+        "body": "Player name contains an invalid character"
+      },
+      {
+        "status": 400,
+        "code": "too_many_answers",
+        "body": "Number of answers (3) exceeds number of questions (2)"
+      },
+      {
+        "status": 400,
+        "code": "invalid_answer_id",
+        "body": "Answer id at index 0 must be an integer"
+      },
+      {
+        "status": 400,
+        "code": "answer_text_too_long",
+        "body": "Answer text at index 0 exceeds maximum length of 10000"
+      },
+      {
+        "status": 404,
+        "code": "quiz_not_found",
+        "body": "Quizz \"bruchrechnen-1\" not found"
+      },
+      {
+        "status": 409,
+        "code": "submission_conflict",
+        "body": "Submission ID is already in use"
+      },
+      {
+        "status": 500,
+        "code": "database_not_configured",
+        "body": "database not configured"
+      },
+      {
+        "status": 500,
+        "code": "store_result_failed",
+        "body": "Failed to store result"
+      },
+      {
+        "status": 500,
+        "code": "leaderboard_failed",
+        "body": "Failed to fetch leaderboard"
+      }
+    ]
+  },
+  "practiceScore": {
+    "request": {
+      "params": {
+        "id": "bruchrechnen-1"
+      },
+      "body": {
+        "playerName": "Mia Keller",
+        "answers": []
+      }
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "leaderboard": [],
+          "message": "Practice score accepted (not ranked)",
+          "mode": "practice"
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 400,
+        "code": "invalid_asset_id",
+        "body": "Invalid asset id: contains forbidden characters"
+      },
+      {
+        "status": 429,
+        "code": "rate_limited",
+        "body": "Rate limit exceeded"
+      },
+      {
+        "status": 400,
+        "code": "invalid_json",
+        "body": "Failed to parse the request body as JSON: EOF while parsing an object at line 1 column 1"
+      },
+      {
+        "status": 413,
+        "code": "body_too_large",
+        "body": "Failed to buffer the request body: length limit exceeded"
+      },
+      {
+        "status": 415,
+        "code": "unsupported_media_type",
+        "body": "Expected request with `Content-Type: application/json`"
+      },
+      {
+        "status": 403,
+        "code": "assignment_open",
+        "body": "assignment_open"
+      }
+    ]
+  },
+  "study": {
+    "request": {
+      "params": {
+        "id": "bruchrechnen-1"
+      }
+    },
+    "success": [
+      {
+        "status": 200,
+        "body": {
+          "subject": "Bruchrechnen 1",
+          "questions": [
+            {
+              "question": "Was ist ½ + ¼?",
+              "type": "choice",
+              "answers": [
+                "¾",
+                "⅔"
+              ],
+              "time": 20,
+              "cooldown": 5,
+              "solutions": [
+                0
+              ]
+            },
+            {
+              "question": "Wie sicher fühlst du dich?",
+              "type": "poll",
+              "answers": [
+                "Sicher",
+                "Unsicher"
+              ],
+              "time": 20,
+              "cooldown": 5
+            }
+          ],
+          "mode": "study"
+        }
+      }
+    ],
+    "errors": [
+      {
+        "status": 400,
+        "code": "invalid_asset_id",
+        "body": "Invalid asset id: contains forbidden characters"
+      },
+      {
+        "status": 429,
+        "code": "rate_limited",
+        "body": "Rate limit exceeded"
+      },
+      {
+        "status": 404,
+        "code": "quiz_not_found",
+        "body": "Quiz not found"
+      },
+      {
+        "status": 403,
+        "code": "assignment_open",
+        "body": "assignment_open"
+      },
+      {
+        "status": 403,
+        "code": "study_denied",
+        "body": "study_denied"
+      },
+      {
+        "status": 403,
+        "code": "game_live",
+        "body": "game_live"
+      },
+      {
+        "status": 500,
+        "code": "study_response_failed",
+        "body": "Failed to build study response"
+      }
+    ]
+  }
+}

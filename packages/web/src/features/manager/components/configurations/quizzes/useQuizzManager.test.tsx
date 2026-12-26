@@ -100,6 +100,18 @@ describe("quiz actions wait for the server", () => {
     expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.notFound")
   })
 
+  it("points to assignments even after another deletion in the batch failed", async () => {
+    const manager = await mountHook(useQuizzManager)
+    await act(async () => manager().handleBulkDelete(["a", "b", "c"]))
+    await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound")
+    await reply(EVENTS.QUIZZ.ERROR, "errors:assignments.hasAssignments")
+    await reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "c" })
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "manager:bulk.resultSucceeded=1 · manager:bulk.resultFailed=2 · errors:assignments.hasAssignments",
+    )
+  })
+
   it("deletes one quiz at a time and counts the failures", async () => {
     const manager = await mountHook(useQuizzManager)
     await act(async () => manager().handleBulkDelete(["a", "b", "c"]))

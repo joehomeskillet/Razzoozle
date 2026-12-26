@@ -3,7 +3,7 @@
     "title": "Proposer une question",
     "subtitle": "Propose ta propre question de quiz – nous les vérifions et ajoutons les meilleures au quiz.",
     "namePlaceholder": "Ton nom",
-    "questionPlaceholder": "Ta question...",
+    "questionPlaceholder": "Ta question…",
     "answerPlaceholder": "Réponse {{index}}",
     "correctAnswerLabel": "Bonne réponse",
     "submitButton": "Envoyer la question",
@@ -33,7 +33,7 @@
     "other": "Autre"
   },
   "cta": {
-    "afterGame": "Le quiz t'a plu ? Propose ta propre question"
+    "afterGame": "Le quiz t’a plu ? Propose ta propre question"
   },
   "success": {
     "title": "Merci",

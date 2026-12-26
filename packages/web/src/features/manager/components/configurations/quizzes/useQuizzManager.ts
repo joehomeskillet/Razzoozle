@@ -26,6 +26,8 @@ import type { SortKey } from "./types"
 const MAX_JSON_IMPORT_MB = 32
 const MAX_CSV_IMPORT_MB = 0.25
 
+const HAS_ASSIGNMENTS = "errors:assignments.hasAssignments"
+
 export const useQuizzManager = () => {
   const { quizz } = useConfig()
   const { socket } = useSocket()
@@ -107,16 +109,23 @@ export const useQuizzManager = () => {
     else toast.success(t(successKey))
   }
 
-  const deleteQuizz = (ids: string[]) =>
+  const deleteQuizz = (ids: string[]) => {
+    // The queue keeps only the first failure. Keep the actionable reason even if it arrives later.
+    let assignmentError: string | undefined
     enqueue(
       ids.map((id) => ({
         send: () => socket.emit(EVENTS.QUIZZ.DELETE, id),
         replies: {
           [EVENTS.QUIZZ.DELETE_SUCCESS]: (deleted) => deleted.id === id,
+          [EVENTS.QUIZZ.ERROR]: (message) => {
+            if (message === HAS_ASSIGNMENTS) assignmentError = message
+            return message
+          },
         },
       })),
-      notify("manager:quizz.deleted"),
+      (summary) => notify("manager:quizz.deleted")({ ...summary, error: assignmentError ?? summary.error }),
     )
+  }
 
   const handleExport = (id: string) => {
     if (actionLock.current) return

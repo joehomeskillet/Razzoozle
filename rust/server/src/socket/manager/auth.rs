@@ -681,7 +681,8 @@ mod tests {
                 serde_json::json!({"gameId": game_id, "displayOnly": true}),
             )
             .await;
-        let (other_events, display_events) = tokio::join!(other.poll_events(), display.poll_events());
+        let (other_events, display_events) =
+            tokio::join!(other.poll_events(), display.poll_events());
         assert!(other_events
             .iter()
             .any(|(event, _)| event == constants::manager::GAME_CREATED));
@@ -765,7 +766,8 @@ mod tests {
         client
             .emit_with_ack(constants::manager::GET_CONFIG, None)
             .await;
-        let response = tokio::time::timeout(Duration::from_millis(250), client.poll_packets()).await;
+        let response =
+            tokio::time::timeout(Duration::from_millis(250), client.poll_packets()).await;
         assert!(
             response.is_err(),
             "unexpected session response: {response:?}"

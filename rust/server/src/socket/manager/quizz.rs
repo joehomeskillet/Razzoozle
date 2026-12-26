@@ -407,11 +407,13 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx) {
                             .emit(constants::quizz::ERROR, "errors:quizz.notFound")
                             .ok();
                     }
-                    Err(_) => {
-                        // Node always emits errors:quizz.failedToDelete on delete failure
-                        socket
-                            .emit(constants::quizz::ERROR, "errors:quizz.failedToDelete")
-                            .ok();
+                    Err(error) => {
+                        let key = match error.as_str() {
+                            key @ "errors:assignments.hasAssignments" => key,
+                            // Node always emits errors:quizz.failedToDelete on delete failure
+                            _ => "errors:quizz.failedToDelete",
+                        };
+                        socket.emit(constants::quizz::ERROR, key).ok();
                     }
                 }
             });

@@ -1,8 +1,8 @@
 {
-  "correct": "Bravo !",
+  "correct": "Bravo !",
   "partlyCorrect": "En partie juste",
   "enlargeQr": "Agrandir le QR code",
-  "gamePinLabel": "PIN de la partie :",
+  "gamePinLabel": "PIN de la partie :",
   "hud": {
     "answers": "Ont répondu",
     "time": "Temps",
@@ -18,7 +18,7 @@
     "andMore_other": "et {{count}} autres"
   },
   "pinLabel": "Code PIN",
-  "playersJoined": "Joueurs connectés : ",
+  "playersJoined": "Joueurs connectés : ",
   "questionPrefix": "Question",
   "rejoin": "Revenir",
   "rank": {
@@ -39,7 +39,7 @@
   "waitingForAnswers": "On attend les autres",
   "waitingForPlayers": "En attente des joueurs",
   "waitingRoom": {
-    "joined": "C’est bon, tu joues !",
+    "joined": "C’est bon, tu joues !",
     "soon": "La partie commence bientôt."
   },
   "waitingToContinue": "La suite arrive bientôt",
@@ -48,7 +48,7 @@
     "submit": "Confirmer",
     "submitted": "Envoyé",
     "correctAnswer": "Bonne réponse",
-    "averageGuess": "Moyenne des estimations : {{value}}"
+    "averageGuess": "Moyenne des estimations : {{value}}"
   },
   "streak": {
     "bonus": "Bonus ×2",
@@ -61,13 +61,13 @@
   "pollThanks": "Merci pour ton vote",
   "pollNoVote": "Aucun vote envoyé",
   "submittedBy": "proposée par {{name}}",
-  "typeAnswerPlaceholder": "Saisis ta réponse...",
+  "typeAnswerPlaceholder": "Saisis ta réponse…",
   "submitAnswer": "Envoyer",
   "controls": {
     "autoMode": "Mode auto",
     "autoOn": "activé",
     "autoOff": "désactivé",
-    "autoTitle": "Mode auto : avance automatiquement",
+    "autoTitle": "Mode auto : avance automatiquement",
     "fullscreen": "Plein écran",
     "mute": "Couper le son",
     "unmute": "Activer le son",
@@ -88,13 +88,13 @@
     "uploaded": "Avatar importé",
     "skip": "Passer",
     "done": "Terminé",
-    "change": "Changer l'avatar",
+    "change": "Changer l’avatar",
     "generate": "Générer un avatar",
     "reroll": "Autre avatar",
     "styleLabel": "Style",
     "useThis": "Utiliser celui-ci",
     "preview": "Aperçu",
-    "tooLarge": "L'image est trop volumineuse",
+    "tooLarge": "L’image est trop volumineuse",
     "uploadFailed": "Impossible de lire cette image",
     "previewUse": "Utiliser cet avatar",
     "previewSelected": "Avatar sélectionné",
@@ -114,7 +114,7 @@
     "pauseGame": "Mettre en pause",
     "resumeGame": "Reprendre la partie"
   },
-  "playerReconnected": "{{name}} s'est reconnecté",
+  "playerReconnected": "{{name}} s’est reconnecté",
   "achievementBanner": {
     "wins": "remporte"
   },
@@ -144,14 +144,14 @@
     },
     "speed_demon": {
       "name": "Speed démon",
-      "desc": "Réponse correcte en moins d'une seconde."
+      "desc": "Réponse correcte en moins d’une seconde."
     },
     "streak_3": {
       "name": "Série de trois",
-      "desc": "Trois bonnes réponses d'affilée."
+      "desc": "Trois bonnes réponses d’affilée."
     },
     "sharpshooter": {
-      "name": "Tireur d'élite",
+      "name": "Tireur d’élite",
       "desc": "Question curseur résolue avec plus de 95 % de précision."
     },
     "climber": {
@@ -168,7 +168,7 @@
     },
     "underdog": {
       "name": "Belle remontée",
-      "desc": "Dépassé quelqu'un avec 2000 points d'avance."
+      "desc": "Dépassé quelqu’un avec 2000 points d’avance."
     },
     "perfect_round": {
       "name": "Tour parfait",
@@ -176,7 +176,7 @@
     },
     "streak_10": {
       "name": "Série de dix",
-      "desc": "Dix bonnes réponses d'affilée — impressionnant."
+      "desc": "Dix bonnes réponses d’affilée — impressionnant."
     },
     "speedy_gonzales": {
       "name": "Éclair fulgurant",
@@ -260,7 +260,7 @@
     "sticker": {
       "attribution": "Joué avec Razzoozle",
       "create": "Créer un sticker",
-      "creating": "Création du sticker …",
+      "creating": "Création du sticker…",
       "shared": "Sticker partagé.",
       "copied": "Sticker copié dans le presse-papiers.",
       "downloaded": "Sticker téléchargé.",
@@ -287,7 +287,7 @@
       "most_achievements": "Collectionneur de trophées",
       "hardest_question": "Question la plus dure"
     },
-    "podiumCue": "Et maintenant : le podium",
+    "podiumCue": "Et maintenant : le podium",
     "advance": "Suivant",
     "awardsTitle": "Récompenses",
     "awardProgress": "Récompense {{current}} sur {{total}}",
@@ -312,7 +312,7 @@
     "remaining_other": "{{count}} secondes restantes"
   },
   "mathematik": {
-    "decimalHint": "Décimales : {{count}}",
+    "decimalHint": "Décimales : {{count}}",
     "correctAnswer": "Bonne réponse",
     "inputAria": "Réponse numérique",
     "toggleSign": "Changer le signe"
@@ -330,9 +330,9 @@
     "solo": "Solo",
     "assignment": "Devoir"
   },
-  "correctAnswer": "Correct !",
+  "correctAnswer": "Correct !",
   "leave": {
-    "title": "Vraiment quitter la partie ?",
+    "title": "Vraiment quitter la partie ?",
     "description": "Tu vas quitter la manche en cours. Dans la salle d’attente, tu seras retiré de la liste.",
     "confirm": "Quitter"
   },
@@ -753,10 +753,10 @@
     },
     "label": "Confirme avec ton PIN",
     "wrapperAria": "Saisie du PIN emoji",
-    "slotAria": "Champ PIN {{slot}} sur 4 : {{emoji}}",
-    "pickerLabel": "Sélecteur d'emoji",
+    "slotAria": "Champ PIN {{slot}} sur 4 : {{emoji}}",
+    "pickerLabel": "Sélecteur d’emoji",
     "searchPlaceholder": "Cherche un emoji…",
-    "loading": "Chargement …",
+    "loading": "Chargement…",
     "noResults": "Aucun emoji trouvé",
     "loadFailed": "Impossible de charger les emojis."
   },
@@ -771,8 +771,8 @@
   },
   "reveal": {
     "correctAnswer": "Bonne réponse",
-    "yourAnswer": "Ta réponse : {{answer}}",
-    "yourValue": "Ta valeur : {{value}}",
+    "yourAnswer": "Ta réponse : {{answer}}",
+    "yourValue": "Ta valeur : {{value}}",
     "correctValue": "Bonne valeur",
     "noAnswer": "Aucune réponse envoyée",
     "noAnswers": "Aucune réponse",
@@ -789,13 +789,13 @@
   "teamLeaderboard": {
     "players_one": "{{count}} joueur",
     "players_other": "{{count}} joueurs",
-    "players": "Joueurs : {{count}}"
+    "players": "Joueurs : {{count}}"
   },
   "sliderAnswerLabel": "Réponse",
   "join": {
     "prompt": "Saisis le PIN du jeu",
     "play": "Jouer",
-    "checking": "Vérification du PIN …",
+    "checking": "Vérification du PIN…",
     "incomplete": "Saisis les six chiffres affichés à l’écran.",
     "unknown": "PIN introuvable. Vérifie les 6 chiffres.",
     "identifier": "Identifiant (facultatif)",
@@ -813,7 +813,7 @@
   "fillBlank": {
     "slotCorrect": "Correct",
     "slotWrong": "Faux",
-    "correctAnswer": "Bonne réponse : {{option}}",
+    "correctAnswer": "Bonne réponse : {{option}}",
     "selectOption": "Choisir une option",
     "fillAllSlots": "Remplis tous les trous",
     "correctAnswers": "Bonnes solutions"
@@ -821,17 +821,17 @@
   "matching": {
     "slotCorrect": "Correct",
     "slotWrong": "Faux",
-    "correctAnswer": "Bonne réponse : {{option}}",
+    "correctAnswer": "Bonne réponse : {{option}}",
     "selectOption": "Choisir une option",
     "fillAllSlots": "Associe chaque élément à une option",
     "correctMatches": "Correspondances correctes"
   },
   "dropPin": {
     "prompt": "Clique sur le bon endroit",
-    "clickImage": "Place l'épingle",
-    "keyboardHint": "Les flèches déplacent l'épingle, avec Maj par plus grands pas.",
-    "pinPosition": "Épingle dans l'image à {{x}} % de la gauche et {{y}} % du haut",
-    "pinPositionFrame": "Épingle dans le cadre autour de l'image à {{x}} % de la gauche et {{y}} % du haut",
+    "clickImage": "Place l’épingle",
+    "keyboardHint": "Les flèches déplacent l’épingle, avec Maj par plus grands pas.",
+    "pinPosition": "Épingle dans l’image à {{x}} % de la gauche et {{y}} % du haut",
+    "pinPositionFrame": "Épingle dans le cadre autour de l’image à {{x}} % de la gauche et {{y}} % du haut",
     "moveLeft": "Épingle vers la gauche",
     "moveUp": "Épingle vers le haut",
     "moveDown": "Épingle vers le bas",
@@ -840,7 +840,7 @@
     "imageFailed": "L’image n’a pas pu être chargée.",
     "reloadImage": "Recharger l’image",
     "reveal": "Zone correcte",
-    "correct": "Touché !",
+    "correct": "Touché !",
     "incorrect": "Raté",
     "correctLocation": "Voici le bon endroit",
     "markedOnScreen": "Les cibles sont aussi indiquées sur le grand écran."
@@ -853,7 +853,7 @@
     "badge": "Étude",
     "progress": "Question {{n}} sur {{total}}",
     "correctAnswer": "Bonne réponse",
-    "noExplanation": "Pas d'explication",
+    "noExplanation": "Pas d’explication",
     "prev": "Précédent",
     "next": "Suivant",
     "empty": "Aucune question"
@@ -867,21 +867,21 @@
   },
   "examples": "Exemples",
   "wordCloud": {
-    "thanks": "Merci pour ton mot !",
+    "thanks": "Merci pour ton mot !",
     "noAnswer": "Aucun mot envoyé",
-    "inputPlaceholder": "Saisis un terme...",
+    "inputPlaceholder": "Saisis un terme…",
     "addWord": "Ajouter un mot",
-    "emptyHint": "En attente des réponses des joueurs...",
+    "emptyHint": "En attente des réponses des joueurs…",
     "wordAria_one": "{{text}} ({{count}} mention)",
     "wordAria_other": "{{text}} ({{count}} mentions)"
   },
   "brainstorm": {
-    "thanks": "Merci pour ton idée !",
+    "thanks": "Merci pour ton idée !",
     "noIdea": "Aucune idée envoyée",
-    "inputPlaceholder": "Partage ton idée...",
+    "inputPlaceholder": "Partage ton idée…",
     "addIdea": "Envoyer l’idée",
-    "emptyState": "Aucune idée soumise pour le moment. Sois le premier!",
-    "upvoteAria": "Soutenir l'idée '{{text}}' ({{count}} votes)"
+    "emptyState": "Aucune idée soumise pour le moment. Sois le premier !",
+    "upvoteAria": "Soutenir l’idée « {{text}} » ({{count}} votes)"
   },
   "flowerBattlePlayerStatus": {
     "ended": " (terminé)",
@@ -911,7 +911,7 @@
         "thunderstorm": "Orage",
         "snow": "Neige"
       },
-      "ariaLabel": "Saison {{season}}, météo actuelle : {{weather}}.",
+      "ariaLabel": "Saison {{season}}, météo actuelle : {{weather}}.",
       "ariaLabelNoWeather": "Saison {{season}}, aucune météo active."
     }
   },
@@ -945,17 +945,17 @@
         },
         "acid_rain": {
           "name": "Pluie acide",
-          "effect": "Ralentit l'équipe adverse"
+          "effect": "Ralentit l’équipe adverse"
         },
         "locust_swarm": {
           "name": "Criquets",
-          "effect": "Bloque la croissance de l'équipe visée pendant un tour"
+          "effect": "Bloque la croissance de l’équipe visée pendant un tour"
         }
       }
     },
     "targetVote": {
       "title": "Choisis une équipe cible",
-      "description": "Choisis l'équipe touchée par la pluie acide avant la fin du temps imparti.",
+      "description": "Choisis l’équipe touchée par la pluie acide avant la fin du temps imparti.",
       "submit": "Confirmer",
       "status": {
         "selected": "{{name}} sélectionnée",
@@ -969,7 +969,7 @@
       },
       "shieldBadge": "Protégée",
       "disabledReason": {
-        "recentlyAttacked": "Vient d'être attaquée — choisis une autre équipe"
+        "recentlyAttacked": "Vient d’être attaquée — choisis une autre équipe"
       }
     },
     "header": {
@@ -979,12 +979,12 @@
     },
     "reveal": {
       "correct": {
-        "subline": "Ta fleur grandit !",
+        "subline": "Ta fleur grandit !",
         "headline": "Correct"
       },
       "incorrect": {
         "headline": "Dommage",
-        "subline": "Retente ta chance la prochaine fois !"
+        "subline": "Retente ta chance la prochaine fois !"
       },
       "timeout": {
         "headline": "Temps écoulé",
@@ -1024,12 +1024,12 @@
       "orange": "Orange"
     },
     "winner": {
-      "singular": "Vainqueur : {{team}}",
-      "plural": "Vainqueurs : {{teams}} ({{count}} équipes)",
-      "tie": "Égalité : {{teams}}"
+      "singular": "Vainqueur : {{team}}",
+      "plural": "Vainqueurs : {{teams}} ({{count}} équipes)",
+      "tie": "Égalité : {{teams}}"
     },
     "eventBubble": {
-      "teamAction": "L'équipe {{teamName}} utilise {{powerupName}}"
+      "teamAction": "L’équipe {{teamName}} utilise {{powerupName}}"
     }
   },
   "flowerPowerupEffects": {
@@ -1053,7 +1053,7 @@
     "stepDelta_other": "{{delta}} étapes",
     "scoreLabel": "{{score}} pts",
     "answeredLabel": "{{answered}}/{{member}} ont répondu",
-    "answeredAria": "{{answered}} sur {{member}} dans l'équipe ont répondu"
+    "answeredAria": "{{answered}} sur {{member}} dans l’équipe ont répondu"
   },
   "pyramid": {
     "item": {
@@ -1064,19 +1064,19 @@
       },
       "push-down": {
         "label": "Faire descendre",
-        "description": "Fais descendre une autre équipe d'une marche."
+        "description": "Fais descendre une autre équipe d’une marche."
       },
-      "collected": "Objet récupéré : {{item}} ({{amount}})",
-      "denied": "{{item}} : ça n'a pas marché.",
-      "applied": "{{item}} : utilisé !"
+      "collected": "Objet récupéré : {{item}} ({{amount}})",
+      "denied": "{{item}} : ça n’a pas marché.",
+      "applied": "{{item}} : utilisé !"
     },
     "targetPicker": {
       "selectingTarget": "Choisis une équipe cible",
-      "description": "Choisis l'équipe qui redescend d'une marche."
+      "description": "Choisis l’équipe qui redescend d’une marche."
     },
     "confidence": {
-      "title": "Ton équipe est sûre ?",
-      "description": "Mise bas, moyen ou haut avant la résolution de l'ascension.",
+      "title": "Ton équipe est sûre ?",
+      "description": "Mise bas, moyen ou haut avant la résolution de l’ascension.",
       "submit": "Confirmer le choix",
       "submitted": "Choix confirmé",
       "levels": {
@@ -1096,7 +1096,7 @@
   "deepsea": {
     "playerStatus": {
       "unknownPlayer": "Poisson Inconnu",
-      "srSummary": "{{name}}: {{progressPercent}}% progrès, rang {{rank}}, {{score}} points."
+      "srSummary": "{{name}} : {{progressPercent}}% progrès, rang {{rank}}, {{score}} points."
     }
   },
   "finalResults": {
@@ -1112,9 +1112,9 @@
     "points_other": "{{count}} points"
   },
   "confidence": {
-    "thanks": "Merci d’avoir indiqué ton niveau de confiance !",
+    "thanks": "Merci d’avoir indiqué ton niveau de confiance !",
     "noAnswer": "Aucun niveau de confiance indiqué",
-    "prompt": "À quel point es-tu sûr(e) ?",
+    "prompt": "À quel point es-tu sûr(e) ?",
     "high": "100 % sûr",
     "medium": "Incertain",
     "low": "Au hasard"
@@ -1131,5 +1131,53 @@
   "lobby": {
     "showAll": "Tout voir",
     "showCompact": "Vue compacte"
+  },
+  "assignments": {
+    "quizAndClass": "{{quiz}} · {{className}}",
+    "quizQuestionCount": "{{quiz}} · {{count}} questions",
+    "dueBy": "À rendre avant le {{date}}",
+    "dueAt": "À rendre avant {{time}}",
+    "noDeadline": "Pas de date limite",
+    "chooseName": "Qui es-tu ?",
+    "searchName": "Chercher un nom",
+    "nameMissing": "Mon nom n’apparaît pas",
+    "nameMissingHint": "Dis-le à ton enseignant. Il t’ajoutera à la classe.",
+    "pin": "Ton code PIN emoji",
+    "login": "Se connecter",
+    "forgotPin": "Code PIN oublié ? Demande à ton enseignant.",
+    "hello": "Bonjour {{name}}",
+    "logout": "Se déconnecter",
+    "attemptNumberOf": "Tentative {{number}} sur {{total}}",
+    "attemptNumber": "Tentative {{number}}",
+    "start": "Commencer",
+    "progress": "Tu es à la question {{number}} sur {{total}}.",
+    "resume": "Continuer",
+    "bestResult": "Ton meilleur résultat : {{count}} sur {{total}} correctes",
+    "tryAgain": "Réessayer",
+    "pastDeadline": "La date limite est passée.",
+    "deadlineAnswersCount": "Tes réponses données avant la date limite comptent.",
+    "showReview": "Voir les solutions",
+    "reviewAfterDeadline": "Tu pourras voir les solutions après la date limite.",
+    "reviewAfterClose": "Tu pourras voir les solutions quand ton enseignant clôturera le devoir.",
+    "submitted": "Rendu",
+    "confirmLogout": "Te déconnecter ?",
+    "confirmLogoutHint": "Tes réponses sont enregistrées. Tu pourras continuer plus tard.",
+    "keepPlaying": "Continuer à répondre",
+    "retrySending": "Renvoyer",
+    "result": "{{count}} sur {{total}} correctes · {{percent}} %",
+    "remainingAttempt": "Il reste {{count}} tentative",
+    "remainingAttempts": "Il reste {{count}} tentatives",
+    "unlimitedAttempts": "Tentatives illimitées",
+    "submit": "Rendre",
+    "submitting": "Envoi en cours…",
+    "done": "Terminé",
+    "loggedOut": "Tu es déconnecté. Tu peux fermer la fenêtre.",
+    "yourAnswer": "Ta réponse : {{answer}}",
+    "correctAnswer": "Bonne réponse : {{answer}}",
+    "correct": "juste",
+    "partial": "partiellement juste",
+    "wrong": "fausse",
+    "back": "Retour",
+    "overview": "Retour à l’aperçu"
   }
 }

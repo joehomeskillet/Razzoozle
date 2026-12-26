@@ -21,7 +21,7 @@
   "playersJoined": "Verbundene Spieler: ",
   "questionPrefix": "Frage",
   "rejoin": "Wieder rein",
-  "sending": "Wird gesendet …",
+  "sending": "Wird gesendet …",
   "rank": {
     "1": "1. Platz",
     "2": "2. Platz",
@@ -65,7 +65,7 @@
     "bonus": "Bonus ×2",
     "firstCorrect": "Schnellste +100",
     "streakTitle": "Serie",
-    "streakValue": "+{{percent}}%"
+    "streakValue": "+{{percent}} %"
   },
   "tier": {
     "bronze": "Bronze",
@@ -78,7 +78,7 @@
     "wins": "holt"
   },
   "submittedBy": "eingereicht von {{name}}",
-  "typeAnswerPlaceholder": "Antwort eingeben...",
+  "typeAnswerPlaceholder": "Antwort eingeben …",
   "submitAnswer": "Absenden",
   "controls": {
     "autoMode": "Auto-Modus",
@@ -93,14 +93,14 @@
     "hapticsUnsupported": "Vibration auf diesem Gerät nicht unterstützt",
     "skipQuestion": "Frage überspringen",
     "revealAnswer": "Auflösen",
-    "addTime": "10 Sekunden dazugeben",
-    "subtractTime": "10 Sekunden wegnehmen"
+    "addTime": "10 Sekunden dazugeben",
+    "subtractTime": "10 Sekunden wegnehmen"
   },
   "avatar": {
     "title": "Dein Avatar",
     "choose": "Avatar wählen",
     "upload": "Bild hochladen",
-    "uploading": "Wird hochgeladen…",
+    "uploading": "Wird hochgeladen …",
     "uploaded": "Avatar hochgeladen",
     "skip": "Überspringen",
     "done": "Fertig",
@@ -158,7 +158,7 @@
     },
     "sharpshooter": {
       "name": "Scharfschütze",
-      "desc": "Slider-Frage mit über 95 % Genauigkeit gelöst."
+      "desc": "Slider-Frage mit über 95 % Genauigkeit gelöst."
     },
     "climber": {
       "name": "Aufsteiger",
@@ -186,7 +186,7 @@
     },
     "speedy_gonzales": {
       "name": "Turboblitz",
-      "desc": "Richtig geantwortet in unter 0,4 Sekunden."
+      "desc": "Richtig geantwortet in unter 0,4 Sekunden."
     },
     "perfect_game": {
       "name": "Perfektes Spiel",
@@ -240,7 +240,7 @@
       "fastest": "Schnellste Antwort",
       "peakStreak": "Längste Serie",
       "noFastest": "—",
-      "seconds": "{{value}} s",
+      "seconds": "{{value}} s",
       "streakValue": "{{count}}×"
     },
     "highlight": {
@@ -266,7 +266,7 @@
     "sticker": {
       "attribution": "Gespielt mit Razzoozle",
       "create": "Sticker erstellen",
-      "creating": "Sticker wird erstellt …",
+      "creating": "Sticker wird erstellt …",
       "shared": "Sticker geteilt.",
       "copied": "Sticker in die Zwischenablage kopiert.",
       "downloaded": "Sticker heruntergeladen.",
@@ -281,7 +281,7 @@
       }
     },
     "hardestQuestionNumber": "Frage {{number}}",
-    "hardestQuestionCorrect": "{{percent}} % der Antworten waren richtig",
+    "hardestQuestionCorrect": "{{percent}} % der Antworten waren richtig",
     "superlative": {
       "fastest_finger": "Schnellster Finger",
       "most_correct": "Meiste richtige Antworten",
@@ -314,8 +314,8 @@
     "most_wrong": "Meisten falschen Antworten"
   },
   "timer": {
-    "remaining_one": "Noch {{count}} Sekunde",
-    "remaining_other": "Noch {{count}} Sekunden"
+    "remaining_one": "Noch {{count}} Sekunde",
+    "remaining_other": "Noch {{count}} Sekunden"
   },
   "sentenceBuilder": {
     "answerBar": "Deine Antwort",
@@ -764,8 +764,8 @@
     "wrapperAria": "Emoji-PIN-Eingabe",
     "slotAria": "PIN-Feld {{slot}} von 4: {{emoji}}",
     "pickerLabel": "Emoji-Auswahl",
-    "searchPlaceholder": "Emoji suchen …",
-    "loading": "Lädt …",
+    "searchPlaceholder": "Emoji suchen …",
+    "loading": "Lädt …",
     "noResults": "Kein Emoji gefunden",
     "loadFailed": "Die Emojis konnten nicht geladen werden."
   },
@@ -803,7 +803,7 @@
   "join": {
     "prompt": "Gib deine Spiel-PIN ein",
     "play": "Mitspielen",
-    "checking": "PIN wird geprüft …",
+    "checking": "PIN wird geprüft …",
     "incomplete": "Gib alle sechs Ziffern vom Beamer ein.",
     "unknown": "PIN nicht gefunden. Prüfe alle 6 Ziffern.",
     "identifier": "Kennung (optional)",
@@ -829,8 +829,8 @@
     "prompt": "Klicke auf die richtige Stelle im Bild",
     "clickImage": "Setze den Pin",
     "keyboardHint": "Pfeiltasten verschieben den Pin, mit Umschalttaste in grösseren Schritten.",
-    "pinPosition": "Pin im Bild bei {{x}} % von links, {{y}} % von oben",
-    "pinPositionFrame": "Pin im Rahmen um das Bild bei {{x}} % von links, {{y}} % von oben",
+    "pinPosition": "Pin im Bild bei {{x}} % von links, {{y}} % von oben",
+    "pinPositionFrame": "Pin im Rahmen um das Bild bei {{x}} % von links, {{y}} % von oben",
     "moveLeft": "Pin nach links",
     "moveUp": "Pin nach oben",
     "moveDown": "Pin nach unten",
@@ -868,19 +868,19 @@
   "wordCloud": {
     "thanks": "Danke für dein Wort!",
     "noAnswer": "Kein Wort abgegeben",
-    "inputPlaceholder": "Deinen Begriff eingeben...",
+    "inputPlaceholder": "Deinen Begriff eingeben …",
     "addWord": "Wort hinzufügen",
-    "emptyHint": "Warten auf Antworten der Spieler...",
+    "emptyHint": "Warten auf Antworten der Spieler …",
     "wordAria_one": "{{text}} ({{count}} Nennung)",
     "wordAria_other": "{{text}} ({{count}} Nennungen)"
   },
   "brainstorm": {
     "thanks": "Danke für deine Idee!",
     "noIdea": "Keine Idee abgegeben",
-    "inputPlaceholder": "Deine Idee eingeben...",
+    "inputPlaceholder": "Deine Idee eingeben …",
     "addIdea": "Idee abschicken",
     "emptyState": "Noch keine Ideen eingereicht. Sei der Erste!",
-    "upvoteAria": "Idee '{{text}}' unterstützen ({{count}} Stimmen)"
+    "upvoteAria": "Idee «{{text}}» unterstützen ({{count}} Stimmen)"
   },
   "flowerBattlePlayerStatus": {
     "ended": " (beendet)",
@@ -921,11 +921,11 @@
       "submit": "Abstimmen",
       "status": {
         "selected": "{{name}} ausgewählt",
-        "sending": "Wird gesendet…",
+        "sending": "Wird gesendet …",
         "submitted": "Stimme abgegeben",
         "rejected": "Stimme nicht angenommen — bitte versuche es nochmals",
         "expired": "Zeit abgelaufen",
-        "awaiting": "Warte auf Bestätigung…",
+        "awaiting": "Warte auf Bestätigung …",
         "unconfirmed": "Keine Bestätigung erhalten",
         "error": "Verbindungsfehler — bitte lade die Seite neu"
       },
@@ -958,11 +958,11 @@
       "submit": "Bestätigen",
       "status": {
         "selected": "{{name}} ausgewählt",
-        "sending": "Wird gesendet…",
+        "sending": "Wird gesendet …",
         "submitted": "Ziel bestätigt",
         "rejected": "Ziel nicht angenommen — bitte versuche es nochmals",
         "expired": "Zeit abgelaufen",
-        "awaiting": "Warte auf Bestätigung…",
+        "awaiting": "Warte auf Bestätigung …",
         "unconfirmed": "Keine Bestätigung erhalten",
         "error": "Verbindungsfehler — bitte lade die Seite neu"
       },
@@ -1095,7 +1095,7 @@
   "deepsea": {
     "playerStatus": {
       "unknownPlayer": "Unbekannter Fisch",
-      "srSummary": "{{name}}: {{progressPercent}}% Fortschritt, Rang {{rank}}, {{score}} Punkte."
+      "srSummary": "{{name}}: {{progressPercent}} % Fortschritt, Rang {{rank}}, {{score}} Punkte."
     }
   },
   "finalResults": {
@@ -1114,7 +1114,7 @@
     "thanks": "Danke für deine Einschätzung!",
     "noAnswer": "Keine Einschätzung abgegeben",
     "prompt": "Wie sicher bist du?",
-    "high": "100% sicher",
+    "high": "100 % sicher",
     "medium": "Unsicher",
     "low": "Geraten"
   },
@@ -1130,5 +1130,53 @@
   "lobby": {
     "showAll": "Alle zeigen",
     "showCompact": "Kompakte Ansicht"
+  },
+  "assignments": {
+    "quizAndClass": "{{quiz}} · {{className}}",
+    "quizQuestionCount": "{{quiz}} · {{count}} Fragen",
+    "dueBy": "Abgabe bis {{date}}",
+    "dueAt": "Abgabe bis {{time}}",
+    "noDeadline": "Keine Abgabefrist",
+    "chooseName": "Wer bist du?",
+    "searchName": "Namen suchen",
+    "nameMissing": "Mein Name fehlt",
+    "nameMissingHint": "Sag es deiner Lehrperson. Sie trägt dich in die Klasse ein.",
+    "pin": "Deine Emoji-PIN",
+    "login": "Anmelden",
+    "forgotPin": "PIN vergessen? Frag deine Lehrperson.",
+    "hello": "Hallo {{name}}",
+    "logout": "Abmelden",
+    "attemptNumberOf": "Versuch {{number}} von {{total}}",
+    "attemptNumber": "Versuch {{number}}",
+    "start": "Starten",
+    "progress": "Du bist bei Frage {{number}} von {{total}}.",
+    "resume": "Weitermachen",
+    "bestResult": "Dein bestes Ergebnis: {{count}} von {{total}} richtig",
+    "tryAgain": "Nochmals versuchen",
+    "pastDeadline": "Die Frist ist abgelaufen.",
+    "deadlineAnswersCount": "Deine Antworten bis zur Frist zählen.",
+    "showReview": "Lösungen ansehen",
+    "reviewAfterDeadline": "Die Lösungen siehst du nach der Frist.",
+    "reviewAfterClose": "Die Lösungen siehst du, wenn deine Lehrperson den Auftrag schliesst.",
+    "submitted": "Abgegeben",
+    "confirmLogout": "Abmelden?",
+    "confirmLogoutHint": "Deine Antworten sind gespeichert. Du kannst später weitermachen.",
+    "keepPlaying": "Weiter lösen",
+    "retrySending": "Nochmals senden",
+    "result": "{{count}} von {{total}} richtig · {{percent}} %",
+    "remainingAttempt": "Noch {{count}} Versuch",
+    "remainingAttempts": "Noch {{count}} Versuche",
+    "unlimitedAttempts": "Unbegrenzte Versuche",
+    "submit": "Abgeben",
+    "submitting": "Wird abgegeben …",
+    "done": "Fertig",
+    "loggedOut": "Du bist abgemeldet. Du kannst das Fenster schliessen.",
+    "yourAnswer": "Deine Antwort: {{answer}}",
+    "correctAnswer": "Richtig ist: {{answer}}",
+    "correct": "richtig",
+    "partial": "teilweise",
+    "wrong": "falsch",
+    "back": "Zurück",
+    "overview": "Zur Übersicht"
   }
 }

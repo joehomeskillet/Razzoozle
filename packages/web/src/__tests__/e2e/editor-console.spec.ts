@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { build } from "vite"
+import errors from "../../locales/en/errors.json" with { type: "json" }
 
 let scripts: Map<string, string>
 let css: string
@@ -31,6 +32,7 @@ test.beforeAll(async () => {
           import { createRoot } from "react-dom/client"
           import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider, useRouterState } from "@tanstack/react-router"
           import { EVENTS } from "@razzoozle/common/constants"
+          import Toaster from "@razzoozle/web/components/Toaster"
           import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
           import { ActionFooterHostProvider, ActionFooterHostSlot } from "@razzoozle/web/features/manager/contexts/action-footer-host-context"
           import ConfigManageQuizz from "@razzoozle/web/features/manager/components/configurations/quizzes/ConfigManageQuizz"
@@ -59,7 +61,7 @@ test.beforeAll(async () => {
               listeners.get(event).add(callback)
             },
             off(event, callback) { listeners.get(event)?.delete(callback) },
-            emit(event) {
+            emit(event, id) {
               setTimeout(() => {
                 if (event === EVENTS.AI.GET_SETTINGS) reply(EVENTS.AI.SETTINGS, {
                   text: {
@@ -84,6 +86,7 @@ test.beforeAll(async () => {
                 if (event === EVENTS.QUIZZ.SET_ARCHIVED) reply(EVENTS.MANAGER.CONFIG,
                   { ...base, quizz: [{ ...quiz, archived: true }, second] })
                 if (event === EVENTS.QUIZZ.DELETE) {
+                  if (id === second.id) return reply(EVENTS.QUIZZ.ERROR, "errors:assignments.hasAssignments")
                   reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: quiz.id })
                   reply(EVENTS.MANAGER.CONFIG, { ...base, quizz: [second] })
                 }
@@ -127,7 +130,7 @@ test.beforeAll(async () => {
             history: createMemoryHistory({ initialEntries: [location.pathname] }),
           })
           await router.load()
-          createRoot(document.getElementById("root")).render(el(RouterProvider, { router }))
+          createRoot(document.getElementById("root")).render([el(RouterProvider, { router, key: "app" }), el(Toaster, { key: "toasts" })])
         `
       },
     }, tailwindcss()],
@@ -334,6 +337,21 @@ test("long class names stay inside the options dialog at 820 px and in portrait"
     const dialogBox = (await panel.boundingBox())!
     const selectBox = (await select.boundingBox())!
     expect(selectBox.x + selectBox.width).toBeLessThanOrEqual(dialogBox.x + dialogBox.width)
+  }
+})
+
+test("explains why a quiz with assignments cannot be deleted", async ({ page }) => {
+  await open(page, "/quizzes")
+  await page.getByRole("button", { name: "More options" }).last().click()
+  await page.getByRole("menuitem", { name: "Delete quiz" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click()
+  const message = page.getByText(errors.assignments.hasAssignments, { exact: true })
+  await expect(message).toBeVisible()
+  await expect(page.getByText("History", { exact: true })).toBeVisible()
+  for (const [width, height] of [[390, 844], [1366, 768]]) {
+    await page.setViewportSize({ width, height })
+    await expect(message).toBeInViewport({ ratio: 1 })
+    await capture(page, `quiz-assignments-${width}.png`)
   }
 })
 

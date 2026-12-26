@@ -1,8 +1,9 @@
+import examples from "@razzoozle/common/contracts/assignment-examples.json"
 import i18next from "i18next"
 import { ok } from "node:assert/strict"
 import type { ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   createDomDocument,
   flushAct,
@@ -21,10 +22,9 @@ const StudyPage = StudyRoute.options.component!
 const i18n = i18next.createInstance()
 const fetchMock = vi.fn<typeof fetch>()
 const navigate = vi.fn()
-const nameScreen = vi.fn<(props: { onStart: (name: string) => void }) => null>()
-const answersScreen = vi.fn<(props: { quizzId: string }) => null>()
-const updatePoints = vi.fn()
-const phaseKeys: string[] = []
+const holdReload = vi.hoisted(() => vi.fn())
+const assignment = { ...examples.get.success[0].body, quizzId: "quiz-a" }
+let focused: DomElement | null
 let params: { id: string; assignmentId: string }
 let container: DomElement
 let root: Root
@@ -34,41 +34,31 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigate,
   useParams: () => params,
 }))
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: i18n.t }) }))
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: i18n.t, i18n }) }))
 vi.mock("motion/react", async (importOriginal) => ({
   ...await importOriginal<typeof import("motion/react")>(),
   motion: { div: ({ children }: { children: ReactNode }) => <div>{children}</div> },
 }))
-vi.mock("@razzoozle/web/features/game/stores/player", () => ({
-  usePlayerStore: () => ({ updatePoints }),
-}))
-vi.mock("@razzoozle/web/features/game/components/solo/SoloNameScreen", () => ({
-  default: (props: { onStart: (name: string) => void }) => nameScreen(props),
-}))
+vi.mock("@razzoozle/web/features/game/utils/swAutoReload", () => ({ holdReloadForAttempt: holdReload }))
 vi.mock("@razzoozle/web/features/game/components/solo/SoloShell", () => ({
-  default: ({ children, phaseKey }: { children: ReactNode; phaseKey: string }) => {
-    phaseKeys.push(phaseKey)
-    return children
-  },
-}))
-vi.mock("@razzoozle/web/features/game/components/states/SoloAnswers", () => ({
-  default: (props: { quizzId: string }) => answersScreen(props),
-}))
-vi.mock("@razzoozle/web/features/game/components/states/Question", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/features/game/components/solo/SoloFinishedScreen", () => ({
-  default: ({ onReplay }: { onReplay?: () => void }) => (
-    <div>
-      <p>{game.solo.yourScore}</p>
-      {onReplay && (
-        <button type="button" onClick={onReplay}>
-          {game.solo.replay}
-        </button>
-      )}
-    </div>
+  default: ({ children, headerAction, footerAction }: Record<"children" | "headerAction" | "footerAction", ReactNode>) => (
+    <div>{headerAction}{children}{footerAction}</div>
   ),
 }))
+// The real dialog and the real answer boards run in soloPagesBounds.spec.ts.
+vi.mock("@razzoozle/web/components/AlertDialog", () => ({
+  default: ({ confirmLabel, onConfirm }: { confirmLabel: string; onConfirm: () => void }) => (
+    <button type="button" onClick={onConfirm}>{confirmLabel}</button>
+  ),
+}))
+vi.mock("@razzoozle/web/features/game/components/states/SoloAnswers", () => ({
+  default: ({ question }: { question: { question: string } }) => <p>{question.question}</p>,
+}))
+vi.mock("@razzoozle/web/features/game/components/states/Question", () => ({
+  default: ({ data }: { data: { question: string } }) => <p>{data.question}</p>,
+}))
+vi.mock("@razzoozle/web/features/game/components/join/EmojiPinInput", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/game/components/ScoreToast", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/features/game/components/SoloRewardToast", () => ({ default: () => null }))
 
 function readText(element: DomElement, separator = " "): string {
   // Text beside elements is its own node.
@@ -84,14 +74,18 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  params = { id: "quiz-a", assignmentId: "assignment-a" }
+  params = { id: "quiz-a", assignmentId: assignment.id }
   fetchMock.mockReset()
   navigate.mockClear()
-  nameScreen.mockClear()
-  answersScreen.mockClear()
+  holdReload.mockClear()
   const document = createDomDocument()
+  focused = null
   const allowInsert = (element: DomElement) => {
     Object.assign(element, {
+      focus: () => { focused = element },
+      // Enough for a list of tags and roles.
+      querySelector: (selector: string) => findElement(element, (el) => selector.split(", ").some((part) =>
+        part === el.tagName.toLowerCase() || part === `[role=${el.getAttribute("role")}]`)) ?? null,
       insertBefore(node: unknown, before: unknown) {
         const index = before == null ? -1 : element.children.indexOf(before)
         if (node && typeof node === "object" && "parentNode" in node) {
@@ -153,14 +147,11 @@ it("sets the game foreground to the ink token on the study page", async () => {
   expect(badge.getAttribute("class")).toBe("text-sm font-medium opacity-70")
 })
 
-it.each(["unavailable", "empty", "assignment"])("offers a way home for %s quizzes", async (state) => {
-  if (state === "assignment") {
-    fetchMock.mockResolvedValueOnce(Response.json({ id: "assignment-a", quizzId: "quiz-a" }))
-  }
+it.each(["unavailable", "empty"])("offers a way home for %s quizzes", async (state) => {
   fetchMock.mockResolvedValueOnce(state === "empty"
     ? Response.json({ subject: "Demo", questions: [] })
     : new Response(null, { status: 503 }))
-  await flushAct(() => root.render(state === "assignment" ? <AssignmentPage /> : <StudyPage />))
+  await flushAct(() => root.render(<StudyPage />))
   const home = findElement(container, (el) => el.tagName === "BUTTON" && readText(el).includes(common.home))
   ok(home)
   await flushAct(() => reactClick(home))
@@ -305,198 +296,315 @@ it("marks only the correct choices accessibly and shows an explanation once", as
   expect(readText(container).split("Because")).toHaveLength(2)
 })
 
-it("rejects a mismatched assignment link and loads the quiz when the URL is corrected", async () => {
-  params.id = "wrong-quiz"
-  const assignment = { id: "assignment-a", quizzId: "quiz-a" }
-  fetchMock
-    .mockResolvedValueOnce(Response.json(assignment))
-    .mockResolvedValueOnce(Response.json(assignment))
-    .mockResolvedValueOnce(Response.json({ subject: "Demo", questions: [] }))
+describe("assignment page", () => {
+  const text = game.assignments
+  const [fresh, , closed] = examples.login.success.map(({ body }) => body)
+  const storageAccess = vi.fn()
+  const store = () => useSoloStore.getState()
+  const hanging = Symbol("a request without a reply")
+  let replies: Record<string, (Response | Error | typeof hanging)[]>
+  let windowListeners: Map<string, (event: object) => void>
+  const reload = vi.fn()
 
-  await flushAct(() => root.render(<AssignmentPage />))
-
-  expect(readText(container)).toContain("This assignment link points to the wrong quiz.")
-  expect(fetchMock.mock.calls).toEqual([["/api/assignment/assignment-a"]])
-
-  params.id = "quiz-a"
-  await flushAct(() => root.render(<AssignmentPage />))
-
-  expect(fetchMock).toHaveBeenLastCalledWith("/api/quizz/quiz-a/solo")
-  expect(nameScreen).toHaveBeenCalled()
-})
-
-it("loads, checks and submits using the assignment quiz ID", async () => {
-  fetchMock
-    .mockResolvedValueOnce(Response.json({ id: "assignment-a", quizzId: "quiz-a" }))
-    .mockResolvedValueOnce(
-      Response.json({ subject: "Demo", questions: [{ question: "Why?", cooldown: 60 }] }),
-    )
-    .mockResolvedValueOnce(Response.json({ correct: true, points: 100 }))
-    .mockResolvedValueOnce(Response.json({ leaderboard: [] }))
-
-  await flushAct(() => root.render(<AssignmentPage />))
-  await flushAct(() => nameScreen.mock.lastCall![0].onStart("  "))
-  const questionKey = phaseKeys.at(-1)
-  await flushAct(() => useSoloStore.setState({ phase: "answering" }))
-  const answersKey = phaseKeys.at(-1)
-  expect(answersKey).not.toBe(questionKey)
-  const { quizzId } = answersScreen.mock.lastCall![0]
-  await flushAct(async () => {
-    await useSoloStore.getState().submitAnswer(quizzId, { answerId: 0 })
-  })
-  expect(phaseKeys.at(-1)).toBe(answersKey)
-  await flushAct(() => useSoloStore.getState().nextQuestion())
-
-  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-    "/api/assignment/assignment-a",
-    "/api/quizz/quiz-a/solo",
-    "/api/quizz/quiz-a/check-answer",
-    "/api/quizz/quiz-a/solo-score",
-  ])
-  const body = fetchMock.mock.lastCall?.[1]?.body
-  ok(typeof body === "string")
-  expect(JSON.parse(body)).toMatchObject({
-    assignmentId: "assignment-a",
-    playerName: "Anonymous",
-    answers: [{ questionIndex: 0, answerId: 0 }],
-  })
-})
-
-function buttonLabels(element: DomElement): string[] {
-  if (element.tagName === "BUTTON") {
-    return [readText(element).replace(/\s+/g, " ").trim()]
+  /** Queues the next replies of a route. A list means one of the contract errors. */
+  const on = (route: "get" | "login" | "session" | "attempt" | "answer" | "submit", ...next: (object | string | Error | typeof hanging)[]) => {
+    for (const reply of next) {
+      const refusal = (examples[route].errors as { code: string; status: number; body: object }[])
+        .find(({ code }) => code === reply)
+      ;(replies[route] ??= []).push(reply instanceof Error || typeof reply === "symbol" ? reply as Error | typeof hanging
+        : refusal ? Response.json(refusal.body, { status: refusal.status }) : Response.json(reply))
+    }
   }
+  const requests = () => fetchMock.mock.calls.map(([path]) => (path as string).replace(`/api/assignment/${assignment.id}`, "") || "/")
 
-  return element.children.flatMap((child) => buttonLabels(child as DomElement))
-}
-
-async function finishAssignmentWithScoreStatus(status: number) {
-  fetchMock.mockReset()
-  nameScreen.mockClear()
-  fetchMock
-    .mockResolvedValueOnce(Response.json({ id: "assignment-a", quizzId: "quiz-a" }))
-    .mockResolvedValueOnce(
-      Response.json({ subject: "Demo", questions: [{ question: "Why?" }] }),
-    )
-    .mockResolvedValueOnce(new Response("rejected", { status }))
-
-  await flushAct(() => root.render(<AssignmentPage />))
-  await flushAct(() => nameScreen.mock.lastCall![0].onStart("Alex"))
-  await flushAct(() => useSoloStore.setState({ phase: "result" }))
-  await flushAct(() => useSoloStore.getState().nextQuestion())
-}
-
-it("offers retry for a rate limit and explicit discard for a rejected assignment score", async () => {
-  await finishAssignmentWithScoreStatus(429)
-
-  expect(readText(container)).toContain(errors.game.submitRejectedOther)
-  expect(buttonLabels(container)).toContain(errors.game.submitRetry)
-
-  await flushAct(() => root.unmount())
-  root = createRoot(container as unknown as HTMLElement)
-  const storage = new Map<string, string>()
-  Object.assign(window, {
-    sessionStorage: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
-      removeItem: (key: string) => storage.delete(key),
-    },
+  beforeEach(() => {
+    replies = {}
+    storageAccess.mockClear()
+    const storage = { getItem: storageAccess, setItem: storageAccess, removeItem: storageAccess }
+    Object.assign(window, { sessionStorage: storage, localStorage: storage })
+    windowListeners = new Map()
+    reload.mockClear()
+    Object.assign(window, {
+      addEventListener: (type: string, listener: (event: object) => void) => windowListeners.set(type, listener),
+      removeEventListener: (type: string) => windowListeners.delete(type),
+      location: { reload },
+    })
+    fetchMock.mockImplementation(async (path, init) => {
+      const route = (path as string).split("/")[4] ?? "get"
+      if (route === "logout") return new Response(null, { status: 204 })
+      const reply = replies[route]?.shift()
+      if (!reply) throw new Error(`Unexpected request to ${path as string}`)
+      if (reply instanceof Error) throw reply
+      if (typeof reply !== "symbol") return reply
+      // Like a real request: only its signal ends it.
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")))
+      })
+    })
   })
-  await finishAssignmentWithScoreStatus(403)
 
-  expect(readText(container)).toContain(errors.game.submitRejectedOther)
-  expect(buttonLabels(container)).not.toContain(errors.game.submitRetry)
-  expect(storage.size).toBe(1)
-  const discard = findElement(
-    container,
-    (element) => element.tagName === "BUTTON" && readText(element).includes(errors.game.submitDiscard),
-  )
-  ok(discard)
-  await flushAct(() => reactClick(discard))
-  expect(storage.size).toBe(0)
-})
+  afterEach(() => expect(storageAccess).not.toHaveBeenCalled())
 
-it("asks for a new name before resending a stored score with a refused one", async () => {
-  const playerName = "\u0085".repeat(4)
-  const storage = new Map<string, string>()
-  Object.assign(window, {
-    sessionStorage: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
-      removeItem: (key: string) => storage.delete(key),
-    },
+  async function open(session?: object) {
+    on("get", assignment)
+    await flushAct(() => root.render(<AssignmentPage />))
+    if (!session) return
+    on("login", session)
+    await flushAct(() => store().loginAssignment(assignment.id, "quiz-a", 7, "🐱🐶🐭🐹"))
+  }
+  const click = async (label: string) => {
+    const target = button(label)
+    ok(target, label)
+    await flushAct(() => reactClick(target))
+  }
+  const answer = (answerId: number) => flushAct(async () => {
+    useSoloStore.setState({ phase: "answering" })
+    await store().submitAnswer("quiz-a", { answerId })
   })
-  await finishAssignmentWithScoreStatus(503)
-  await flushAct(() => root.unmount())
-  const [[key, runs]] = [...storage]
-  storage.set(key, JSON.stringify([{ ...JSON.parse(runs)[0], playerName }]))
-  const firstBody = JSON.parse(fetchMock.mock.lastCall?.[1]?.body as string) as object
 
-  fetchMock.mockReset()
-  fetchMock
-    .mockResolvedValueOnce(Response.json({ id: "assignment-a", quizzId: "quiz-a", deadline: 1 }))
-    .mockResolvedValueOnce(Response.json({ leaderboard: [] }))
-  nameScreen.mockClear()
-  root = createRoot(container as unknown as HTMLElement)
-  await flushAct(() => root.render(<AssignmentPage />))
-  expect(fetchMock).toHaveBeenCalledTimes(1)
-  expect(nameScreen.mock.lastCall?.[0]).toMatchObject({ invalidName: playerName })
-
-  await flushAct(() => nameScreen.mock.lastCall?.[0].onStart("Anna"))
-  expect(JSON.parse(fetchMock.mock.lastCall?.[1]?.body as string)).toEqual({ ...firstBody, playerName: "Anna" })
-  expect(readText(container)).toContain(game.solo.yourScore)
-  expect([...storage.keys()]).toEqual(["razzoozle_solo_sent_result:quiz-a:assignment-a"])
-})
-
-it("resends an unsent assignment score when the page is opened again after the deadline", async () => {
-  const storage = new Map<string, string>()
-  Object.assign(window, {
-    sessionStorage: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
-      removeItem: (key: string) => storage.delete(key),
-    },
+  it.each([
+    ["not_found", errors.assignments.not_found, false],
+    ["rate_limited", errors.assignments.rate_limited, true],
+    ["internal", errors.assignment.networkLoad, true],
+    [new Error("offline"), errors.assignment.networkLoad, true],
+    [{ ...assignment, quizzId: "quiz-b" }, errors.assignment.quizMismatch, false],
+    [{ ...assignment, state: "unavailable", roster: [] }, errors.assignments.unavailable, true],
+    [{ ...assignment, roster: [] }, errors.assignments.emptyRoster, true],
+  ])("explains why nobody can sign in (%#)", async (reply, message, retry) => {
+    on("get", reply)
+    await flushAct(() => root.render(<AssignmentPage />))
+    expect(visibleText()).toContain(message)
+    ok(button(common.home))
+    expect(!!button(common.offlinePage.retry)).toBe(retry)
+    if (!retry) return
+    on("get", assignment)
+    await click(common.offlinePage.retry)
+    expect(visibleText()).toContain("Bruchrechnen 1 · Klasse 4b")
   })
-  await finishAssignmentWithScoreStatus(503)
-  const firstBody = fetchMock.mock.lastCall?.[1]?.body
-  ok(typeof firstBody === "string")
-  await flushAct(() => root.unmount())
 
-  const closed = { id: "assignment-a", quizzId: "quiz-a", deadline: 1 }
-  fetchMock.mockReset()
-  fetchMock
-    .mockResolvedValueOnce(Response.json(closed))
-    .mockResolvedValueOnce(Response.json({ leaderboard: [] }))
-  root = createRoot(container as unknown as HTMLElement)
-  await flushAct(() => root.render(<AssignmentPage />))
+  it("leads from the login over the questions to the result, and then forgets the child", async () => {
+    await open(fresh)
+    expect(visibleText()).toContain("Hi Mia Keller")
+    expect(holdReload).toHaveBeenLastCalledWith(false)
 
-  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-    "/api/assignment/assignment-a",
-    "/api/quizz/quiz-a/solo-score",
-  ])
-  expect(fetchMock.mock.lastCall?.[1]?.body).toBe(firstBody)
-  expect(readText(container)).toContain(game.solo.yourScore)
-  expect(buttonLabels(container)).not.toContain(game.solo.replay)
+    on("attempt", examples.attempt.success[0].body)
+    await click(text.start)
+    expect(visibleText()).toContain("Was ist ½ + ¼?")
+    expect(visibleText()).toContain("Mia Keller")
+    expect(holdReload).toHaveBeenLastCalledWith(true)
 
-  // The result stays on show in this tab. It is not sent again.
-  await flushAct(() => root.unmount())
-  fetchMock.mockReset()
-  fetchMock.mockResolvedValueOnce(Response.json(closed))
-  root = createRoot(container as unknown as HTMLElement)
-  await flushAct(() => root.render(<AssignmentPage />))
-  expect(readText(container)).toContain(game.solo.yourScore)
-  expect(buttonLabels(container)).not.toContain(game.solo.replay)
-  expect(fetchMock).toHaveBeenCalledTimes(1)
+    on("answer", examples.answer.success[0].body, examples.answer.success[2].body)
+    await answer(0)
+    await flushAct(() => store().nextQuestion())
+    expect(visibleText()).toContain("Wie sicher fühlst du dich?")
+    await answer(1)
+    on("submit", examples.submit.success[0].body)
+    await flushAct(() => store().nextQuestion())
+    expect(visibleText()).toContain("Submitted 1 of 1 correct · 100% 1 attempt left")
+    // The result would be lost with a reload.
+    expect(holdReload).toHaveBeenLastCalledWith(true)
+    for (const absent of [game.solo.trophies, game.solo.soloLeaderboard]) expect(visibleText()).not.toContain(absent)
 
-  // Without it, the closed assignment stays closed.
-  storage.clear()
-  await flushAct(() => root.unmount())
-  fetchMock.mockReset()
-  fetchMock.mockResolvedValueOnce(Response.json(closed))
-  root = createRoot(container as unknown as HTMLElement)
-  await flushAct(() => root.render(<AssignmentPage />))
-  expect(readText(container)).toContain(errors.assignment.closed)
-  expect(fetchMock).toHaveBeenCalledTimes(1)
+    await click(text.done)
+    expect(visibleText()).toContain(text.loggedOut)
+    expect(holdReload).toHaveBeenLastCalledWith(false)
+    expect(requests()).toEqual(["/", "/login", "/attempt", "/answer", "/answer", "/submit", "/logout"])
+
+    on("get", assignment)
+    await click(text.login)
+    on("login", { ...fresh, student: { studentId: 8, displayName: "Ben Kunz" } })
+    await flushAct(() => store().loginAssignment(assignment.id, "quiz-a", 8, "🐱🐶🐭🐹"))
+    expect(visibleText()).toContain("Hi Ben Kunz")
+    expect(visibleText()).toContain("Attempt 1 of 2")
+    for (const trace of ["Mia", "correct"]) expect(visibleText()).not.toContain(trace)
+  })
+
+  it("hands the focus on to each new view, but does not take it on arrival", async () => {
+    const heard = () => focused && readText(focused).trim()
+    await open()
+    expect(heard()).toBeNull()
+    on("login", fresh)
+    await flushAct(() => store().loginAssignment(assignment.id, "quiz-a", 7, "🐱🐶🐭🐹"))
+    expect(heard()).toBe("Hi Mia Keller")
+    on("session", examples.session.success[2].body)
+    on("attempt", "closed")
+    await click(text.start)
+    // Same view, new state: the focus stays with the child.
+    expect(heard()).toBe("Hi Mia Keller")
+    on("session", examples.session.success[2].body)
+    await click(text.showReview)
+    expect(heard()).toBe("Was ist ½ + ¼?")
+    await click(text.back)
+    expect(heard()).toBe("Hi Mia Keller")
+    await click(text.logout)
+    expect(heard()).toBe(text.loggedOut)
+    on("get", assignment)
+    await click(text.login)
+    expect(heard()).toBe("Bruchrechnen 1 · Klasse 4b")
+  })
+
+  it("asks for a new login and goes on with the open question", async () => {
+    await open(fresh)
+    on("attempt", examples.attempt.success[0].body)
+    await click(text.start)
+    on("answer", "login_required")
+    await answer(0)
+    // The last answer never arrived, so the text must not claim that everything is saved.
+    expect(visibleText()).toContain("Please sign in again. Confirmed answers are saved.")
+    ok(button(text.login))
+
+    on("login", examples.login.success[1].body)
+    await flushAct(() => store().loginAssignment(assignment.id, "quiz-a", 7, "🐱🐶🐭🐹"))
+    expect(visibleText()).toContain("Wie sicher fühlst du dich?")
+  })
+
+  it("updates the overview when the attempt was handed in elsewhere", async () => {
+    await open(fresh)
+    on("attempt", examples.attempt.success[0].body)
+    await click(text.start)
+    on("answer", "attempt_submitted")
+    on("session", { ...examples.session.success[3].body, attempts: { used: 1, max: 2 }, canStart: true, blockedReason: null })
+    await answer(0)
+    expect(visibleText()).toContain("Your best result: 1 of 1 correct")
+    expect(visibleText()).toContain("Attempt 2 of 2")
+    ok(button(text.tryAgain))
+  })
+
+  it("explains the deadline and shows the solutions afterwards", async () => {
+    await open(fresh)
+    on("attempt", examples.attempt.success[1].body)
+    await click(text.start)
+    on("answer", "assignment_closed")
+    await answer(1)
+    expect(visibleText()).toContain(errors.assignments.assignment_closed)
+
+    const ended = examples.session.success[2].body
+    on("session", ended)
+    await click(text.overview)
+    expect(visibleText()).toContain(`${text.pastDeadline} ${text.deadlineAnswersCount}`)
+    expect(button(text.start)).toBeUndefined()
+
+    on("session", ended)
+    await click(text.showReview)
+    expect(visibleText()).toContain("Your answer: ¾")
+    await click(text.back)
+    expect(visibleText()).toContain("Hi Mia Keller")
+    expect(requests()).not.toContain("/submit")
+  })
+
+  it("shows no solutions that the teacher has locked again", async () => {
+    await open(closed)
+    // Without an answer from the server nothing is shown either.
+    on("session", new Error("offline"))
+    await click(text.showReview)
+    expect(visibleText()).toContain(errors.assignments.answerNotSent)
+    expect(visibleText()).not.toContain("¾")
+
+    on("session", examples.session.success[1].body)
+    await click(text.showReview)
+    expect(visibleText()).not.toContain("¾")
+    expect(button(text.showReview)).toBeUndefined()
+    expect(JSON.stringify(store().assignment)).not.toContain("solutions")
+    ok(button(text.resume))
+  })
+
+  it("keeps no child in the page that the browser brings back", async () => {
+    await open(fresh)
+    on("attempt", examples.attempt.success[1].body)
+    await click(text.start)
+    await flushAct(() => windowListeners.get("pagehide")!({ persisted: true }))
+    expect(visibleText()).not.toContain("Wie sicher fühlst du dich?")
+    ok(button(text.login))
+    expect(store()).toMatchObject({ assignment: null, questions: [], answers: [] })
+    expect(requests().at(-1)).toBe("/logout")
+
+    await flushAct(() => windowListeners.get("pageshow")!({ persisted: false }))
+    expect(reload).not.toHaveBeenCalled()
+    await flushAct(() => windowListeners.get("pageshow")!({ persisted: true }))
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
+  it("gives up on a hanging start and offers another try", async () => {
+    // Seconds pass at once. React and flushAct keep their short timers.
+    const realTimeout = setTimeout
+    vi.stubGlobal("setTimeout", (callback: () => void, ms = 0) => realTimeout(callback, ms >= 1000 ? 0 : ms))
+    on("get", hanging)
+    await flushAct(() => root.render(<AssignmentPage />))
+    await flushAct(() => {})
+    expect(visibleText()).toContain(errors.assignment.networkLoad)
+    ok(button(common.offlinePage.retry))
+  })
+
+  it("rejects a link to another quiz and opens the corrected one", async () => {
+    params.id = "wrong-quiz"
+    on("get", assignment, assignment)
+    await flushAct(() => root.render(<AssignmentPage />))
+    expect(visibleText()).toContain(errors.assignment.quizMismatch)
+    expect(button(text.login)).toBeUndefined()
+
+    params = { ...params, id: "quiz-a" }
+    await flushAct(() => root.render(<AssignmentPage />))
+    ok(button(text.login))
+    expect(visibleText()).not.toContain(errors.assignment.quizMismatch)
+  })
+
+  it("names the last step by what is still open", async () => {
+    await open(fresh)
+    const { questions } = examples.attempt.success[0].body
+    on("attempt", { ...examples.attempt.success[0].body, questions, answers: [{ questionIndex: 1, correct: null, points: null }] })
+    await click(text.start)
+    on("answer", examples.answer.success[0].body)
+    await answer(0)
+    ok(button(game.solo.finishAssignment))
+    expect(button(game.solo.next)).toBeUndefined()
+  })
+
+  it("does not promise anything for answers when there are none at the deadline", async () => {
+    await open(fresh)
+    on("attempt", examples.attempt.success[0].body)
+    await click(text.start)
+    on("answer", "assignment_closed")
+    await answer(0)
+    expect(visibleText()).toContain(text.pastDeadline)
+    expect(visibleText()).not.toContain(errors.assignments.assignment_closed)
+  })
+
+  it("keeps the finished attempt until it is handed in", async () => {
+    await open(fresh)
+    on("attempt", examples.attempt.success[1].body)
+    await click(text.start)
+    on("answer", examples.answer.success[2].body)
+    await answer(1)
+    on("submit", new Error("offline"))
+    await flushAct(() => store().nextQuestion())
+    expect(visibleText()).toContain(`${errors.assignments.notSubmitted} ${errors.assignments.submitConnection}`)
+
+    on("submit", examples.submit.success[0].body)
+    await click(text.retrySending)
+    expect(visibleText()).toContain("1 of 1 correct · 100%")
+  })
+
+  it("names the time from ten minutes before the deadline", async () => {
+    const start = async (minutes: number) => {
+      await open({ ...fresh, deadline: Date.now() + minutes * 60_000 })
+      on("attempt", examples.attempt.success[0].body)
+      await click(text.start)
+      const shown = visibleText().includes("Due by")
+      await click(text.logout)
+      return shown
+    }
+    expect(await start(11)).toBe(false)
+    on("get", assignment)
+    await click(text.login)
+    expect(await start(9)).toBe(true)
+  })
+
+  it("logs the child out when the page is left", async () => {
+    await open(closed)
+    await flushAct(() => root.render(null))
+    expect(requests().at(-1)).toBe("/logout")
+    expect(store().assignment).toBeNull()
+  })
 })
 
 function findElement(
@@ -521,123 +629,3 @@ function reactClick(element: DomElement) {
   const props = reactProps(element) as { onClick?: () => void } | undefined
   props?.onClick?.()
 }
-
-it("closes the assignment if the deadline passes before replay is pressed", async () => {
-  const deadline = Date.now() + 60_000
-  fetchMock
-    .mockResolvedValueOnce(Response.json({ id: "assignment-a", quizzId: "quiz-a", deadline }))
-    .mockResolvedValueOnce(
-      Response.json({ subject: "Demo", questions: [{ question: "Why?" }] }),
-    )
-    .mockResolvedValueOnce(Response.json({ leaderboard: [] }))
-  await flushAct(() => root.render(<AssignmentPage />))
-  await flushAct(() => nameScreen.mock.lastCall![0].onStart("Alex"))
-  await flushAct(() => useSoloStore.setState({ phase: "result" }))
-  await flushAct(() => useSoloStore.getState().nextQuestion())
-  const replay = findElement(
-    container,
-    (element) => element.tagName === "BUTTON" && readText(element).includes(game.solo.replay),
-  )
-  ok(replay)
-
-  const now = vi.spyOn(Date, "now").mockReturnValue(deadline + 1)
-  await flushAct(() => reactClick(replay))
-  now.mockRestore()
-
-  expect(readText(container)).toContain(errors.assignment.closed)
-  expect(fetchMock).toHaveBeenCalledTimes(3)
-})
-
-it("shows a sending status and blocks replay while an assignment retry is in flight", async () => {
-  await finishAssignmentWithScoreStatus(429)
-
-  let releaseRetry: (response: Response) => void = () => {}
-  fetchMock.mockReset()
-  fetchMock.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        releaseRetry = resolve
-      }),
-  )
-
-  const retry = findElement(
-    container,
-    (element) =>
-      element.tagName === "BUTTON" &&
-      readText(element).includes(errors.game.submitRetry),
-  )
-  expect(retry).toBeDefined()
-  // Sending again is the way on, so it carries the one primary button.
-  expect(retry!.getAttribute("class")).toContain("button-primary")
-  expect(button(common.home)!.getAttribute("class")).toContain("button-stage")
-  await flushAct(() => reactClick(retry!))
-
-  expect(readText(container)).toContain(game.sending)
-  expect(buttonLabels(container)).not.toContain(game.solo.replay)
-  const sending = findElement(
-    container,
-    (element) => element.tagName === "SECTION" && reactProps(element)?.role === "status",
-  )
-  ok(sending)
-  const sendingProps = reactProps(sending)
-  ok(sendingProps)
-  expect(sendingProps.className).toContain("text-field-ink")
-  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-    "/api/quizz/quiz-a/solo-score",
-  ])
-
-  await flushAct(() => {
-    releaseRetry(new Response("still limited", { status: 503 }))
-  })
-
-  expect(readText(container)).toContain(errors.game.submitRejectedOther)
-  expect(buttonLabels(container)).toContain(errors.game.submitRetry)
-  expect(buttonLabels(container)).not.toContain(game.solo.replay)
-  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-    "/api/quizz/quiz-a/solo-score",
-  ])
-})
-
-async function retryFailedAssignmentScore(status: number) {
-  fetchMock.mockReset()
-  fetchMock.mockResolvedValue(new Response("still down", { status }))
-  const retry = findElement(
-    container,
-    (element) =>
-      element.tagName === "BUTTON" && readText(element).includes(errors.game.submitRetry),
-  )
-  ok(retry)
-  await flushAct(() => reactClick(retry))
-}
-
-it("offers discard after repeated retryable assignment score failures", async () => {
-  const storage = new Map<string, string>()
-  Object.assign(window, {
-    sessionStorage: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
-      removeItem: (key: string) => storage.delete(key),
-    },
-  })
-  useSoloStore.getState().reset()
-  await finishAssignmentWithScoreStatus(500)
-
-  expect(buttonLabels(container)).toContain(errors.game.submitRetry)
-  expect(buttonLabels(container)).not.toContain(errors.game.submitDiscard)
-
-  await retryFailedAssignmentScore(500)
-  expect(buttonLabels(container)).not.toContain(errors.game.submitDiscard)
-
-  await retryFailedAssignmentScore(500)
-  expect(buttonLabels(container)).toContain(errors.game.submitRetry)
-  expect(buttonLabels(container)).toContain(errors.game.submitDiscard)
-  expect(storage.size).toBeGreaterThan(0)
-
-  const discard = findElement(
-    container,
-    (element) => element.tagName === "BUTTON" && readText(element).includes(errors.game.submitDiscard),
-  )
-  ok(discard)
-  await flushAct(() => reactClick(discard))
-  expect(storage.size).toBe(0)
-})

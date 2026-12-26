@@ -53,12 +53,14 @@ it.each(["de", "en", "es", "fr", "it", "zh"])(
     for (const token of THEME_TOKENS) {
       expect(i18n.exists(`manager:theme.tokens.fields.${token.path}`)).toBe(true)
     }
+    const ellipsisEnding = language === "de" ? /\u00a0…$/u : /\S…$/u
     for (const section of ["result", "media", "users"]) {
-      expect(i18n.t(`manager:${section}.searchPlaceholder`).endsWith(" …")).toBe(true)
+      expect(i18n.t(`manager:${section}.searchPlaceholder`))
+        .toMatch(language === "zh" ? / …$/u : ellipsisEnding)
     }
     for (const key of ["quizz", "catalog", "templates", "mediaPicker"]) {
       expect(i18n.t(`manager:${key}.searchPlaceholder`))
-        .toMatch(language === "de" ? /\u00a0…$/u : /\S…$/u)
+        .toMatch(ellipsisEnding)
     }
   },
 )

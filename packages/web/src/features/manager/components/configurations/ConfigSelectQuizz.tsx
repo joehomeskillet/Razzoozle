@@ -1,4 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import type { QuizzMeta } from "@razzoozle/common/types/game"
 import type {
   ExperienceMode,
   SelectedModes,
@@ -21,6 +22,7 @@ import {
 import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useClassManager } from "@razzoozle/web/features/manager/components/configurations/klassen/useClassManager"
+import AssignmentCreateDialog from "./assignments/AssignmentCreateDialog"
 import { ParticipantCapSetting } from "@razzoozle/web/features/manager/components/configurations/ParticipantCapSetting"
 import {
   applyOptionsDraft,
@@ -246,6 +248,7 @@ const ConfigSelectQuizz = () => {
   const [experienceMode, setExperienceMode] =
     useState<ExperienceModeKey>("classic")
   const [isOptionsPanelOpen, setIsOptionsPanelOpen] = useState(false)
+  const [assignmentQuiz, setAssignmentQuiz] = useState<QuizzMeta | null>(null)
   const [search, setSearch] = useState("")
   // True from the create request until the server answers it.
   const [isOpeningLobby, setIsOpeningLobby] = useState(false)
@@ -623,6 +626,26 @@ const ConfigSelectQuizz = () => {
     )
   }, [config.endScreenModes])
 
+  const assignmentActions = config.klassenEnabled === true ? [{
+    key: "play-assignment",
+    iconName: "Assign",
+    intent: "secondary",
+    showLabelOnLaptop: true,
+    testId: "play-assignment-btn",
+    label: t("manager:assignments.createTitle"),
+    onClick: () => {
+      const quiz = filteredList.find((entry) => entry.id === selected)
+      if (quiz) setAssignmentQuiz(quiz)
+    },
+    disabled: !selected,
+    disabledReason: selected ? undefined : t("manager:quizz.pleaseSelect"),
+    popup: {
+      hasPopup: "dialog",
+      controls: "play-assignment-panel",
+      expanded: assignmentQuiz !== null,
+    },
+  } as const] : []
+
   if (list.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -641,6 +664,7 @@ const ConfigSelectQuizz = () => {
             }}
           />
         </div>
+        {assignmentActions.length > 0 && <ActionFooterCompact instanceId="play" actions={assignmentActions} />}
       </div>
     )
   }
@@ -975,6 +999,17 @@ const ConfigSelectQuizz = () => {
         </p>
       </DialogPanel>
 
+      {assignmentQuiz && (
+        <AssignmentCreateDialog
+          quiz={assignmentQuiz}
+          classes={classes}
+          onClose={() => {
+            setAssignmentQuiz(null)
+            requestAnimationFrame(() => document.getElementById("play-assignment-panel-trigger")?.focus())
+          }}
+        />
+      )}
+
       <ActionFooterCompact
         instanceId="play"
         actions={[
@@ -998,6 +1033,7 @@ const ConfigSelectQuizz = () => {
             disabled: actionDisabledReasons.copy !== undefined,
             disabledReason: actionDisabledReasons.copy,
           },
+          ...assignmentActions,
           {
             key: "play-options",
             iconName: "SlidersHorizontal",
