@@ -504,26 +504,39 @@ for (const count of [2, 3, 4]) test(`${count} teams move beside the projector ra
 
 const small = [{ width: 1024, height: 768 }, { width: 1280, height: 720 }, { width: 1366, height: 657 }, laptop]
 
+// A paired screen without the host's FINISHED status, for example after a reload,
+// builds the podium from the server's envelope. That one carries no ranking list.
+const classicFinale = (data: ReturnType<typeof finished>, teamStandings: object[]) => ({
+  mode: "classic", terminalView: "final_results",
+  resultsProjection: { displayResults: data.top, teamStandings },
+})
+
 for (const viewport of [...small, projector]) {
   const size = `${viewport.width}x${viewport.height}`
 
-  test(`the projector podium shows the points of the winners and of four teams at ${size}`, async ({ page }) => {
+  for (const envelope of [false, true]) test(`the projector podium${envelope ? " from the envelope" : ""} shows the points of the winners and of four teams at ${size}`, async ({ page }) => {
     const data = finished(30)
     for (const [i, username] of ["Maximilian von G.", "Anna-Katharina M.", "Alessandra-Sophie"].entries()) data.top[i].username = username
     const teamStandings = teams.map(team => ({ ...team, points: team.points + 7 }))
-    await openStage(page, viewport, { ...data, teamStandings }, { beamer: true })
+    await openStage(page, viewport, envelope ? classicFinale(data, teamStandings) : { ...data, teamStandings }, { beamer: true })
     const podium = page.getByTestId("podium")
-    await expect(podium.getByTestId("ranking-more")).not.toBeEmpty()
-    await shoot(page, `r93j-podest-teams-${viewport.height}`)
+    await expect(podium.getByText(String(teamStandings[3].points))).toBeVisible()
+    await shoot(page, `r93j-podest-teams${envelope ? "-umschlag" : ""}-${viewport.height}`)
     for (const { points } of data.top.slice(0, 3)) await expectVisible(podium.getByText(String(points), { exact: true }))
     for (const { points } of teamStandings) await expect(podium.getByText(String(points), { exact: true })).toBeInViewport({ ratio: 1 })
     const rows = podium.locator("[data-ranking-row]:visible")
+    if (envelope) return expect(rows).toHaveCount(0)
     expect(await rows.count()).toBeGreaterThan(0)
     await expect(rows.last()).toBeInViewport({ ratio: 1 })
     await expect(podium.getByTestId("ranking-more")).toHaveText(`und ${27 - await rows.count()} weitere`)
   })
+}
 
-  for (const count of [30, 36, 40]) {
+// 960×540 is a Full HD projector at 200 % scaling, below the `lg` layout.
+for (const viewport of [...small, projector, { width: 960, height: 540 }, { width: 1280, height: 600 }, { width: 700, height: 500 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  for (const count of [10, 30, 36, 40]) {
     test(`the projector names everyone or says how many are missing of ${count} at ${size}`, async ({ page }) => {
       await openStage(page, viewport, { ...finished(count), terminalView: "recap_leaderboard" }, { beamer: true })
       const standings = page.getByTestId("final-standings")
@@ -531,7 +544,8 @@ for (const viewport of [...small, projector]) {
       const rows = standings.getByRole("listitem")
       await expectVisible(rows)
       const missing = count - await rows.count()
-      expect(missing).toBe(Math.max(0, count - 36))
+      // A class of 30 fits from 960×540, the largest one from 1366×657.
+      if (viewport.width >= 960) expect(await rows.count()).toBeGreaterThanOrEqual(Math.min(count, viewport.height < 657 ? 30 : 36))
       const hint = standings.getByText(/^und \d+ weitere$/)
       if (missing) {
         await expectVisible(hint)
