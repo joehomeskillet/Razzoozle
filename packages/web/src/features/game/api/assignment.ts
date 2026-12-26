@@ -32,10 +32,15 @@ export async function requestAssignment<R extends AssignmentRoute>(
   const query = pathValues.quizzId === undefined
     ? ""
     : `?${new URLSearchParams({ quizzId: pathValues.quizzId })}`
+  const headers = new Headers()
+  if (body !== undefined) headers.set("Content-Type", "application/json")
+  if (name === "login" || name === "session" || name === "submit" || name === "results") {
+    headers.set("X-Assignment-State", "2")
+  }
   const response = await send(path + query, {
     method: route.method,
     cache: "no-store",
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 
@@ -79,7 +84,6 @@ async function childRequest<R extends AssignmentRoute>(
     return await requestAssignment(name, (path, options) => {
       const headers = new Headers(options.headers)
       if (token) headers.set("Authorization", `Bearer ${token}`)
-      if (name === "login" || name === "session") headers.set("X-Assignment-State", "2")
       return fetch(path, { ...options, headers, credentials: "omit", keepalive, signal: controller.signal })
     }, body, { id })
   } finally {

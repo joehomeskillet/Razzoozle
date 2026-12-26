@@ -69,7 +69,7 @@ impl Client {
             _ => ("POST", format!("{base}/{}/{route}", self.id)),
         };
         let mut req = Request::builder().method(method).uri(path);
-        if extended && matches!(route, "login" | "session") {
+        if extended && matches!(route, "login" | "session" | "submit" | "results") {
             req = req.header("x-assignment-state", "2");
         }
         if !token.is_empty() {

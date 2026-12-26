@@ -1146,7 +1146,7 @@
     "start": "开始",
     "progress": "你正在回答第 {{number}} 题，共 {{total}} 题。",
     "resume": "继续",
-    "bestResult": "你的最好成绩：答对 {{count}} / {{total}} 题",
+    "bestResult": "你的最好成绩：{{result}}",
     "tryAgain": "再试一次",
     "pastDeadline": "已截止。",
     "deadlineAnswersCount": "截止前提交的答案有效。",

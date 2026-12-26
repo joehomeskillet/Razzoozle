@@ -62,6 +62,11 @@ impl AttemptRow {
                 .iter()
                 .filter(|answer| answer.correct == Some(true))
                 .count(),
+            partial_count: self
+                .answers
+                .iter()
+                .filter(|answer| answer.correct == Some(false) && answer.points.unwrap_or(0) > 0)
+                .count(),
             scored_count,
             answered_count: self.answers.len(),
             question_count: questions.len(),

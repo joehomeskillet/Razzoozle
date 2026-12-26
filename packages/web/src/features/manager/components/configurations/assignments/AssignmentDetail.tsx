@@ -100,6 +100,9 @@ export default function AssignmentDetail({ report, pending, onUnlock }: Assignme
                             })}
                             {attempt.endedByDeadline && ` · ${t("manager:assignments.endedByDeadline")}`}
                           </h3>
+                          {attempt.partialCount > 0 && (
+                            <p className="tabular-nums">{attempt.partialCount} · {t("game:partlyCorrect")}</p>
+                          )}
                           {attempt.maxScore > 0 && (
                             <p className="tabular-nums text-ink-muted">{t("manager:assignments.csvScore")} {attempt.score} / {attempt.maxScore}</p>
                           )}

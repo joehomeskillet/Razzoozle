@@ -51,6 +51,88 @@ impl Client {
 
 #[tokio::test]
 #[ignore = "requires disposable PostgreSQL"]
+async fn partial_outcomes_are_opt_in_on_all_four_routes() {
+    let f = Fixture::new().await;
+    let c = &f.client;
+    let mut questions = examples()["study"]["success"][0]["body"]["questions"]
+        .as_array()
+        .unwrap()
+        .clone();
+    questions.push(json!({
+        "question": "Match the capitals", "type": "matching", "time": 20, "cooldown": 5,
+        "leftItems": [
+            {"label": "France", "options": ["Paris", "Rome"], "correctIndex": 0},
+            {"label": "Italy", "options": ["Rome", "Paris"], "correctIndex": 0}
+        ]
+    }));
+    questions.push(questions[2].clone());
+    sqlx::query("UPDATE quizzes SET questions = $2 WHERE id = $1")
+        .bind(&f.quiz)
+        .bind(json!(questions))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    f.create().await;
+    let login = f.login().await;
+    let token = login["token"].as_str().unwrap();
+    let attempt = c.send("attempt", token, json!({}), 200).await;
+    let id = &attempt["attemptId"];
+    for (index, input, correct, points) in [
+        (0, json!({"answerId": 0}), json!(true), json!(1000)),
+        (1, json!({"answerId": 1}), Value::Null, Value::Null),
+        (2, json!({"answerText": "[0,1]"}), json!(false), json!(500)),
+        (3, json!({"answerText": "[1,1]"}), json!(false), json!(0)),
+    ] {
+        let mut input = input;
+        input["attemptId"] = id.clone();
+        input["questionIndex"] = json!(index);
+        let answer = c.send("answer", token, input, 200).await;
+        assert_eq!(
+            (answer["correct"].clone(), answer["points"].clone()),
+            (correct, points)
+        );
+    }
+    let submit = json!({"attemptId": id});
+    let legacy = c
+        .send_with_student_state("submit", token, submit.clone(), 200, false)
+        .await;
+    let extended = c.send("submit", token, submit, 200).await;
+    assert_eq!(extended["outcome"]["partialCount"], 1);
+    assert_eq!(
+        legacy["outcome"],
+        json!({
+            "attemptId": id, "number": 1, "score": 1500, "maxScore": 3000, "correctCount": 1,
+            "scoredCount": 3, "answeredCount": 4, "questionCount": 4,
+            "submittedAt": extended["outcome"]["submittedAt"], "endedByDeadline": false
+        })
+    );
+
+    let state = c.send("session", token, Value::Null, 200).await;
+    assert_eq!(state["outcomes"][0], extended["outcome"]);
+    let old_state = c
+        .send_with_student_state("session", token, Value::Null, 200, false)
+        .await;
+    assert_eq!(old_state["outcomes"][0], legacy["outcome"]);
+    let old_login = c
+        .send_with_student_state("login", "", f.credentials(), 200, false)
+        .await;
+    assert_eq!(old_login["outcomes"][0], legacy["outcome"]);
+    assert_eq!(f.login().await["outcomes"][0], extended["outcome"]);
+
+    let old_report = c
+        .send_with_student_state("results", &f.teacher, Value::Null, 200, false)
+        .await;
+    let report = c.send("results", &f.teacher, Value::Null, 200).await;
+    let old_attempt = &old_report["students"][0]["attempts"][0];
+    let attempt = &report["students"][0]["attempts"][0];
+    assert_eq!(attempt["partialCount"], 1);
+    assert!(old_attempt.get("partialCount").is_none());
+    assert_eq!(old_attempt["answers"], attempt["answers"]);
+    f.cleanup().await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
 async fn open_attempt_resume_submit_limit_and_delete() {
     let f = Fixture::new().await;
     let c = &f.client;

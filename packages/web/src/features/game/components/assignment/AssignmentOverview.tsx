@@ -107,14 +107,20 @@ const AssignmentOverview = ({
           <p className="font-semibold">
             {best.maxScore === 0
               ? t("game:assignments.submitted")
-              : t("game:assignments.bestResult", { count: best.correctCount, total: best.scoredCount })}
+              : t("game:assignments.bestResult", { result: outcomeText(best, t) })}
           </p>
+          {best.partialCount > 0 && (
+            <p className="text-sm tabular-nums">{best.partialCount} · {t("game:partlyCorrect")}</p>
+          )}
           {outcomes.length > 1 && (
             <ul className="mt-2 space-y-1 text-sm">
               {[...outcomes].sort((a, b) => a.number - b.number).map((outcome) => (
                 <li key={outcome.attemptId} className="flex flex-wrap justify-between gap-x-3 tabular-nums">
                   <span>{t("game:assignments.attemptNumber", { number: outcome.number })}</span>
-                  <span>{outcomeText(outcome, t)}</span>
+                  <div className="text-end">
+                    <p>{outcomeText(outcome, t)}</p>
+                    {outcome.partialCount > 0 && <p>{outcome.partialCount} · {t("game:partlyCorrect")}</p>}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -152,6 +158,9 @@ export const AssignmentResult = ({ session, error, onOpen, onReview, onLogout }:
         <h1 className="text-xl font-bold">{t("game:assignments.submitted")}</h1>
         {outcome && outcome.maxScore > 0 && (
           <p className="text-lg font-semibold tabular-nums">{outcomeText(outcome, t)}</p>
+        )}
+        {outcome && outcome.partialCount > 0 && (
+          <p className="text-sm tabular-nums">{outcome.partialCount} · {t("game:partlyCorrect")}</p>
         )}
         <p>
           {blockedReason === "closed"
