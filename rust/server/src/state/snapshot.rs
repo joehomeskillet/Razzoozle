@@ -137,6 +137,7 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
                 "peakStreak": stat.peak_streak,
                 "correct": stat.correct,
                 "wrong": stat.wrong,
+                "partial": stat.partial,
                 "answered": stat.answered,
                 "missed": stat.missed,
                 "bestClimb": stat.best_climb,
@@ -909,6 +910,7 @@ fn game_from_snapshot_with_version(
                         .and_then(|v| v.as_i64())
                         .unwrap_or(0) as i32,
                     wrong: stat_obj.get("wrong").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                    partial: stat_obj.get("partial").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
                     answered: stat_obj
                         .get("answered")
                         .and_then(|v| v.as_i64())
@@ -1600,6 +1602,41 @@ pub(super) async fn load_snapshot() -> RestoredSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn partial_recap_roundtrips_and_accepts_the_older_snapshot_shape() {
+        let mut game = Game::new(
+            "game-1".into(),
+            "123456".into(),
+            "mgr".into(),
+            "quiz".into(),
+            crate::state::QuizFixture::load().unwrap(),
+        );
+        game.engine.recap_stats.insert(
+            "ada".into(),
+            razzoozle_engine::state::RecapStat {
+                username: "Ada".into(),
+                partial: 1,
+                wrong: 1,
+                answered: 2,
+                ..Default::default()
+            },
+        );
+        let mut snapshot = game_to_snapshot(&game);
+        let restored = game_from_snapshot(&snapshot).unwrap();
+        let recap = restored.engine.build_player_recap("ada").unwrap().my_recap;
+        assert_eq!(recap.partial, Some(1));
+        assert_eq!(recap.wrong, 1);
+
+        let older_stat = snapshot["recapStats"][0].as_object_mut().unwrap();
+        older_stat.remove("partial");
+        older_stat.insert("wrong".into(), 2.into());
+        let restored = game_from_snapshot(&snapshot).unwrap();
+        let recap = restored.engine.build_player_recap("ada").unwrap().my_recap;
+        assert_eq!(recap.partial, None);
+        assert_eq!(recap.wrong, 2);
+        assert!(serde_json::to_value(recap).unwrap().get("partial").is_none());
+    }
 
     #[test]
     fn display_pairing_survives_a_snapshot_without_its_plaintext_token() {

@@ -526,16 +526,7 @@ impl GameState {
                     .entry(player.client_id.clone())
                     .or_insert_with(|| crate::state::RecapStat {
                         username: player.username.clone(),
-                        fastest_ms: None,
-                        peak_streak: 0,
-                        correct: 0,
-                        wrong: 0,
-                        answered: 0,
-                        missed: 0,
-                        best_climb: 0,
-                        worst_rank_ever: 0,
-                        achievement_ids: Vec::new(),
-                        lucky_guess: false,
+                        ..Default::default()
                     });
 
                 // Update recap_stats
@@ -549,6 +540,8 @@ impl GameState {
                     }
                     if result.correct {
                         stat.correct += 1;
+                    } else if result.partial {
+                        stat.partial += 1;
                     } else {
                         stat.wrong += 1;
                     }

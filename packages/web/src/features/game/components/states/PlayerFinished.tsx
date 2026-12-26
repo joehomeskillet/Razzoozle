@@ -132,6 +132,7 @@ const MyRecapCard = ({ myRecap }: { myRecap: PlayerRecap["myRecap"] }) => {
           value: (myRecap.fastestMs / 1000).toFixed(2),
         })
       : t("game:recap.myCard.noFastest")
+  const partial = myRecap.partial ?? 0
 
   const stats: { label: string; value: string }[] = [
     {
@@ -139,6 +140,7 @@ const MyRecapCard = ({ myRecap }: { myRecap: PlayerRecap["myRecap"] }) => {
       value: `${myRecap.accuracyPct}%`,
     },
     { label: t("game:recap.myCard.correct"), value: `${myRecap.correct}` },
+    ...(partial > 0 ? [{ label: t("game:partlyCorrect"), value: `${partial}` }] : []),
     { label: t("game:recap.myCard.wrong"), value: `${myRecap.wrong}` },
     ...(myRecap.missed === undefined
       ? []
@@ -157,10 +159,13 @@ const MyRecapCard = ({ myRecap }: { myRecap: PlayerRecap["myRecap"] }) => {
       initial="hidden"
       animate="visible"
     >
-      {stats.map((s) => (
+      {stats.map((s, i) => (
         <motion.div
           key={s.label}
-          className="flex flex-col items-center gap-0.5 rounded-2xl border border-[var(--border-hairline)] bg-white px-3 py-3 text-center shadow-sm"
+          className={clsx(
+            "flex flex-col items-center gap-0.5 rounded-2xl border border-hairline bg-white px-3 py-3 text-center shadow-sm",
+            i === 0 && partial > 0 && stats.length === 7 && "col-span-full",
+          )}
           variants={reveal.item()}
           transition={reveal.spring}
         >
