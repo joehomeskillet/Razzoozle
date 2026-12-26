@@ -16,6 +16,17 @@ interface PendingEntry<T> {
   issue?: { path: PropertyKey[]; message: string }
 }
 
+/** A YouTube page is not a media file. The preview pictures on img.youtube.com are. */
+export const isYoutubePage = (url: string) =>
+  /^https?:\/\/(?:(?:www|m|music)\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be)(?:[:/?#]|$)/i.test(url.trim())
+
+/** Why a typed link cannot become a medium. */
+export const mediaUrlProblem = (url: string) => {
+  if (isYoutubePage(url)) return "quizz:question.media.youtubeUnsupported"
+  const result = questionMediaValidator.safeParse({ url })
+  return result.success ? undefined : result.error.issues[0].message
+}
+
 const words = (text: string) => text.trim().split(/\s+/).join(" ")
 
 const chunkIssue = (chunks: string[]) => {
@@ -40,9 +51,11 @@ export const adoptPendingEntry = <T extends Entry>(input: T): PendingEntry<T> =>
   if (question.mediaUrlDraft !== undefined && (question.type as string) !== "vokabelliste") {
     const url = question.mediaUrlDraft.trim()
     if (url && url !== question.media?.url) {
-      const result = questionMediaValidator.safeParse({ url })
-      const message = result.success ? "errors:quizz.mediaTypePending" : result.error.issues[0].message
-      return { question, issue: { path: ["media"], message } }
+      // A place in a picture leaves nothing to choose.
+      const isImage = question.type === "drop-pin"
+      const message = mediaUrlProblem(url) ?? (isImage ? undefined : "errors:quizz.mediaTypePending")
+      if (message) return { question, issue: { path: ["media"], message } }
+      question = { ...question, media: { type: "image", url } }
     }
     question = { ...question, mediaUrlDraft: undefined }
   }

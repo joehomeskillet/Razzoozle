@@ -135,7 +135,8 @@ describe("QuestionEditorMedia — media type switch without a URL", () => {
   })
 
   it("neither applies the type nor raises a toast without a URL", async () => {
-    mockCurrentQuestion = currentQuestion(undefined)
+    // Only blanks typed so far.
+    mockCurrentQuestion = { ...currentQuestion(undefined), mediaUrlDraft: " " }
     await renderComponent()
 
     buttonByLabel(IMAGE_LABEL).onClick?.()

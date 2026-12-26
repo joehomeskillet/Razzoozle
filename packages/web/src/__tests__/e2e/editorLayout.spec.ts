@@ -418,16 +418,18 @@ for (const viewport of [...phones, { width: 820, height: 1180 }, { width: 1366, 
   })
 }
 
+const moreMedia = (page: Page) => page.getByRole("button", { name: "Mehr", exact: true })
+
 test("the public form offers upload and optional links without the manager library", async ({ page }) => {
   await openFixture(page, { width: 390, height: 844 }, "renderSubmit")
   await expect(page.getByRole("button", { name: "Bild hochladen" })).toBeVisible()
   await expect(page.locator("#media-picker-trigger")).toHaveCount(0)
-  const minus = page.getByRole("button", { name: "Antwort entfernen", exact: true })
-  await minus.hover()
-  expect(await contrast(minus)).toBeGreaterThanOrEqual(4.5)
+  const remove = page.getByRole("button", { name: "Antwort A entfernen", exact: true })
+  await remove.hover()
+  expect(await contrast(remove)).toBeGreaterThanOrEqual(4.5)
   const address = page.getByTestId("media-url-input")
   await expect(address).toBeHidden()
-  await page.getByText("Link einfügen / Bild mit KI erzeugen").click()
+  await moreMedia(page).click()
   await expect(address).toBeVisible()
 })
 
@@ -607,8 +609,8 @@ test("a broken medium and a rejected address are explained at 375", async ({ pag
   await shoot(page, "broken-medium-375x667")
   await page.getByRole("button", { name: deQuizz.question.media.removeImage, exact: true }).click()
 
-  await page.getByText("Link einfügen / Bild mit KI erzeugen").click()
-  const address = page.getByRole("textbox", { name: "Adresse (https://…)" })
+  await moreMedia(page).click()
+  const address = page.getByRole("textbox", { name: "Link einfügen" })
   await address.fill("abc")
   await page.getByRole("button", { name: "Bild", exact: true }).click()
   await expect(address).toBeFocused()
@@ -773,6 +775,8 @@ for (const language of ["de", "fr"]) {
       }, language)
       await openFixture(page, viewport, "renderEditor", forms["drop-pin"])
       const fields = ["x", "y", "w", "h"].map((key) => page.getByTestId(`droppin-${key}-0`))
+      await expect(fields[0]).toBeHidden()
+      await typeCard(page).locator("summary").click()
       await fields[0].scrollIntoViewIfNeeded()
       await shoot(page, `drop-pin-${language}-${size}`)
       const boxes = await Promise.all(fields.map(box))
@@ -786,8 +790,6 @@ for (const language of ["de", "fr"]) {
         const lines = await percent.evaluate((el) => el.getClientRects().length && el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))
         expect(lines).toBeLessThan(1.5)
       }
-      const minus = typeCard(page).locator("button").filter({ has: page.locator(".lucide-minus") })
-      expect((await box(minus)).height).toBeLessThanOrEqual(48)
       await expectInside(typeCard(page))
     })
   }
@@ -1120,19 +1122,20 @@ test("optional media keeps four answers in view and reopens a link draft on retu
   })
   const card = page.getByTestId("question-media-card")
   const address = page.getByTestId("media-url-input")
-  await expect(card.getByRole("button", { name: "Aus Bibliothek" })).toBeVisible()
+  await expect(card.getByRole("button", { name: "Bibliothek" })).toBeVisible()
   await expect(card.getByRole("button", { name: "Bild hochladen" })).toBeVisible()
-  expect((await box(card)).height).toBeLessThanOrEqual(165)
+  // One line: the label and its three buttons.
+  expect((await box(card)).height).toBeLessThanOrEqual(80)
   await expect(page.getByTestId("answer-input-3")).toBeInViewport({ ratio: 1 })
   await expect(address).toBeHidden()
-  await expectTouchSize(card.locator("summary"))
-  await card.getByText("Link einfügen / Bild mit KI erzeugen").click()
+  await expectTouchSize(card.getByRole("button"))
+  await moreMedia(page).click()
   await expect(card.getByRole("button", { name: "Beschreibung verbessern" })).toBeVisible()
   await card.getByPlaceholder("Beschreibe das Bild …").fill("Igel")
   await slides(page).nth(1).click()
   await expect(address).toBeHidden()
   await slides(page).first().click()
-  await card.getByText("Link einfügen / Bild mit KI erzeugen").click()
+  await moreMedia(page).click()
   await address.fill("abc")
   await address.clear()
   await expect(address).toBeFocused()
@@ -1142,6 +1145,151 @@ test("optional media keeps four answers in view and reopens a link draft on retu
   await slides(page).first().click()
   await expect(address).toBeVisible()
   await expect(address).toHaveValue("https://example.org/")
+})
+
+const four = { ...choice, answers: ["Leise", "Laut", "Dumpf", "Hell"] }
+
+for (const viewport of [{ width: 1366, height: 768 }, { width: 1536, height: 864 }]) {
+  for (const file of ["hill.svg", "tall.svg"]) {
+    test(`question, picture (${file}) and four answers share the screen at ${viewport.width}`, async ({ page }) => {
+      await openFixture(page, viewport, "renderShell", {
+        subject: TITLE, questions: [{ ...four, media: { type: "image", url: `${FIXTURE_URL}${file}` } }],
+      })
+      const picture = page.getByTestId("question-media-card").locator("img")
+      await expect.poll(async () => (await box(picture)).height).toBeGreaterThan(100)
+      expect((await box(picture)).height).toBeLessThanOrEqual(192)
+      const parts = [
+        page.getByRole("textbox", { name: "Frage", exact: true }), picture,
+        page.getByRole("button", { name: "Bild ersetzen" }), page.getByRole("button", { name: "Bild entfernen" }),
+        page.getByTestId("answer-input-0"), page.getByTestId("answer-input-3"),
+      ]
+      for (const part of parts) await expect(part).toBeInViewport({ ratio: 1 })
+    })
+  }
+}
+
+test("changing a picture with AI is folded away and stays open while it is used", async ({ page }) => {
+  await openFixture(page, { width: 1366, height: 768 }, "renderShell", {
+    subject: TITLE, questions: [{ ...four, media: { type: "image", url: "/media/hill.svg" } }, four],
+  })
+  const prompt = page.getByPlaceholder("Beschreibe die Änderung am Bild")
+  await expect(prompt).toBeHidden()
+  await page.getByText("Bild mit KI ändern").click()
+  await prompt.fill("mit Schnee")
+  await prompt.clear()
+  await expect(prompt).toBeFocused()
+  await prompt.fill("mit Schnee")
+  await shoot(page, "picture-ai-open")
+  await page.getByRole("button", { name: "Ändern", exact: true }).click()
+  await slides(page).nth(1).click()
+  await slides(page).first().click()
+  // The request is still running.
+  await expect(page.getByRole("button", { name: /Wird bearbeitet/ })).toBeVisible()
+})
+
+test("Enter walks from the question through the answers and never saves", async ({ page }) => {
+  await openFixture(page, { width: 1366, height: 768 }, "renderShell", {
+    subject: TITLE, questions: [{ ...choice, question: "", answers: ["", "", "", ""], solutions: [] }],
+  })
+  await page.getByRole("textbox", { name: "Frage", exact: true }).focus()
+  await page.keyboard.type("Wie klingt Stille?")
+  for (const text of ["Leise", "Laut", "Dumpf"]) {
+    await page.keyboard.press("Enter")
+    await page.keyboard.type(text)
+  }
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("answer-input-3")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("answer-input-3")).toBeFocused()
+  await expect(page.getByTestId("answer-input-1")).toHaveValue("Laut")
+  await expect(page.getByTestId("question-media-card").getByRole("textbox")).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { lastQuizUpdate: () => unknown }).lastQuizUpdate())).toBeUndefined()
+  // Tab goes on to the mark of the same answer.
+  await page.keyboard.press("Tab")
+  await expect(page.getByRole("button", { name: "Antwort D als richtig markieren" })).toBeFocused()
+})
+
+test("removing the last tile by keyboard keeps the focus and can be undone", async ({ page }) => {
+  await openFixture(page, { width: 1366, height: 768 }, "renderShell", { subject: TITLE, questions: [four] })
+  const tops = async () => (await box(page.getByTestId("answer-input-0"))).y
+  const top = await tops()
+  await page.getByRole("button", { name: "Antwort D entfernen" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("answer-input-3")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Antwort hinzufügen" })).toBeFocused()
+  await expect(page.getByText("Antwort entfernt")).toBeVisible()
+  await shoot(page, "answer-removed")
+  await page.keyboard.press("Shift+Tab")
+  await expect(page.getByRole("button", { name: "Rückgängig" })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("answer-input-3")).toHaveValue("Hell")
+  expect(await tops()).toBe(top)
+})
+
+test("removing an option by keyboard stays in its own pair", async ({ page }) => {
+  const pair = (label: string) => ({ label, options: ["Welpe", "Kalb", "Lamm"], correctIndex: 0 })
+  await openFixture(page, { width: 1366, height: 768 }, "renderShell", {
+    subject: TITLE, questions: [{ ...base, type: "matching", leftItems: [pair("Hund"), pair("Kuh")] }],
+  })
+  const second = page.getByRole("group", { name: "Paar 2", exact: true })
+  await second.getByRole("button", { name: "Option 3 entfernen" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(second.getByRole("button", { name: "Antwort hinzufügen" })).toBeFocused()
+
+  await page.getByRole("button", { name: "Paar entfernen" }).last().focus()
+  await page.keyboard.press("Enter")
+  await expect(second).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Paar hinzufügen" })).toBeFocused()
+})
+
+test("marking an answer moves nothing", async ({ page }) => {
+  await openFixture(page, { width: 1366, height: 768 }, "renderShell", {
+    subject: TITLE, questions: [{ ...four, solutions: [] }],
+  })
+  const before = await box(page.getByTestId("answer-input-0"))
+  await expect(page.getByText("Markiere eine Antwort als richtig.")).toBeVisible()
+  await saveButton(page).click()
+  await expect(page.getByRole("alert")).toHaveText("Markiere eine Antwort als richtig.")
+  expect(await box(page.getByTestId("answer-input-0"))).toEqual(before)
+  await page.getByRole("button", { name: "Antwort B als richtig markieren" }).click()
+  await expect(page.getByText("Markiere eine Antwort als richtig.")).toHaveCount(0)
+  expect(await box(page.getByTestId("answer-input-0"))).toEqual(before)
+})
+
+test("optional examples are folded away while they are empty", async ({ page }) => {
+  await openFixture(page, { width: 1366, height: 768 }, "renderShell", {
+    subject: TITLE,
+    questions: [
+      { ...base, type: "word-cloud", answers: ["", ""] },
+      { ...base, type: "brainstorm", answers: ["Mehr Velos"] },
+    ],
+  })
+  const first = page.getByTestId("answer-input-0")
+  await expect(first).toBeHidden()
+  await page.getByText("Beispiele (freiwillig)").click()
+  await expect(first).toBeVisible()
+  await slides(page).nth(1).click()
+  await expect(first).toHaveValue("Mehr Velos")
+  await expect(first).toBeVisible()
+  await first.clear()
+  await expect(first).toBeFocused()
+})
+
+test("a place in a picture is drawn on the only picture of the canvas", async ({ page }) => {
+  await openFixture(page, { width: 1366, height: 768 }, "renderShell", {
+    subject: TITLE, questions: [{ ...forms["drop-pin"], hotspots: [] }],
+  })
+  const canvas = page.getByTestId("drop-pin-canvas")
+  await expect(canvas).toBeInViewport({ ratio: 1 })
+  await expect(page.getByTestId("question-media-card").locator("img")).toHaveCount(0)
+  await expect(page.getByTestId("question-media-card").getByRole("button", { name: "Bild ersetzen" })).toBeVisible()
+  const frame = await box(canvas)
+  await page.mouse.move(frame.x + frame.width * 0.3, frame.y + frame.height * 0.3)
+  await page.mouse.down()
+  await page.mouse.move(frame.x + frame.width * 0.6, frame.y + frame.height * 0.6, { steps: 4 })
+  await page.mouse.up()
+  await expect(page.getByTestId("drop-pin-zone-0")).toBeVisible()
+  await shoot(page, "drop-pin-drawn")
 })
 
 for (const viewport of [...tablets, { width: 1280, height: 768 }]) {
@@ -1303,6 +1451,7 @@ const errorCases: { name: string; questions: unknown[]; error: (page: Page) => P
     name: "zone out of range",
     questions: [dropPin],
     error: async (page) => {
+      await page.getByText("Zone 1: genaue Position").click()
       await page.getByTestId("droppin-x-0").fill("200")
       return page.getByTestId("droppin-range-error-0-x")
     },
@@ -1347,6 +1496,20 @@ const fieldCases = [
     fix: (page: Page) => page.getByRole("button", { name: /Antwort B .*richtig/ }).click(),
   },
   {
+    name: "blank marked answer",
+    question: { ...choice, answers: ["Leise", "Laut", "Dumpf", " "], solutions: [3] },
+    message: "Die als richtig markierte Antwort D ist leer.",
+    field: (page: Page) => page.getByTestId("answer-input-3"),
+    fix: (page: Page) => page.getByTestId("answer-input-3").fill("Hell"),
+  },
+  {
+    name: "missing accepted answer",
+    question: { ...base, type: "type-answer", acceptedAnswers: [] },
+    message: "Gib mindestens eine gültige Antwort an.",
+    field: (page: Page) => page.getByRole("textbox", { name: "Richtige Antwort 1" }),
+    fix: (page: Page) => page.getByRole("textbox", { name: "Richtige Antwort 1" }).fill("Leise"),
+  },
+  {
     name: "missing second solution",
     question: { ...choice, type: "multiple-select", answers: ["Leise", "Laut", "", " "], solutions: [0] },
     message: "Wähle mindestens zwei richtige Antworten aus.",
@@ -1371,8 +1534,9 @@ const fieldCases = [
     name: "missing picture",
     question: { ...dropPin, media: undefined },
     message: "Bild erforderlich",
-    field: (page: Page) => page.getByTestId("media-url-input"),
+    field: (page: Page) => page.getByTestId("media-upload"),
     fix: async (page: Page) => {
+      await moreMedia(page).click()
       await page.getByTestId("media-url-input").fill(`${FIXTURE_URL}star.svg`)
       await expect(page.getByText("Bild erforderlich", { exact: true })).toBeVisible()
       await page.getByRole("button", { name: "Bild", exact: true }).click()
@@ -1388,7 +1552,7 @@ const fieldCases = [
   {
     name: "repeated blank option",
     question: { ...base, type: "fill-blank", segments: ["Der", "schläft."], slots: [{ options: ["Igel", "Fuchs", " Igel "], correctIndex: 0 }] },
-    message: "Frage 1: Antworten dürfen nicht doppelt vorkommen.",
+    message: "Antworten dürfen nicht doppelt vorkommen.",
     field: (page: Page) => page.getByTestId("fillblank-slot-0-opt-2"),
     fix: (page: Page) => page.getByTestId("fillblank-slot-0-opt-2").fill("Dachs"),
   },
@@ -1398,7 +1562,7 @@ const fieldCases = [
       { label: "Hund", options: ["Welpe", "Kätzchen"], correctIndex: 0 },
       { label: "Katze", options: ["Kätzchen", "Kätzchen"], correctIndex: 1 },
     ] },
-    message: "Frage 1: Antworten dürfen nicht doppelt vorkommen.",
+    message: "Antworten dürfen nicht doppelt vorkommen.",
     field: (page: Page) => page.getByTestId("matching-item-1-opt-1"),
     fix: (page: Page) => page.getByTestId("matching-item-1-opt-1").fill("Welpe"),
   },
@@ -1469,7 +1633,7 @@ test("saving with an open word list leads to its create button and an empty one 
   await expect(create).toBeFocused()
   await expect(create).toHaveAccessibleDescription(message)
   await expect(create).toBeInViewport({ ratio: 1 })
-  await expect(page.getByText(message)).toBeInViewport({ ratio: 1 })
+  await expect(page.getByText(message).filter({ visible: true })).toBeInViewport({ ratio: 1 })
 
   await create.click()
   await expect(slides(page)).toHaveCount(3)
@@ -1486,19 +1650,19 @@ test("a rejected drop-pin URL keeps the image requirement at the field until att
   const image = page.getByRole("button", { name: "Bild", exact: true })
   const required = page.getByText("Bild erforderlich", { exact: true })
   const invalidUrl = "Die Medien-URL muss eine gültige URL sein"
+  await moreMedia(page).click()
   await address.fill("not a URL")
   await image.click()
-  await page.getByText("Link einfügen / Bild mit KI erzeugen").click()
+  await moreMedia(page).click()
   await expect(address).toBeHidden()
   await saveButton(page).click()
   await expect(address).toBeFocused()
-  await expect(address).toHaveAccessibleDescription(new RegExp(`${invalidUrl}.*Bild erforderlich`))
+  await expect(address).toHaveAccessibleDescription(invalidUrl)
+  await expect(page.getByText(invalidUrl).filter({ visible: true })).toHaveCount(1)
   await expect(required).toBeVisible()
-  await expect(page.getByText("Bild erforderlich").filter({ visible: true })).toHaveCount(1)
 
   await address.fill(dropPin.media.url)
-  await expect(address).toHaveAccessibleDescription("Bild erforderlich")
-  await expect(address).toHaveAttribute("aria-invalid", "true")
+  await expect(address).not.toHaveAttribute("aria-invalid", "true")
   await expect(required).toBeVisible()
   await image.click()
   await expect(required).toHaveCount(0)
@@ -1658,8 +1822,7 @@ for (const [type, question] of Object.entries(forms)) {
     expect(await surface(media)).toEqual(title)
     // The empty media card sits flat inside it.
     if (type !== "drop-pin") {
-      const inner = media.getByText(deQuizz.question.addMediaHint).locator("..")
-      await expect(inner).toHaveCSS("border-top-left-radius", "8px")
+      const inner = media.getByText("Bild, Video oder Ton (freiwillig)").locator("../..")
       // shadow-none computes to a list of transparent layers.
       const { shadow } = await surface(inner)
       expect(shadow.replaceAll("rgba(0, 0, 0, 0)", "")).not.toContain("rgb")

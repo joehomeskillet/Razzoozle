@@ -1,5 +1,5 @@
 {
-  "addAnswerPlaceholder": "Añadir una respuesta…",
+  "addAnswerPlaceholder": "Escribe una respuesta",
   "addQuestion": "Añadir pregunta",
   "answerInputLabel": "Respuesta {{label}}",
   "answersCountSuffix": " respuestas",
@@ -56,7 +56,10 @@
       "replaceImage": "Sustituir imagen",
       "removeImage": "Quitar imagen",
       "removeMedia": "Quitar archivo multimedia",
-      "youtubeUnsupported": "Los enlaces de YouTube no se pueden reproducir aquí. Introduce la dirección directa de un archivo de vídeo."
+      "youtubeUnsupported": "Los enlaces de YouTube no se pueden reproducir aquí. Introduce la dirección directa de un archivo de vídeo.",
+      "more": "Más",
+      "generate": "Generar",
+      "applyEdit": "Modificar"
     },
     "mediaUrlPlaceholder": "Dirección (https://…)",
     "placeholder": "Escribe la pregunta",
@@ -137,19 +140,15 @@
       "fuzzy": "Permitir pequeños errores de escritura"
     },
     "minAnswersRequired": "Se requiere al menos una respuesta",
-    "acceptedAnswerItemLabel": "Respuesta correcta {{index}}",
-    "emptyAcceptedAnswer": "La respuesta no puede estar vacía"
+    "acceptedAnswerItemLabel": "Respuesta correcta {{index}}"
   },
   "microLesson": {
-    "linesCount_one": "{{count}} línea",
-    "linesCount_other": "{{count}} líneas",
     "addLinePlaceholder": "Escribe una nota de estudio",
     "lineInputLabel": "Nota de estudio {{label}}",
     "addLineCountLabel": "Añadir línea",
     "removeLineCountLabel": "Eliminar línea"
   },
   "addAnswerCountLabel": "Añadir respuesta",
-  "removeAnswerCountLabel": "Eliminar respuesta",
   "bulkSelected": "{{count}} seleccionadas",
   "bulkDelete": "Eliminar",
   "bulkDeleteConfirm": "¿Seguro que quieres eliminar las preguntas seleccionadas?",
@@ -259,7 +258,8 @@
     "undo": "Deshacer",
     "keepOneQuestion": "Debe quedar al menos una pregunta",
     "answerRemoved": "Respuesta quitada",
-    "emptyMarkedAnswer": "La respuesta {{label}}, marcada como correcta, está vacía."
+    "emptyMarkedAnswer": "La respuesta {{label}}, marcada como correcta, está vacía.",
+    "entryRemoved": "Entrada quitada"
   },
   "sequencing": {
     "itemsLabel": "Elementos en el orden correcto",
@@ -318,7 +318,8 @@
     "top": "Arriba",
     "width": "Ancho",
     "height": "Alto",
-    "percent": "{{value}} %"
+    "percent": "{{value}} %",
+    "zonePosition": "Zona {{index}}: posición exacta"
   },
   "typeCategory": {
     "basic": "Selección",

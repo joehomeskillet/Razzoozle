@@ -75,8 +75,11 @@ async function configureQuestion(page: Page, spec: TypeSpec) {
   if (spec.type === "micro-lesson") {
     const removeLine = page.getByRole("button", { name: "Zeile entfernen" })
     const inputs = page.getByRole("textbox", { name: /^Merktext / })
-    for (let count = await inputs.count(); count > 1; count--) await removeLine.click()
+    for (let count = await inputs.count(); count > 1; count--) await removeLine.last().click()
     await expect(inputs).toHaveCount(1)
+  }
+  if (spec.type === "word-cloud" || spec.type === "brainstorm") {
+    await page.getByText("Beispiele (freiwillig)", { exact: true }).click()
   }
   for (const { label, text } of spec.lines ?? []) {
     await page.getByRole("textbox", { name: label, exact: true }).fill(text)

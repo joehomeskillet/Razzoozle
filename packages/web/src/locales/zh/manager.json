@@ -50,7 +50,7 @@
     "searchPlaceholder": "搜索图片…",
     "empty": "媒体库中还没有图片。请在“媒体”标签页中上传一些。",
     "noResults": "未找到匹配的图片。",
-    "openButton": "从媒体库"
+    "openButton": "媒体库"
   },
   "quizz": {
     "withAi": "用 AI 创建",

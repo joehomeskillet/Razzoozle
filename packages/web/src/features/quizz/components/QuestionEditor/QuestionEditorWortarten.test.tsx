@@ -39,7 +39,7 @@ const mount = async (current = question) => {
 }
 
 const changeSentence = (value: string) => {
-  const field = find((props) => props.rows === 3)
+  const field = find((props) => typeof props.rows === "number")
   perform(() => field.onChange({ target: { value } }))
 }
 
@@ -128,7 +128,7 @@ it("keeps Paul's assignment while typing and deleting a word before it", async (
   expect(editor.currentQuestion).toMatchObject({ solutions: [0, -1, 1], disabledTokens: [2] })
 
   // Start the deletion from the updated list, as when returning to the field later.
-  perform(() => find((props) => props.rows === 3).onBlur())
+  perform(() => find((props) => typeof props.rows === "number").onBlur())
   for (let length = word.length - 1; length > 0; length--) edit(word.slice(0, length))
   changeSentence("Rennt Paul?")
   expect(editor.currentQuestion).toMatchObject({

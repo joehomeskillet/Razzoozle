@@ -1,5 +1,5 @@
 {
-  "addAnswerPlaceholder": "添加一个答案…",
+  "addAnswerPlaceholder": "输入答案",
   "addQuestion": "添加题目",
   "answerInputLabel": "答案 {{label}}",
   "answersCountSuffix": " 个答案",
@@ -56,7 +56,10 @@
       "replaceImage": "替换图片",
       "removeImage": "移除图片",
       "removeMedia": "移除媒体",
-      "youtubeUnsupported": "此处无法播放 YouTube 链接。请输入视频文件的直接地址。"
+      "youtubeUnsupported": "此处无法播放 YouTube 链接。请输入视频文件的直接地址。",
+      "more": "更多",
+      "generate": "生成",
+      "applyEdit": "修改"
     },
     "mediaUrlPlaceholder": "地址（https://…）",
     "placeholder": "输入题目",
@@ -137,19 +140,15 @@
       "fuzzy": "允许少量错别字"
     },
     "minAnswersRequired": "至少需要一个答案",
-    "acceptedAnswerItemLabel": "正确答案 {{index}}",
-    "emptyAcceptedAnswer": "答案不能为空"
+    "acceptedAnswerItemLabel": "正确答案 {{index}}"
   },
   "microLesson": {
-    "linesCount_one": "{{count}} 行",
-    "linesCount_other": "{{count}} 行",
     "addLinePlaceholder": "输入学习笔记",
     "lineInputLabel": "学习笔记 {{label}}",
     "addLineCountLabel": "添加行",
     "removeLineCountLabel": "移除行"
   },
   "addAnswerCountLabel": "添加答案",
-  "removeAnswerCountLabel": "移除答案",
   "bulkSelected": "已选择 {{count}} 项",
   "bulkDelete": "删除",
   "bulkDeleteConfirm": "确定要删除所选的题目吗？",
@@ -259,7 +258,8 @@
     "undo": "撤销",
     "keepOneQuestion": "至少要保留一道题",
     "answerRemoved": "答案已移除",
-    "emptyMarkedAnswer": "标记为正确的答案 {{label}} 为空。"
+    "emptyMarkedAnswer": "标记为正确的答案 {{label}} 为空。",
+    "entryRemoved": "条目已移除"
   },
   "sequencing": {
     "itemsLabel": "按正确顺序排列的项目",
@@ -318,7 +318,8 @@
     "top": "上边",
     "width": "宽度",
     "height": "高度",
-    "percent": "{{value}}%"
+    "percent": "{{value}}%",
+    "zonePosition": "区域 {{index}}：精确位置"
   },
   "typeCategory": {
     "basic": "选择",

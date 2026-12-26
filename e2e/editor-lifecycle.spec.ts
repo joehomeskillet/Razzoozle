@@ -349,8 +349,8 @@ test("10 catalog picker loads a known entry", async ({ page, fixture }) => {
   const { title, catalogPrompt, trackCatalogEntry } = fixture
   await newQuiz(page, title)
   await fillChoice(page, catalogPrompt)
-  await button(page, "Antwort entfernen").click()
-  await button(page, "Antwort entfernen").click()
+  await button(page, "Antwort D entfernen").click()
+  await button(page, "Antwort C entfernen").click()
   await button(page, "Frage 1 in Katalog speichern").click()
   trackCatalogEntry()
   await expect(

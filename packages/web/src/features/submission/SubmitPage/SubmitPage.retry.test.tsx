@@ -263,6 +263,7 @@ it("keeps the URL being edited in the media field when a submission is confirmed
 
   const url = "https://example.com/quiz.png"
   const urlInput = () => input("quizz:question.mediaUrlPlaceholder")
+  await act(async () => button("quizz:question.media.more").onClick())
   await act(async () => props(urlInput()!).onChange({ target: { value: url } }))
   await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
   expect(urlInput()).toBeDefined()

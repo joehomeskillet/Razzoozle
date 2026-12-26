@@ -7,6 +7,8 @@ interface Props {
   media?: QuestionMediaType
   alt?: string
   reserveImageSpace?: boolean
+  /** Limits images and videos where they stand beside other controls. */
+  maxHeight?: string
 }
 
 // Answering handsets. Beamer (/display, /satellite) and the host stage
@@ -41,6 +43,7 @@ const QuestionMedia = ({
   media,
   alt = "",
   reserveImageSpace = false,
+  maxHeight,
 }: Props) => {
   // Global mute gate: when the player has muted in-game sound, autoplaying
   // question media must be silent too. `controls` stays so a user can manually
@@ -75,6 +78,7 @@ const QuestionMedia = ({
         alt={alt}
         src={media.url}
         className="max-h-60 w-auto rounded-md sm:max-h-100"
+        style={{ maxHeight }}
       />
     )
   }
@@ -94,7 +98,10 @@ const QuestionMedia = ({
     }
     return (
       <video
-        className="m-4 mb-2 aspect-video max-h-60 w-auto rounded-md px-4 sm:max-h-100"
+        className={maxHeight
+          ? "aspect-video w-auto max-w-full rounded-md"
+          : "m-4 mb-2 aspect-video max-h-60 w-auto rounded-md px-4 sm:max-h-100"}
+        style={{ maxHeight }}
         src={media.url}
         autoPlay
         playsInline

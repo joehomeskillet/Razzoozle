@@ -50,7 +50,7 @@
     "searchPlaceholder": "Search images…",
     "empty": "No images in the library yet. Upload some in the Media tab.",
     "noResults": "No matching images found.",
-    "openButton": "From library"
+    "openButton": "Library"
   },
   "quizz": {
     "withAi": "With AI",

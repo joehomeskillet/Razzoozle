@@ -12,6 +12,7 @@ import {
   findAll,
   fire,
   focused,
+  hasText,
   mountEditor,
   perform,
   render,
@@ -44,11 +45,14 @@ vi.mock("@razzoozle/web/features/quizz/components/MediaPickerModal", () => ({
 }))
 
 const { MANAGER } = EVENTS
-const GENERATE = "quizz:question.media.generateImage"
+const GENERATE = "quizz:question.media.generate"
+const MORE = "quizz:question.media.more"
 const input = (placeholder: string) =>
   find((p) => p.placeholder === placeholder)
-const type = (placeholder: string, value: string) =>
+const type = (placeholder: string, value: string) => {
+  if (!findAll((p) => p.placeholder === placeholder).length) click(button(MORE))
   perform(() => input(placeholder).onChange({ target: { value } }))
+}
 const typePrompt = (value: string) =>
   type("quizz:question.media.aiPromptPlaceholder", value)
 const typeUrl = (value: string) =>
@@ -268,19 +272,19 @@ describe("generated and uploaded images", () => {
 })
 
 it.each([
-  [GENERATE, "quizz:question.media.generateImage"],
+  [GENERATE, GENERATE],
   ["quizz:question.media.enhanceButton", "quizz:question.media.enhancing"],
 ])("shows a running AI request (%s) again after a look at another slide", (start, running) => {
   mountEditor(<QuestionEditorMedia />, [choice("A"), choice("B")])
-  const details = () => findAll((p) => "open" in p && p.className?.includes("group"))
+  const isOpen = () => findAll((p) => p["aria-expanded"] === true).length === 1
   typePrompt("Igel")
   click(button(start))
 
   perform(() => editor.setCurrentIndex(1))
-  expect(details().map((p) => p.open)).toEqual([false])
+  expect(isOpen()).toBe(false)
   perform(() => editor.setCurrentIndex(0))
 
-  expect(details().map((p) => p.open)).toEqual([true])
+  expect(isOpen()).toBe(true)
   expect(button(running).disabled).toBe(true)
 })
 
@@ -349,12 +353,43 @@ describe("media URL", () => {
     typeUrl("https://example.org/a.png")
 
     perform(() => editor.setCurrentIndex(1))
+    click(button(MORE))
 
     expect(input("quizz:question.mediaUrlPlaceholder").value).toBe("")
     expect(
       findAll((p) => p.children === "quizz:question.media.chooseTypeHint"),
     ).toEqual([])
   })
+})
+
+it.each([
+  "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "https://youtu.be/dQw4w9WgXcQ",
+  "https://m.youtube.com/shorts/dQw4w9WgXcQ",
+])("refuses the YouTube page %s and says why", (url) => {
+  const REASON = "quizz:question.media.youtubeUnsupported"
+  mountEditor(<QuestionEditorMedia />, [choice("A")])
+
+  typeUrl(url)
+  // The reason is there before any button is pressed, without an alarm.
+  expect(find((p) => p.children === REASON).role).toBe("status")
+  click(button("quizz:question.media.video"))
+
+  expect(editor.currentQuestion.media).toBeUndefined()
+  expect(find((p) => p.children === REASON).role).toBe("alert")
+  expect(focused).toHaveLength(1)
+})
+
+it("only offers an image for the place in a picture", () => {
+  mountEditor(<QuestionEditorMedia />, [choice("A", [], { type: "drop-pin" })])
+  typeUrl("https://example.org/a.png")
+
+  for (const type of ["video", "audio"]) expect(hasText(`quizz:question.media.${type}`)).toBe(false)
+  click(button("quizz:question.media.image"))
+
+  expect(editor.currentQuestion.media).toEqual({ type: "image", url: "https://example.org/a.png" })
+  // The zones are drawn on the picture itself.
+  expect(findAll((p) => p.src === "https://example.org/a.png")).toEqual([])
 })
 
 describe("broken media and rejected URL", () => {
@@ -390,7 +425,6 @@ describe("broken media and rejected URL", () => {
 
     const field = input(URL_FIELD)
     expect(field["aria-invalid"]).toBe(true)
-    expect(field["aria-label"]).toBe(URL_FIELD)
     expect(find((p) => p.id === field["aria-describedby"]).children).toBe(
       "errors:quizz.invalidMediaUrl",
     )
@@ -403,6 +437,6 @@ describe("broken media and rejected URL", () => {
     typeUrl("abcd")
 
     expect(input(URL_FIELD)["aria-invalid"]).toBeFalsy()
-    expect(input(URL_FIELD)["aria-describedby"]).toBeUndefined()
+    expect(alerts()).toEqual([])
   })
 })

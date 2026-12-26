@@ -1,5 +1,5 @@
 {
-  "addAnswerPlaceholder": "Aggiungi una risposta…",
+  "addAnswerPlaceholder": "Inserisci una risposta",
   "addQuestion": "Aggiungi domanda",
   "answersCountSuffix": " risposte",
   "deleteQuestion": "Elimina domanda",
@@ -53,7 +53,10 @@
       "replaceImage": "Sostituisci immagine",
       "removeImage": "Rimuovi immagine",
       "removeMedia": "Rimuovi contenuto multimediale",
-      "youtubeUnsupported": "I link di YouTube non si possono riprodurre qui. Inserisci l’indirizzo diretto di un file video."
+      "youtubeUnsupported": "I link di YouTube non si possono riprodurre qui. Inserisci l’indirizzo diretto di un file video.",
+      "more": "Altro",
+      "generate": "Genera",
+      "applyEdit": "Modifica"
     },
     "mediaUrlPlaceholder": "Indirizzo (https://…)",
     "placeholder": "Inserisci la domanda",
@@ -137,19 +140,15 @@
       "fuzzy": "Consenti piccoli errori di battitura"
     },
     "minAnswersRequired": "È richiesta almeno una risposta",
-    "acceptedAnswerItemLabel": "Risposta corretta {{index}}",
-    "emptyAcceptedAnswer": "La risposta non può essere vuota"
+    "acceptedAnswerItemLabel": "Risposta corretta {{index}}"
   },
   "microLesson": {
-    "linesCount_one": "{{count}} riga",
-    "linesCount_other": "{{count}} righe",
     "addLinePlaceholder": "Inserisci una nota di studio",
     "lineInputLabel": "Nota di studio {{label}}",
     "addLineCountLabel": "Aggiungi riga",
     "removeLineCountLabel": "Rimuovi riga"
   },
   "addAnswerCountLabel": "Aggiungi risposta",
-  "removeAnswerCountLabel": "Rimuovi risposta",
   "bulkSelected": "{{count}} selezionate",
   "bulkDelete": "Elimina",
   "bulkDeleteConfirm": "Vuoi davvero eliminare le domande selezionate?",
@@ -259,7 +258,8 @@
     "undo": "Annulla",
     "keepOneQuestion": "Deve rimanere almeno una domanda",
     "answerRemoved": "Risposta rimossa",
-    "emptyMarkedAnswer": "La risposta {{label}}, segnata come corretta, è vuota."
+    "emptyMarkedAnswer": "La risposta {{label}}, segnata come corretta, è vuota.",
+    "entryRemoved": "Voce rimossa"
   },
   "sequencing": {
     "itemsLabel": "Elementi nell’ordine corretto",
@@ -318,7 +318,8 @@
     "top": "Alto",
     "width": "Larghezza",
     "height": "Altezza",
-    "percent": "{{value}} %"
+    "percent": "{{value}} %",
+    "zonePosition": "Zona {{index}}: posizione esatta"
   },
   "typeCategory": {
     "basic": "Scelta",

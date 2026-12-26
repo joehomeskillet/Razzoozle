@@ -1,8 +1,10 @@
 import type { QuestionMediaType } from "@razzoozle/common/types/game"
 import Button from "@razzoozle/web/components/Button"
-import Card from "@razzoozle/web/components/Card"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
+import { EditorFeedbackContext } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
+import { isYoutubePage } from "@razzoozle/web/features/quizz/pendingEntry"
+import clsx from "clsx"
 import {
   ChevronDown,
   Image,
@@ -14,6 +16,7 @@ import {
   Wand2,
 } from "lucide-react"
 import {
+  useContext,
   useId,
   useState,
   type ChangeEvent,
@@ -71,194 +74,195 @@ const MediaEmptyCard = ({
   handleGenerate,
 }: MediaEmptyCardProps) => {
   const { t } = useTranslation("quizz")
-  const urlErrorId = useId()
-  const requiredId = useId()
-  // Clearing the last character must not collapse the focused field.
-  const [initiallyOpen] = useState(Boolean(
-    urlError || imageRequired || mediaUrl || aiPrompt || enhancedPrompt || generating || enhancing,
+  const { issue } = useContext(EditorFeedbackContext)
+  const baseId = useId()
+  const hintId = `${baseId}-hint`
+  const panelId = `${baseId}-more`
+  const urlId = `${baseId}-url`
+  const urlMessageId = `${baseId}-url-message`
+  const promptId = `${baseId}-prompt`
+  // A failed save about the medium: the typed link if there is one, else the missing image.
+  const mediaIssue = issue?.path[0] === "media" ? issue : null
+  const isMissing = !!mediaIssue && !mediaUrl.trim()
+  const [open, setOpen] = useState(Boolean(
+    urlError || mediaUrl || aiPrompt || enhancedPrompt || generating || enhancing,
   ))
-  const description = [urlError && urlErrorId, imageRequired && requiredId].filter(Boolean).join(" ")
+  const [seenIssue, setSeenIssue] = useState(mediaIssue)
+  if (mediaIssue !== seenIssue) {
+    setSeenIssue(mediaIssue)
+    if (mediaIssue && mediaUrl.trim()) setOpen(true)
+  }
+  const urlProblem = urlError ? t(urlError) : mediaIssue?.message
+  const urlMessage = urlProblem ??
+    (isYoutubePage(mediaUrl)
+      ? t("quizz:question.media.youtubeUnsupported")
+      : !imageRequired && mediaUrl.trim() ? t("quizz:question.media.chooseTypeHint") : null)
+  const mediaTypes = ([
+    ["image", Image],
+    ["video", Video],
+    ["audio", Music],
+  ] as const).filter(([type]) => !imageRequired || type === "image")
 
   return (
-    <Card className="max-w-md items-center gap-2 rounded-lg border-0 p-0 shadow-none">
-      <p className="text-center text-sm text-ink-medium">
-        {t("quizz:question.addMediaHint")}
-      </p>
-      <div className="flex w-full flex-wrap justify-center gap-2">
-        {/*
-          The media-library picker is manager-only: it relies on the
-          withAuth-gated MEDIA.LIST event, which never resolves on the
-          public /submit page (isManager=false), so hide it entirely there.
-        */}
-        {isManager && (
+    <div className="flex w-full flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p
+          id={hintId}
+          role={isMissing ? "alert" : undefined}
+          className={clsx("text-sm", isMissing ? "font-medium text-status-offline-text" : "text-ink-subtle")}
+        >
+          {imageRequired ? t("errors:quizz.dropPinMediaRequired") : t("quizz:question.addMediaHint")}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {/* Public upload — available to everyone on /submit. */}
           <Button
-            id="media-picker-trigger"
             variant="secondary"
             size="sm"
-            className="min-h-11 px-2 xl:px-3"
-            onClick={() => setPickerOpen(true)}
-            classNameContent="gap-1"
+            data-testid="media-upload"
+            data-field-message={imageRequired ? hintId : undefined}
+            className="aria-invalid:border-status-offline-text"
+            onClick={handleUploadClick}
+            disabled={busy}
           >
-            <Library className="size-5" />
+            {uploading ? <Loader className="size-5" /> : <Upload aria-hidden />}
             <p>
-              {t("manager:mediaPicker.openButton")}
+              {uploading
+                ? t("quizz:question.media.uploading")
+                : t("quizz:question.media.uploadButton")}
             </p>
           </Button>
-        )}
-        {/* Public upload — available to everyone on /submit. */}
-        <Button
-          variant="secondary"
-          size="sm"
-          className="min-h-11 px-2 xl:px-3"
-          onClick={handleUploadClick}
-          disabled={busy}
-          classNameContent="gap-1"
-        >
-          {uploading ? (
-            <Loader className="size-5 text-ink-muted" />
-          ) : (
-            <Upload className="size-5" />
+          {/*
+            The media-library picker is manager-only: it relies on the
+            withAuth-gated MEDIA.LIST event, which never resolves on the
+            public /submit page (isManager=false), so hide it entirely there.
+          */}
+          {isManager && (
+            <Button
+              id="media-picker-trigger"
+              variant="secondary"
+              size="sm"
+              onClick={() => setPickerOpen(true)}
+            >
+              <Library aria-hidden />
+              <p>{t("manager:mediaPicker.openButton")}</p>
+            </Button>
           )}
-          <p>
-            {uploading
-              ? t("quizz:question.media.uploading")
-              : t("quizz:question.media.uploadButton")}
-          </p>
-        </Button>
-        {handleRemoveLegacyMedia && (
-          <Button variant="secondary" size="sm" className="min-h-11" onClick={handleRemoveLegacyMedia} disabled={busy}>
-            {t("quizz:question.media.removeMedia")}
+          {handleRemoveLegacyMedia && (
+            <Button variant="secondary" size="sm" onClick={handleRemoveLegacyMedia} disabled={busy}>
+              {t("quizz:question.media.removeMedia")}
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-expanded={open}
+            aria-controls={open ? panelId : undefined}
+            onClick={() => setOpen(!open)}
+          >
+            <p>{t("quizz:question.media.more")}</p>
+            <ChevronDown className={clsx(open && "rotate-180")} aria-hidden />
           </Button>
-        )}
+        </div>
       </div>
 
-      <details className="group w-full" open={initiallyOpen}>
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-lg text-sm font-medium text-ink-muted hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
-          {t("quizz:question.media.linkInsert")} / {t("quizz:question.media.generateImage")}
-          <ChevronDown className="size-4 shrink-0 group-open:rotate-180" aria-hidden />
-        </summary>
-        <div className="flex flex-col items-center gap-2 pt-2">
-          <Input
-            ref={urlInputRef}
-            data-testid="media-url-input"
-            variant="sm"
-            className="min-h-11 w-full shrink-0"
-            placeholder={t("quizz:question.mediaUrlPlaceholder")}
-            aria-label={t("quizz:question.mediaUrlPlaceholder")}
-            aria-invalid={urlError || imageRequired ? true : undefined}
-            aria-describedby={description || undefined}
-            value={mediaUrl}
-            onChange={handleChangeMedia}
-          />
-          {urlError ? (
-            <p
-              id={urlErrorId}
-              role="alert"
-              className="text-sm font-semibold text-status-offline-text"
-            >
-              {t(urlError)}
-            </p>
-          ) : null}
-          {imageRequired && (
-            <p id={requiredId} className="text-sm text-status-offline-text">
-              {t("errors:quizz.dropPinMediaRequired")}
-            </p>
-          )}
-          {!urlError && mediaUrl.trim() && (
-            <p role="status" className="text-sm text-ink-medium">
-              {t("quizz:question.media.chooseTypeHint")}
-            </p>
-          )}
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button
-              variant="secondary"
-              onClick={hadnleChangeMediaType("image")}
-              classNameContent="gap-1.5"
-            >
-              <Image className="size-6" />
-              <p>{t("quizz:question.media.image")}</p>
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={hadnleChangeMediaType("video")}
-              classNameContent="gap-1.5"
-            >
-              <Video className="size-6" />
-              <p>{t("quizz:question.media.video")}</p>
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={hadnleChangeMediaType("audio")}
-              classNameContent="gap-1.5"
-            >
-              <Music className="size-6" />
-              <p>{t("quizz:question.media.audio")}</p>
-            </Button>
+      {open && (
+        <div id={panelId} className="flex flex-col gap-4 border-t border-line pt-3">
+          <div className="flex flex-col gap-1">
+            <label htmlFor={urlId} className="block text-sm font-medium text-ink-muted">
+              {t("quizz:question.media.linkInsert")}
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Input
+                id={urlId}
+                ref={urlInputRef}
+                data-testid="media-url-input"
+                className="min-w-0 flex-1 basis-60 aria-invalid:border-status-offline-text"
+                placeholder={t("quizz:question.mediaUrlPlaceholder")}
+                aria-invalid={urlError ? true : undefined}
+                aria-describedby={urlMessage ? urlMessageId : undefined}
+                value={mediaUrl}
+                onChange={handleChangeMedia}
+              />
+              {mediaTypes.map(([type, Icon]) => (
+                <Button
+                  key={type}
+                  variant="secondary"
+                  size="sm"
+                  onClick={hadnleChangeMediaType(type)}
+                >
+                  <Icon aria-hidden />
+                  <p>{t(`quizz:question.media.${type}`)}</p>
+                </Button>
+              ))}
+            </div>
+            {urlMessage && (
+              <p
+                id={urlMessageId}
+                role={urlProblem ? "alert" : "status"}
+                className={clsx("text-sm", urlProblem ? "font-medium text-status-offline-text" : "text-ink-subtle")}
+              >
+                {urlMessage}
+              </p>
+            )}
           </div>
 
-          <Input
-            variant="sm"
-            className="min-h-11 w-full shrink-0"
-            placeholder={t("quizz:question.media.aiPromptPlaceholder")}
-            aria-label={t("quizz:question.media.aiPromptPlaceholder")}
-            value={aiPrompt}
-            onChange={(e) => setAiPrompt(e.target.value)}
-            disabled={generating}
-          />
-
-          {/* Show the suggested rewrite alongside the author's input. */}
-          {enhancedPrompt !== null && (
-            <div className="w-full rounded-lg border border-hairline bg-surface-2 p-2 text-left">
-              <p className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">
-                {t("quizz:question.media.rawLabel")}
-              </p>
-              <p className="mb-2 text-sm text-ink-muted">{aiPrompt}</p>
-              <p className="text-xs font-semibold tracking-wide text-ink-medium uppercase">
-                {t("quizz:question.media.enhancedLabel")}
-              </p>
-              <p className="text-sm text-ink">{enhancedPrompt}</p>
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-1">
+              <label htmlFor={promptId} className="block text-sm font-medium text-ink-muted">
+                {t("quizz:question.media.generateImage")}
+              </label>
+              <Input
+                id={promptId}
+                className="w-full"
+                placeholder={t("quizz:question.media.aiPromptPlaceholder")}
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                disabled={generating}
+              />
             </div>
-          )}
 
-          <div className="flex w-full flex-wrap justify-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              className="min-h-11"
-              onClick={handleEnhance}
-              disabled={busy || !aiPrompt.trim()}
-              classNameContent="gap-1.5"
-            >
-              {enhancing ? (
-                <Loader className="size-5 text-ink-muted" />
-              ) : (
-                <Wand2 className="size-5" />
-              )}
-              <p>
-                {enhancing
-                  ? t("quizz:question.media.enhancing")
-                  : t("quizz:question.media.enhanceButton")}
-              </p>
-            </Button>
-            <Button
-              size="sm"
-              className="min-h-11"
-              onClick={handleGenerate}
-              disabled={busy || !aiPrompt.trim()}
-            >
-              <div className="flex items-center gap-1.5">
-                {generating ? (
-                  <Loader className="size-5 text-primary-contrast-text" />
-                ) : (
-                  <Sparkles className="size-5" />
-                )}
-                <p>{t("quizz:question.media.generateImage")}</p>
+            {/* Show the suggested rewrite alongside the author's input. */}
+            {enhancedPrompt !== null && (
+              <div className="w-full rounded-lg border border-hairline bg-surface-2 p-3">
+                <p className="text-sm font-medium text-ink-muted">
+                  {t("quizz:question.media.rawLabel")}
+                </p>
+                <p className="mb-2 text-sm text-ink-muted">{aiPrompt}</p>
+                <p className="text-sm font-medium text-ink-muted">
+                  {t("quizz:question.media.enhancedLabel")}
+                </p>
+                <p className="text-sm text-ink">{enhancedPrompt}</p>
               </div>
-            </Button>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleEnhance}
+                disabled={busy || !aiPrompt.trim()}
+              >
+                {enhancing ? <Loader className="size-5" /> : <Wand2 aria-hidden />}
+                <p>
+                  {enhancing
+                    ? t("quizz:question.media.enhancing")
+                    : t("quizz:question.media.enhanceButton")}
+                </p>
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleGenerate}
+                disabled={busy || !aiPrompt.trim()}
+              >
+                {generating ? <Loader className="size-5" /> : <Sparkles aria-hidden />}
+                <p>{t("quizz:question.media.generate")}</p>
+              </Button>
+            </div>
           </div>
         </div>
-      </details>
-    </Card>
+      )}
+    </div>
   )
 }
 

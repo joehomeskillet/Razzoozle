@@ -267,6 +267,8 @@ describe("QuestionEditorTitle", () => {
     expect(field).toBeTruthy()
     const props = reactProps(field)
 
+    const firstField = { focus: vi.fn() }
+    Object.assign(document, { querySelector: () => firstField })
     const enter = {
       key: "Enter",
       preventDefault: vi.fn(),
@@ -274,6 +276,7 @@ describe("QuestionEditorTitle", () => {
     }
     props.onKeyDown(enter)
     expect(enter.preventDefault).toHaveBeenCalledOnce()
+    expect(firstField.focus).toHaveBeenCalledOnce()
     expect(seen.question).toBe("Planeten")
 
     const composing = {
@@ -283,6 +286,7 @@ describe("QuestionEditorTitle", () => {
     }
     props.onKeyDown(composing)
     expect(composing.preventDefault).not.toHaveBeenCalled()
+    expect(firstField.focus).toHaveBeenCalledOnce()
 
     act(() => {
       props.onChange({ target: { value: "Planeten\nund Monde" } })
