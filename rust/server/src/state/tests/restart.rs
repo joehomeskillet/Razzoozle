@@ -489,6 +489,47 @@ async fn reconnects_after_the_time_was_up_do_not_change_the_team_growth() {
 }
 
 #[tokio::test]
+async fn restart_keeps_the_target_vote_open_only_for_its_remaining_time() {
+    use razzoozle_engine::flower_battle::{VoteChoice, VoteState, OPTION_ACID_RAIN};
+
+    let restarted = Restarted::after_with(12, false, ExperienceMode::FlowerBattle, |game| {
+        let now = get_now_ms() as i64;
+        let mut vote = VoteState::new_target(
+            now + 3000,
+            7,
+            vec!["blue".into()],
+            "red",
+            Default::default(),
+            OPTION_ACID_RAIN,
+        );
+        vote.vote("ada", VoteChoice::TargetTeam("blue".into()), now)
+            .unwrap();
+        game.flower_battle_votes.insert("red".into(), vote);
+    })
+    .await;
+    let _resumed = restarted.resume().await;
+    let game_ref = restarted.game().await;
+    wait_until(&game_ref, "target wait", |game| {
+        game.cooldown_abort.is_some()
+    })
+    .await;
+    tokio::time::pause();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(
+        game_ref.lock().unwrap().engine.phase,
+        GamePhase::SelectAnswer
+    );
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let game = game_ref.lock().unwrap();
+    assert_eq!(game.engine.phase, GamePhase::ShowResult);
+    assert_eq!(
+        game.flower_battle_previous_attacker["blue"].as_deref(),
+        Some("red")
+    );
+    assert!(game.flower_battle_votes.is_empty());
+}
+
+#[tokio::test]
 async fn reopened_flower_battle_counts_only_teammates_present_before_the_target_vote() {
     use razzoozle_engine::flower_battle::{VoteChoice, VoteKind, VoteState, OPTION_ACID_RAIN};
 

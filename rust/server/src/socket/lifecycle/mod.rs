@@ -21,6 +21,7 @@ use crate::db;
 use crate::question_type_wire;
 use crate::state::{Game, GameRegistry};
 use razzoozle_engine::chunks::shuffle_chunks_with_guard;
+use razzoozle_engine::flower_battle::VoteKind;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
@@ -70,6 +71,19 @@ const PREPARED_DWELL_SECS: u64 = 2;
 /// reveal if its time was already up. A device waits up to 7.5 s between two
 /// attempts to reconnect.
 const RECONNECT_GRACE: Duration = Duration::from_secs(10);
+
+fn vote_time_left(game: &Game, kind: VoteKind) -> Option<Duration> {
+    let end = game
+        .flower_battle_votes
+        .values()
+        .filter(|vote| vote.kind == kind)
+        .map(|vote| vote.deadline_ms)
+        .max()?;
+    Some(Duration::from_millis(
+        end.saturating_sub(timing::now_ms()).max(0) as u64,
+    ))
+}
+
 /// END_GAME removes the game without waking its timers. Keep the original
 /// deadline and abort notification across checks, including a manual dwell.
 async fn wait_in_game<T>(
@@ -476,8 +490,14 @@ async fn run_lifecycle_from(
             (time_was_up, restored)
         };
         let abort = if time_was_up {
-            let abort = game_ref.lock().unwrap().arm_abort();
-            let _ = tokio::time::timeout(RECONNECT_GRACE, abort.notified()).await;
+            let (abort, wait) = {
+                let mut game = game_ref.lock().unwrap();
+                // A restored target vote has its own deadline, which may be
+                // shorter or longer than the usual reconnect grace.
+                let wait = vote_time_left(&game, VoteKind::Target).unwrap_or(RECONNECT_GRACE);
+                (game.arm_abort(), wait)
+            };
+            let _ = tokio::time::timeout(wait, abort.notified()).await;
             abort
         } else if let Some(abort) = open_question(&io, &registry, &game_ref, &game_id, index).await
         {
@@ -805,6 +825,7 @@ async fn advance_from_leaderboard(
             )
             .await?
         };
+        game.leaderboard_deadline = None;
         game.engine
             .next_or_finish()
             .map(|phase| (phase, game.engine.current_question_index))
@@ -1060,7 +1081,7 @@ pub async fn resume_game_lifecycle(
         return;
     }
 
-    let (phase, abort, classic) = {
+    let (phase, abort, classic, powerup_left) = {
         let game = game_ref.lock().unwrap();
         (
             game.engine.phase,
@@ -1069,6 +1090,16 @@ pub async fn resume_game_lifecycle(
                 game.selected_modes.experience_mode,
                 None | Some(ExperienceMode::Classic)
             ),
+            if game.engine.current_question_index < plan.start_index
+                || matches!(
+                    game.last_manager_status,
+                    Some((razzoozle_protocol::status::Status::ShowPrepared, _))
+                )
+            {
+                vote_time_left(&game, VoteKind::Powerup)
+            } else {
+                None
+            },
         )
     };
     let mut index = plan.start_index;
@@ -1106,6 +1137,13 @@ pub async fn resume_game_lifecycle(
             return;
         };
         index = next;
+    } else if let Some(left) = powerup_left {
+        // A post-reveal restart skips the result dwell. SHOW_PREPARED still
+        // allows voting, but SHOW_QUESTION closes the dialog on every device.
+        let prepared = Duration::from_secs(PREPARED_DWELL_SECS);
+        if left > prepared {
+            tokio::time::sleep(left - prepared).await;
+        }
     }
 
     info!(

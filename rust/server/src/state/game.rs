@@ -207,9 +207,10 @@ pub struct Game {
     pub cooldown_abort: Option<Arc<tokio::sync::Notify>>,
     // Pause state: when true, the game is paused; paused_state holds the pre-pause status to resume from
     pub paused: bool,
-    // Status to replay and remaining reading time, if paused before answers open.
+    // Status to replay and remaining reading or auto-leaderboard time.
     pub paused_state: Option<(GameStatus, Option<Duration>)>,
     pub paused_at_ms: Option<i64>,
+    pub leaderboard_deadline: Option<tokio::time::Instant>,
     // Last status broadcast to the manager room (mirrors Node's lastBroadcastStatus),
     // replayed on manager:reconnect so status.data is not an empty object.
     pub last_manager_status: Option<(Status, serde_json::Value)>,
@@ -277,9 +278,7 @@ pub struct Game {
     // resolve_player_cap. `None` = not configured, i.e. use the hard
     // MAX_PLAYERS_PER_GAME ceiling (see effective_player_cap()).
     pub player_cap: Option<usize>,
-    /// In-memory FlowerBattle power-up / target vote sessions (WP #931).
-    /// Keyed by attacker `team_id`. Not snapshotted — reconnect keeps the
-    /// process-local map until evaluation (#933 lifecycle tick).
+    /// FlowerBattle power-up / target votes keyed by attacker team until evaluation.
     pub flower_battle_votes: HashMap<String, VoteState>,
     /// Victim team_id → last successful acid_rain attacker team_id (WP #931).
     /// Mirrors `FlowerBattleTeamState.previous_attacker_team_id` in-memory.
@@ -441,6 +440,7 @@ impl Game {
             paused: false,
             paused_state: None,
             paused_at_ms: None,
+            leaderboard_deadline: None,
             last_manager_status: None,
             last_display_status: None,
             terminal_view: None,
@@ -944,6 +944,23 @@ impl Game {
             Err(error) => {
                 warn!("last_manager_game_status: failed to deserialize recorded status: {error}");
                 None
+            }
+        }
+    }
+
+    /// A pause or restart freezes the vote and its matching offer at the same instant.
+    pub(crate) fn resume_flower_votes(&mut self, frozen_at: i64, now: i64) {
+        for vote in self.flower_battle_votes.values_mut() {
+            let remaining = vote.deadline_ms.saturating_sub(frozen_at);
+            vote.deadline_ms = now.saturating_add(remaining);
+        }
+        for ((_, team_id, _), offer) in &mut self.flower_battle_offers {
+            if let Some(vote) = self.flower_battle_votes.get(team_id) {
+                if vote.kind == razzoozle_engine::flower_battle::VoteKind::Powerup
+                    && vote.offer_id == offer.id
+                {
+                    offer.expires_at = vote.deadline_ms;
+                }
             }
         }
     }

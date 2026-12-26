@@ -312,6 +312,22 @@ fn build_reconnect_payload(
     let skipped = game.has_skipped_current_question(client_id);
     let already_answered = skipped || game.engine.current_answers.contains_key(client_id);
 
+    let flower_battle_vote = player
+        .team_id
+        .as_ref()
+        .and_then(|team| game.flower_battle_votes.get(team))
+        .and_then(|vote| {
+            use razzoozle_engine::flower_battle::VoteChoice;
+            use razzoozle_protocol::player::FlowerBattleVote;
+            match vote.votes.get(client_id)? {
+                VoteChoice::PowerupOption(index) => vote
+                    .candidates
+                    .get(*index)
+                    .cloned()
+                    .map(FlowerBattleVote::Powerup),
+                VoteChoice::TargetTeam(team) => Some(FlowerBattleVote::TargetTeam(team.clone())),
+            }
+        });
     let payload = PlayerSuccessReconnect {
         game_id: game_id.to_string(),
         status,
@@ -326,6 +342,7 @@ fn build_reconnect_payload(
         // Authoritative status for this player only (team from player record —
         // never first map key / guess).
         flower_battle_player_status: flower_battle_status_for_reconnect(game_id, game, &player),
+        flower_battle_vote,
         pyramid_player_status: pyramid_status_for_reconnect(game_id, game, &player),
         deep_sea_player_status: deep_sea_status_for_reconnect(game_id, game, &player),
     };
@@ -1311,6 +1328,134 @@ mod tests {
 
             server.abort();
         }
+    }
+
+    #[test]
+    fn restart_keeps_each_flower_vote_once_and_replays_only_the_players_choice() {
+        use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
+        use razzoozle_engine::flower_battle::{VoteChoice, VoteState, VotingResult};
+        use razzoozle_protocol::experience::PowerupOffer;
+
+        let mut game = crate::state::Game::new(
+            "game".into(),
+            "1234".into(),
+            "host".into(),
+            "quiz".into(),
+            QuizFixture::load().unwrap(),
+        );
+        game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
+        for name in ["Ada", "Ben"] {
+            game.add_player(name.into(), name.into(), name.into(), None)
+                .unwrap();
+            game.players.last_mut().unwrap().team_id = Some("red".into());
+        }
+        let paused_at = crate::state::get_now_ms() as i64 - 30_000;
+        let deadline = paused_at + 3200;
+        game.engine.phase = GamePhase::ShowResult;
+        game.paused_at_ms = Some(paused_at);
+        game.flower_battle_offers.insert(
+            ("game".into(), "red".into(), 0),
+            PowerupOffer {
+                id: "offer".into(),
+                offer_type: "sunbeam,acid_rain,fertilizer".into(),
+                expires_at: deadline,
+            },
+        );
+        game.flower_battle_previous_attacker
+            .insert("green".into(), Some("red".into()));
+        let mut powerup = VoteState::new_powerup(
+            deadline,
+            42,
+            vec!["sunbeam".into(), "acid_rain".into(), "fertilizer".into()],
+            "red",
+        );
+        powerup.offer_id = "offer".into();
+        powerup
+            .vote("Ada", VoteChoice::PowerupOption(1), paused_at)
+            .unwrap();
+        game.flower_battle_votes.insert("red".into(), powerup);
+
+        let choice = |game: &mut crate::state::Game, name: &str| {
+            let (payload, _) = build_reconnect_payload(game, "game", name, name).unwrap();
+            serde_json::to_value(payload).unwrap()["flowerBattleVote"].clone()
+        };
+        let mut snapshot = game_to_snapshot(&game);
+        let mut restored = game_from_snapshot(&snapshot).unwrap();
+        let offer = open_offer_for_reconnect("game", &restored, &restored.players[1])
+            .expect("Ben can still vote");
+        assert_eq!(
+            offer.offer.expires_at,
+            restored.flower_battle_votes["red"].deadline_ms
+        );
+        assert_eq!(
+            offer.offer.expires_at - restored.last_activity_ms as i64,
+            3200
+        );
+        assert_eq!(
+            choice(&mut restored, "Ada"),
+            serde_json::json!({"powerup":"acid_rain"})
+        );
+        assert!(choice(&mut restored, "Ben").is_null());
+        let vote = restored.flower_battle_votes.get_mut("red").unwrap();
+        assert_eq!(vote.votes.len(), 1);
+        assert_eq!(vote.seed, 42);
+        assert!(matches!(
+            vote.evaluate_at(vote.deadline_ms),
+            VotingResult::PowerupSelected {
+                option_index: 1,
+                ..
+            }
+        ));
+        snapshot
+            .as_object_mut()
+            .unwrap()
+            .remove("flowerBattleVotes");
+        assert!(game_from_snapshot(&snapshot)
+            .unwrap()
+            .flower_battle_votes
+            .is_empty());
+
+        game.engine.phase = GamePhase::SelectAnswer;
+        game.paused_at_ms = None;
+        let now = crate::state::get_now_ms() as i64;
+        let mut target = VoteState::new_target(
+            now + 4000,
+            43,
+            vec!["blue".into(), "green".into()],
+            "red",
+            game.flower_battle_previous_attacker.clone(),
+            "acid_rain",
+        );
+        target.offer_id = "offer".into();
+        target
+            .vote("Ada", VoteChoice::TargetTeam("blue".into()), now)
+            .unwrap();
+        game.flower_battle_votes.insert("red".into(), target);
+        let mut restored = game_from_snapshot(&game_to_snapshot(&game)).unwrap();
+        assert_eq!(
+            choice(&mut restored, "Ada"),
+            serde_json::json!({"targetTeam":"blue"})
+        );
+        let target = open_target_vote_for_reconnect("game", &restored, &restored.players[1])
+            .unwrap()
+            .target_vote
+            .unwrap();
+        assert!(target.candidates[0].selectable);
+        assert!(!target.candidates[1].selectable);
+        let vote = restored.flower_battle_votes.get_mut("red").unwrap();
+        assert_eq!(vote.votes.len(), 1);
+        assert_eq!(vote.offer_id, "offer");
+        assert_eq!(
+            vote.evaluate_at(vote.deadline_ms),
+            VotingResult::TargetSelected {
+                team_id: "blue".into(),
+                option_id: "acid_rain".into(),
+            }
+        );
+        assert!(matches!(
+            vote.evaluate_at(vote.deadline_ms),
+            VotingResult::AlreadyResolved(_)
+        ));
     }
 
     /// A child who reloads during a Flower Battle vote gets the offer of their

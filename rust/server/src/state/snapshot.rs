@@ -43,14 +43,24 @@ use tracing::{info, warn};
 // v17: Persist missed scored questions. Older snapshots have no missed counter.
 // v18: Persist pauses, starting teams, display pairings and the host's display mute setting.
 // Earlier servers would automatically advance a paused round.
+// Optional vote data and leaderboardLeft are additive. Older v18 readers ignore them.
 const SNAPSHOT_VERSION: u32 = 18;
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct SavedFlowerVotes {
+    flower_battle_votes:
+        std::collections::HashMap<String, razzoozle_engine::flower_battle::VoteState>,
+    flower_battle_previous_attacker: std::collections::HashMap<String, Option<String>>,
+    flower_battle_votes_at_ms: Option<i64>,
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SavedPause {
     status: GameStatus,
-    #[serde(default)]
-    reading_left: Option<Duration>,
+    #[serde(default, rename = "readingLeft", alias = "leaderboardLeft")]
+    remaining: Option<Duration>,
 }
 
 impl SavedPause {
@@ -282,10 +292,27 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         snapshot["consoleDetachedAtMs"] = detached_at_ms.into();
     }
     // Set these separately: the json! literal above is at the macro recursion limit.
-    if let Some((status, reading_left)) = &game.paused_state {
+    if !game.flower_battle_votes.is_empty() {
+        // Keep expired ballots too: the next reveal still has to count them.
+        snapshot["flowerBattleVotes"] = serde_json::json!(game.flower_battle_votes);
+        snapshot["flowerBattleVotesAtMs"] = game
+            .paused_at_ms
+            .unwrap_or_else(|| crate::state::get_now_ms() as i64)
+            .into();
+    }
+    if !game.flower_battle_previous_attacker.is_empty() {
+        snapshot["flowerBattlePreviousAttacker"] =
+            serde_json::json!(game.flower_battle_previous_attacker);
+    }
+    if let Some((status, remaining)) = &game.paused_state {
+        let timer = if matches!(status, GameStatus::ShowLeaderboard(_)) {
+            "leaderboardLeft"
+        } else {
+            "readingLeft"
+        };
         snapshot["pausedState"] = serde_json::json!({
             "status": status,
-            "readingLeft": reading_left,
+            (timer): remaining,
         });
         if game.engine.phase == GamePhase::ShowResult {
             snapshot["pausedPlayerResults"] = serde_json::json!(game.last_show_result_data);
@@ -1029,12 +1056,13 @@ fn game_from_snapshot_with_version(
             uuid::Uuid::new_v4().to_string()
         });
 
+    let votes = SavedFlowerVotes::deserialize(snap).unwrap_or_default();
     let paused_state = SavedPause::from_snapshot(snap).map(|(phase, pause)| {
         engine.phase = phase;
         if let GameStatus::ShowQuestion(data) = &pause.status {
             engine.current_display_order = data.display_order.clone();
         }
-        (pause.status, pause.reading_left)
+        (pause.status, pause.remaining)
     });
     let player_cap_value = selected_modes.participant_cap.map(|u| u as usize);
     let mut game = Game {
@@ -1072,8 +1100,9 @@ fn game_from_snapshot_with_version(
         auto_mode,
         cooldown_abort: None,
         paused: paused_state.is_some(),
+        paused_at_ms: paused_state.as_ref().map(|_| now as i64),
         paused_state,
-        paused_at_ms: None,
+        leaderboard_deadline: None,
         last_manager_status: None,
         last_display_status: None,
         terminal_view: snap
@@ -1105,9 +1134,8 @@ fn game_from_snapshot_with_version(
         shuffled_items: None,
         selected_modes,
         player_cap: player_cap_value,
-        // WP #931: vote maps are process-local only — never restored from snapshot.
-        flower_battle_votes: std::collections::HashMap::new(),
-        flower_battle_previous_attacker: std::collections::HashMap::new(),
+        flower_battle_votes: votes.flower_battle_votes,
+        flower_battle_previous_attacker: votes.flower_battle_previous_attacker,
         // WP #932: activeEffects roundtrip (v5); missing key → empty (v1–v4).
         flower_battle_effects: active_effects_from_json(snap.get("activeEffects")),
         // WP #933: offers/sun/winners (v6); missing → empty (v1–v5).
@@ -1231,6 +1259,9 @@ fn game_from_snapshot_with_version(
         }
     }
 
+    if let Some(frozen_at) = votes.flower_battle_votes_at_ms {
+        game.resume_flower_votes(frozen_at, now as i64);
+    }
     if game.paused
         && matches!(
             game.engine.phase,

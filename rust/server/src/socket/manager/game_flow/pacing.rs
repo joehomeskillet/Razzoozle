@@ -282,13 +282,17 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                 }
 
                 let status = game.last_manager_game_status();
-                let reading_left = match (game.engine.phase, &status) {
+                let remaining = match (game.engine.phase, &status) {
                     (GamePhase::ShowQuestion, Some(GameStatus::ShowQuestion(_))) => {
                         game.deadline_instant.take().map(|deadline| {
                             deadline.saturating_duration_since(Instant::now())
                         })
                     }
-                    (GamePhase::ShowLeaderboard, Some(GameStatus::ShowLeaderboard(_))) => None,
+                    (GamePhase::ShowLeaderboard, Some(GameStatus::ShowLeaderboard(_))) => {
+                        game.leaderboard_deadline.take().map(|deadline| {
+                            deadline.saturating_duration_since(Instant::now())
+                        })
+                    }
                     (GamePhase::ShowResult, Some(GameStatus::ShowResponses(_)))
                         if game.selected_modes.experience_mode.is_some_and(|mode| mode != ExperienceMode::Classic) => None,
                     _ => {
@@ -302,7 +306,7 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                 game.paused = true;
                 // Wake the running wait, so that it stops its deadline.
                 game.pause_resume.notify_waiters();
-                game.paused_state = status.map(|status| (status, reading_left));
+                game.paused_state = status.map(|status| (status, remaining));
                 game.paused_at_ms = Some(now_ms());
 
                 info!(
@@ -469,36 +473,23 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                         return Err(Refusal::Outdated);
                     }
 
-                    let Some((mut status, reading_left)) = game.paused_state.take() else {
+                    let Some((mut status, remaining)) = game.paused_state.take() else {
                         return Err(Refusal::Outdated);
                     };
                     if let Some(paused_at) = game.paused_at_ms.take() {
-                        let elapsed = now_ms().saturating_sub(paused_at).max(0);
-                        let game = &mut *game;
-                        for vote in game.flower_battle_votes.values_mut() {
-                            if vote.deadline_ms > paused_at {
-                                vote.deadline_ms = vote.deadline_ms.saturating_add(elapsed);
-                            }
-                        }
-                        for ((_, team_id, _), offer) in &mut game.flower_battle_offers {
-                            if let Some(vote) = game.flower_battle_votes.get(team_id) {
-                                if vote.kind == razzoozle_engine::flower_battle::VoteKind::Powerup
-                                    && vote.offer_id == offer.id
-                                {
-                                    offer.expires_at = vote.deadline_ms;
-                                }
-                            }
-                        }
+                        game.resume_flower_votes(paused_at, now_ms());
                     }
                     match &mut status {
                         GameStatus::ShowQuestion(data) => {
-                            let remaining = reading_left.unwrap_or_default();
+                            let remaining = remaining.unwrap_or_default();
                             game.deadline_instant = Some(Instant::now() + remaining);
                             data.cooldown = remaining.as_nanos().div_ceil(1_000_000_000) as i32;
                             broadcast_status_locked(&ctx.io, &mut game, &game_id, &status, &[]);
                         }
                         GameStatus::ShowLeaderboard(data) => {
-                            data.auto_advance_ms = None;
+                            let left = remaining.filter(|_| game.auto_mode);
+                            game.leaderboard_deadline = left.and_then(|time| Instant::now().checked_add(time));
+                            data.auto_advance_ms = left.and_then(|time| i32::try_from(time.as_millis()).ok());
                             send_locked_status_to_manager(&ctx.io, &mut game, &game_id, &status);
                         }
                         GameStatus::ShowResponses(_) => {
@@ -1500,6 +1491,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn restart_keeps_the_remaining_auto_leaderboard_time() {
+        let mut round = running_round().await;
+        round.show_team_leaderboard().await;
+        round.set_auto("SHOW_LEADERBOARD", true).await;
+        tokio::time::pause();
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        tokio::time::resume();
+        assert_eq!(
+            round
+                .click(constants::manager::PAUSE_GAME, "SHOW_LEADERBOARD")
+                .await,
+            true
+        );
+        round.restart().await;
+        round.reconnect("PAUSED", false).await;
+        let resumed = round.resume("SHOW_LEADERBOARD").await;
+        let left = resumed["data"]["autoAdvanceMs"].as_i64().unwrap_or(-1);
+        assert!((1500..=2100).contains(&left), "{left} ms left");
+        tokio::time::pause();
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        assert_eq!(
+            round.game_ref.lock().unwrap().engine.current_question_index,
+            0
+        );
+        tokio::time::sleep(Duration::from_millis(1000)).await;
+        assert_eq!(
+            round.game_ref.lock().unwrap().engine.current_question_index,
+            1
+        );
+    }
+
+    #[tokio::test]
     async fn fa4_expired_auto_dwell_respects_manual_mode_after_resume() {
         let mut round = running_round().await;
         round.set_auto("SELECT_ANSWER", true).await;
@@ -1589,6 +1612,31 @@ mod tests {
             game.upgrade().is_none(),
             "an auto task still holds the removed game"
         );
+    }
+
+    #[tokio::test]
+    async fn restart_keeps_an_open_powerup_visible_until_its_deadline() {
+        use razzoozle_engine::flower_battle::VoteState;
+
+        let mut round = start_round(Some(ExperienceMode::FlowerBattle), 0).await;
+        round.reveal().await;
+        round.game_ref.lock().unwrap().flower_battle_votes.insert(
+            "red".into(),
+            VoteState::new_powerup(now_ms() + 5000, 1, vec!["sunbeam".into()], "red"),
+        );
+        round.restart().await;
+        tokio::time::pause();
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        // SHOW_QUESTION clears the vote dialog on all devices.
+        assert!(!shows(Status::SelectAnswer)(
+            &round.game_ref.lock().unwrap()
+        ));
+        assert!(!shows(Status::ShowQuestion)(
+            &round.game_ref.lock().unwrap()
+        ));
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let game = round.game_ref.lock().unwrap();
+        assert!(shows(Status::ShowQuestion)(&game) || shows(Status::SelectAnswer)(&game));
     }
 
     #[tokio::test]

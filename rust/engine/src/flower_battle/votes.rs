@@ -8,6 +8,7 @@
 //! - Late votes after `deadline_ms` ignored; second vote = upsert.
 //! - Evaluation is tick-driven (`evaluate_at`); no timer threads here (#933).
 
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::hash::Hash;
 
@@ -37,7 +38,7 @@ pub type TeamId = String;
 // ---------------------------------------------------------------------------
 
 /// What a player is voting for in the active session.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum VoteChoice {
     /// Index into the active offer's option list.
     PowerupOption(usize),
@@ -45,8 +46,9 @@ pub enum VoteChoice {
     TargetTeam(TeamId),
 }
 
-/// Active vote session (in-memory only — never snapshotted).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Active vote session. The server rebases the deadline when restoring a snapshot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VoteState {
     pub kind: VoteKind,
     pub votes: HashMap<PlayerId, VoteChoice>,
@@ -68,13 +70,13 @@ pub struct VoteState {
     cached_result: Option<VotingResult>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum VoteKind {
     Powerup,
     Target,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum VotingResult {
     /// Deadline not reached yet.
     Pending,
