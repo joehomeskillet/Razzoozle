@@ -304,7 +304,7 @@ const Room = ({ data, controls = true }: Props) => {
       <motion.div
         key={player.id}
         className={clsx("min-w-0", floating && "max-lg:transform-none! lg:absolute lg:w-max lg:max-w-36")}
-        // The top inset clears half a card plus the 9px upward bob.
+        // The top inset clears half a card.
         style={
           sideColumns
             ? sideCell(place)
@@ -318,12 +318,9 @@ const Room = ({ data, controls = true }: Props) => {
         transition={reveal.tween()}
       >
         <div
-          // Players beyond the floating places stay still.
-          className={floating && place < LOBBY_SLOTS.length ? "lobby-bob" : undefined}
           data-testid={`roster-card-${player.id}`}
           data-username={player.username}
           data-side={sideColumns ? (place % 2 === 0 ? "left" : "right") : undefined}
-          style={{ animationDelay: `${(place % 7) * -0.7}s` }}
         >
           {controls ? (
             <button
