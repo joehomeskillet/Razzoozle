@@ -20,6 +20,7 @@ import { tokensMatchSentence } from "@razzoozle/web/features/quizz/wortartenToke
 import {
   createTemplate,
   formatTemplateApiError,
+  TemplateApiError,
   updateTemplate,
   type TemplateMeta,
 } from "@razzoozle/web/lib/templatesApi"
@@ -88,6 +89,8 @@ const editorField = (question: Question, { path, message }: FieldError, compacte
   if ((question.type as string) === "vokabelliste") {
     return { path: ["vokabel"], message: "quizz:vokabel.createFirst" }
   }
+  // Not chosen yet, as in a pair that took over its options.
+  if (message === "errors:quizz.slotCorrectIndex") return { path, message: "errors:quizz.noSolution" }
   if (!path.length) {
     path.push(({
       "errors:quizz.sliderMissing": question.min == null ? "min" : question.max == null ? "max" : "correct",
@@ -144,6 +147,7 @@ export const validateEditorQuiz = <T extends Question>(
 export interface UnconfirmedCreate {
   requestId: string
   snapshot: string
+  questionIds?: readonly string[]
 }
 
 export const EditorFeedbackContext = createContext<{
@@ -167,6 +171,7 @@ interface SaveRequest {
   requestId: string
   subject: string
   snapshot: string
+  questionIds?: readonly string[]
   timer?: number
   send: () => void
   proceed?: () => void
@@ -272,7 +277,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     }
     clearDraft(true)
     savedSubject.current = request.subject
-    markSaved({ id: data?.id, updatedAt: data?.updatedAt, snapshot: request.snapshot })
+    markSaved({ id: data?.id, updatedAt: data?.updatedAt, snapshot: request.snapshot, questionIds: request.questionIds })
     toast.success(t({
       template: "manager:templates.saved",
       create: "quizz:quizzSaved",
@@ -376,6 +381,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       resumed ? JSON.parse(resumed.snapshot) : { subject, themeId, questions }
     const { result, completed, errors } = validateEditorQuiz(clicked, !!resumed)
     const snapshot = resumed?.snapshot ?? createSnapshot(completed)
+    const questionIds = resumed ? resumed.questionIds : completed.map(({ id }) => id)
     const issues = new Map<QuestionWithId, EditorFieldIssue>()
     const translate = (message: string, label?: string) =>
       t(i18n.exists(message) ? message : "quizz:editor.invalidField", { label })
@@ -418,6 +424,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       requestId,
       subject: clicked.subject,
       snapshot,
+      questionIds,
       proceed,
       testTab,
       makeTemplate: dialog === "template",
@@ -428,8 +435,12 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
             name: clicked.subject, category, description, tags, questions: result.data.questions,
           })
             .then(() => completeSave(request))
-            .catch(() => {
-              if (pending.current === request) failSave("manager:templates.saveError")
+            .catch((error: unknown) => {
+              if (pending.current === request) {
+                failSave(error instanceof TemplateApiError && error.key === QUIZ_CONFLICT
+                  ? QUIZ_CONFLICT
+                  : "manager:templates.saveError")
+              }
             })
         } else if (updating) {
           const update = {
@@ -441,7 +452,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
         } else {
           request.acceptLegacyCreateReply = unconfirmedCreate.current?.requestId !== requestId
           if (request.acceptLegacyCreateReply) {
-            unconfirmedCreate.current = { requestId, snapshot }
+            unconfirmedCreate.current = { requestId, snapshot, questionIds }
             latestPersistDraft.current()
           }
           socket.emit(EVENTS.QUIZZ.SAVE, payload)
@@ -536,7 +547,9 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
   const leaveOpen = blocker.status === "blocked" && !pending.current?.proceed
   const dialogOpen = leaveOpen || dialog !== null
   const [dialogTitle, dialogDescription] = {
-    conflict: ["quizz:editor.conflictTitle", "quizz:editor.conflictDescription"],
+    conflict: templateMode
+      ? ["manager:templates.conflictTitle", "manager:templates.conflictDescription"]
+      : ["quizz:editor.conflictTitle", "quizz:editor.conflictDescription"],
     deleted: ["quizz:editor.deletedTitle", "quizz:editor.deletedDescription"],
     test: ["manager:editor.leaveTitle", "quizz:editor.testDirty"],
     template: ["manager:editor.leaveTitle", "quizz:editor.templateDirty"],
@@ -708,9 +721,11 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
                   }}>
                     {t("quizz:editor.reload")}
                   </Button>
-                  <Button variant="danger" disabled={saveDisabled} onClick={() => handleSave(undefined, "overwrite")}>
-                    {t("quizz:editor.overwrite")}
-                  </Button>
+                  {!templateMode && (
+                    <Button variant="danger" disabled={saveDisabled} onClick={() => handleSave(undefined, "overwrite")}>
+                      {t("quizz:editor.overwrite")}
+                    </Button>
+                  )}
                 </>
               ) : dialog === "deleted" ? (
                 <Button disabled={saveDisabled} onClick={() => handleSave(undefined, "asNew")}>

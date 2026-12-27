@@ -76,6 +76,7 @@ const ConfigManageQuizz = () => {
   const { labels } = useLabelManager()
   const [activeFilterId, setActiveFilterId] = useState<number | null>(null)
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
+  const [templateListVersion, setTemplateListVersion] = useState(0)
   const [templateMetaOpen, setTemplateMetaOpen] = useState(false)
   const [selectedTemplate, setSelectedTemplate] = useState<
     TemplateMeta | undefined
@@ -125,6 +126,7 @@ const ConfigManageQuizz = () => {
   const handleTemplateMetaSaved = () => {
     setTemplateMetaOpen(false)
     setSelectedTemplate(undefined)
+    setTemplateListVersion((version) => version + 1)
   }
 
   return (
@@ -346,6 +348,7 @@ const ConfigManageQuizz = () => {
 
       <TemplatePickerDialog
         open={templatePickerOpen}
+        reloadVersion={templateListVersion}
         onOpenChange={setTemplatePickerOpen}
         onRename={(template) => {
           setSelectedTemplate(template)

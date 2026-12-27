@@ -1,7 +1,7 @@
 //! accum.rs — whole-game accumulators for achievements + recap.
 //! Mirrors Node round-manager/snapshot.ts:24-49 (GameCounter/RecapStat/QuestionStat).
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct GameCounter {
     pub answered: i32,
     pub correct: i32,

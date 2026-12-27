@@ -7,7 +7,7 @@ import {
   resolveDisplay,
   type QuestionTypeDisplay,
 } from "@razzoozle/web/features/game/components/displays/questionTypeDisplays"
-import { STAGE_TITLE, answerLabel } from "@razzoozle/web/features/game/utils/answers"
+import { STAGE_TITLE, answerLabel, stageQuestionSize } from "@razzoozle/web/features/game/utils/answers"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import type { QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
@@ -89,7 +89,7 @@ const Responses = ({
       data-testid="responses-view"
       className="flex h-full flex-1 flex-col justify-between"
     >
-      <div className="mx-auto inline-flex h-full w-full max-w-7xl flex-1 flex-col items-center justify-center gap-5 lg:max-w-[85vw]">
+      <div className={`mx-auto inline-flex h-full w-full max-w-7xl flex-1 flex-col items-center justify-center gap-5 lg:max-w-[85vw] ${stageQuestionSize(question)}`}>
         <h2 className={`min-w-0 ${STAGE_TITLE}`}>
           <Markdown>{question}</Markdown>
         </h2>

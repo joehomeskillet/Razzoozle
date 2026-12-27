@@ -453,6 +453,7 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
             &game.engine.last_round_rank_before,
             first_correct_id_for_manager,
             has_prior_round_for_manager,
+            razzoozle_engine::state::is_scored_question(question),
         )
     };
     let round_recap_opt_for_manager = if round_recap_for_manager.is_empty() {
@@ -733,6 +734,7 @@ pub async fn perform_reveal_and_broadcast(
                     &game.engine.last_round_rank_before,
                     first_correct_id,
                     has_prior_round,
+                    razzoozle_engine::state::is_scored_question(&question),
                 )
             };
             let round_recap_opt = (!round_recap.is_empty()).then_some(round_recap);
@@ -916,6 +918,129 @@ mod tests {
         )
         .unwrap();
         game
+    }
+
+    #[tokio::test]
+    async fn reveal_counts_wrong_answers_only_for_scored_questions() {
+        for (kind, scored) in [("poll", false), ("confidence", false), ("choice", true)] {
+            let quiz = serde_json::json!({
+                "subject": "Recap",
+                "questions": [{
+                    "question": "Choose",
+                    "type": kind,
+                    "answers": ["A", "B"],
+                    "solutions": [1],
+                    "time": 20,
+                    "cooldown": 5
+                }]
+            });
+            let mut game = game_with_quiz(&quiz.to_string());
+            game.selected_modes.round_recap = Some(true);
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            game.engine
+                .record_answer("client-1", Some(0), None, None)
+                .unwrap();
+
+            let game_ref = std::sync::Arc::new(std::sync::Mutex::new(game));
+            let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+            io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+            perform_reveal_and_broadcast(game_ref.clone(), "game-rh".into(), io, false).await;
+
+            let game = game_ref.lock().unwrap();
+            let GameStatus::ShowResponses(manager) = build_manager_show_responses(&game) else {
+                panic!("expected ShowResponses");
+            };
+            for awards in [&game.temp_round_recap, &manager.round_recap] {
+                let awards = awards.as_deref().unwrap_or_default();
+                assert_eq!(
+                    awards
+                        .iter()
+                        .any(|award| award.key
+                            == razzoozle_protocol::status::RoundRecapKey::MostWrong),
+                    scored,
+                    "{kind}: {awards:?}"
+                );
+                assert!(awards
+                    .iter()
+                    .any(|award| award.key
+                        == razzoozle_protocol::status::RoundRecapKey::SlowestPlayer));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn reveal_sends_the_actual_first_correct_bonus() {
+        let mut game = game_with_quiz(
+            r#"{"subject":"Bonus","questions":[{"question":"Estimate","type":"slider","min":0,"max":100,"correct":50,"step":5,"time":20,"cooldown":5}]}"#,
+        );
+        game.add_player("other-socket".into(), "client-2".into(), "Bob".into(), None)
+            .unwrap();
+        game.engine.set_scoring_mode(ScoringMode::Accuracy);
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        for client in ["client-1", "client-2"] {
+            game.engine
+                .record_answer(client, Some(55), None, None)
+                .unwrap();
+        }
+
+        let game_ref = std::sync::Arc::new(std::sync::Mutex::new(game));
+        let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+        perform_reveal_and_broadcast(game_ref.clone(), "game-rh".into(), io, false).await;
+
+        let game = game_ref.lock().unwrap();
+        let first = serde_json::to_value(&game.last_show_result_data["player-socket"]).unwrap();
+        let other = serde_json::to_value(&game.last_show_result_data["other-socket"]).unwrap();
+        assert_eq!(first["points"], 1045);
+        assert_eq!(other["points"], 950);
+        assert_eq!(first["firstCorrectBonus"], 95);
+        assert!(other.get("firstCorrectBonus").is_none());
+    }
+
+    #[test]
+    fn saved_result_matches_same_name_players_after_reconnect_and_snapshot() {
+        let mut game = game_with_quiz(
+            r#"{"subject":"Scores","questions":[{"question":"1+1","type":"choice","answers":["2","3"],"solutions":[0],"time":20,"cooldown":5}]}"#,
+        );
+        game.add_player(
+            "other-socket".into(),
+            "client-2".into(),
+            "Alice".into(),
+            None,
+        )
+        .unwrap();
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("client-1", Some(1), None, None)
+            .unwrap();
+        game.engine
+            .record_answer("client-2", Some(0), None, None)
+            .unwrap();
+        game.engine.reveal(ScoringMode::Accuracy).unwrap();
+        game.players[1].identifier_hash = Some("2".into());
+        game.players[1].connected = false;
+        game.resume_student_slot(2, "new-client", "new-socket")
+            .unwrap();
+
+        let snapshot = crate::state::snapshot::game_to_snapshot(&game);
+        let restored = crate::state::snapshot::game_from_snapshot(&snapshot).unwrap();
+        let saved = super::super::lifecycle::PendingGameResult::from_game(&restored, None);
+        let saved = serde_json::to_value(saved).unwrap();
+        let answers = &saved["questions"][0]["playerAnswers"];
+        let players = &saved["players"];
+        assert_eq!(players[0]["points"], 1100);
+        assert_eq!(players[1]["points"], 0);
+        assert!(players[0]["playerId"].is_string());
+        assert_ne!(players[0]["playerId"], players[1]["playerId"]);
+        assert_ne!(players[0]["playerId"], "new-client");
+        assert_eq!(players[0]["playerId"], answers[1]["playerId"]);
+        assert_eq!(players[1]["playerId"], answers[0]["playerId"]);
     }
 
     #[tokio::test]

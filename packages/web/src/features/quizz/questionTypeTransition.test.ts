@@ -4,6 +4,7 @@ import {
   BOOLEAN_LOCALE_LABELS,
   buildTypePatch,
   getClearedNonEmptyFields,
+  isBlankQuestion,
   projectQuestionForMerge,
   projectQuestionForSave,
 } from "./questionTypeTransition"
@@ -251,7 +252,8 @@ describe("buildTypePatch", () => {
     const patch = buildTypePatch(current, "mathematik")
 
     expect(patch.type).toBe("mathematik")
-    expect(patch.correct).toBe(0)
+    // No default: a forgotten solution must not count as 0.
+    expect(patch.correct).toBeUndefined()
     expect(patch.tolerance).toBe(0.1)
     expect(patch.decimals).toBe(2)
     // ORPHANED-FIELD: uses individual clears, not SLIDER_CLEAR
@@ -731,6 +733,24 @@ describe("getClearedNonEmptyFields", () => {
     expect(getClearedNonEmptyFields(current, patch)).toContain("hotspots")
   })
 
+describe("isBlankQuestion", () => {
+  const slider = { type: "slider", question: "", min: 0, max: 100, correct: 50, step: 1 } as const
+
+  it.each([
+    [{ question: "", answers: ["", "", "", ""], solutions: [] }, true],
+    [slider, true],
+    [{ type: "boolean", question: " ", answers: ["Wahr", "Falsch"], solutions: [] }, true],
+    [{ type: "boolean", question: "", answers: ["Wahr", "Falsch"], solutions: [1] }, false],
+    [{ ...slider, question: "Wie viele?" }, false],
+    [{ ...slider, max: 20 }, false],
+    [{ question: "", answers: ["Bern", ""], solutions: [] }, false],
+    [{ question: "", media: { type: "image", url: "/media/a.webp" } }, false],
+    [{ type: "sentence-builder", question: "", chunks: ["", ""], sentenceDraft: "Der Hund" }, false],
+  ] as const)("knows whether anything was entered (%#)", (question, blank) => {
+    expect(isBlankQuestion(question as unknown as Question, { booleanAnswers: ["Wahr", "Falsch"] })).toBe(blank)
+  })
+})
+
 describe("save projection and fresh questions", () => {
   it.each([
     { solutions: [1, 0], saved: [0] },
@@ -905,3 +925,16 @@ describe("boolean solution mapping in singleSolution", () => {
     ).toEqual([1])
   })
 })
+
+it.each(Object.entries({ quizzDe, quizzEn, quizzEs, quizzFr, quizzIt, quizzZh }))(
+  "describes types without technical terms or a contradiction (%s)",
+  (_locale, { type, noAnswers }) => {
+    const technical = /→|bulk|dropdown|en masa|desplegable|en masse|via listes|in blocco|tendina|批量|下拉/i
+    expect(type.vokabellisteDesc).not.toMatch(technical)
+    expect(type.matchingDesc).not.toMatch(technical)
+    // The solution field stands right below, so these two do need an answer.
+    const [noneNeeded] = noAnswers.confidence.split(/[.。]/)
+    expect(noAnswers.mathematik).not.toContain(noneNeeded)
+    expect(noAnswers.slider).not.toContain(noneNeeded)
+  },
+)

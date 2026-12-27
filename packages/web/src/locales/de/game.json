@@ -63,7 +63,7 @@
   "pollNoVote": "Keine Stimme abgegeben",
   "streak": {
     "bonus": "Bonus ×2",
-    "firstCorrect": "Schnellste +100",
+    "firstCorrect": "Schnellste",
     "streakTitle": "Serie",
     "streakValue": "+{{percent}} %"
   },
@@ -1101,6 +1101,7 @@
   "finalResults": {
     "pyramidRanking": "Für den Rang zählen alle Punkte des Teams. Für die Stufe zählt der Durchschnitt pro Kind. Wetten und Gegenstände können die Stufe ändern.",
     "flowerRanking": "Erreichen mehrere Teams Stufe 10, gewinnt das Team mit den meisten Quizpunkten.",
+    "flowerNoWinner": "Kein Team hat Stufe 10 erreicht. Darum zählen die Quizpunkte.",
     "yourRank": "Deine Platzierung",
     "standings": "Endergebnisse",
     "showStandings": "Rangliste anzeigen",

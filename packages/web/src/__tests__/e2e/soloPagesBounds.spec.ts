@@ -358,7 +358,8 @@ for (const mode of ["solo", "practice"]) {
     await expect(answer).toBeDisabled()
     await expect(page.getByTestId("solo-score-toast")).toBeHidden()
     await expect(page.getByRole("button", { name: game.solo.finish })).toBeHidden()
-    const progress = await page.evaluate(() => JSON.parse(sessionStorage.getItem("razzoozle_solo_progress")!))
+    const key = mode === "practice" ? "razzoozle_solo_progress:practice" : "razzoozle_solo_progress"
+    const progress = await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)!), key)
     expect(progress).toMatchObject({ currentIndex: 1, answers: [{ correct: true }], totalPoints: 100, streak: 1 })
   })
 
@@ -882,6 +883,35 @@ async function renderPage(page: Page, path: string, colorPrimary?: string, langu
   await page.evaluate(args => (window as unknown as { renderPage: (args: unknown) => Promise<void> }).renderPage(args), { path, subject, colorPrimary, language, liveRole })
 }
 
+test("an assignment shows a slider out of sight before it is sent", async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 })
+  await open(page, assignmentPath)
+  await page.route(`**${assignmentApi}/attempt`, route => route.fulfill({ json: {
+    ...examples.attempt.success[0].body,
+    questions: [{ ...choice, type: "slider", question: longQuestion, min: 0, max: 3000, step: 1, time: 60 }],
+  } }))
+  let answers = 0
+  await page.route(`**${assignmentApi}/answer`, route => {
+    answers += 1
+    return route.fulfill({ json: { questionIndex: 0, correct: true, points: 100, stored: false } })
+  })
+  await startAssignment(page)
+  const slider = page.getByTestId("solo-slider-input")
+  const submit = page.getByTestId("solo-slider-submit")
+  await expect(submit).toBeEnabled()
+  await expect(slider).not.toBeInViewport({ ratio: 1 })
+  const tap = async () => {
+    const at = (await submit.boundingBox())!
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
+  }
+  await tap()
+  await expect(slider).toBeInViewport({ ratio: 1 })
+  await page.waitForTimeout(100)
+  expect(answers).toBe(0)
+  await tap()
+  await expect.poll(() => answers).toBe(1)
+})
+
 test.describe("recap layout", () => {
   for (const [width, height] of [[667, 375], [667, 331], [640, 300]]) {
     test(`shared awards stay reachable by scrolling at ${width}x${height}`, async ({ page }) => {
@@ -1022,6 +1052,56 @@ async function checkTitle(page: Page) {
   expect(bounds.left).toBeGreaterThanOrEqual(-1)
   expect(bounds.right).toBeGreaterThanOrEqual(-1)
   expect(bounds.overflow).toBe(0)
+}
+
+const copies = { de: game, en: englishGame, es: spanishGame, fr: frenchGame, it: italianGame, zh: chineseGame }
+const fiveLines = "Warum schwimmt ein grosses Schiff aus Stahl auf dem Wasser, obwohl eine kleine Münze aus Stahl sofort untergeht?"
+
+for (const [width, height] of [[320, 568], [568, 320], [667, 331], [844, 340], [844, 390]]) {
+  const upright = width < height
+  const size = `${width}x${height}`
+  for (const mode of ["solo", "practice"]) {
+    test(`${mode} shows question, answers and verdict at ${size} in all six languages`, async ({ page }) => {
+      test.setTimeout(120_000)
+      await page.setViewportSize({ width, height })
+      for (const [language, copy] of Object.entries(copies)) {
+        await open(page, "/404")
+        await page.route("**/api/quizz/small/solo", route => route.fulfill({ json: { subject: "Schule", questions: [{
+          type: "choice", question: upright ? fiveLines : "Wie viele Äpfel bekommt jede Freundin?", answers: ["1", "2", "3", "4"], time: 60, cooldown: 0,
+        }] } }))
+        await page.route("**/api/quizz/small/check-answer", route => route.fulfill({ json: { correct: false, points: 0, correctAnswer: "2" } }))
+        // Each language starts a new run instead of resuming the last one.
+        await page.evaluate(() => sessionStorage.clear())
+        await page.reload()
+        await renderPage(page, `/quizz/small/${mode}`, undefined, language)
+        await page.getByRole("textbox").fill("Lena")
+        await page.getByRole("button", { name: copy.startGame }).click()
+        const tiles = page.locator('[data-testid^="solo-choice-tile-"] > button')
+        await expect(tiles).toHaveCount(4)
+        const heading = page.getByTestId("question-text")
+        await expect(heading.locator("xpath=ancestor::*[contains(@style, 'opacity')][1]")).toHaveCSS("opacity", "1")
+        await shoot(page, `j4-${mode}-${language}`)
+        await checkVisible(heading)
+        // The practice notice takes the height of the last row away from a phone held sideways.
+        for (const tile of (await tiles.all()).slice(0, mode === "solo" || upright ? 4 : 2)) await checkVisible(tile)
+
+        await tiles.first().click()
+        const card = page.getByTestId("solo-solution")
+        await expect(card).toContainText("2")
+        if (mode === "practice") continue
+        const toast = page.getByTestId("solo-score-toast")
+        await expect(toast).toContainText(copy.wrong)
+        await expect(toast.locator("..")).toHaveCSS("opacity", "1")
+        await shoot(page, `j4-urteil-${language}`)
+        const { x, y, width: wide, height: high } = (await toast.boundingBox())!
+        for (const part of [page.getByText("1 / 1", { exact: true }), page.getByText(copy.badge.solo, { exact: true }), card.locator(":scope > div")]) {
+          await checkVisible(part)
+          const other = (await part.boundingBox())!
+          expect(other.x >= x + wide || other.x + other.width <= x || other.y >= y + high || other.y + other.height <= y).toBe(true)
+        }
+      }
+    })
+  }
 }
 
 async function checkMargins(card: Locator) {
@@ -1191,7 +1271,7 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         probe.remove()
         return matches
       })).toBe(true)
-      for (const q of study) {
+      for (const [index, q] of study.entries()) {
         await expect(page.getByTestId("study-question")).toHaveText(q.question)
         if (q.type === "drop-pin") {
           await expect(page.getByTestId("drop-pin-reveal-zone-0")).toBeVisible()
@@ -1202,7 +1282,13 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         if (q.type === "poll") await expect(page.getByTestId("study-correct")).toHaveCount(0)
         else await expect(page.getByTestId("study-correct")).toBeVisible()
         await shoot(page, "study-" + q.type)
-        if (q !== study.at(-1)) await page.getByTestId("study-next").click()
+        if (index < study.length - 1) {
+          const next = page.getByTestId("study-next")
+          await next.press("Enter")
+          await expect(page.getByTestId("study-question")).toHaveText(study[index + 1].question)
+          await expect(page.getByTestId("study-page")).toHaveJSProperty("scrollTop", 0)
+          await expect(next).toBeFocused()
+        }
       }
     })
 

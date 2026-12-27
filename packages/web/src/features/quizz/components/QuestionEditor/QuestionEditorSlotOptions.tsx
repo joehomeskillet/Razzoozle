@@ -1,5 +1,6 @@
 import Radio from "@razzoozle/web/components/Radio"
-import { useState } from "react"
+import { EditorFeedbackContext } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
+import { useContext, useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AddButton, EntryInput, insertAt, RemoveButton, UndoNotice, useRemoved } from "./editorParts"
 
@@ -30,6 +31,10 @@ export function QuestionEditorSlotOptions({
   const options = slot.options.length >= 2 ? slot.options : ["", ""]
   const [removed, setRemoved] = useRemoved<{ index: number; text: string; correct: boolean }>(options.length)
   const [chosenSince, setChosenSince] = useState(false)
+  const field = i18nPrefix === "matching" ? "leftItems" : "slots"
+  const { issue } = useContext(EditorFeedbackContext)
+  const unmarked = [field, groupIndex, "correctIndex"].every((part, i) => part === issue?.path[i])
+  const ruleId = useId()
 
   const setOption = (idx: number, value: string) => {
     const next = options.slice()
@@ -76,7 +81,9 @@ export function QuestionEditorSlotOptions({
           {t(`quizz:${i18nPrefix}.optionsLabel`, { index: groupIndex + 1 })}
         </span>
         {" · "}
-        {t("errors:quizz.noSolution")}
+        <span id={ruleId} className={unmarked ? "font-medium text-status-offline-text" : undefined}>
+          {t("errors:quizz.noSolution")}
+        </span>
       </p>
       {options.map((opt, idx) => (
         <div key={idx} className="flex items-start gap-2">
@@ -89,11 +96,13 @@ export function QuestionEditorSlotOptions({
                 onChange({ options, correctIndex: idx })
               }}
               aria-label={t(`quizz:${i18nPrefix}.correctOption`, { index: idx + 1 })}
+              // After a failed save, the rule above is the message of the first option.
+              data-field-message={idx === 0 ? ruleId : undefined}
               data-testid={`${testIdPrefix}-correct-${idx}`}
             />
           </label>
           <EntryInput
-            path={[i18nPrefix === "matching" ? "leftItems" : "slots", groupIndex, "options", idx]}
+            path={[field, groupIndex, "options", idx]}
             value={opt}
             onChange={(e) => setOption(idx, e.target.value)}
             placeholder={t(`quizz:${i18nPrefix}.optionPlaceholder`)}

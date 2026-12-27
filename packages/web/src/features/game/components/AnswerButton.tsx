@@ -127,7 +127,12 @@ const AnswerButton = ({
       {(correct !== undefined || reserveFeedback) && (
         <FeedbackIcon
           aria-hidden="true"
-          className={clsx("size-4 shrink-0 stroke-6 md:size-6 lg:size-10", correct === undefined && !selected && "invisible")}
+          className={clsx(
+            "size-4 shrink-0 stroke-6 md:size-6 lg:size-10",
+            // On the narrowest phones a column of its own would split short words. Below the shape it is free.
+            !compact && "max-[22.5rem]:absolute max-[22.5rem]:bottom-1 max-[22.5rem]:left-3.5",
+            correct === undefined && !selected && "invisible",
+          )}
         />
       )}
     </>

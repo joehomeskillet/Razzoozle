@@ -190,7 +190,7 @@ test.beforeAll(async () => {
             DISPLAY_REGISTER: [DisplayRoute, "/display/", "/display/"],
             STUDY: [StudyRoute, "/quizz/$id/study", "/quizz/quiz-1/study"],
           }
-          const stage = ({ status, data, manager, beamer, practice, canvas, overlay, presenterLayout, result }) => {
+          const stage = ({ status, data, manager, beamer, practice, canvas, overlay, presenterLayout, result, audience }) => {
             if (status === "HOVER") return createElement(HoverFixture, { name: data })
             if (routes[status]) {
               const [route, path, entry] = routes[status]
@@ -232,7 +232,7 @@ test.beforeAll(async () => {
             // The canvas and immersive layouts carry a scene that fills its box.
             const content = canvas || overlay
               ? createElement("div", { "data-testid": "scene", className: "absolute inset-0" })
-              : createElement(screens[status], { data, controls: !beamer })
+              : createElement(screens[status], { data, controls: !beamer, ...(audience && { audience }) })
             if (beamer) {
               return createElement(
                 "div",
@@ -318,6 +318,8 @@ interface Stage {
   /** Solo: the checked answer, with the result controls and the score toast. */
   result?: { correct: boolean; points: number; correctAnswer?: string }
   submittedChunks?: string[]
+  /** Result: the page of the child passes "player". */
+  audience?: "player"
   /** Flower Battle: the scene fills the stage behind the flow toolbar. */
   canvas?: boolean
   /** Immersive experience: floating toolbar over the scene. */
@@ -2757,6 +2759,298 @@ test("phone keeps the final stop beside the blank and covers the width below sub
   expect((await box(page.getByTestId("stage-action-row"))).width).toBe(PHONE.width)
 })
 
+// The answers as a child sees them on a small phone and on one held sideways.
+const SIDEWAYS = [{ width: 568, height: 320 }, { width: 667, height: 331 }, { width: 844, height: 340 }, { width: 844, height: 390 }]
+const SMALL_PHONE = { width: 320, height: 568 }
+const wordProblem = "Anna hat 24 Äpfel. Sie gibt Ben ein Drittel davon, isst selber zwei und verteilt den Rest gleichmässig an ihre sieben Freundinnen. Wie viele Äpfel bekommt jede Freundin?"
+
+/** Lines of a text that are clipped or covered. */
+const hiddenLines = (locator: Locator) => locator.evaluate((el) => {
+  const text = document.createRange()
+  text.selectNodeContents(el)
+  return [...text.getClientRects()]
+    .filter(({ left, top, right, bottom }) =>
+      !el.contains(document.elementFromPoint(left + 1, top + 1)) ||
+      !el.contains(document.elementFromPoint(right - 1, bottom - 1)))
+    .map(({ top }) => Math.round(top))
+})
+
+test.describe("answers on small phones and sideways", () => {
+  const openLocalised = (page: Page, viewport: Viewport, mode: (typeof MODES)[number], question: object, locale: string) =>
+    openStage(page, viewport, {
+      status: mode === "solo" ? "SOLO" : "SELECT_ANSWER",
+      data: { time: 30, totalPlayer: 30, ...question },
+      locale,
+    })
+  const boards = (mode: (typeof MODES)[number]) => {
+    const prefix = mode === "solo" ? "solo-" : ""
+    return {
+      tiles: (page: Page) => page.locator(mode === "solo" ? '[data-testid^="solo-choice-tile-"] > button' : '[data-testid^="answer-btn-"]'),
+      multiple: (page: Page) => page.locator(mode === "solo" ? '[data-testid^="solo-multiple-select-tile-"] > button' : '[data-testid^="answer-btn-"]'),
+      slider: (page: Page) => page.getByTestId(`${prefix}slider-input`),
+      text: (page: Page) => page.getByTestId(`${prefix}type-answer-input`),
+      select: (page: Page) => page.getByTestId(`${prefix}slot-select-0`),
+      card: (page: Page) => page.getByTestId(`${prefix}slot-board`),
+    }
+  }
+
+  for (const mode of MODES) {
+    const board = boards(mode)
+
+    for (const viewport of [SMALL_PHONE, { width: 360, height: 560 }, { width: 375, height: 548 }]) {
+      test(`a long ${mode} question without a picture is shown to its end at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+        await openBoard(page, viewport, mode, { ...choiceQuestion, question: wordProblem, answers: ["1", "2", "3", "4"] })
+        const heading = page.getByTestId("question-text")
+        await expect(heading).toHaveText(wordProblem)
+        await shoot(page, `j4/frage-${mode}-${viewport.width}x${viewport.height}`)
+        expect(await hiddenLines(heading)).toEqual([])
+        expect(await hiddenEdges(board.tiles(page))).toEqual([])
+      })
+    }
+
+    test(`a ${mode} question longer than a small phone scrolls with the answers and says so`, async ({ page }) => {
+      await openBoard(page, SMALL_PHONE, mode, { ...choiceQuestion, question: wordProblem.repeat(2) })
+      const heading = page.getByTestId("question-text")
+      await expect(page.getByTestId("stage-scroll-hint")).toBeVisible()
+      expect(await heading.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+      const last = board.tiles(page).last()
+      await last.scrollIntoViewIfNeeded()
+      await expect(page.getByTestId("stage-scroll-hint")).toBeHidden()
+      expect(await hiddenEdges(last)).toEqual([])
+    })
+
+    for (const viewport of SIDEWAYS) {
+      const size = `${viewport.width}x${viewport.height}`
+
+      test(`${mode} answers stand below a short question at ${size}`, async ({ page }) => {
+        const question = "Welcher Fluss fliesst durch Basel und mündet danach in die Nordsee?"
+        const answers = ["Rhein", "Donau", "Rhone", "Aare"]
+        const heading = page.getByTestId("question-text")
+        const inView = async (part: Locator) => {
+          expect(await hiddenEdges(part)).toEqual([])
+          expect(await scrollOffset(part.first())).toBe(0)
+        }
+
+        await openBoard(page, viewport, mode, { type: "choice", question, answers })
+        await expect(board.tiles(page)).toHaveCount(4)
+        await shoot(page, `j4/quer-auswahl-${mode}-${size}`)
+        await inView(heading)
+        await inView(board.tiles(page))
+        const clock = await box(page.getByRole("timer"))
+        const title = await box(heading)
+        expect(clock.x).toBeGreaterThanOrEqual(title.right)
+        for (const tile of await board.tiles(page).all()) expect((await box(tile)).height).toBeGreaterThanOrEqual(44)
+
+        await openBoard(page, viewport, mode, { type: "slider", question: "Wie lang ist der Rhein?", min: 0, max: 3000, step: 1, unit: "km" })
+        await expect(board.slider(page)).toBeVisible()
+        await shoot(page, `j4/quer-regler-${mode}-${size}`)
+        await inView(heading)
+        await inView(page.getByTestId("slider-value-display"))
+        await inView(board.slider(page))
+
+        await openBoard(page, viewport, mode, { type: "multiple-select", question, answers })
+        await expect(board.multiple(page)).toHaveCount(4)
+        await shoot(page, `j4/quer-mehrfach-${mode}-${size}`)
+        await inView(heading)
+        await inView(board.multiple(page).first())
+        await inView(board.multiple(page).nth(1))
+
+        await openBoard(page, viewport, mode, { type: "type-answer", question })
+        await expect(board.text(page)).toBeFocused()
+        await inView(heading)
+        await inView(board.text(page))
+        expect((await box(page.getByTestId("stage-action-row").getByRole("button"))).height).toBeGreaterThanOrEqual(44)
+      })
+    }
+
+    const rhine = { type: "slider", question: wordProblem.repeat(2), min: 0, max: 3000, step: 1, unit: "km" }
+    /** Answers that reached the server or, in solo, the check. */
+    const countAnswers = async (page: Page) => {
+      let checks = 0
+      await page.route(checkAnswerUrl, (route) => {
+        checks += 1
+        return route.fulfill({ json: { correct: true, points: 100 } })
+      })
+      return async () => mode === "solo" ? checks : (await sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).length
+    }
+
+    for (const viewport of [SMALL_PHONE, ...SIDEWAYS]) {
+      for (const input of ["touch", "keyboard"]) {
+        test(`a ${mode} slider out of sight is shown before it is sent by ${input} at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+          await openBoard(page, viewport, mode, rhine)
+          const answers = await countAnswers(page)
+          const slider = board.slider(page)
+          const submit = page.getByTestId("stage-action-row").getByRole("button")
+          await expect(submit).toBeEnabled()
+          expect(await hiddenEdges(slider)).not.toEqual([])
+
+          // A tap where the button is. `click()` would scroll first, which a finger does not.
+          const confirm = async () => {
+            const { x, right, y, bottom } = await box(submit)
+            return input === "touch" ? page.mouse.click((x + right) / 2, (y + bottom) / 2) : page.keyboard.press("Enter")
+          }
+          if (input === "keyboard") await submit.evaluate((el) => el.focus({ preventScroll: true }))
+          await confirm()
+          await shoot(page, `j4/regler-gezeigt-${mode}-${input}-${viewport.width}x${viewport.height}`)
+          expect(await hiddenEdges(slider)).toEqual([])
+          expect(await hiddenEdges(page.getByTestId("slider-value-display"))).toEqual([])
+          await page.waitForTimeout(100)
+          expect(await answers()).toBe(0)
+          await expect(submit).toBeEnabled()
+
+          await confirm()
+          await expect.poll(answers).toBe(1)
+        })
+      }
+    }
+
+    for (const height of [170, 200, 232]) {
+      test(`a ${mode} slider can be sent in a window ${height}px high`, async ({ page }) => {
+        await openBoard(page, { width: 568, height }, mode, rhine)
+        const answers = await countAnswers(page)
+        const submit = page.getByTestId("stage-action-row").getByRole("button")
+        await expect(submit).toBeEnabled()
+        await submit.click()
+        await page.waitForTimeout(100)
+        expect(await answers()).toBe(0)
+        await submit.click()
+        await expect.poll(answers).toBe(1)
+      })
+    }
+
+    for (const locale of Object.keys(gameLocales)) {
+      test(`${mode} answers fit a small phone upright and sideways in ${locale}`, async ({ page }) => {
+        for (const viewport of [SMALL_PHONE, SIDEWAYS[0]!]) {
+          const size = `${viewport.width}x${viewport.height}`
+          await openLocalised(page, viewport, mode, { type: "choice", question: "Welcher Fluss mündet in die Nordsee?", answers: ["Rhein", "Donau", "Rhone", "Aare"] }, locale)
+          await expect(board.tiles(page)).toHaveCount(4)
+          await shoot(page, `j4/auswahl-${mode}-${locale}-${size}`)
+          expect(await hiddenEdges(board.tiles(page))).toEqual([])
+          expect(await hiddenLines(page.getByTestId("question-text"))).toEqual([])
+          await openLocalised(page, viewport, mode, { type: "slider", question: "Wie lang ist der Rhein?", min: 0, max: 3000, step: 1 }, locale)
+          await expect(board.slider(page)).toBeVisible()
+          expect(await hiddenEdges(board.slider(page))).toEqual([])
+        }
+
+        // The longest option decides the natural width of the field.
+        const field = {
+          question: "Ergänze den Satz.", type: "fill-blank", segments: ["Die Pflanze macht Zucker mit ", "."],
+          slots: [{ options: ["Fotosynthese im grünen Blatt", "Atmung"] }], slotOptions: [["Fotosynthese im grünen Blatt", "Atmung"]],
+        }
+        await openLocalised(page, SMALL_PHONE, mode, field, locale)
+        await board.select(page).selectOption({ label: "Atmung" })
+        await shoot(page, `j4/luecke-${mode}-${locale}-320x568`)
+        const card = await box(board.card(page))
+        expect((await box(board.select(page))).right).toBeLessThanOrEqual(card.right)
+        const stop = await box(page.getByText(".", { exact: true }))
+        expect(stop.right).toBeLessThanOrEqual(card.right)
+      })
+    }
+
+    for (const width of [320, 360, 375, 390]) {
+      test(`a long word in a ${mode} blank stays in its card at ${width}px`, async ({ page }) => {
+        const options = ["Donaudampfschifffahrtsgesellschaft", "Reederei"]
+        await openBoard(page, { width, height: 667 }, mode, {
+          question: "Ergänze den Satz.", type: "fill-blank", segments: ["Die Gesellschaft hiess ", " und fuhr auf der Donau."],
+          slots: [{ options }], slotOptions: [options],
+        })
+        await board.select(page).selectOption({ label: options[0]! })
+        expect((await box(board.select(page))).right).toBeLessThanOrEqual((await box(board.card(page))).right)
+      })
+    }
+
+    test(`short words stay whole on the ${mode} tiles at 320px`, async ({ page }) => {
+      const words = ["Schweiz", "Sommer", "Herbst", "Winter"]
+      for (const [type, tiles] of [["choice", board.tiles(page)], ["multiple-select", board.multiple(page)]] as const) {
+        await openBoard(page, SMALL_PHONE, mode, { question: "Was passt?", type, answers: words })
+        await expect(tiles).toHaveCount(4)
+        await shoot(page, `j4/kacheln-${mode}-${type}-320x568`)
+        for (const word of words) {
+          const text = tiles.getByText(word, { exact: true }).last()
+          expect(await text.evaluate((el) => {
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size
+          }), word).toBe(1)
+        }
+      }
+      // The check mark appears without moving or covering the word.
+      const tile = board.multiple(page).first()
+      const word = tile.getByText("Schweiz", { exact: true }).last()
+      const before = await box(word)
+      await tile.click()
+      await expect(tile).toHaveAttribute("aria-pressed", "true")
+      expect(await box(word)).toEqual(before)
+      const mark = await box(tile.locator(":scope > svg"))
+      const frame = await box(tile)
+      expect(mark.right <= before.x || mark.x >= before.right).toBe(true)
+      expect(mark.bottom).toBeLessThanOrEqual(frame.bottom)
+      expect(mark.y).toBeGreaterThanOrEqual((await box(tile.getByRole("img"))).bottom - 4)
+    })
+  }
+
+  test("a solo slider out of sight is still sent when the time is up", async ({ page }) => {
+    await page.clock.install()
+    await openBoard(page, SIDEWAYS[0]!, "solo", { type: "slider", question: wordProblem.repeat(2), min: 0, max: 3000, step: 1 })
+    await page.route(checkAnswerUrl, (route) => route.fulfill({ json: { correct: true, points: 100 } }))
+    const slider = page.getByTestId("solo-slider-input")
+    await slider.fill("1230")
+    await page.getByTestId("question-text").evaluate((el) => el.scrollIntoView({ block: "start" }))
+    expect(await hiddenEdges(slider)).not.toEqual([])
+    const request = page.waitForRequest(checkAnswerUrl)
+    await page.clock.fastForward(31_000)
+    expect((await request).postDataJSON()).toMatchObject({ answerId: 1230 })
+  })
+
+  for (const beamer of [false, true]) {
+    for (const viewport of [{ width: 667, height: 375 }, { width: 844, height: 390 }]) {
+      test(`a small ${beamer ? "beamer" : "host"} window keeps its own layout at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+        const answers = ["Rhein", "Donau", "Rhone", "Aare"]
+        for (const question of [
+          { type: "slider", min: 0, max: 3000, step: 1, unit: "km" },
+          { type: "multiple-select", answers },
+          { type: "choice", answers },
+        ]) {
+          await openStage(page, viewport, {
+            status: "SELECT_ANSWER", manager: true, beamer,
+            data: { time: 30, totalPlayer: 30, question: "Wie lang ist der Rhein?", ...question },
+          })
+          await expect(page.getByTestId("question-text")).toBeVisible()
+          // What the classes for a phone held sideways change here.
+          expect(await page.evaluate(() => {
+            const all = [...document.querySelectorAll<HTMLElement>("#root *")]
+            const layout = () => all.map((el) => {
+              const { x, y, width, height } = el.getBoundingClientRect()
+              return [x, y, width, height].map(Math.round).join(" ")
+            })
+            const before = layout()
+            for (const el of all) el.classList.remove(...[...el.classList].filter((name) => name.startsWith("phone-sideways:")))
+            const after = layout()
+            return all.filter((_, i) => before[i] !== after[i]).map((el) => el.className)
+          }), question.type).toEqual([])
+        }
+      })
+    }
+  }
+
+  for (const viewport of SIDEWAYS) {
+    test(`the verdict is readable without scrolling at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      for (const [locale, game] of Object.entries(gameLocales)) {
+        for (const correct of [true, false]) {
+          await openStage(page, viewport, { status: "SHOW_RESULT", audience: "player", locale, data: {
+            correct, message: correct ? "game:correct" : "game:wrong", points: correct ? 900 : 0, myPoints: 900, rank: 2, aheadOfMe: "Ben", correctAnswer: "Bern",
+          } })
+          const verdict = page.getByRole("heading", { name: correct ? game.correct : game.wrong, exact: true })
+          await expect(verdict).toBeVisible()
+          if (locale === "de") await shoot(page, `j4/ergebnis-${correct ? "richtig" : "falsch"}-${viewport.width}x${viewport.height}`)
+          expect(await hiddenLines(verdict)).toEqual([])
+          expect(await scrollOffset(verdict)).toBe(0)
+        }
+      }
+    })
+  }
+})
+
 test("phone word cloud keeps common words on one line", async ({ page }) => {
   await openStage(page, { width: 360, height: 640 }, { status: "SHOW_RESULT", data: {
     poll: true, message: "game:wordCloud.thanks", points: 0, myPoints: 0, rank: 1,
@@ -3858,3 +4152,72 @@ test.describe("FX5 phone solo layout & focus ring checks", () => {
     })
   }
 })
+
+const LONG_QUESTION = "Welche der folgenden Aussagen über die Entstehung der Alpen und über die Gletscher der letzten Eiszeit im Schweizer Mittelland trifft nach allem, was wir in den letzten drei Wochen besprochen haben, am ehesten zu?"
+const LONG_ANSWERS = [
+  "Zwei Erdplatten drückten gegeneinander und falteten das Gestein.",
+  "Gletscher haben den Schutt aus dem Norden zu Bergen aufgeschüttet.",
+  "Erloschene Vulkane wurden vom Rhein und von der Rhone abgetragen.",
+  "Der Wind hat über Jahrtausende Sand aus der Sahara herangetragen.",
+]
+for (const viewport of [{ width: 1024, height: 768 }, { width: 1280, height: 720 }, { width: 1366, height: 657 }, { width: 1366, height: 768 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  for (const length of [115, 150, LONG_QUESTION.length]) {
+    test(`beamer keeps a question of ${length} characters and every answer in view at ${size}`, async ({ page }) => {
+      const question = LONG_QUESTION.slice(0, length)
+      const titles: string[] = []
+      for (const [status, data] of [
+        ["SELECT_ANSWER", { ...choiceQuestion, question, answers: LONG_ANSWERS }],
+        ["SHOW_RESPONSES", { type: "choice", question, answers: LONG_ANSWERS, responses: { 0: 6, 1: 4, 2: 13, 3: 1 }, solutions: [2] }],
+      ] as const) {
+        await openStage(page, viewport, { status, beamer: true, data })
+        const heading = page.getByRole("heading")
+        const tiles = LONG_ANSWERS.map((answer) => page.getByText(answer, { exact: true }).locator("xpath=ancestor::*[contains(@class, 'rounded-theme')][1]"))
+        await expect(tiles[3]!).toBeVisible()
+        await shoot(page, `r93j-frage-${length}-${status}-${size}`)
+        for (const part of [heading, ...tiles]) expect.soft(await hiddenEdges(part), status).toEqual([])
+        expect.soft(await tooSmall(page), status).toEqual([])
+        // A question that scrolls in its own box is cut off, although its edges look free.
+        expect.soft(await heading.evaluate((el) => el.parentElement!.scrollHeight - el.parentElement!.clientHeight), status).toBeLessThanOrEqual(1)
+        titles.push(await heading.evaluate((el) => getComputedStyle(el).fontSize))
+        if (status === "SHOW_RESPONSES") {
+          const bar = await box(page.getByTestId("distribution-bar-2"))
+          expect.soft(bar.height).toBeGreaterThan(8)
+          expect.soft((await box(tiles[0]!)).y - bar.bottom).toBeGreaterThanOrEqual(8)
+        }
+      }
+      // The question does not jump when the answer is shown.
+      expect(titles[0]).toBe(titles[1])
+    })
+  }
+}
+
+// Hard line breaks take a whole line each, however short they are.
+const TWELVE_LINES = Array.from({ length: 12 }, (_, i) => `Zeile ${i + 1} im Lied`).join("\\\n") + " stimmt?"
+for (const viewport of [{ width: 1024, height: 768 }, { width: 1280, height: 720 }, { width: 1366, height: 657 }, { width: 1366, height: 768 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  for (const screen of ["host", "beamer"]) {
+    test(`${screen} keeps four answers in view below a question of twelve lines at ${size}`, async ({ page }) => {
+      expect(TWELVE_LINES).toHaveLength(213)
+      const question = { question: TWELVE_LINES, answers: ["Zwei Erdplatten drückten gegeneinander.", "Gletscher schoben den Schutt zusammen.", "Vulkane wurden vom Rhein abgetragen.", "Der Wind brachte Sand aus der Sahara."] }
+      for (const [status, data] of [
+        ["SELECT_ANSWER", { ...choiceQuestion, ...question }],
+        ["SHOW_RESPONSES", { ...question, type: "choice", responses: { 0: 6, 1: 4, 2: 13, 3: 1 }, solutions: [2] }],
+      ] as const) {
+        await openStage(page, viewport, { status, manager: screen === "host", beamer: screen === "beamer", data })
+        const tiles = question.answers.map((answer) => page.getByText(answer, { exact: true }).locator("xpath=ancestor::*[contains(@class, 'rounded-theme')][1]"))
+        await expect(tiles[3]!).toBeVisible()
+        await shoot(page, `r93j-zwoelf-${screen}-${status}-${size}`)
+        for (const tile of tiles) expect.soft(await hiddenEdges(tile), status).toEqual([])
+        expect.soft(await tooSmall(page), status).toEqual([])
+        // The host can scroll the question, the class cannot.
+        if (screen === "host") continue
+        const heading = page.getByRole("heading")
+        expect.soft(await hiddenEdges(heading), status).toEqual([])
+        expect.soft(await heading.evaluate((el) => el.parentElement!.scrollHeight - el.parentElement!.clientHeight), status).toBeLessThanOrEqual(1)
+      }
+    })
+  }
+}

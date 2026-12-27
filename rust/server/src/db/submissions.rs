@@ -59,12 +59,14 @@ pub async fn get_submissions_full(
 
 /// Load submissions from the database.
 /// Returns a vector of serde_json objects with SubmissionMeta shape (or array of submission objects).
-/// Returns empty vec if pool is None or DB query fails.
+/// Without a database there are no submissions. A failed query preserves the last config.
 /// `me`: None = unfiltered (admin); Some(id) = only that owner's rows.
-pub async fn get_submissions(pool: &Option<PgPool>, me: Option<i64>) -> Vec<serde_json::Value> {
-    let pool = match pool {
-        Some(p) => p,
-        None => return Vec::new(),
+pub async fn get_submissions(
+    pool: &Option<PgPool>,
+    me: Option<i64>,
+) -> Option<Vec<serde_json::Value>> {
+    let Some(pool) = pool else {
+        return Some(Vec::new());
     };
 
     let rows: Vec<(
@@ -85,7 +87,7 @@ pub async fn get_submissions(pool: &Option<PgPool>, me: Option<i64>) -> Vec<serd
         Ok(rows) => rows,
         Err(e) => {
             eprintln!("Failed to fetch submissions from database: {}", e);
-            return Vec::new();
+            return None;
         }
     };
 
@@ -109,7 +111,7 @@ pub async fn get_submissions(pool: &Option<PgPool>, me: Option<i64>) -> Vec<serd
         result.push(submission_obj);
     }
 
-    result
+    Some(result)
 }
 
 /// Client id for one form submission. Blank means an old client: the server

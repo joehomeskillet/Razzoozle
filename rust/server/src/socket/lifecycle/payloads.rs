@@ -128,21 +128,19 @@ pub(super) fn team_standings(game: &Game) -> Option<Vec<razzoozle_protocol::stat
     })
 }
 
+pub(super) fn final_standings(game: &Game) -> Vec<razzoozle_protocol::player::Player> {
+    let mut standings = game.engine.sorted_leaderboard();
+    standings.retain(|player| player.is_bot != Some(true));
+    standings
+}
+
 pub(crate) fn build_finished_data(
     game: &Game,
     recap_json: Option<serde_json::Value>,
 ) -> FinishedData {
     FinishedData {
         subject: game.engine.quiz.subject.clone(),
-        top: {
-            let mut sorted = game.engine.players.clone();
-            sorted.sort_by(|a, b| {
-                b.points
-                    .cmp(&a.points)
-                    .then_with(|| a.username.cmp(&b.username))
-            });
-            sorted
-        },
+        top: final_standings(game),
         rank: None,
         team_standings: team_standings(game),
         recap: recap_json,
@@ -154,8 +152,9 @@ pub(crate) fn build_finished_data(
 
 pub(crate) fn build_recap_and_questions(
     engine: &razzoozle_engine::state::GameState,
+    include_winner_ids: bool,
 ) -> (Option<serde_json::Value>, serde_json::Value) {
-    let recap = engine.build_manager_recap();
+    let recap = engine.build_manager_recap(include_winner_ids);
     let recap_json = if recap.superlatives.is_empty() {
         None
     } else {
@@ -198,6 +197,91 @@ mod tests {
         let player = game.engine.players.last_mut().unwrap();
         player.team_id = Some(team_id.into());
         player.points = points;
+    }
+
+    #[test]
+    fn r93z_saved_award_uses_the_winners_result_id_when_names_match() {
+        let mut game = game_with_mode(ExperienceMode::Classic);
+        add_scored_player(&mut game, "Ada", "red", 900);
+        add_scored_player(&mut game, "Bea", "blue", 500);
+        game.players[1].username = "Ada".into();
+        game.engine.players[1].username = "Ada".into();
+        game.engine
+            .result_player_ids
+            .insert("client-Ada".into(), "result-ada".into());
+        game.engine
+            .result_player_ids
+            .insert("client-Bea".into(), "result-bea".into());
+        game.engine.recap_stats.insert(
+            "client-Bea".into(),
+            razzoozle_engine::state::RecapStat {
+                username: "Ada".into(),
+                fastest_ms: Some(200),
+                ..Default::default()
+            },
+        );
+
+        let snapshot = crate::state::snapshot::game_to_snapshot(&game);
+        let restored = crate::state::snapshot::game_from_snapshot(&snapshot).unwrap();
+        let result = serde_json::to_value(PendingGameResult::from_game(&restored, None)).unwrap();
+        assert_eq!(
+            result["players"][0]["username"],
+            result["players"][1]["username"]
+        );
+        assert_eq!(
+            result["recap"]["superlatives"][0]["winnerPlayerId"],
+            result["players"][1]["playerId"]
+        );
+        let (live_recap, _) = build_recap_and_questions(&game.engine, false);
+        assert!(live_recap.unwrap()["superlatives"][0]
+            .get("winnerPlayerId")
+            .is_none());
+    }
+
+    #[test]
+    fn r93a_finale_and_saved_ranking_exclude_simulation_bots() {
+        let mut game = game_with_mode(ExperienceMode::Classic);
+        add_scored_player(&mut game, "Bot", "red", 900);
+        game.players[0].is_bot = Some(true);
+        game.engine.players[0].is_bot = Some(true);
+        add_scored_player(&mut game, "Ada", "red", 500);
+        add_scored_player(&mut game, "Ben", "blue", 500);
+        add_scored_player(&mut game, "Cy", "blue", 400);
+
+        let finished = build_finished_data(&game, None);
+        let names: Vec<_> = finished.top.iter().map(|p| p.username.as_str()).collect();
+        assert_eq!(names, ["Ada", "Ben", "Cy"]);
+        let result = serde_json::to_value(PendingGameResult::from_game(&game, None)).unwrap();
+        assert_eq!(
+            result["players"],
+            serde_json::json!([
+                {"username": "Ada", "points": 500, "rank": 1},
+                {"username": "Ben", "points": 500, "rank": 1},
+                {"username": "Cy", "points": 400, "rank": 3},
+            ])
+        );
+
+        let mut legacy = finished;
+        legacy.top = game.engine.sorted_leaderboard();
+        let legacy_top = serde_json::to_value(&legacy).unwrap();
+        let mut snapshot = crate::state::snapshot::game_to_snapshot(&game);
+        snapshot["phase"] = serde_json::json!("FINISHED");
+        snapshot["lastManagerStatus"] = serde_json::json!({"name": "FINISHED", "data": legacy_top});
+        snapshot["finalResultsProjection"] = serde_json::json!({"displayResults": [
+            {"username": "Bot", "points": 900, "rank": 1},
+            {"username": "Ada", "points": 500, "rank": 2},
+        ]});
+        let restored = crate::state::snapshot::game_from_snapshot(&snapshot).unwrap();
+        let Some(GameStatus::Finished(restored_status)) = restored.last_manager_game_status()
+        else {
+            panic!("terminal status must survive restore");
+        };
+        assert_eq!(restored_status.top[0].username, "Ada");
+        assert_eq!(restored_status.top.len(), 3);
+        let standings = restored.final_results_projection.unwrap().display_results;
+        assert_eq!(standings.len(), 1);
+        assert_eq!(standings[0].username, "Ada");
+        assert_eq!(standings[0].rank, 1);
     }
 
     #[test]

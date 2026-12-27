@@ -23,9 +23,11 @@ import QuestionEditorAnswers from "./QuestionEditorAnswers"
 import QuestionEditorDropPin from "./QuestionEditorDropPin"
 import QuestionEditorFillBlank from "./QuestionEditorFillBlank"
 import QuestionEditorMatching from "./QuestionEditorMatching"
+import QuestionEditorMathe from "./QuestionEditorMathe"
 import QuestionEditorSentence from "./QuestionEditorSentence"
 import QuestionEditorSequencing from "./QuestionEditorSequencing"
 import QuestionEditorVokabel from "./QuestionEditorVokabel"
+import { AddButton } from "./editorParts"
 
 vi.mock(
   "react-i18next",
@@ -192,6 +194,52 @@ it("shows the sentence preview only for chunks with text", () => {
   change((p) => p.placeholder === "quizz:sentenceBuilder.chunkPlaceholder", "Der Hund")
   expect(hasText("quizz:sentenceBuilder.preview")).toBe(true)
   expect(hasText("—")).toBe(false)
+})
+
+it("a new pair takes over the options, not the right one", () => {
+  mountEditor(<QuestionEditorMatching />, [stored("matching", { leftItems: [{ label: "Hund", ...slot("wau", "miau") }] })])
+  const addPair = () => click(find((p) => p["data-testid"] === "matching-add-item"))
+  addPair()
+  expect(editor.currentQuestion.leftItems?.[1]).toEqual({ label: "", options: ["wau", "miau"], correctIndex: -1 })
+  expect(find((p) => p["data-testid"] === "matching-item-1-correct-0").checked).toBe(false)
+
+  perform(() => editor.updateQuestion(0, { leftItems: [{ label: "", options: ["", ""], correctIndex: 0 }] }))
+  addPair()
+  expect(editor.currentQuestion.leftItems?.[1]).toEqual({ label: "", options: ["", ""], correctIndex: 0 })
+})
+
+it.each([["correct", "0,75", 0.75], ["tolerance", "0,5", 0.5]] as const)("reads a comma in the maths field %s", (field, typed, value) => {
+  mountEditor(<QuestionEditorMathe />, [stored("mathematik", { correct: 4, tolerance: 0 })])
+  const input = () => find((p) => p["data-testid"] === `mathe-${field}`)
+  // A number field hands over an empty value or drops the comma, depending on the browser.
+  expect(input()).toMatchObject({ type: "text", inputMode: "decimal" })
+  perform(() => input().onChange({ target: { value: typed } }))
+  expect(editor.currentQuestion[field]).toBe(value)
+  expect(input().value).toBe(String(value))
+})
+
+it("shows a tiny stored tolerance as the decimal number the field accepts", () => {
+  mountEditor(<QuestionEditorMathe />, [stored("mathematik", { correct: -0.75, tolerance: 1e-7 })])
+  expect(find((p) => p["data-testid"] === "mathe-correct")).toMatchObject({ value: "-0.75", "aria-invalid": false })
+  expect(find((p) => p["data-testid"] === "mathe-tolerance")).toMatchObject({ value: "0.0000001", "aria-invalid": false })
+})
+
+it.each([
+  ["the field that was not there before", ["a"], ["a", "b", "c"], "b"],
+  ["the entry field, which is used again", ["entry"], ["a", "entry"], "entry"],
+  ["nothing without a new field", ["a"], ["a"], undefined],
+])("after adding, the cursor goes to %s", (_case, before, after, expected) => {
+  const moved: string[] = []
+  const list = { querySelectorAll: vi.fn() }
+  const fields = new Map(after.concat(before).map((name) => [name, {
+    closest: () => list, focus: () => moved.push(name), matches: () => name === "entry",
+  }]))
+  list.querySelectorAll
+    .mockReturnValueOnce(before.map((name) => fields.get(name)))
+    .mockReturnValueOnce(after.map((name) => fields.get(name)))
+  vi.stubGlobal("window", { ...window, requestAnimationFrame: (run: () => void) => run() })
+  AddButton({ label: "Add" }).props.onClickCapture({ currentTarget: { closest: () => list } })
+  expect(moved).toEqual(expected ? [expected] : [])
 })
 
 it("draws zones on images only", () => {

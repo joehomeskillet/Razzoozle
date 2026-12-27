@@ -91,6 +91,7 @@ const Result = ({
     bonus,
     practice,
     firstCorrect,
+    firstCorrectBonus,
     poll,
     partial: partlyCorrect,
     achievements,
@@ -245,11 +246,11 @@ const Result = ({
         >
           <VerdictIcon className={clsx(
             "mx-auto aspect-square h-auto w-full",
-            audience === "player" ? "max-h-16 sm:max-h-36" : dropPin && "max-h-36",
+            audience === "player" ? "max-h-16 [@media(height>=40rem)]:sm:max-h-36" : dropPin && "max-h-36",
             // The drop-pin picture needs the height below 54rem.
             dropPin
               ? "[@media(height>=54rem)]:md:max-h-60"
-              : audience === "player" ? "md:max-h-60" : "max-h-60",
+              : audience === "player" ? "[@media(height>=40rem)]:md:max-h-60" : "max-h-60",
           )} />
         </motion.div>
       )}
@@ -500,6 +501,7 @@ const Result = ({
         streakBonus={streakBonus && !practice}
         bonus={bonus}
         firstCorrect={firstCorrect}
+        firstCorrectBonus={firstCorrectBonus}
         achievementIds={unlockedIds}
         visible={true}
         bonusPoints={bonusPoints}

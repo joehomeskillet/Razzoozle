@@ -17,11 +17,13 @@ import { fillBlankSpace } from "@razzoozle/web/features/game/utils/fill-blank-sp
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { Check } from "lucide-react"
-import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties } from "react"
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 
 type StudyQuestion = Question & { explanation?: string }
 type StudyError = "statusError" | "networkError" | "errors:assignments.assignment_open" | "game:study.gameLive" | "game:study.denied"
+const STUDY_RECHECK_MS = 5_000
+const STUDY_REQUEST_TIMEOUT_MS = 10_000
 
 const StudyPage = () => {
   const { id } = useParams({ from: "/quizz/$id/study" })
@@ -33,18 +35,26 @@ const StudyPage = () => {
   const [error, setError] = useState<StudyError | null>(null)
   const [loading, setLoading] = useState(true)
 
-  const requestRef = useRef(0)
+  const requestRef = useRef<AbortController | null>(null)
+  const nextIndexRef = useRef<number | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
 
   // `quiet` checks behind the page: only an answer of the server changes it.
-  const load = useCallback(async (quiet = false) => {
-    const request = ++requestRef.current
+  const load = useCallback(async function checkStudy(quiet = false, forNavigation = false) {
+    if (requestRef.current) return
+    const request = new AbortController()
+    requestRef.current = request
+    const timeout = setTimeout(() => request.abort(), STUDY_REQUEST_TIMEOUT_MS)
     if (!quiet) {
       setLoading(true)
       setError(null)
     }
     let nextError: StudyError | null = null
     try {
-      const res = await fetchWithAuth(`/api/quizz/${encodeURIComponent(id)}/study`, { cache: "no-store" })
+      const res = await fetchWithAuth(`/api/quizz/${encodeURIComponent(id)}/study`, {
+        cache: "no-store",
+        signal: request.signal,
+      })
       if (res.ok) {
         const data = (await res.json()) as {
           subject: string
@@ -54,7 +64,8 @@ const StudyPage = () => {
         const loaded = data.questions ?? []
         setSubject(data.subject)
         setQuestions(loaded)
-        setIndex((i) => Math.min(i, Math.max(0, loaded.length - 1)))
+        const next = nextIndexRef.current
+        setIndex((i) => Math.min(next ?? i, Math.max(0, loaded.length - 1)))
       } else {
         const reason = res.status === 403 ? await res.text() : ""
         nextError = reason === "assignment_open" ? "errors:assignments.assignment_open"
@@ -64,10 +75,19 @@ const StudyPage = () => {
       }
     } catch {
       nextError = "networkError"
+    } finally {
+      clearTimeout(timeout)
     }
     if (requestRef.current !== request) return
+    requestRef.current = null
     // Any other failure of a silent check, such as a slow database, keeps the open page.
     const lock = nextError === "errors:assignments.assignment_open" || nextError === "game:study.gameLive"
+    if (quiet && nextError && !lock && !forNavigation && nextIndexRef.current !== null) {
+      void checkStudy(true, true)
+      return
+    }
+    // Keep the child's destination while the quiz is locked, without revealing it.
+    if (!lock) nextIndexRef.current = null
     if (!quiet || !nextError || lock) setError(nextError)
     setLoading(false)
   }, [id])
@@ -76,7 +96,9 @@ const StudyPage = () => {
     setIndex(0)
     void load()
     return () => {
-      requestRef.current += 1
+      requestRef.current?.abort()
+      requestRef.current = null
+      nextIndexRef.current = null
     }
   }, [load])
 
@@ -87,12 +109,21 @@ const StudyPage = () => {
       if (document.visibilityState === "visible") void load(true)
     }
     document.addEventListener("visibilitychange", recheck)
-    return () => document.removeEventListener("visibilitychange", recheck)
+    const interval = setInterval(recheck, STUDY_RECHECK_MS)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener("visibilitychange", recheck)
+    }
   }, [load, loading])
 
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0
+  }, [index])
+
   const goTo = (next: number) => {
-    setIndex(next)
-    void load(true)
+    if (next < 0 || next >= questions.length) return
+    nextIndexRef.current = next
+    void load(true, true)
   }
 
   if (loading) return <LoadingScreen text={t("common:connecting")} />
@@ -183,6 +214,7 @@ const StudyPage = () => {
 
   return (
     <div
+      ref={scrollRef}
       className="mx-auto flex h-dvh max-w-2xl touch-pan-y touch-pinch-zoom flex-col gap-4 overflow-y-auto p-4 wrap-anywhere *:shrink-0"
       style={{ "--game-fg": "var(--color-field-ink)", color: "var(--game-fg)" } as CSSProperties}
       data-testid="study-page"
@@ -197,7 +229,7 @@ const StudyPage = () => {
         <Button variant="stage" className="shrink-0" onClick={playSolo}>{t("game:solo.play")}</Button>
       </header>
 
-      <p className="text-sm tabular-nums opacity-70" data-testid="study-progress">
+      <p className="text-sm tabular-nums opacity-70" aria-live="polite" data-testid="study-progress">
         {t("game:study.progress", {
           defaultValue: "Question {{n}} of {{total}}",
           n: index + 1,
@@ -258,16 +290,16 @@ const StudyPage = () => {
       <footer className="mt-auto flex gap-2">
         <Button
           variant="stage"
-          disabled={index <= 0}
-          className="min-h-12 flex-1"
+          aria-disabled={index <= 0}
+          className="min-h-12 flex-1 aria-disabled:opacity-60"
           onClick={() => goTo(index - 1)}
           data-testid="study-prev"
         >
           {t("game:study.prev", { defaultValue: "Previous" })}
         </Button>
         <Button
-          disabled={index >= questions.length - 1}
-          className="min-h-12 flex-1"
+          aria-disabled={index >= questions.length - 1}
+          className="min-h-12 flex-1 aria-disabled:opacity-60"
           onClick={() => goTo(index + 1)}
           data-testid="study-next"
         >

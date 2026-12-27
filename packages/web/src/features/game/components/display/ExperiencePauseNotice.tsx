@@ -9,8 +9,9 @@ interface Props {
 }
 
 /**
- * The pause over a running experience scene. The scene stays mounted below it,
- * and the host toolbar stays within reach.
+ * The pause over a running experience scene, and the host's paused screen in a
+ * classic game. The scene stays mounted below it, and the host toolbar stays
+ * within reach.
  */
 export function ExperiencePauseNotice({ onResume }: Props) {
   const { t } = useTranslation()

@@ -13,7 +13,7 @@ import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 const ResultModalHeader = () => {
-  const { result, questionIndex, total, goNext, goPrev, displayName, showNames } =
+  const { result, questionIndex, total, goNext, goPrev, displayName, showNames, playerAwards } =
     useResultModal()
   const { t } = useTranslation()
 
@@ -27,6 +27,9 @@ const ResultModalHeader = () => {
         rank: t("manager:result.table.rank", { defaultValue: "Rang" }),
         player: t("manager:result.table.player"),
         points: t("manager:result.table.points"),
+        ...(playerAwards.some(({ playerIndex }) => playerIndex !== undefined) && {
+          awards: { title: t("game:recap.awardsTitle"), entries: playerAwards },
+        }),
       },
       displayName,
     )

@@ -3,6 +3,7 @@ import { STATUS } from "@razzoozle/common/types/game/status"
 import {
   cleanup,
   find,
+  findAll,
   perform,
   render,
   setupDom,
@@ -11,6 +12,7 @@ import type { ComponentType, ReactNode } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 const session = vi.hoisted(() => ({
+  auto: true,
   status: { name: "", data: {} as object },
 }))
 
@@ -32,9 +34,14 @@ vi.mock("@razzoozle/web/features/game/hooks/useManagerGameSession", () => ({
     experienceTransition: null,
   }),
 }))
-vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
-  default: ({ children }: { children?: ReactNode }) => children,
-}))
+vi.mock("@razzoozle/web/features/game/components/GameWrapper", async () => {
+  const { AutoModeContext } = await import("@razzoozle/web/features/game/audience")
+  return {
+    default: ({ children }: { children?: ReactNode }) => (
+      <AutoModeContext.Provider value={session.auto}>{children}</AutoModeContext.Provider>
+    ),
+  }
+})
 vi.mock("@razzoozle/web/features/game/components/display/ExperienceDisplay", () => ({
   ExperienceDisplay: () => null,
 }))
@@ -76,4 +83,39 @@ it("runs the bar in CSS over the whole time and only counts the seconds", () => 
   perform(() => void vi.advanceTimersByTime(3000))
   expect(progress()["aria-valuenow"]).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it("leaves with the auto mode and starts over when it is switched on again", () => {
+  session.status = { name: STATUS.SHOW_LEADERBOARD, data: { autoAdvanceMs: 4000 } }
+  const pills = () => findAll((p) => p.role === "progressbar").length
+  render(<HostPage />)
+  perform(() => void vi.advanceTimersByTime(3000))
+  expect(progress()["aria-valuenow"]).toBe(25)
+
+  session.auto = false
+  render(<HostPage />)
+  expect(pills()).toBe(0)
+  // The server waits the whole time again, too.
+  session.auto = true
+  render(<HostPage />)
+  expect(progress()["aria-valuenow"]).toBe(100)
+})
+
+it("counts the whole wait after a pause when the auto mode is switched off and on", () => {
+  // Paused with two seconds left. The server resumes those, but starts five new ones.
+  session.status = { name: STATUS.SHOW_LEADERBOARD, data: { autoAdvanceMs: 2000 } }
+  render(<HostPage />)
+  expect(bar().style.animationDuration).toBe("2000ms")
+  session.auto = false
+  render(<HostPage />)
+  session.auto = true
+  render(<HostPage />)
+  expect(bar().style.animationDuration).toBe("5000ms")
+
+  // The next screen brings its own time again.
+  session.status = { name: STATUS.PAUSED, data: {} }
+  render(<HostPage />)
+  session.status = { name: STATUS.SHOW_LEADERBOARD, data: { autoAdvanceMs: 3000 } }
+  render(<HostPage />)
+  expect(bar().style.animationDuration).toBe("3000ms")
 })

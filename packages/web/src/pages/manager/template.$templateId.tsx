@@ -23,6 +23,7 @@ const TemplateEditPage = () => {
   >(null)
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [reloadVersion, setReloadVersion] = useState(0)
 
   // Redirect non-admins to config quiz tab
   useEffect(() => {
@@ -52,7 +53,7 @@ const TemplateEditPage = () => {
         )
         setIsLoading(false)
       })
-  }, [templateId, role, t])
+  }, [templateId, role, t, reloadVersion])
 
   // Loading state
   if (isLoading) {
@@ -90,7 +91,10 @@ const TemplateEditPage = () => {
           questions: template.questions,
         }}
       >
-        <QuizzEditorShell templateMode={{ templateId: template.id, meta: template }} />
+        <QuizzEditorShell
+          templateMode={{ templateId: template.id, meta: template }}
+          onReload={() => setReloadVersion((version) => version + 1)}
+        />
       </QuizzEditorProvider>
     )
   }

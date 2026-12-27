@@ -1,7 +1,7 @@
 // Moderation of submissions, the start options dialog and the template error in
 // the real console, bundled in memory with no running server.
 // Set DP16_SHOTS_DIR to keep the screenshots.
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Page, type Route } from "@playwright/test"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -51,7 +51,7 @@ test.beforeAll(async () => {
   html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>${css}</style></head><body><div id="root"></div><script type="module" src="/fixture.js"></script></body></html>`
 })
 
-async function open(page: Page, viewport: typeof phone, path: string, lang = "de") {
+async function open(page: Page, viewport: typeof phone, path: string, lang = "de", templates?: (route: Route) => Promise<void>) {
   await page.setViewportSize(viewport)
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.addInitScript((value) => localStorage.setItem("i18nextLng", value), lang)
@@ -59,7 +59,8 @@ async function open(page: Page, viewport: typeof phone, path: string, lang = "de
     const url = route.request().url()
     if (url === origin + path) return route.fulfill({ contentType: "text/html", body: html })
     if (url === origin + "/fixture.js") return route.fulfill({ contentType: "text/javascript", body: script })
-    if (url.startsWith(origin + "/api/templates/")) {
+    if (url === origin + "/api/templates" || url.startsWith(origin + "/api/templates/")) {
+      if (templates) return templates(route)
       return route.fulfill({ status: 404, body: "Template not found" })
     }
     return route.abort()
@@ -246,3 +247,77 @@ for (const viewport of [largePhone, desktop]) {
     await shoot(page, "template-missing")
   })
 }
+
+function templateApi() {
+  const questions = [question, { ...question, question: "Zweite Frage" }, { ...question, question: "Dritte Frage" }]
+  const meta = { id: "geography", name: "Geografie", category: "custom", tags: [], description: "" }
+  let saved = { ...meta, questions }
+  let version = 1
+  const attempts: (string | undefined)[] = []
+  const revision = () => `"revision-${version}"`
+  return {
+    read: () => saved,
+    attempts,
+    route: async (route: Route) => {
+      if (new URL(route.request().url()).pathname === "/api/templates") {
+        return route.fulfill({ json: [{ ...saved, questions: undefined, canUse: true, questionCount: saved.questions.length, revision: revision() }] })
+      }
+      if (route.request().method() === "PUT") {
+        const match = route.request().headers()["if-match"]
+        attempts.push(match)
+        if (match !== revision()) return route.fulfill({ status: 409, body: "errors:quizz.conflict" })
+        saved = { ...saved, ...route.request().postDataJSON() }
+        version++
+      }
+      return route.fulfill({ headers: { ETag: revision() }, json: saved })
+    },
+  }
+}
+
+test("renames the same template twice in the open picker", async ({ page }) => {
+  const api = templateApi()
+  await open(page, desktop, "/manager/config/quiz", "de", api.route)
+  await page.getByTestId("quizz-template-btn").click()
+  const row = page.getByTestId("template-row-geography")
+  for (const name of ["Geografie Schweiz", "Schweizer Geografie"]) {
+    await row.getByRole("button", { name: "Weitere Optionen" }).click()
+    await page.getByTestId("template-rename-geography").click()
+    await page.locator("#template-name").fill(name)
+    await page.getByTestId("template-meta-form").getByRole("button", { name: "Speichern" }).click()
+    await expect.poll(() => api.attempts.length).toBe(name === "Geografie Schweiz" ? 1 : 2)
+  }
+  expect(api.attempts).toEqual(['"revision-1"', '"revision-2"'])
+  expect(api.read().name).toBe("Schweizer Geografie")
+  await expect(row).toContainText("Schweizer Geografie")
+})
+
+test("a second tab editing the same template shows a conflict and keeps the first save", async ({ page, context }) => {
+  const api = templateApi()
+  const second = await context.newPage()
+  const path = "/manager/template/geography"
+  await Promise.all([open(page, desktop, path, "de", api.route), open(second, desktop, path, "de", api.route)])
+  await expect(page.locator("#quizz-subject-input")).toHaveValue("Geografie")
+  await expect(second.locator("#quizz-subject-input")).toHaveValue("Geografie")
+
+  await page.locator("#quizz-subject-input").fill("Erster Stand")
+  await page.locator("#question-text").fill("Welche Stadt ist die Schweizer Bundesstadt?")
+  await page.getByRole("button", { name: "Speichern", exact: true }).click()
+  await expect(page.getByText("Vorlage gespeichert")).toBeVisible()
+  const saved = api.read()
+  expect(saved.name).toBe("Erster Stand")
+  expect(saved.questions).toHaveLength(3)
+  expect(saved.questions[0].question).toBe("Welche Stadt ist die Schweizer Bundesstadt?")
+
+  await second.locator("#quizz-subject-input").fill("Zweiter Stand")
+  await second.locator("#question-text").fill("Welche Stadt liegt am Rhein?")
+  await second.getByRole("button", { name: "Speichern", exact: true }).click()
+  await expect.poll(() => api.attempts).toEqual(['"revision-1"', '"revision-1"'])
+  expect(api.read()).toEqual(saved)
+  const conflict = second.getByRole("alertdialog", { name: "Vorlage wurde zwischenzeitlich geändert" })
+  await expect(conflict).toBeVisible()
+  await expect(second.locator("#quizz-subject-input")).toHaveValue("Zweiter Stand")
+  await conflict.getByRole("button", { name: "Neu laden" }).click()
+  await expect(second.locator("#quizz-subject-input")).toHaveValue("Erster Stand")
+  await expect(second.locator("#question-text")).toHaveValue(saved.questions[0].question)
+  expect(api.read()).toEqual(saved)
+})

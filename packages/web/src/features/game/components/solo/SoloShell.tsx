@@ -59,7 +59,7 @@ const SoloShell = ({
     >
       <div className="z-10 flex w-full flex-1 flex-col justify-between">
         {/* Top bar: question counter */}
-        <div className="relative flex w-full items-center justify-between gap-2 p-4">
+        <div className="relative flex w-full items-center justify-between gap-2 p-4 phone-sideways:py-1">
           <div className="flex shrink-0 justify-start">
             {questionCurrent != null && questionTotal != null && (
               <motion.div
@@ -83,7 +83,7 @@ const SoloShell = ({
         </div>
 
         {/* Content */}
-        <div className={clsx("flex min-h-0 flex-1 flex-col overflow-hidden px-4 pt-2 pb-3", reserveToastSpace && "max-sm:pt-11")}>
+        <div className={clsx("flex min-h-0 flex-1 flex-col overflow-hidden px-4 pt-2 pb-3 phone-sideways:pb-1", reserveToastSpace && "max-sm:pt-11 phone-sideways:pt-2")}>
           <AnimatePresence mode="wait">
             <motion.div
               key={phaseKey}
@@ -103,18 +103,18 @@ const SoloShell = ({
         </div>
 
         {/* Bottom bar: player name + (optional next action) + points */}
-        <div className="z-50 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-hairline bg-white px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-lg font-bold text-field-ink sm:flex-nowrap">
+        <div className="z-50 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-hairline bg-white px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-lg font-bold text-field-ink sm:flex-nowrap phone-sideways:flex-nowrap">
           {playerName !== undefined && <p className="min-w-0 flex-1 truncate text-game-fg">{playerName}</p>}
           {totalPoints !== undefined && <div
             className={
               variant === "solo"
-                ? "shrink-0 rounded-lg bg-white border border-hairline px-3 py-1 text-lg tabular-nums text-game-fg sm:order-last"
-                : "shrink-0 rounded-lg bg-white border border-hairline px-3 py-1 text-lg tabular-nums text-game-fg shadow-flat sm:order-last"
+                ? "shrink-0 rounded-lg bg-white border border-hairline px-3 py-1 text-lg tabular-nums text-game-fg sm:order-last phone-sideways:order-last"
+                : "shrink-0 rounded-lg bg-white border border-hairline px-3 py-1 text-lg tabular-nums text-game-fg shadow-flat sm:order-last phone-sideways:order-last"
             }
           >
             {totalPoints}
           </div>}
-          {footerAction && <div className={clsx("w-full min-w-0", playerName !== undefined && "sm:w-auto")}>{footerAction}</div>}
+          {footerAction && <div className={clsx("w-full min-w-0", playerName !== undefined && "sm:w-auto phone-sideways:w-auto")}>{footerAction}</div>}
         </div>
       </div>
     </section>

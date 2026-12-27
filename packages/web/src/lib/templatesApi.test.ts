@@ -6,6 +6,7 @@ import {
   createQuizFromTemplate,
   createTemplate,
   formatTemplateApiError,
+  getTemplate,
   TemplateApiError,
   updateTemplate,
 } from "./templatesApi"
@@ -22,6 +23,22 @@ afterEach(() => {
 })
 
 describe("templatesApi error key preservation and localization", () => {
+  it("sends the loaded revision on save and uses the new revision for the next save", async () => {
+    const body = { name: "Quiz", category: "math", description: "", tags: [], questions: [] }
+    const reply = (tag: string) => new Response(JSON.stringify(body), { headers: { ETag: tag } })
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(reply('"first"'))
+      .mockResolvedValueOnce(reply('"second"'))
+      .mockResolvedValueOnce(new Response("errors:quizz.conflict", { status: 409 }))
+    vi.stubGlobal("fetch", fetch)
+
+    await getTemplate("tpl-versioned")
+    await updateTemplate("tpl-versioned", body)
+    expect(new Headers(fetch.mock.calls[1][1].headers).get("If-Match")).toBe('"first"')
+    await expect(updateTemplate("tpl-versioned", body)).rejects.toMatchObject({ key: "errors:quizz.conflict" })
+    expect(new Headers(fetch.mock.calls[2][1].headers).get("If-Match")).toBe('"second"')
+  })
+
   it("preserves backend errors:quizz.* key on createQuizFromTemplate and translates via caller", async () => {
     vi.stubGlobal(
       "fetch",

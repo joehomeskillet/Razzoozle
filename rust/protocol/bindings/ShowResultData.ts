@@ -5,7 +5,7 @@ import type { ScoringMode } from "./ScoringMode";
 import type { SequencingItem } from "./SequencingItem";
 import type { TokenPos } from "./TokenPos";
 
-export type ShowResultData = { correct: boolean, message: string, points: number, myPoints: number, rank: number, aheadOfMe: string | null, streak?: number, streakBonus?: boolean, bonus?: boolean, practice?: boolean, firstCorrect?: boolean, poll?: boolean, 
+export type ShowResultData = { correct: boolean, message: string, points: number, myPoints: number, rank: number, aheadOfMe: string | null, streak?: number, streakBonus?: boolean, bonus?: boolean, practice?: boolean, firstCorrect?: boolean, firstCorrectBonus?: number, poll?: boolean, 
 /**
  * A part of the answer was right. Also in practice questions, which earn no points.
  */

@@ -38,7 +38,7 @@
   "startGame": "Start Game",
   "streak": {
     "bonus": "Bonus ×2",
-    "firstCorrect": "Fastest +100",
+    "firstCorrect": "Fastest",
     "streakTitle": "Streak",
     "streakValue": "+{{percent}}%"
   },
@@ -1102,6 +1102,7 @@
   "finalResults": {
     "pyramidRanking": "Rank uses the team’s total points. The step depends on the average per child. Bets and items can change the step.",
     "flowerRanking": "If several teams reach stage 10, the team with the most quiz points wins.",
+    "flowerNoWinner": "No team reached stage 10, so the quiz points decide.",
     "yourRank": "Your rank",
     "standings": "Final standings",
     "showStandings": "Show standings",

@@ -16,6 +16,9 @@ use ts_rs::TS;
 #[ts(export)]
 pub struct GameResultPlayer {
     pub username: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub player_id: Option<String>,
     pub points: i32,
     pub rank: i32,
 }
@@ -45,6 +48,9 @@ pub enum SuperlativeKey {
 pub struct Superlative {
     pub key: SuperlativeKey,
     pub winner_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub winner_player_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub winner_avatar: Option<String>,
@@ -139,6 +145,9 @@ pub(crate) fn serialize_answer_number<S: serde::Serializer>(
 #[ts(export)]
 pub struct PlayerAnswerRecord {
     pub player_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub player_id: Option<String>,
     /// Single-choice answer index or slider value (may be fractional), or null
     /// for no answer / type-answer.
     #[serde(serialize_with = "serialize_answer_number")]

@@ -4,11 +4,12 @@ import {
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS, type Status } from "@razzoozle/common/types/game/status"
+import { AutoModeContext } from "@razzoozle/web/features/game/audience"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
-import { act } from "react"
+import { act, useContext } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -176,7 +177,7 @@ it("follows status changes in quick succession", async () => {
   await expectOnly(STATUS.SELECT_ANSWER)
 })
 
-type ButtonProps = { onClick: () => void; "aria-pressed"?: boolean; "aria-disabled"?: boolean }
+type ButtonProps = { onClick: (event?: { detail: number }) => void; "aria-pressed"?: boolean; "aria-disabled"?: boolean }
 
 /** React props of the first host button whose props match. */
 const hostButton = (name: string, node: DomElement = container, value?: string): ButtonProps | undefined => {
@@ -229,6 +230,49 @@ it("sends no host command while offline and lets a lost click be repeated", asyn
   await showHost(false)
   await showHost(true)
   expect(nextBlocked()).toBe(false)
+})
+
+it.each([
+  { detail: 2, delay: 750, calls: 1 },
+  { detail: 1, delay: 0, calls: 2 },
+  { detail: 0, delay: 0, calls: 2 },
+])("uses the browser click sequence across views (next activation detail $detail)", async ({ detail, delay, calls }) => {
+  const onNext = vi.fn(async () => true)
+  const show = (statusName: Status) =>
+    act(async () => root.render(<GameWrapper statusName={statusName} manager onNext={onNext} />))
+  const next = () => hostButton("data-testid", container, "next-btn")!
+
+  await show(STATUS.SELECT_ANSWER)
+  await act(async () => next().onClick({ detail: 1 }))
+  expect(onNext).toHaveBeenCalledOnce()
+
+  // The view unlocks between clicks. The system can allow more than 500 ms.
+  await show(STATUS.SHOW_RESPONSES)
+  await wait(delay)
+  await act(async () => next().onClick({ detail }))
+  expect(onNext).toHaveBeenCalledTimes(calls)
+
+  if (detail > 1) {
+    await act(async () => next().onClick({ detail: 1 }))
+    expect(onNext).toHaveBeenCalledTimes(2)
+  }
+})
+
+it("tells the screen inside whether the auto mode is on", async () => {
+  connection.isConnected = true
+  connection.socket.connected = true
+  useManagerStore.setState({ gameId: "game-a", awaitingSync: false })
+  const seen: boolean[] = []
+  const Probe = () => {
+    seen.push(useContext(AutoModeContext))
+    return null
+  }
+  await act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_LEADERBOARD} manager><Probe /></GameWrapper>))
+  expect(seen.at(-1)).toBe(false)
+  await act(async () => hostButton("aria-pressed")!.onClick())
+  expect(seen.at(-1)).toBe(true)
+  await act(async () => hostButton("aria-pressed")!.onClick())
+  expect(seen.at(-1)).toBe(false)
 })
 
 describe("beamer sound", () => {

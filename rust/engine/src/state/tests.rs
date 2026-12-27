@@ -48,6 +48,30 @@ mod tests {
     }
 
     #[test]
+    fn r93a_lucky_guess_uses_the_extended_window() {
+        for (response_ms, lucky) in [(9_600, false), (29_000, true)] {
+            let mut quiz = fixture_quizz();
+            quiz.questions[0].time = 10;
+            let mut state = GameState::new(quiz, vec![make_player("ada", "Ada")]);
+            state.start().unwrap();
+            state.show_question(0).unwrap();
+            state.open_answers().unwrap();
+            state.answer_time_adjustment_secs = 20;
+            state.set_clock_ms(response_ms);
+            state.record_answer("ada", Some(1), None, None).unwrap();
+            state.reveal(ScoringMode::Speed).unwrap();
+
+            let result = state.result_for("ada").unwrap();
+            assert!(result.correct);
+            assert_eq!(
+                result.achievements.iter().any(|id| id == "lucky_guess"),
+                lucky
+            );
+            assert_eq!(state.recap_stats["ada"].lucky_guess, lucky);
+        }
+    }
+
+    #[test]
     fn full_game_flow_with_fixture_quiz() {
         let quiz = fixture_quizz();
         let mut state = GameState::new(
@@ -653,7 +677,7 @@ mod tests {
         advance_round(&mut state, 1, 0, 100, 300);
 
         // Build recap
-        let recap = state.build_manager_recap();
+        let recap = state.build_manager_recap(false);
 
         // Verify superlatives were generated (should have fastest_finger at minimum)
         assert!(
@@ -677,7 +701,7 @@ mod tests {
         state.show_question(0).unwrap();
         advance_round(&mut state, 1, 1, 100, 100);
 
-        let recap = state.build_manager_recap();
+        let recap = state.build_manager_recap(false);
         assert!(!recap.superlatives.iter().any(|award| matches!(
             award.key,
             SuperlativeKey::FastestFinger
@@ -706,7 +730,7 @@ mod tests {
                     .map(|(index, correct, total)| (index, QuestionStat { correct, total })),
             );
 
-            let recap = state.build_manager_recap();
+            let recap = state.build_manager_recap(false);
             let question = recap.hardest_question.unwrap();
             assert_eq!(question.question_index, 1);
             assert_eq!(question.correct_pct, 40.0);
@@ -763,7 +787,7 @@ mod tests {
         );
 
         // Verify that MostAchievements superlative is present
-        let recap = state.build_manager_recap();
+        let recap = state.build_manager_recap(false);
         let has_most_achievements = recap.superlatives.iter().any(|s| {
             s.key == razzoozle_protocol::results_display::SuperlativeKey::MostAchievements
         });

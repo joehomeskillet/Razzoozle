@@ -122,6 +122,7 @@
       "textAfterQuote": "There is more text after a closing quotation mark.",
       "extraColumns": "This row has more fields than the header.",
       "invalidCorrectAnswer": "Richtig needs a filled answer’s number starting at 1, or its text.",
+      "ambiguousCorrectAnswer": "In Richtig, the number points to one answer by position and another by text. Use the correctIndex column to select the answer unambiguously.",
       "invalidCorrectIndex": "Column correctIndex: the number of the correct answer, starting at 0. Only filled answers count.",
       "invalidField": "Invalid value in “{{field}}”.",
       "sampleFile": "Sample file"
@@ -144,6 +145,7 @@
     "noResultsHint": "Adjust the search or date filter.",
     "showNames": "Show names",
     "anonymizedPlayer": "Player {{index}}",
+    "unassignedPoints": "Unassigned",
     "stats": {
       "correctAnswers": "Correct answers",
       "playersAnswered": "Players answered",
@@ -348,10 +350,12 @@
       "heading": "Used in",
       "empty": "Not used yet",
       "questionLabel": "Question {{index}}: {{label}}",
-      "deleteWarning": "Used in 1 question — deleting it will not remove it there.",
-      "deleteWarning_other": "Used in {{count}} questions — deleting it will not remove it there.",
-      "count": "Used in 1 question",
-      "count_other": "Used in {{count}} questions"
+      "deleteWarning": "Used once. Deleting the file leaves a broken reference.",
+      "deleteWarning_other": "Used {{count}} times. Deleting the file leaves broken references.",
+      "count": "Used once",
+      "count_other": "Used {{count}} times",
+      "restricted": "Other uses you cannot view: {{count}}",
+      "revision": "Design history"
     },
     "usageBadge": "{{count}}×",
     "unsupported": "{{name}}: unsupported format (PNG, JPEG, WebP, MP3, WAV, OGG)"
@@ -1010,8 +1014,8 @@
     "search": "Search class",
     "searchPlaceholder": "Search classes or students…",
     "classNamePlaceholder": "Class name",
-    "studentCount_one": "{{count}} student",
-    "studentCount_other": "{{count}} students",
+    "studentCount_one": "{{count}} member",
+    "studentCount_other": "{{count}} members",
     "addStudent": "Add student",
     "studentAdded": "Student added",
     "editStudent": "Edit student",
@@ -1047,7 +1051,7 @@
     "deactivate": "Deactivate",
     "selectAll": "Select all classes",
     "selectFiltered": "Select all filtered classes",
-    "studentCount": "students"
+    "studentCount": "members"
   },
   "users": {
     "title": "User Management",
@@ -1152,7 +1156,7 @@
     "removeFromClassConfirm": "Do you really want to remove “{{name}}” from the class “{{className}}”?",
     "removedFromClass": "Removed from class",
     "deleteTitle": "Delete student",
-    "deleteConfirm": "Do you really want to permanently delete “{{name}}”? All class assignments will be lost.",
+    "deleteConfirm": "Permanently delete “{{name}}”?",
     "deleted": "Student deleted",
     "search": "Search student",
     "searchPlaceholder": "Search by name or class…",
@@ -1166,7 +1170,7 @@
     "bulkConfirmTitleActivate": "Activate {{count}} students?",
     "bulkConfirmTitleDeactivate": "Deactivate {{count}} students?",
     "bulkConfirmTitleDelete": "Delete {{count}} students?",
-    "deleteImpactNote": "Results are kept under the previous name.",
+    "deleteImpactNote": "All class memberships, assignment access and assignment attempts will be deleted. Game results will remain under the original name.",
     "assignDialogTitle": "Assign class",
     "assignOnlyActive": "Only active classes are shown.",
     "selectAll": "Select all students",
@@ -1343,13 +1347,14 @@
     },
     "deleteConfirm": {
       "title": "Delete template?",
-      "body": "Template will be permanently deleted. This cannot be undone.",
       "confirm": "Delete"
     },
     "saved": "Template saved",
     "deleted": "Template deleted",
     "createError": "Could not create template.",
     "saveError": "Could not save template.",
+    "conflictTitle": "Template has changed",
+    "conflictDescription": "Reloading discards your unsaved changes.",
     "deleteError": "Could not delete template.",
     "quizTitle": "Quiz title"
   },

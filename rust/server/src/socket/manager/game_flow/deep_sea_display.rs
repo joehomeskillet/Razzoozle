@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 use crate::socket::status_emit::display_player_id;
 use crate::state::Game;
 use razzoozle_engine::scoring::is_final_stretch;
+use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::experience::{
     DeepSeaBackground, DeepSeaPayload, DeepSeaPlayerState, DeepSeaPlayerStatus, ExperiencePayload,
     DEEP_SEA_RECIPE_VERSION,
@@ -60,7 +61,10 @@ fn project_players(
 /// projection, so both callers can never disagree (pattern:
 /// `pyramid_display::build_team_steps`).
 fn build_player_states(game: &Game) -> Vec<DeepSeaPlayerState> {
-    let standings = game.engine.sorted_leaderboard();
+    let mut standings = game.engine.sorted_leaderboard();
+    if game.engine.phase == GamePhase::Finished {
+        standings.retain(|player| player.is_bot != Some(true));
+    }
     let answered: HashSet<String> = game.engine.current_answers.keys().cloned().collect();
     let last_correct: HashMap<String, bool> = if in_post_reveal_window(&game.engine.phase) {
         standings
@@ -228,7 +232,6 @@ mod tests {
 
     #[test]
     fn post_reveal_window_matches_design() {
-        use razzoozle_engine::state::GamePhase;
         assert!(!in_post_reveal_window(&GamePhase::ShowQuestion));
         assert!(!in_post_reveal_window(&GamePhase::SelectAnswer));
         assert!(in_post_reveal_window(&GamePhase::ShowResult));
@@ -265,6 +268,27 @@ mod tests {
             player("c-second", "ada", 100, 0),
         ];
         game
+    }
+
+    #[test]
+    fn r93z_final_race_ranks_only_human_players() {
+        let mut game = game_with_players();
+        let mut bot = player("c-bot", "Bot", 900, 0);
+        bot.is_bot = Some(true);
+        game.engine.players.push(bot);
+        let ExperiencePayload::DeepSea(live) = build_deep_sea_payload_from_game(&game) else {
+            panic!("DeepSea payload");
+        };
+        assert_eq!(live.players[0].name, "Bot");
+
+        game.engine.phase = GamePhase::Finished;
+        let ExperiencePayload::DeepSea(finale) = build_deep_sea_payload_from_game(&game) else {
+            panic!("DeepSea payload");
+        };
+        assert_eq!(finale.players.len(), 2);
+        assert_eq!(finale.players[0].name, "zoe");
+        assert_eq!(finale.players[0].rank, 1);
+        assert_eq!(finale.players[0].progress, 1.0);
     }
 
     #[test]

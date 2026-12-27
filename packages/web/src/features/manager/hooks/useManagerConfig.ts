@@ -1,32 +1,47 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import type { Submission } from "@razzoozle/common/types/submission"
+import type { ManagerConfig } from "@razzoozle/common/types/manager"
+import type { Submission, SubmissionMeta } from "@razzoozle/common/types/submission"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useCallback, useEffect } from "react"
 
 const CONFIG_REQUEST_TIMEOUT_MS = 5_000
 
+// Both lists can arrive out of order. Moderation only transitions from pending.
+export function mergeSubmissions<T extends Submission | SubmissionMeta>(current: T[], incoming: T[]): T[] {
+  const decided = new Map(current.filter((s) => s.status !== "pending").map((s) => [s.id, s]))
+  return incoming.map((s) => s.status === "pending" ? decided.get(s.id) ?? s : s)
+}
+
 export function useManagerConfig() {
   const { socket, isConnected } = useSocket()
   const config = useManagerStore((state) => state.config)
   const setConfig = useManagerStore((state) => state.setConfig)
 
-  useEvent(EVENTS.MANAGER.CONFIG, setConfig)
+  const receiveConfig = useCallback((next: ManagerConfig) => {
+    const current = useManagerStore.getState().config?.submissions
+    if (!current?.length) return setConfig(next)
+    setConfig({
+      ...next,
+      submissions: next.submissions ? mergeSubmissions(current, next.submissions) : current,
+    })
+  }, [setConfig])
+  useEvent(EVENTS.MANAGER.CONFIG, receiveConfig)
 
   // The server sends no new config for a question that arrives meanwhile. The
-  // full list is newer, so the short list in the config follows it.
+  // full list adds such questions to the short list in the config.
   useEvent(
     EVENTS.MANAGER.SUBMISSIONS_DATA,
     useCallback((submissions: Submission[]) => {
       const { config: current } = useManagerStore.getState()
       if (!current) return
-      setConfig({
+      receiveConfig({
         ...current,
         submissions: submissions.map(({ id, submittedBy, submittedAt, status, question }) => ({
           id, submittedBy, submittedAt, status, question: question.question,
         })),
       })
-    }, [setConfig]),
+    }, [receiveConfig]),
   )
 
   useEffect(() => {

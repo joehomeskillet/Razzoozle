@@ -954,8 +954,10 @@ impl Game {
     /// A pause or restart freezes the vote and its matching offer at the same instant.
     pub(crate) fn resume_flower_votes(&mut self, frozen_at: i64, now: i64) {
         for vote in self.flower_battle_votes.values_mut() {
-            let remaining = vote.deadline_ms.saturating_sub(frozen_at);
-            vote.deadline_ms = now.saturating_add(remaining);
+            if vote.deadline_ms > frozen_at {
+                let remaining = vote.deadline_ms.saturating_sub(frozen_at);
+                vote.deadline_ms = now.saturating_add(remaining);
+            }
         }
         for ((_, team_id, _), offer) in &mut self.flower_battle_offers {
             if let Some(vote) = self.flower_battle_votes.get(team_id) {
@@ -1197,10 +1199,15 @@ impl Game {
         true
     }
 
-    /// Hand a student's disconnected slot to the browser they just signed in
+    /// Only the same identified browser may retry a lost login reply.
+    pub(crate) fn blocks_class_login(player: &Player, client_id: &str) -> bool {
+        player.connected && (matches!(client_id, "" | "unknown") || player.client_id != client_id)
+    }
+
+    /// Hand a student's slot to the browser they just signed in
     /// from, keeping score, team and answers. The caller has checked the PIN.
     /// The old browser's token stops working, so only one of them can play.
-    /// `None` when the student has no slot, is still connected, or this browser
+    /// `None` when the student has no slot, is connected elsewhere, or this browser
     /// already plays as somebody else. Returns the player and the old socket id.
     pub fn resume_student_slot(
         &mut self,
@@ -1212,7 +1219,7 @@ impl Game {
         if self
             .players
             .iter()
-            .any(|p| p.identifier_hash == student && p.connected)
+            .any(|p| p.identifier_hash == student && Self::blocks_class_login(p, client_id))
         {
             return None;
         }
@@ -1280,6 +1287,7 @@ impl Game {
         self.players.push(player.clone());
         // Also add to engine's players list
         self.engine.players.push(player.clone());
+        self.engine.result_player_ids.remove(&client_id);
         self.player_item_inventories
             .insert(client_id, PlayerItemInventory::default());
         self.touch();
@@ -1314,6 +1322,36 @@ mod tests {
             archived: None,
             theme_id: None,
         }
+    }
+
+    #[test]
+    fn r93a_resume_keeps_expired_flower_votes_closed() {
+        use razzoozle_engine::flower_battle::{VoteChoice, VoteError, VoteState};
+
+        let mut game = Game::new(
+            "game".into(),
+            "123456".into(),
+            "host".into(),
+            "quiz".into(),
+            empty_quiz("Votes"),
+        );
+        for (team, deadline) in [("blue", 999), ("green", 1_000), ("red", 1_500)] {
+            let vote = VoteState::new_powerup(deadline, 1, vec!["fertilizer".into()], team);
+            game.flower_battle_votes.insert(team.into(), vote);
+        }
+        game.resume_flower_votes(1_000, 3_000);
+
+        for team in ["blue", "green"] {
+            assert_eq!(
+                game.flower_battle_votes.get_mut(team).unwrap().vote(
+                    "ada",
+                    VoteChoice::PowerupOption(0),
+                    3_000
+                ),
+                Err(VoteError::Late)
+            );
+        }
+        assert_eq!(game.flower_battle_votes["red"].deadline_ms, 3_500);
     }
 
     /// WP #939A — Game::new() always mints a real random seed, never a

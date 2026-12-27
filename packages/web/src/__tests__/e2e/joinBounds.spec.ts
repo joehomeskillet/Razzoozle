@@ -15,6 +15,10 @@ import deCommon from "../../locales/de/common.json" with { type: "json" }
 import deGame from "../../locales/de/game.json" with { type: "json" }
 import frCommon from "../../locales/fr/common.json" with { type: "json" }
 import frGame from "../../locales/fr/game.json" with { type: "json" }
+import enCommon from "../../locales/en/common.json" with { type: "json" }
+import esCommon from "../../locales/es/common.json" with { type: "json" }
+import itCommon from "../../locales/it/common.json" with { type: "json" }
+import zhCommon from "../../locales/zh/common.json" with { type: "json" }
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const FIXTURE_URL = "https://join-fixture.invalid/"
@@ -50,13 +54,19 @@ test.beforeAll(async () => {
         },
         load(id) {
           if (id === `\0${SOCKET}`) return `
-            import { useEffect } from "react"
+            import { useEffect, useSyncExternalStore } from "react"
             const handlers = new Map()
             const noop = () => {}
-            const socket = { connected: true, emit: noop, on: noop, off: noop, onAny: noop, offAny: noop }
+            const connection = new Set()
+            const subscribe = (listener) => { connection.add(listener); return () => connection.delete(listener) }
+            window.emissions = []
+            const socket = { connected: true, emit: (...args) => window.emissions.push(args), on: noop, off: noop, onAny: noop, offAny: noop }
+            window.setConnected = (connected) => { socket.connected = connected; connection.forEach((listener) => listener()) }
             export const socketClient = socket
             export const getClientId = () => "client-0"
-            export const useSocket = () => ({ socket, isConnected: true, clientId: "client-0", connect: noop })
+            export const useSocket = () => ({
+              socket, isConnected: useSyncExternalStore(subscribe, () => socket.connected), clientId: "client-0", connect: noop,
+            })
             export function useEvent(event, callback) {
               useEffect(() => {
                 const listeners = handlers.get(event) ?? new Set()
@@ -512,6 +522,70 @@ for (const viewport of PHONES) {
     await expect(submit).toHaveAccessibleDescription(LONG_NAME)
     expect((await box(submit)).height).toBeLessThanOrEqual(48)
     await shoot(page, `klasse-gewaehlt-${size}`)
+  })
+}
+
+const setConnected = (page: Page, connected: boolean) =>
+  page.evaluate((state) => (window as unknown as { setConnected: (_: boolean) => void }).setConnected(state), connected)
+
+const emitted = (page: Page) =>
+  page.evaluate(() => (window as unknown as { emissions: [string, unknown][] }).emissions.map(([event]) => event))
+
+test("a lost connection keeps the typed PIN and holds back the join", async ({ page }) => {
+  await openPage(page, { width: 320, height: 568 }, "/")
+  const digits = page.getByTestId("pin-input").getByRole("textbox")
+  await digits.first().click()
+  await page.keyboard.type("1234")
+  await setConnected(page, false)
+  await expect(digits.nth(3)).toHaveValue("4")
+  await expect(digits.nth(4)).toBeFocused()
+  const submit = page.getByTestId("join-submit")
+  await expect(submit).toBeDisabled()
+  await expect(submit).toHaveText(deCommon.reconnecting)
+  await page.keyboard.type("56")
+  await page.keyboard.press("Enter")
+  expect(await emitted(page)).not.toContain(EVENTS.PLAYER.JOIN)
+  await setConnected(page, true)
+  await submit.click()
+  expect(await emitted(page)).toContain(EVENTS.PLAYER.JOIN)
+})
+
+test("a lost connection keeps the name, the class list and the emoji PIN", async ({ page }) => {
+  await openJoin(page, { klassen: false })
+  const name = page.getByTestId("username-input")
+  await name.fill("Mia")
+  await setConnected(page, false)
+  await expect(name).toHaveValue("Mia")
+  await name.press("Enter")
+  expect(await emitted(page)).toEqual([])
+
+  await openJoin(page, classRoom)
+  await page.getByRole("option", { name: LONG_NAME }).click()
+  await page.locator("#emoji-pin-1").click()
+  await page.getByRole("option").first().click()
+  await setConnected(page, false)
+  await expect(page.locator("#class-selected-name")).toHaveText(LONG_NAME)
+  await expect(page.locator("#emoji-pin-1")).toHaveText(EMOJI_SET[0].emoji)
+  await setConnected(page, true)
+  await expect(page.locator("#class-selected-name")).toHaveText(LONG_NAME)
+  await expect(page.locator("#emoji-pin-1")).toHaveText(EMOJI_SET[0].emoji)
+})
+
+for (const [language, common] of Object.entries({ de: deCommon, en: enCommon, es: esCommon, fr: frCommon, it: itCommon, zh: zhCommon })) {
+  test(`the reconnecting button fits 320x568 in ${language}`, async ({ page }) => {
+    const viewport = { width: 320, height: 568 }
+    for (const room of [undefined, { klassen: false }, classRoom]) {
+      await openPage(page, viewport, "/", {}, room, language)
+      if (room === classRoom) await page.getByRole("option", { name: "Anna" }).click()
+      await setConnected(page, false)
+      const button = page.getByRole("button", { name: common.reconnecting })
+      await expect(button).toBeDisabled()
+      expect(await overflow(button)).toBeLessThanOrEqual(0)
+      const { x, right } = await box(button)
+      expect(x).toBeGreaterThanOrEqual(0)
+      expect(right).toBeLessThanOrEqual(viewport.width)
+    }
+    await shoot(page, `verbindung-weg-${language}-320x568`)
   })
 }
 

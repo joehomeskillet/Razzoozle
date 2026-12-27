@@ -101,8 +101,8 @@ describe("ThemedBackdrop route wiring", () => {
     expect(html).toContain('data-density="stage"')
   })
 
-  it("renders the brand motif in stage dosage on the display kiosk (/display/*)", () => {
-    mockPathname = "/display/play"
+  it.each(["/display/play", "/satellite/game-a"])("renders the brand motif in stage dosage on the projector (%s)", (path) => {
+    mockPathname = path
     const html = renderToStaticMarkup(<ThemedBackdrop />)
     expect(html).toContain('data-testid="cream-backdrop-brand"')
     expect(html).toContain('data-density="stage"')
@@ -115,7 +115,7 @@ describe("ThemedBackdrop route wiring", () => {
   })
 
   it.each([
-    ["managerGame", ["/party/manager/game-a", "/display/play"], "/party/game-a"],
+    ["managerGame", ["/party/manager/game-a", "/display/play", "/satellite/game-a"], "/party/game-a"],
     ["playerGame", ["/party/game-a"], "/party/manager/game-a"],
   ])("switches off only the views the %s setting names", (slot, off, on) => {
     animated = { [slot]: { type: "none" } }

@@ -85,8 +85,8 @@ pub fn calculate_points(
 }
 
 /// Flat first-correct bonus scaled by answer accuracy (`base_factor` in 0..1).
-pub fn apply_first_correct_bonus(points: i32, base_factor: f64) -> i32 {
-    points + (FIRST_CORRECT_BONUS as f64 * base_factor).round() as i32
+pub fn first_correct_bonus(base_factor: f64) -> i32 {
+    (FIRST_CORRECT_BONUS as f64 * base_factor).round() as i32
 }
 
 /// Number point-sorted standings using shared places (1, 1, 3).
@@ -283,9 +283,9 @@ mod tests {
 
     #[test]
     fn first_correct_bonus_scales_with_base_factor() {
-        assert_eq!(apply_first_correct_bonus(500, 1.0), 600);
-        assert_eq!(apply_first_correct_bonus(500, 0.0), 500);
-        assert_eq!(apply_first_correct_bonus(500, 0.5), 550);
+        assert_eq!(first_correct_bonus(1.0), 100);
+        assert_eq!(first_correct_bonus(0.0), 0);
+        assert_eq!(first_correct_bonus(0.5), 50);
     }
 
     #[test]

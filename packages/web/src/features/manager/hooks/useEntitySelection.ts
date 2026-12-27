@@ -56,6 +56,15 @@ export function useEntitySelection<Id extends string | number>(allIds: Id[]) {
 
   const clear = () => setSelected(new Set())
 
+  const deselect = (ids: readonly Id[]) => {
+    if (ids.length === 0) return
+    const drop = new Set(ids)
+    setSelected((prev) => {
+      const next = new Set([...prev].filter((id) => !drop.has(id)))
+      return next.size === prev.size ? prev : next
+    })
+  }
+
   const selectionActive = selected.size > 0
   const allSelected =
     allIds.length > 0 && allIds.every((id) => selected.has(id))
@@ -64,6 +73,7 @@ export function useEntitySelection<Id extends string | number>(allIds: Id[]) {
   return {
     allSelected,
     clear,
+    deselect,
     isSelected,
     selected,
     selectionActive,

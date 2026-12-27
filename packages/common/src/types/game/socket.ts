@@ -720,8 +720,8 @@ export interface ServerToClientEvents {
   [EVENTS.AI.TEST_RESULT]: (_result: AITestResult) => void
   [EVENTS.AI.QUESTION_GENERATED]: (_data: { question: Question }) => void
   [EVENTS.AI.DISTRACTORS_GENERATED]: (_data: { distractors: string[] }) => void
-  [EVENTS.AI.QUIZ_GENERATED]: (_data: { quizz: Quizz }) => void
-  [EVENTS.AI.ERROR]: (_message: string) => void
+  [EVENTS.AI.QUIZ_GENERATED]: (_data: { quizz: Quizz; requestId?: string }) => void
+  [EVENTS.AI.ERROR]: (_message: string, _requestId?: string) => void
 
   // Results events
   [EVENTS.RESULTS.DATA]: (_result: GameResult) => void
@@ -822,6 +822,10 @@ export interface ClientToServerEvents {
     gameId: string
     // This tab's last confirmed connection, replaced if it still holds the host slot.
     previousSocketId?: string
+    // Set by a second view of the same host. Omitting it still asks for the seat.
+    displayOnly?: boolean
+    // A first probe without a handoff must leave the recorded host's seat intact.
+    preserveHost?: boolean
   }) => void
   [EVENTS.MANAGER.LEAVE]: (
     _message: { gameId: string } | { detachGameId: string },
@@ -987,7 +991,7 @@ export interface ClientToServerEvents {
   [EVENTS.AI.TEST_PROVIDER]: (_payload: unknown) => void
   [EVENTS.AI.GENERATE_QUESTION]: (_payload: unknown) => void
   [EVENTS.AI.GENERATE_DISTRACTORS]: (_payload: unknown) => void
-  [EVENTS.AI.GENERATE_QUIZ]: (_payload: unknown) => void
+  [EVENTS.AI.GENERATE_QUIZ]: (_payload: { topic: string; count: number; language?: string; requestId?: string }) => void
 
   // Player actions
   [EVENTS.PLAYER.JOIN]: (_inviteCode: string) => void

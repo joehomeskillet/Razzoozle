@@ -1381,6 +1381,7 @@ fn g1_rejoin_during_resolution_sends_personal_show_result() {
             bonus: None,
             practice: None,
             first_correct: None,
+            first_correct_bonus: None,
             poll: None,
             partial: None,
             achievements: None,
@@ -2533,6 +2534,16 @@ async fn concurrent_snapshots_do_not_break_each_other() {
 #[tokio::test]
 #[ignore = "requires a migrated disposable PostgreSQL database"]
 async fn finished_result_retries_after_removal_and_restart_without_duplicates() {
+    result_retries_after_removal_and_restart(true).await;
+}
+
+#[tokio::test]
+#[ignore = "requires a migrated disposable PostgreSQL database"]
+async fn r93a_evicted_partial_result_retries_after_restart_without_duplicates() {
+    result_retries_after_removal_and_restart(false).await;
+}
+
+async fn result_retries_after_removal_and_restart(finished: bool) {
     let _guard = ConfigPathGuard::acquire().unwrap();
     let options: sqlx::postgres::PgConnectOptions =
         crate::migrate::tests::test_database_url().parse().unwrap();
@@ -2574,17 +2585,38 @@ async fn finished_result_retries_after_removal_and_restart_without_duplicates() 
     let (_layer, io) = SocketIo::new_layer();
     io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
     let registry = tokio::sync::RwLock::new(registry);
-    crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, Some(&registry)).await;
+    if finished {
+        crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, Some(&registry)).await;
+    } else {
+        {
+            let mut game = game.lock().unwrap();
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            game.engine
+                .record_answer("player", Some(0), None, None)
+                .unwrap();
+            game.engine
+                .reveal(razzoozle_protocol::status::ScoringMode::Speed)
+                .unwrap();
+            game.console_detached_at_ms = Some(get_now_ms() - 60 * 60 * 1_000);
+        }
+        let mut registry = registry.write().await;
+        registry.evict_stale_games(&io);
+        assert!(registry.get_game_by_id(&game_id).is_none());
+    }
 
-    // A crash right after the finale, before any periodic snapshot.
-    let mut crashed = GameRegistry::new(&None, quiz.clone()).await;
-    crashed.load_snapshot().await;
-    assert!(crashed.result_outbox[&game_id].is_some());
+    if finished {
+        // A crash right after the finale, before any periodic snapshot.
+        let mut crashed = GameRegistry::new(&None, quiz.clone()).await;
+        crashed.load_snapshot().await;
+        assert!(crashed.result_outbox[&game_id].is_some());
+    }
 
     let pending = snapshot::save_snapshot(&registry).await.unwrap();
     snapshot::persist_pending_results(&registry, &Some(unavailable), pending).await;
     assert!(registry.read().await.result_outbox[&game_id].is_some());
-    assert!(registry.write().await.remove_game(&game_id));
+    assert_eq!(registry.write().await.remove_game(&game_id), finished);
     snapshot::save_snapshot(&registry).await.unwrap();
 
     let live_pool = Some(pool.clone());
@@ -2605,10 +2637,17 @@ async fn finished_result_retries_after_removal_and_restart_without_duplicates() 
     let saved = crate::db::get_result_by_id(&live_pool, &result_id, None)
         .await
         .unwrap();
-    assert_eq!(
-        saved["players"],
-        serde_json::json!([{"username": "Alice", "points": 0, "rank": 1}])
-    );
+    let mut expected_player = serde_json::json!({"username": "Alice", "points": 0, "rank": 1});
+    if !finished {
+        // Only the abandoned game reached a reveal, which assigns the result ID.
+        let answer = &saved["questions"][0]["playerAnswers"][0];
+        assert!(answer["playerId"].is_string());
+        expected_player["playerId"] = answer["playerId"].clone();
+        assert_eq!(saved["recap"]["endReason"], "abandoned");
+        assert_eq!(answer["correct"], false);
+        assert_eq!(saved["questions"].as_array().unwrap().len(), 1);
+    }
+    assert_eq!(saved["players"], serde_json::json!([expected_player]));
 
     // A crash after commit can leave the already inserted result in the last snapshot.
     let mut replayed = GameRegistry::new(&None, quiz).await;

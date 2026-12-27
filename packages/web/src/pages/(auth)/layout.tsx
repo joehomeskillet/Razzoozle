@@ -7,7 +7,7 @@ import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router"
 import { ArrowLeft, Info, MessageCircleQuestionMark, Monitor, Trophy } from "lucide-react"
-import { useLayoutEffect, useRef } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 const sourceUrl = "https://github.com/joehomeskillet/Razzoozle"
@@ -20,6 +20,9 @@ const AuthLayout = () => {
   const { theme } = useThemeStore()
   const player = usePlayerStore((state) => state.player)
   const showPin = !manager && !player
+  // A lost connection must not take the typed PIN, name or class list away.
+  const [joinOpened, setJoinOpened] = useState(false)
+  if (isConnected && !manager && !joinOpened) setJoinOpened(true)
   const entry = useRef<HTMLElement>(null)
   const about = useRef<HTMLDialogElement>(null)
   // oxlint-disable-next-line no-undef
@@ -78,7 +81,7 @@ const AuthLayout = () => {
         <div className="entry-brand">
           <Brand theme={theme} />
         </div>
-        {isConnected ? <Outlet /> : (
+        {isConnected || (!manager && joinOpened) ? <Outlet /> : (
           <div role="status" className="text-center text-xl font-bold">
             <Loader className="mx-auto h-12" />
             {t("common:loading")}

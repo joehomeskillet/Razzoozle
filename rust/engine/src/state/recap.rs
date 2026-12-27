@@ -42,6 +42,7 @@ impl GameState {
             Superlative {
                 key,
                 winner_name: stat.username.clone(),
+                winner_player_id: None,
                 winner_avatar: None,
                 value: value as f64,
             },
@@ -130,6 +131,7 @@ impl GameState {
                 Superlative {
                     key: SuperlativeKey::HardestQuestion,
                     winner_name: format!("#{}", hq.question_index + 1),
+                    winner_player_id: None,
                     winner_avatar: None,
                     value: hq.correct_pct,
                 },
@@ -141,10 +143,18 @@ impl GameState {
 
     /// Build manager recap from accumulated recap_stats and question_stats.
     /// Port of Node's game-recap.ts:26-242.
-    pub fn build_manager_recap(&self) -> ManagerRecap {
+    pub fn build_manager_recap(&self, include_winner_ids: bool) -> ManagerRecap {
         let (_final_ranks, awards, hardest_question) = self.compute_recap_parts();
         ManagerRecap {
-            superlatives: awards.into_iter().map(|(_, s)| s).collect(),
+            superlatives: awards
+                .into_iter()
+                .map(|(client_id, mut award)| {
+                    if include_winner_ids {
+                        award.winner_player_id = self.result_player_ids.get(&client_id).cloned();
+                    }
+                    award
+                })
+                .collect(),
             hardest_question,
         }
     }

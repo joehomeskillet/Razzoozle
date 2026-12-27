@@ -102,6 +102,7 @@
       "textAfterQuote": "Dopo una virgoletta di chiusura c’è altro testo.",
       "extraColumns": "La riga contiene più campi dell’intestazione.",
       "invalidCorrectAnswer": "Richtig deve contenere il numero di una risposta compilata a partire da 1, oppure il suo testo.",
+      "ambiguousCorrectAnswer": "In Richtig, il numero indica la posizione di una risposta e coincide con il testo di un’altra. Usa la colonna correctIndex per scegliere la risposta senza ambiguità.",
       "invalidCorrectIndex": "Colonna correctIndex: numero della risposta corretta. La prima vale 0. Contano solo le risposte compilate.",
       "invalidField": "Valore non valido in «{{field}}».",
       "sampleFile": "File di esempio"
@@ -124,6 +125,7 @@
     "noResultsHint": "Modifica la ricerca o il filtro data.",
     "showNames": "Mostra nomi",
     "anonymizedPlayer": "Giocatore {{index}}",
+    "unassignedPoints": "Non attribuiti",
     "stats": {
       "correctAnswers": "Risposte corrette",
       "playersAnswered": "Giocatori che hanno risposto",
@@ -583,10 +585,12 @@
       "heading": "Utilizzato in",
       "empty": "Non ancora utilizzato",
       "questionLabel": "Domanda {{index}}: {{label}}",
-      "deleteWarning": "Utilizzato in 1 domanda — eliminarlo non lo rimuoverà da lì.",
-      "deleteWarning_other": "Utilizzato in {{count}} domande — eliminarlo non le rimuoverà da lì.",
-      "count": "Utilizzato in 1 domanda",
-      "count_other": "Utilizzato in {{count}} domande"
+      "deleteWarning": "Un utilizzo. Se elimini il file, il collegamento non funzionerà più.",
+      "deleteWarning_other": "{{count}} utilizzi. Se elimini il file, i collegamenti non funzioneranno più.",
+      "count": "Un utilizzo",
+      "count_other": "{{count}} utilizzi",
+      "restricted": "Altri utilizzi senza accesso: {{count}}",
+      "revision": "Cronologia del tema"
     },
     "usageBadge": "{{count}}×",
     "unsupported": "{{name}}: formato non supportato (PNG, JPEG, WebP, MP3, WAV, OGG)"
@@ -974,7 +978,7 @@
     "search": "Cerca classe",
     "searchPlaceholder": "Cerca classi o studenti…",
     "classNamePlaceholder": "Nome della classe",
-    "studentCount": "studenti",
+    "studentCount": "membri",
     "addStudent": "Aggiungi studente",
     "studentAdded": "Studente aggiunto",
     "editStudent": "Modifica studente",
@@ -1010,8 +1014,8 @@
     "deactivate": "Disattiva",
     "selectAll": "Seleziona tutte le classi",
     "selectFiltered": "Seleziona tutte le classi filtrate",
-    "studentCount_one": "{{count}} studente",
-    "studentCount_other": "{{count}} studenti"
+    "studentCount_one": "{{count}} membro",
+    "studentCount_other": "{{count}} membri"
   },
   "users": {
     "title": "Gestione Utenti",
@@ -1152,7 +1156,7 @@
     "removeFromClassConfirm": "Vuoi davvero rimuovere «{{name}}» dalla classe «{{className}}»?",
     "removedFromClass": "Rimosso dalla classe",
     "deleteTitle": "Elimina studente",
-    "deleteConfirm": "Vuoi davvero eliminare definitivamente «{{name}}»? Tutte le assegnazioni alle classi andranno perse.",
+    "deleteConfirm": "Eliminare definitivamente «{{name}}»?",
     "deleted": "Studente eliminato",
     "search": "Cerca studente",
     "searchPlaceholder": "Cerca per nome o classe…",
@@ -1166,7 +1170,7 @@
     "bulkConfirmTitleActivate": "Attivare {{count}} alunni?",
     "bulkConfirmTitleDeactivate": "Disattivare {{count}} alunni?",
     "bulkConfirmTitleDelete": "Eliminare {{count}} alunni?",
-    "deleteImpactNote": "I risultati restano con il nome precedente.",
+    "deleteImpactNote": "Verranno eliminati gli accessi ai compiti, tutti i tentativi di svolgimento e le iscrizioni alle classi. I risultati delle partite resteranno associati al nome precedente.",
     "assignDialogTitle": "Assegna classe",
     "assignOnlyActive": "Vengono mostrate solo le classi attive.",
     "selectAll": "Seleziona tutti gli alunni",
@@ -1343,13 +1347,14 @@
     },
     "deleteConfirm": {
       "title": "Eliminare il modello?",
-      "body": "Il modello verrà eliminato permanentemente. Questa azione non può essere annullata.",
       "confirm": "Elimina"
     },
     "saved": "Modello salvato",
     "deleted": "Modello eliminato",
     "createError": "Impossibile creare il modello.",
     "saveError": "Impossibile salvare il modello.",
+    "conflictTitle": "Il modello è stato modificato",
+    "conflictDescription": "Se ricarichi, perderai le modifiche non salvate.",
     "deleteError": "Impossibile eliminare il modello.",
     "quizTitle": "Titolo del quiz"
   },

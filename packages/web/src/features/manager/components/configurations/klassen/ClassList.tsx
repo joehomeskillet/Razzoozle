@@ -24,7 +24,7 @@ import {
   Trash2,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useLabelManager } from "../labels/useLabelManager"
 import Button from "@razzoozle/web/components/Button"
 
@@ -42,6 +42,7 @@ interface Class {
   createdAt: string
   studentCount?: number
   students?: Student[]
+  studentsError?: boolean
   ownerName?: string
   labelIds?: number[]
   active?: boolean
@@ -80,6 +81,10 @@ const ClassList = ({
   const { labels } = useLabelManager()
   const [expandedClassId, setExpandedClassId] = useState<number | null>(null)
   const [pendingLabelPickerId, setPendingLabelPickerId] = useState<number | null>(null)
+  const rosterToLoad = classes.find((c) => c.id === expandedClassId && c.students === undefined)?.id
+  useEffect(() => {
+    if (rosterToLoad !== undefined) onFetchStudents?.(rosterToLoad)
+  }, [rosterToLoad, onFetchStudents])
 
   if (classes.length === 0) {
     return (
@@ -108,14 +113,7 @@ const ClassList = ({
         )
 
         const handleToggleExpand = () => {
-          const newId = expandedClassId === classObj.id ? null : classObj.id
-          setExpandedClassId(newId)
-          if (
-            newId !== null &&
-            (!classObj.students || classObj.students.length === 0)
-          ) {
-            onFetchStudents?.(classObj.id)
-          }
+          setExpandedClassId(expandedClassId === classObj.id ? null : classObj.id)
         }
 
         const expandAction: ListRowAction = {
@@ -162,10 +160,7 @@ const ClassList = ({
           })),
         ]
 
-        const studentCount =
-          expandedClassId === classObj.id
-            ? (classObj.students ?? []).length
-            : (classObj.studentCount ?? 0)
+        const studentCount = classObj.students?.length ?? classObj.studentCount ?? 0
 
         const footer =
           classLabels.length > 0 || labels.length > 0 ? (
@@ -275,13 +270,34 @@ const ClassList = ({
             details={
               expandedClassId === classObj.id ? (
                 <div className="space-y-2">
-                  {(classObj.students ?? []).length > 0 ? (
+                  {classObj.studentsError ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-status-offline-bg p-3">
+                      <p role="alert" className="text-sm text-status-offline-text">
+                        {t("errors:class.studentsFailed")}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => onFetchStudents?.(classObj.id)}
+                      >
+                        {t("common:offlinePage.retry")}
+                      </Button>
+                    </div>
+                  ) : classObj.students === undefined ? (
+                    <p role="status" className="text-sm text-ink-subtle">
+                      {t("common:loading")}
+                    </p>
+                  ) : classObj.students.length > 0 ? (
                     <>
-                      {classObj.students?.map((student) => (
+                      {classObj.students.map((student) => (
                         <ListRow
                           key={student.id}
                           density="compact"
                           title={student.displayName}
+                          meta={student.active === false && (
+                            <Badge tone="warning">{t("manager:schueler.statusInactive")}</Badge>
+                          )}
                           actions={[
                             {
                               key: "edit",

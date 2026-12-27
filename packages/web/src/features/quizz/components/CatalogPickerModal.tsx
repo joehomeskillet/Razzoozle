@@ -9,6 +9,7 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { solutionLine } from "@razzoozle/web/features/quizz/components/QuestionPreview"
 import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
 import { CATALOG_LOAD_FAILED } from "@razzoozle/web/features/manager/components/configurations/catalog/useCatalogSave"
 import { ACK_TIMEOUT_MS } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
@@ -85,10 +86,11 @@ const CatalogPickerModal = ({
 
       return (
         question.includes(q) ||
+        solutionLine(entry.question, t)?.toLowerCase().includes(q) ||
         tags.some((tag) => tag.toLowerCase().includes(q))
       )
     })
-  }, [entries, search])
+  }, [entries, search, t])
 
   return (
     <DialogPanel
@@ -158,6 +160,7 @@ const CatalogPickerModal = ({
             {filteredEntries.map((entry) => {
               const { icon: TypeIcon, labelKey } =
                 TYPE_META_BY_ID[entry.question.type ?? "choice"]
+              const solution = solutionLine(entry.question, t)
 
               return (
                 <div
@@ -168,6 +171,9 @@ const CatalogPickerModal = ({
                     <p className="line-clamp-2 font-semibold text-ink">
                       {entry.question.question}
                     </p>
+                    {solution && (
+                      <p data-testid="catalog-solution" className="truncate text-sm text-ink-muted" title={solution}>{solution}</p>
+                    )}
                     <div className="mt-2 flex flex-wrap gap-2">
                       <span className="inline-flex items-center gap-1 rounded-full bg-surface-3 px-2.5 py-0.5 text-xs font-semibold text-ink-medium">
                         <TypeIcon className="size-3.5" aria-hidden />

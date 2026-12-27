@@ -1,7 +1,7 @@
 //! state.rs — IO-free game phase state machine.
 
 use crate::eval::{self, AnswerInput};
-use crate::scoring::{apply_first_correct_bonus, calculate_points, competition_ranks};
+use crate::scoring::{calculate_points, competition_ranks, first_correct_bonus};
 use razzoozle_protocol::player::Player;
 use razzoozle_protocol::quizz::{Question, QuestionType, Quizz};
 use razzoozle_protocol::status::{
@@ -124,6 +124,8 @@ pub struct GameState {
     pub recap_stats: HashMap<String, RecapStat>,
     pub question_stats: HashMap<i32, QuestionStat>,
     pub questions_history: Vec<razzoozle_protocol::results_display::QuestionResult>,
+    /// Game-scoped result IDs keyed by the current client ID.
+    pub result_player_ids: HashMap<String, String>,
     pub achievements_config: HashMap<String, crate::achievements::MergedAchievement>,
     pub randomize_answers: bool,
     pub current_display_order: Option<Vec<i32>>,
@@ -150,6 +152,7 @@ impl GameState {
             recap_stats: HashMap::new(),
             question_stats: HashMap::new(),
             questions_history: Vec::new(),
+            result_player_ids: HashMap::new(),
             achievements_config: crate::achievements::default_config(),
             randomize_answers: false,
             current_display_order: None,
@@ -391,6 +394,13 @@ impl GameState {
         })
     }
 
+    /// Shortening the timer must not penalize an answer already accepted.
+    pub fn scoring_seconds(&self, question_time: i32) -> i32 {
+        i64::from(question_time)
+            .saturating_add(self.answer_time_adjustment_secs.max(0))
+            .clamp(1, i64::from(i32::MAX)) as i32
+    }
+
     pub fn reveal(&mut self, scoring_mode: ScoringMode) -> Result<Vec<RoundResult>, GameError> {
         if self.phase != GamePhase::SelectAnswer {
             return Err(GameError::InvalidTransition {
@@ -401,11 +411,7 @@ impl GameState {
 
         self.scoring_mode = scoring_mode;
         let question = self.current_question().clone();
-        // All answers use the same window at reveal. A shorter window must
-        // never lower the points for an answer the server already accepted.
-        let scoring_secs = i64::from(question.time)
-            .saturating_add(self.answer_time_adjustment_secs.max(0))
-            .clamp(1, i64::from(i32::MAX)) as i32;
+        let scoring_secs = self.scoring_seconds(question.time);
 
         let scored = is_scored_question(&question);
 
@@ -457,9 +463,9 @@ impl GameState {
             };
 
             let first_correct = first_correct_id.as_deref() == Some(player.client_id.as_str());
-            if first_correct && correct {
-                points = apply_first_correct_bonus(points, base_factor);
-            }
+            let first_correct_bonus =
+                (first_correct && correct).then(|| first_correct_bonus(base_factor));
+            points += first_correct_bonus.unwrap_or(0);
 
             if scored {
                 player.points += points;
@@ -473,6 +479,7 @@ impl GameState {
                 points,
                 streak: player.streak,
                 first_correct,
+                first_correct_bonus,
                 response_time_ms,
                 answered,
                 achievements: Vec::new(),
@@ -491,8 +498,13 @@ impl GameState {
             .filter(|(p, _)| p.is_bot != Some(true))
             .map(|(p, result)| {
                 let a = self.current_answers.get(&p.client_id);
+                let player_id = self
+                    .result_player_ids
+                    .entry(p.client_id.clone())
+                    .or_insert_with(|| format!("{:032x}", rand::random::<u128>()));
                 razzoozle_protocol::results_display::PlayerAnswerRecord {
                     player_name: p.username.clone(),
+                    player_id: Some(player_id.clone()),
                     answer_id: a.and_then(|ans| ans.answer_input.answer_key),
                     answer_ids: a.and_then(|ans| ans.answer_input.answer_keys.clone()),
                     answer_text: a.and_then(|ans| ans.answer_input.answer_text.clone()),
@@ -559,7 +571,7 @@ impl GameState {
                 // lucky_guess: a correct answer landing in the last ~10% of the timer.
                 if result.answered
                     && result.correct
-                    && (result.response_time_ms as f64) >= 0.9 * question.time as f64 * 1000.0
+                    && (result.response_time_ms as f64) >= 0.9 * f64::from(scoring_secs) * 1000.0
                 {
                     stat.lucky_guess = true;
                 }
@@ -676,6 +688,7 @@ impl GameState {
             is_last_scored,
             total_scored,
             &question,
+            scoring_secs,
         );
 
         // Fold bonus into player.points and results
@@ -816,6 +829,7 @@ impl GameState {
         rekey(&mut self.last_round_rank_before, old, new);
         rekey(&mut self.game_counters, old, new);
         rekey(&mut self.recap_stats, old, new);
+        rekey(&mut self.result_player_ids, old, new);
         let ids = self
             .players
             .iter_mut()

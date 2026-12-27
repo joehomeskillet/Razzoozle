@@ -52,7 +52,7 @@
   },
   "streak": {
     "bonus": "Bonus ×2",
-    "firstCorrect": "Le plus rapide +100",
+    "firstCorrect": "Le plus rapide",
     "streakTitle": "Série",
     "streakValue": "+{{percent}}%"
   },
@@ -1102,6 +1102,7 @@
   "finalResults": {
     "pyramidRanking": "Le rang dépend du total des points de l’équipe. La marche dépend de la moyenne par enfant. Les paris et les objets peuvent la changer.",
     "flowerRanking": "Si plusieurs équipes atteignent le niveau 10, celle qui a le plus de points au quiz gagne.",
+    "flowerNoWinner": "Aucune équipe n’a atteint le niveau 10. Ce sont donc les points du quiz qui comptent.",
     "yourRank": "Ton rang",
     "standings": "Résultats finaux",
     "showStandings": "Afficher le classement",

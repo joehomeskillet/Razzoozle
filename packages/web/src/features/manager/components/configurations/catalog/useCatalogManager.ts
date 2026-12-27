@@ -6,7 +6,7 @@ import {
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { resetTriggerFromClick } from "@razzoozle/web/features/manager/components/configurations/ConfigSkeleton"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 import { describeBatch } from "../useAckQueue"
@@ -30,6 +30,8 @@ type DeleteBatch = {
   ok: number
   failed: number
   error: string | null
+  okIds: string[]
+  bulk: boolean
 }
 
 type PendingSave = CatalogSaveRequest & {
@@ -70,6 +72,11 @@ export const useCatalogManager = () => {
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const deleteBatchRef = useRef<DeleteBatch | null>(null)
+  const selectionRef = useRef<{
+    deselect: (ids: readonly string[]) => void
+  }>({
+    deselect: () => {},
+  })
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
     question: string
@@ -134,6 +141,7 @@ export const useCatalogManager = () => {
 
       deleteBatchRef.current = null
       setDeleting(false)
+      if (batch.bulk) selectionRef.current.deselect(batch.okIds)
 
       if (batch.failed > 0) {
         toast.error(describeBatch(t, batch))
@@ -141,6 +149,7 @@ export const useCatalogManager = () => {
         toast.success(
           batch.ok === 1 ? t("manager:catalog.deleted") : describeBatch(t, batch),
         )
+        if (batch.bulk) setBulkDeleteOpen(false)
       }
 
       if (batch.ok > 0 && isConnected) {
@@ -238,9 +247,10 @@ export const useCatalogManager = () => {
         return false
       }
 
-      batch.pending.shift()
+      const finished = batch.pending.shift()
       if (error === undefined) {
         batch.ok += 1
+        if (finished !== undefined) batch.okIds.push(finished)
       } else {
         batch.failed += 1
         batch.error ??= error
@@ -371,6 +381,7 @@ export const useCatalogManager = () => {
     [filteredEntries],
   )
   const selection = useEntitySelection(selectableEntryIds)
+  selectionRef.current = selection
 
   const openAddModal = (event?: ClickEvent) => {
     setOpener(resetTriggerFromClick(event))
@@ -396,7 +407,7 @@ export const useCatalogManager = () => {
     settleSave()
   }, [settleSave])
 
-  const deleteEntries = (ids: string[]) => {
+  const deleteEntries = (ids: string[], bulk = false) => {
     if (deleteBatchRef.current || pendingSaveRef.current) return
 
     const allowed = ids.filter(
@@ -417,6 +428,8 @@ export const useCatalogManager = () => {
       ok: 0,
       failed: 0,
       error: null,
+      okIds: [],
+      bulk,
     }
     deleteBatchRef.current = batch
     setDeleting(true)
@@ -432,10 +445,9 @@ export const useCatalogManager = () => {
     setPendingDelete(null)
   }
 
-  const handleBulkDelete = () => {
-    deleteEntries([...selection.selected])
-    selection.clear()
-    setBulkDeleteOpen(false)
+  const handleBulkDelete = (event?: MouseEvent) => {
+    event?.preventDefault()
+    deleteEntries([...selection.selected], true)
   }
 
   const handleLabelAssign = (entryId: string, labelIds: number[]) => {

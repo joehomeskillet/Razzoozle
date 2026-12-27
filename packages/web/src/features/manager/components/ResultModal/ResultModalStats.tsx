@@ -9,7 +9,7 @@ const statCell =
   "flex min-w-0 flex-1 flex-col justify-between gap-1 px-2 py-2 sm:flex-row sm:items-center sm:px-5 sm:py-3"
 
 const ResultModalStats = () => {
-  const { correctPct, answeredCount, totalPlayers, questionResult } =
+  const { correctPct, answeredCount, totalPlayers, questionResult, playerAwards } =
     useResultModal()
   const { t } = useTranslation()
   const isUnscored = isUnscoredQuestionType(questionResult.type)
@@ -22,7 +22,7 @@ const ResultModalStats = () => {
   const formatMs = (ms: number | null) =>
     ms == null ? "—" : `${(ms / 1000).toFixed(1)} s`
 
-  return (
+  return <>
     <div className="flex shrink-0 divide-x divide-line border-b border-line bg-surface-2">
       {!isUnscored && (
         <div className={statCell}>
@@ -101,7 +101,22 @@ const ResultModalStats = () => {
         </div>
       </div>
     </div>
-  )
+    {playerAwards.length > 0 && (
+      <details className="border-b border-line bg-surface px-5 text-sm text-ink">
+        <summary className="min-h-11 cursor-pointer py-3">
+          {t("game:recap.awardsTitle")}
+        </summary>
+        <dl className="space-y-2 pb-3">
+          {playerAwards.map(({ key, label, winner }) => (
+            <div key={key} className="flex flex-wrap justify-between gap-x-3">
+              <dt>{label}</dt>
+              <dd>{winner}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
+    )}
+  </>
 }
 
 export default ResultModalStats

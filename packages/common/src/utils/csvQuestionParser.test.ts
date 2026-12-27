@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest"
 import { parseQuestionCsv } from "./csvQuestionParser"
 
 describe("csvQuestionParser Utility (Issue #479 / SDD #479)", () => {
+  it("rejects a Richtig position that also names a different answer", () => {
+    const result = parseQuestionCsv(
+      "Frage;Antwort 1;Antwort 2;Antwort 3;Antwort 4;Richtig\n" +
+      "1 + 2 = ?;2;3;4;5;3\n" +
+      "1 + 1 = ?;1;2;3;4;2\n" +
+      "2 + 3 = ?;4;5;6;7;5",
+    )
+    expect(result.errors).toEqual([
+      expect.objectContaining({ line: 2, code: "ambiguousCorrectAnswer" }),
+    ])
+    expect(result.questions.map(({ correctAnswerIndex }) => correctAnswerIndex)).toEqual([1, 1])
+  })
+
   it("reads German columns with one-based positions or the answer text", () => {
     const result = parseQuestionCsv(
       "Frage;Antwort 1;Antwort2;Antwort 3;Antwort 4;Richtig;Zeit\n" +

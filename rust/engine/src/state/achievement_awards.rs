@@ -30,6 +30,7 @@ pub fn compute_achievement_awards(
     is_last_scored: bool,
     total_scored: i32,
     question: &Question,
+    scoring_secs: i32,
 ) -> (HashMap<String, Vec<String>>, HashMap<String, i32>) {
     let mut unlocked_by_client: HashMap<String, Vec<String>> = HashMap::new();
 
@@ -110,15 +111,14 @@ pub fn compute_achievement_awards(
             // first_correct: this player's first ever correct answer
             award("first_correct", row.is_correct && !ever_before);
 
-            // lucky_guess: correct AND answered in last 5% of window (rt >= 95% * qtime)
-            // question.time is in SECONDS, rt is in MILLISECONDS
+            // lucky_guess: correct AND answered in the final configured percentage of the window.
             let lucky_percent = thr("lucky_guess", 5.0);
             award(
                 "lucky_guess",
                 row.is_correct
                     && rt.is_some()
                     && (rt.unwrap() as f64)
-                        >= (1.0 - lucky_percent / 100.0) * question.time as f64 * 1000.0,
+                        >= (1.0 - lucky_percent / 100.0) * f64::from(scoring_secs) * 1000.0,
             );
 
             // participation: answered every scored question (only on last scored round)
@@ -299,6 +299,7 @@ mod tests {
             false,
             1,
             &question,
+            question.time,
         );
 
         assert!(unlocked.contains_key("player1"));
@@ -366,6 +367,7 @@ mod tests {
             false,
             1,
             &question,
+            question.time,
         );
 
         // With default config (all bonus 0), no bonus should be awarded

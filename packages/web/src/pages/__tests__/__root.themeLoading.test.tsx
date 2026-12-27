@@ -1,6 +1,7 @@
 // Backdrop while theme.json is on its way: real store, real fetchTheme, the real
 // root route. Only the router, the socket and the browser globals are stand-ins.
 import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
+import { EVENTS } from "@razzoozle/common/constants"
 import {
   createDomDocument,
   type DomElement,
@@ -12,20 +13,29 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 let pathname = "/"
+let isConnected = true
 const outlet = vi.fn(() => null)
 let pushTheme: (theme: Theme) => void = () => {}
+let pairDisplay: (payload: { gameId: string }) => void
+let gameReply: (_err: Error | null, theme?: Theme) => void
+const emit = vi.fn((_event: string, _gameId: string, reply: typeof gameReply) => { gameReply = reply })
+const socket = { timeout: () => ({ emit }) }
+const soloTheme = vi.fn()
+vi.mock("@razzoozle/web/lib/api", () => ({ fetchWithAuth: (...args: unknown[]) => soloTheme(...args) }))
 
 vi.mock("@tanstack/react-router", () => ({
   createRootRoute: (opts: unknown) => opts,
   Outlet: outlet,
-  useRouterState: () => pathname,
+  useRouterState: ({ select }: { select: (state: unknown) => string }) =>
+    select({ location: { pathname, search: {} } }),
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   SocketProvider: ({ children }: { children: unknown }) => children,
-  useSocket: () => ({ isConnected: true, connect: () => {} }),
-  useEvent: (_event: string, callback: (theme: Theme) => void) => {
-    pushTheme = callback
+  useSocket: () => ({ socket, isConnected, connect: () => {} }),
+  useEvent: (event: string, callback: typeof pushTheme & typeof pairDisplay) => {
+    if (event === EVENTS.MANAGER.THEME) pushTheme = callback
+    if (event === EVENTS.DISPLAY.PAIR_SUCCESS) pairDisplay = callback
   },
 }))
 
@@ -54,6 +64,9 @@ describe("backdrop while the theme loads", () => {
   }
 
   beforeEach(() => {
+    isConnected = true
+    emit.mockClear()
+    soloTheme.mockReset().mockResolvedValue({ ok: false })
     outlet.mockClear()
     useThemeStore.setState(useThemeStore.getInitialState(), true)
     const doc = createDomDocument()
@@ -77,6 +90,12 @@ describe("backdrop while the theme loads", () => {
     act(() => root.unmount())
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  /** The validator is loaded with the first design. */
+  const reply = (to: typeof gameReply, theme: Partial<typeof DEFAULT_THEME>) => act(async () => {
+    to(null, theme as typeof DEFAULT_THEME)
+    await vi.dynamicImportSettled()
   })
 
   it.each([
@@ -109,6 +128,102 @@ describe("backdrop while the theme loads", () => {
       expect(backdrop()).toBe(true)
     },
   )
+
+  it.each(["/party/a", "/party/manager/a", "/satellite/a", "/display/play"])(
+    "scopes the selected design to %s and restores the newest global theme", async (path) => {
+      await open(path)
+      if (path === "/display/play") act(() => pairDisplay({ gameId: "a" }))
+      expect(emit).toHaveBeenCalledWith("game:theme", "a", expect.any(Function))
+      await reply(gameReply, { ...DEFAULT_THEME, appTitle: "Map" })
+      act(() => pushTheme({ ...DEFAULT_THEME, appTitle: "Global" }))
+      expect(document.title).toBe("Map")
+      expect(useThemeStore.getState().theme.appTitle).toBe("Map")
+      await open("/manager")
+      expect(document.title).toBe("Global")
+      expect(useThemeStore.getState().theme.appTitle).toBe("Global")
+    },
+  )
+
+  it("uses the solo design while playing and returns to the global theme on exit", async () => {
+    soloTheme.mockResolvedValue({ ok: true, json: async () => ({ ...DEFAULT_THEME, appTitle: "Map" }) })
+    await open("/quizz/abc/solo")
+    expect(soloTheme).toHaveBeenCalledWith("/api/quizz/abc/solo-theme", expect.anything())
+    isConnected = false
+    await open("/quizz/abc/solo")
+    expect(soloTheme).toHaveBeenCalledTimes(1)
+    act(() => pushTheme({ ...DEFAULT_THEME, appTitle: "School" }))
+    expect(document.title).toBe("Map")
+    await open("/")
+    expect(document.title).toBe("School")
+  })
+
+  it("retries an unavailable solo design until it loads or the player leaves", async () => {
+    vi.useFakeTimers()
+    const unavailable = { ok: false, status: 503 }
+    soloTheme.mockResolvedValue(unavailable)
+      .mockResolvedValueOnce(unavailable)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ appTitle: "Map" }) })
+    pathname = "/quizz/abc/solo"
+    await act(async () => root.render(<App />))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+      await vi.dynamicImportSettled()
+    })
+    expect(soloTheme).toHaveBeenCalledTimes(2)
+    expect(document.title).toBe("Map")
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(soloTheme).toHaveBeenCalledTimes(2)
+    pathname = "/quizz/xyz/practice"
+    await act(async () => root.render(<App />))
+    pathname = "/manager"
+    await act(async () => root.render(<App />))
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(soloTheme).toHaveBeenCalledTimes(3)
+  })
+
+  it("retries a timed-out theme request only while playing the same game", async () => {
+    await open("/party/manager/a")
+    vi.useFakeTimers()
+    act(() => gameReply(new Error("timeout")))
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(emit).toHaveBeenCalledTimes(2)
+    expect(emit).toHaveBeenLastCalledWith("game:theme", "a", expect.any(Function))
+    await reply(gameReply, { ...DEFAULT_THEME, appTitle: "Map" })
+    expect(document.title).toBe("Map")
+
+    pathname = "/party/b"
+    await act(async () => root.render(<App />))
+    act(() => gameReply(new Error("disconnected")))
+    isConnected = false
+    await act(async () => root.render(<App />))
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(emit).toHaveBeenCalledTimes(3)
+    isConnected = true
+    await act(async () => root.render(<App />))
+    expect(emit).toHaveBeenLastCalledWith("game:theme", "b", expect.any(Function))
+    const late = gameReply
+    pathname = "/manager"
+    await act(async () => root.render(<App />))
+    act(() => late(new Error("timeout")))
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(emit).toHaveBeenCalledTimes(4)
+  })
+
+  it("fills an older quiz design with the defaults", async () => {
+    await open("/party/a")
+    await reply(gameReply, { appTitle: "Map" })
+    expect(useThemeStore.getState().theme).toMatchObject({ appTitle: "Map", answerColors: DEFAULT_THEME.answerColors })
+  })
+
+  it("ignores a late reply from the previous game", async () => {
+    await open("/party/a")
+    expect(emit).toHaveBeenCalled()
+    const first = gameReply
+    await open("/party/b")
+    await reply(gameReply, { ...DEFAULT_THEME, appTitle: "New" })
+    await reply(first, { ...DEFAULT_THEME, appTitle: "Old" })
+    expect(document.title).toBe("New")
+  })
 
   it("combines the first theme.json response with a newer sound upload", async () => {
     await open("/party/game-a")

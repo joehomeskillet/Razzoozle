@@ -889,7 +889,7 @@ test.describe("DP10 console lists", () => {
         await expect(dialog).not.toContainText(names[5])
         await expect(dialog).toHaveAccessibleDescription(/and 1 more/)
       }
-      if (tab === "media") await expect(dialog).toContainText("Used in 1 question")
+      if (tab === "media") await expect(dialog).toContainText("Used once")
       await page.setViewportSize(tab === "results" ? tablet : tab === "media" ? PHONE : phone)
       await capture(page, `${tab}-confirm`)
     })

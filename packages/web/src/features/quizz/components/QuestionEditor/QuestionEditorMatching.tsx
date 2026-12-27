@@ -44,8 +44,13 @@ const QuestionEditorMatching = () => {
     persist(next)
   }
 
+  // Most pairs share their options. Which one is right must be chosen again.
   const addItem = () => {
-    persist([...leftItems, defaultItem()])
+    const { options } = leftItems[leftItems.length - 1]
+    persist([
+      ...leftItems,
+      options.some((option) => option.trim()) ? { label: "", options, correctIndex: -1 } : defaultItem(),
+    ])
   }
 
   const removeItem = (idx: number) => {

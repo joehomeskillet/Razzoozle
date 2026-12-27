@@ -848,6 +848,19 @@ describe("labels", () => {
 })
 
 describe("deleting", () => {
+  it("keeps the selection when a bulk delete cannot start", () => {
+    fire(CATALOG.DATA, [entry, { ...entry, id: "fuchs" }])
+    perform(() => manager.selection.toggleAll())
+    setConnected(false, () => manager.setBulkDeleteOpen(true))
+
+    perform(() => manager.handleBulkDelete())
+
+    expect([...manager.selected].sort()).toEqual(["fuchs", "igel"])
+    expect(manager.bulkDeleteOpen).toBe(true)
+    expect(emitted(CATALOG.DELETE)).toEqual([])
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:catalog.deleteFailed")
+  })
+
   it("reports success only when the server confirms the entry", () => {
     fire(CATALOG.DATA, [entry])
     perform(() => manager.setPendingDelete({ id: "igel", question: "Igel?" }))

@@ -181,7 +181,7 @@ it("finishes practice once per run, saves progress, and can replay", async () =>
       }),
     }),
   ]
-  const progressKey = "razzoozle_solo_progress"
+  const progressKey = "razzoozle_solo_progress:practice"
 
   try {
     await flushAct(() => root.render(<PracticePage />))
