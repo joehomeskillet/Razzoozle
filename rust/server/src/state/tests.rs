@@ -2637,17 +2637,17 @@ async fn result_retries_after_removal_and_restart(finished: bool) {
     let saved = crate::db::get_result_by_id(&live_pool, &result_id, None)
         .await
         .unwrap();
-    let player_id = &saved["players"][0]["playerId"];
-    assert!(player_id.is_string());
-    assert_eq!(
-        saved["players"],
-        serde_json::json!([{"username": "Alice", "points": 0, "rank": 1, "playerId": player_id}])
-    );
+    let mut expected_player = serde_json::json!({"username": "Alice", "points": 0, "rank": 1});
     if !finished {
+        // Only the abandoned game reached a reveal, which assigns the result ID.
+        let answer = &saved["questions"][0]["playerAnswers"][0];
+        assert!(answer["playerId"].is_string());
+        expected_player["playerId"] = answer["playerId"].clone();
         assert_eq!(saved["recap"]["endReason"], "abandoned");
-        assert_eq!(saved["questions"][0]["playerAnswers"][0]["correct"], false);
+        assert_eq!(answer["correct"], false);
         assert_eq!(saved["questions"].as_array().unwrap().len(), 1);
     }
+    assert_eq!(saved["players"], serde_json::json!([expected_player]));
 
     // A crash after commit can leave the already inserted result in the last snapshot.
     let mut replayed = GameRegistry::new(&None, quiz).await;

@@ -59,10 +59,17 @@ export function usePlayTheme(path: string) {
       }
     }
     if (soloId) {
-      fetchWithAuth(`/api/quizz/${soloId}/solo-theme`, { signal: controller.signal, cache: "no-store" })
-        .then((response) => response.ok ? response.json() : null)
-        .then(accept)
-        .catch(() => { /* The global theme remains available offline. */ })
+      const requestTheme = async () => {
+        try {
+          const response = await fetchWithAuth(`/api/quizz/${soloId}/solo-theme`, {
+            signal: controller.signal, cache: "no-store",
+          })
+          if (controller.signal.aborted) return
+          if (response.status === 503) retry = setTimeout(requestTheme, 1000)
+          else if (response.ok) await accept(await response.json())
+        } catch { /* The global theme remains available offline. */ }
+      }
+      void requestTheme()
     } else if (gameId) {
       const requestTheme = () => {
         socket.timeout(5000).emit("game:theme", gameId, (error, theme) => {

@@ -172,6 +172,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn r93y_config_without_database_has_empty_submissions() {
+        let (client, socket, ctx, server) =
+            connect_with_role(7, "user", "console", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        build_and_emit_config(&socket, &ctx).await;
+        let events = client.poll_events().await;
+        assert!(!events
+            .iter()
+            .any(|(event, _)| event == constants::manager::SUBMISSION_ERROR));
+        let (_, config) = events
+            .iter()
+            .find(|(event, _)| event == constants::manager::CONFIG)
+            .unwrap();
+        assert_eq!(config["submissions"], serde_json::json!([]));
+    }
+
+    #[tokio::test]
     async fn r93h_failed_submission_query_keeps_the_previous_config() {
         let (client, socket, mut ctx, server) =
             connect_with_role(7, "user", "console", empty_registry().await).await;

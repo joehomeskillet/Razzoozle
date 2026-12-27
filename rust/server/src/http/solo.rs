@@ -18,6 +18,7 @@ use crate::db::pins::{
     solo_submission_is_stored, store_solo_result, SoloResult, SoloSubmitOutcome,
 };
 use crate::question_type_wire;
+use crate::socket::manager::theme::{quiz_theme, ThemeError};
 use crate::socket::reveal_helpers::{drop_pin_reveal, format_correct_answer};
 use crate::state::safe_asset_id;
 
@@ -441,11 +442,13 @@ pub async fn handle_solo_theme(
         return Ok(Json(None));
     };
     require_solo_access(&headers, &state, &quiz_id).await?;
-    Ok(Json(
-        crate::socket::manager::theme::quiz_theme(&state.db_pool, &quiz_id, &theme_id)
-            .await
-            .ok(),
-    ))
+    match quiz_theme(&state.db_pool, &quiz_id, &theme_id).await {
+        Ok(theme) => Ok(Json(Some(theme))),
+        Err(ThemeError::Missing) => Ok(Json(None)),
+        Err(ThemeError::Unavailable) => {
+            Err((StatusCode::SERVICE_UNAVAILABLE, "unavailable".into()))
+        }
+    }
 }
 
 pub async fn handle_get_quiz_solo(
@@ -2316,6 +2319,34 @@ mod tests {
             db_pool: None,
             io: socketioxide::SocketIo::builder().build_layer().1,
         }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn r93y_solo_theme_distinguishes_missing_from_failed_read() {
+        let mut quiz = test_quiz();
+        quiz.theme_id = Some("missing".into());
+        let mut state = solo_test_state("r93y", quiz).await;
+        let pool = crate::db::test_config_pg_pool().await;
+        state.db_pool = Some(pool.clone());
+        let get_theme = || {
+            handle_solo_theme(
+                HeaderMap::new(),
+                ConnectInfo(SocketAddr::from(([10, 77, 3, 9], 1))),
+                Path("r93y".into()),
+                axum::extract::State(state.clone()),
+            )
+        };
+        assert!(get_theme().await.unwrap().0.is_none());
+        // Break only the template query, leaving the access check intact.
+        sqlx::query("CREATE TEMP TABLE themes (id text)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            get_theme().await.unwrap_err().0,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
     }
 
     #[tokio::test]

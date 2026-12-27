@@ -1199,10 +1199,15 @@ impl Game {
         true
     }
 
-    /// Hand a student's disconnected slot to the browser they just signed in
+    /// Only the same identified browser may retry a lost login reply.
+    pub(crate) fn blocks_class_login(player: &Player, client_id: &str) -> bool {
+        player.connected && (matches!(client_id, "" | "unknown") || player.client_id != client_id)
+    }
+
+    /// Hand a student's slot to the browser they just signed in
     /// from, keeping score, team and answers. The caller has checked the PIN.
     /// The old browser's token stops working, so only one of them can play.
-    /// `None` when the student has no slot, is still connected, or this browser
+    /// `None` when the student has no slot, is connected elsewhere, or this browser
     /// already plays as somebody else. Returns the player and the old socket id.
     pub fn resume_student_slot(
         &mut self,
@@ -1214,7 +1219,7 @@ impl Game {
         if self
             .players
             .iter()
-            .any(|p| p.identifier_hash == student && p.connected)
+            .any(|p| p.identifier_hash == student && Self::blocks_class_login(p, client_id))
         {
             return None;
         }
