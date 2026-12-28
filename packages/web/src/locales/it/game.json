@@ -1101,8 +1101,8 @@
   },
   "finalResults": {
     "pyramidRanking": "Il posto dipende dai punti di tutta la squadra. Il gradino dipende dalla media per bambino. Le scommesse e gli oggetti possono cambiarlo.",
-    "flowerRanking": "Vince il fiore più alto. A pari livello contano i punti del quiz. Se sono pari, le squadre vincono insieme.",
-    "flowerNoWinner": "Nessuna squadra ha raggiunto il livello 10. Vince il fiore più alto.",
+    "flowerRanking": "Alla fine vince il fiore più alto. A pari livello contano i punti del quiz. Se sono pari, le squadre vincono insieme.",
+    "flowerNoWinner": "Conta il livello di crescita, poi i punti del quiz. In caso di parità la vittoria è condivisa.",
     "yourRank": "La tua posizione",
     "standings": "Risultati finali",
     "showStandings": "Mostra la classifica",

@@ -397,7 +397,7 @@ async fn a_confirmed_answer_counts_exactly_once_after_a_restart() {
 }
 
 #[tokio::test]
-async fn r94a_legacy_stage_ten_snapshot_scores_the_open_question_before_finishing() {
+async fn wp1369_legacy_stage_ten_snapshot_keeps_the_open_question() {
     let restarted = Restarted::after_with(12, true, ExperienceMode::FlowerBattle, |game| {
         // The previous release still opened questions after a plant reached stage 10.
         game.flower_battle_effects.set_stage("blue", 10);
@@ -415,19 +415,22 @@ async fn r94a_legacy_stage_ten_snapshot_scores_the_open_question_before_finishin
         .await;
 
     let game = restarted.game().await;
-    wait_until(&game, "flower finale", |game| game.finish_broadcast_done).await;
+    wait_until(&game, "scored flower round", |game| {
+        !game.engine.questions_history.is_empty()
+    })
+    .await;
     let game = game.lock().unwrap();
+    assert_eq!(game.engine.phase, GamePhase::ShowResult);
+    assert!(!game.finish_broadcast_done);
     assert_eq!(game.engine.questions_history.len(), 1);
     assert!(game.engine.result_for("ada").unwrap().correct);
     assert!(!game.engine.result_for("ben").unwrap().correct);
-    assert_eq!(
-        game.flower_battle_winner_team_ids.as_deref(),
-        Some(&["blue".into()][..])
-    );
+    assert_eq!(game.flower_battle_effects.stage_of("blue"), 10);
+    assert!(game.flower_battle_winner_team_ids.is_none());
 }
 
 #[tokio::test]
-async fn r94a_legacy_stage_ten_snapshot_finishes_after_a_scored_question() {
+async fn wp1369_legacy_stage_ten_snapshot_opens_the_next_question() {
     for phase in [
         GamePhase::ShowResult,
         GamePhase::ShowRoundRecap,
@@ -444,19 +447,23 @@ async fn r94a_legacy_stage_ten_snapshot_finishes_after_a_scored_question() {
             game.engine.phase = phase;
         })
         .await;
-        assert!(restarted.plan.finish_now, "snapshot saved in {phase:?}");
+        assert!(!restarted.plan.finish_now, "snapshot saved in {phase:?}");
+        assert_eq!(restarted.plan.start_index, 1);
 
+        let _resumed = restarted.resume().await;
         let game = restarted.game().await;
-        resume_game_lifecycle(make_socket_io(), restarted.registry, restarted.plan).await;
-
         let game = game.lock().unwrap();
-        assert!(game.finish_broadcast_done);
-        assert_eq!(game.engine.current_question_index, 0);
+        assert!(!game.finish_broadcast_done);
+        assert_eq!(game.engine.current_question_index, 1);
         assert_eq!(game.engine.questions_history.len(), 1);
-        assert_eq!(
-            game.flower_battle_winner_team_ids.as_deref(),
-            Some(&["blue".into(), "red".into()][..])
-        );
+        assert!(game
+            .engine
+            .players
+            .iter()
+            .all(|player| player.points == 500));
+        assert_eq!(game.flower_battle_effects.stage_of("blue"), 10);
+        assert_eq!(game.flower_battle_effects.stage_of("red"), 10);
+        assert!(game.flower_battle_winner_team_ids.is_none());
     }
 }
 

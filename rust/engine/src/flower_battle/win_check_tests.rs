@@ -1,7 +1,7 @@
 use super::*;
 
 fn place_teams(stages: &[(&str, u8)], scores: &[(&str, i32)]) -> Vec<TeamStanding> {
-    let mut effects = EffectsState::with_max_growth_stage(VICTORY_GROWTH_STAGE);
+    let mut effects = EffectsState::new();
     for (team_id, stage) in stages {
         effects.set_stage(team_id, *stage);
     }

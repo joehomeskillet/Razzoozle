@@ -70,10 +70,9 @@ run_game_lifecycle()                         rust/server/src/socket/lifecycle/mo
         │     └─ apply_finale_dormant_growth(effects, season)   effects.rs:513
         │
         ├─ emit_round_resolved(), emit_flb_snapshot()
-        ├─ Stufe 10 erreicht und weitere Fragen offen → Spielende
         ├─ Letzte Frage → Ergebnis zeigen, dann Spielende
         │
-        ├─ Weitere Frage ohne Frühende → generate_offers_after_growth(io, game, …)
+        ├─ Weitere Frage → generate_offers_after_growth(io, game, …)
         │              für jedes Team über Threshold:
         │              offer_and_open_vote(io, game, team_id, …)  flower_battle_tick.rs:258
         │                ├─ Anti-Clobber-Guard: game.flower_battle_votes.contains_key(team_id) → return false
@@ -86,13 +85,18 @@ run_game_lifecycle()                         rust/server/src/socket/lifecycle/mo
         └─ emit_player_statuses(io, game_id, &mut game)   (Payload-Projektion, siehe 1.2)
 ```
 
+Das Spiel läuft bis zur letzten Frage. Stufe 10 ist die Obergrenze für jede
+Blüte. Sind weitere Fragen offen, geht das Spiel auch nach einem Neustart
+weiter. Die Zielstufe in den Einstellungen wird gespeichert und hat keinen
+Einfluss auf den Spielablauf oder die Wertung.
+
 Die höchste Wachstumsstufe gewinnt. Bei gleicher Stufe entscheiden die
 Quizpunkte. Bei gleichem Punktestand teilen sich die Teams den Rang.
 `rank_teams` berechnet diese Reihenfolge für das Finale nach der letzten
-Frage, das Frühende bei Stufe 10, den gespeicherten Stand bei «Beenden»
-nach gewerteten Runden und die Wiederherstellung. Das gespeicherte Ergebnis
-und der Ranglisten-CSV enthalten die Teamwertung. Die Rangliste der Kinder
-folgt weiterhin ihren Quizpunkten.
+Frage, den gespeicherten Stand bei «Beenden» nach gewerteten Runden und die
+Wiederherstellung. Das gespeicherte Ergebnis und der Ranglisten-CSV
+enthalten die Teamwertung. Die Rangliste der Kinder folgt weiterhin ihren
+Quizpunkten.
 
 Diese Reihenfolge ist **binding** — der Modul-Kommentar in
 `flower_battle_tick.rs:1-19` nennt sie explizit "Order (binding)" und begründet

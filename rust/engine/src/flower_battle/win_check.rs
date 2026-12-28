@@ -1,13 +1,10 @@
-//! Shared Flower Battle ranking for regular, early and interrupted finales.
+//! Shared Flower Battle ranking for the finale and results saved by the host.
 
 use super::effects::EffectsState;
 use razzoozle_protocol::status::TeamStanding;
 
-/// Cumulative plant growth stage that ends the battle immediately.
-pub const VICTORY_GROWTH_STAGE: u8 = 10;
-
-/// Plant ceiling (`EffectsState.max_growth_stage`) — same as victory threshold.
-pub const PLANT_MAX_GROWTH_STAGE: u8 = VICTORY_GROWTH_STAGE;
+/// Plant ceiling (`EffectsState.max_growth_stage`).
+pub const PLANT_MAX_GROWTH_STAGE: u8 = 10;
 
 /// Order teams by growth, then by quiz points. Team IDs only stabilize the
 /// order of shared ranks. Keep plants whose last player was removed.

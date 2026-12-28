@@ -33,4 +33,4 @@ pub use votes::{
     powerup_requires_target, record_attack, validate_target_choice, VoteChoice, VoteError,
     VoteKind, VoteState, VotingResult, POWERUP_VOTE_TIMEOUT_MS, TARGET_VOTE_TIMEOUT_MS,
 };
-pub use win_check::{rank_teams, winner_team_ids, PLANT_MAX_GROWTH_STAGE, VICTORY_GROWTH_STAGE};
+pub use win_check::{rank_teams, winner_team_ids, PLANT_MAX_GROWTH_STAGE};

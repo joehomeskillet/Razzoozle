@@ -7,6 +7,8 @@ import type { FinalResultsProjection } from "../../../../../../../../rust/protoc
 import gameDe from "../../../../../locales/de/game.json"
 import { FlowerBattleFinalResults } from "../FlowerBattleFinalResults"
 
+const growthRule = "Die Wachstumsstufe entscheidet, danach die Quizpunkte. Bei Gleichstand teilen sich die Teams den Sieg."
+
 const renderResults = async (projection: FinalResultsProjection) => {
   const i18n = createInstance()
   await i18n.init({
@@ -48,7 +50,7 @@ describe("FlowerBattleFinalResults", () => {
     expect(rows[1]).toContain("Platz 1")
     expect(rows[2]).toContain("Gelb")
     expect(rows[3]).toContain("Grün")
-    expect(markup).toContain("Kein Team hat Stufe 10 erreicht. Die höchste Blüte gewinnt.")
+    expect(markup).toContain(growthRule)
   })
   it("explains why the winner on stage 10 can have fewer points than another team", async () => {
     const markup = await renderResults({
@@ -61,7 +63,7 @@ describe("FlowerBattleFinalResults", () => {
       ],
     })
     expect(markup.indexOf(">Rot<")).toBeLessThan(markup.indexOf(">Grün<"))
-    expect(markup).toContain("Die höchste Blüte gewinnt. Bei gleicher Stufe zählen die Quizpunkte.")
+    expect(markup).toContain("Zum Schluss gewinnt die höchste Blüte. Bei gleicher Stufe zählen die Quizpunkte.")
     expect(markup).toContain(">14502<")
   })
 
@@ -70,11 +72,10 @@ describe("FlowerBattleFinalResults", () => {
       { teamId: "red", points: 14976, playerCount: 8 },
       { teamId: "green", points: 12707, playerCount: 7 },
     ]
-    const rule = "Kein Team hat Stufe 10 erreicht. Die höchste Blüte gewinnt."
-    expect(await renderResults({ displayResults: [], teamStandings })).toContain(rule)
-    expect(await renderResults({ displayResults: [], teamStandings, winnerTeamIds: [] })).toContain(rule)
-    expect(await renderResults({ displayResults: [], teamStandings, winnerTeamIds: ["green"] })).not.toContain(rule)
-    expect(await renderResults({ displayResults: [{ username: "Ada", points: 90, rank: 1 }] })).not.toContain(rule)
+    expect(await renderResults({ displayResults: [], teamStandings })).toContain(growthRule)
+    expect(await renderResults({ displayResults: [], teamStandings, winnerTeamIds: [] })).toContain(growthRule)
+    expect(await renderResults({ displayResults: [], teamStandings, winnerTeamIds: ["green"] })).not.toContain(growthRule)
+    expect(await renderResults({ displayResults: [{ username: "Ada", points: 90, rank: 1 }] })).not.toContain(growthRule)
   })
 
   it("localizes team names while sorting tied teams by raw team id", async () => {
