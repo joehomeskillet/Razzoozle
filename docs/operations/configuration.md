@@ -19,10 +19,11 @@ cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
 
 Both paths are relative to the repository root. Build the web client first (`pnpm --filter @razzoozle/web run build`).
 
-**Docker Compose** ([docker-compose.yaml](../../docker-compose.yaml)): the two services receive different values.
+**Docker Compose** ([docker-compose.yaml](../../docker-compose.yaml)):
 
-- `migrate` receives the whole `.env` file through `env_file` (override the path with `RAZZOOZLE_MIGRATE_ENV_FILE`). It needs `DATABASE_URL` there.
-- `app` does not receive that file. It gets only the entries under its `environment` key: `PORT`, `CONFIG_PATH`, `BOOTSTRAP_ADMIN_USER` and the `*_FILE` paths for `DATABASE_URL`, `AI_KEY_ENCRYPTION_KEY` and `BOOTSTRAP_ADMIN_PASSWORD`, whose files come from `.secrets/`. Add any other variable to that key, and see [Self-Hosting](self-hosting.md#quick-start) for the bootstrap admin and `REQUIRE_DATABASE`.
+- `migrate` receives only `DATABASE_URL_FILE`, the same secret as `app`.
+- `app` receives the entries under its `environment` key: `PORT`, `CONFIG_PATH`, `BOOTSTRAP_ADMIN_USER`, `REQUIRE_DATABASE` and the `*_FILE` paths for `DATABASE_URL`, `AI_KEY_ENCRYPTION_KEY` and `BOOTSTRAP_ADMIN_PASSWORD`. The files come from `.secrets/` (another folder with `RAZZOOZLE_SECRETS_DIR`). Add other variables in [`docker-compose.override.yaml`](self-hosting.md#local-changes).
+- Compose itself reads `.env` only to fill `BOOTSTRAP_ADMIN_USER`, `RAZZOOZLE_IMAGE`, `RAZZOOZLE_BUILD_SHA`, `RAZZOOZLE_SECRETS_DIR` and `COMPOSE_PROJECT_NAME`. Other lines do not reach the containers.
 
 ## Secret Management Pattern
 
@@ -40,7 +41,8 @@ When a `*_FILE` variable is set:
 3. If both `VARIABLE_NAME` and `VARIABLE_NAME_FILE` are set, an error is returned (fail-safe)
 
 This pattern is implemented by `resolve_secret()` in `rust/server/src/config/config_secret.rs` and is currently used for:
-- `DATABASE_URL` / `DATABASE_URL_FILE` (runtime server pool in `db/config.rs`; note caveat below for `migrate`)
+- `DATABASE_URL` / `DATABASE_URL_FILE` (`db/config.rs`, `migrate.rs`)
+- `AI_KEY_ENCRYPTION_KEY` / `AI_KEY_ENCRYPTION_KEY_FILE` (`db/user_ai.rs`)
 - `BOOTSTRAP_ADMIN_PASSWORD` / `BOOTSTRAP_ADMIN_PASSWORD_FILE` (`db/users/mod.rs`)
 - `DEV_API_KEY` / `DEV_API_KEY_FILE` (`http/mod.rs`, `socket/manager/config_helper.rs`)
 
@@ -54,9 +56,7 @@ This pattern is implemented by `resolve_secret()` in `rust/server/src/config/con
 
 **Example**: `postgresql://username:password@localhost:5432/razzoozle`
 
-**Supports**:
-- `razzoozle-server serve`: Direct env var or `DATABASE_URL_FILE` (`resolve_secret` in `rust/server/src/db/config.rs`)
-- `razzoozle-server migrate`: Direct `DATABASE_URL` env var only (`rust/server/src/migrate.rs` reads `std::env::var("DATABASE_URL")`, not `DATABASE_URL_FILE`)
+**Supports**: `DATABASE_URL_FILE`, for `serve` and `migrate`
 
 **Required**: Conditional (optional unless `REQUIRE_DATABASE=1`, which makes database failure fatal at startup)
 
@@ -136,7 +136,7 @@ If unset, the server attempts to locate web assets in standard locations.
 
 **Example**: A strong key, minimum 20 characters (actual value not shown for security)
 
-**Supports**: Direct environment variable only (`std::env::var("AI_KEY_ENCRYPTION_KEY")` — does **not** yet read `AI_KEY_ENCRYPTION_KEY_FILE`, even though `.env.example` / `docker-compose.yaml` reference `_FILE`)
+**Supports**: `AI_KEY_ENCRYPTION_KEY_FILE`
 
 **Required**: Yes, if users are allowed to store external AI provider keys (returns `errors:ai.userKeysUnavailable` when unset or whitespace)
 
@@ -327,7 +327,7 @@ DEV_API_KEY=my-dev-key-for-testing
 
 ```bash
 DATABASE_URL_FILE=/run/secrets/db_url
-AI_KEY_ENCRYPTION_KEY=<your-strong-encryption-key-min-20-chars>
+AI_KEY_ENCRYPTION_KEY_FILE=/run/secrets/ai_key_encryption_key
 BOOTSTRAP_ADMIN_USER=admin
 BOOTSTRAP_ADMIN_PASSWORD_FILE=/run/secrets/admin_password
 ```
@@ -336,7 +336,7 @@ BOOTSTRAP_ADMIN_PASSWORD_FILE=/run/secrets/admin_password
 
 ```bash
 DATABASE_URL_FILE=/etc/secrets/database-url
-AI_KEY_ENCRYPTION_KEY=<your-strong-encryption-key-min-20-chars>
+AI_KEY_ENCRYPTION_KEY_FILE=/etc/secrets/ai-key-encryption-key
 BOOTSTRAP_ADMIN_PASSWORD_FILE=/etc/secrets/admin-password
 DEV_API_KEY_FILE=/etc/secrets/dev-api-key
 COMFYUI_URL=https://comfyui.internal.example.com

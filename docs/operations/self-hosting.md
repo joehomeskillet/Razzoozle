@@ -48,13 +48,11 @@ postgresql://razzoozle:YOUR_STRONG_PASSWORD_HERE@db:5432/razzoozle
 YOUR_STRONG_PASSWORD_HERE
 ```
 
-**Edit `.secrets/ai_key_encryption_key`** (optional for user-supplied external AI keys):
+**Edit `.secrets/ai_key_encryption_key`**. It encrypts the AI keys that users store in their profile. Do not change it later, the stored keys cannot be read with another value:
 
 ```
 your-encryption-key-min-20-chars
 ```
-
-> **Note:** `razzoozle-server` currently reads `AI_KEY_ENCRYPTION_KEY` from the direct environment (`rust/server/src/db/user_ai.rs`), not `AI_KEY_ENCRYPTION_KEY_FILE`. If users store personal external AI keys, also set `AI_KEY_ENCRYPTION_KEY` directly in the `app` environment (or override it alongside the secret).
 
 **Edit `.secrets/bootstrap_admin_password`** (admin login):
 
@@ -62,36 +60,53 @@ your-encryption-key-min-20-chars
 your-admin-password-here
 ```
 
-All files in `.secrets/` are gitignored and will never be committed.
+All files in `.secrets/` are gitignored and will never be committed. Compose mounts them with their host permissions, and the server reads them as UID `10001`, GID `999`. Keep the files readable and close the folder for other host users:
+
+```bash
+chmod 644 .secrets/*
+chmod 700 .secrets
+```
 
 ### 2. Create Environment File
 
-Create `.env` in the repo root with the DATABASE_URL variable needed by the migration job:
+Compose fills the placeholders in `docker-compose.yaml` from `.env` in the repo root. Choose the name of the first administrator. The image is named after the commit, so a later build never replaces it. The command does nothing if `.env` already exists:
 
 ```bash
-echo "DATABASE_URL=postgresql://razzoozle:YOUR_STRONG_PASSWORD_HERE@db:5432/razzoozle" > .env
+test ! -e .env && cat > .env <<EOF
+BOOTSTRAP_ADMIN_USER=admin
+RAZZOOZLE_IMAGE=razzoozle-app:$(git rev-parse HEAD)
+RAZZOOZLE_BUILD_SHA=$(git rev-parse HEAD)
+EOF
 ```
-
-The value must match what you set in `.secrets/database_url`.
 
 ### 3. Build and Start
 
-The command below is for a fresh database. Before starting [docker-compose.yaml](../../docker-compose.yaml) with an existing database, back it up and [verify the migration ledger](migrations.md#pre-sqlx-baseline-initialization-for-existing-databases). Set `BOOTSTRAP_ADMIN_USER` in the `app` service environment before starting a fresh instance. Compose supplies `BOOTSTRAP_ADMIN_PASSWORD_FILE` to `app`.
-
-Set `REQUIRE_DATABASE: "1"` in the same `app` environment. Without it, an `app` process that cannot read its `database_url` secret file starts without a database: `/readyz` returns HTTP 200 while the admin login fails. With it, the start fails instead. Compose mounts secret files with their host permissions, so they must be readable by UID `10001` or GID `999`.
+These commands are for a **new** installation. For an existing database follow [Updating and Going Back](migrations.md#updating-and-going-back).
 
 ```bash
-docker compose up --build
+docker compose build app
+docker compose up -d --no-build
+docker compose ps
 ```
 
-This will:
-1. Build the Razzoozle application image (Rust + React, ~2 min)
-2. Create isolated network, volumes, and containers
-3. Start PostgreSQL and wait for readiness
-4. Run schema migrations
-5. Start the application server
+Compose creates the network, the volumes and the containers, starts PostgreSQL, runs `migrate` and starts `app` only if it succeeded. `docker compose ps` must report `app` and `db` as `healthy` after a few seconds. If the server cannot read `database_url`, it stops with an error (`REQUIRE_DATABASE`).
 
-Check that `docker compose ps` reports `app` and `db` as `healthy`.
+### Local changes
+
+Do not edit `docker-compose.yaml`, an update could not check out the next release. Compose also reads `docker-compose.override.yaml` from the same folder. This example sets a fixed host port and one more variable:
+
+```yaml
+services:
+  app:
+    ports: !override
+      - target: 3020
+        published: 3099
+        host_ip: 127.0.0.1
+    environment:
+      COMFYUI_URL: http://comfyui.internal:8188
+```
+
+`docker compose config` shows the result, including secret file paths but no secret values.
 
 ### 4. Verify Deployment
 
@@ -125,7 +140,7 @@ The `app` runtime image (`gcr.io/distroless/cc-debian13`) contains no shell or c
 
 Navigate to `/manager` through the proxy and log in with:
 
-- **Username:** the value of `BOOTSTRAP_ADMIN_USER` in the `app` service environment
+- **Username:** the value of `BOOTSTRAP_ADMIN_USER` in `.env`
 - **Password:** *(value from `.secrets/bootstrap_admin_password`)*
 
 The server creates the admin on startup only when the users table is empty and both the username and password are available.
@@ -150,35 +165,38 @@ Store custom images, videos, and audio in `/config/media/`.
 
 ## Stopping and Cleanup
 
-To stop the stack without removing data:
+To stop the stack without removing data, and to start it again:
 
 ```bash
 docker compose stop
+docker compose up -d --no-build
 ```
 
-To reset the instance, remove containers, networks **and data volumes**. This deletes the database (all quizzes, accounts, classes and results) and all files of the Compose project in the current folder. `docker compose config --volumes` lists the two volumes, and `docker compose ls` shows the project name. [Back up](migrations.md#backup-before-migration) first.
-
-```bash
-docker compose down -v
-```
-
-To remove only containers (keeping volumes):
+To remove only the containers and the network (keeping the volumes):
 
 ```bash
 docker compose down
 ```
 
+To delete the installation, first show which project and volumes the containers really use:
+
+```bash
+docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}:{{range .Mounts}}{{if eq .Type "volume"}} {{.Name}}{{end}}{{end}}' $(docker compose ps -aq app db)
+```
+
+- **Target:** the project before the colon with its two volumes, the database and `/config`.
+- **Effect:** deletes all quizzes, accounts, classes, assignments, results and media **for good**. The host folder `./docker`, `.secrets/`, `.env` and the images stay.
+- **Save first:** [back up](migrations.md#backup-before-migration) and copy the backup to another place.
+
+```bash
+docker compose -p <project-name> down -v
+```
+
 ## Troubleshooting
 
-### Migration Fails with "DATABASE_URL not set"
+### `migrate` Fails
 
-The migrate job reads `DATABASE_URL` from the environment file. Ensure `.env` exists in the repo root and contains:
-
-```
-DATABASE_URL=postgresql://razzoozle:password@db:5432/razzoozle
-```
-
-The compose file uses `env_file: - .env` for the migrate service.
+`docker compose logs --no-log-prefix migrate` shows the reason. `Failed to read secret file` means that UID `10001` or GID `999` cannot read `.secrets/database_url`, see [Prepare Secrets](#1-prepare-secrets). For other messages see [Migration Failure](migrations.md#migration-failure).
 
 ### Server Starts but Won't Respond
 
@@ -188,16 +206,7 @@ Check the dynamically assigned port (since `docker-compose.yaml` binds `host_ip:
 docker compose port app 3020
 ```
 
-If you need a fixed host port (for example `3099`), set `published` in `docker-compose.yaml` (check first that the port is free with `ss -tulpen`):
-
-```yaml
-ports:
-  - target: 3020
-    published: 3099
-    host_ip: 127.0.0.1
-```
-
-Then restart:
+The port can change with every restart. For a fixed host port use the example under [Local changes](#local-changes), after checking with `ss -tulpen` that it is free. Then restart:
 
 ```bash
 docker compose up -d
@@ -249,10 +258,10 @@ The server runs as UID `10001`, GID `999` and needs to read `/config` and to wri
 
 | Endpoint | Answers | HTTP 503 when | Use for |
 |----------|---------|---------------|---------|
-| `/livez` | the process serves HTTP | never for database problems | container `HEALTHCHECK` and restarts |
+| `/livez` | the process serves HTTP | never for database problems | container `HEALTHCHECK` |
 | `/readyz` | database reachable and migrations accepted | database down, or the [ledger check](migrations.md#ledger-semantics) fails | releasing a new version and routing traffic |
 
-Without a configured database `/readyz` also returns HTTP 200, therefore require `"db":"connected"` as well.
+Without a configured database `/readyz` also returns HTTP 200, therefore require `"db":"connected"` as well. A failing `HEALTHCHECK` marks the container as `unhealthy`, but Docker does not restart it for that. `restart: unless-stopped` only acts when the process ends.
 
 ## Updating and going back
 
@@ -265,7 +274,7 @@ Follow [Updating and Going Back](migrations.md#updating-and-going-back): record 
 - Root filesystem is read-only; only `/tmp` and writable volumes are writable
 - All capabilities are dropped; postgres retains only `CHOWN`, `DAC_OVERRIDE`, `SETUID`, `SETGID`
 - Database listens only on internal network (`no ports:` directive)
-- Secrets are passed via Docker Compose secrets, except `DATABASE_URL` for the `migrate` job (read from `.env`)
+- All secrets are passed as Docker Compose secrets. `.env` holds only the admin name and the image selection
 - Each deployment uses isolated network and volume names
 
 ### Updating the Distroless Base Image Digest

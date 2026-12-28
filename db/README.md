@@ -10,7 +10,7 @@ This directory contains all database schema migrations for Razzoozle's shared Po
 - **Migrations**: 30 SQL files (`001`–`030`) in `db/migrations/`, applied by explicit `razzoozle-server migrate` command
 - **Ledger**: `_sqlx_migrations` table tracks applied migrations (automatically created by SQLx)
 - **Connection Pool**: At most 25 per Rust backend. A request waits up to 3 s for a connection, a start up to 30 s for the database
-- **Connection String**: Set via `DATABASE_URL` environment variable
+- **Connection String**: Set via `DATABASE_URL` or `DATABASE_URL_FILE`
 
 ## Environment Variables
 
@@ -65,7 +65,7 @@ razzoozle-server migrate
 ```
 
 This command:
-- Reads `DATABASE_URL` from environment
+- Reads `DATABASE_URL` or `DATABASE_URL_FILE`
 - Applies all pending migrations
 - Exits with code 0 on success
 - Exits with code 1 on any error (connection failure, SQL error, etc.)

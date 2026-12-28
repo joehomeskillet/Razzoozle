@@ -20,8 +20,10 @@ already gitignored (see `.gitignore`) — it never gets committed.
 postgresql://razzoozle:<same value as .secrets/postgres_password>@db:5432/razzoozle
 ```
 
-The server reads these via the `*_FILE` env-var pattern implemented in
+`app` and `migrate` read the same `database_url`. The server reads the files via
+the `*_FILE` env-var pattern implemented in
 `rust/server/src/config/config_secret.rs` (`DATABASE_URL_FILE`,
-`POSTGRES_PASSWORD_FILE`, `AI_KEY_ENCRYPTION_KEY_FILE`,
-`BOOTSTRAP_ADMIN_PASSWORD_FILE`) — no secret ever appears in
-`docker-compose.yaml` itself.
+`AI_KEY_ENCRYPTION_KEY_FILE`, `BOOTSTRAP_ADMIN_PASSWORD_FILE`), PostgreSQL reads
+`POSTGRES_PASSWORD_FILE` — no secret ever appears in `docker-compose.yaml` itself.
+UID `10001` or GID `999` must be able to read them, see
+[Self-Hosting](../docs/operations/self-hosting.md#1-prepare-secrets).

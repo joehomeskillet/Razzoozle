@@ -12,7 +12,7 @@ Commands:
 
 ```bash
 razzoozle-server serve        # default without argument
-razzoozle-server migrate      # apply pending migrations (needs DATABASE_URL)
+razzoozle-server migrate      # apply pending migrations (needs DATABASE_URL or DATABASE_URL_FILE)
 razzoozle-server healthcheck  # probe /livez, used by the container HEALTHCHECK
 ```
 

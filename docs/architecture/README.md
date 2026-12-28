@@ -197,7 +197,7 @@ emit 'game:playerAnswer' received
 - `POST /api/quizz/:id/solo-score` — solo: finalize score (server recomputes)
 - `POST /api/login` — manager: authenticate with username + password
 - `GET /api/assignment/:id` — fetch assignment details
-- `POST /api/assignment/:id/login` — sign a child in with `studentId` (the chosen name) and `pin` (rate-limited)
+- `POST /api/assignment/:id/login` — sign a child in with `studentId` (the numeric ID behind the chosen name) and `pin`, the emoji PIN (rate-limited)
 
 ### Type Contracts
 

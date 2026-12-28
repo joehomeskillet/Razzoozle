@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Three visual live modes (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`) alongside classic play. The all-types fixture now covers 17 question types, and all six locales include the `experience_hud` namespace.
 
+### Fixed
+
+- `migrate` reads `DATABASE_URL_FILE` like the server, and `AI_KEY_ENCRYPTION_KEY_FILE` takes effect. With Docker Compose, users can store their own AI keys now, and one secret holds the database URL for both services. Setting a variable together with its `_FILE` variant is refused.
+
 ### Migration
 
 - Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
@@ -379,7 +383,7 @@ namespaces). The e2e fixture covers 9 question types.
   Restore the backup taken before the upgrade into a new, empty database, which
   brings schema and ledger back together, and point the previous release at it.
   Data written after that backup is not in it. See
-  [Restore from Backup](docs/operations/migrations.md#2-restore-from-backup).
+  [Restore from Backup](docs/operations/migrations.md#restore-from-backup).
 
 ## [2.0.0] — 2026-07-09
 
