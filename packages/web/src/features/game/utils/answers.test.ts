@@ -5,9 +5,9 @@ describe("stageQuestionSize", () => {
   const lines = (count: number, end: string) => Array.from({ length: count }, () => "Zeile").join(end)
 
   it("shrinks a long question step by step", () => {
-    const sizes = [100, 101, 181, 301, 451].map((length) => stageQuestionSize("a".repeat(length)))
+    const sizes = [100, 101, 181, 301, 401, 451].map((length) => stageQuestionSize("a".repeat(length)))
     expect(sizes[0]).toBe("")
-    expect(new Set(sizes).size).toBe(5)
+    expect(new Set(sizes).size).toBe(6)
   })
 
   it("counts a hard line break as a whole line, a soft one as a character", () => {

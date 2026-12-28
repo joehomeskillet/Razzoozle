@@ -217,7 +217,7 @@ A link that looks like a button stays a link and takes its classes from `buttonC
 - Body and headings use Rubik Variable (`--font-display`). Preload only Latin. Local Arial and Roboto use adjusted metrics, followed by CJK system fonts.
 - Use 400 for body text, 500 for labels, 600 for buttons and card headings, 700 for titles, questions and scores, 800 for PINs, final scores and awards. Reserve uppercase for console group headings.
 - Counters, scores, timers, ranks and PINs use `tabular-nums`. Rubik lacks a slashed zero. Use `wrap-anywhere hyphens-auto text-balance` on questions and titles. Keep PINs together.
-- Host and projector text uses `text-stage-title` (2.5–6rem at 6vh, line height 1.2), `text-stage-value` (1.5–2.5rem at 3vh) and `text-stage-label` (1–1.75rem at 2.2vh). Nothing but the toolbar is smaller than 2.2 % of the screen height. Titles share `STAGE_TITLE`; beside a picture or beyond 100 characters the question shrinks to 4.8vh, beyond 180, 300 and 450 further down to `text-stage-label`, before an answer leaves the screen (`stageQuestionSize`). A hard line break counts as a whole line. In the reveal the bars give up height next. Keep the toolbar compact.
+- Host and projector text uses `text-stage-title` (2.5–6rem at 6vh, line height 1.2), `text-stage-value` (1.5–2.5rem at 3vh) and `text-stage-label` (1–1.75rem at 2.2vh). Nothing but the toolbar is smaller than 2.2 % of the screen height. Titles share `STAGE_TITLE`; beside a picture or beyond 100 characters the question shrinks to 4.8vh, beyond 180, 300 and 450 further down to `text-stage-label`, before an answer leaves the screen (`stageQuestionSize`), from `md` on, so also on a Full HD projector at 200 % scaling (960×540). A hard line break counts as a whole line. In the reveal the bars give up height next. Below 40rem the presenter clock is `5rem` and drops its label. Keep the toolbar compact.
 - Components combining classes import `twMerge` from `@razzoozle/web/utils/twMerge` so theme radii, stage type sizes and flat shadows replace their defaults.
 
 ---
@@ -698,8 +698,9 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 
 ### Podium, Standings and Pause
 
-- **Podium with teams.** From `lg` the team ranking stands beside the podium, above the player ranking where there is one, so medals and points stay in view. Phones keep the teams on top.
-- **Overall standings.** Nobody scrolls the projector: its rows shrink to one line of text before players are left out. 30 fit from 960×540, 36 from 1366×657. The list measures how many rows it shows whole, and the last line says how many follow. The host scrolls instead.
+- **Podium with teams.** From `lg` the team ranking stands beside the podium, above the player ranking where there is one, so medals and points stay in view. A projector does so from `sm`, as nobody scrolls it. Phones keep the teams on top.
+- **Leaderboard and podium ranking.** At every width a projector shows whole rows only, and `ranking-more` below them says how many follow. It takes its room from the rows only when names are missing, and never resizes the measured frame, so nothing flickers.
+- **Overall standings.** Nobody scrolls the projector: its rows shrink to one line of text before players are left out. 30 fit from 960×540, 36 from 1366×657. The list measures how many rows it shows whole, and if names are missing, a last line says how many follow. The host scrolls instead.
 - **Pause.** The host resumes on the paused screen itself, in classic games as in the three worlds. Projector and phones show the notice without a button.
 
 ### Token Set (Stage Only)
@@ -722,7 +723,7 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 
 - Text that Pixi draws on `/display` and `/satellite` is at least 2.2 % of the screen height (`displayFontSize`), so the last row can read it. Phones and the host console keep their own sizes.
 - **Deep Sea: the name stands beside its fish**, in the same lane: ahead of it, or behind it where the screen ends or another name is in the way. The lanes start below the standings, whatever the aspect ratio cuts off. Where the names do not all fit, the better rank keeps its name; ranks 1 to 3 choose first.
-- **Deep Sea: the whole class stays in the picture.** The world grows with the quiz and the camera follows the leader. From the first score on, the others stand between the left edge and the leader by their share of the best score, so the order of the fish is the order of the points. Only before that is the class staggered at the start. An upright window cuts off the sides, so both ends keep 100 logical px to the part in view, also when the window turns. On the host the name stands above the fish; there, fish with equal points spread by half of that stagger, at most halfway to the next better score.
+- **Deep Sea: the whole class stays in the picture.** The world grows with the quiz and the camera follows the leader. From the first score on, the others stand between the left edge and the leader by their share of the best score, so the order of the fish is the order of the points. Only before that is the class staggered at the start. An upright window cuts off the sides, so both ends keep 100 logical px to the part in view, also when the window turns. On the host the name stands above the fish; there, fish with equal points spread by half of that stagger, but stay short of the next better score. In an upright window equal leaders get their room first: 56 logical px per column, at most a third of the part in view.
 
 ### Answer Phase and Toolbar
 

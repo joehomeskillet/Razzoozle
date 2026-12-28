@@ -187,7 +187,7 @@ describe("AnswerDistributionDisplay", () => {
       />
     )
 
-    expect(html).toContain("lg:max-h-[clamp(10rem,28vh,32rem)]")
+    expect(html).toContain("md:max-h-[clamp(10rem,28vh,32rem)]")
     expect(html).not.toContain("lg:h-[clamp(16rem,45vh,32rem)]")
   })
 })

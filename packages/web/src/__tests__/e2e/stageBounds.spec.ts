@@ -4185,7 +4185,15 @@ const LONG_ANSWERS = [
   "Erloschene Vulkane wurden vom Rhein und von der Rhone abgetragen.",
   "Der Wind hat über Jahrtausende Sand aus der Sahara herangetragen.",
 ]
-for (const viewport of [{ width: 1024, height: 768 }, { width: 1280, height: 720 }, { width: 1366, height: 657 }, { width: 1366, height: 768 }]) {
+const LONG_VIEWPORTS = [
+  { width: 960, height: 540 }, { width: 1024, height: 768 }, { width: 1280, height: 600 },
+  { width: 1280, height: 720 }, { width: 1366, height: 657 }, { width: 1366, height: 768 },
+]
+// Pixels of a question that a box hides although its edges look free. The large
+// letters reach up to 3px below their own last line.
+const cutOff = (heading: Locator) => heading.evaluate((el) =>
+  Math.max(...[el, el.parentElement!].map((box) => box.scrollHeight - box.clientHeight - 3), 0))
+for (const viewport of LONG_VIEWPORTS) {
   const size = `${viewport.width}x${viewport.height}`
 
   for (const length of [115, 150, LONG_QUESTION.length]) {
@@ -4193,18 +4201,18 @@ for (const viewport of [{ width: 1024, height: 768 }, { width: 1280, height: 720
       const question = LONG_QUESTION.slice(0, length)
       const titles: string[] = []
       for (const [status, data] of [
+        ["SHOW_QUESTION", { question, cooldown: 5 }],
         ["SELECT_ANSWER", { ...choiceQuestion, question, answers: LONG_ANSWERS }],
         ["SHOW_RESPONSES", { type: "choice", question, answers: LONG_ANSWERS, responses: { 0: 6, 1: 4, 2: 13, 3: 1 }, solutions: [2] }],
       ] as const) {
         await openStage(page, viewport, { status, beamer: true, data })
         const heading = page.getByRole("heading")
-        const tiles = LONG_ANSWERS.map((answer) => page.getByText(answer, { exact: true }).locator("xpath=ancestor::*[contains(@class, 'rounded-theme')][1]"))
-        await expect(tiles[3]!).toBeVisible()
+        const tiles = status === "SHOW_QUESTION" ? [page.getByRole("timer")] : LONG_ANSWERS.map((answer) => page.getByText(answer, { exact: true }).locator("xpath=ancestor::*[contains(@class, 'rounded-theme')][1]"))
+        await expect(tiles.at(-1)!).toBeVisible()
         await shoot(page, `r93j-frage-${length}-${status}-${size}`)
         for (const part of [heading, ...tiles]) expect.soft(await hiddenEdges(part), status).toEqual([])
         expect.soft(await tooSmall(page), status).toEqual([])
-        // A question that scrolls in its own box is cut off, although its edges look free.
-        expect.soft(await heading.evaluate((el) => el.parentElement!.scrollHeight - el.parentElement!.clientHeight), status).toBeLessThanOrEqual(1)
+        expect.soft(await cutOff(heading), status).toBe(0)
         titles.push(await heading.evaluate((el) => getComputedStyle(el).fontSize))
         if (status === "SHOW_RESPONSES") {
           const bar = await box(page.getByTestId("distribution-bar-2"))
@@ -4213,14 +4221,14 @@ for (const viewport of [{ width: 1024, height: 768 }, { width: 1280, height: 720
         }
       }
       // The question does not jump when the answer is shown.
-      expect(titles[0]).toBe(titles[1])
+      expect(new Set(titles).size).toBe(1)
     })
   }
 }
 
 // Hard line breaks take a whole line each, however short they are.
 const TWELVE_LINES = Array.from({ length: 12 }, (_, i) => `Zeile ${i + 1} im Lied`).join("\\\n") + " stimmt?"
-for (const viewport of [{ width: 1024, height: 768 }, { width: 1280, height: 720 }, { width: 1366, height: 657 }, { width: 1366, height: 768 }]) {
+for (const viewport of LONG_VIEWPORTS) {
   const size = `${viewport.width}x${viewport.height}`
 
   for (const screen of ["host", "beamer"]) {
@@ -4228,21 +4236,54 @@ for (const viewport of [{ width: 1024, height: 768 }, { width: 1280, height: 720
       expect(TWELVE_LINES).toHaveLength(213)
       const question = { question: TWELVE_LINES, answers: ["Zwei Erdplatten drückten gegeneinander.", "Gletscher schoben den Schutt zusammen.", "Vulkane wurden vom Rhein abgetragen.", "Der Wind brachte Sand aus der Sahara."] }
       for (const [status, data] of [
+        ["SHOW_QUESTION", { ...question, cooldown: 5 }],
         ["SELECT_ANSWER", { ...choiceQuestion, ...question }],
         ["SHOW_RESPONSES", { ...question, type: "choice", responses: { 0: 6, 1: 4, 2: 13, 3: 1 }, solutions: [2] }],
       ] as const) {
         await openStage(page, viewport, { status, manager: screen === "host", beamer: screen === "beamer", data })
-        const tiles = question.answers.map((answer) => page.getByText(answer, { exact: true }).locator("xpath=ancestor::*[contains(@class, 'rounded-theme')][1]"))
-        await expect(tiles[3]!).toBeVisible()
+        const tiles = status === "SHOW_QUESTION" ? [page.getByRole("timer")]
+          : question.answers.map((answer) => page.getByText(answer, { exact: true }).locator("xpath=ancestor::*[contains(@class, 'rounded-theme')][1]"))
+        await expect(tiles.at(-1)!).toBeVisible()
         await shoot(page, `r93j-zwoelf-${screen}-${status}-${size}`)
-        for (const tile of tiles) expect.soft(await hiddenEdges(tile), status).toEqual([])
+        // The host can scroll the question, the class cannot. At 960px the host's toolbar takes two rows.
+        const scrolls = screen === "host" && status === "SHOW_RESPONSES" && viewport.width === 960
+        for (const tile of tiles) {
+          if (scrolls) await tile.scrollIntoViewIfNeeded()
+          expect.soft(await hiddenEdges(tile), status).toEqual([])
+        }
         expect.soft(await tooSmall(page), status).toEqual([])
-        // The host can scroll the question, the class cannot.
+        if (status === "SHOW_RESPONSES") {
+          expect.soft(await hiddenEdges(page.getByTestId("distribution-bar-2")), status).toEqual([])
+          expect.soft((await box(page.getByTestId("distribution-bar-2"))).height, status).toBeGreaterThan(8)
+        }
         if (screen === "host") continue
         const heading = page.getByRole("heading")
         expect.soft(await hiddenEdges(heading), status).toEqual([])
-        expect.soft(await heading.evaluate((el) => el.parentElement!.scrollHeight - el.parentElement!.clientHeight), status).toBeLessThanOrEqual(1)
+        expect.soft(await cutOff(heading), status).toBe(0)
       }
     })
   }
+}
+
+for (const viewport of LONG_VIEWPORTS.filter(({ height }) => height < 640)) {
+  test(`a low beamer keeps long answers in view below hard line breaks at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    for (const count of [6, 8, 9, 12]) {
+      const question = Array.from({ length: count }, (_, i) => `Zeile ${i + 1} im Lied`).join("\\\n") + " stimmt?"
+      for (const [status, data] of [
+        ["SELECT_ANSWER", { ...choiceQuestion, question, answers: LONG_ANSWERS }],
+        ["SHOW_RESPONSES", { type: "choice", question, answers: LONG_ANSWERS, responses: { 0: 6, 1: 4, 2: 13, 3: 1 }, solutions: [2] }],
+      ] as const) {
+        const step = `${count} ${status}`
+        await openStage(page, viewport, { status, beamer: true, data })
+        const tiles = LONG_ANSWERS.map((answer) => page.getByText(answer, { exact: true }).locator("xpath=ancestor::*[contains(@class, 'rounded-theme')][1]"))
+        await expect(tiles[3]!).toBeVisible()
+        await shoot(page, `r94e-${count}-zeilen-${status}-${viewport.width}x${viewport.height}`)
+        const heading = page.getByRole("heading")
+        const parts = status === "SHOW_RESPONSES" ? [heading, ...tiles, page.getByTestId("distribution-bar-2")] : [heading, ...tiles]
+        for (const part of parts) expect.soft(await hiddenEdges(part), step).toEqual([])
+        expect.soft(await cutOff(heading), step).toBe(0)
+        expect.soft(await tooSmall(page), step).toEqual([])
+      }
+    }
+  })
 }
