@@ -4,11 +4,13 @@ import { GameAudienceContext } from "@razzoozle/web/features/game/audience"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import {
   cleanup,
   findAll,
   fire,
   hasText,
+  perform,
   render,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
@@ -42,6 +44,7 @@ afterEach(() => {
   cleanup()
   useLowLatencyStore.getState().reset()
   useManagerStore.getState().reset()
+  usePlayerStore.getState().reset()
 })
 
 it.each([20, 26])("caps the stalled countdown at the current %d s question length", (seconds) => {
@@ -79,7 +82,8 @@ it("counts a child who joins while the question is still open", () => {
   )
   expect(hasText("4/4")).toBe(true)
 
-  fire(EVENTS.GAME.TOTAL_PLAYERS, 5)
+  // The player page stores the broadcast, see Answers.test.tsx.
+  perform(() => usePlayerStore.setState({ totalPlayers: 5 }))
 
   expect(hasText("4/5")).toBe(true)
   expect(hasText("4/4")).toBe(false)

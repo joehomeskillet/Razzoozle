@@ -7,7 +7,7 @@ import {
 } from "@razzoozle/web/features/game/utils/slider"
 import { useTranslation } from "react-i18next"
 import clsx from "clsx"
-import { useRef } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 
 interface SliderInputProps extends AnswerViewProps<number> {
   min: number
@@ -41,7 +41,9 @@ export default function SliderInput({
   const midpoint = sliderMidpoint(min, max)
   const boardRef = useRef<HTMLDivElement>(null)
   const rangeRef = useRef<HTMLInputElement>(null)
-  const shownAtRef = useRef<number>(null)
+  const submitRef = useRef<HTMLDivElement>(null)
+  // Value, slider and button in one row, for a window too low to stack them.
+  const [oneRow, setOneRow] = useState(false)
 
   /** The digits of the value and the whole slider are on screen, not under the button or a bar. */
   const inView = () => {
@@ -52,28 +54,74 @@ export default function SliderInput({
       board.contains(document.elementFromPoint(left + width / 2, y)))
   }
 
+  /**
+   * Centres value and slider in the room above the button. Only the stage scrolls:
+   * scrollIntoView would also move the clipped page around it, for good.
+   */
+  const showSlider = () => {
+    const board = boardRef.current!
+    for (let node = board.parentElement; node; node = node.parentElement) {
+      if (!/auto|scroll/.test(getComputedStyle(node).overflowY)) continue
+      const { top, bottom } = node.getBoundingClientRect()
+      const end = oneRow ? bottom : submitRef.current!.getBoundingClientRect().top
+      node.scrollTop +=
+        (board.getBoundingClientRect().top + rangeRef.current!.getBoundingClientRect().bottom - top - end) / 2
+    }
+  }
+
   // Below a long question the button is in view and the slider may not be. Then
   // the tap shows the slider instead of sending a value the child has not seen.
-  // In a window too low for all of it the second tap sends.
   const handleSubmit = () => {
     if (!inView()) {
-      rangeRef.current!.scrollIntoView({ block: "center" })
-      const { top } = rangeRef.current!.getBoundingClientRect()
-      if (inView() || top !== shownAtRef.current) {
-        shownAtRef.current = top
+      showSlider()
+      if (inView()) return
+      // The bar with the button covers it. In one row the button is never in view alone.
+      if (!oneRow) {
+        setOneRow(true)
         return
       }
     }
     onSubmit()
   }
 
+  // The button has moved from the bar into the row: keep the focus on it.
+  useLayoutEffect(() => {
+    if (!oneRow) return
+    showSlider()
+    submitRef.current!.querySelector("button")!.focus({ preventScroll: true })
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only when the row appears
+  }, [oneRow])
+
+  const label = submitted
+    ? "game:slider.submitted"
+    : sending
+      ? "game:sending"
+      : disabled ? "common:reconnecting" : "game:slider.submit"
+  const submitButton = (
+    <div ref={submitRef}>
+      <SubmitButton
+        onClick={handleSubmit}
+        disabled={disabled}
+        testId={`${testIdPrefix}slider-submit`}
+      >
+        {oneRow || label === "common:reconnecting"
+          ? <span className="max-lg:-mx-4 max-lg:block max-lg:text-sm max-lg:leading-7">{t(label)}</span>
+          : t(label)}
+      </SubmitButton>
+    </div>
+  )
+
   return (
-    <div ref={boardRef} className="mx-auto mb-4 flex w-full max-w-2xl flex-col items-center gap-4 px-4 pt-1 phone-sideways:gap-0 phone-sideways:pt-0">
+    <div ref={boardRef} className={clsx(
+      "mx-auto mb-4 flex w-full max-w-2xl items-center px-4",
+      oneRow ? "flex-wrap gap-x-2" : "flex-col gap-4 pt-1 phone-sideways:gap-0 phone-sideways:pt-0",
+    )}>
       {/* Slider value display */}
       {!readOnly && <div
         data-testid="slider-value-display"
         className={clsx(
-          "rounded-theme px-4 text-center text-5xl font-bold tabular-nums text-game-fg phone-sideways:text-3xl lg:text-[clamp(3rem,8vh,8rem)]",
+          "rounded-theme text-center font-bold tabular-nums text-game-fg",
+          oneRow ? "max-w-28 text-2xl leading-tight wrap-anywhere" : "px-4 text-5xl phone-sideways:text-3xl lg:text-[clamp(3rem,8vh,8rem)]",
           feedback && (feedback.correct ? "ring-2 ring-state-correct" : "ring-2 ring-state-wrong"),
         )}
       >
@@ -99,11 +147,14 @@ export default function SliderInput({
           defaultValue: "Answer value",
         })}
         aria-valuetext={`${value}${unit ? ` ${unit}` : ""}`}
-        className="quiz-range accent-primary h-11 w-full cursor-pointer appearance-none rounded-full bg-transparent disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-muted"
+        className={clsx(
+          "quiz-range accent-primary h-11 cursor-pointer appearance-none rounded-full bg-transparent disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-muted",
+          oneRow ? "min-w-0 flex-1" : "w-full",
+        )}
       />}
 
       {/* Min/Mid/Max labels */}
-      <div className="grid w-full grid-cols-3 gap-2 text-sm font-semibold wrap-anywhere tabular-nums text-game-fg/70 lg:text-stage-label">
+      <div className="order-last grid w-full grid-cols-3 gap-2 text-sm font-semibold wrap-anywhere tabular-nums text-game-fg/70 lg:text-stage-label">
         <span className="text-left">
           {min}
           {unit ? ` ${unit}` : ""}
@@ -116,21 +167,7 @@ export default function SliderInput({
       </div>
 
       {/* Submit button */}
-      {!readOnly && <StageAction>
-        <SubmitButton
-          onClick={handleSubmit}
-          disabled={disabled}
-          testId={`${testIdPrefix}slider-submit`}
-        >
-          {submitted
-            ? t("game:slider.submitted")
-            : sending
-              ? t("game:sending")
-              : disabled
-                ? <span className="max-lg:-mx-4 max-lg:block max-lg:text-sm max-lg:leading-7">{t("common:reconnecting")}</span>
-                : t("game:slider.submit")}
-        </SubmitButton>
-      </StageAction>}
+      {!readOnly && (oneRow ? submitButton : <StageAction>{submitButton}</StageAction>)}
     </div>
   )
 }

@@ -897,6 +897,104 @@ fn alice_login(game_id: &str) -> Value {
     } })
 }
 
+/// The same child signs in on a second tab, then on another device after a lost
+/// connection. The host keeps the slot: one new id, nobody leaves, nobody joins.
+/// The display does not learn about devices, the player keeps one id there.
+#[tokio::test]
+async fn taking_over_a_slot_reaches_the_host_as_a_reconnect() {
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(5).await;
+    let _server = crate::socket::test_support::AbortOnDrop(server);
+    let (registry, game_id, game_ref) = class_registry().await;
+    let host = &sockets[3];
+    sockets[4].join(format!("display:{game_id}"));
+    let display_ids = || async {
+        let events = poll_through(&clients[4], &[constants::display::LOBBY_PLAYERS]).await;
+        let players = events.last().unwrap().1["players"].as_array().unwrap();
+        players
+            .iter()
+            .map(|player| player["id"].clone())
+            .collect::<Vec<_>>()
+    };
+    game_ref.lock().unwrap().manager_socket_id = host.id.to_string();
+    let (_database, pool) = FakeDatabase::start(Reply::Rows, Reply::Rows).await;
+    for (socket, browser) in sockets.iter().zip(["tablet", "tablet", "phone"]) {
+        register_login(socket, handler_ctx(&registry, &io, browser, pool.clone()));
+    }
+    let roster_events = |index: usize| {
+        let (client, host_client, login) = (&clients[index], &clients[3], alice_login(&game_id));
+        async move {
+            client.emit(constants::player::LOGIN, login).await;
+            let done = [
+                constants::game::ERROR_MESSAGE,
+                constants::game::TOTAL_PLAYERS,
+            ];
+            poll_through(client, &done).await;
+            host.emit("test:done", &true).unwrap();
+            let mut events = poll_through(host_client, &["test:done"]).await;
+            events.retain(|(event, _)| event.starts_with("manager:"));
+            events
+        }
+    };
+
+    let joined = roster_events(0).await;
+    assert_eq!(joined.len(), 1, "{joined:?}");
+    assert_eq!(joined[0].0, constants::manager::NEW_PLAYER);
+    let on_display = display_ids().await;
+    assert_eq!(on_display.len(), 1);
+
+    for (old, new) in [(0, 1), (1, 2)] {
+        if new == 2 {
+            let mut registry = registry.write().await;
+            registry
+                .mark_player_disconnected(&sockets[old].id.to_string(), false)
+                .unwrap();
+        }
+        assert_eq!(
+            roster_events(new).await,
+            vec![(
+                constants::manager::PLAYER_RECONNECTED.into(),
+                json!({
+                    "id": sockets[new].id.to_string(),
+                    "oldId": sockets[old].id.to_string(),
+                    "username": "Alice",
+                })
+            )]
+        );
+        assert_eq!(display_ids().await, on_display);
+    }
+}
+
+/// The client matches the answer to the PIN it is still waiting for.
+#[tokio::test]
+async fn join_answers_name_the_pin_they_belong_to() {
+    let (client, io, socket, server) = PollingSocketClient::connect().await;
+    let _server = crate::socket::test_support::AbortOnDrop(server);
+    let mut registry = registry_with_quiz().await;
+    let game_id = create_test_game(&mut registry);
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    let invite_code = game_ref.lock().unwrap().invite_code.clone();
+    let registry = Arc::new(RwLock::new(registry));
+    register_join(&socket, handler_ctx(&registry, &io, "tablet", None));
+
+    client
+        .emit(constants::player::JOIN, json!(invite_code))
+        .await;
+    let answer = client.poll_events().await;
+    assert_eq!(answer[0].0, constants::game::SUCCESS_ROOM);
+    assert_eq!(answer[0].1["inviteCode"], json!(invite_code));
+
+    for (code, error) in [
+        ("abcdef", "errors:game.notFound"),
+        ("12", "errors:auth.invalidInviteCode"),
+    ] {
+        client.emit(constants::player::JOIN, json!(code)).await;
+        assert_eq!(
+            client.poll_packets().await,
+            format!(r#"42["game:errorMessage","{error}",{{"inviteCode":"{code}"}}]"#)
+        );
+    }
+}
+
 #[tokio::test]
 async fn only_free_text_login_limits_the_length_of_the_name() {
     for (name, stored, error) in [

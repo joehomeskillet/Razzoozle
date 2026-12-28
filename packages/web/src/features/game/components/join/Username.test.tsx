@@ -24,11 +24,12 @@ const PIN = "🐱🐶🐭🐹"
 const PIN_SYMBOLS = ["🐱", "🐶", "🐭", "🐹"]
 
 const socketHarness = vi.hoisted(() => {
-  const handlers = new Map<string, Set<(message: unknown) => void>>()
+  const handlers = new Map<string, Set<(message: unknown, params?: unknown) => void>>()
   const listeners = new Set<() => void>()
   return {
     connected: true,
     emit: vi.fn(),
+    sendBuffer: [] as { data: unknown[] }[],
     subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => {
@@ -39,16 +40,17 @@ const socketHarness = vi.hoisted(() => {
       this.connected = connected
       for (const listener of listeners) listener()
     },
-    fire(event: string, message: unknown) {
-      for (const cb of handlers.get(event) ?? []) cb(message)
+    fire(event: string, message: unknown, params?: unknown) {
+      for (const cb of handlers.get(event) ?? []) cb(message, params)
     },
     reset() {
       handlers.clear()
+      this.sendBuffer.length = 0
       this.connected = true
       this.emit.mockReset()
     },
-    listen(event: string, cb: (message: unknown) => void) {
-      const set = handlers.get(event) ?? new Set<(message: unknown) => void>()
+    listen(event: string, cb: (message: unknown, params?: unknown) => void) {
+      const set = handlers.get(event) ?? new Set<(message: unknown, params?: unknown) => void>()
       set.add(cb)
       handlers.set(event, set)
       return () => {
@@ -78,7 +80,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
   const React = await import("react")
   return {
     useSocket: () => ({
-      socket: { emit: socketHarness.emit },
+      socket: { emit: socketHarness.emit, sendBuffer: socketHarness.sendBuffer },
       isConnected: React.useSyncExternalStore(
         socketHarness.subscribe,
         () => socketHarness.connected,
@@ -740,6 +742,75 @@ describe("connection loss while joining", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  const typePin = (value: string) => act(() => {
+    reactHandler(byTestId("pin-input-digit-0"), "onPaste")({ preventDefault: vi.fn(), clipboardData: { getData: () => value } })
+  })
+  const submitPin = () => act(() => {
+    const form = findNode(container!, (node) => node.tagName === "FORM")!
+    reactHandler(form, "onSubmit")({ preventDefault: vi.fn() })
+  })
+  const linkedPinTimesOut = () => {
+    search.pin = "012345"
+    mount(<PlayerAuthPage />)
+    act(() => { vi.advanceTimersByTime(8000) })
+  }
+  const linkedRoom = { gameId: "linked-room", inviteCode: "012345", klassen: true, roster: [{ studentId: 1, displayName: CLASS_NAME, alreadyJoined: false }] }
+  const linkedError = () => act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound", { inviteCode: "012345" }))
+
+  it.each(["typed", "sent"])("ignores the late answer to a linked PIN after another one was %s", (step) => {
+    vi.useFakeTimers()
+    try {
+      linkedPinTimesOut()
+      typePin("987 654")
+      if (step === "sent") submitPin()
+
+      linkedError()
+      act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, linkedRoom))
+      expect(usePlayerStore.getState().gameId).not.toBe("linked-room")
+      expect(byTestId("pin-input-digit-0").value).toBe("9")
+      expect(errorNode()).toBeNull()
+      expect(toastError).not.toHaveBeenCalled()
+
+      if (step === "typed") submitPin()
+      expect(byTestId("join-submit").getAttribute("aria-busy")).toBe("true")
+      expect(socketHarness.emit).toHaveBeenLastCalledWith(EVENTS.PLAYER.JOIN, "987654")
+      act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, { gameId: "typed-room", inviteCode: "987654" }))
+      expect(usePlayerStore.getState().gameId).toBe("typed-room")
+
+      // The name step is open now. It belongs to the typed room.
+      expect(inputNode()).not.toBeNull()
+      act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, linkedRoom))
+      linkedError()
+      expect(studentSearchNode()).toBeNull()
+      expect(errorNode()).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("still joins with the late answer to the linked PIN while no other one was typed", () => {
+    vi.useFakeTimers()
+    try {
+      linkedPinTimesOut()
+      act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, { gameId: "linked-room", inviteCode: "012345" }))
+      expect(usePlayerStore.getState().gameId).toBe("linked-room")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("takes back a PIN that Socket.IO keeps for the next connection", () => {
+    // With an overdue heartbeat the socket still says "connected" but buffers.
+    socketHarness.emit.mockImplementation((...data: unknown[]) => { socketHarness.sendBuffer.push({ data }) })
+    search.pin = "012345"
+    mount(<PlayerAuthPage />)
+    expect(socketHarness.emit).toHaveBeenCalledTimes(1)
+    expect(socketHarness.sendBuffer).toEqual([])
+    drop()
+    restore()
+    expect(socketHarness.emit).toHaveBeenCalledTimes(2)
   })
 })
 

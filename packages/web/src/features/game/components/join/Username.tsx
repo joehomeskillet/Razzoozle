@@ -128,7 +128,9 @@ const Username = () => {
     setIsSubmitting(false)
   }
 
-  const handleLoginError = (message: string) => {
+  const handleLoginError = (message: string, params?: { inviteCode?: string }) => {
+    // Refuses a PIN of the step before, not this login.
+    if (params?.inviteCode) return
     finishSubmit()
     if (klassen) {
       // Name and PIN stay filled for the next attempt.
@@ -230,6 +232,8 @@ const Username = () => {
   }
 
   useEvent(EVENTS.GAME.SUCCESS_ROOM, (roomPayload) => {
+    // A late answer to a PIN that was discarded in the step before.
+    if (roomPayload?.gameId !== gameId) return
     finishSubmit()
     // Extract klassen and roster
     const isKlassen =

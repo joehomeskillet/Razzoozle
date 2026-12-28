@@ -28,12 +28,13 @@ const Room = () => {
   const { pin } = useSearch({ from: "/(auth)/" })
   // A linked PIN goes out by itself, once per connection, until the server answers or the player types.
   const linkSentRef = useRef(false)
-  const linkDoneRef = useRef(false)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { t } = useTranslation()
 
   const cleanPin = invitation.replace(/\s/gu, "")
   const linkedPin = pin?.replace(/\s/gu, "")
+  // The PIN whose answer counts, until it is answered or the player types.
+  const attemptRef = useRef<string | null | undefined>(linkedPin)
   const invalid = error === "game:join.unknown" || error === "game:join.incomplete"
 
   const clearJoinTimeout = useCallback(() => {
@@ -57,7 +58,11 @@ const Room = () => {
         setError("game:joinTimeout")
       }, JOIN_TIMEOUT_MS)
 
+      attemptRef.current = code
       socket.emit(EVENTS.PLAYER.JOIN, code)
+      // With an overdue heartbeat Socket.IO keeps the PIN and sends it after the
+      // reconnect, in addition to the attempt that belongs to the new connection.
+      if (socket.sendBuffer?.at(-1)?.data[1] === code) socket.sendBuffer.pop()
     },
     [clearJoinTimeout, socket],
   )
@@ -75,8 +80,13 @@ const Room = () => {
     startJoin(cleanPin)
   }
 
+  // The server names the PIN it answers. A late answer to a discarded one must not
+  // open that room or end the attempt that runs now.
+  const isDiscarded = (code?: string) => code && code !== attemptRef.current
+
   useEvent(EVENTS.GAME.SUCCESS_ROOM, (roomPayload) => {
-    linkDoneRef.current = true
+    if (isDiscarded(roomPayload?.inviteCode)) return
+    attemptRef.current = null
     clearJoinTimeout()
     setIsJoining(false)
     // Handle both legacy string payload and new object payload.
@@ -88,21 +98,14 @@ const Room = () => {
       }
       return
     }
-    const gameId = roomPayload?.gameId
-    if (gameId) {
-      join(gameId, {
-        gameId,
-        klassen: Boolean(roomPayload?.klassen),
-        roster: Array.isArray(roomPayload?.roster) ? roomPayload.roster : [],
-        requireIdentifier: Boolean(roomPayload?.requireIdentifier),
-      })
-    }
+    if (roomPayload?.gameId) join(roomPayload.gameId, roomPayload)
   })
 
   // Unwind the in-flight state so the player can correct the code and retry.
   // After the swap to the name step, Username owns game:errorMessage.
-  useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
-    linkDoneRef.current = true
+  useEvent(EVENTS.GAME.ERROR_MESSAGE, (message, params) => {
+    if (isDiscarded(params?.inviteCode)) return
+    attemptRef.current = null
     if (!isJoining) {
       toast.error(t(message))
       return
@@ -124,7 +127,7 @@ const Room = () => {
   }, [isConnected, clearJoinTimeout])
 
   useEffect(() => {
-    if (!isConnected || !linkedPin || linkSentRef.current || linkDoneRef.current) {
+    if (!isConnected || !linkedPin || linkSentRef.current || attemptRef.current !== linkedPin) {
       return
     }
 
@@ -148,7 +151,7 @@ const Room = () => {
         errorId={error ? "join-error" : undefined}
         readOnly={isJoining}
         onChange={(value) => {
-          linkDoneRef.current = true
+          attemptRef.current = null
           setInvitation(value)
           setError("")
         }}

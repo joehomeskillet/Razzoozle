@@ -552,6 +552,9 @@ const PlayerGamePage = () => {
     }
   })
 
+  // The total can arrive before the answer screen that shows it is mounted.
+  useEvent(EVENTS.GAME.TOTAL_PLAYERS, (totalPlayers) => usePlayerStore.setState({ totalPlayers }))
+
   useEvent(EVENTS.GAME.RESET, (message) => {
     clearReconnectTimeout()
 

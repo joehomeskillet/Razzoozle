@@ -6,6 +6,7 @@ import { GameHud } from "@razzoozle/web/features/game/components/stage/GameHud"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
@@ -82,10 +83,10 @@ const AnswersHud = ({
       : localEnd
   const [totalAnswer, setTotalAnswer] = useState(answeredCount ?? 0)
   // totalPlayer is the roster from the moment the question opened. A join can
-  // arrive before this counter mounts; the session already stored that broadcast.
+  // arrive before this counter mounts; the page already stored that broadcast.
   const sessionRoster = useManagerStore((state) => audience === "player" ? null : state.totalPlayers)
-  const [playerRoster, setPlayerRoster] = useState<number | undefined>(undefined)
-  const roster = (audience === "player" ? playerRoster : sessionRoster) ?? totalPlayer
+  const playerRoster = usePlayerStore((state) => audience === "player" ? state.totalPlayers : null)
+  const roster = playerRoster ?? sessionRoster ?? totalPlayer
   const sfxPop = useSfx(useSoundUrl("answersSound"), 0.1)
 
   // Server-authoritative countdown (low-latency mode only). We derive "now" on
@@ -173,10 +174,6 @@ const AnswersHud = ({
   useEvent(EVENTS.GAME.PLAYER_ANSWER, (count) => {
     setTotalAnswer(count)
     sfxPop()
-  })
-
-  useEvent(EVENTS.GAME.TOTAL_PLAYERS, (count) => {
-    if (audience === "player" && typeof count === "number") setPlayerRoster(count)
   })
 
   return (
