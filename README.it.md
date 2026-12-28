@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![7269 test superati](https://img.shields.io/badge/tests-7269%20passed-3DBFA0)
+![7327 test superati](https://img.shields.io/badge/tests-7327%20passed-3DBFA0)
 
 **[▶ Demo live](https://rust.razzoozle.xyz)** · **[🌐 Galleria](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Documentazione](docs/)** · **[Segnala un problema](https://github.com/joehomeskillet/Razzoozle/issues)** · *derivato da [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -85,7 +85,7 @@ Apri `/manager` tramite il proxy inverso. Il proxy deve riscrivere `/_rust/socke
 | 📺 | **Chiosco proiettore + ripristino dopo riavvio** — viste `/display` e `/satellite`, modalità a bassa latenza, checkpoint automatici dello stato di gioco e della coda di invio dei risultati, tolleranza di riconnessione (`10 s`) e server MCP per il controllo tramite strumenti di IA. |
 | 🎛️ | **Console dell'host unificata** — un'interfaccia host riprogettata con sistema basato su righe, azioni multi-selezione, operazioni di massa e controlli coerenti in tutte le `17` schede integrate. |
 
-La versione 9.2 ha registrato **7269 test superati** (5415 per il web, 311 per common e 1543 nell’esecuzione predefinita del workspace Rust). Si aggiungono 1858 controlli del layout e 253 test end-to-end in Chromium. I test di integrazione PostgreSQL si eseguono separatamente con `rust/gate.sh`.
+La versione 9.3 ha registrato **7327 test superati** (5447 per il web, 311 per common e 1569 nell’esecuzione predefinita del workspace Rust). Si aggiungono 1909 controlli del layout e 254 test end-to-end in Chromium. I test di integrazione PostgreSQL si eseguono separatamente con `rust/gate.sh`.
 
 Le protezioni del server includono una allowlist contro il path traversal, limiti di 100 partite attive e 200 giocatori per partita, limiti di 1200 richieste in solitaria al minuto per chiave e di 60 creazioni di partite all’ora per account, limitazioni su accessi e PIN e token host emessi dal server. L’immagine Docker include un controllo di liveness (`rust/Dockerfile`). Storicamente testato con **600 giocatori simultanei**.
 

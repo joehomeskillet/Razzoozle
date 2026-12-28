@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![7269 tests réussis](https://img.shields.io/badge/tests-7269%20passed-3DBFA0)
+![7327 tests réussis](https://img.shields.io/badge/tests-7327%20passed-3DBFA0)
 
 **[▶ Démo en direct](https://rust.razzoozle.xyz)** · **[🌐 Galerie](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Documentation](docs/)** · **[Signaler un problème](https://github.com/joehomeskillet/Razzoozle/issues)** · *dérivé de [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -85,7 +85,7 @@ Ouvrez `/manager` via le proxy inverse. Il doit réécrire `/_rust/socket.io/` e
 | 📺 | **Kiosque projecteur + reprise après redémarrage** — vues `/display` et `/satellite`, mode faible latence, points de contrôle automatiques de l’état des parties et de la file d’envoi des résultats, grâce de reconnexion (`10 s`) et serveur MCP pour le contrôle par des outils d’IA. |
 | 🎛️ | **Console animateur unifiée** — une interface animateur redessinée avec système basé sur les lignes, actions multi-sélection, opérations en masse et contrôles cohérents sur les `17` onglets de gestion intégrés. |
 
-La version 9.2 a enregistré **7269 tests réussis** (5415 pour le web, 311 pour common et 1543 dans l’exécution par défaut du workspace Rust). S’y ajoutent 1858 contrôles de mise en page et 253 tests de bout en bout dans Chromium. Les tests d’intégration PostgreSQL s’exécutent séparément avec `rust/gate.sh`.
+La version 9.3 a enregistré **7327 tests réussis** (5447 pour le web, 311 pour common et 1569 dans l’exécution par défaut du workspace Rust). S’y ajoutent 1909 contrôles de mise en page et 254 tests de bout en bout dans Chromium. Les tests d’intégration PostgreSQL s’exécutent séparément avec `rust/gate.sh`.
 
 Les protections du serveur comprennent une liste d’autorisation contre la traversée de chemin, des plafonds de 100 parties actives et 200 joueurs par partie, des limites de 1200 requêtes solo par minute et par clé et de 60 créations de parties par heure et par compte, des limitations sur les connexions et les PIN, et des jetons d’hôte émis par le serveur. L’image Docker inclut une sonde de vivacité (`rust/Dockerfile`). Testé historiquement jusqu’à **600 joueurs simultanés**.
 

@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![7269 bestandene Tests](https://img.shields.io/badge/tests-7269%20passed-3DBFA0)
+![7327 bestandene Tests](https://img.shields.io/badge/tests-7327%20passed-3DBFA0)
 
 **[▶ Live-Demo](https://rust.razzoozle.xyz)** · **[🌐 Showcase](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Dokumentation](docs/)** · **[Problem melden](https://github.com/joehomeskillet/Razzoozle/issues)** · *geforkt von [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -85,7 +85,7 @@ Verwende [docker-compose.yaml](docker-compose.yaml) für PostgreSQL (`postgres:1
 | 📺 | **Beamer-Kiosk + Neustart-Wiederherstellung** — `/display`- & `/satellite`-Ansichten, Low-Latency-Modus, automatische Checkpoints für Spielstand und Ergebnis-Outbox, Reconnect-Grace (`10 s`) und MCP-Server für KI-Tool-Steuerung. |
 | 🎛️ | **Einheitliche Moderator-Konsole** — eine redesignete Moderator-UI mit zeilen-basiertem System, Multi-Select-Aktionen, Massenoperationen und konsistenten Kontrollen über alle `17` integrierten Management-Tabs. |
 
-Für Release 9.2 sind **7269 bestandene Tests** dokumentiert (5415 Web, 311 Common und 1543 im Standardlauf des Rust-Workspace). Dazu kommen 1858 Layoutprüfungen und 253 End-to-End-Tests in Chromium. Die PostgreSQL-Integrationstests laufen separat über `rust/gate.sh`.
+Für Release 9.3 sind **7327 bestandene Tests** dokumentiert (5447 Web, 311 Common und 1569 im Standardlauf des Rust-Workspace). Dazu kommen 1909 Layoutprüfungen und 254 End-to-End-Tests in Chromium. Die PostgreSQL-Integrationstests laufen separat über `rust/gate.sh`.
 
 Zu den Schutzmassnahmen des Servers gehören eine Allowlist gegen Path-Traversal, Obergrenzen von 100 aktiven Spielen und 200 Spielern pro Spiel, Rate-Limits von 1200 Solo-Anfragen pro Minute und Schlüssel sowie 60 Spielerstellungen pro Stunde und Konto, Login- und PIN-Drosseln und vom Server ausgestellte Host-Tokens. Das Docker-Image enthält eine Liveness-Prüfung (`rust/Dockerfile`). Historisch lastgetestet auf **600 gleichzeitige Spieler**.
 

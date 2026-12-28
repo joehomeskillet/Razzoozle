@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![7,269 passing tests](https://img.shields.io/badge/tests-7269%20passed-3DBFA0)
+![7,327 passing tests](https://img.shields.io/badge/tests-7327%20passed-3DBFA0)
 
 **[▶ Live demo](https://rust.razzoozle.xyz)** · **[🌐 Showcase](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Docs](docs/)** · **[Report an issue](https://github.com/joehomeskillet/Razzoozle/issues)** · *forked from [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -85,7 +85,7 @@ Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket
 | 📺 | **Beamer kiosk + restart recovery** — `/display` & `/satellite` projector views, low-latency mode, automatic game-state and result-outbox checkpoints, reconnect grace (`10 s`), and an MCP server for AI-tool control. |
 | 🎛️ | **Unified manager console** — a redesigned manager UI with a row-based system, multi-select actions, bulk operations, and consistent controls across all `17` built-in management tabs. |
 
-Release 9.2 recorded **7,269 passing tests** (5,415 web, 311 common, and 1,543 in the default Rust workspace run). Another 1,858 layout checks and 253 end-to-end tests run in Chromium, and PostgreSQL integration tests run separately under `rust/gate.sh`.
+Release 9.3 recorded **7,327 passing tests** (5,447 web, 311 common, and 1,569 in the default Rust workspace run). Another 1,909 layout checks and 254 end-to-end tests run in Chromium, and PostgreSQL integration tests run separately under `rust/gate.sh`.
 
 Server safeguards include path-traversal allowlisting, caps of 100 active games and 200 players per game, rate limits of 1,200 solo requests per minute per throttle key and 60 game creations per hour per account, login and PIN throttles, and server-issued host tokens. The Docker image includes a liveness check (`rust/Dockerfile`). Historically load-tested to **600 concurrent players**.
 

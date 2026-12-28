@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![7269 pruebas superadas](https://img.shields.io/badge/tests-7269%20passed-3DBFA0)
+![7327 pruebas superadas](https://img.shields.io/badge/tests-7327%20passed-3DBFA0)
 
 **[▶ Demo en vivo](https://rust.razzoozle.xyz)** · **[🌐 Galería](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Documentación](docs/)** · **[Reportar un problema](https://github.com/joehomeskillet/Razzoozle/issues)** · *derivado de [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -85,7 +85,7 @@ Abre `/manager` a través del proxy inverso. El proxy debe reescribir `/_rust/so
 | 📺 | **Kiosko de proyector + recuperación tras reinicio** — vistas `/display` y `/satellite`, modo de baja latencia, puntos de control automáticos del estado de juego y de la bandeja de salida de resultados, gracia de reconexión (`10 s`) y servidor MCP para el control con herramientas de IA. |
 | 🎛️ | **Consola unificada del moderador** — una UI del moderador rediseñada con sistema basado en filas, acciones de selección múltiple, operaciones masivas y controles consistentes en todas las `17` pestañas integradas. |
 
-La versión 9.2 registró **7269 pruebas superadas** (5415 de web, 311 de common y 1543 en la ejecución predeterminada del workspace de Rust). Además, 1858 comprobaciones de diseño y 253 pruebas de extremo a extremo se ejecutan en Chromium. Las pruebas de integración con PostgreSQL se ejecutan por separado con `rust/gate.sh`.
+La versión 9.3 registró **7327 pruebas superadas** (5447 de web, 311 de common y 1569 en la ejecución predeterminada del workspace de Rust). Además, 1909 comprobaciones de diseño y 254 pruebas de extremo a extremo se ejecutan en Chromium. Las pruebas de integración con PostgreSQL se ejecutan por separado con `rust/gate.sh`.
 
 Las protecciones del servidor incluyen una lista de permitidos contra path traversal, límites de 100 partidas activas y 200 jugadores por partida, límites de 1200 solicitudes individuales por minuto y clave y de 60 creaciones de partidas por hora y cuenta, limitación de intentos de inicio de sesión y de PIN, y tokens de anfitrión emitidos por el servidor. La imagen Docker incluye una comprobación de actividad (`rust/Dockerfile`). Probado históricamente con **600 jugadores concurrentes**.
 
