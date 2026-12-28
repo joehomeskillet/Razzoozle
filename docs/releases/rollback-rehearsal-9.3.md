@@ -6,7 +6,7 @@ On 28 December 2026 the commands from [Updating and Going Back](../operations/mi
 
 - Linux x86-64 with NVMe storage, Docker 29.3, Compose 5.1, `postgres:16.4-alpine`
 - `docker-compose.yaml` with its own project, invented passwords and ports chosen by Docker
-- Images: 8.3 (built from its commit), 9.1 and 9.2 (release images), 9.3 (built from commit `2758e08d7`)
+- Images: 8.3 (built from its commit), 9.1 and 9.2 (release images), 9.3 (built from commit `2758e08d7`). The repository has no tags for these releases, so the rehearsal used local ones
 - Test data through the API: admin login over HTTP, quizzes, classes with three children each, an AI key, assignments with an open attempt, one file that exists only in `/config`
 
 The database was tiny (dump about 100 KB). Backup and restore take longer with real data.

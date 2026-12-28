@@ -18,7 +18,7 @@ Do not run `scripts/migrate-apply.sh` against an existing database. It replays e
 
 The order is always the same: end the games, stop `app`, back up the database **and** `/config`, check the ledger, and only then migrate. Do not let Watchtower or a similar tool replace the containers.
 
-The commands are for bash in the repository root and an unchanged [docker-compose.yaml](../../docker-compose.yaml) with its own `db` service. For another setup see [Without Compose](#without-compose). Replace the names in `<angle brackets>`. A block in parentheses stops at the first error. Continue only when its last line appears.
+The commands are for bash in the repository root and an unchanged [docker-compose.yaml](../../docker-compose.yaml) with its own `db` service. For another setup see [Without Compose](#without-compose). Replace the names in `<angle brackets>`. Where a release has no tag, use its commit instead. A block in parentheses stops at the first error. Continue only when its last line appears.
 
 ### Preparation
 
