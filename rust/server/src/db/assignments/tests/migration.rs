@@ -1,10 +1,12 @@
-//! Migration 030 on a database with content, its repetition and the way back.
+//! Migration 030 on a database with content, its repetition and the way back,
+//! also from 031.
 
 use super::*;
 use crate::migrate::tests::{setup_isolated_schema_with_search_path, teardown_isolated_schema};
 
 const UP: &str = include_str!("../../../../../../db/migrations/030_class_assignments.sql");
 const DOWN: &str = include_str!("../../../../../../db/rollback/030_down.sql");
+const DOWN_031: &str = include_str!("../../../../../../db/rollback/031_down.sql");
 
 /// Every row of the tables that existed before, with the columns they had.
 async fn content(pool: &PgPool) -> Vec<Option<Value>> {
@@ -159,6 +161,81 @@ async fn the_migration_keeps_every_row_and_can_be_undone() {
         (content(&pool).await, shape(&pool).await),
         (left, new_shape)
     );
+    pool.close().await;
+    teardown_isolated_schema(&admin, &schema).await;
+}
+
+/// Runs a script that must refuse and returns its message.
+async fn refused(pool: &PgPool, sql: &str) -> String {
+    let error = sqlx::raw_sql(sql).execute(pool).await.unwrap_err();
+    // The script stopped inside its own transaction.
+    run(pool, "ROLLBACK").await;
+    error.to_string()
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn the_ways_back_run_only_in_order_and_031_keeps_the_children() {
+    let schema = format!("test_mig_031_{}", uuid::Uuid::new_v4().simple());
+    let (admin, pool) = setup_isolated_schema_with_search_path(&schema, true).await;
+    let through = |last: i64| {
+        let mut migrator = sqlx::migrate!("../../db/migrations/");
+        migrator.migrations.to_mut().retain(|m| m.version <= last);
+        migrator
+    };
+    through(31).run(&pool).await.unwrap();
+    run(
+        &pool,
+        "INSERT INTO users (id, username, password_hash, role) VALUES (10, 't', '-', 'lehrkraft');
+         INSERT INTO quizzes (id, subject, questions, owner_id) VALUES ('q', 'Quiz', '[]', 10);
+         INSERT INTO classes (id, owner_id, name) VALUES (1, 10, '4b');
+         INSERT INTO students (id, class_id, owner_id, display_name) VALUES (1, 1, 10, 'Mia');
+         INSERT INTO class_students (class_id, student_id) VALUES (1, 1);
+         INSERT INTO assignments (id, quiz_id, owner_id) VALUES ('a', 'q', 10);
+         INSERT INTO student_create_requests (creator_id, request_id, student_id)
+           VALUES (10, 'row-1', 1)",
+    )
+    .await;
+    let all = content(&pool).await;
+
+    // 030 first would delete the assignments and leave a ledger no release accepts.
+    let message = refused(&pool, DOWN).await;
+    assert!(message.contains("migration 30"), "{message}");
+    run(
+        &pool,
+        "UPDATE _sqlx_migrations SET success = false WHERE version = 31",
+    )
+    .await;
+    let message = refused(&pool, DOWN_031).await;
+    assert!(message.contains("migration 31"), "{message}");
+    run(
+        &pool,
+        "UPDATE _sqlx_migrations SET success = true WHERE version = 31",
+    )
+    .await;
+    assert_eq!(content(&pool).await, all);
+    through(31).run(&pool).await.unwrap();
+
+    // Back to 9.2: nothing but the notes is gone, and the ledger is the one 9.2 expects.
+    run(&pool, DOWN_031).await;
+    assert_eq!(content(&pool).await, all);
+    let notes: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() \
+         AND table_name = 'student_create_requests'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(notes, 0);
+    through(30).run(&pool).await.unwrap();
+    let message = refused(&pool, DOWN_031).await;
+    assert!(message.contains("migration 31"), "{message}");
+
+    // On to 8.x, then forward again.
+    run(&pool, DOWN).await;
+    through(29).run(&pool).await.unwrap();
+    through(31).run(&pool).await.unwrap();
+    assert_eq!(content(&pool).await[..5], all[..5]);
     pool.close().await;
     teardown_isolated_schema(&admin, &schema).await;
 }
