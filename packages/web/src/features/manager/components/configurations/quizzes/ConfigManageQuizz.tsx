@@ -52,6 +52,9 @@ const ConfigManageQuizz = () => {
     handleDuplicate,
     handleArchived,
     handleImport,
+    importOpen,
+    setImportOpen,
+    importError,
     importPreview,
     setImportTitle,
     confirmImport,
@@ -277,6 +280,9 @@ const ConfigManageQuizz = () => {
           pendingDuplicate={pendingDuplicate}
           setPendingDuplicate={setPendingDuplicate}
           handleDuplicate={handleDuplicate}
+          importOpen={importOpen}
+          importError={importError}
+          chooseFile={() => fileInputRef.current?.click()}
           importPreview={importPreview}
           setImportTitle={setImportTitle}
           importPreviewId={importPreviewId}
@@ -308,8 +314,8 @@ const ConfigManageQuizz = () => {
             testId: "quizz-import-btn",
             label: t("manager:quizz.import"),
             showLabelOnLaptop: true,
-            popup: { hasPopup: "dialog", controls: importPreviewId, expanded: Boolean(importPreview) },
-            onClick: () => fileInputRef.current?.click(),
+            popup: { hasPopup: "dialog", controls: importPreviewId, expanded: importOpen },
+            onClick: () => setImportOpen(true),
           },
           {
             key: "quizz-ai",

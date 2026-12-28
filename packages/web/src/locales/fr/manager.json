@@ -104,6 +104,8 @@
     "selectQuiz": "Sélectionner « {{name}} »",
     "moreActions": "Plus d’options",
     "intro": "Crée, modifie et organise des quiz.",
+    "chooseFile": "Choisir un fichier",
+    "importFormats": "Choisis un quiz exporté (JSON) ou un fichier CSV avec une question par ligne. Les colonnes obligatoires du CSV sont question, answer1, answer2 et correctIndex.",
     "readError": "Impossible de lire le fichier",
     "importTooLarge": "Le fichier est trop volumineux (max. {{limit, number}} Mo). Choisis un fichier plus petit.",
     "imported": "Quizz importé",

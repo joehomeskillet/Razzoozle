@@ -104,6 +104,8 @@
     "selectQuiz": "Seleccionar «{{name}}»",
     "moreActions": "Más opciones",
     "intro": "Crea, edita y organiza cuestionarios.",
+    "chooseFile": "Elegir archivo",
+    "importFormats": "Elige un cuestionario exportado (JSON) o un archivo CSV con una pregunta por fila. Las columnas obligatorias del CSV son question, answer1, answer2 y correctIndex.",
     "readError": "No se pudo leer el archivo",
     "importTooLarge": "El archivo es demasiado grande (máx. {{limit, number}} MB). Elige un archivo más pequeño.",
     "imported": "Cuestionario importado",

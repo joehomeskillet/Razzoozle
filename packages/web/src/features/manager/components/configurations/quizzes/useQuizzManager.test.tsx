@@ -346,6 +346,19 @@ describe("quiz actions wait for the server", () => {
     ])
   })
 
+  it("discards a file that finishes reading after the import dialog closes", async () => {
+    const manager = await mountHook(useQuizzManager)
+    const file = new File([csvHeader, csvRow], "Geografie.csv")
+    await act(async () => {
+      const pending = manager().handleImport({
+        target: { files: [file], value: file.name },
+      } as unknown as ChangeEvent<HTMLInputElement>)
+      manager().dismissImportPreview()
+      await pending
+    })
+    expect(manager().importPreview).toBeNull()
+  })
+
   it.each([
     ["quiz.json", "application/json", 32 * 1024 * 1024],
     ["quiz.csv", "text/csv", 256 * 1024],
@@ -356,7 +369,7 @@ describe("quiz actions wait for the server", () => {
     const input = await importFile(manager, file)
 
     expect(read).not.toHaveBeenCalled()
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith("manager:quizz.importTooLarge")
+    expect(manager().importError).toBe("manager:quizz.importTooLarge")
     expect(manager().importPreview).toBeNull()
     expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
     // Picking the same file again must fire another change event.
@@ -367,7 +380,8 @@ describe("quiz actions wait for the server", () => {
       new File(["question,answer1,answer2,correctIndex\nA?,Ja,Nein,0"], "A.csv", { type: "text/csv" }),
     )
     expect(manager().importPreview?.quizz?.questions).toHaveLength(1)
-    expect(toast.error).toHaveBeenCalledOnce()
+    expect(manager().importError).toBeNull()
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it("imports the export of the largest quiz that one socket frame can save", async () => {

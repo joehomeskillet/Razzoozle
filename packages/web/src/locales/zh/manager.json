@@ -104,6 +104,8 @@
     "selectQuiz": "选择“{{name}}”",
     "moreActions": "更多选项",
     "intro": "创建、编辑并整理测验。",
+    "chooseFile": "选择文件",
+    "importFormats": "选择已导出的测验（JSON）或每行一道题的 CSV 文件。CSV 必须包含 question、answer1、answer2 和 correctIndex 列。",
     "readError": "无法读取文件",
     "importTooLarge": "文件太大（最大 {{limit, number}} MB）。请选择较小的文件。",
     "imported": "测验已导入",

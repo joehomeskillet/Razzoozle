@@ -59,6 +59,9 @@ export const useQuizzManager = () => {
   } | null>(null)
   // Bulk delete dialog state; selection now managed by useEntitySelection in ConfigManageQuizz
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [importError, setImportError] = useState<string | null>(null)
+  const importRead = useRef(0)
   const [importPreview, setImportPreview] = useState<QuizzImportPreview | null>(
     null,
   )
@@ -234,11 +237,14 @@ export const useQuizzManager = () => {
     }
 
     e.target.value = ""
+    const read = ++importRead.current
+    setImportError(null)
+    setImportPreview(null)
     const isCsv = /\.csv$/i.test(file.name) || file.type === "text/csv"
     const limit = isCsv ? MAX_CSV_IMPORT_MB : MAX_JSON_IMPORT_MB
 
     if (file.size > limit * 1024 * 1024) {
-      toast.error(t("manager:quizz.importTooLarge", { limit }))
+      setImportError(t("manager:quizz.importTooLarge", { limit }))
 
       return
     }
@@ -246,15 +252,11 @@ export const useQuizzManager = () => {
     const subject = file.name.replace(/\.(csv|json)$/i, "").trim() || file.name
     let text: string
     try {
-      text = decodeQuizFile(await file.arrayBuffer(), isCsv)
+      const buffer = await file.arrayBuffer()
+      if (read !== importRead.current) return
+      text = decodeQuizFile(buffer, isCsv)
     } catch {
-      setImportPreview({
-        format: isCsv ? "csv" : "json",
-        subject,
-        questions: [],
-        quizz: null,
-        errors: [{ line: 1, message: "manager:quizz.readError", field: "" }],
-      })
+      if (read === importRead.current) setImportError(t("manager:quizz.readError"))
       return
     }
 
@@ -266,17 +268,21 @@ export const useQuizzManager = () => {
     setImportPreview((preview) => preview && { ...preview, subject })
   }
 
+  const dismissImportPreview = () => {
+    // Ignore reads that finish after Escape or a new file selection.
+    importRead.current++
+    setImportOpen(false)
+    setImportError(null)
+    setImportPreview(null)
+  }
+
   const confirmImport = () => {
     if (!importPreview?.quizz || importConfirmed.current) return
     const title = importTitleValidator.safeParse(importPreview.subject.trim())
     if (!title.success) return
     importConfirmed.current = true
     saveImport({ ...importPreview.quizz, subject: title.data })
-    setImportPreview(null)
-  }
-
-  const dismissImportPreview = () => {
-    setImportPreview(null)
+    dismissImportPreview()
   }
 
   return {
@@ -305,6 +311,9 @@ export const useQuizzManager = () => {
     handleDuplicate,
     handleArchived,
     handleImport,
+    importOpen,
+    setImportOpen,
+    importError,
     importPreview,
     setImportTitle,
     confirmImport,

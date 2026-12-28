@@ -49,7 +49,7 @@ test.beforeAll(async () => {
             ({ id, displayName, active: true, classes: [classroom] }))
           const quiz = { id: "one", subject: "Geography", questionCount: 2 }
           const second = { ...quiz, id: "two", subject: "History", updatedAt: "2026-12-26T12:00:00Z" }
-          const base = { quizz: [quiz, second], results: [], submissions: [], klassenEnabled: true }
+          const base = { quizz: location.pathname === "/empty" ? [] : [quiz, second], results: [], submissions: [], klassenEnabled: true }
           const listeners = new Map()
           const reply = (event, data) => {
             for (const callback of listeners.get(event) ?? []) callback(data)
@@ -118,11 +118,11 @@ test.beforeAll(async () => {
             return el(ConfigProvider, { data: config },
               el(ActionFooterHostProvider, { variant: "compact" }, view, el(ActionFooterHostSlot)))
           }
-          await i18n.changeLanguage("en")
+          await i18n.changeLanguage(location.pathname === "/empty" ? "de" : "en")
           useManagerStore.setState({ role: location.pathname === "/teacher" ? "user" : "admin" })
           const rootRoute = createRootRoute()
           const routes = [
-            "/quizzes", "/teacher", "/no-ai", "/catalog", "/play", "/print",
+            "/quizzes", "/empty", "/teacher", "/no-ai", "/catalog", "/play", "/print",
             "/manager/config/$tab", "/manager/quizz/$quizzId",
           ].map(path => createRoute({ getParentRoute: () => rootRoute, path, component: App }))
           const router = createRouter({
@@ -176,6 +176,80 @@ async function capture(page: Page, name: string) {
   if (dir) await page.screenshot({ path: join(dir, name), animations: "disabled" })
 }
 
+test("empty quiz list opens import help first and returns focus on Escape at 360 px", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await open(page, "/empty")
+  await expect(page.getByText("Noch kein Quiz erstellt")).toBeVisible()
+  const trigger = page.getByTestId("quizz-import-btn")
+  await expect(trigger).toHaveAccessibleName("Importieren")
+  let pickers = 0
+  page.on("filechooser", () => pickers++)
+  await trigger.press("Enter")
+  const dialog = page.getByRole("dialog")
+  const choose = dialog.getByRole("button", { name: "Datei wählen" })
+  await expect(choose).toBeFocused()
+  expect(pickers).toBe(0)
+  await expect(trigger).toHaveAttribute("aria-expanded", "true")
+  await expect(dialog).toContainText("JSON")
+  await expect(dialog).toContainText("CSV")
+  await expect(dialog).toContainText("Richtig")
+  await expect(dialog.getByRole("textbox")).toHaveCount(0)
+  await expect(dialog.locator(".button-primary")).toHaveText("Datei wählen")
+  const sample = dialog.getByRole("link", { name: "Beispieldatei" })
+  await expect(sample).toContainClass("button-secondary")
+  await expect(sample).toBeInViewport({ ratio: 1 })
+  await expect(choose).toBeInViewport({ ratio: 1 })
+  expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await capture(page, "import-help-360.png")
+  const download = page.waitForEvent("download")
+  await sample.click()
+  expect((await download).suggestedFilename()).toBe("quiz.csv")
+  expect(pickers).toBe(0)
+  await page.keyboard.press("Escape")
+  await expect(trigger).toBeFocused()
+  await expect(trigger).toHaveAttribute("aria-expanded", "false")
+})
+
+test("quiz import stays open on cancellation and retries unreadable files in place", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await open(page, "/quizzes")
+  const trigger = page.getByTestId("quizz-import-btn")
+  await trigger.click()
+  const dialog = page.getByRole("dialog")
+  const choose = dialog.getByRole("button", { name: "Choose file" })
+  await expect(choose).toBeFocused()
+  const panel = await dialog.elementHandle()
+  const pick = async () => {
+    const picker = page.waitForEvent("filechooser")
+    await choose.click()
+    return picker
+  }
+  await (await pick()).setFiles([])
+  await expect(choose).toBeFocused()
+  await (await pick()).setFiles({
+    name: "quiz.json", mimeType: "application/json", buffer: Buffer.from([0xff]),
+  })
+  await expect(dialog.getByRole("alert")).toHaveText("Could not read file")
+  await expect(choose).toBeInViewport({ ratio: 1 })
+  await (await pick()).setFiles({
+    name: "quiz.json", mimeType: "application/json", buffer: Buffer.from("{"),
+  })
+  await expect(dialog.getByText(/Invalid or incomplete JSON/)).toBeVisible()
+  await (await pick()).setFiles({
+    name: "quiz.csv", mimeType: "text/csv", buffer: Buffer.from("question,answer1,answer2,correctIndex\nCapital?,Bern,Paris,0"),
+  })
+  await expect(dialog.getByText("Capital?")).toBeVisible()
+  await expect(dialog.getByRole("textbox")).toBeFocused()
+  await expect(dialog.getByRole("alert")).toHaveCount(0)
+  await expect(dialog.getByText(/Invalid or incomplete JSON/)).toHaveCount(0)
+  expect(await panel?.evaluate(node => node.isConnected)).toBe(true)
+  await page.keyboard.press("Escape")
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await expect(choose).toBeFocused()
+  await expect(dialog.getByRole("textbox")).toHaveCount(0)
+})
+
 test("quiz creation paths fit the footer and share an editable import preview", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await open(page, "/quizzes")
@@ -183,16 +257,24 @@ test("quiz creation paths fit the footer and share an editable import preview", 
   await expect(create).toBeVisible()
   await capture(page, "quiz-list.png")
 
-  const file = page.getByTestId("quizz-file-input")
-  await file.setInputFiles({
+  const trigger = page.getByTestId("quizz-import-btn")
+  const preview = page.getByRole("dialog")
+  const choose = preview.getByRole("button", { name: "Choose file" })
+  await trigger.click()
+  await expect(choose).toBeFocused()
+  await expect(choose).toBeInViewport({ ratio: 1 })
+  await expect(preview.getByRole("link", { name: "Sample file" })).toBeInViewport({ ratio: 1 })
+  await expect(preview).toContainText("correctIndex")
+  await capture(page, "import-help.png")
+  const csv = page.waitForEvent("filechooser")
+  await choose.press("Enter")
+  await (await csv).setFiles({
     name: "Geography.csv",
     mimeType: "text/csv",
     buffer: Buffer.from("question,answer1,answer2,correctIndex\nFirst?,Yes,No,0\nSecond?,Yes,No,1\nThird?,Yes,No,0\n,Yes,No,0"),
   })
-  const preview = page.getByRole("dialog")
-  await expect(preview).toBeVisible()
-  await capture(page, "import.png")
   await expect(preview.getByRole("textbox")).toHaveValue("Geography")
+  await capture(page, "import.png")
   await expect(preview.getByText("First?")).toBeVisible()
   await expect(preview.getByText("Second?")).toBeVisible()
   await expect(preview.getByText("Third?")).toBeHidden()
@@ -211,7 +293,11 @@ test("quiz creation paths fit the footer and share an editable import preview", 
   await expect(preview.getByText("Third?")).toBeVisible()
   await preview.getByRole("button", { name: "Cancel" }).click()
 
-  await file.setInputFiles({
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  const json = page.waitForEvent("filechooser")
+  await choose.click()
+  await (await json).setFiles({
     name: "geography.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify({
