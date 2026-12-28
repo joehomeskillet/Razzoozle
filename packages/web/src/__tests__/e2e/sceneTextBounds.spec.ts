@@ -158,6 +158,8 @@ const sizes = [
   { width: 3840, height: 2160 },
 ]
 
+const upright = [{ width: 1080, height: 1920 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]
+
 async function show(page: Page, data: object, { beamer = true, lang = "de" } = {}) {
   if (page.url() !== url) {
     await page.route("**/*", route => route.request().url() === url
@@ -365,7 +367,7 @@ test("the whole class stays on screen when the window turns upright", async ({ p
     for (const scored of [false, true]) {
       await page.setViewportSize(sizes[1])
       await show(page, { ...field(24, i => scored ? progress(i) : 0), phase: "resolution" }, { beamer })
-      for (const size of [{ width: 1080, height: 1920 }, { width: 768, height: 1024 }, { width: 390, height: 844 }, sizes[1]]) {
+      for (const size of [...upright, sizes[1]]) {
         await page.setViewportSize(size)
         await page.waitForTimeout(800)
         await shoot(page, `${beamer ? "" : "host-"}sea-turned-${scored ? "race" : "start"}-${size.width}`)
@@ -382,16 +384,24 @@ test("the whole class stays on screen when the window turns upright", async ({ p
 })
 
 test("no fish covers the name of another child with equal points on the host", async ({ page }) => {
-  for (const size of [{ width: 1024, height: 768 }, sizes[1], sizes[2]]) {
+  test.setTimeout(120_000)
+  for (const size of [{ width: 1024, height: 768 }, sizes[1], sizes[2], ...upright]) {
     await page.setViewportSize(size)
-    // A third each in front, in the middle and without points.
-    await show(page, { ...field(24, i => 1 - Math.floor(i / 8) / 2), phase: "resolution" }, { beamer: false })
-    await shoot(page, "host-sea-equal-groups")
-    const { texts, fish } = await readScene(page)
-    const shown = texts.filter(t => t.label === "fishNameLabel")
-    expect(shown.length).toBeGreaterThanOrEqual(12)
-    const middles = shown.map(t => ({ ...t, left: (t.left + t.right) / 2 - 2, right: (t.left + t.right) / 2 + 2 }))
-    expect(middles.flatMap(name => fish.filter(f => crossing(name, f)).map(f => [name.text, f.text]))).toEqual([])
+    for (const groups of [3, 2]) {
+      // As many in front as in the middle and without points.
+      const inFront = 24 / groups
+      await show(page, { ...field(24, i => 1 - Math.floor(i / inFront) / (groups - 1)), phase: "resolution" }, { beamer: false })
+      await shoot(page, `host-sea-equal-groups-${groups}`)
+      const { texts, fish } = await readScene(page)
+      const shown = texts.filter(t => t.label === "fishNameLabel")
+      expect(shown.length).toBeGreaterThanOrEqual(12)
+      const middles = shown.map(t => ({ ...t, left: (t.left + t.right) / 2 - 2, right: (t.left + t.right) / 2 + 2 }))
+      const covered = middles.flatMap(name => fish.filter(f => crossing(name, f)).map(f => [name.text, f.text]))
+      // An upright window has the width for two groups side by side. Of three, the leaders come first.
+      const leaders = Array.from({ length: inFront }, (_, i) => [names[i] ?? `DZ-Spielerin ${i + 1}`, `fish-p${i}`]).flat()
+      expect.soft(size.width < size.height && groups === 3 ? covered.filter(pair => pair.every(id => leaders.includes(id))) : covered,
+        `${groups} groups at ${size.width}x${size.height}`).toEqual([])
+    }
   }
 })
 

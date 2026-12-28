@@ -23,6 +23,8 @@ export const LANE_BAND_MAX = 0.82
 export const DISPLAY_LANE_CLEARANCE = 22
 /** Timer and counters at the bottom of a display, in CSS px at a 16px root font. */
 export const DISPLAY_BOTTOM_HUD = 80
+/** Between two columns of the starting line, in logical px. */
+export const START_COLUMN_WIDTH = 240
 
 /**
  * Stable lanes until the roster changes. Stagger the crowded starting line only.
@@ -40,7 +42,7 @@ export function fishLanes(
     const y = ids.size === 1
       ? 0.5
       : bandMin + (index / (ids.size - 1)) * (bandMax - bandMin)
-    return [id, { y, startOffset: (index % columns) * 240 }]
+    return [id, { y, startOffset: (index % columns) * START_COLUMN_WIDTH }]
   }))
 }
 
