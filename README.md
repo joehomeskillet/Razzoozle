@@ -75,7 +75,7 @@ Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket
 | 🥇 | **End-game awards recap** — an animated superlatives sequence (fastest finger, biggest climber, longest streak, comeback kid…) showing each winner's avatar + name, auto-paced in autoplay. |
 | 👥 | **Game & team modes** — classic presenter quiz plus 3 visual experience modes (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), red/blue/green/yellow team mode (`self` or `auto` assignment + balance), speed vs accuracy scoring, `full`/`top3`/`private` end screens, and optional low-latency mode (`lowLatencyMode`). |
 | 📱 | **Solo, practice & study** — play on your own in `/quizz/:id/solo` (with score history) or `/quizz/:id/practice`. Study (`/quizz/:id/study`) shows answers right away. Solo shows the answer after a miss. Owners and admins always have access. Anyone with the quiz ID can see answers for `public`, `link` and `org` quizzes without signing in, unless a class assignment is open or a live game is running, including the lobby. The public list only shows `public` quizzes. |
-| 🏫 | **Class mode for schools** — an optional teacher mode: create classes, manage a student roster (add students, move them between classes, remove), give each student their own 4-emoji PIN, and assign a quiz to a whole class by link or QR code, with a deadline, an attempt limit and, if the teacher wants, solutions after the deadline. Children pick their name, enter their PIN and can continue on another device. The teacher sees who has submitted, every attempt and, per question, how many of the submissions were right, and can download a CSV file. |
+| 🏫 | **Class mode for schools** — an optional teacher mode: create classes, manage a student roster (add students, move them between classes, remove), give each student their own 4-emoji PIN, and assign a quiz to a whole class by link or QR code, with a deadline, an attempt limit and, if the teacher wants, solutions after the deadline. Children pick their name, enter their PIN and can continue on another device. The teacher sees who has submitted, every attempt and, per question, how many children had it right in their best attempt, and can download a CSV file. |
 | ✍️ | **Seventeen question types** — `choice`, `boolean`, `slider`, `multiple-select`, `type-answer`, `sentence-builder`, `mathematik`, `wortarten`, `sequencing`, `fill-blank`, `matching`, `drop-pin`, plus 5 unscored formats (`poll`, `word-cloud`, `brainstorm`, `confidence`, `micro-lesson`), on top of the classic colored-tile answers. |
 | 📳 | **Mobile haptics** — optional vibration feedback on player phones for the countdown and answers, with reduced-motion support. |
 | 🔗 | **Shareable results** — rich per-result link previews (Open Graph unfurl), a result page with "play it yourself / host your own" calls-to-action, and downloadable winner stickers. |
@@ -129,7 +129,7 @@ Each player chooses or generates an avatar before joining:
 
 ### Class assignments
 
-Hand out a quiz to a class with a due date and a number of attempts. Children pick their name, enter their emoji PIN, and can stop and go on later. Solutions appear after the deadline:
+Hand out a quiz to a class with a due date and a number of attempts. Children pick their name, enter their emoji PIN, and can stop and go on later. Solutions appear only if the teacher releases them and no open assignment uses the quiz:
 
 <div align="center">
 
@@ -153,7 +153,7 @@ Customize the entire look and feel in real time — colors, backgrounds, animati
 
 ## Rust server
 
-Razzoozle's backend is a **Rust server** (`axum` + `socketioxide`, memory-safe and low-footprint) covering all gameplay, manager, player and display flows and speaking Socket.IO to the React client. **PostgreSQL** stores manager-created quizzes, accounts, classes, assignments, results, themes, media/plugins, and game configuration (`db/migrations/001`–`030`). At startup, the server loads quiz JSON files from `quizz/` under `CONFIG_PATH` only if the database supplies no quizzes.
+Razzoozle's backend is a **Rust server** (`axum` + `socketioxide`, memory-safe and low-footprint) covering all gameplay, manager, player and display flows and speaking Socket.IO to the React client. **PostgreSQL** stores manager-created quizzes, accounts, classes, assignments, results, themes, media/plugins, and game configuration (`db/migrations/001`–`031`). At startup, the server loads quiz JSON files from `quizz/` under `CONFIG_PATH` only if the database supplies no quizzes.
 
 The server resumes in-flight games from the last usable checkpoint under `CONFIG_PATH`. A hard stop can lose changes since the last successful checkpoint. If the snapshot is missing, unreadable, corrupt, or incompatible, no games are restored from it. See [Backup and restart recovery](docs/Self-Hosting.md#backup-and-restart-recovery).
 

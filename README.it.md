@@ -75,7 +75,7 @@ Apri `/manager` tramite il proxy inverso. Il proxy deve riscrivere `/_rust/socke
 | 🥇 | **Riepilogo premi di fine partita** — una sequenza animata di superlativi (dito più veloce, scalatore più grande, serie più lunga, bambino che ritorna…) che mostra avatar e nome di ogni vincitore, auto-ritmo in autoplay. |
 | 👥 | **Modalità di gioco e squadra** — quiz classico più 3 modalità visive (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), modalità squadra rosso / blu / verde / giallo (`self` o `auto` + bilanciamento), punteggio (`speed` vs `accuracy`), schermate finali (`full`/`top3`/`private`) e modalità bassa latenza (`lowLatencyMode`). |
 | 📱 | **Solitaria, pratica e studio** — gioca da solo in `/quizz/:id/solo` (con storico dei punteggi) o `/quizz/:id/practice`. Lo studio (`/quizz/:id/study`) mostra le soluzioni fin dall’inizio. In solitaria appaiono dopo un errore. Proprietari e amministratori hanno sempre accesso. Con l’ID di un quiz `public`, `link` o `org` puoi vedere le soluzioni senza accedere, salvo quando è aperto un compito con voto o è in corso una partita dal vivo, già dalla sala d’attesa. L’elenco pubblico mostra solo i quiz `public`. |
-| 🏫 | **Modalità classe per le scuole** — una modalità insegnante facoltativa: crea classi, gestisci un elenco di studenti (aggiungi studenti, spostali tra le classi, rimuovi), dai a ogni studente un PIN a 4 emoji e assegna un quiz a un'intera classe con scadenza, limite di tentativi e, se si vuole, soluzioni dopo la scadenza, tramite link o codice QR. I bambini possono continuare su un altro dispositivo. L’insegnante vede chi ha consegnato, ogni tentativo e, per ogni domanda, quante consegne sono corrette, e può scaricare un file CSV. |
+| 🏫 | **Modalità classe per le scuole** — una modalità insegnante facoltativa: crea classi, gestisci un elenco di studenti (aggiungi studenti, spostali tra le classi, rimuovi), dai a ogni studente un PIN a 4 emoji e assegna un quiz a un'intera classe con scadenza, limite di tentativi e, se si vuole, soluzioni dopo la scadenza, tramite link o codice QR. I bambini possono continuare su un altro dispositivo. L’insegnante vede chi ha consegnato, ogni tentativo e, per ogni domanda, quanti alunni hanno risposto correttamente nel loro tentativo migliore, e può scaricare un file CSV. |
 | ✍️ | **Diciassette tipi di domande** — `choice`, `boolean`, `slider`, `multiple-select`, `type-answer`, `sentence-builder`, `mathematik`, `wortarten`, `sequencing`, `fill-blank`, `matching`, `drop-pin` più 5 formati non valutati (`poll`, `word-cloud`, `brainstorm`, `confidence`, `micro-lesson`), oltre alle tessere di risposta colorate classiche. |
 | 📳 | **Aptica mobile** — vibrazione opzionale sui telefoni dei giocatori per il conto alla rovescia e le risposte, con supporto del movimento ridotto. |
 | 🔗 | **Risultati condivisibili** — anteprime di link per risultato ricche (dispiegamento Open Graph), pagina dei risultati con chiamate a "gioca da solo / ospita il tuo" e adesivi vincitori scaricabili. |
@@ -131,7 +131,7 @@ Ogni giocatore sceglie o genera un avatar prima di unirsi:
 
 ### Compiti per una classe
 
-Assegna un quiz a una classe con una scadenza e un numero di tentativi. Gli alunni scelgono il loro nome, inseriscono il PIN di emoji e possono fermarsi e riprendere più tardi. Le soluzioni compaiono dopo la scadenza:
+Assegna un quiz a una classe con una scadenza e un numero di tentativi. Gli alunni scelgono il loro nome, inseriscono il PIN di emoji e possono fermarsi e riprendere più tardi. Le soluzioni compaiono solo se l’insegnante le rende visibili e nessun compito aperto usa il quiz:
 
 <div align="center">
 
@@ -155,7 +155,7 @@ Personalizza completamente l'aspetto e la sensazione in tempo reale — colori, 
 
 ## Server Rust
 
-Il backend di Razzoozle è un **server Rust** (`axum` + `socketioxide`, sicuro per la memoria e leggero) che copre tutti i flussi di gioco, host, giocatore e display e comunica via Socket.IO con il client React. **PostgreSQL** memorizza i quiz creati nell’interfaccia dell’host, account, classi, assegnazioni, risultati, temi, media/plugin e la configurazione di gioco (`db/migrations/001`–`029`). All’avvio il server carica i file JSON dei quiz da `quizz/` sotto `CONFIG_PATH` solo se il database non fornisce alcun quiz.
+Il backend di Razzoozle è un **server Rust** (`axum` + `socketioxide`, sicuro per la memoria e leggero) che copre tutti i flussi di gioco, host, giocatore e display e comunica via Socket.IO con il client React. **PostgreSQL** memorizza i quiz creati nell’interfaccia dell’host, account, classi, assegnazioni, risultati, temi, media/plugin e la configurazione di gioco (`db/migrations/001`–`031`). All’avvio il server carica i file JSON dei quiz da `quizz/` sotto `CONFIG_PATH` solo se il database non fornisce alcun quiz.
 
 Il server riprende le partite in corso dall’ultimo checkpoint utilizzabile sotto `CONFIG_PATH`. Un arresto brusco può far perdere le modifiche successive all’ultimo checkpoint riuscito. Se lo snapshot manca, è illeggibile, danneggiato o incompatibile, non vi viene ripristinata alcuna partita. Vedi [Backup e ripristino dopo riavvio](docs/Self-Hosting.md#backup-and-restart-recovery).
 
