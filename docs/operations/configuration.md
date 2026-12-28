@@ -160,7 +160,7 @@ Validated in constant time via `subtle::ConstantTimeEq` against the Socket.IO ha
 
 ### Game Manager Password (`games_config.manager_password`)
 
-Note: `razzoozle-server` does **not** read `MANAGER_PASSWORD` or `MANAGER_PASSWORD_FILE` from environment variables (despite older templates in `.env.example`). The manager display password is stored in PostgreSQL table `games_config` (`manager_password`, defaulting to the sentinel `"PASSWORD"`).
+Note: `razzoozle-server` does **not** read `MANAGER_PASSWORD` or `MANAGER_PASSWORD_FILE` from environment variables. The manager display password is stored in PostgreSQL table `games_config` (`manager_password`, defaulting to the sentinel `"PASSWORD"`).
 
 ### BOOTSTRAP_ADMIN_USER
 
