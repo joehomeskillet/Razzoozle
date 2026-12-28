@@ -600,6 +600,12 @@ export interface ServerToClientEvents {
   [EVENTS.PLAYER.DEEP_SEA_STATUS]: (_data: DeepSeaPlayerStatus) => void
 
   // Manager events
+  [EVENTS.MANAGER.AUTO_ADVANCE_STATUS]: (_data: {
+    gameId: string
+    screen: Status
+    remainingMs: number
+    deadlineAtServerMs: number
+  }) => void
   [EVENTS.MANAGER.SUCCESS_RECONNECT]: (_data: {
     gameId: string
     hasControl: boolean

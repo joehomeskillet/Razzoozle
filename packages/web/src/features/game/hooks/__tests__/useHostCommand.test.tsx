@@ -2,6 +2,7 @@
 // disconnect handling are the library's own, only the transport is a stub.
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
+import { AutoModeContext } from "@razzoozle/web/features/game/audience"
 import RoundRecap from "@razzoozle/web/features/game/components/states/RoundRecap"
 import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
@@ -158,6 +159,19 @@ it.each([
 
   expect(await sent).toBeNull()
   expect(vi.mocked(toast.error).mock.calls.map(([text]) => text)).toEqual(message ? [message] : [])
+})
+
+it("does not cut the server countdown short when the round recap reaches its final cue", async () => {
+  useManagerStore.setState({
+    status: { name: STATUS.SHOW_ROUND_RECAP, data: { round: 2, roundRecap: [] } } as never,
+  })
+  await mount(
+    <AutoModeContext.Provider value>
+      <RoundRecap data={{ round: 2, roundRecap: [] }} />
+    </AutoModeContext.Provider>,
+  )
+  await act(async () => vi.advanceTimersByTimeAsync(2_500))
+  expect(wire.map(({ data }) => data[0])).toEqual([EVENTS.DISPLAY.SET_RECAP])
 })
 
 it("lets the host leave the round recap after the first advance was lost", async () => {

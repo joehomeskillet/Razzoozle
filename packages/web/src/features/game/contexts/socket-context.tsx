@@ -569,15 +569,15 @@ const CLOCK_SYNC_WAKE_DRIFT_MS = 1000
 // a robust median offset (outliers discarded) and publishes it to the
 // low-latency store for the countdown to consume. It is purely a UI aid: the
 // offset is NEVER sent to the server and NEVER influences scoring (scoring is
-// server-receive-authoritative). When low-latency mode is off, this is a no-op
-// and not a single ping is sent — normal mode is byte-identical.
-export const useClockSync = (): void => {
+// server-receive-authoritative). Players only sync in low-latency mode.
+// The host also needs server time for the auto-advance deadline.
+export const useClockSync = (host = false): void => {
   const { socket, isConnected } = useSocket()
   const active = useLowLatencyStore((s) => s.active)
   const setOffset = useLowLatencyStore((s) => s.setOffset)
 
   useEffect(() => {
-    if (!active || !isConnected) {
+    if ((!active && !host) || !isConnected) {
       return
     }
 
@@ -616,6 +616,7 @@ export const useClockSync = (): void => {
         if (result) {
           lastWallToMonoMs = wallToMonoMs
           setOffset(result.offsetMs, result.rttMs)
+          if (host) return
 
           // Observability: report the measured RTT + clock offset so the host's
           // "Low Latency Health" widget can show room-wide percentiles. These are
@@ -702,5 +703,5 @@ export const useClockSync = (): void => {
       document.removeEventListener("visibilitychange", onVisibility)
       stopBurst?.()
     }
-  }, [active, isConnected, socket, setOffset])
+  }, [active, host, isConnected, socket, setOffset])
 }

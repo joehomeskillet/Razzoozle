@@ -1019,6 +1019,9 @@ pub fn complete_manager_reconnect(
     }
     // A signed-in second window shows the stage as well, so it needs the pause too.
     super::display::emit_paused(socket, &game);
+    if has_control && game.auto_deadline.is_some() {
+        super::lifecycle::timing::send_auto_advance(socket, &game);
+    }
 
     // WP #966 — for active FlowerBattle games the manager's display also needs
     // the mode envelope replayed (snapshot) plus per-player status for any
