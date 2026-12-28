@@ -2,7 +2,6 @@ use crate::socket::lifecycle::PendingGameResult;
 use crate::state::{
     AnswerWindow, Game, GameRegistry, PlayerItemInventory, PyramidSpawnState, TEAMS,
 };
-use razzoozle_engine::flower_battle::VICTORY_GROWTH_STAGE;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::experience::FinalResultsProjection;
 use razzoozle_protocol::status::{GameStatus, ScoringMode, Status};
@@ -1394,7 +1393,7 @@ pub struct ResumePlan {
     pub game_id: String,
     /// Question index the resumed lifecycle loop opens first.
     pub start_index: usize,
-    /// Resume directly at the finale because the game has reached an end condition.
+    /// Resume directly at the finale after the last question or a pending finish.
     pub finish_now: bool,
 }
 
@@ -1408,8 +1407,8 @@ pub struct ResumePlan {
 ///
 /// Post-reveal phases (SHOW_RESULT/SHOW_ROUND_RECAP/SHOW_LEADERBOARD) already
 /// scored question `index` (points are persisted in the players), so we advance
-/// PAST it to the next question — or finish when it was the last one or a
-/// Flower Battle team has reached stage 10.
+/// PAST it to the next question — or finish when it was the last one — to avoid
+/// re-revealing and double-counting it.
 ///
 /// FINISHED with the broadcast pending or incomplete → repeat the finale. The
 /// result was saved first, and the crash came before the broadcast was on record.
@@ -1436,22 +1435,7 @@ pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan>
         .map(|a| a.len())
         .unwrap_or(0);
 
-    // Older releases could keep playing after a team reached stage 10.
-    let flower_battle_complete = matches!(
-        phase,
-        "SHOW_RESULT" | "SHOW_ROUND_RECAP" | "SHOW_LEADERBOARD"
-    ) && snap["selectedModes"]["experienceMode"].as_str()
-        == Some("flowerBattle")
-        && snap["activeEffects"]["growthStage"]
-            .as_object()
-            .is_some_and(|stages| {
-                stages
-                    .values()
-                    .filter_map(serde_json::Value::as_u64)
-                    .any(|stage| stage >= u64::from(VICTORY_GROWTH_STAGE))
-            });
-
-    if !flower_battle_complete && SavedPause::from_snapshot(snap).is_some() {
+    if SavedPause::from_snapshot(snap).is_some() {
         return Some(ResumePlan {
             game_id,
             start_index: index,
@@ -1465,7 +1449,7 @@ pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan>
             finish_now: false,
         }),
         "SHOW_RESULT" | "SHOW_ROUND_RECAP" | "SHOW_LEADERBOARD" => {
-            if flower_battle_complete || index + 1 >= total {
+            if index + 1 >= total {
                 Some(ResumePlan {
                     game_id,
                     start_index: index,

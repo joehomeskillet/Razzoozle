@@ -1100,8 +1100,8 @@
   },
   "finalResults": {
     "pyramidRanking": "Für den Rang zählen alle Punkte des Teams. Für die Stufe zählt der Durchschnitt pro Kind. Wetten und Gegenstände können die Stufe ändern.",
-    "flowerRanking": "Die höchste Blüte gewinnt. Bei gleicher Stufe zählen die Quizpunkte. Bei Gleichstand gewinnen die Teams zusammen.",
-    "flowerNoWinner": "Kein Team hat Stufe 10 erreicht. Die höchste Blüte gewinnt.",
+    "flowerRanking": "Zum Schluss gewinnt die höchste Blüte. Bei gleicher Stufe zählen die Quizpunkte. Bei Gleichstand gewinnen die Teams zusammen.",
+    "flowerNoWinner": "Die Wachstumsstufe entscheidet, danach die Quizpunkte. Bei Gleichstand teilen sich die Teams den Sieg.",
     "yourRank": "Deine Platzierung",
     "standings": "Endergebnisse",
     "showStandings": "Rangliste anzeigen",

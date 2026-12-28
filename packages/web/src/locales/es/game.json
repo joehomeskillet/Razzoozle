@@ -1101,8 +1101,8 @@
   },
   "finalResults": {
     "pyramidRanking": "El puesto depende de los puntos de todo el equipo. El escalón depende de la media por niño. Las apuestas y los objetos pueden cambiarlo.",
-    "flowerRanking": "Gana la flor más alta. Si están en el mismo nivel, deciden los puntos del concurso. Si empatan, comparten la victoria.",
-    "flowerNoWinner": "Ningún equipo ha llegado al nivel 10. Gana la flor más alta.",
+    "flowerRanking": "Al final gana la flor más alta. A igual nivel, deciden los puntos. Si empatan, ganan juntos.",
+    "flowerNoWinner": "Nivel de la flor, luego puntos. Si empatan, ganan juntos.",
     "yourRank": "Tu rango",
     "standings": "Resultados finales",
     "showStandings": "Mostrar clasificación",

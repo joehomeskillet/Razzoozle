@@ -628,27 +628,12 @@ async fn run_lifecycle_from(
         let abort_result =
             perform_reveal_and_broadcast(game_ref.clone(), game_id.clone(), io.clone(), true).await;
 
-        let (game_mode, flower_finished) = {
-            let g = game_ref.lock().unwrap();
-            (
-                g.selected_modes.experience_mode,
-                g.flower_battle_effects.victory_resolved && g.engine.phase == GamePhase::Finished,
-            )
-        };
+        let game_mode = game_ref.lock().unwrap().selected_modes.experience_mode;
         drop(active);
 
-        let should_finish = match game_mode {
-            Some(ExperienceMode::FlowerBattle) if flower_finished => {
-                finish_and_broadcast(&io, &game_ref, &game_id, Some(&registry)).await;
-                true
-            }
-            Some(ExperienceMode::DeepSeaEscape) => {
-                deep_sea_tick::after_reveal_tick(&io, &game_ref, &game_id, Some(&registry)).await
-            }
-            _ => false,
-        };
-
-        if should_finish {
+        if game_mode == Some(ExperienceMode::DeepSeaEscape)
+            && deep_sea_tick::after_reveal_tick(&io, &game_ref, &game_id, Some(&registry)).await
+        {
             result_resolution_window.complete();
             return;
         }
@@ -1022,7 +1007,8 @@ async fn save_finished_result(registry: &RwLock<GameRegistry>, game_id: &str) {
 
 /// Save the result, then broadcast the finale. Reached from both FINISHED sites in
 /// the loop (leaderboard_view on the last round, and next_or_finish) and from
-/// `resume_game_lifecycle` when a restart landed after the last scored round.
+/// `resume_game_lifecycle` when a restart landed after the final question was scored
+/// or while the finale was pending.
 /// The leaderboard order is already settled in `engine.players`.
 ///
 /// The broadcast guard also covers a double reveal or a retry.

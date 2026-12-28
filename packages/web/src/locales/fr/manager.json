@@ -869,11 +869,11 @@
     "experienceModesDisabled": "Modes d’expérience désactivés",
     "flowerBattle": {
       "name": "Bataille de Fleurs",
-      "description": "Les bonnes réponses font pousser votre fleur. La plus haute gagne. À niveau égal, les points du quiz départagent les équipes. Si elles restent à égalité, elles gagnent ensemble.",
+      "description": "Les bonnes réponses font pousser votre fleur. La partie continue jusqu’à la dernière question. La plus haute gagne. À niveau égal, les points du quiz départagent les équipes. Si elles restent à égalité, elles gagnent ensemble.",
       "recommendedParticipants": "Recommandé : au moins deux équipes (comme pour Ascension de la pyramide).",
       "targetLevel": {
         "label": "Niveau cible",
-        "description": "Si une équipe atteint le niveau 10, la partie se termine après cette question."
+        "description": "Le niveau cible est enregistré et n’a aucun effet sur la partie. Le niveau de croissance maximal est de 10."
       },
       "targetLevelSavedLocally": "Niveau cible {{level}} enregistré localement — la synchronisation serveur arrive bientôt",
       "powerupsEnabled": {

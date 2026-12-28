@@ -869,11 +869,11 @@
     "experienceModesDisabled": "Modalità esperienza disattivate",
     "flowerBattle": {
       "name": "Battaglia dei Fiori",
-      "description": "Le risposte giuste fanno crescere il vostro fiore. Vince il più alto. A pari livello contano i punti del quiz. Se sono pari, le squadre vincono insieme.",
+      "description": "Le risposte giuste fanno crescere il vostro fiore. La partita continua fino all’ultima domanda. Vince il più alto. A pari livello contano i punti del quiz. Se sono pari, le squadre vincono insieme.",
       "recommendedParticipants": "Consigliato: almeno due squadre (come per Scalata alla piramide).",
       "targetLevel": {
         "label": "Livello obiettivo",
-        "description": "Se una squadra raggiunge il livello 10, la partita finisce dopo quella domanda."
+        "description": "Il livello obiettivo viene salvato e non influisce sulla partita. Il livello massimo di crescita è 10."
       },
       "targetLevelSavedLocally": "Livello obiettivo {{level}} salvato localmente — la sincronizzazione con il server arriverà presto",
       "powerupsEnabled": {

@@ -1799,14 +1799,10 @@ async fn r94a_finale_and_result_survive_a_crash_right_after_the_last_reveal() {
         game.engine.players[1].points = 900;
     }
     let io = make_socket_io();
-    assert!(
-        !crate::socket::lifecycle::flower_battle_tick::after_reveal_tick(
-            &io,
-            &game,
-            &game_id,
-            Some(&registry),
-        )
-        .await
+    crate::socket::lifecycle::flower_battle_tick::apply_reveal_tick(
+        &io,
+        &mut game.lock().unwrap(),
+        &game_id,
     );
     crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, Some(&registry)).await;
     let (shown_status_revision, shown_results) = {

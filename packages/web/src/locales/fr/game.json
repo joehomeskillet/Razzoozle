@@ -1101,8 +1101,8 @@
   },
   "finalResults": {
     "pyramidRanking": "Le rang dépend du total des points de l’équipe. La marche dépend de la moyenne par enfant. Les paris et les objets peuvent la changer.",
-    "flowerRanking": "La fleur la plus haute gagne. À niveau égal, les points du quiz départagent les équipes. Si elles restent à égalité, elles gagnent ensemble.",
-    "flowerNoWinner": "Aucune équipe n’a atteint le niveau 10. La fleur la plus haute gagne.",
+    "flowerRanking": "À la fin, la fleur la plus haute gagne. À niveau égal, les points du quiz départagent les équipes. Si elles restent à égalité, elles gagnent ensemble.",
+    "flowerNoWinner": "Le niveau de croissance prime, puis les points du quiz. En cas d’égalité, les équipes gagnent ensemble.",
     "yourRank": "Ton rang",
     "standings": "Résultats finaux",
     "showStandings": "Afficher le classement",

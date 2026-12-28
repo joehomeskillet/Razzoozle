@@ -869,11 +869,11 @@
     "experienceModesDisabled": "体验模式已禁用",
     "flowerBattle": {
       "name": "花朵大战",
-      "description": "答对题目能让你们的花长高。花长得最高的队伍获胜。等级相同时比答题分数，分数也相同就并列获胜。",
+      "description": "答对题目能让你们的花长高。游戏会继续到最后一题。花长得最高的队伍获胜。等级相同时比答题分数，分数也相同就并列获胜。",
       "recommendedParticipants": "建议：至少两个队伍（与金字塔攀登相同）。",
       "targetLevel": {
         "label": "目标等级",
-        "description": "有队伍达到第10级时，游戏将在这道题结束后结束。"
+        "description": "目标等级会保存，但不影响游戏。最高生长等级为第10级。"
       },
       "targetLevelSavedLocally": "目标等级 {{level}} 已本地保存——服务器同步即将推出",
       "powerupsEnabled": {
