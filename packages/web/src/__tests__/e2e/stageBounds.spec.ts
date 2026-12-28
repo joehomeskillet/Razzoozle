@@ -2904,18 +2904,33 @@ test.describe("answers on small phones and sideways", () => {
       }
     }
 
-    for (const height of [170, 200, 232]) {
-      test(`a ${mode} slider can be sent in a window ${height}px high`, async ({ page }) => {
-        await openBoard(page, { width: 568, height }, mode, rhine)
-        const answers = await countAnswers(page)
-        const submit = page.getByTestId("stage-action-row").getByRole("button")
-        await expect(submit).toBeEnabled()
-        await submit.click()
-        await page.waitForTimeout(100)
-        expect(await answers()).toBe(0)
-        await submit.click()
-        await expect.poll(answers).toBe(1)
-      })
+    for (const viewport of [{ width: 568, height: 170 }, { width: 568, height: 200 }, { width: 568, height: 232 }, { width: 360, height: 260 }]) {
+      for (const input of ["touch", "keyboard"]) {
+        test(`a ${mode} slider is sent by ${input} only while it is shown at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+          await openBoard(page, viewport, mode, rhine)
+          const answers = await countAnswers(page)
+          const submit = page.getByTestId(mode === "solo" ? "solo-slider-submit" : "slider-submit")
+          await expect(submit).toBeEnabled()
+          const confirm = async () => {
+            const { x, right, y, bottom } = await box(submit)
+            return input === "touch" ? page.mouse.click((x + right) / 2, (y + bottom) / 2) : page.keyboard.press("Enter")
+          }
+          if (input === "keyboard") await submit.evaluate((el) => el.focus({ preventScroll: true }))
+
+          await confirm()
+          await shoot(page, `r94d/regler-niedrig-${mode}-${input}-${viewport.width}x${viewport.height}`)
+          await page.waitForTimeout(100)
+          expect(await answers()).toBe(0)
+          for (const part of [page.getByTestId("slider-value-display"), board.slider(page), submit]) {
+            expect(await hiddenEdges(part)).toEqual([])
+          }
+          // Only the stage scrolls. The page around it cannot be scrolled back by hand.
+          expect(await page.locator("section").first().evaluate((el) => el.scrollTop)).toBe(0)
+
+          await confirm()
+          await expect.poll(answers).toBe(1)
+        })
+      }
     }
 
     for (const locale of Object.keys(gameLocales)) {
