@@ -75,7 +75,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 | 🥇 | **游戏结束奖项回顾** —— 动画超级形容词序列（最快的手指、最大的爬升者、最长连胜、王者归来…），展示每个获胜者的头像和名字，自动播放。 |
 | 👥 | **游戏与团队模式** —— 经典演示测验加 3 种视觉体验模式（`pyramidClimb`、`deepSeaEscape`、`flowerBattle`），红 / 蓝 / 绿 / 黄团队模式（`self` 或 `auto` 分配与平衡）、计分模式（`speed` vs `accuracy`）、结束画面（`full`/`top3`/`private`）和低延迟模式（`lowLatencyMode`）。 |
 | 📱 | **单人、练习与学习** —— 可通过 `/quizz/:id/solo`（含得分历史）或 `/quizz/:id/practice` 独自作答。学习模式（`/quizz/:id/study`）直接显示答案，单人模式在答错后显示答案。测验所有者和管理员随时可以查看。知道测验 ID 的人无需登录即可查看 `public`、`link` 和 `org` 测验的答案，但计分作业尚未结束或现场游戏正在进行时（包括等候室阶段）暂时无法查看。公开列表只显示 `public` 测验。 |
-| 🏫 | **学校班级模式** —— 可选的教师模式：创建班级、管理学生名单（添加学生、在班级间移动、删除），为每个学生分配 4 字符表情 PIN，并为整个班级分配测验，可通过链接或二维码分发，支持截止日期、尝试次数限制，并可选择在截止后显示答案。孩子可以换设备继续作答。老师能看到谁已提交、每一次尝试以及每道题有多少份提交答对，并可下载 CSV 文件。 |
+| 🏫 | **学校班级模式** —— 可选的教师模式：创建班级、管理学生名单（添加学生、在班级间移动、删除），为每个学生分配 4 字符表情 PIN，并为整个班级分配测验，可通过链接或二维码分发，支持截止日期、尝试次数限制，并可选择在截止后显示答案。孩子可以换设备继续作答。老师能看到谁已提交、每一次尝试以及每道题有多少学生在最佳尝试中答对，并可下载 CSV 文件。 |
 | ✍️ | **十七种题型** —— `choice`、`boolean`、`slider`、`multiple-select`、`type-answer`、`sentence-builder`、`mathematik`、`wortarten`、`sequencing`、`fill-blank`、`matching`、`drop-pin` 以及 5 种不计分题型（`poll`、`word-cloud`、`brainstorm`、`confidence`、`micro-lesson`），保留经典的彩色答题方块。 |
 | 📳 | **移动振动反馈** —— 在玩家手机上为倒计时和答题提供可选振动反馈，尊重减少动态效果偏好。 |
 | 🔗 | **可分享结果** —— 丰富的结果链接预览（Open Graph unfurl）、结果页面（带有"自己玩 / 主持自己的"号召性用语）和可下载的获胜者贴纸。 |
@@ -131,7 +131,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 
 ### 班级作业
 
-把测验布置给班级，并设置截止时间和尝试次数。学生选择自己的名字，输入表情 PIN，可以中途停下，稍后继续。截止后显示答案：
+把测验布置给班级，并设置截止时间和尝试次数。学生选择自己的名字，输入表情 PIN，可以中途停下，稍后继续。只有老师允许显示答案，并且没有进行中的作业使用该测验时，才会显示答案：
 
 <div align="center">
 
@@ -155,7 +155,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 
 ## Rust 服务器
 
-Razzoozle 的后端是一个 **Rust 服务器**（`axum` + `socketioxide`，内存安全且低占用），覆盖所有游戏、主持人、玩家和展示流程，通过 Socket.IO 与 React 客户端通信。**PostgreSQL** 存储在主持人界面创建的测验、账号、班级、作业、成绩、主题、媒体/插件及游戏配置（`db/migrations/001`–`029`）。启动时，仅当数据库没有提供任何测验时，服务器才会从 `CONFIG_PATH` 下的 `quizz/` 加载测验 JSON 文件。
+Razzoozle 的后端是一个 **Rust 服务器**（`axum` + `socketioxide`，内存安全且低占用），覆盖所有游戏、主持人、玩家和展示流程，通过 Socket.IO 与 React 客户端通信。**PostgreSQL** 存储在主持人界面创建的测验、账号、班级、作业、成绩、主题、媒体/插件及游戏配置（`db/migrations/001`–`031`）。启动时，仅当数据库没有提供任何测验时，服务器才会从 `CONFIG_PATH` 下的 `quizz/` 加载测验 JSON 文件。
 
 服务器从 `CONFIG_PATH` 下最后一个可用的检查点恢复进行中的游戏。强制中止可能丢失最后一次成功检查点之后的更改。如果快照缺失、无法读取、损坏或不兼容，则不会从中恢复任何游戏。参见[备份与重启恢复](docs/Self-Hosting.md#backup-and-restart-recovery)。
 

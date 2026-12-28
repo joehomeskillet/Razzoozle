@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Migration
 
+- Migration `031` stores which children an import has already created, so that a repeated request creates none twice, also after a restart. The way back to 9.2 or 9.1 is `db/rollback/031_down.sql`, to 8.x also `030_down.sql`. Both scripts refuse a ledger that does not end with their own migration.
 - Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
 ## [Release 9.2] — 2026-12-27

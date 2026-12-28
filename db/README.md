@@ -7,7 +7,7 @@ This directory contains all database schema migrations for Razzoozle's shared Po
 **Current Architecture**: Single Postgres database (version 16) serving as single source of truth for all game state, quizzes, results, themes, and user data.
 
 - **DBMS**: PostgreSQL 16 (alpine container)
-- **Migrations**: 30 SQL files (`001`–`030`) in `db/migrations/`, applied by explicit `razzoozle-server migrate` command
+- **Migrations**: 31 SQL files (`001`–`031`) in `db/migrations/`, applied by explicit `razzoozle-server migrate` command
 - **Ledger**: `_sqlx_migrations` table tracks applied migrations (automatically created by SQLx)
 - **Connection Pool**: At most 25 per Rust backend. A request waits up to 3 s for a connection, a start up to 30 s for the database
 - **Connection String**: Set via `DATABASE_URL` or `DATABASE_URL_FILE`
@@ -174,7 +174,7 @@ This comes from a pre-sqlx database (see "Ledger State" above). Initialize the b
 ## Development
 
 When adding a new migration:
-1. Create a new `.sql` file in `db/migrations/` with the next sequential number (e.g., `031_my_change.sql`)
+1. Create a new `.sql` file in `db/migrations/` with the next sequential number (e.g., `032_my_change.sql`)
 2. Write pure SQL (no Rust code)
 3. Build the Rust server — the SQLx macro will include the new file at compile time
 4. Before deploying, run `razzoozle-server migrate` to verify the migration applies cleanly

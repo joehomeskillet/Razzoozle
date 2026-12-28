@@ -130,7 +130,7 @@ rust/
 |--------|---------|-----------|
 | **socket** | Socket.IO event handlers | `socket/mod.rs` registers all handlers; `lifecycle/mod.rs` drives game phases; `player/*.rs` and `manager/*.rs` split role-based logic; `display.rs` for kiosk output |
 | **http** | REST API | `http/mod.rs` router; `login.rs`, `solo.rs`, `assignments.rs` for auth and stateless play |
-| **db** | SQL queries and schema | `db/mod.rs` public interface; migrations stored in `db/migrations/` (30 files, `001`–`030`); tables: users, classes, students, quizzes, results, media, themes, config |
+| **db** | SQL queries and schema | `db/mod.rs` public interface; migrations stored in `db/migrations/` (31 files, `001`–`031`); tables: users, classes, students, quizzes, results, media, themes, config |
 | **state** | In-memory game registry | `state/game.rs` wraps engine + session metadata; `state/registry.rs` manages HashMap<gameId, Game> with eviction timers and snapshots |
 | **auth** | Authorization checks | `auth/authorize.rs` |
 | **config** | Runtime configuration | `config/mod.rs` resolves environment secrets. Edit game settings in the manager UI. `db/config.rs` reads and writes the PostgreSQL `games_config` table. |

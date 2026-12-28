@@ -4,7 +4,7 @@ How the database is migrated, and the one place for **backup, update and going b
 
 ## How It Works
 
-- `razzoozle-server migrate` applies the 30 SQL files in `db/migrations/` (`001`–`030`). They are embedded in the binary at compile time ([ADR 006](../adr/006-embedded-migration-architecture.md)). `serve` never migrates.
+- `razzoozle-server migrate` applies the 31 SQL files in `db/migrations/` (`001`–`031`). They are embedded in the binary at compile time ([ADR 006](../adr/006-embedded-migration-architecture.md)). `serve` never migrates.
 - It takes the database from `DATABASE_URL` or `DATABASE_URL_FILE`, like the server. In [docker-compose.yaml](../../docker-compose.yaml) both services read the same secret, `.secrets/database_url`.
 - The ledger `_sqlx_migrations` records every applied version with the SHA-384 checksum of its file. Recorded versions are skipped, a changed checksum stops the run. An advisory lock keeps two runs apart.
 - Each file runs in its own transaction. Migrations only go **forward**.
@@ -156,7 +156,7 @@ The previous server accepts the database only if the **whole** ledger matches it
 ```
 
 - The project keeps its volumes, everything written since the update stays. A game snapshot in a newer format is ignored, so running games are not restored.
-- If `check_ledger` prints differences, the new release has changed the ledger. The old image was not started. [Restore the backup](#restore-from-backup), or use the [way from Release 9 to 8.x](#from-release-9-back-to-8x). To stay on the new release instead, run `git checkout <release-tag>` and `docker compose up -d --no-build --no-deps app`.
+- If `check_ledger` prints differences, the new release has changed the ledger. The old image was not started. This is so from 9.3 to every older release. [Undo the migrations](#undoing-migrations) from the checkout of the new release (`git checkout <release-tag>`) and run this block again, or [restore the backup](#restore-from-backup). To stay on the new release instead, run `git checkout <release-tag>` and `docker compose up -d --no-build --no-deps app`.
 
 ### Restore from Backup
 
@@ -211,32 +211,41 @@ The line `COMPOSE_PROJECT_NAME` in `.env` selects the new project from now on. W
 )
 ```
 
-### From Release 9 Back to 8.x
+### Undoing Migrations
 
-Release 8.x is not ready while the ledger names migration 030. `db/rollback/030_down.sql` removes it.
+Two migrations have a script for the way back. For every other one the only way is to [restore the backup](#restore-from-backup).
 
-- **Target:** the database shown by the first command below.
-- **Effect:** deletes **all assignments** with all attempts and child sign-ins. Free solo results, classes, students and quizzes stay.
+| From | To | `undo` | Deletes |
+|------|----|--------|---------|
+| 9.3 | 9.2, 9.1 | `"031"` | The notes that recognise a repeated child import. No children. A list whose import was interrupted before can create children twice when it is imported again |
+| 9.3 | 8.x | `"031 030"` | The notes and **all assignments** with all attempts and child sign-ins. Free solo results, classes, students and quizzes stay |
+| 9.2, 9.1 | 8.x | `"030"` | All assignments, as above |
+
+- **Target:** the database shown by this command, with the last migration, the number of assignments and the number of attempts:
+
+  ```bash
+  sql <<< "SELECT current_database(), (SELECT max(version) FROM _sqlx_migrations), (SELECT count(*) FROM assignments), (SELECT count(*) FROM assignment_attempts)"
+  ```
+
 - **Save first:** make a [backup](#backup-before-migration). The CSV download in the manager contains only the best attempt of each child.
 
-```bash
-sql <<< "SELECT current_database(), (SELECT count(*) FROM assignments) AS assignments, (SELECT count(*) FROM assignment_attempts) AS attempts"
-```
-
-Run the deletion from the Release 9 checkout. It stops unless the ledger matches this checkout and ends at 030.
+Run the deletion from the checkout of the running release, with the value of the table. It stops unless the whole ledger matches this checkout. Each script checks again that its migration is the last one.
 
 ```bash
 (
   set -euo pipefail
+  undo="<numbers>"
+
   docker compose stop -t 30 app
   check_ledger
-  [ "$(sql <<< "SELECT max(version) FROM _sqlx_migrations")" = 30 ]
-  sql < db/rollback/030_down.sql
-  echo "Migration 030 removed"
+  for number in $undo; do
+    sql < "db/rollback/${number}_down.sql"
+  done
+  echo "Undone: $undo"
 )
 ```
 
-Then follow [Going Back](#going-back) with the 8.x tag and the kept 8.x image. If none was kept, build it from the 8.x checkout as in [Update](#update). Never start the Release 9 `migrate` afterwards, it applies 030 again.
+Then follow [Going Back](#going-back) with the older tag and its kept image. If none was kept, build it from the older checkout as in [Update](#update). To stay on the running release after all, run `docker compose up -d --no-build`: `migrate` applies the migrations again, but what was deleted stays deleted.
 
 The whole sequence was run on a disposable installation, see the [rehearsal for 9.3](../releases/rollback-rehearsal-9.3.md).
 
@@ -269,7 +278,7 @@ Stop the server, then back up from the checkout of the running release:
 
 - **Update:** run `razzoozle-server migrate` with the new binary, start the new server and require `/readyz` with `"db":"connected"` and the new `build_sha`.
 - **Going back:** check out the previous release and run `check_ledger`. Start the previous binary only if it matches.
-- **From Release 9 to 8.x:** the target, effect and checks [above](#from-release-9-back-to-8x) apply.
+- **Undoing migrations:** the target, effect and order [above](#undoing-migrations) apply. Stop the server, then run the block without the `docker compose` line.
 - **Restore:** into a new database and a new folder. Afterwards set `DATABASE_URL` and `CONFIG_PATH` to both, run `check_ledger` on the release of the backup and start its binary.
 
 ```bash
@@ -313,8 +322,8 @@ The failed file was rolled back, files before it in the same run stay applied an
 
 A database without `_sqlx_migrations` is `PreSqlx` only when `has_verified_legacy_baseline` in `rust/server/src/migrate.rs` finds every required object below. `/readyz` does not audit the whole schema. HTTP 503 (`Uninitialized`) means the ledger is missing **and at least one of these objects is absent**:
 
-- tables: `games_config`, `quizzes`, `users`, `sessions`, `classes`, `students`, `class_students`, `solo_sessions`, `assignments`, `organizations`, `organization_memberships`, `class_memberships`, `catalog_add_requests`, `assignment_attempts`, `assignment_access`
-- columns from migrations 023–030: `games_config.experience_modes_enabled`, `games_config.flower_battle_target_level`, `games_config.flower_battle_powerups_enabled`, `games_config.flower_battle_acid_rain_enabled`, `games_config.flower_battle_powerup_threshold`, `quizzes.organization_id`, `users.organization_id`, `classes.organization_id`, `quizzes.visibility`, `solo_sessions.id`, `solo_sessions.token_hash`, `solo_sessions.consumed_at`, `assignments.show_solutions`
+- tables: `games_config`, `quizzes`, `users`, `sessions`, `classes`, `students`, `class_students`, `solo_sessions`, `assignments`, `organizations`, `organization_memberships`, `class_memberships`, `catalog_add_requests`, `assignment_attempts`, `assignment_access`, `student_create_requests`
+- columns from migrations 023–031: `games_config.experience_modes_enabled`, `games_config.flower_battle_target_level`, `games_config.flower_battle_powerups_enabled`, `games_config.flower_battle_acid_rain_enabled`, `games_config.flower_battle_powerup_threshold`, `quizzes.organization_id`, `users.organization_id`, `classes.organization_id`, `quizzes.visibility`, `solo_sessions.id`, `solo_sessions.token_hash`, `solo_sessions.consumed_at`, `assignments.show_solutions`, `student_create_requests.creator_id`, `student_create_requests.request_id`, `student_create_requests.student_id`, `student_create_requests.created_at`
 - unique constraint `solo_sessions_token_hash_key` on `solo_sessions`
 
 If every listed object is present, `/readyz` returns HTTP 200 even when some other object is missing. `game_results` is not in the list, so a database without that table still passes this check.
