@@ -567,7 +567,7 @@ const Podium = ({
   )
   const isDisplay = useGameAudience() === "display"
   const teams = !!teamStandings?.length && <TeamLeaderboard standings={teamStandings} />
-  const { viewport, list, onScroll, visibleRows, remaining } = useWholeRankingRows(rankingList, true)
+  const { viewport, list, hint, onScroll, visibleRows, remaining } = useWholeRankingRows(rankingList, true)
   const showRankingList = rankingList.length > 0
   const showSpotlight =
     !showStandings && apparition === 3 && top.length >= 3 && !reveal.reduced && !revisited
@@ -927,7 +927,8 @@ const Podium = ({
                         className={clsx(
                           "mx-auto w-full",
                           isDisplay
-                            ? "min-h-0 flex-1 overflow-hidden"
+                            // The hint lies over the end of this frame and needs its height at least.
+                            ? "min-h-12 flex-1 overflow-hidden"
                             : "nav-scroll max-w-md lg:min-h-0 lg:max-w-none lg:flex-1 lg:overflow-y-auto",
                         )}
                       >
@@ -960,7 +961,7 @@ const Podium = ({
                         </div>
                       </div>
                       {isDisplay && (
-                        <p data-testid="ranking-more" className="h-12 shrink-0 pt-1 text-center text-xl leading-none font-medium whitespace-nowrap text-field-ink lg:text-[clamp(1.25rem,2.5vh,1.75rem)]">
+                        <p ref={hint} data-testid="ranking-more" className="relative -mt-12 h-12 shrink-0 pt-1 text-center text-xl leading-none font-medium whitespace-nowrap text-field-ink lg:text-[clamp(1.25rem,2.5vh,1.75rem)]">
                           {remaining > 0 && t("game:leaderboard.andMore", { count: remaining })}
                         </p>
                       )}

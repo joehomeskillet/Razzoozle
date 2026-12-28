@@ -242,7 +242,7 @@ const Leaderboard = ({
   const isDisplay = useGameAudience() === "display"
   const teamCount = teamStandings?.length ?? 0
   // Below a team board the host scrolls from the start.
-  const { viewport, list, onScroll, visibleRows, remaining, teamsBesideRows } =
+  const { viewport, list, hint, onScroll, visibleRows, remaining, teamsBesideRows } =
     useWholeRankingRows(displayedLeaderboard, isDisplay || teamCount === 0, teamCount)
 
   // Load server name overrides once on mount.
@@ -521,7 +521,7 @@ const Leaderboard = ({
         </div>
       </div>
       {isDisplay && (
-        <p data-testid="ranking-more" className="h-12 shrink-0 pt-1 text-center text-xl leading-none font-medium whitespace-nowrap text-field-ink lg:text-[clamp(1.25rem,2.5vh,2.5rem)]">
+        <p ref={hint} data-testid="ranking-more" className="relative -mt-12 h-12 shrink-0 pt-1 text-center text-xl leading-none font-medium whitespace-nowrap text-field-ink lg:text-[clamp(1.25rem,2.5vh,2.5rem)]">
           {remaining > 0 && t("game:leaderboard.andMore", { count: remaining })}
         </p>
       )}

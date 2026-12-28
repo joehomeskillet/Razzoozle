@@ -21,13 +21,14 @@ const rowKey = ({ rank, username }: FinalStandingsRow) => `${rank}-${username}`
 const SINGLE_COLUMN_MAX_ROWS = 10
 
 /**
- * How many rows the projector shows whole: nobody scrolls it. The line below the
- * list keeps its height without a text, so the count cannot change the space it
- * comes from.
+ * How many rows the projector shows whole: nobody scrolls it. The hint lies over the
+ * end of the list and takes its room as padding, only when names are missing. The box
+ * of the list stays the same, so the count cannot change the space it comes from.
  */
 const useRowsThatFit = (enabled: boolean, total: number, firstRow?: string) => {
   const list = useRef<HTMLOListElement>(null)
-  const [fit, setFit] = useState(total)
+  const hint = useRef<HTMLParagraphElement>(null)
+  const [{ fit, hintHeight }, setLayout] = useState({ fit: total, hintHeight: 0 })
 
   useLayoutEffect(() => {
     const el = list.current
@@ -38,8 +39,12 @@ const useRowsThatFit = (enabled: boolean, total: number, firstRow?: string) => {
       const gap = parseFloat(rowGap) || 0
       // One line of text and the border. The row itself may be stretched.
       const height = row.lastElementChild!.getBoundingClientRect().height + row.offsetHeight - row.clientHeight
-      const perColumn = Math.max(1, Math.floor((el.clientHeight + gap) / (height + gap)))
-      setFit(perColumn * gridTemplateColumns.split(" ").length)
+      const fitInto = (available: number) =>
+        Math.max(1, Math.floor((available + gap) / (height + gap))) * gridTemplateColumns.split(" ").length
+      const hintHeight = hint.current?.offsetHeight ?? 0
+      const whole = fitInto(el.clientHeight)
+      const fit = whole < total ? fitInto(el.clientHeight - hintHeight) : whole
+      setLayout(previous => previous.fit === fit && previous.hintHeight === hintHeight ? previous : { fit, hintHeight })
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -49,7 +54,7 @@ const useRowsThatFit = (enabled: boolean, total: number, firstRow?: string) => {
     // A new leader brings a new first row. The old one is gone and measures nothing.
   }, [enabled, total, firstRow])
 
-  return { list, count: enabled ? Math.min(fit, total) : total }
+  return { list, hint, hintHeight, count: enabled ? Math.min(fit, total) : total }
 }
 
 /**
@@ -63,7 +68,7 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
   const twoColumns = rows.length > SINGLE_COLUMN_MAX_ROWS
   // The rows of the projector give up height until the class fits.
   const isDisplay = useGameAudience() === "display"
-  const { list, count } = useRowsThatFit(isDisplay, rows.length, rows[0] && rowKey(rows[0]))
+  const { list, hint, hintHeight, count } = useRowsThatFit(isDisplay, rows.length, rows[0] && rowKey(rows[0]))
   const missing = rows.length - count
   const trackRows = twoColumns ? Math.ceil(count / 2) : count
 
@@ -73,7 +78,7 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
       aria-labelledby={headingId}
       className={clsx(
         "mx-auto flex h-full min-h-0 w-full max-w-7xl flex-1 flex-col items-center",
-        isDisplay ? "gap-2 px-4 pt-3 pb-1" : "gap-6 p-4",
+        isDisplay ? "relative gap-2 px-4 pt-3 pb-1" : "gap-6 p-4",
         isDisplay && !twoColumns && "lg:gap-6 lg:p-4",
       )}
     >
@@ -90,7 +95,10 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
         ref={list}
         style={
           twoColumns || isDisplay
-            ? { gridTemplateRows: `repeat(${trackRows}, ${isDisplay ? "minmax(auto, 3rem)" : "auto"})` }
+            ? {
+                gridTemplateRows: `repeat(${trackRows}, ${isDisplay ? "minmax(auto, 3rem)" : "auto"})`,
+                paddingBottom: missing > 0 ? hintHeight : undefined,
+              }
             : undefined
         }
         className={clsx(
@@ -131,7 +139,10 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
         ))}
       </ol>
       {isDisplay && (
-        <p aria-hidden={missing === 0} className="shrink-0 text-stage-label leading-none font-medium whitespace-nowrap text-field-ink">
+        <p ref={hint} className={clsx(
+          "absolute bottom-1 pt-2 text-stage-label leading-none font-medium whitespace-nowrap text-field-ink",
+          missing === 0 && "invisible",
+        )}>
           {missing > 0 ? t("game:leaderboard.andMore", { count: missing }) : "\u00a0"}
         </p>
       )}

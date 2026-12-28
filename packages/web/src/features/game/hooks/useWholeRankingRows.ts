@@ -4,6 +4,8 @@ import { useLayoutEffect, useRef, useState, type UIEvent } from "react"
 export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, teamCount = 0) {
   const viewport = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  // A display lays its hint over the end of the frame. The host's floats and takes no room.
+  const hint = useRef<HTMLParagraphElement>(null)
   const [{ visibleRows, teamsBesideRows }, setLayout] = useState({
     visibleRows: rows.length,
     teamsBesideRows: false,
@@ -19,30 +21,36 @@ export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, 
     if (!enabled || !frame || !content || !layout || typeof ResizeObserver === "undefined") return
     const teams = content.previousElementSibling
 
-    // The hint below the rows has a fixed height. If its text could resize this
-    // frame, the row count and the text would keep changing each other.
+    // The hint never resizes this frame, with or without a text. Otherwise the row
+    // count and the text would keep changing each other.
     const measure = () => {
       // Measure the stacked layout even when the teams are beside the rows.
       const stackedTop = teams instanceof HTMLElement
         ? teams.offsetHeight + (parseFloat(getComputedStyle(layout).rowGap) || 0)
         : 0
-      const available = frame.clientHeight
-      // Layout offsets ignore the leaderboard's temporary animation transforms.
-      // Leave one pixel for rounding in these integer DOM measurements.
-      let count = 0
-      let stackedCount = 0
-      for (const child of content.children) {
-        if (!(child instanceof HTMLElement) || !child.hasAttribute("data-ranking-row")) continue
-        // AnimatePresence keeps departing rows in the DOM, outside the flow.
-        if (getComputedStyle(child).position === "absolute") continue
-        const bottom = child.offsetTop + child.offsetHeight
-        if (bottom > available - 1) break
-        count += 1
-        if (bottom + stackedTop <= available - 1) stackedCount += 1
+      const fit = (available: number): [visible: number, beside: boolean] => {
+        // Layout offsets ignore the leaderboard's temporary animation transforms.
+        // Leave one pixel for rounding in these integer DOM measurements.
+        let count = 0
+        let stackedCount = 0
+        for (const child of content.children) {
+          if (!(child instanceof HTMLElement) || !child.hasAttribute("data-ranking-row")) continue
+          // AnimatePresence keeps departing rows in the DOM, outside the flow.
+          if (getComputedStyle(child).position === "absolute") continue
+          const bottom = child.offsetTop + child.offsetHeight
+          if (bottom > available - 1) break
+          count += 1
+          if (bottom + stackedTop <= available - 1) stackedCount += 1
+        }
+        // A display held upright has no width for two columns.
+        const beside = teamCount > 0 && frame.clientWidth >= 600 && stackedCount < Math.min(5, rows.length)
+        return [beside ? count : stackedCount, beside]
       }
-      // A display held upright has no width for two columns.
-      const beside = teamCount > 0 && frame.clientWidth >= 600 && stackedCount < Math.min(5, rows.length)
-      const visible = beside ? count : stackedCount
+      let [visible, beside] = fit(frame.clientHeight)
+      // Only missing names need the hint, and only the hint costs a name its place.
+      if (visible < rows.length && hint.current) {
+        [visible, beside] = fit(frame.clientHeight - hint.current.offsetHeight)
+      }
       setLayout(previous => previous.visibleRows === visible && previous.teamsBesideRows === beside
         ? previous
         : { visibleRows: visible, teamsBesideRows: beside })
@@ -59,6 +67,7 @@ export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, 
   return {
     viewport,
     list,
+    hint,
     onScroll,
     visibleRows: scrolled ? rows.length : visibleRows,
     teamsBesideRows,
