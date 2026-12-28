@@ -148,6 +148,7 @@ pub(super) fn register_set_skeleton_asset(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
+                let _save = super::THEME_SAVE_LOCK.lock().await;
                 let current_theme = match load_current_theme() {
                     Some(theme) => theme,
                     None => super::public::get_default_theme(),
@@ -250,6 +251,7 @@ pub(super) fn register_reset_skeleton(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
+                let _save = super::THEME_SAVE_LOCK.lock().await;
                 let current_theme = match load_current_theme() {
                     Some(theme) => theme,
                     None => super::public::get_default_theme(),

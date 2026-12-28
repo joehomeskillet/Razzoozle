@@ -155,8 +155,14 @@ fn register_theme_template_save(socket: &SocketRef, ctx: HandlerCtx) {
 
                 let id = existing_id.unwrap_or_else(|| normalize_filename(&name));
 
+                // A template must become a saved reference before logo cleanup can run.
+                let save = theme::THEME_SAVE_LOCK.lock().await;
+                if let Err(e) = theme::validate_saved_logo(&theme) {
+                    socket.emit(constants::theme_template::ERROR, &e).ok();
+                    return;
+                }
                 // Upsert to DB (owner-scoped DO UPDATE)
-                match db::upsert_theme_template(
+                let result = db::upsert_theme_template(
                     &ctx.db_pool,
                     &id,
                     &name,
@@ -164,8 +170,9 @@ fn register_theme_template_save(socket: &SocketRef, ctx: HandlerCtx) {
                     Some(user.user_id),
                     me,
                 )
-                .await
-                {
+                .await;
+                drop(save);
+                match result {
                     Ok(n) if n > 0 => {
                         socket
                             .emit(

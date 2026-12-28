@@ -137,6 +137,8 @@ impl GameRegistry {
                 self.finale_snapshot_saved.notify_one();
             }
             self.games_by_id.remove(game_id);
+            // FINISHED remains registered for podium reloads until this removal.
+            crate::socket::manager::theme::forget_game_theme(game_id);
             if self.result_outbox.get(game_id).is_some_and(Option::is_none) {
                 self.result_outbox.remove(game_id);
             }

@@ -955,6 +955,8 @@ pub async fn can_manage_student_internal(
     }
 }
 
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
 pub async fn create_student(
     pool: &Option<PgPool>,
     first_name: &str,
@@ -965,12 +967,68 @@ pub async fn create_student(
     birthdate: Option<chrono::NaiveDate>,
     pin: &str,
 ) -> Result<i64, String> {
+    create_student_with_request(
+        pool, first_name, last_name, class_ids, creator_id, me, birthdate, pin, None,
+    )
+    .await
+    .map(|(id, _)| id)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn create_student_with_request(
+    pool: &Option<PgPool>,
+    first_name: &str,
+    last_name: &str,
+    class_ids: &[i64],
+    creator_id: i64,
+    me: Option<i64>,
+    birthdate: Option<chrono::NaiveDate>,
+    pin: &str,
+    request_id: Option<&str>,
+) -> Result<(i64, String), String> {
     let pool = match pool {
         Some(p) => p,
         None => return Err("no database configured".to_string()),
     };
 
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+
+    if let Some(request_id) = request_id {
+        sqlx::query(
+            "DELETE FROM student_create_requests WHERE created_at < now() - interval '30 days'",
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+
+        // Lock the request key before creating a student. Concurrent retries see the
+        // committed student, and a rollback releases the key along with all changes.
+        let student_id: Option<i64> = sqlx::query_scalar(
+            "INSERT INTO student_create_requests (creator_id, request_id) VALUES ($1, $2)
+             ON CONFLICT (creator_id, request_id) DO UPDATE SET request_id = EXCLUDED.request_id
+             RETURNING student_id",
+        )
+        .bind(creator_id)
+        .bind(request_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+
+        if let Some(student_id) = student_id {
+            let stored_pin = sqlx::query_scalar(
+                "SELECT COALESCE(pin, '') FROM students WHERE id = $1 AND owner_id = $2",
+            )
+            .bind(student_id)
+            .bind(creator_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+            if let Some(stored_pin) = stored_pin {
+                tx.commit().await.map_err(|e| e.to_string())?;
+                return Ok((student_id, stored_pin));
+            }
+        }
+    }
 
     // Ownership check uses `me` (None = admin, bypasses ownership) so an admin
     // can assign a freshly-created student to ANY class, not just classes
@@ -1051,8 +1109,20 @@ pub async fn create_student(
         }
     }
 
+    if let Some(request_id) = request_id {
+        sqlx::query(
+            "UPDATE student_create_requests SET student_id = $3
+             WHERE creator_id = $1 AND request_id = $2",
+        )
+        .bind(creator_id)
+        .bind(request_id)
+        .bind(student_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+    }
     tx.commit().await.map_err(|e| e.to_string())?;
-    Ok(student_id)
+    Ok((student_id, pin.to_owned()))
 }
 
 #[cfg(test)]

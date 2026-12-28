@@ -1,11 +1,10 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
 import { useRouterState } from "@tanstack/react-router"
 import { useLayoutEffect, useState } from "react"
 
-import { applyTheme } from "./apply"
+import { applyTheme, parseTheme } from "./apply"
 import { useThemeStore } from "./store"
 
 // Only new clients request a design. Cached clients keep their original event shapes.
@@ -48,26 +47,37 @@ export function usePlayTheme(path: string) {
     const controller = new AbortController()
     let retry: ReturnType<typeof setTimeout> | undefined
     const accept = async (value: unknown) => {
-      if (!value) return
-      // Loaded on demand like in apply.ts, so that joining stays without zod.
-      const { themeValidator } = await import("@razzoozle/common/validators/theme")
-      if (controller.signal.aborted) return
-      const parsed = themeValidator.safeParse({ ...DEFAULT_THEME, ...value })
-      if (parsed.success) {
-        useThemeStore.getState().setPlayTheme(parsed.data)
+      const parsed = await parseTheme(value)
+      if (parsed && !controller.signal.aborted) {
+        useThemeStore.getState().setPlayTheme(parsed)
         applyTheme(useThemeStore.getState().theme)
       }
     }
     if (soloId) {
       const requestTheme = async () => {
+        const request = new AbortController()
+        const abort = () => request.abort()
+        controller.signal.addEventListener("abort", abort, { once: true })
+        const timeout = setTimeout(abort, 5000)
         try {
           const response = await fetchWithAuth(`/api/quizz/${soloId}/solo-theme`, {
-            signal: controller.signal, cache: "no-store",
+            signal: request.signal, cache: "no-store",
           })
           if (controller.signal.aborted) return
           if (response.status === 503) retry = setTimeout(requestTheme, 1000)
-          else if (response.ok) await accept(await response.json())
-        } catch { /* The global theme remains available offline. */ }
+          else if (response.ok) {
+            const theme: unknown = await response.json()
+            clearTimeout(timeout)
+            await accept(theme)
+          }
+        } catch {
+          if (request.signal.aborted && !controller.signal.aborted) {
+            retry = setTimeout(requestTheme, 1000)
+          }
+        } finally {
+          clearTimeout(timeout)
+          controller.signal.removeEventListener("abort", abort)
+        }
       }
       void requestTheme()
     } else if (gameId) {

@@ -1,6 +1,6 @@
 use super::super::super::HandlerCtx;
 use super::apply::load_current_theme;
-use super::decode_base64;
+use super::{decode_base64, LogoDrafts, THEME_SAVE_LOCK};
 use crate::db;
 use crate::media_ai::MEDIA_UPLOAD_MAX_BYTES;
 use chrono::Utc;
@@ -11,6 +11,7 @@ use socketioxide::extract::{Data, SocketRef};
 use sqlx::PgPool;
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 lazy_static! {
     // Data URL pattern: data:<mime>;base64,<base64-data>
@@ -143,6 +144,43 @@ async fn save_background_image(
     }
 
     Ok(url)
+}
+
+async fn replace_logo_draft(
+    url: String,
+    db_pool: &Option<PgPool>,
+    backgrounds_dir: &Path,
+    published_path: &Path,
+    draft: &mut Option<Arc<str>>,
+    drafts: &mut LogoDrafts,
+) {
+    let current: Arc<str> = Arc::from(url);
+    let previous = draft.replace(current.clone());
+    drafts.retain(|_, draft| draft.strong_count() > 0);
+    drafts.insert(current.to_string(), Arc::downgrade(&current));
+    if let (Some(previous), Some(pool)) = (previous, db_pool) {
+        let in_published_theme = match fs::read_to_string(published_path) {
+            Ok(theme) => serde_json::from_str::<serde_json::Value>(&theme).map_or(true, |theme| {
+                !theme.is_object() || super::theme_uses_background(&theme, &previous)
+            }),
+            Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+        };
+        if !in_published_theme && !super::game_may_use_background(&previous) {
+            match db::delete_unreferenced_backgrounds(
+                pool,
+                &serde_json::json!({ "logo": previous.as_ref() }),
+            )
+            .await
+            {
+                Ok(files) => {
+                    for name in files {
+                        let _ = fs::remove_file(backgrounds_dir.join(name));
+                    }
+                }
+                Err(e) => tracing::warn!("Could not clean up superseded logo: {e}"),
+            }
+        }
+    }
 }
 
 /// Save sound file with 4 MB cap (blocking I/O wrapped in spawn_blocking) and DB tracking.
@@ -287,13 +325,21 @@ async fn remove_replaced_sounds(
 }
 
 pub(super) fn register_upload_background(socket: &SocketRef, ctx: HandlerCtx) {
+    // Only a replacement on the same editor connection proves a draft is superseded.
+    let logo_draft = Arc::new(tokio::sync::Mutex::new(None));
     socket.on(constants::manager::UPLOAD_BACKGROUND, {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
+            let logo_draft = logo_draft.clone();
 
             tokio::spawn(async move {
+                let mut drafts = if payload["slot"] == "logo" {
+                    Some(THEME_SAVE_LOCK.lock().await)
+                } else {
+                    None
+                };
                 let user = match ctx.require_admin().await {
                     Some(user) => user,
                     None => {
@@ -321,22 +367,33 @@ pub(super) fn register_upload_background(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
+                let backgrounds_dir = Path::new("config/media/backgrounds");
                 match save_background_image(
                     &slot,
                     &data_url,
                     &ctx.db_pool,
                     Some(user.user_id),
-                    Path::new("config/media/backgrounds"),
+                    backgrounds_dir,
                 )
                 .await
                 {
                     Ok(path) => {
-                        socket
-                            .emit(
-                                constants::manager::BACKGROUND_UPLOADED,
-                                &serde_json::json!({ "slot": slot, "path": path }),
+                        let reply = socket.emit(
+                            constants::manager::BACKGROUND_UPLOADED,
+                            &serde_json::json!({ "slot": slot, "path": path }),
+                        );
+                        if let Some(drafts) = drafts.as_mut().filter(|_| reply.is_ok()) {
+                            let mut draft = logo_draft.lock().await;
+                            replace_logo_draft(
+                                path,
+                                &ctx.db_pool,
+                                backgrounds_dir,
+                                Path::new("config/theme/theme.json"),
+                                &mut draft,
+                                drafts,
                             )
-                            .ok();
+                            .await;
+                        }
                     }
                     Err(error) => {
                         socket.emit(constants::manager::THEME_ERROR, &error).ok();
@@ -407,6 +464,7 @@ pub(super) fn register_upload_sound(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
+                let _save = THEME_SAVE_LOCK.lock().await;
                 let current_theme = match load_current_theme() {
                     Some(theme) => theme,
                     None => super::public::get_default_theme(),
@@ -515,6 +573,79 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
+    async fn r94f_replacing_a_logo_reclaims_only_the_superseded_unreferenced_draft() {
+        let pool = db::test_config_pg_pool().await;
+        sqlx::raw_sql(
+            "CREATE TEMP TABLE media_assets (LIKE public.media_assets INCLUDING DEFAULTS);
+             CREATE TEMP TABLE themes (LIKE public.themes INCLUDING DEFAULTS);
+             CREATE TEMP TABLE theme_revisions (LIKE public.theme_revisions INCLUDING DEFAULTS);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let pool = Some(pool);
+        let config = tempfile::tempdir().unwrap();
+        let dir = config.path().join("media/backgrounds");
+        let published = config.path().join("theme.json");
+        let mut draft = None;
+        let mut drafts = THEME_SAVE_LOCK.lock().await;
+        let upload = async |draft: &mut Option<Arc<str>>, drafts: &mut LogoDrafts| {
+            let url =
+                save_background_image("logo", "data:image/png;base64,QQ==", &pool, None, &dir)
+                    .await
+                    .unwrap();
+            replace_logo_draft(url.clone(), &pool, &dir, &published, draft, drafts).await;
+            url
+        };
+        let file = |url: &str| dir.join(url.trim_start_matches("/media/backgrounds/"));
+        let saved = upload(&mut draft, &mut drafts).await;
+        let saved_theme = serde_json::json!({ "logo": saved });
+        sqlx::query("INSERT INTO themes (id, name, theme) VALUES ('quiz-design', 'Design', $1)")
+            .bind(&saved_theme)
+            .execute(pool.as_ref().unwrap())
+            .await
+            .unwrap();
+
+        let disk_only = upload(&mut draft, &mut drafts).await;
+        fs::write(
+            &published,
+            serde_json::json!({ "logo": disk_only }).to_string(),
+        )
+        .unwrap();
+        let revision_logo = upload(&mut draft, &mut drafts).await;
+        db::insert_theme_revision(
+            &pool,
+            &serde_json::json!({"id": "saved-revision", "theme": {"logo": revision_logo}}),
+            "2026-01-01T00:00:00Z",
+        )
+        .await
+        .unwrap();
+        let old = upload(&mut draft, &mut drafts).await;
+        let current = upload(&mut draft, &mut drafts).await;
+
+        for kept in [&current, &saved, &disk_only, &revision_logo] {
+            assert!(file(kept).exists(), "{kept}");
+            assert!(super::super::validate_logo_file(
+                &serde_json::json!({ "logo": kept }),
+                &[config.path()]
+            )
+            .is_ok());
+        }
+        assert!(!file(&old).exists());
+        assert_eq!(
+            super::super::validate_logo_file(&serde_json::json!({ "logo": old }), &[config.path()]),
+            Err("errors:theme.invalidLogo".to_string())
+        );
+        let urls: std::collections::HashSet<_> = db::get_media_for_hydrate(&pool)
+            .await
+            .into_iter()
+            .map(|(url, _)| url)
+            .collect();
+        assert_eq!(urls, [current, saved, disk_only, revision_logo].into());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
     async fn r93h_logo_draft_preserves_published_file_and_row() {
         let pool = db::test_config_pg_pool().await;
         sqlx::query("CREATE TEMP TABLE media_assets (LIKE public.media_assets INCLUDING DEFAULTS)")
@@ -546,16 +677,18 @@ mod tests {
             .execute(pool)
             .await
             .unwrap();
-        assert!(db::delete_retired_backgrounds(pool, &revision)
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(
+            db::delete_unreferenced_backgrounds(pool, &revision["theme"])
+                .await
+                .unwrap()
+                .is_empty()
+        );
         sqlx::query("DELETE FROM themes WHERE id='saved'")
             .execute(pool)
             .await
             .unwrap();
         assert_eq!(
-            db::delete_retired_backgrounds(pool, &revision)
+            db::delete_unreferenced_backgrounds(pool, &revision["theme"])
                 .await
                 .unwrap(),
             [old.trim_start_matches("/media/backgrounds/")]
