@@ -55,15 +55,6 @@ pub(crate) fn final_team_standings(game: &Game) -> Vec<TeamStanding> {
     )
 }
 
-pub(crate) fn reached_goal(game: &Game) -> bool {
-    is_flower_battle(game)
-        && game
-            .flower_battle_effects
-            .growth_stage
-            .values()
-            .any(|&stage| stage >= VICTORY_GROWTH_STAGE)
-}
-
 pub(crate) fn resolve_winners(game: &mut Game, standings: &[TeamStanding]) {
     game.flower_battle_winner_team_ids = Some(winner_team_ids(standings));
     mark_victory_resolved(&mut game.flower_battle_effects);
@@ -88,7 +79,12 @@ pub(crate) fn apply_reveal_tick(io: &SocketIo, game: &mut Game, game_id: &str) -
         return false;
     }
 
-    if reached_goal(game) {
+    if game
+        .flower_battle_effects
+        .growth_stage
+        .values()
+        .any(|&stage| stage >= VICTORY_GROWTH_STAGE)
+    {
         let standings = final_team_standings(game);
         resolve_winners(game, &standings);
         game.engine.phase = GamePhase::Finished;

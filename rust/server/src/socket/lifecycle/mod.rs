@@ -1131,14 +1131,9 @@ pub async fn resume_game_lifecycle(
     let Some(game_ref) = registry.read().await.get_game_by_id(&plan.game_id) else {
         return;
     };
-    let reached_flower_goal = flower_battle_tick::reached_goal(&game_ref.lock().unwrap());
-    if plan.finish_now || reached_flower_goal {
-        // A saved finale or a garden that reached its goal can finish without
-        // opening or scoring another question.
-        {
-            let mut game = game_ref.lock().unwrap();
-            game.engine.phase = GamePhase::Finished;
-        }
+    if plan.finish_now {
+        // Early Flower Battle finishes are already saved as Finished. A legacy
+        // snapshot may have reached stage 10 and still have an open question.
         info!(
             "Resuming restored game straight to FINISHED: gameId={}",
             plan.game_id
