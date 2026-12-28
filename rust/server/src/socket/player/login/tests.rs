@@ -897,6 +897,37 @@ fn alice_login(game_id: &str) -> Value {
     } })
 }
 
+/// The client matches the answer to the PIN it is still waiting for.
+#[tokio::test]
+async fn join_answers_name_the_pin_they_belong_to() {
+    let (client, io, socket, server) = PollingSocketClient::connect().await;
+    let _server = crate::socket::test_support::AbortOnDrop(server);
+    let mut registry = registry_with_quiz().await;
+    let game_id = create_test_game(&mut registry);
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    let invite_code = game_ref.lock().unwrap().invite_code.clone();
+    let registry = Arc::new(RwLock::new(registry));
+    register_join(&socket, handler_ctx(&registry, &io, "tablet", None));
+
+    client
+        .emit(constants::player::JOIN, json!(invite_code))
+        .await;
+    let answer = client.poll_events().await;
+    assert_eq!(answer[0].0, constants::game::SUCCESS_ROOM);
+    assert_eq!(answer[0].1["inviteCode"], json!(invite_code));
+
+    for (code, error) in [
+        ("abcdef", "errors:game.notFound"),
+        ("12", "errors:auth.invalidInviteCode"),
+    ] {
+        client.emit(constants::player::JOIN, json!(code)).await;
+        assert_eq!(
+            client.poll_packets().await,
+            format!(r#"42["game:errorMessage","{error}",{{"inviteCode":"{code}"}}]"#)
+        );
+    }
+}
+
 #[tokio::test]
 async fn only_free_text_login_limits_the_length_of_the_name() {
     for (name, stored, error) in [

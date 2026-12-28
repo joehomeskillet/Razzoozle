@@ -533,13 +533,14 @@ export interface ServerToClientEvents {
     name: Status
     data: StatusDataMap[Status]
   }) => void
-  [EVENTS.GAME.SUCCESS_ROOM]: (_data: { gameId: string; requireIdentifier?: boolean; klassen?: boolean; roster?: RosterEntry[] }) => void
+  [EVENTS.GAME.SUCCESS_ROOM]: (_data: { gameId: string; inviteCode?: string; requireIdentifier?: boolean; klassen?: boolean; roster?: RosterEntry[] }) => void
   [EVENTS.GAME.SUCCESS_JOIN]: (_data: {gameId: string; playerToken?: string}) => void
   [EVENTS.GAME.TOTAL_PLAYERS]: (_count: number) => void
   // `minutes`: wait until the next attempt, only with errors:game.createLimit.
+  // `inviteCode`: the PIN this player:join was refused for.
   [EVENTS.GAME.ERROR_MESSAGE]: (
     _message: string,
-    _params?: { minutes: number },
+    _params?: { minutes?: number; inviteCode?: string },
   ) => void
   [EVENTS.GAME.START_COOLDOWN]: () => void
   [EVENTS.GAME.COOLDOWN]: (_count: number) => void

@@ -114,13 +114,15 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
             let client_id = ctx.client_id.clone();
 
             tokio::spawn(async move {
-                if invite_code.len() != 6 {
+                // Names the refused PIN: the player may have typed another one since.
+                let refuse = |error: &str| {
+                    let pin = serde_json::json!({ "inviteCode": invite_code });
                     socket
-                        .emit(
-                            constants::game::ERROR_MESSAGE,
-                            "errors:auth.invalidInviteCode",
-                        )
+                        .emit(constants::game::ERROR_MESSAGE, &(error, pin))
                         .ok();
+                };
+                if invite_code.len() != 6 {
+                    refuse("errors:auth.invalidInviteCode");
                     return;
                 }
 
@@ -168,6 +170,7 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
 
                         let payload = GameSuccessRoom {
                             game_id,
+                            invite_code: Some(invite_code.clone()),
                             require_identifier: Some(false),
                             klassen: klassen_flag,
                             roster,
@@ -181,9 +184,7 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                     None => {
                         info!("Game not found for invite code (len={})", invite_code.len());
-                        socket
-                            .emit(constants::game::ERROR_MESSAGE, "errors:game.notFound")
-                            .ok();
+                        refuse("errors:game.notFound");
                     }
                 }
             });

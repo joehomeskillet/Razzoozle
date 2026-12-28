@@ -243,6 +243,10 @@ pub struct ClockPing {
 #[serde(rename_all = "camelCase")]
 pub struct GameSuccessRoom {
     pub game_id: String,
+    /// The PIN this answers. The client drops the answer to a PIN it gave up on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub invite_code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub require_identifier: Option<bool>,
@@ -350,6 +354,7 @@ mod tests {
     fn test_game_success_room_roundtrip() {
         let room = GameSuccessRoom {
             game_id: "room-456".to_string(),
+            invite_code: Some("123456".to_string()),
             require_identifier: Some(true),
             klassen: Some(true),
             roster: Some(vec![RosterEntry {
@@ -361,6 +366,7 @@ mod tests {
         let json = serde_json::to_value(&room).unwrap();
         let re_parsed: GameSuccessRoom = serde_json::from_value(json).unwrap();
         assert_eq!(re_parsed.game_id, "room-456");
+        assert_eq!(re_parsed.invite_code.as_deref(), Some("123456"));
         assert_eq!(re_parsed.require_identifier, Some(true));
         assert_eq!(re_parsed.klassen, Some(true));
         assert_eq!(re_parsed.roster.as_ref().unwrap()[0].student_id, 1);
