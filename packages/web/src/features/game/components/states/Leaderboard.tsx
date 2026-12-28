@@ -405,13 +405,17 @@ const Leaderboard = ({
         onScroll={onScroll}
         data-testid="leaderboard-table"
         className={clsx(
-          "min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto touch-pan-y touch-pinch-zoom overscroll-contain",
-          isDisplay ? "lg:overflow-hidden" : "nav-scroll",
+          "min-h-0 w-full flex-1 touch-pan-y touch-pinch-zoom overscroll-contain",
+          isDisplay ? "overflow-hidden" : "nav-scroll overflow-x-hidden overflow-y-auto",
         )}
       >
-        <div className={clsx("flex flex-col items-center gap-2", teamsBesideRows && "lg:flex-row lg:items-start")}>
+        <div className={clsx("flex gap-2", !teamsBesideRows
+          ? "flex-col items-center"
+          : isDisplay ? "flex-row items-start" : "flex-col items-center lg:flex-row lg:items-start")}>
           {teamStandings && teamStandings.length > 0 && (
-            <div className={clsx("flow-root w-full max-w-4xl", teamsBesideRows && "lg:w-96 lg:shrink-0")}>
+            <div className={clsx("flow-root max-w-4xl",
+              teamsBesideRows && isDisplay ? "w-72 shrink-0" : "w-full",
+              teamsBesideRows && "lg:w-96 lg:shrink-0")}>
               <TeamLeaderboard standings={teamStandings} />
             </div>
           )}
@@ -449,7 +453,7 @@ const Leaderboard = ({
                       }}
                       className={clsx(
                         "leaderboard-row relative flex w-full flex-col gap-1 px-3 py-2 text-base sm:px-4 sm:text-3xl lg:text-[clamp(1.5rem,4vh,4rem)]",
-                        index >= visibleRows && "lg:invisible",
+                        index >= visibleRows && (isDisplay ? "invisible" : "lg:invisible"),
                       )}
                     >
                       {/* Main row: rank + avatar + name + streak + points */}
@@ -517,7 +521,7 @@ const Leaderboard = ({
         </div>
       </div>
       {isDisplay && (
-        <p data-testid="ranking-more" className="hidden h-12 shrink-0 pt-1 text-center font-medium leading-none whitespace-nowrap text-field-ink lg:block lg:text-[clamp(1.25rem,2.5vh,2.5rem)]">
+        <p data-testid="ranking-more" className="h-12 shrink-0 pt-1 text-center text-xl leading-none font-medium whitespace-nowrap text-field-ink lg:text-[clamp(1.25rem,2.5vh,2.5rem)]">
           {remaining > 0 && t("game:leaderboard.andMore", { count: remaining })}
         </p>
       )}

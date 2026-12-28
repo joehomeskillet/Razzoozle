@@ -698,7 +698,8 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 
 ### Podium, Standings and Pause
 
-- **Podium with teams.** From `lg` the team ranking stands beside the podium, above the player ranking where there is one, so medals and points stay in view. Phones keep the teams on top.
+- **Podium with teams.** From `lg` the team ranking stands beside the podium, above the player ranking where there is one, so medals and points stay in view. A projector does so from `sm`, as nobody scrolls it. Phones keep the teams on top.
+- **Leaderboard and podium ranking.** At every width a projector shows whole rows only, and `ranking-more` below them says how many follow.
 - **Overall standings.** Nobody scrolls the projector: its rows shrink to one line of text before players are left out. 30 fit from 960×540, 36 from 1366×657. The list measures how many rows it shows whole, and the last line says how many follow. The host scrolls instead.
 - **Pause.** The host resumes on the paused screen itself, in classic games as in the three worlds. Projector and phones show the notice without a button.
 

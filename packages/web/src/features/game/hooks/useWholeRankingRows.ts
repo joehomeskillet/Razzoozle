@@ -40,7 +40,8 @@ export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, 
         count += 1
         if (bottom + stackedTop <= available - 1) stackedCount += 1
       }
-      const beside = teamCount > 0 && stackedCount < Math.min(5, rows.length)
+      // A display held upright has no width for two columns.
+      const beside = teamCount > 0 && frame.clientWidth >= 600 && stackedCount < Math.min(5, rows.length)
       const visible = beside ? count : stackedCount
       setLayout(previous => previous.visibleRows === visible && previous.teamsBesideRows === beside
         ? previous

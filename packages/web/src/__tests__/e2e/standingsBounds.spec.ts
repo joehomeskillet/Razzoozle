@@ -585,6 +585,36 @@ test("the projector counts whole rows after the leader has changed", async ({ pa
   await shoot(page, "r94e-fuehrungswechsel-400")
 })
 
+// Below the `lg` layout: SVGA, and Full HD at 200 % scaling. The last one is a display held upright.
+for (const viewport of [{ width: 800, height: 600 }, { width: 960, height: 540 }, { width: 390, height: 844 }]) {
+  for (const status of ["SHOW_LEADERBOARD", "FINISHED"]) {
+    for (const withTeams of [false, true]) {
+      test(`a small projector says how many of 36 are missing on ${status}${withTeams ? " with teams" : ""} at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+        const leaderboard = players(36)
+        // Points of a team never equal those of a winner.
+        const teamStandings = withTeams ? teams.map(team => ({ ...team, points: team.points + 7 })) : undefined
+        await openStage(page, viewport, status === "FINISHED"
+          ? { ...finished(36), teamStandings }
+          : { leaderboard, oldLeaderboard: leaderboard, teamStandings }, { status, beamer: true })
+        const hint = page.getByTestId("ranking-more")
+        await expect(hint).toHaveText(/^und \d+ weitere$/)
+        await expect(hint).toBeInViewport({ ratio: 1 })
+        await shoot(page, `r94e-${status}${withTeams ? "-teams" : ""}-${viewport.height}`)
+        const rows = page.locator("[data-ranking-row]:visible")
+        const count = await rows.count()
+        // A podium with four teams leaves no room for further names on the smallest screens.
+        if (!(withTeams && status === "FINISHED")) expect(count).toBeGreaterThanOrEqual(4)
+        for (const row of await rows.all()) await expect(row).toBeInViewport({ ratio: 1 })
+        await expect(hint).toHaveText(`und ${(status === "FINISHED" ? 33 : 36) - count} weitere`)
+        if (status === "SHOW_LEADERBOARD") return
+        for (const { username, points } of leaderboard.slice(0, 3)) {
+          for (const text of [username, String(points)]) await expectVisible(page.getByTestId("podium").getByText(text, { exact: true }))
+        }
+      })
+    }
+  }
+}
+
 test("the host still scrolls to the last of 40 in the overall standings", async ({ page }) => {
   await openStage(page, laptop, { ...finished(40), terminalView: "recap_leaderboard" })
   const rows = page.getByTestId("final-standings").getByRole("listitem")
