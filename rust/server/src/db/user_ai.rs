@@ -2,25 +2,31 @@
 //!
 //! Each user (role=user/admin) can set their own external AI provider key, which is
 //! encrypted at rest with pgp_sym_encrypt and stored in user_ai_keys. The encryption
-//! passphrase comes from env AI_KEY_ENCRYPTION_KEY — if unset, all operations fail loudly.
+//! passphrase comes from AI_KEY_ENCRYPTION_KEY or AI_KEY_ENCRYPTION_KEY_FILE — if unset,
+//! all operations fail loudly.
 
+use crate::config::{resolve_secret, SecretError};
 use sqlx::{PgExecutor, PgPool};
-use std::{collections::BTreeMap, env::VarError};
+use std::collections::BTreeMap;
 
 pub type UserKeyStatus = BTreeMap<String, bool>;
 pub const USER_KEY_OPERATION_FAILED: &str = "errors:ai.userKeyOperationFailed";
 
-/// Get the encryption passphrase from env AI_KEY_ENCRYPTION_KEY.
-/// Returns Err if unset or empty — fail loud, never store unencrypted.
+/// Get the encryption passphrase from AI_KEY_ENCRYPTION_KEY or its *_FILE variant.
+/// Returns Err if unset, empty or unreadable — fail loud, never store unencrypted.
 pub(crate) fn get_encryption_key() -> Result<String, &'static str> {
-    validate_encryption_key(std::env::var("AI_KEY_ENCRYPTION_KEY"))
+    validate_encryption_key(resolve_secret("AI_KEY_ENCRYPTION_KEY"))
 }
 
-fn validate_encryption_key(value: Result<String, VarError>) -> Result<String, &'static str> {
+fn validate_encryption_key(
+    value: Result<Option<String>, SecretError>,
+) -> Result<String, &'static str> {
     match value {
-        Ok(key) if !key.trim().is_empty() => Ok(key),
-        _ => Err("errors:ai.userKeysUnavailable"),
+        Ok(Some(key)) if !key.trim().is_empty() => return Ok(key),
+        Ok(_) => {}
+        Err(error) => tracing::error!(%error, "AI_KEY_ENCRYPTION_KEY cannot be resolved"),
     }
+    Err("errors:ai.userKeysUnavailable")
 }
 
 fn database_error(error: sqlx::Error) -> &'static str {
@@ -126,13 +132,30 @@ pub async fn delete_user_ai_key(
 mod tests {
     use super::*;
 
+    // The only test that touches these variables.
+    #[test]
+    fn encryption_key_is_read_from_the_secret_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ai_key_encryption_key");
+        std::fs::write(&path, "key-from-the-secret-file\n").unwrap();
+
+        std::env::remove_var("AI_KEY_ENCRYPTION_KEY");
+        std::env::set_var("AI_KEY_ENCRYPTION_KEY_FILE", &path);
+        let from_file = get_encryption_key();
+        std::env::set_var("AI_KEY_ENCRYPTION_KEY", "key-from-the-environment");
+        let from_both = get_encryption_key();
+        std::env::remove_var("AI_KEY_ENCRYPTION_KEY_FILE");
+        let from_env = get_encryption_key();
+        std::env::remove_var("AI_KEY_ENCRYPTION_KEY");
+
+        assert_eq!(from_file.as_deref(), Ok("key-from-the-secret-file"));
+        assert_eq!(from_both, Err("errors:ai.userKeysUnavailable"));
+        assert_eq!(from_env.as_deref(), Ok("key-from-the-environment"));
+    }
+
     #[test]
     fn missing_or_empty_encryption_key_returns_localization_key() {
-        for value in [
-            Err(VarError::NotPresent),
-            Ok(String::new()),
-            Ok("  ".into()),
-        ] {
+        for value in [Ok(None), Ok(Some(String::new())), Ok(Some("  ".into()))] {
             assert_eq!(
                 validate_encryption_key(value),
                 Err("errors:ai.userKeysUnavailable")

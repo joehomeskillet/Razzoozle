@@ -1,83 +1,320 @@
 # Database Migrations
 
-This document describes the migration architecture, procedures for applying migrations, and recovery steps.
+How the database is migrated, and the one place for **backup, update and going back**. Other documents link here.
 
-## Architecture Overview
+## How It Works
 
-Razzoozle uses **SQLx embedded database migrations** as the standard migration system (see ADR 006: `docs/adr/006-embedded-migration-architecture.md`).
-
-### How It Works
-
-- Migration SQL files are embedded in the Rust server binary at compile time via SQLx macros
-- A migration ledger (`_sqlx_migrations` table) tracks applied migrations
-- The migrator skips recorded versions with the embedded SHA-384 checksum. The one supported legacy checksum is handled by the [025 upgrade](#upgrade-from-the-original-migration-025). With no ledger, `razzoozle-server migrate` applies every file
-- **Parallel-safe** — SQLx uses PostgreSQL advisory locks to prevent concurrent conflicts
-- **Deterministic** — all migrations run in order, no skipping or manual intervention needed
-
-### Standard vs. Deprecated
-
-| Component | Status | Used When |
-|-----------|--------|-----------|
-| **Rust Embedded Migrator** | Standard | Deployment migration job |
-| **Bash Script** (`scripts/migrate-apply.sh`) | Deprecated | Legacy reference only |
+- `razzoozle-server migrate` applies the 30 SQL files in `db/migrations/` (`001`–`030`). They are embedded in the binary at compile time ([ADR 006](../adr/006-embedded-migration-architecture.md)). `serve` never migrates.
+- It takes the database from `DATABASE_URL` or `DATABASE_URL_FILE`, like the server. In [docker-compose.yaml](../../docker-compose.yaml) both services read the same secret, `.secrets/database_url`.
+- The ledger `_sqlx_migrations` records every applied version with the SHA-384 checksum of its file. Recorded versions are skipped, a changed checksum stops the run. An advisory lock keeps two runs apart.
+- Each file runs in its own transaction. Migrations only go **forward**.
+- An existing database without a complete ledger needs a [baseline](#pre-sqlx-baseline-initialization-for-existing-databases) before the first `migrate`. The migrator does not detect what was applied without it.
 
 Do not run `scripts/migrate-apply.sh` against an existing database. It replays every migration from 001 and does not record entries in `_sqlx_migrations`. Migration 014 can restore stale class memberships from `students.class_id`. If the script stops after 014 and before 015, the orphan cleanup trigger remains active and can delete a student when their last class membership is removed.
 
 ---
 
-## Migration Count
+## Updating and Going Back
 
-The database schema consists of **30 sequential migrations** (`001` through `030`):
+The order is always the same: end the games, stop `app`, back up the database **and** `/config`, check the ledger, and only then migrate. Do not let Watchtower or a similar tool replace the containers.
 
-| Migration | Description |
-|-----------|-------------|
-| `001_initial_schema.sql` | Initial database schema (domain types, tables, indexes) |
-| `002_node_parity_columns.sql` | Node parity tracking columns |
-| `003_theme_id_and_recap.sql` | Theme ID and recap support |
-| ... | (21 more migrations) |
-| `025_organizations.sql` | Multi-tenant organizations and class/org memberships |
-| `026_quiz_visibility.sql` | Quiz visibility enum and column |
-| `027_solo_sessions_token_hash.sql` | Hashed solo-session tokens and consumption timestamp |
-| `028_repair_legacy_organizations.sql` | Reconciles installations that applied the original 025 |
-| `029_catalog_add_requests.sql` | Saved entry for each catalog add request |
-| `030_class_assignments.sql` | Class assignments with attempts and child sign-in. Quizzes with assignments can no longer be deleted |
+The commands are for bash in the repository root and an unchanged [docker-compose.yaml](../../docker-compose.yaml) with its own `db` service. For another setup see [Without Compose](#without-compose). Replace the names in `<angle brackets>`. Where a release has no tag, use its commit instead. A block in parentheses stops at the first error. Continue only when its last line appears.
 
-**Verify locally**:
+### Preparation
+
+`git status --short --untracked-files=no` must print nothing. `git checkout` refuses to overwrite a changed file, and the update would stop halfway. Put the admin name into `.env` and other changes into [`docker-compose.override.yaml`](self-hosting.md#local-changes). This saves your version of the file as a patch and restores the original:
+
 ```bash
-ls db/migrations/ | wc -l
-# Expected output: 29
+git diff docker-compose.yaml > ../compose-changes.patch && git checkout -- docker-compose.yaml
 ```
 
-### Apply path for pending migrations
+**Coming from 9.2 or older:**
 
-Run `razzoozle-server migrate` against the target `DATABASE_URL` before starting or rolling the server container. On an existing database, first [verify the ledger against every migration already applied](#pre-sqlx-baseline-initialization-for-existing-databases). Complete or repair the baseline if any applied version is missing. Repeat this check before a retry. `migrate` does not detect bash-applied history.
+- `migrate` no longer reads `.env`. Keep the `DATABASE_URL` line there anyway, the way back to 9.2 and older needs it. `REQUIRE_DATABASE` is now set in `docker-compose.yaml`.
+- `AI_KEY_ENCRYPTION_KEY_FILE` now takes effect. If you had set `AI_KEY_ENCRYPTION_KEY` directly, write the same value into `.secrets/ai_key_encryption_key` and remove the variable. Both together are refused, and another value cannot read the stored keys.
 
-### Upgrade from the original migration 025
+Define these helpers once per shell. The last command shows the server, port, database and schema that `app` uses. Check them before you go on.
 
-The original `025_organizations.sql` from `origin/main` attempted to insert `students.id` into a column referencing `users.id`. It could succeed on empty databases or when every student ID involved matched a user ID. Those matches could grant unrelated users a membership or leave a class owner with the student role. On a foreign-key error SQLx rolled back 025, leaving the ledger at 024.
+```bash
+# Exported values would override .env. If you choose the project that way, write
+# COMPOSE_PROJECT_NAME=<name> into .env first.
+unset RAZZOOZLE_IMAGE RAZZOOZLE_BUILD_SHA COMPOSE_PROJECT_NAME
 
-After checking the ledger and backing up the database, run `razzoozle-server migrate` with the new binary:
+# The secret file that the app container really mounts
+url_file=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/run/secrets/database_url"}}{{.Source}}{{end}}{{end}}' "$(docker compose ps -aq app)")
 
-- **At 024**: The binary applies the corrected 025, preserving the roster in `class_students`, then applies the remaining migrations.
-- **At 025, 026 or 027 with the original checksum**: The binary checks migrations 001–024 and proceeds under the SQLx advisory lock. Migration 028 verifies the organization and membership foreign keys and adds the organization foreign keys the original 025 could skip when another schema used the same constraint names. It removes student-role memberships created by the original SQLx transaction and restores the teacher role for matching class owners. SQLx uses the same transaction timestamp for those inserts and the 025 ledger entry. Migration 028 records the corrected 025 checksum in the same transaction as the repair.
-- **With an unknown checksum, or if schema verification fails**: Investigate the ledger or schema reported by `migrate` before retrying. A failed 028 rolls back its changes to the memberships, schema and 025 checksum. Migration 027 may already have committed.
+# Runs SQL from standard input on the database of the app, without printing the URL
+sql() {
+  { cat "$url_file"; echo; cat; } |
+    docker compose exec -T db sh -c 'read -r url; psql "${url:?no URL}" -X -At -v ON_ERROR_STOP=1'
+}
 
-The original 025 checksum is `e597226cdd65c8c9798dd133e90171386018534770b5a9c1939d5acbc62b45af81ab6feb9f5ca8710dc34df0f8247292`. Preserve the original SQLx `installed_on` timestamp and checksum until the repair completes. Migration 028 aborts if `_legacy_default` is missing or its `created_at` does not match `installed_on`. This can happen when the Bash script applied 025 and a ledger row was added later. Reconcile that history and the affected memberships before applying a baseline.
+# Compares version and checksum of every migration with the files of this checkout
+check_ledger() {
+  diff <(sql <<< "SELECT lpad(version::text, 3, '0'), encode(checksum, 'hex') FROM _sqlx_migrations WHERE success ORDER BY version") \
+       <(cd db/migrations && sha384sum *.sql | sed -E 's/^([0-9a-f]+) +([0-9]+)_.*/\2|\1/') &&
+    echo "Ledger matches $(git describe --tags --always)"
+}
+
+revision() { docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$1"; }
+
+# Selects the image for app and migrate in .env
+use_image() {
+  touch .env
+  sed -i -E -e '/^RAZZOOZLE_(IMAGE|BUILD_SHA)=/d' -e '$a\' .env
+  printf 'RAZZOOZLE_IMAGE=%s\nRAZZOOZLE_BUILD_SHA=%s\n' "$1" "$2" >> .env
+}
+
+# Waits for /readyz and requires the database and the given revision
+ready() {
+  local answer
+  answer=$(curl -sS --fail --max-time 5 --retry 30 --retry-delay 1 --retry-all-errors "http://$(docker compose port app 3020)/readyz") &&
+    echo "$answer" &&
+    [[ $answer == *'"db":"connected"'* && $answer == *"\"build_sha\":\"$1\""* ]]
+}
+
+sql <<< "SELECT inet_server_addr(), inet_server_port(), current_database(), current_schema()"
+```
+
+### Backup Before Migration
+
+Wait until no game is running. The checkout must still be the running release. The block stops `app`, writes a new folder next to the repository and keeps the running image under its own tag, so that a later build cannot replace it.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  stamp=$(date +%Y%m%d_%H%M%S)
+  backup=$(cd .. && pwd)/razzoozle-backup-$stamp
+  app=$(docker compose ps -aq app)
+
+  docker compose stop -t 30 app
+  mkdir "$backup"
+  docker compose exec -T db sh -c 'read -r url; pg_dump -Fc --dbname="${url:?no URL}"' < "$url_file" > "$backup/database.dump"
+  docker compose exec -T db pg_restore -f /dev/null < "$backup/database.dump"
+  docker cp "$app:/config/." - > "$backup/config.tar"
+  tar -tf "$backup/config.tar" > /dev/null
+
+  docker tag "$(docker inspect --format '{{.Image}}' "$app")" "razzoozle-app:kept-$stamp"
+  echo "razzoozle-app:kept-$stamp $(revision "razzoozle-app:kept-$stamp") $(git describe --tags --always)" | tee "$backup/image.txt"
+
+  check_ledger
+  echo "Backup complete, ledger checked: $backup"
+)
+```
+
+- `pg_restore -f /dev/null` reads the whole dump and fails on a damaged file. It restores nothing.
+- If the block stops early, `app` stays stopped. Start the running release again with `docker compose up -d --no-build --no-deps app`.
+- If `check_ledger` prints differences, do not migrate. The backup is complete, but the ledger does not match the checkout. Either the checkout is not the running release, or follow the [baseline steps](#pre-sqlx-baseline-initialization-for-existing-databases). Only version 025 may differ, with the [original checksum](#upgrade-from-the-original-migration-025).
+- `docker image prune -a` would delete the kept image. Without it, build the old release again from its tag.
+- The folder contains accounts and class lists. Store it in a safe place, together with a separate copy of `.secrets/`. Without `ai_key_encryption_key` the stored AI keys of users cannot be read.
+
+### Update
+
+The build takes several minutes. `app` stays stopped until the end.
+
+```bash
+(
+  set -euo pipefail
+  release=<release-tag>
+
+  git fetch --tags
+  git checkout "$release"
+  sha=$(git rev-parse HEAD)
+  use_image "razzoozle-app:$sha" "$sha"
+  docker compose build app
+  [ "$(revision "razzoozle-app:$sha")" = "$sha" ]
+  docker compose config --images
+
+  docker compose up -d --no-build
+  ready "$sha"
+  check_ledger
+  echo "Update to $release complete"
+)
+```
+
+`app` and `migrate` use the same image, `app` starts only after `migrate` succeeded. Then play a live game. If `migrate` fails, see [Migration Failure](#migration-failure).
+
+### Going Back
+
+The previous server accepts the database only if the **whole** ledger matches its own migrations: every version, successful, with the same checksum. `check_ledger` tests exactly that against the previous release. `image.txt` in the backup folder names the kept image and its release.
+
+```bash
+(
+  set -euo pipefail
+  release=<previous-release-tag>
+  image=razzoozle-app:kept-<stamp>
+
+  docker compose stop -t 30 app
+  git checkout "$release"
+  check_ledger
+  use_image "$image" "$(revision "$image")"
+  docker compose up -d --no-build --no-deps app
+  ready "$(revision "$image")"
+  echo "Back on $release"
+)
+```
+
+- The project keeps its volumes, everything written since the update stays. A game snapshot in a newer format is ignored, so running games are not restored.
+- If `check_ledger` prints differences, the new release has changed the ledger. The old image was not started. [Restore the backup](#restore-from-backup), or use the [way from Release 9 to 8.x](#from-release-9-back-to-8x). To stay on the new release instead, run `git checkout <release-tag>` and `docker compose up -d --no-build --no-deps app`.
+
+### Restore from Backup
+
+The restore creates a **new** Compose project with empty volumes and fills it with the database and `/config` from the same backup. The old project is stopped and keeps its volumes, nothing is deleted. Everything written after the backup is missing in the new project.
+
+```bash
+(
+  set -euo pipefail
+  backup=<backup-folder>
+  release=<release-tag-of-the-backup>
+  image=razzoozle-app:kept-<stamp>
+  project=<new-project-name>
+
+  if [ -n "$(docker volume ls -q --filter "label=com.docker.compose.project=$project")" ]; then
+    echo "Project $project already has volumes, choose another name"; exit 1
+  fi
+  docker compose stop -t 30
+  git checkout "$release"
+  use_image "$image" "$(revision "$image")"
+  sed -i '/^COMPOSE_PROJECT_NAME=/d' .env
+  echo "COMPOSE_PROJECT_NAME=$project" >> .env
+
+  docker compose up -d --wait db
+  docker compose exec -T db pg_restore --single-transaction -U razzoozle -d razzoozle < "$backup/database.dump"
+  check_ledger
+  docker compose up --no-start --no-build --no-deps app
+  docker cp - "$(docker compose ps -aq app):/config" < "$backup/config.tar"
+  docker compose up -d --no-build --no-deps app
+  ready "$(revision "$image")"
+  echo "Restored into project $project"
+)
+```
+
+The line `COMPOSE_PROJECT_NAME` in `.env` selects the new project from now on. When the old one is no longer needed, delete it as described in [Stopping and Cleanup](self-hosting.md#stopping-and-cleanup). To return to it instead, use the release and image it ran last:
+
+```bash
+(
+  set -euo pipefail
+  release=<release-tag>
+  image=<image-of-that-release>
+
+  docker compose stop -t 30
+  git checkout "$release"
+  sed -i '/^COMPOSE_PROJECT_NAME=/d' .env
+  use_image "$image" "$(revision "$image")"
+  docker compose up -d --wait db
+  check_ledger
+  docker compose up -d --no-build --no-deps app
+  ready "$(revision "$image")"
+  docker compose ps
+  echo "Back in the old project on $release"
+)
+```
+
+### From Release 9 Back to 8.x
+
+Release 8.x is not ready while the ledger names migration 030. `db/rollback/030_down.sql` removes it.
+
+- **Target:** the database shown by the first command below.
+- **Effect:** deletes **all assignments** with all attempts and child sign-ins. Free solo results, classes, students and quizzes stay.
+- **Save first:** make a [backup](#backup-before-migration). The CSV download in the manager contains only the best attempt of each child.
+
+```bash
+sql <<< "SELECT current_database(), (SELECT count(*) FROM assignments) AS assignments, (SELECT count(*) FROM assignment_attempts) AS attempts"
+```
+
+Run the deletion from the Release 9 checkout. It stops unless the ledger matches this checkout and ends at 030.
+
+```bash
+(
+  set -euo pipefail
+  docker compose stop -t 30 app
+  check_ledger
+  [ "$(sql <<< "SELECT max(version) FROM _sqlx_migrations")" = 30 ]
+  sql < db/rollback/030_down.sql
+  echo "Migration 030 removed"
+)
+```
+
+Then follow [Going Back](#going-back) with the 8.x tag and the kept 8.x image. If none was kept, build it from the 8.x checkout as in [Update](#update). Never start the Release 9 `migrate` afterwards, it applies 030 again.
+
+The whole sequence was run on a disposable installation, see the [rehearsal for 9.3](../releases/rollback-rehearsal-9.3.md).
+
+### Without Compose
+
+The order and the checks stay the same. Take `check_ledger` from [Preparation](#preparation) and replace `sql`. `DATABASE_URL` and `CONFIG_PATH` must be the values of the running server. The PostgreSQL client tools need the **same major version** as the database server. Newer ones write a dump, but its restore into the older server fails. If the host has another version, run `pg_dump`, `pg_restore` and `createdb` from the `postgres` image of that version.
+
+```bash
+sql() { psql "${DATABASE_URL:?DATABASE_URL is not set}" -X -At -v ON_ERROR_STOP=1; }
+sql <<< "SELECT inet_server_addr(), inet_server_port(), current_database(), current_schema()"
+```
+
+Stop the server, then back up from the checkout of the running release:
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  backup=$(cd .. && pwd)/razzoozle-backup-$(date +%Y%m%d_%H%M%S)
+  server=$(sql <<< "SELECT current_setting('server_version_num')::int / 10000")
+  [[ $(pg_dump --version) == *") $server."* ]] || { echo "pg_dump $server is required"; exit 1; }
+  mkdir "$backup"
+  pg_dump -Fc --dbname="$DATABASE_URL" --file="$backup/database.dump"
+  pg_restore -f /dev/null "$backup/database.dump"
+  tar -C "${CONFIG_PATH:?CONFIG_PATH is not set}" -cf "$backup/config.tar" .
+  check_ledger
+  echo "Backup complete, ledger checked: $backup"
+)
+```
+
+- **Update:** run `razzoozle-server migrate` with the new binary, start the new server and require `/readyz` with `"db":"connected"` and the new `build_sha`.
+- **Going back:** check out the previous release and run `check_ledger`. Start the previous binary only if it matches.
+- **From Release 9 to 8.x:** the target, effect and checks [above](#from-release-9-back-to-8x) apply.
+- **Restore:** into a new database and a new folder. Afterwards set `DATABASE_URL` and `CONFIG_PATH` to both, run `check_ledger` on the release of the backup and start its binary.
+
+```bash
+(
+  set -euo pipefail
+  backup=<backup-folder>
+  new_url='postgresql://<user>:<password>@<host>:5432/razzoozle_restored'
+  new_config=<new-config-folder>
+
+  createdb --maintenance-db="$DATABASE_URL" razzoozle_restored
+  pg_restore --single-transaction --dbname="$new_url" "$backup/database.dump"
+  mkdir "$new_config"
+  tar -C "$new_config" -xpf "$backup/config.tar"
+  echo "Restored into razzoozle_restored and $new_config"
+)
+```
+
+The server needs [write access](self-hosting.md#ownership-of-mounted-folders) to the new folder. A second try after an error needs another database name and folder.
 
 ---
 
-## Pre-Sqlx Baseline (Production Databases)
+## Migration Failure
 
-### Scenario
+`docker compose up` reports that `migrate` did not complete, and `app` stays stopped. Read the reason:
 
-Legacy production databases applied migrations via the **bash script** (`scripts/migrate-apply.sh`) and therefore have **NO `_sqlx_migrations` ledger table**. This is called "pre-sqlx" state.
+```bash
+docker compose logs --no-log-prefix migrate
+```
+
+- `already exists` or `duplicate key value`: something was applied that the ledger does not name. See the [baseline](#pre-sqlx-baseline-initialization-for-existing-databases).
+- `was previously applied but has been modified` or `is missing in the resolved migrations`: the database belongs to another release than the image.
+- `permission denied`: the database user may not create tables or extensions.
+
+The failed file was rolled back, files before it in the same run stay applied and recorded. Run `check_ledger` on the new release to see what is missing. Fix the cause and repeat `docker compose up -d --no-build`, or [go back](#going-back).
+
+---
+
+## Ledger and Readiness
 
 ### Empty Database vs. Pre-Sqlx
 
 A database without `_sqlx_migrations` is `PreSqlx` only when `has_verified_legacy_baseline` in `rust/server/src/migrate.rs` finds every required object below. `/readyz` does not audit the whole schema. HTTP 503 (`Uninitialized`) means the ledger is missing **and at least one of these objects is absent**:
 
-- tables: `games_config`, `quizzes`, `users`, `sessions`, `classes`, `students`, `class_students`, `solo_sessions`, `assignments`, `organizations`, `organization_memberships`, `class_memberships`, `catalog_add_requests`
-- columns from migrations 023–027: `games_config.experience_modes_enabled`, `games_config.flower_battle_target_level`, `games_config.flower_battle_powerups_enabled`, `games_config.flower_battle_acid_rain_enabled`, `games_config.flower_battle_powerup_threshold`, `quizzes.organization_id`, `users.organization_id`, `classes.organization_id`, `quizzes.visibility`, `solo_sessions.id`, `solo_sessions.token_hash`, `solo_sessions.consumed_at`
+- tables: `games_config`, `quizzes`, `users`, `sessions`, `classes`, `students`, `class_students`, `solo_sessions`, `assignments`, `organizations`, `organization_memberships`, `class_memberships`, `catalog_add_requests`, `assignment_attempts`, `assignment_access`
+- columns from migrations 023–030: `games_config.experience_modes_enabled`, `games_config.flower_battle_target_level`, `games_config.flower_battle_powerups_enabled`, `games_config.flower_battle_acid_rain_enabled`, `games_config.flower_battle_powerup_threshold`, `quizzes.organization_id`, `users.organization_id`, `classes.organization_id`, `quizzes.visibility`, `solo_sessions.id`, `solo_sessions.token_hash`, `solo_sessions.consumed_at`, `assignments.show_solutions`
 - unique constraint `solo_sessions_token_hash_key` on `solo_sessions`
 
 If every listed object is present, `/readyz` returns HTTP 200 even when some other object is missing. `game_results` is not in the list, so a database without that table still passes this check.
@@ -111,226 +348,17 @@ The readiness probe compares the ledger with the versions and checksums embedded
 
 ---
 
-## Backup Before Migration
+## Upgrade from the original migration 025
 
-**Always back up the database that `migrate` will change.** A dump of a different database with the same name, for example a local PostgreSQL on `localhost`, also succeeds and leaves the real target without a backup. Use the commands for your deployment. Continue only after they print `Backup verified`.
+The original `025_organizations.sql` from `origin/main` attempted to insert `students.id` into a column referencing `users.id`. It could succeed on empty databases or when every student ID involved matched a user ID. Those matches could grant unrelated users a membership or leave a class owner with the student role. On a foreign-key error SQLx rolled back 025, leaving the ledger at 024.
 
-### Docker Compose
+After checking the ledger and backing up the database, run `razzoozle-server migrate` with the new binary:
 
-[docker-compose.yaml](../../docker-compose.yaml) publishes no PostgreSQL port, and its role and database are both `razzoozle`. Run the backup inside the `db` service, from the repository root. Start only `db`: a plain `docker compose up` also runs `migrate`.
+- **At 024**: The binary applies the corrected 025, preserving the roster in `class_students`, then applies the remaining migrations.
+- **At 025, 026 or 027 with the original checksum**: The binary checks migrations 001–024 and proceeds under the SQLx advisory lock. Migration 028 verifies the organization and membership foreign keys and adds the organization foreign keys the original 025 could skip when another schema used the same constraint names. It removes student-role memberships created by the original SQLx transaction and restores the teacher role for matching class owners. SQLx uses the same transaction timestamp for those inserts and the 025 ledger entry. Migration 028 records the corrected 025 checksum in the same transaction as the repair.
+- **With an unknown checksum, or if schema verification fails**: Investigate the ledger or schema reported by `migrate` before retrying. A failed 028 rolls back its changes to the memberships, schema and 025 checksum. Migration 027 may already have committed.
 
-```bash
-docker compose stop app
-docker compose up -d --wait db
-
-dump="razzoozle_$(date +%Y%m%d_%H%M%S).dump"
-docker compose exec -T db pg_dump -U razzoozle -d razzoozle -Fc > "$dump" \
-  && docker compose exec -T db pg_restore -f /dev/null < "$dump" \
-  && echo "Backup verified: $dump" \
-  || { echo "Backup failed, do not migrate"; false; }
-```
-
-### Standalone
-
-Stop the server first. Run the backup in the shell that will run `migrate`, so both use the same `DATABASE_URL`. The PostgreSQL client tools must not be older than the database server.
-
-```bash
-dump="razzoozle_$(date +%Y%m%d_%H%M%S).dump"
-pg_dump -Fc --dbname="${DATABASE_URL:?DATABASE_URL is not set}" --file="$dump" \
-  && pg_restore -f /dev/null "$dump" \
-  && echo "Backup verified: $dump" \
-  || { echo "Backup failed, do not migrate"; false; }
-```
-
-`pg_restore -f /dev/null` reads the whole archive and fails on a damaged or truncated file. It restores nothing.
-
-**Best practices**:
-- Store backups in a safe location (replicated storage, offsite)
-- Test restore procedures periodically
-- Include backup timestamp in filename
-
----
-
-## Apply Migrations (Standard Procedure)
-
-### Docker Deployment
-
-The Docker image (`rust/Dockerfile`) defaults to serving HTTP/WebSocket traffic (`CMD ["/usr/local/bin/razzoozle-server"]`); `main.rs` separates `serve` and `migrate`, so starting the container without running `migrate` first leaves pending migrations unapplied and causes `/readyz` to fail with HTTP 503. The container `HEALTHCHECK` probes `/livez` and stays green.
-
-Gate release and traffic on `/readyz` returning HTTP 200 with `"db":"connected"`. Without a database pool the endpoint also returns HTTP 200; [`REQUIRE_DATABASE=1`](configuration.md#require_database) on the `app` service stops the server instead.
-
-The Docker command below starts the migrate job on a fresh database. Before migrating any existing database, [back it up](#backup-before-migration) and complete the [baseline and ledger checks](#pre-sqlx-baseline-initialization-for-existing-databases). A missing row for migration 014 can cause the migrator to restore an old class membership even when `_sqlx_migrations` exists.
-
-In [docker-compose.yaml](../../docker-compose.yaml), `app` starts after the `migrate` service completes successfully. The `app` healthcheck runs `razzoozle-server healthcheck`, which probes `/livez`. Check readiness through `/readyz`.
-```bash
-docker compose up -d
-```
-
-### Standalone / Local Testing
-
-The standalone `razzoozle-server migrate` command reads `DATABASE_URL` from its environment. Use an empty database or back up the existing database and verify the ledger first. For a containerized deployment, use [docker-compose.yaml](../../docker-compose.yaml).
-
-### Verification
-
-After migrations complete, verify the ledger table:
-
-```bash
-# Connect to the database and count successful migrations, as /readyz does
-psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true;"
-# Expected output: 29
-
-# View all applied migrations with timestamps
-psql $DATABASE_URL -c "SELECT installed_on, version, description, success FROM _sqlx_migrations ORDER BY installed_on;"
-```
-
-### Idempotency
-
-Before each run on an existing database, verify that the ledger records every already-applied migration with `success = true` and the checksum from the target binary's revision. The migrator skips recorded versions with matching checksums. For the original 025 checksum, follow the [025 upgrade procedure](#upgrade-from-the-original-migration-025).
-
----
-
-## Migration Failure
-
-If the migration process fails:
-
-### 1. Check Error Logs
-
-Inspect the stderr captured from the failed migration job. For a Docker job, use its logs.
-
-```bash
-docker logs <container-id> | grep -i "migrate"
-```
-
-**Common errors**:
-- `duplicate key value violates unique constraint` — constraint already exists
-- `column ... already exists` — prior partial migration applied
-- `permission denied` — insufficient database user permissions
-
-### 2. Restore from Backup
-
-Restore the pre-migration backup into a newly created, empty recovery database. Use one transaction so an interrupted or failed restore cannot leave a partial state.
-
-With Docker Compose:
-
-```bash
-docker compose stop app
-docker compose exec -T db createdb -U razzoozle razzoozle_recovery
-docker compose exec -T db pg_restore --single-transaction \
-  -U razzoozle -d razzoozle_recovery < razzoozle_YYYYMMDD_HHMMSS.dump
-```
-
-Standalone, with a role that may create databases:
-
-```bash
-createdb --maintenance-db="${DATABASE_URL:?DATABASE_URL is not set}" razzoozle_recovery
-RECOVERY_DATABASE_URL='postgresql://<user>:<password>@<host>:5432/razzoozle_recovery'
-pg_restore --single-transaction --dbname="$RECOVERY_DATABASE_URL" razzoozle_YYYYMMDD_HHMMSS.dump
-```
-
-The `_sqlx_migrations` ledger will also be restored to its backup state. Point `DATABASE_URL` at the recovery database before verifying the restored ledger and retrying. With Docker Compose, change it in both `.secrets/database_url` and `.env`, and check the ledger before `docker compose up`, which runs `migrate`:
-
-```bash
-docker compose exec -T db psql -U razzoozle -d razzoozle_recovery \
-  -c "SELECT version, success FROM _sqlx_migrations ORDER BY version;"
-```
-
-### 3. Investigate Root Cause
-
-Before retrying:
-- Check if the database schema has been manually modified outside of migrations
-- Verify that no migrations were partially applied by a previous failed run
-- Verify that every already-applied version has a successful ledger row with the correct checksum. Follow [Pre-Sqlx Baseline Initialization](#pre-sqlx-baseline-initialization-for-existing-databases) if the ledger is missing or partial
-- Confirm database permissions are correct for the server user
-- Check the specific migration SQL in `db/migrations/` to understand what was attempted
-
-### 4. Retry Migrations
-
-Once the root cause is addressed and the ledger check has passed on the database you will migrate:
-
-```bash
-# Run migrations again only after verifying the ledger on the restored database
-razzoozle-server migrate
-```
-
-If the error persists, **contact the maintainers** with:
-- Specific error message from logs
-- Database version (`SELECT version();`)
-- Steps to reproduce
-
----
-
-## Rollback (Recovery to Prior State)
-
-SQLx migrations are **forward-only** — there are no "down" migrations to undo individual migration steps.
-
-### From Release 9 Back to 8.x
-
-Release 8.x is not ready while the ledger names migration 030. `db/rollback/030_down.sql` removes it and **deletes all assignments with their attempts**. Free solo results, classes, students and quizzes stay.
-
-1. Back up the database and download the CSV files of assignments that are still needed.
-2. Stop Release 9.
-3. Run `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/rollback/030_down.sql`.
-4. Start the 8.x image and check that `/readyz` answers 200.
-
-Rehearsed on 26 December 2026 with a copy of the test data: the schema matches the one before migration 030, and Release 8.3 passes its game and editor tests on it.
-
-### To Rollback to a Previous Database State
-
-Follow [Restore from Backup](#2-restore-from-backup) to recover the schema and ledger together. Verify the restored ledger against the already-applied versions before reapplying pending migrations.
-
-**Critical**: Always create backups BEFORE any production migration. This is your only rollback option.
-
----
-
-## Testing Migrations Locally
-
-To verify migrations work in your development environment:
-
-### Setup Local PostgreSQL
-
-```bash
-# Start a temporary PostgreSQL container (matches docker-compose.yaml / rust/gate.sh)
-docker run -d \
-  --name razzoozle-db \
-  -e POSTGRES_PASSWORD=postgres \
-  -e POSTGRES_DB=razzoozle \
-  -p 127.0.0.1:5432:5432 \
-  postgres:16.4-alpine
-```
-
-### Run Migrations from Source
-
-```bash
-# Set DATABASE_URL to local database
-export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/razzoozle
-
-# Run migrations from the repository root
-cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
-
-# Verify
-psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true;"
-# Expected: 29
-
-# View detailed migration history
-psql $DATABASE_URL << EOF
-SELECT
-  installed_on,
-  version,
-  description,
-  success,
-  execution_time / 1000000000.0 as execution_time_seconds
-FROM _sqlx_migrations
-ORDER BY installed_on;
-EOF
-```
-
-### Cleanup
-
-```bash
-# Stop and remove the test container
-docker stop razzoozle-db
-docker rm razzoozle-db
-```
+The original 025 checksum is `e597226cdd65c8c9798dd133e90171386018534770b5a9c1939d5acbc62b45af81ab6feb9f5ca8710dc34df0f8247292`. Preserve the original SQLx `installed_on` timestamp and checksum until the repair completes. Migration 028 aborts if `_legacy_default` is missing or its `created_at` does not match `installed_on`. This can happen when the Bash script applied 025 and a ledger row was added later. Reconcile that history and the affected memberships before applying a baseline.
 
 ---
 
@@ -391,11 +419,25 @@ An empty database has no applied migrations. Skip the baseline and run `razzoozl
 
 ---
 
+## Testing Migrations Locally
+
+Use a disposable PostgreSQL. Docker chooses the port.
+
+```bash
+docker run -d --name razzoozle-migrate-test -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=razzoozle -p 127.0.0.1::5432 postgres:16.4-alpine
+export DATABASE_URL="postgresql://postgres:postgres@$(docker port razzoozle-migrate-test 5432)/razzoozle"
+until docker exec razzoozle-migrate-test pg_isready -h 127.0.0.1 -q; do sleep 1; done
+cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
+psql "$DATABASE_URL" -c "SELECT version, description, success FROM _sqlx_migrations ORDER BY version"
+```
+
+Remove the container and its data with `docker rm -f -v razzoozle-migrate-test` and run `unset DATABASE_URL`.
+
+---
+
 ## References
 
-- **ADR 006**: `docs/adr/006-embedded-migration-architecture.md` — Detailed rationale for embedded vs. bash migrations
-- **Migration Source**: `db/migrations/` — All 30 SQL migration files
-- **Migration Runner**: `rust/server/src/migrate.rs` — Embedded migrator implementation, pre-sqlx detection, ledger semantics
-- **Deprecated Script**: `scripts/migrate-apply.sh` — Legacy bash-based migrator kept for reference
-- **PostgreSQL Backup**: [pg_dump documentation](https://www.postgresql.org/docs/current/app-pgdump.html)
-- **PostgreSQL Restore**: [pg_restore documentation](https://www.postgresql.org/docs/current/app-pgrestore.html)
+- [ADR 006](../adr/006-embedded-migration-architecture.md): embedded migrator
+- `rust/server/src/migrate.rs`: migrator, ledger check and `/readyz` rules
+- [Rehearsal of update, going back and restore for 9.3](../releases/rollback-rehearsal-9.3.md)
+- PostgreSQL: [pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html), [pg_restore](https://www.postgresql.org/docs/current/app-pgrestore.html)

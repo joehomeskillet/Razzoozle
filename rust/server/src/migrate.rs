@@ -170,17 +170,20 @@ async fn run_migrations(conn: &mut PgConnection) -> Result<(), MigrateError> {
 
 /// Execute pending database migrations.
 ///
-/// - Requires DATABASE_URL environment variable
+/// - Requires DATABASE_URL or DATABASE_URL_FILE, resolved like in `serve`
 /// - Runs migrations from db/migrations/ in order
 /// - Records applied migrations in _sqlx_migrations table
 /// - Returns 0 on success (or no migrations to run)
 /// - Returns non-zero on any error
 pub async fn execute_migrate() -> i32 {
-    // Read DATABASE_URL from environment (required for migrations)
-    let database_url = match std::env::var("DATABASE_URL") {
-        Ok(url) => url,
-        Err(_) => {
+    let database_url = match crate::config::resolve_secret("DATABASE_URL") {
+        Ok(Some(url)) => url,
+        Ok(None) => {
             eprintln!("migrate: DATABASE_URL not set");
+            return 1;
+        }
+        Err(e) => {
+            eprintln!("migrate: {}", e);
             return 1;
         }
     };
