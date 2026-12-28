@@ -65,11 +65,13 @@ const stageQuestionLength = (question: string) =>
  */
 export const stageQuestionSize = (question: string, hasMedia = false) => {
   const length = stageQuestionLength(question)
-  if (length > 450) return "lg:[&>h2]:text-stage-label"
-  if (length > 300) return "lg:[&>h2]:text-[clamp(1.5rem,3.2vh,3.5rem)]"
-  if (length > 180) return "lg:[&>h2]:text-[clamp(2rem,4.2vh,4.5rem)]"
+  if (length > 450) return "md:[&>h2]:text-stage-label"
+  // Nine short lines need a little less on a low projector.
+  if (length > 400) return "md:[&>h2]:text-[clamp(min(1.5rem,3.55vh),3.2vh,3.5rem)]"
+  if (length > 300) return "md:[&>h2]:text-[clamp(1.5rem,3.2vh,3.5rem)]"
+  if (length > 180) return "md:[&>h2]:text-[clamp(2rem,4.2vh,4.5rem)]"
 
-  return hasMedia || length > 100 ? "lg:[&>h2]:text-[clamp(2rem,4.8vh,5rem)]" : ""
+  return hasMedia || length > 100 ? "md:[&>h2]:text-[clamp(2rem,4.8vh,5rem)]" : ""
 }
 
 /** Message under a field, with an AlertTriangle so that colour is not the only sign. */

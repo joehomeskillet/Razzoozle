@@ -206,8 +206,9 @@ export function QuestionStage({
               : clsx(
                   `${reservedLines} overflow-y-auto [&>*]:shrink-0 [&>h2]:my-auto
                    [@media(height<40rem)]:min-h-min [@media(height<40rem)]:overflow-visible`,
-                  // On a phone the whole stage scrolls, with a hint. A cap would end the question unnoticed.
-                  audience !== "player" &&
+                  // On a phone the whole stage scrolls, with a hint. A cap would end the question
+                  // unnoticed there, and on the beamer nobody could scroll to the rest.
+                  audience === "presenter" &&
                     `[@media(height<40rem)]:[&>h2]:max-h-[7em]
                      supports-[height:1lh]:[@media(height<40rem)]:[&>h2]:max-h-[5lh] [@media(height<40rem)]:[&>h2]:overflow-y-auto`,
                 ),
@@ -266,6 +267,7 @@ export function QuestionStage({
       <div className={clsx(
         fitContent ? "flex flex-col gap-(--game-space-3)" : "space-y-(--game-space-5)",
         fitContent && (media ? "shrink-0" : "min-h-0"),
+        audience === "display" && fitContent && "[@media(height<40rem)]:-mt-(--game-space-2)",
         sharedRow && "max-sm:contents",
         lowSharedRow && "[@media(height<40rem)]:contents [@media(height<40rem)]:space-y-0",
         compactNoMedia && "max-sm:[@media(height<42rem)]:contents",
