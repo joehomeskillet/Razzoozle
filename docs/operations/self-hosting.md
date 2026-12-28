@@ -27,7 +27,7 @@ The Docker Compose stack (hardened per WP DCK-09) includes:
 Clone the example secrets and edit them:
 
 ```bash
-# From the repo root (source/)
+# From the repo root
 mkdir -p .secrets
 
 cp secrets.example/database_url.example .secrets/database_url
@@ -91,12 +91,7 @@ This will:
 4. Run schema migrations
 5. Start the application server
 
-Watch for the health check to pass:
-
-```
-razzoozle-dck09-app | (healthy)
-razzoozle-dck09-db | (healthy)
-```
+Check that `docker compose ps` reports `app` and `db` as `healthy`.
 
 ### 4. Verify Deployment
 
@@ -141,7 +136,7 @@ The server creates the admin on startup only when the users table is empty and b
 
 Back up PostgreSQL to preserve quizzes created in the manager. At startup, the server reads `/config/quizz/*.json` only if its database read returns no quizzes, including when the database is empty or unavailable to the quiz loader. Keep a separate backup of the `dck09_config` volume for file assets and recovery state.
 
-The server attempts to write recovery checkpoints every 5 seconds and on graceful shutdown (`SIGINT`/`SIGTERM`) to `/config/state/registry-rust.json` (`SNAPSHOT_VERSION = 17`). `/config/state/solo-wire-key` preserves stable solo sequencing item IDs. After a hard stop, changes since the last successful checkpoint may be lost. If the snapshot is missing, unreadable, corrupt, or incompatible, no games are restored from it.
+The server attempts to write recovery checkpoints every 5 seconds and on graceful shutdown (`SIGINT`/`SIGTERM`) to `/config/state/registry-rust.json` (`SNAPSHOT_VERSION = 18`). `/config/state/solo-wire-key` preserves stable solo sequencing item IDs. After a hard stop, changes since the last successful checkpoint may be lost. If the snapshot is missing, unreadable, corrupt, or incompatible, no games are restored from it.
 
 ### Theme and Styling
 
@@ -248,14 +243,36 @@ The database is **never** exposed to the host network.
 | dck09_pgdata | /var/lib/postgresql/data | Database tables and indices |
 | dck09_config | /config | Quiz files, themes, media (writable) |
 
+### Ownership of mounted folders
+
+The server writes to `/config` as UID `10001`, GID `999`. A new named volume takes this ownership from the image. A host folder mounted at `/config` (bind mount or `docker run -v`) keeps its own ownership, so make it writable for that user before the start, for example with `sudo chown -R 10001:999 /path/to/config`. Files restored into the volume need the same owner.
+
+## Liveness and readiness
+
+| Endpoint | Answers | HTTP 503 when | Use for |
+|----------|---------|---------------|---------|
+| `/livez` | the process serves HTTP | never for database problems | container `HEALTHCHECK` and restarts |
+| `/readyz` | database reachable and migration ledger valid | database down, migrations pending, or the ledger names a version this server does not embed | releasing a new version and routing traffic |
+
+Without a configured database `/readyz` also returns HTTP 200, therefore require `"db":"connected"` as well.
+
+## Updating and going back
+
+1. Wait until no game is running.
+2. Keep the current image under its own tag, for example `docker tag razzoozle-app:dck09-hardened razzoozle-app:previous`.
+3. [Back up the database](migrations.md#backup-before-migration) and the `config` volume.
+4. Build and start the new version, then require `/readyz` as above.
+
+To go back, set `RAZZOOZLE_IMAGE` to the previous tag and run `docker compose up -d --no-build`. That only works while the new version added no migration: an older server answers `/readyz` with HTTP 503 as soon as the ledger names a migration it does not embed. In that case restore the [backup](migrations.md#2-restore-from-backup), or follow the documented [way back from Release 9 to 8.x](migrations.md#from-release-9-back-to-8x). An older server also ignores a recovery snapshot written in a newer format, so running games are not restored by it.
+
 ## Security Notes
 
-- Containers run as non-root user (`uid 10001`, `gid 999`)
+- `app` and `migrate` run as `uid 10001`, `gid 999`; PostgreSQL drops to its own `postgres` user after initialization
 - Runtime stage uses `gcr.io/distroless/cc-debian13` pinned by immutable OCI digest (no shell, no package manager, includes `glibc`, `libgcc_s`, `ca-certificates`, `tzdata`)
 - Root filesystem is read-only; only `/tmp` and writable volumes are writable
 - All capabilities are dropped; postgres retains only `CHOWN`, `DAC_OVERRIDE`, `SETUID`, `SETGID`
 - Database listens only on internal network (`no ports:` directive)
-- Secrets are passed via Docker Compose secrets (not environment variables)
+- Secrets are passed via Docker Compose secrets, except `DATABASE_URL` for the `migrate` job (read from `.env`)
 - Each deployment uses isolated network and volume names
 
 ### Updating the Distroless Base Image Digest

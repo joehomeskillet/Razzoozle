@@ -45,7 +45,7 @@ The database schema consists of **30 sequential migrations** (`001` through `030
 **Verify locally**:
 ```bash
 ls db/migrations/ | wc -l
-# Expected output: 29
+# Expected output: 30
 ```
 
 ### Apply path for pending migrations
@@ -76,8 +76,8 @@ Legacy production databases applied migrations via the **bash script** (`scripts
 
 A database without `_sqlx_migrations` is `PreSqlx` only when `has_verified_legacy_baseline` in `rust/server/src/migrate.rs` finds every required object below. `/readyz` does not audit the whole schema. HTTP 503 (`Uninitialized`) means the ledger is missing **and at least one of these objects is absent**:
 
-- tables: `games_config`, `quizzes`, `users`, `sessions`, `classes`, `students`, `class_students`, `solo_sessions`, `assignments`, `organizations`, `organization_memberships`, `class_memberships`, `catalog_add_requests`
-- columns from migrations 023–027: `games_config.experience_modes_enabled`, `games_config.flower_battle_target_level`, `games_config.flower_battle_powerups_enabled`, `games_config.flower_battle_acid_rain_enabled`, `games_config.flower_battle_powerup_threshold`, `quizzes.organization_id`, `users.organization_id`, `classes.organization_id`, `quizzes.visibility`, `solo_sessions.id`, `solo_sessions.token_hash`, `solo_sessions.consumed_at`
+- tables: `games_config`, `quizzes`, `users`, `sessions`, `classes`, `students`, `class_students`, `solo_sessions`, `assignments`, `organizations`, `organization_memberships`, `class_memberships`, `catalog_add_requests`, `assignment_attempts`, `assignment_access`
+- columns from migrations 023–030: `games_config.experience_modes_enabled`, `games_config.flower_battle_target_level`, `games_config.flower_battle_powerups_enabled`, `games_config.flower_battle_acid_rain_enabled`, `games_config.flower_battle_powerup_threshold`, `quizzes.organization_id`, `users.organization_id`, `classes.organization_id`, `quizzes.visibility`, `solo_sessions.id`, `solo_sessions.token_hash`, `solo_sessions.consumed_at`, `assignments.show_solutions`
 - unique constraint `solo_sessions_token_hash_key` on `solo_sessions`
 
 If every listed object is present, `/readyz` returns HTTP 200 even when some other object is missing. `game_results` is not in the list, so a database without that table still passes this check.
@@ -177,7 +177,7 @@ After migrations complete, verify the ledger table:
 ```bash
 # Connect to the database and count successful migrations, as /readyz does
 psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true;"
-# Expected output: 29
+# Expected output: 30
 
 # View all applied migrations with timestamps
 psql $DATABASE_URL -c "SELECT installed_on, version, description, success FROM _sqlx_migrations ORDER BY installed_on;"
@@ -309,7 +309,7 @@ cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
 
 # Verify
 psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true;"
-# Expected: 29
+# Expected: 30
 
 # View detailed migration history
 psql $DATABASE_URL << EOF

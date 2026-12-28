@@ -344,6 +344,10 @@ COMFYUI_URL=https://comfyui.internal.example.com
 
 ---
 
+The repository ships `docker/comfy-workflow.json` and `docker/comfy-img2img-workflow.json`, which [docker-compose.yaml](../../docker-compose.yaml) mounts at `/workflows`. Their names differ from the two defaults above, so `COMFYUI_WORKFLOW` and `COMFYUI_IMG2IMG_WORKFLOW` must name the files you want to use.
+
+---
+
 ## See Also
 
 - `.env.example` — Template with all variables and example values

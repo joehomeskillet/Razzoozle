@@ -4,17 +4,17 @@ This guide covers setting up Razzoozle for local development and running the ver
 
 ## Prerequisites
 
-- **Rust** — Latest stable version (uses `rust:1-bookworm` in Docker)
+- **Rust** — the version pinned in `rust/rust-toolchain.toml`
 - **pnpm** — Version 11.5.1 (specified in `package.json`)
-- **Node.js** — Version 20+ (from devDependencies)
-- **PostgreSQL** — Version 14+ (required for database migrations)
+- **Node.js** — Version 22.13 or later (required by pnpm 11.5.1; the Docker build uses 25)
+- **PostgreSQL** — Version 16 (Compose and `rust/gate.sh` use `postgres:16.4-alpine`)
 - **Docker** — Optional (for containerized deployment)
 
 ## Clone and Install
 
 ```bash
 git clone https://github.com/joehomeskillet/Razzoozle.git
-cd Razzoozle/source/
+cd Razzoozle
 pnpm install
 ```
 
@@ -36,24 +36,22 @@ cp .env.example .env
 DATABASE_URL=postgresql://change-me:change-me@localhost:5432/razzoozle
 ```
 
-Migrations are applied automatically when the server starts via the embedded SQLx migrator (see `docs/operations/migrations.md` for details).
+The server does not run migrations on startup. Apply them with the `migrate` command below.
 
 ## Running the Development Server
 
-Start both the frontend (Vite) and backend (Socket.io + Rust server) in parallel:
+Run the backend and the frontend in two terminals from the repository root. Neither `serve` nor `migrate` reads `.env` itself, so [export the values](../operations/configuration.md) in the shell first, including `BOOTSTRAP_ADMIN_USER` and `BOOTSTRAP_ADMIN_PASSWORD` for a new database.
 
 ```bash
-pnpm dev
+# Terminal 1: Rust server on http://localhost:3020
+cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
+CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
+
+# Terminal 2: Vite dev server on http://localhost:3000
+pnpm --filter @razzoozle/web run dev
 ```
 
-This launches:
-- **Frontend**: http://localhost:5173 (Vite dev server, hot module reloading)
-- **Backend**: http://localhost:3020 (Rust game server, Socket.io)
-
-To run only the frontend:
-```bash
-pnpm dev:web
-```
+Vite proxies `/api`, `/socket.io` and `/_rust` to `localhost:3020`. `pnpm dev` does not start the Rust server.
 
 ## Environment Configuration
 
@@ -61,12 +59,12 @@ The `.env.example` file in the repository root documents all supported environme
 
 ### Secret Management
 
-Variables marked with `*_FILE` support reading values from files instead of environment variables:
+Variables documented with a `*_FILE` variant support reading values from files instead of environment variables:
 
 ```bash
-# Instead of: MANAGER_PASSWORD=mysecret
-# Use: MANAGER_PASSWORD_FILE=/path/to/secret/file
-MANAGER_PASSWORD_FILE=/run/secrets/manager_password
+# Instead of: BOOTSTRAP_ADMIN_PASSWORD=<password>
+# Use:
+BOOTSTRAP_ADMIN_PASSWORD_FILE=/run/secrets/bootstrap_admin_password
 ```
 
 The trailing newline of the file (if present) is automatically removed. **If both `VARIABLE` and `VARIABLE_FILE` are set, an error is returned** — this is a fail-safe mechanism. Reference implementation: `rust/server/src/config/config_secret.rs`.
@@ -126,14 +124,7 @@ This runs `tokens:gate`, `types` (TypeScript check), `oxlint`, and `test` in seq
 
 ### Port Already in Use
 
-If port 3020 (backend) or 5173 (frontend) is already in use:
-
-```bash
-# Set an alternative port via environment variable
-PORT=3021 pnpm dev
-```
-
-Frontend port is controlled by Vite config (can be customized in `packages/web/vite.config.ts`).
+If port 3020 (backend) or 3000 (frontend) is already in use, change it. `PORT` sets the backend port; the Vite port and the proxy target are in `packages/web/vite.config.ts`, so change the proxy target together with `PORT`.
 
 ### Database Connection Refused
 
@@ -150,7 +141,7 @@ docker run -d \
   -e POSTGRES_PASSWORD=postgres \
   -e POSTGRES_DB=razzoozle \
   -p 5432:5432 \
-  postgres:14-alpine
+  postgres:16.4-alpine
 ```
 
 ### pnpm install Fails
@@ -158,8 +149,8 @@ docker run -d \
 Clear the pnpm cache and reinstall:
 
 ```bash
-rm pnpm-lock.yaml
-pnpm install
+pnpm store prune
+pnpm install --frozen-lockfile
 ```
 
 ### Rust Build Errors
@@ -169,8 +160,8 @@ Clean the Rust build cache and recompile:
 ```bash
 cd rust/
 cargo clean
+cargo build -p razzoozle-server
 cd ../
-pnpm dev
 ```
 
 Or use the gate directly:
@@ -182,10 +173,10 @@ bash rust/gate.sh
 
 If the database migration fails on startup, check `docs/operations/migrations.md` for recovery procedures. Common issues:
 
-- **Missing `_sqlx_migrations` table in pre-sqlx database**: This is expected for databases migrated via bash. The Rust migrator will create it on first run.
+- **Missing `_sqlx_migrations` table in pre-sqlx database**: Do not run `migrate` yet. It would apply every file again. Follow the baseline steps in the migration guide first.
 - **Incomplete migrations**: Run migrations explicitly:
   ```bash
-  cargo run --bin razzoozle-server -- migrate
+  cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
   ```
 
 ## Additional Resources

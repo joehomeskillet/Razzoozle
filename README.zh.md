@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![6944 项测试通过](https://img.shields.io/badge/tests-6944%20passed-3DBFA0)
+![7269 项测试通过](https://img.shields.io/badge/tests-7269%20passed-3DBFA0)
 
 **[▶ 在线演示](https://rust.razzoozle.xyz)** · **[🌐 展示](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 文档](docs/)** · **[报告问题](https://github.com/joehomeskillet/Razzoozle/issues)** · *衍生自 [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -75,7 +75,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 | 🥇 | **游戏结束奖项回顾** —— 动画超级形容词序列（最快的手指、最大的爬升者、最长连胜、王者归来…），展示每个获胜者的头像和名字，自动播放。 |
 | 👥 | **游戏与团队模式** —— 经典演示测验加 3 种视觉体验模式（`pyramidClimb`、`deepSeaEscape`、`flowerBattle`），红 / 蓝 / 绿 / 黄团队模式（`self` 或 `auto` 分配与平衡）、计分模式（`speed` vs `accuracy`）、结束画面（`full`/`top3`/`private`）和低延迟模式（`lowLatencyMode`）。 |
 | 📱 | **单人、练习与学习** —— 可通过 `/quizz/:id/solo`（含得分历史）或 `/quizz/:id/practice` 独自作答。学习模式（`/quizz/:id/study`）直接显示答案，单人模式在答错后显示答案。测验所有者和管理员随时可以查看。知道测验 ID 的人无需登录即可查看 `public`、`link` 和 `org` 测验的答案，但计分作业尚未结束或现场游戏正在进行时（包括等候室阶段）暂时无法查看。公开列表只显示 `public` 测验。 |
-| 🏫 | **学校班级模式** —— 可选的教师模式：创建班级、管理学生名单（添加学生、在班级间移动、删除），为每个学生分配 4 字符表情 PIN，并为整个班级分配测验，支持截止日期、尝试次数限制和隐私优先的匿名结果追踪。 |
+| 🏫 | **学校班级模式** —— 可选的教师模式：创建班级、管理学生名单（添加学生、在班级间移动、删除），为每个学生分配 4 字符表情 PIN，并为整个班级分配测验，可通过链接或二维码分发，支持截止日期、尝试次数限制，并在截止后显示答案。孩子可以换设备继续作答。老师能看到谁已提交、每一次尝试和每道题的正确率，并可下载 CSV 文件。 |
 | ✍️ | **十七种题型** —— `choice`、`boolean`、`slider`、`multiple-select`、`type-answer`、`sentence-builder`、`mathematik`、`wortarten`、`sequencing`、`fill-blank`、`matching`、`drop-pin` 以及 5 种不计分题型（`poll`、`word-cloud`、`brainstorm`、`confidence`、`micro-lesson`），保留经典的彩色答题方块。 |
 | 📳 | **移动振动反馈** —— 在玩家手机上为倒计时和答题提供可选振动反馈，尊重减少动态效果偏好。 |
 | 🔗 | **可分享结果** —— 丰富的结果链接预览（Open Graph unfurl）、结果页面（带有"自己玩 / 主持自己的"号召性用语）和可下载的获胜者贴纸。 |
@@ -85,7 +85,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 | 📺 | **投影仪展示 + 重启恢复** —— `/display` 和 `/satellite` 投影仪视图、低延迟模式、游戏状态与结果发送队列的自动检查点、重连宽限（`10 s`），以及用于 AI 工具控制的 MCP 服务器。 |
 | 🎛️ | **统一主持人控制台** —— 重新设计的主持人 UI，采用行基系统、多选操作、批量操作和涵盖全部 `17` 个内置管理标签的一致控制。 |
 
-第 8 版共有 **6944 项测试通过**（Web 5172 项、Common 246 项、Rust 工作区默认运行 1526 项）。另有 1503 项布局检查和 143 项端到端测试在 Chromium 中运行。PostgreSQL 集成测试通过 `rust/gate.sh` 单独运行。
+第 9.2 版共有 **7269 项测试通过**（Web 5415 项、Common 311 项、Rust 工作区默认运行 1543 项）。另有 1858 项布局检查和 253 项端到端测试在 Chromium 中运行。PostgreSQL 集成测试通过 `rust/gate.sh` 单独运行。
 
 服务器防护措施包括路径遍历白名单、最多 100 个进行中的游戏和每局 200 名玩家的上限、每个限流键每分钟 1200 次单人请求和每个账户每小时创建 60 场游戏的速率限制、登录与 PIN 限流，以及由服务器签发的主持人令牌。Docker 镜像包含存活检查（`rust/Dockerfile`）。历史负载测试达到 **600 名并发玩家**。
 

@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![6944 pruebas superadas](https://img.shields.io/badge/tests-6944%20passed-3DBFA0)
+![7269 pruebas superadas](https://img.shields.io/badge/tests-7269%20passed-3DBFA0)
 
 **[▶ Demo en vivo](https://rust.razzoozle.xyz)** · **[🌐 Galería](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Documentación](docs/)** · **[Reportar un problema](https://github.com/joehomeskillet/Razzoozle/issues)** · *derivado de [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -75,7 +75,7 @@ Abre `/manager` a través del proxy inverso. El proxy debe reescribir `/_rust/so
 | 🥇 | **Resumen de premios de fin de juego** — una secuencia de superlativos animados (dedo más rápido, mayor escalador, racha más larga, niño regreso…) mostrando avatar y nombre de cada ganador, auto-paced en autoplay. |
 | 👥 | **Modos de juego y equipo** — cuestionario clásico más 3 modos visuales (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), equipos rojo / azul / verde / amarillo (`self` o `auto` + equilibrio), puntuación (`speed` vs `accuracy`), pantallas finales (`full`/`top3`/`private`) y modo de baja latencia (`lowLatencyMode`). |
 | 📱 | **Individual, práctica y estudio** — juega en solitario en `/quizz/:id/solo` (con historial de puntuaciones) o `/quizz/:id/practice`. El modo estudio (`/quizz/:id/study`) muestra las soluciones desde el principio. En solitario aparecen tras un error. Los propietarios y administradores siempre tienen acceso. Cualquier persona con el ID de un cuestionario `public`, `link` u `org` puede ver las soluciones sin iniciar sesión, salvo si hay una tarea con nota abierta o una partida en directo, incluida la sala de espera. La lista pública solo muestra cuestionarios `public`. |
-| 🏫 | **Modo de clase para escuelas** — un modo de maestro opcional: crear clases, gestionar una lista de estudiantes (agregar estudiantes, moverlos entre clases, eliminar), dar a cada estudiante su propio PIN de 4 emojis y asignar un cuestionario a una clase completa con fecha límite, límite de intentos y seguimiento de resultados pseudónimo consciente de privacidad. |
+| 🏫 | **Modo de clase para escuelas** — un modo de maestro opcional: crear clases, gestionar una lista de estudiantes (agregar estudiantes, moverlos entre clases, eliminar), dar a cada estudiante su propio PIN de 4 emojis y asignar un cuestionario a una clase completa con fecha límite, límite de intentos y soluciones tras la fecha límite, mediante enlace o código QR. Los niños pueden continuar en otro dispositivo. El docente ve quién ha entregado, cada intento y el porcentaje de aciertos por pregunta, y puede descargar un archivo CSV. |
 | ✍️ | **Diecisiete tipos de preguntas** — `choice`, `boolean`, `slider`, `multiple-select`, `type-answer`, `sentence-builder`, `mathematik`, `wortarten`, `sequencing`, `fill-blank`, `matching`, `drop-pin` y 5 formatos sin puntuación (`poll`, `word-cloud`, `brainstorm`, `confidence`, `micro-lesson`), además de los azulejos de respuesta de color clásicos. |
 | 📳 | **Háptica móvil** — vibración opcional en los teléfonos de los jugadores para la cuenta atrás y las respuestas, compatible con el movimiento reducido. |
 | 🔗 | **Resultados compartibles** — vistas previas de enlace por resultado ricas (despliegue de Open Graph), página de resultados con llamadas de "juega tú mismo / aloja el tuyo" y calcomanías de ganadores descargables. |
@@ -85,7 +85,7 @@ Abre `/manager` a través del proxy inverso. El proxy debe reescribir `/_rust/so
 | 📺 | **Kiosko de proyector + recuperación tras reinicio** — vistas `/display` y `/satellite`, modo de baja latencia, puntos de control automáticos del estado de juego y de la bandeja de salida de resultados, gracia de reconexión (`10 s`) y servidor MCP para el control con herramientas de IA. |
 | 🎛️ | **Consola unificada del moderador** — una UI del moderador rediseñada con sistema basado en filas, acciones de selección múltiple, operaciones masivas y controles consistentes en todas las `17` pestañas integradas. |
 
-La versión 8 registró **6944 pruebas superadas** (5172 de web, 246 de common y 1526 en la ejecución predeterminada del workspace de Rust). Además, 1503 comprobaciones de diseño y 143 pruebas de extremo a extremo se ejecutan en Chromium. Las pruebas de integración con PostgreSQL se ejecutan por separado con `rust/gate.sh`.
+La versión 9.2 registró **7269 pruebas superadas** (5415 de web, 311 de common y 1543 en la ejecución predeterminada del workspace de Rust). Además, 1858 comprobaciones de diseño y 253 pruebas de extremo a extremo se ejecutan en Chromium. Las pruebas de integración con PostgreSQL se ejecutan por separado con `rust/gate.sh`.
 
 Las protecciones del servidor incluyen una lista de permitidos contra path traversal, límites de 100 partidas activas y 200 jugadores por partida, límites de 1200 solicitudes individuales por minuto y clave y de 60 creaciones de partidas por hora y cuenta, limitación de intentos de inicio de sesión y de PIN, y tokens de anfitrión emitidos por el servidor. La imagen Docker incluye una comprobación de actividad (`rust/Dockerfile`). Probado históricamente con **600 jugadores concurrentes**.
 

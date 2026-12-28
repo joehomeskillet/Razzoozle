@@ -2,7 +2,7 @@
 
 **Razzoozle** is a self-hosted, open-source live quiz platform with customizable theming and a clean, flat cream design — a fork of [Ralex91/Razzia](https://github.com/Ralex91/Razzia).
 
-🔗 **[Live demo](https://razzoozle.joelduss.xyz)** · [Repository](https://github.com/joehomeskillet/Razzoozle) · [README (EN](https://github.com/joehomeskillet/Razzoozle/blob/main/README.md) · [DE](https://github.com/joehomeskillet/Razzoozle/blob/main/README.de.md) · [中文](https://github.com/joehomeskillet/Razzoozle/blob/main/README.zh.md))
+🔗 **[Live demo](https://rust.razzoozle.xyz)** · [Repository](https://github.com/joehomeskillet/Razzoozle) · [README (EN](https://github.com/joehomeskillet/Razzoozle/blob/main/README.md) · [DE](https://github.com/joehomeskillet/Razzoozle/blob/main/README.de.md) · [中文](https://github.com/joehomeskillet/Razzoozle/blob/main/README.zh.md))
 
 ## Pages
 - **[Self-Hosting](Self-Hosting.md)** — Docker, reverse proxy, beamer kiosk, environment variables

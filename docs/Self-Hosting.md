@@ -43,6 +43,8 @@ Set `DATABASE_URL` for the standalone process. Complete the migration checks bel
 ## Migrations
 Before running `razzoozle-server migrate` against an existing database, back it up and [verify the applied versions against `_sqlx_migrations`](operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases) even if the ledger already exists. A missing entry for migration 014 can restore a removed class membership. [docker-compose.yaml](../docker-compose.yaml) runs the embedded migrator before starting `app`.
 
+For updates, the way back to the previous version, ownership of mounted folders and the difference between `/livez` and `/readyz`, see [Updating and going back](operations/self-hosting.md#updating-and-going-back).
+
 ## Backup and restart recovery
 
 Back up PostgreSQL for manager-created quizzes and other database records. Keep a separate backup of the `CONFIG_PATH` volume for file assets, the recovery snapshot, and the solo item wire key. The server attempts a checkpoint every 5 seconds and on graceful shutdown. A hard stop can lose changes since the last successful checkpoint. If the snapshot is missing, unreadable, corrupt, or incompatible, the server starts without restoring games from it. A usable snapshot can still contain individual game records that the server skips if they cannot be restored. See the [operations runbook](operations/self-hosting.md#game-data--crash-recovery).

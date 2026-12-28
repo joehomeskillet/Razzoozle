@@ -459,9 +459,7 @@ pnpm tokens:ai-audit
 
 - **[WP-904 (Audit)](../audit/experience-kit-animation-inventory.md)** — Animation/audio/haptics inventory (143 entries)
 - **[ADR-012 (Boundaries)](../adr/012-experience-kit-boundaries.md)** — Lifecycle rules, tech freeze, mode adapters
-- **[SDD §10 (Layer Model)](../wave6-7-sdd.md#layer-model)** — Three-layer composition contract
-- **[SDD §9 (Boundaries)](../wave6-7-sdd.md#kit-boundaries)** — What is NOT in the Kit
-- **[Design System](../design.md)** — Color tokens, animation presets
+- **[Design System](../../design.md)** — Color tokens, animation presets
 - **[Module Boundaries](../module-boundaries.md)** — Cross-package import rules
 
 ---

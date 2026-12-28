@@ -306,7 +306,7 @@ sudo journalctl -u razzoozle-rust-cd.service
 - Container failed to start (check `docker logs razzoozle-rust`).
 - Application crashes during initialization (check logs for panics).
 - Database connection timeout (check PostgreSQL is running).
-- Migration failure (see [Migration Failures](#migration-failures) below).
+- Migration failure (see [Migration Failure](../operations/migrations.md#migration-failure)).
 
 **Recovery:**
 1. Check container logs:
@@ -456,7 +456,6 @@ Future enhancement: Tag images with version numbers (`razzoozle-rust:v3.0.0`) fo
 - **[ADR 006: Embedded Migration Architecture](../adr/006-embedded-migration-architecture.md)** — Database migration system design.
 - **[docs/operations/migrations.md](../operations/migrations.md)** — Migration procedures and troubleshooting.
 - **[docs/operations/configuration.md](../operations/configuration.md)** — Environment variable reference.
-- **[REPO_RELATIONSHIP.md](/nvmetank1/projects/Razzoozle/REPO_RELATIONSHIP.md)** — High-level project structure and remotes.
 
 ---
 
