@@ -897,6 +897,60 @@ fn alice_login(game_id: &str) -> Value {
     } })
 }
 
+/// The same child signs in on a second tab, then on another device after a lost
+/// connection. The host keeps the slot: one new id, nobody leaves, nobody joins.
+#[tokio::test]
+async fn taking_over_a_slot_reaches_the_host_as_a_reconnect() {
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
+    let _server = crate::socket::test_support::AbortOnDrop(server);
+    let (registry, game_id, game_ref) = class_registry().await;
+    let host = &sockets[3];
+    game_ref.lock().unwrap().manager_socket_id = host.id.to_string();
+    let (_database, pool) = FakeDatabase::start(Reply::Rows, Reply::Rows).await;
+    for (socket, browser) in sockets.iter().zip(["tablet", "tablet", "phone"]) {
+        register_login(socket, handler_ctx(&registry, &io, browser, pool.clone()));
+    }
+    let roster_events = |index: usize| {
+        let (client, host_client, login) = (&clients[index], &clients[3], alice_login(&game_id));
+        async move {
+            client.emit(constants::player::LOGIN, login).await;
+            let done = [
+                constants::game::ERROR_MESSAGE,
+                constants::game::TOTAL_PLAYERS,
+            ];
+            poll_through(client, &done).await;
+            host.emit("test:done", &true).unwrap();
+            let mut events = poll_through(host_client, &["test:done"]).await;
+            events.retain(|(event, _)| event.starts_with("manager:"));
+            events
+        }
+    };
+
+    let joined = roster_events(0).await;
+    assert_eq!(joined.len(), 1, "{joined:?}");
+    assert_eq!(joined[0].0, constants::manager::NEW_PLAYER);
+
+    for (old, new) in [(0, 1), (1, 2)] {
+        if new == 2 {
+            let mut registry = registry.write().await;
+            registry
+                .mark_player_disconnected(&sockets[old].id.to_string(), false)
+                .unwrap();
+        }
+        assert_eq!(
+            roster_events(new).await,
+            vec![(
+                constants::manager::PLAYER_RECONNECTED.into(),
+                json!({
+                    "id": sockets[new].id.to_string(),
+                    "oldId": sockets[old].id.to_string(),
+                    "username": "Alice",
+                })
+            )]
+        );
+    }
+}
+
 /// The client matches the answer to the PIN it is still waiting for.
 #[tokio::test]
 async fn join_answers_name_the_pin_they_belong_to() {
