@@ -112,10 +112,7 @@ pub(crate) fn broadcast_open_question(
 
 pub(super) fn team_standings(game: &Game) -> Option<Vec<razzoozle_protocol::status::TeamStanding>> {
     let enabled = match game.selected_modes.experience_mode {
-        Some(ExperienceMode::FlowerBattle) => {
-            return Some(flower_battle_tick::final_team_standings(game));
-        }
-        Some(ExperienceMode::PyramidClimb) => true,
+        Some(ExperienceMode::FlowerBattle | ExperienceMode::PyramidClimb) => true,
         Some(ExperienceMode::DeepSeaEscape) => false,
         None | Some(ExperienceMode::Classic) => game.selected_modes.team_mode == Some(true),
     };
@@ -145,7 +142,11 @@ pub(crate) fn build_finished_data(
         subject: game.engine.quiz.subject.clone(),
         top: final_standings(game),
         rank: None,
-        team_standings: team_standings(game),
+        team_standings: if flower_battle_emit::is_flower_battle(game) {
+            Some(flower_battle_tick::final_team_standings(game))
+        } else {
+            team_standings(game)
+        },
         recap: recap_json,
         auto_mode: Some(game.auto_mode),
         // W1-M3b: deliver the host-selected end-screen mode to clients.
@@ -288,13 +289,21 @@ mod tests {
     }
 
     #[test]
-    fn finished_builder_flower_battle_uses_authoritative_team_standings() {
+    fn flower_battle_ranks_by_growth_only_in_finished_data() {
         let mut game = game_with_mode(ExperienceMode::FlowerBattle);
         add_scored_player(&mut game, "Alice", "red", 400);
         add_scored_player(&mut game, "Bob", "red", 250);
         add_scored_player(&mut game, "Cara", "blue", 100);
         game.flower_battle_effects.set_stage("red", 6);
         game.flower_battle_effects.set_stage("blue", 8);
+
+        assert_eq!(
+            serde_json::to_value(team_standings(&game)).unwrap(),
+            serde_json::json!([
+                {"teamId": "red", "points": 650, "playerCount": 2},
+                {"teamId": "blue", "points": 100, "playerCount": 1},
+            ])
+        );
 
         let finished = build_finished_data(&game, None);
 
