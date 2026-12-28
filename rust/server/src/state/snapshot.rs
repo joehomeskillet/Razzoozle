@@ -2,6 +2,7 @@ use crate::socket::lifecycle::PendingGameResult;
 use crate::state::{
     AnswerWindow, Game, GameRegistry, PlayerItemInventory, PyramidSpawnState, TEAMS,
 };
+use razzoozle_engine::flower_battle::VICTORY_GROWTH_STAGE;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::experience::FinalResultsProjection;
 use razzoozle_protocol::status::{GameStatus, ScoringMode, Status};
@@ -1238,6 +1239,27 @@ fn game_from_snapshot_with_version(
         display_recap: None,
     };
 
+    // Finished snapshots from before growth ranking can still be replayed.
+    let flower_standings = (game.engine.phase == GamePhase::Finished
+        && game.finish_broadcast_done
+        && snap["activeEffects"]["growthStage"].is_object()
+        && game
+            .final_results_projection
+            .as_ref()
+            .is_none_or(|results| {
+                results
+                    .team_standings
+                    .as_ref()
+                    .is_none_or(|teams| teams.iter().any(|team| team.rank.is_none()))
+            })
+        && game.selected_modes.experience_mode
+            == Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle))
+    .then(|| crate::socket::lifecycle::flower_battle_tick::final_team_standings(&game))
+    .filter(|standings| !standings.is_empty());
+    if let Some(standings) = &flower_standings {
+        crate::socket::lifecycle::flower_battle_tick::resolve_winners(&mut game, standings);
+    }
+
     // Older terminal caches can still contain bots marked in the roster.
     let bot_names: std::collections::HashSet<_> = game
         .players
@@ -1255,6 +1277,10 @@ fn game_from_snapshot_with_version(
         .collect();
         for (player, rank) in results.display_results.iter_mut().zip(ranks) {
             player.rank = rank;
+        }
+        if let Some(standings) = &flower_standings {
+            results.team_standings = Some(standings.clone());
+            results.winner_team_ids = game.flower_battle_winner_team_ids.clone();
         }
         // Results saved before they named the winners: the game still knows them.
         if results.winner_team_ids.is_none() {
@@ -1285,6 +1311,11 @@ fn game_from_snapshot_with_version(
     }
     for status in [&mut game.last_manager_status, &mut game.last_display_status] {
         if let Some((Status::Finished, data)) = status {
+            if let Some(standings) = &flower_standings {
+                if data.is_object() {
+                    data["teamStandings"] = serde_json::json!(standings);
+                }
+            }
             if let Some(top) = data
                 .get_mut("top")
                 .and_then(serde_json::Value::as_array_mut)
@@ -1363,9 +1394,7 @@ pub struct ResumePlan {
     pub game_id: String,
     /// Question index the resumed lifecycle loop opens first.
     pub start_index: usize,
-    /// The snapshot caught the game AFTER the last question was already scored
-    /// (post-reveal on the final question) — drive straight to FINISHED instead
-    /// of opening a non-existent next question.
+    /// Resume directly at the finale because the game has reached an end condition.
     pub finish_now: bool,
 }
 
@@ -1379,8 +1408,8 @@ pub struct ResumePlan {
 ///
 /// Post-reveal phases (SHOW_RESULT/SHOW_ROUND_RECAP/SHOW_LEADERBOARD) already
 /// scored question `index` (points are persisted in the players), so we advance
-/// PAST it to the next question — or finish, when it was the last one, to avoid
-/// re-revealing and double-counting it.
+/// PAST it to the next question — or finish when it was the last one or a
+/// Flower Battle team has reached stage 10.
 ///
 /// FINISHED with the broadcast pending or incomplete → repeat the finale. The
 /// result was saved first, and the crash came before the broadcast was on record.
@@ -1407,7 +1436,22 @@ pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan>
         .map(|a| a.len())
         .unwrap_or(0);
 
-    if SavedPause::from_snapshot(snap).is_some() {
+    // Older releases could keep playing after a team reached stage 10.
+    let flower_battle_complete = matches!(
+        phase,
+        "SHOW_RESULT" | "SHOW_ROUND_RECAP" | "SHOW_LEADERBOARD"
+    ) && snap["selectedModes"]["experienceMode"].as_str()
+        == Some("flowerBattle")
+        && snap["activeEffects"]["growthStage"]
+            .as_object()
+            .is_some_and(|stages| {
+                stages
+                    .values()
+                    .filter_map(serde_json::Value::as_u64)
+                    .any(|stage| stage >= u64::from(VICTORY_GROWTH_STAGE))
+            });
+
+    if !flower_battle_complete && SavedPause::from_snapshot(snap).is_some() {
         return Some(ResumePlan {
             game_id,
             start_index: index,
@@ -1421,7 +1465,7 @@ pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan>
             finish_now: false,
         }),
         "SHOW_RESULT" | "SHOW_ROUND_RECAP" | "SHOW_LEADERBOARD" => {
-            if index + 1 >= total {
+            if flower_battle_complete || index + 1 >= total {
                 Some(ResumePlan {
                     game_id,
                     start_index: index,

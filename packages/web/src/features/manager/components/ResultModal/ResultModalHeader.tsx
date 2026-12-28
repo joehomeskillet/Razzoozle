@@ -27,6 +27,11 @@ const ResultModalHeader = () => {
         rank: t("manager:result.table.rank", { defaultValue: "Rang" }),
         player: t("manager:result.table.player"),
         points: t("manager:result.table.points"),
+        flowerBattle: {
+          team: t("game:teams.teamLeaderboard"),
+          growth: t("game:flowerBattlePlayerStatus.growthLabel"),
+          name: (teamId) => t(`game:flowerBattle.teams.${teamId}`, { defaultValue: teamId }),
+        },
         ...(playerAwards.some(({ playerIndex }) => playerIndex !== undefined) && {
           awards: { title: t("game:recap.awardsTitle"), entries: playerAwards },
         }),

@@ -181,7 +181,11 @@ pub fn emit_player_statuses(io: &SocketIo, game_id: &str, game: &mut Game) {
     let Some(revision) = reserve_player_status_revision(game) else {
         return;
     };
-    for player in game.players.iter().filter(|player| player.connected) {
+    for player in game
+        .players
+        .iter()
+        .filter(|player| player.connected && player.is_bot != Some(true))
+    {
         let Ok(socket_id) = player.id.parse() else {
             continue;
         };

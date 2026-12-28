@@ -70,19 +70,29 @@ run_game_lifecycle()                         rust/server/src/socket/lifecycle/mo
         │     └─ apply_finale_dormant_growth(effects, season)   effects.rs:513
         │
         ├─ emit_round_resolved(), emit_flb_snapshot()
-        ├─ check_mode_outcome(effects, team_scores) → ModeOutcome::{Ongoing, Completed}
+        ├─ Stufe 10 erreicht und weitere Fragen offen → Spielende
+        ├─ Letzte Frage → Ergebnis zeigen, dann Spielende
         │
-        ├─ Ongoing → generate_offers_after_growth(io, game, …)   flower_battle_tick.rs:303
+        ├─ Weitere Frage ohne Frühende → generate_offers_after_growth(io, game, …)
         │              für jedes Team über Threshold:
         │              offer_and_open_vote(io, game, team_id, …)  flower_battle_tick.rs:258
         │                ├─ Anti-Clobber-Guard: game.flower_battle_votes.contains_key(team_id) → return false
         │                ├─ existing_offer_or_create() (Registry-Cache, reconnect-stabil)
         │                └─ VoteState::new_powerup() → game.flower_battle_votes.insert(...)
         │
-        ├─ Completed → mark_victory_resolved(), emit_game_completed(), Phase = Finished
+        ├─ Spielende → rank_teams(), mark_victory_resolved(), Phase = Finished
+        │              danach Ergebnis speichern und gameCompleted senden
         │
         └─ emit_player_statuses(io, game_id, &mut game)   (Payload-Projektion, siehe 1.2)
 ```
+
+Die höchste Wachstumsstufe gewinnt. Bei gleicher Stufe entscheiden die
+Quizpunkte. Bei gleichem Punktestand teilen sich die Teams den Rang.
+`rank_teams` berechnet diese Reihenfolge für das Finale nach der letzten
+Frage, das Frühende bei Stufe 10, den gespeicherten Stand bei «Beenden»
+nach gewerteten Runden und die Wiederherstellung. Das gespeicherte Ergebnis
+und der Ranglisten-CSV enthalten die Teamwertung. Die Rangliste der Kinder
+folgt weiterhin ihren Quizpunkten.
 
 Diese Reihenfolge ist **binding** — der Modul-Kommentar in
 `flower_battle_tick.rs:1-19` nennt sie explizit "Order (binding)" und begründet

@@ -6,6 +6,7 @@ import Card from "@razzoozle/web/components/Card"
 import Loader from "@razzoozle/web/components/Loader"
 import { dispatchCelebration } from "@razzoozle/web/experiences/shared/celebration/ConfettiAdapter"
 import RecapSequence from "@razzoozle/web/features/game/components/RecapSequence"
+import TeamLeaderboard from "@razzoozle/web/features/game/components/TeamLeaderboard"
 import TrophySticker from "@razzoozle/web/features/game/components/TrophySticker"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
@@ -326,6 +327,8 @@ const SharePage = ({ id }: Props) => {
                 : t("results:share.title")}
             </p>
           </header>
+
+          {recap?.flowerBattleStandings && <TeamLeaderboard standings={recap.flowerBattleStandings} />}
 
           <div className="flex w-full max-w-xl h-72 md:h-80 items-end justify-center gap-2 md:gap-4 px-2">
             {podiumColumns.map(({ place, delay }) => {

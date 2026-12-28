@@ -6,7 +6,7 @@ import ResultModalHeader from "@razzoozle/web/features/manager/components/Result
 import ResultModalStats from "@razzoozle/web/features/manager/components/ResultModal/ResultModalStats"
 import ResultModalTable from "@razzoozle/web/features/manager/components/ResultModal/ResultModalTable"
 import { ResultModalProvider, useResultModal } from "@razzoozle/web/features/manager/contexts/result-modal-context"
-import { buildQuestionsCsv } from "@razzoozle/web/features/manager/utils/resultExport"
+import { buildQuestionsCsv, buildResultCsv } from "@razzoozle/web/features/manager/utils/resultExport"
 import { byLabel, cleanup, click, render as renderDom, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import type { TFunction } from "i18next"
 import german from "@razzoozle/web/locales/de/manager.json"
@@ -54,6 +54,30 @@ const makeResult = (players: number, answered: number): GameResult => {
     ],
   }
 }
+
+it("exports the scored children and the separate Flower Battle team ranking", () => {
+  const result = {
+    ...makeResult(2, 2),
+    recap: {
+      superlatives: [],
+      flowerBattleStandings: [
+        { teamId: "blue", points: 80, playerCount: 1, growthStage: 8, rank: 1 },
+        { teamId: "red", points: 900, playerCount: 1, growthStage: 4, rank: 2 },
+      ],
+    },
+  }
+  const labels = {
+    rank: "Rank", player: "Player", points: "Points",
+    flowerBattle: { team: "Team", growth: "Growth", name: (id: string) => id },
+  }
+  const csv = buildResultCsv(result, labels, () => "Masked")
+  expect(csv).toContain('"Rank","Player","Points"')
+  expect(csv).toContain('"Masked"')
+  expect(csv).toContain('"Rank","Team","Points","Growth"\r\n"1","blue","80","8"\r\n"2","red","900","4"')
+  const markup = render(result, <ResultModalStats />)
+  expect(markup).toContain("1. game:flowerBattle.teams.blue")
+  expect(markup.indexOf("game:flowerBattle.teams.blue")).toBeLessThan(markup.indexOf("game:flowerBattle.teams.red"))
+})
 
 const makeFreeTextResult = (): GameResult => {
   const result = makeResult(2, 2)

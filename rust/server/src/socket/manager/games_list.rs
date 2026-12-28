@@ -1060,6 +1060,15 @@ mod tests {
     /// child that joined both get the reset that shows them the end.
     #[tokio::test]
     async fn r93a_end_game_saves_scored_rounds_and_tells_the_player() {
+        check_host_end_result(false).await;
+    }
+
+    #[tokio::test]
+    async fn r94a_host_end_saves_flower_battle_winner_below_stage_10() {
+        check_host_end_result(true).await;
+    }
+
+    async fn check_host_end_result(flower_battle: bool) {
         use crate::socket::status_emit::tests::PollingSocketClient;
         use crate::socket::test_support::{empty_registry, AbortOnDrop};
         use razzoozle_protocol::constants::{game, manager, player};
@@ -1100,7 +1109,7 @@ mod tests {
         let login = json!({ "gameId": game_id, "data": { "username": "Ada" } });
         clients[1].emit(player::LOGIN, login).await;
         wait_for(&clients[1], game::SUCCESS_JOIN).await;
-        let player_id = {
+        let expected_player_id = {
             let reg = registry.read().await;
             let game_ref = reg.get_game_by_id(&game_id).unwrap();
             let mut running = game_ref.lock().unwrap();
@@ -1123,6 +1132,13 @@ mod tests {
                 .record_answer("tablet", Some(0), None, None)
                 .unwrap();
             assert_eq!(leave_action(running.engine.phase), LeaveAction::Park);
+            if flower_battle {
+                running.selected_modes.experience_mode =
+                    Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle);
+                running.engine.players[0].team_id = Some("red".into());
+                running.flower_battle_effects.set_stage("red", 3);
+                running.flower_battle_effects.set_stage("blue", 6);
+            }
             running.engine.result_player_ids["tablet"].clone()
         };
 
@@ -1144,13 +1160,21 @@ mod tests {
         assert!(registry.get_game_by_id(&game_id).is_none());
         let result = serde_json::to_value(registry.pending_result(&game_id).unwrap()).unwrap();
         let player_id = &result["players"][0]["playerId"];
-        assert!(player_id.is_string());
+        assert_eq!(player_id, &json!(expected_player_id));
         assert_eq!(
             result["players"],
             json!([{"username": "Ada", "points": 1100, "rank": 1, "playerId": player_id}])
         );
         assert_eq!(result["questions"].as_array().unwrap().len(), 1);
         assert_eq!(result["recap"]["endReason"], "hostEnded");
+        if flower_battle {
+            let teams = &result["recap"]["flowerBattleStandings"];
+            assert_eq!(
+                teams[0],
+                json!({"teamId": "blue", "points": 0, "playerCount": 0, "growthStage": 6, "rank": 1})
+            );
+            assert_eq!(teams[1]["teamId"], "red");
+        }
     }
 
     #[tokio::test]

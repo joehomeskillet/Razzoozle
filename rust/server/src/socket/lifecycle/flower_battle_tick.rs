@@ -10,8 +10,8 @@
 //! 1. **Before reveal:** `VoteState::evaluate_at` → apply selected power-ups
 //!    (all five [`VotingResult`] arms). No new offers after victory starts.
 //! 2. **Reveal** (caller: `perform_reveal_and_broadcast`).
-//! 3. **After reveal:** growth pipeline from real answers → sun points → offers
-//!    (only if not completed) → `check_mode_outcome` → optional early finish.
+//! 3. **After reveal:** apply growth and sun points. Finish at stage 10,
+//!    or open offers for the next round while the game continues.
 //!
 //! # Determinism / expires_at (L-06)
 //! Offer `expires_at` = `phase_anchor_ms + POWERUP_VOTE_TIMEOUT_MS` where
@@ -19,22 +19,27 @@
 //! Seed itself never includes wall clock (`powerups/mod.rs` determinism contract);
 //! only the deadline uses wall time so clients share one vote window.
 
-use crate::state::{get_now_ms, Game, GameRegistry};
+#[cfg(test)]
+use crate::state::GameRegistry;
+use crate::state::{get_now_ms, Game};
 use razzoozle_engine::eval;
 use razzoozle_engine::flower_battle::{
     accumulate_dormant_growth, advance_season_weather, apply_finale_dormant_growth,
-    apply_growth_pipeline, apply_question_growth, base_growth_to_sunpoints, check_mode_outcome,
-    consume_and_excess, existing_offer_or_create, is_eligible_for_team, is_finale_night,
-    mark_victory_resolved, offer_seed, parse_offer_options, ratio_to_base_growth, season_for_index,
-    should_trigger_offer, team_round_ratio, time_factor, PlayerRoundContribution, SeasonKind,
-    SeasonMode, VoteState, POWERUP_VOTE_TIMEOUT_MS,
+    apply_growth_pipeline, apply_question_growth, base_growth_to_sunpoints, consume_and_excess,
+    existing_offer_or_create, is_eligible_for_team, is_finale_night, mark_victory_resolved,
+    offer_seed, parse_offer_options, rank_teams, ratio_to_base_growth, season_for_index,
+    should_trigger_offer, team_round_ratio, time_factor, winner_team_ids, PlayerRoundContribution,
+    SeasonKind, SeasonMode, VoteState, POWERUP_VOTE_TIMEOUT_MS, VICTORY_GROWTH_STAGE,
 };
-use razzoozle_engine::state::{GamePhase, ModeOutcome};
+use razzoozle_engine::state::GamePhase;
 use razzoozle_engine::team_vote::compute_team_standings;
+use razzoozle_protocol::status::TeamStanding;
 use socketioxide::SocketIo;
+#[cfg(test)]
 use std::sync::{Arc, Mutex};
+#[cfg(test)]
 use tokio::sync::RwLock;
-use tracing::{info, warn};
+use tracing::warn;
 
 use super::flower_battle_emit::{
     emit_flb_snapshot, emit_player_statuses, emit_powerup_offered, emit_round_resolved,
@@ -43,16 +48,16 @@ use super::flower_battle_emit::{
 
 // Vote resolve lives in flower_battle_votes_tick (L-03/L-04).
 pub use super::flower_battle_votes_tick::resolve_votes_before_reveal;
-/// WP #1369 — Owner directive (2026-08-10): disable early finish.
-/// Game must run until the final question is answered, regardless of max stage.
-const EARLY_FINISH_ENABLED: bool = false;
+pub(crate) fn final_team_standings(game: &Game) -> Vec<TeamStanding> {
+    rank_teams(
+        &game.flower_battle_effects,
+        compute_team_standings(&game.engine.players),
+    )
+}
 
-fn battle_outcome(game: &Game) -> ModeOutcome {
-    let team_scores = compute_team_standings(&game.engine.players)
-        .into_iter()
-        .map(|team| (team.team_id, team.points))
-        .collect();
-    check_mode_outcome(&game.flower_battle_effects, &team_scores)
+pub(crate) fn resolve_winners(game: &mut Game, standings: &[TeamStanding]) {
+    game.flower_battle_winner_team_ids = Some(winner_team_ids(standings));
+    mark_victory_resolved(&mut game.flower_battle_effects);
 }
 
 /// Apply growth, offers and the outcome under the round reveal lock.
@@ -74,24 +79,23 @@ pub(crate) fn apply_reveal_tick(io: &SocketIo, game: &mut Game, game_id: &str) -
         return false;
     }
 
-    match battle_outcome(game) {
-        ModeOutcome::Ongoing => {
-            generate_offers_after_growth(io, game, game_id, &autumn_reward_teams);
-            emit_flb_snapshot(io, game_id, game);
-        }
-        ModeOutcome::Completed { winner_team_ids } => {
-            if EARLY_FINISH_ENABLED {
-                mark_victory_resolved(&mut game.flower_battle_effects);
-                game.flower_battle_winner_team_ids = Some(winner_team_ids);
-                game.engine.phase = GamePhase::Finished;
-            }
-        }
+    if game
+        .flower_battle_effects
+        .growth_stage
+        .values()
+        .any(|&stage| stage >= VICTORY_GROWTH_STAGE)
+    {
+        let standings = final_team_standings(game);
+        resolve_winners(game, &standings);
+        game.engine.phase = GamePhase::Finished;
+        return true;
     }
-    if !game.flower_battle_effects.victory_resolved {
-        // Emit only after the full outcome mutation, including sun and effects.
-        emit_player_statuses(io, game_id, game);
-    }
-    game.flower_battle_effects.victory_resolved
+
+    generate_offers_after_growth(io, game, game_id, &autumn_reward_teams);
+    emit_flb_snapshot(io, game_id, game);
+    // Emit only after the full outcome mutation, including sun and effects.
+    emit_player_statuses(io, game_id, game);
+    false
 }
 
 #[cfg(test)]
@@ -360,28 +364,6 @@ fn generate_offers_after_growth(
     }
 }
 
-/// Idempotent finish: delegates to `finish_and_broadcast` which owns the gate.
-pub async fn finish_once(
-    io: &SocketIo,
-    game_ref: &Arc<Mutex<Game>>,
-    game_id: &str,
-    registry: Option<&RwLock<GameRegistry>>,
-) {
-    {
-        let mut game = game_ref.lock().unwrap();
-        if is_flower_battle(&game)
-            && !game.flower_battle_effects.victory_resolved
-            && !game.finish_broadcast_done
-        {
-            if let ModeOutcome::Completed { winner_team_ids } = battle_outcome(&game) {
-                mark_victory_resolved(&mut game.flower_battle_effects);
-                game.flower_battle_winner_team_ids = Some(winner_team_ids);
-            }
-        }
-    }
-    super::finish_and_broadcast(io, game_ref, game_id, registry).await;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -500,7 +482,7 @@ mod tests {
 
         let early = after_reveal_tick(&io, &game_ref, &game_id, None).await;
         assert!(!early);
-        finish_once(&io, &game_ref, &game_id, None).await;
+        super::super::finish_and_broadcast(&io, &game_ref, &game_id, None).await;
 
         let game = game_ref.lock().unwrap();
         assert!(game.flower_battle_effects.victory_resolved);
@@ -577,7 +559,7 @@ mod tests {
 
         let early = after_reveal_tick(&io, &game_ref, &game_id, None).await;
         assert!(!early);
-        finish_once(&io, &game_ref, &game_id, None).await;
+        super::super::finish_and_broadcast(&io, &game_ref, &game_id, None).await;
 
         let game = game_ref.lock().unwrap();
         assert!(game.flower_battle_effects.victory_resolved);
@@ -993,12 +975,8 @@ mod tests {
         assert!(game.season_state.finale_dormant_applied);
     }
 
-    /// WP #1369: game must continue past stage 10 when EARLY_FINISH_ENABLED is false.
-    /// With early finish disabled, reaching max stage doesn't end the game;
-    /// only the final question does. This test will FAIL if EARLY_FINISH_ENABLED is true,
-    /// proving the constant controls the behavior.
     #[tokio::test]
-    async fn wp1369_no_early_finish_with_final_question_check() {
+    async fn r94a_stage_10_finishes_while_questions_remain() {
         let io = make_io();
         let mut game = flb_game();
 
@@ -1024,7 +1002,7 @@ mod tests {
             .unwrap();
         game.engine.reveal(ScoringMode::Speed).unwrap();
 
-        // Manually set stage 10 so check_mode_outcome will return Completed.
+        // Both teams reach stage 10 together.
         game.flower_battle_effects.set_stage("blue", 10);
         game.flower_battle_effects.set_stage("red", 10);
 
@@ -1038,32 +1016,15 @@ mod tests {
         let game_id = game.game_id.clone();
         let game_ref = Arc::new(Mutex::new(game));
 
-        // Call after_reveal_tick. With EARLY_FINISH_ENABLED=false and not on last question,
-        // the game should NOT finish early.
-        let did_finish_early = after_reveal_tick(&io, &game_ref, &game_id, None).await;
-
+        assert!(after_reveal_tick(&io, &game_ref, &game_id, None).await);
         let game = game_ref.lock().unwrap();
-
-        // PROOF: game did NOT finish early because we're not on the final question.
-        assert!(
-            !did_finish_early,
-            "game must NOT finish early when stage 10 is reached but final question not answered"
-        );
-        assert!(
-            !game.flower_battle_effects.victory_resolved,
-            "victory_resolved must be false while questions remain"
-        );
-        assert_ne!(
-            game.engine.phase,
-            GamePhase::Finished,
-            "phase must not be Finished when questions remain"
-        );
+        assert!(game.finish_broadcast_done);
+        assert_eq!(game.engine.phase, GamePhase::Finished);
     }
 
-    /// WP #1369: game MUST finish when final question reaches stage 10.
-    /// Once all questions are answered AND stage 10 is reached, the game ends.
+    /// The final question keeps its reveal dwell even when stage 10 is reached.
     #[tokio::test]
-    async fn wp1369_finish_on_final_question_at_stage10() {
+    async fn finish_on_final_question_at_stage10() {
         let io = make_io();
         let mut game = flb_game();
 
@@ -1108,7 +1069,7 @@ mod tests {
             assert!(game.flower_battle_winner_team_ids.is_none());
             assert!(!game.finish_broadcast_done);
         }
-        finish_once(&io, &game_ref, &game_id, None).await;
+        super::super::finish_and_broadcast(&io, &game_ref, &game_id, None).await;
         let game = game_ref.lock().unwrap();
         assert!(game.finish_broadcast_done);
         assert_eq!(

@@ -869,11 +869,11 @@
     "experienceModesDisabled": "Experience modes disabled",
     "flowerBattle": {
       "name": "Flower Battle",
-      "description": "Teams grow their plants by answering correctly — first team to reach the target level wins the round.",
+      "description": "Correct answers make your flower grow. The tallest flower wins. At the same stage, quiz points decide. Teams with the same score share the win.",
       "recommendedParticipants": "Recommended: at least two teams (same as Pyramid Climb).",
       "targetLevel": {
         "label": "Target level",
-        "description": "Growth level a team must reach to win."
+        "description": "If a team reaches stage 10, the game ends after that question."
       },
       "targetLevelSavedLocally": "Target level {{level}} saved locally — server sync coming soon",
       "powerupsEnabled": {

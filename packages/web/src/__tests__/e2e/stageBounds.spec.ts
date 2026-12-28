@@ -1043,13 +1043,13 @@ for (const viewport of PLAYER_VIEWPORTS) {
   })
 }
 
-async function openFinale(page: Page, viewport: Viewport, theme?: Partial<Theme>) {
+async function openFinale(page: Page, viewport: Viewport, theme?: Partial<Theme>, winnerTeamIds?: string[]) {
   await openStage(page, viewport, { status: "PARTY", data: null, theme })
   await receive(page, EVENTS.EXPERIENCE.TRANSITION, {
-    mode: "pyramidClimb", phase: "game_complete", phaseStartedAtServerMs: 0, revision: 1, answered: 2, total: 2,
+    mode: winnerTeamIds ? "flowerBattle" : "pyramidClimb", phase: "game_complete", phaseStartedAtServerMs: 0, revision: 1, answered: 2, total: 2,
     terminalView: "final_results",
     resultsProjection: {
-      playerRank: 2,
+      playerRank: 2, winnerTeamIds,
       displayResults: [
         { username: "Spielerin 1", points: 24_000, rank: 1 },
         { username: "Spielerin 2", points: 23_690, rank: 2 },
@@ -1063,6 +1063,16 @@ async function openFinale(page: Page, viewport: Viewport, theme?: Partial<Theme>
     recap: { myRecap: { accuracyPct: 50, achievements: ["first_correct", "sharpshooter"], correct: 1, fastestMs: 1300, peakStreak: 1, rank: 2, wrong: 1 } },
   } })
   await expect(page.getByTestId("finale-container")).toBeVisible()
+}
+
+for (const viewport of PLAYER_VIEWPORTS) {
+  test(`flowerBattle shows the winning teams and the child's own rank at ${viewport.width}`, async ({ page }) => {
+    await openFinale(page, viewport, undefined, ["blue", "red"])
+    const finale = page.getByTestId("finale-container")
+    await expect(finale.getByText("Sieger: Blau, Rot (2 Teams)")).toBeInViewport({ ratio: 1 })
+    await expect(finale.getByText("2. Platz", { exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByTestId("player-footer")).toHaveText("Lena")
+  })
 }
 
 test("top3 keeps the fifth player's points in the name bar", async ({ page }) => {

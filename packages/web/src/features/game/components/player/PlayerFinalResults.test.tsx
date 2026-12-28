@@ -52,6 +52,16 @@ const renderPlayer = async (
 }
 
 describe("PlayerFinalResults", () => {
+  it("names the winning teams separately from the individual standings", async () => {
+    const projection = {
+      displayResults: [{ username: "Alice", points: 900, rank: 1 }],
+      winnerTeamIds: ["blue", "red"],
+    }
+    const html = await renderPlayer(projection)
+    expect(html).toContain("Sieger: Blau, Rot (2 Teams)")
+    expect(html).toContain("Alice")
+    expect(await renderPlayer(projection, "private")).not.toContain("Sieger:")
+  })
   it("rendert nichts bei leeren displayResults", async () => {
     const html = await renderPlayer({ displayResults: [] })
     expect(html).toBe("")

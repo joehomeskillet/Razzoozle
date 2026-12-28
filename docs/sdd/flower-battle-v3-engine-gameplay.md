@@ -111,8 +111,9 @@ Freeze-Beweis für die presenter-toolbar statt impliziter Test-Coverage.
 - `max-one-active-offer-per-team` wird laut Kommentar erst "at game-state
   layer (WP #932+)" durchgesetzt — **kein sichtbares Enforcement** in den
   gesichteten Domänen-Dateien selbst.
-- Win-Check (`win_check.rs`): `VICTORY_GROWTH_STAGE=10`, idempotent nach
-  `victory_resolved` — kein Änderungsbedarf.
+- Win-Check (`win_check.rs`): Bei Stufe 10 endet das Spiel nach der gewerteten
+  Frage. Für jedes Finale gilt: höchste Wachstumsstufe, dann Quizpunkte.
+  Bei gleicher Stufe und Punktzahl teilen sich die Teams den Sieg.
 
 ### 5. Server/Recovery (Rust)
 - 7 S2C + 2 C2S Event-Konstanten (`protocol/src/constants.rs:26-48`) —
