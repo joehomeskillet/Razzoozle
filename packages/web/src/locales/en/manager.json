@@ -104,6 +104,8 @@
     "selectQuiz": "Select “{{name}}”",
     "moreActions": "More options",
     "intro": "Create, edit and organise quizzes.",
+    "chooseFile": "Choose file",
+    "importFormats": "Choose an exported quiz (JSON) or a CSV file with one question per row. The required CSV columns are question, answer1, answer2 and correctIndex.",
     "readError": "Could not read file",
     "importTooLarge": "The file is too large (max. {{limit, number}} MB). Choose a smaller file.",
     "imported": "Quiz imported",

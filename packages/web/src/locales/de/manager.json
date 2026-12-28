@@ -104,6 +104,8 @@
     "selectQuiz": "«{{name}}» auswählen",
     "moreActions": "Weitere Optionen",
     "intro": "Quizze erstellen, bearbeiten und organisieren.",
+    "chooseFile": "Datei wählen",
+    "importFormats": "Wähle ein exportiertes Quiz (JSON) oder eine CSV-Datei mit einer Frage pro Zeile. Die CSV-Datei braucht die Spalten «Frage», «Antwort 1», «Antwort 2» und «Richtig».",
     "readError": "Datei konnte nicht gelesen werden",
     "importTooLarge": "Die Datei ist zu gross (max. {{limit, number}} MB). Wähle eine kleinere Datei.",
     "imported": "Quiz importiert",
