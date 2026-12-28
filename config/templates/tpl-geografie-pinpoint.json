@@ -1,0 +1,126 @@
+{
+  "id": "tpl-geografie-pinpoint",
+  "category": "geografie",
+  "name": "Pins auf Karte setzen",
+  "description": "Finde Hauptstädte und eine Insel auf der stummen Europakarte",
+  "tags": [
+    "geografie",
+    "karte"
+  ],
+  "questions": [
+    {
+      "question": "Wo liegt Paris?",
+      "type": "drop-pin",
+      "media": {
+        "type": "image",
+        "url": "/media/europe-map.webp"
+      },
+      "hotspotSpace": "image",
+      "hotspots": [
+        {
+          "x": 0.3033,
+          "y": 0.5723,
+          "w": 0.0668,
+          "h": 0.1187
+        }
+      ],
+      "cooldown": 5,
+      "time": 40
+    },
+    {
+      "question": "Wo liegt Berlin?",
+      "type": "drop-pin",
+      "media": {
+        "type": "image",
+        "url": "/media/europe-map.webp"
+      },
+      "hotspotSpace": "image",
+      "hotspots": [
+        {
+          "x": 0.4087,
+          "y": 0.4812,
+          "w": 0.0668,
+          "h": 0.1187
+        }
+      ],
+      "cooldown": 5,
+      "time": 40
+    },
+    {
+      "question": "Wo liegt Rom?",
+      "type": "drop-pin",
+      "media": {
+        "type": "image",
+        "url": "/media/europe-map.webp"
+      },
+      "hotspotSpace": "image",
+      "hotspots": [
+        {
+          "x": 0.4056,
+          "y": 0.7616,
+          "w": 0.0668,
+          "h": 0.1187
+        }
+      ],
+      "cooldown": 5,
+      "time": 40
+    },
+    {
+      "question": "Wo liegt Madrid?",
+      "type": "drop-pin",
+      "media": {
+        "type": "image",
+        "url": "/media/europe-map.webp"
+      },
+      "hotspotSpace": "image",
+      "hotspots": [
+        {
+          "x": 0.2232,
+          "y": 0.7764,
+          "w": 0.0668,
+          "h": 0.1187
+        }
+      ],
+      "cooldown": 5,
+      "time": 40
+    },
+    {
+      "question": "Wo liegt Athen?",
+      "type": "drop-pin",
+      "media": {
+        "type": "image",
+        "url": "/media/europe-map.webp"
+      },
+      "hotspotSpace": "image",
+      "hotspots": [
+        {
+          "x": 0.5388,
+          "y": 0.8395,
+          "w": 0.0668,
+          "h": 0.1187
+        }
+      ],
+      "cooldown": 5,
+      "time": 40
+    },
+    {
+      "question": "Wo liegt Island?",
+      "type": "drop-pin",
+      "media": {
+        "type": "image",
+        "url": "/media/europe-map.webp"
+      },
+      "hotspotSpace": "image",
+      "hotspots": [
+        {
+          "x": 0.2006,
+          "y": 0.0876,
+          "w": 0.0668,
+          "h": 0.1187
+        }
+      ],
+      "cooldown": 5,
+      "time": 40
+    }
+  ]
+}

@@ -12,6 +12,11 @@ fn bundled_templates() -> impl Iterator<Item = PathBuf> {
         .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
 }
 
+/// Vite copies these files into the web build without a change.
+fn web_public() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packages/web/public")
+}
+
 #[test]
 fn bundled_boolean_math_accepts_true_for_seven_plus_five() {
     let path = bundled_templates()
@@ -178,12 +183,14 @@ async fn every_bundled_template_image_is_served() {
     use tower::ServiceExt;
 
     let _guard = crate::state::tests::ConfigPathGuard::acquire().unwrap();
-    let config = PathBuf::from(super::super::get_config_path());
-    let bundled_config = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config");
+    // The images come with the web build. No installation gets the repository's config/media.
+    let previous = std::env::var_os("WEB_DIST");
+    std::env::set_var("WEB_DIST", web_public());
     let router = Router::new().route(
         "/media/*path",
         get(super::super::static_files::handle_media_asset),
     );
+    let mut served = Vec::new();
     for path in bundled_templates() {
         let (template, _) = load_template_file(&path).unwrap();
         for question in template["questions"].as_array().unwrap() {
@@ -191,31 +198,82 @@ async fn every_bundled_template_image_is_served() {
             if media["type"] != "image" {
                 continue;
             }
-            let url = media["url"].as_str().unwrap();
-            let relative = url
-                .strip_prefix("/media/")
-                .expect("bundled image must use the media route");
-            let packaged = bundled_config.join("media").join(relative);
-            if packaged.is_file() {
-                let destination = config.join("media").join(relative);
-                fs::create_dir_all(destination.parent().unwrap()).unwrap();
-                fs::copy(packaged, destination).unwrap();
-            }
+            let url = media["url"].as_str().unwrap().to_owned();
             let response = router
                 .clone()
-                .oneshot(Request::get(url).body(Body::empty()).unwrap())
+                .oneshot(Request::get(&url).body(Body::empty()).unwrap())
                 .await
                 .unwrap();
+            served.push((path.clone(), url, response));
+        }
+    }
+    match previous {
+        Some(path) => std::env::set_var("WEB_DIST", path),
+        None => std::env::remove_var("WEB_DIST"),
+    }
+
+    assert!(!served.is_empty(), "no bundled template has an image");
+    for (path, url, response) in served {
+        assert_eq!(
+            response.status(),
+            StatusCode::OK,
+            "{}: {url}",
+            path.display()
+        );
+        assert!(response.headers()[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("image/"));
+    }
+}
+
+#[test]
+fn bundled_map_pins_match_the_picture() {
+    let path = bundled_templates()
+        .find(|path| path.ends_with("tpl-geografie-pinpoint.json"))
+        .unwrap();
+    let questions: Vec<Question> = serde_json::from_value(
+        quiz_questions_from_template(&load_template_file(&path).unwrap().0).unwrap(),
+    )
+    .unwrap();
+    assert!((4..=6).contains(&questions.len()));
+
+    let mut pins = Vec::new();
+    for question in &questions {
+        assert_eq!(question.hotspot_space.as_deref(), Some("image"));
+        let url = question.media.as_ref().unwrap().url.trim_start_matches('/');
+        let file = fs::read(web_public().join(url)).unwrap();
+        assert!(file.len() <= 200 * 1024, "{url}: {} bytes", file.len());
+        let map = image::load_from_memory(&file).unwrap().to_luma8();
+        let (width, height) = map.dimensions();
+        assert!(width >= 1600 && width > height, "{url}: {width}x{height}");
+
+        let [zone] = question.hotspots.as_deref().unwrap() else {
+            panic!("{}: one place, one zone", question.question);
+        };
+        let (x, y) = (zone.x + zone.w / 2.0, zone.y + zone.h / 2.0);
+        // Land is light, the sea and the borders are dark.
+        let land = map.get_pixel(
+            (x * f64::from(width)) as u32,
+            (y * f64::from(height)) as u32,
+        );
+        assert!(land[0] > 200, "{}: {land:?}", question.question);
+        pins.push(json!({"x": x, "y": y}).to_string());
+    }
+    for (asked, question) in questions.iter().enumerate() {
+        for (placed, pin) in pins.iter().enumerate() {
+            let answer = AnswerInput {
+                answer_key: None,
+                answer_keys: None,
+                answer_text: Some(pin.clone()),
+            };
             assert_eq!(
-                response.status(),
-                StatusCode::OK,
-                "{}: {url}",
-                path.display()
+                evaluate_answer(question, &answer).correct,
+                asked == placed,
+                "{} with the pin of: {}",
+                question.question,
+                questions[placed].question
             );
-            assert!(response.headers()[header::CONTENT_TYPE]
-                .to_str()
-                .unwrap()
-                .starts_with("image/"));
         }
     }
 }
