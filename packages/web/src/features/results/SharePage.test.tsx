@@ -196,6 +196,9 @@ it("shows the Flower Battle team ranks alongside the individual podium", async (
     await fire(EVENTS.RESULTS.SHARED_DATA, result)
     const teams = findAll((props) => props["data-testid"] === "team-leaderboard")
     expect(teams).toHaveLength(1)
+    const [, teamList] = teams[0].children
+    const rows = teamList.props.children.props.children
+    expect(rows.map(({ key }: { key: string }) => key)).toEqual(["blue", "red"])
     expect(hasText("Blue")).toBe(true)
     expect(hasText("Red")).toBe(true)
     expect(hasText("Ada")).toBe(true)

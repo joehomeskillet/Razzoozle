@@ -1016,9 +1016,8 @@ async fn save_finished_result(registry: &RwLock<GameRegistry>, game_id: &str) {
 
 /// Save the result, then broadcast the finale. Reached from both FINISHED sites in
 /// the loop (leaderboard_view on the last round, and next_or_finish) and from
-/// `resume_game_lifecycle` when a restart landed post-reveal on the last
-/// question. Assumes `engine.phase == Finished` and the leaderboard order is
-/// already settled in `engine.players`.
+/// `resume_game_lifecycle` when a restart landed after the last scored round.
+/// The leaderboard order is already settled in `engine.players`.
 ///
 /// The broadcast guard also covers a double reveal or a retry.
 pub(crate) async fn finish_and_broadcast(
@@ -1132,8 +1131,6 @@ pub async fn resume_game_lifecycle(
         return;
     };
     if plan.finish_now {
-        // Early Flower Battle finishes are already saved as Finished. A legacy
-        // snapshot may have reached stage 10 and still have an open question.
         info!(
             "Resuming restored game straight to FINISHED: gameId={}",
             plan.game_id
