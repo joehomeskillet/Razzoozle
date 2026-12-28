@@ -74,6 +74,8 @@ interface PlayerStore<T> {
   gameId: string | null
   player: PlayerState | null
   status: Status<T> | null
+  /** Latest GAME.TOTAL_PLAYERS (null = none yet). Leaving the game page resets it. */
+  totalPlayers: number | null
   /** Last SUCCESS_ROOM payload (consumed by Username on mount). */
   pendingRoom: PendingRoom | null
   /**
@@ -252,6 +254,7 @@ const initialState = {
   gameId: null as string | null,
   player: null as PlayerState | null,
   status: null as Status<StatusDataMap> | null,
+  totalPlayers: null as number | null,
   pendingRoom: null as PendingRoom | null,
   flowerBattlePlayerStatus: null as FlowerBattlePlayerStatus | null,
   pyramidPlayerStatus: null as PyramidPlayerStatus | null,
