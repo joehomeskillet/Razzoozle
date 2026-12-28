@@ -14,7 +14,7 @@ import {
   render,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
-import type { CSSProperties, ReactNode } from "react"
+import { type CSSProperties, type ReactNode, useEffect } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Route } from "@razzoozle/web/pages/satellite/$gameId"
 
@@ -46,12 +46,20 @@ vi.mock("react-i18next", async () => {
   return i18nMock
 })
 
+/** Cards that appeared or went. AnimatePresence animates exactly these. */
+const cardChanges = vi.hoisted(() => [] as string[])
+
 vi.mock("motion/react", () => ({
   AnimatePresence: ({ children }: { children?: ReactNode }) => children,
   motion: {
-    div: ({ children, style }: { children?: ReactNode; style?: CSSProperties }) => (
-      <div style={style}>{children}</div>
-    ),
+    div: ({ children, style, initial }: { children?: ReactNode; style?: CSSProperties; initial?: object }) => {
+      useEffect(() => {
+        cardChanges.push(`in ${JSON.stringify(initial)}`)
+        return () => { cardChanges.push("out") }
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- mount and unmount only
+      }, [])
+      return <div style={style}>{children}</div>
+    },
   },
 }))
 
@@ -151,6 +159,27 @@ describe("lobby places", () => {
       fire(EVENTS.MANAGER.PLAYER_RECONNECTED, { id: "player-9", oldId: "player-3" })
     })
     expect(places()["Kid 3"]).toEqual(before["Kid 3"])
+  })
+
+  it.each([3, 24])("keeps the card of a player who changes the device among %d players", (count) => {
+    const appears = 'in {"opacity":0,"scale":0.6}'
+    snapshot(...Array.from({ length: count }, (_, i) => player(i + 1)))
+    const onDevice = (id: string) => findAll((p) => p["data-testid"] === `roster-card-${id}`)
+    cardChanges.length = 0
+
+    // Twice in a row, then a new team for the same player, then the host's own reconnect.
+    fire(EVENTS.MANAGER.PLAYER_RECONNECTED, { id: "phone", oldId: "player-3", username: "Kid 3" })
+    fire(EVENTS.MANAGER.PLAYER_RECONNECTED, { id: "laptop", oldId: "phone", username: "Kid 3" })
+    fire(EVENTS.MANAGER.NEW_PLAYER, { ...player(3), id: "laptop", teamId: "red" })
+    snapshot(...Array.from({ length: count }, (_, i) => i === 2 ? { ...player(3), id: "laptop" } : player(i + 1)))
+    expect(onDevice("laptop")).toHaveLength(1)
+    expect(onDevice("player-3")).toHaveLength(0)
+    expect(cardChanges).toEqual([])
+
+    fire(EVENTS.MANAGER.NEW_PLAYER, player(count + 1))
+    expect(cardChanges).toEqual([appears])
+    fire(EVENTS.MANAGER.REMOVE_PLAYER, "laptop")
+    expect(cardChanges).toEqual([appears, "out"])
   })
 
   it("switches to side columns at 21 players and stays latched when dropping back to 20", () => {

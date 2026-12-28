@@ -371,7 +371,14 @@ fn lobby_players(game: &Game) -> Option<DisplayLobbyPlayers> {
             .players
             .iter()
             .map(|player| DisplayLobbyPlayer {
-                id: status_emit::display_player_id(&game.host_token, &player.client_id),
+                // A student stays the same card when they change the device.
+                id: status_emit::display_player_id(
+                    &game.host_token,
+                    player
+                        .identifier_hash
+                        .as_deref()
+                        .unwrap_or(&player.client_id),
+                ),
                 username: player.username.clone(),
                 avatar: Game::projector_avatar(player.avatar.as_deref()),
                 team_id: player.team_id.clone(),
