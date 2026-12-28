@@ -42,8 +42,8 @@ const playRoutes = [
   'src/pages/quizz/$id/practice.tsx',
   'src/pages/quizz/$id/assignment.$assignmentId.tsx'
 ];
-const joinBudgetKb = 427.80; // 425.80 KiB measured + 2 KiB, rounded up
-const startupNamespaces = ['common', 'errors', 'experience_hud', 'game', 'submit'];
+const joinBudgetKb = 420.83; // 428878 bytes measured + 2 KiB, rounded up
+const startupNamespaces = ['common', 'errors', 'game', 'submit'];
 
 const args = process.argv.slice(2);
 const noBuild = args.includes('--no-build');
@@ -130,10 +130,11 @@ function routeAssets(manifest, routes, inspect) {
 }
 
 export function measureJoin(manifest, distPath = webDistPath) {
-  const { packages, importers } = JSON.parse(fs.readFileSync(path.join(distPath, '.vite/join-vendors.json'), 'utf8'));
+  const { packages, importers, soloStoreFiles } = JSON.parse(fs.readFileSync(path.join(distPath, '.vite/join-vendors.json'), 'utf8'));
   const forbidden = [];
   const files = routeAssets(manifest, joinRoutes, (file, chain) => {
     const names = [...(packages[file] ?? [])];
+    if (soloStoreFiles.includes(file)) names.push('Solo game store');
     if (/^assets\/(?:experience-pixi-|mode-|zod-|configurations-|QuizzEditorShell-|vendor-markdown-)/u.test(file)) names.push(file);
     if (names.length === 0) return;
     // Name the source modules behind each step, so that the import to change is known.
@@ -146,7 +147,7 @@ export function measureJoin(manifest, distPath = webDistPath) {
     }).join('\n  -> ');
     forbidden.push(`${names.join(', ')}:\n  ${trail}`);
   });
-  assert.equal(forbidden.length, 0, `Forbidden code in the static join path (stage, validation, console or Markdown):\n${forbidden.join('\n')}`);
+  assert.equal(forbidden.length, 0, `Forbidden code in the static join path:\n${forbidden.join('\n')}`);
   files.add('index.html');
   const gzipBytes = (file) => gzipSync(fs.readFileSync(path.join(distPath, file))).length;
   const staticBytes = [...files].reduce((sum, file) => sum + gzipBytes(file), 0);
@@ -236,7 +237,7 @@ function verifyWorker({ entries, routes }, manifest) {
   for (const [key, { file }] of Object.entries(manifest)) {
     const namespace = /^src\/locales\/[^/]+\/([^/]+)\.json$/u.exec(key)?.[1];
     if (namespace) {
-      assert.equal(entries.has(file), startupNamespaces.includes(namespace) || namespace === 'quizz',
+      assert.equal(entries.has(file), startupNamespaces.includes(namespace) || ['experience_hud', 'quizz'].includes(namespace),
         `Unexpected game path locale precache for ${key}`);
     }
   }
@@ -266,11 +267,17 @@ function verifyGamePrefetch(manifest) {
 }
 
 function verifyPlayAssets({ entries }, manifest) {
-  const { presenterFiles } = JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/join-vendors.json'), 'utf8'));
+  const { presenterFiles, soloStoreFiles } = JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/join-vendors.json'), 'utf8'));
   const playerAssets = routeAssets(manifest, [...joinRoutes, 'src/pages/party/$gameId.tsx']);
   assert(presenterFiles.length > 0, 'Missing built presenter views');
   for (const file of presenterFiles) {
     assert(!playerAssets.has(file), `Presenter views must stay off the player path: ${file}`);
+  }
+  assert(soloStoreFiles.length > 0, 'Missing built solo game store');
+  const soloAssets = routeAssets(manifest, ['src/pages/quizz/$id/solo.tsx']);
+  for (const file of soloStoreFiles) {
+    assert(soloAssets.has(file), `Solo mode must load its store before play: ${file}`);
+    assert(!playerAssets.has(file), `Solo game store must stay off the player path: ${file}`);
   }
   console.log('✅ Presenter views are outside the player route');
 

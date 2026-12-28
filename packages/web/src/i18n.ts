@@ -16,7 +16,7 @@ const loaders = import.meta.glob<{ default: ResourceKey }>(
 
 const LOADER_RE = /\.\/locales\/(\w+)\/(\w+)\.json$/u
 const SUPPORTED = ["en", "de", "es", "fr", "it", "zh"] as const
-const INITIAL_NAMESPACES = ["common", "errors", "experience_hud", "game", "submit"]
+const INITIAL_NAMESPACES = ["common", "errors", "game", "submit"]
 
 const baseLang = (lng?: string) => (lng ?? "en").split("-")[0]
 
@@ -27,7 +27,7 @@ const findLoader = (lang: string, ns: string) =>
   })?.[1]
 
 // Chrome 100 and iOS 16.0 keep a failed import() until reload, so calling it again
-// sends no request. The retry reads the startup file as a plain JSON asset instead.
+// sends no request. The retry reads the locale as a plain JSON asset instead.
 const retryUrls = import.meta.glob<string>(
   "./locales/*/{common,errors,experience_hud,game,submit}.json",
   { query: "?url&no-inline", import: "default", eager: true },
@@ -209,16 +209,16 @@ export function loadRouteTranslations(pathname: string): Promise<void> | undefin
       if (child === "config" && tab === "results") namespaces.push("results")
       break
     case "party":
-      namespaces = child === "manager" ? ["manager", "quizz"] : ["quizz"]
+      namespaces = child === "manager" ? ["manager", "quizz", "experience_hud"] : ["quizz"]
       break
     case "quizz":
       namespaces = ["quizz"]
       break
     case "display":
-      namespaces = child === "play" ? ["display", "manager", "quizz"] : ["display"]
+      namespaces = child === "play" ? ["display", "manager", "quizz", "experience_hud"] : ["display"]
       break
     case "satellite":
-      namespaces = ["display", "manager", "quizz"]
+      namespaces = ["display", "manager", "quizz", "experience_hud"]
       break
     case "r":
       namespaces = ["results", "manager"]

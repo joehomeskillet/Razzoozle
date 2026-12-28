@@ -21,10 +21,7 @@ import {
   type SoloPhase,
   useSoloStore,
 } from "@razzoozle/web/features/game/stores/solo"
-import {
-  getSoloSubmitErrorContent,
-  type SoloSubmitErrorContent,
-} from "@razzoozle/web/features/game/components/solo/soloSubmitError"
+import { getSoloSubmitErrorContent } from "@razzoozle/web/features/game/components/solo/soloSubmitError"
 import Question from "@razzoozle/web/features/game/components/states/Question"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
@@ -44,11 +41,8 @@ import {
 } from "@razzoozle/web/features/game/components/solo/SoloAutoAdvance"
 
 // ---------------------------------------------------------------------------
-// Pure guards (exported for direct unit testing). Score-error copy is shared
-// with assignment play and re-exported here for the existing solo tests.
+// Pure guards (exported for direct unit testing).
 // ---------------------------------------------------------------------------
-
-export { getSoloSubmitErrorContent, type SoloSubmitErrorContent }
 
 /**
  * The discard dialog has no Radix trigger. Cancel and Escape both emit

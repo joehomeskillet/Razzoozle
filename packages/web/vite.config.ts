@@ -277,6 +277,7 @@ export default defineConfig({
         const presenterPattern = /\/components\/states\/(?:Leaderboard|Podium|Responses|Room|RoundRecap)\.tsx$/u
         const packages: Record<string, string[]> = {}
         const presenterFiles = new Set<string>()
+        const soloStoreFiles = new Set<string>()
         const chunkOf = new Map<string, string>()
         for (const chunk of Object.values(bundle)) {
           if (chunk.type !== "chunk") continue
@@ -287,6 +288,7 @@ export default defineConfig({
             const name = packagePattern.exec(id)?.[1]
             if (name) names.add(name)
             if (presenterPattern.test(id)) presenterFiles.add(chunk.fileName)
+            if (id.endsWith("/features/game/stores/solo.ts")) soloStoreFiles.add(chunk.fileName)
           }
           if (names.size) packages[chunk.fileName] = [...names].sort()
         }
@@ -317,7 +319,7 @@ export default defineConfig({
         this.emitFile({
           type: "asset",
           fileName: ".vite/join-vendors.json",
-          source: JSON.stringify({ packages, importers, presenterFiles: [...presenterFiles].sort() }),
+          source: JSON.stringify({ packages, importers, presenterFiles: [...presenterFiles].sort(), soloStoreFiles: [...soloStoreFiles] }),
         })
       },
     },

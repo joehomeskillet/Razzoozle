@@ -6,6 +6,7 @@ import {
   flushAct,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import type { SoloPhase, SubmitError } from "@razzoozle/web/features/game/stores/solo"
+import { getSoloSubmitErrorContent } from "@razzoozle/web/features/game/components/solo/soloSubmitError"
 
 let currentRouteId = "quiz-a"
 
@@ -153,7 +154,6 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({
 
 import {
   Route,
-  getSoloSubmitErrorContent,
   returnFocusToSoloReplay,
   shouldAutoSubmitSoloScore,
   soloDiscardTargetMatches,
