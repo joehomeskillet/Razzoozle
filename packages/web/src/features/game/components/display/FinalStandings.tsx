@@ -15,6 +15,8 @@ export interface FinalStandingsProps {
   rows: FinalStandingsRow[]
 }
 
+const rowKey = ({ rank, username }: FinalStandingsRow) => `${rank}-${username}`
+
 // Above this many rows one column no longer fits a 768px-high beamer.
 const SINGLE_COLUMN_MAX_ROWS = 10
 
@@ -23,7 +25,7 @@ const SINGLE_COLUMN_MAX_ROWS = 10
  * list keeps its height without a text, so the count cannot change the space it
  * comes from.
  */
-const useRowsThatFit = (enabled: boolean, total: number) => {
+const useRowsThatFit = (enabled: boolean, total: number, firstRow?: string) => {
   const list = useRef<HTMLOListElement>(null)
   const [fit, setFit] = useState(total)
 
@@ -44,7 +46,8 @@ const useRowsThatFit = (enabled: boolean, total: number) => {
     observer.observe(el)
     observer.observe(row)
     return () => observer.disconnect()
-  }, [enabled, total])
+    // A new leader brings a new first row. The old one is gone and measures nothing.
+  }, [enabled, total, firstRow])
 
   return { list, count: enabled ? Math.min(fit, total) : total }
 }
@@ -60,7 +63,7 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
   const twoColumns = rows.length > SINGLE_COLUMN_MAX_ROWS
   // The rows of the projector give up height until the class fits.
   const isDisplay = useGameAudience() === "display"
-  const { list, count } = useRowsThatFit(isDisplay, rows.length)
+  const { list, count } = useRowsThatFit(isDisplay, rows.length, rows[0] && rowKey(rows[0]))
   const missing = rows.length - count
   const trackRows = twoColumns ? Math.ceil(count / 2) : count
 
@@ -100,7 +103,7 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
       >
         {rows.slice(0, count).map((row) => (
           <li
-            key={`${row.rank}-${row.username}`}
+            key={rowKey(row)}
             data-testid={`final-standings-row-${row.rank}`}
             className={clsx(
               "flex items-center gap-2 rounded-theme border border-hairline bg-surface px-3 font-semibold text-field-ink sm:gap-4 sm:px-4",

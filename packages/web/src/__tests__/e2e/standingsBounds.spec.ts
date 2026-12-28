@@ -65,7 +65,8 @@ test.beforeAll(async () => {
               await loadRouteTranslations("/party/manager/game-1")
               useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", terminalView: data.terminalView })
               useQuestionStore.setState({ questionStates: { current: 6, total: 6 } })
-              const root = createRoot(document.getElementById("root"))
+              // One root, so that a second call updates the screen as new data from the server does.
+              const root = window.stageRoot ??= createRoot(document.getElementById("root"))
               if (status === "plant") return root.render(h("div", { className: "bg-secondary p-4" }, h(PlantTeamCard, data)))
               const screen = data.mode ? FinalePresenter : GAME_STATE_COMPONENTS_MANAGER[status]
               const content = h(screen, { data, stickers: !beamer, controls: !beamer })
@@ -129,6 +130,11 @@ async function openStage(page: Page, viewport: typeof phone, data: object,
   await page.locator("#root > *").first().waitFor()
   await page.evaluate(() => document.fonts.ready)
 }
+
+/** New data for the screen that is already open. */
+const update = (page: Page, data: object, status = "FINISHED") => page.evaluate(options =>
+  (window as unknown as { renderStage: (opts: unknown) => Promise<void> }).renderStage(options),
+{ status, data, beamer: true })
 
 async function shoot(page: Page, name: string) {
   const dir = process.env.STAGE_SHOTS_DIR
@@ -558,6 +564,26 @@ for (const viewport of [...small, projector, { width: 960, height: 540 }, { widt
     })
   }
 }
+
+test("the projector counts whole rows after the leader has changed", async ({ page }) => {
+  const data = { ...finished(40), terminalView: "recap_leaderboard" }
+  await openStage(page, { width: 960, height: 540 }, data, { beamer: true })
+  const standings = page.getByTestId("final-standings")
+  const rows = standings.getByRole("listitem")
+  await expect(rows.first()).toContainText(names[0])
+  const [first, second, ...others] = data.top
+  await update(page, { ...data, top: [{ ...first, username: second.username }, { ...second, username: first.username }, ...others] })
+  await expect(rows.first()).toContainText(names[1])
+  // The observer reports the new height. It has to measure a row that is still there.
+  await page.setViewportSize({ width: 960, height: 400 })
+  const hint = standings.getByText(/^und \d+ weitere$/)
+  await expect(async () => {
+    await expectVisible(rows)
+    await expectVisible(hint)
+    await expect(hint).toHaveText(`und ${40 - await rows.count()} weitere`, { timeout: 500 })
+  }).toPass({ timeout: 5000 })
+  await shoot(page, "r94e-fuehrungswechsel-400")
+})
 
 test("the host still scrolls to the last of 40 in the overall standings", async ({ page }) => {
   await openStage(page, laptop, { ...finished(40), terminalView: "recap_leaderboard" })
