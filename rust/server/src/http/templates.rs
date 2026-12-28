@@ -1,7 +1,10 @@
 //! Quiz template library — file-backed under config/templates/*.json
 
+mod bundled;
 #[cfg(test)]
 mod bundled_tests;
+
+pub(crate) use bundled::deliver_bundled_templates;
 
 use axum::{
     extract::{Path, State},
@@ -82,6 +85,9 @@ pub struct TemplateCreateBody {
 }
 
 fn templates_dir() -> PathBuf {
+    if let Some(config) = std::env::var_os("CONFIG_PATH") {
+        return PathBuf::from(config).join("templates");
+    }
     for c in [
         PathBuf::from("config/templates"),
         PathBuf::from("../config/templates"),

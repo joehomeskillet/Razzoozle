@@ -10,6 +10,8 @@ docs
 rust/target
 **/target
 config
+# Built into the server binary (rust/server/src/http/templates/bundled.rs).
+!config/templates
 postgres-data
 scratchpad
 **/.secrets

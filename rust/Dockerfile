@@ -53,6 +53,8 @@ COPY rust/ ./rust/
 # (pre-existing gap, unrelated to WP DCK-09; needed here so the compose
 # build in DCK-09 — and every other fresh build — succeeds).
 COPY db/ ./db/
+# rust/server/src/http/templates/bundled.rs embeds the quiz templates the same way.
+COPY config/templates/ ./config/templates/
 WORKDIR /build/rust
 
 # BuildKit cache mounts persist cargo registry/git + compiled target/ across builds
