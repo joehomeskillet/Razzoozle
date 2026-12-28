@@ -28,8 +28,8 @@
   boundaries at 1:50m
   (https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson)
 - License: Public Domain
-- Used: bundled image asset /media/europe-map.webp, the blank map of Europe in
-  the quiz template `config/templates/tpl-geografie-pinpoint.json`
+- Used: bundled image asset /media/europe-natural-earth.webp, the blank map of
+  Europe in the quiz template `config/templates/tpl-geografie-pinpoint.json`
 - Modifications: projected, cropped, recolored and drawn without labels or
   disputed boundaries by `scripts/build-europe-map.py`
 - License text: https://www.naturalearthdata.com/about/terms-of-use/

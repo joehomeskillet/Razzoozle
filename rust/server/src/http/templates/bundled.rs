@@ -111,7 +111,11 @@ fn deliver_one(dir: &Path, id: &str, content: &str, marked: Option<&String>) -> 
             if found == bundled {
                 return Ok(bundled);
             }
-            Some(&found) == marked || UNMARKED_VERSIONS.contains(&found.as_str())
+            match marked {
+                // Also an old version somebody put back on purpose differs from this one.
+                Some(delivered) => found == *delivered,
+                None => UNMARKED_VERSIONS.contains(&found.as_str()),
+            }
         }
     };
     if unchanged {

@@ -13,15 +13,15 @@
       "type": "drop-pin",
       "media": {
         "type": "image",
-        "url": "/media/europe-map.webp"
+        "url": "/media/europe-natural-earth.webp"
       },
       "hotspotSpace": "image",
       "hotspots": [
         {
           "x": 0.3033,
-          "y": 0.5723,
+          "y": 0.596,
           "w": 0.0668,
-          "h": 0.1187
+          "h": 0.095
         }
       ],
       "cooldown": 5,
@@ -32,7 +32,7 @@
       "type": "drop-pin",
       "media": {
         "type": "image",
-        "url": "/media/europe-map.webp"
+        "url": "/media/europe-natural-earth.webp"
       },
       "hotspotSpace": "image",
       "hotspots": [
@@ -40,7 +40,7 @@
           "x": 0.4087,
           "y": 0.4812,
           "w": 0.0668,
-          "h": 0.1187
+          "h": 0.1068
         }
       ],
       "cooldown": 5,
@@ -51,7 +51,7 @@
       "type": "drop-pin",
       "media": {
         "type": "image",
-        "url": "/media/europe-map.webp"
+        "url": "/media/europe-natural-earth.webp"
       },
       "hotspotSpace": "image",
       "hotspots": [
@@ -70,7 +70,7 @@
       "type": "drop-pin",
       "media": {
         "type": "image",
-        "url": "/media/europe-map.webp"
+        "url": "/media/europe-natural-earth.webp"
       },
       "hotspotSpace": "image",
       "hotspots": [
@@ -89,7 +89,7 @@
       "type": "drop-pin",
       "media": {
         "type": "image",
-        "url": "/media/europe-map.webp"
+        "url": "/media/europe-natural-earth.webp"
       },
       "hotspotSpace": "image",
       "hotspots": [
@@ -108,7 +108,7 @@
       "type": "drop-pin",
       "media": {
         "type": "image",
-        "url": "/media/europe-map.webp"
+        "url": "/media/europe-natural-earth.webp"
       },
       "hotspotSpace": "image",
       "hotspots": [

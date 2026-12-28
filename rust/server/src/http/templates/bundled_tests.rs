@@ -160,6 +160,19 @@ fn an_unedited_copy_from_before_the_marker_is_replaced() {
 }
 
 #[test]
+fn an_old_version_put_back_after_the_delivery_is_kept() {
+    let old = include_str!("../../../tests/fixtures/tpl-sprachen-vocab-2026-07.json");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tpl-sprachen-vocab.json");
+    deliver(dir.path(), TEMPLATES).unwrap();
+    fs::write(&path, old).unwrap();
+    for _start in 0..2 {
+        deliver(dir.path(), TEMPLATES).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), old);
+    }
+}
+
+#[test]
 fn an_unreadable_marker_changes_nothing() {
     let library = Library::new();
     library.start(FIRST);
@@ -411,6 +424,50 @@ async fn every_bundled_template_image_is_served() {
     }
 }
 
+/// Question, position of the place and of the next large capital in the picture.
+/// Not taken from scripts/build-europe-map.py: city coordinates from Natural Earth
+/// (populated places 1:50m), projected with PROJ
+/// (+proj=laea +lat_0=52 +lon_0=10 +R=6371 +units=m) and scaled to the picture.
+const MAP_PLACES: [(&str, [f64; 2], &str, [f64; 2]); 6] = [
+    (
+        "Wo liegt Paris?",
+        [0.33674, 0.63158],
+        "Brussels",
+        [0.35822, 0.58264],
+    ),
+    (
+        "Wo liegt Berlin?",
+        [0.44203, 0.54045],
+        "Prague",
+        [0.45344, 0.60379],
+    ),
+    (
+        "Wo liegt Rom?",
+        [0.43885, 0.82109],
+        "Ljubljana",
+        [0.45788, 0.7099],
+    ),
+    (
+        "Wo liegt Madrid?",
+        [0.25673, 0.83626],
+        "Lisbon",
+        [0.19065, 0.85547],
+    ),
+    (
+        "Wo liegt Athen?",
+        [0.57227, 0.89877],
+        "Skopje",
+        [0.53743, 0.80214],
+    ),
+    // Reykjavík stands for Iceland.
+    (
+        "Wo liegt Island?",
+        [0.21187, 0.15228],
+        "Dublin",
+        [0.2686, 0.49131],
+    ),
+];
+
 #[test]
 fn bundled_map_pins_match_the_picture() {
     let path = bundled_templates()
@@ -420,44 +477,47 @@ fn bundled_map_pins_match_the_picture() {
         quiz_questions_from_template(&load_template_file(&path).unwrap().0).unwrap(),
     )
     .unwrap();
-    assert!((4..=6).contains(&questions.len()));
+    assert_eq!(questions.len(), MAP_PLACES.len());
 
-    let mut pins = Vec::new();
-    for question in &questions {
+    for (question, (text, place, neighbour, capital)) in questions.iter().zip(MAP_PLACES) {
+        assert_eq!(question.question, text);
         assert_eq!(question.hotspot_space.as_deref(), Some("image"));
         let url = question.media.as_ref().unwrap().url.trim_start_matches('/');
+        // Older quizzes have this address and zones for another picture.
+        assert_ne!(url, "media/europe-map.webp");
         let file = fs::read(web_public().join(url)).unwrap();
         assert!(file.len() <= 200 * 1024, "{url}: {} bytes", file.len());
         let map = image::load_from_memory(&file).unwrap().to_luma8();
         let (width, height) = map.dimensions();
         assert!(width >= 1600 && width > height, "{url}: {width}x{height}");
+        // Land is light, the sea and the borders are dark. One pixel of leeway for the coast.
+        let column = (place[0] * f64::from(width)) as u32;
+        let row = (place[1] * f64::from(height)) as u32;
+        let on_land = (row - 1..=row + 1)
+            .flat_map(|y| (column - 1..=column + 1).map(move |x| (x, y)))
+            .any(|(x, y)| map.get_pixel(x, y)[0] > 200);
+        assert!(on_land, "{text}: no land at {column}, {row}");
 
-        let [zone] = question.hotspots.as_deref().unwrap() else {
-            panic!("{}: one place, one zone", question.question);
-        };
-        let (x, y) = (zone.x + zone.w / 2.0, zone.y + zone.h / 2.0);
-        // Land is light, the sea and the borders are dark.
-        let land = map.get_pixel(
-            (x * f64::from(width)) as u32,
-            (y * f64::from(height)) as u32,
-        );
-        assert!(land[0] > 200, "{}: {land:?}", question.question);
-        pins.push(json!({"x": x, "y": y}).to_string());
-    }
-    for (asked, question) in questions.iter().enumerate() {
-        for (placed, pin) in pins.iter().enumerate() {
+        let counts = |[x, y]: [f64; 2]| {
             let answer = AnswerInput {
                 answer_key: None,
                 answer_keys: None,
-                answer_text: Some(pin.clone()),
+                answer_text: Some(json!({"x": x, "y": y}).to_string()),
             };
-            assert_eq!(
-                evaluate_answer(question, &answer).correct,
-                asked == placed,
-                "{} with the pin of: {}",
-                question.question,
-                questions[placed].question
-            );
+            evaluate_answer(question, &answer).correct
+        };
+        assert!(counts(place), "{text} must accept the place");
+        // Also a pin that misses the capital by 40 km in the direction of the place.
+        let km = f64::hypot(
+            (capital[0] - place[0]) * 7488.0,
+            (capital[1] - place[1]) * 4212.0,
+        );
+        let nearly = [0, 1].map(|i| capital[i] + (place[i] - capital[i]) * 40.0 / km);
+        for pin in [capital, nearly] {
+            assert!(!counts(pin), "{text} must refuse {neighbour} at {pin:?}");
+        }
+        for (other, position, ..) in MAP_PLACES {
+            assert_eq!(counts(position), other == text, "{text} with {other}");
         }
     }
 }

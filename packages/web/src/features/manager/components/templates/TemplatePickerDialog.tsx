@@ -82,6 +82,9 @@ const TemplatePickerDialog = ({
   const categoryLabel = (category: string) => {
     switch (category) {
       case "custom": return t("manager:templates.categoryCustom")
+      case "deutsch": return t("common:language.de")
+      case "english": return t("common:language.en")
+      case "geografie": return t("submit:category.geography")
       case "language": return t("manager:templates.categories.language")
       case "science": return t("manager:templates.categories.science")
       case "history": return t("manager:templates.categories.history")
