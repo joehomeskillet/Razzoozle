@@ -20,7 +20,7 @@ use razzoozle_engine::flower_battle::{
     apply_growth_pipeline, apply_question_growth, base_growth_to_sunpoints, consume_and_excess,
     existing_offer_or_create, is_eligible_for_team, is_finale_night, mark_victory_resolved,
     offer_seed, parse_offer_options, rank_teams, ratio_to_base_growth, season_for_index,
-    should_trigger_offer, team_round_ratio, time_factor, winner_team_ids, PlayerRoundContribution,
+    team_round_ratio, time_factor, winner_team_ids, OfferTargets, PlayerRoundContribution,
     SeasonKind, SeasonMode, VoteState, POWERUP_VOTE_TIMEOUT_MS,
 };
 use razzoozle_engine::team_vote::compute_team_standings;
@@ -61,7 +61,9 @@ pub(crate) fn apply_reveal_tick(io: &SocketIo, game: &mut Game, game_id: &str) {
     emit_flb_snapshot(io, game_id, game);
 
     // The last reveal needs its own dwell. No vote can be used after it.
-    if game.engine.current_question_index + 1 < game.engine.quiz.questions.len() {
+    if game.flower_battle_settings.powerups_enabled
+        && game.engine.current_question_index + 1 < game.engine.quiz.questions.len()
+    {
         generate_offers_after_growth(io, game, game_id, &autumn_reward_teams);
         emit_flb_snapshot(io, game_id, game);
     }
@@ -86,7 +88,12 @@ fn apply_growth_from_answers(game: &mut Game) -> Vec<String> {
             next_ordinal
         };
         game.season_state.finale_night = is_finale_night(idx, total);
-        advance_season_weather(&mut game.season_state, game.flower_battle_seed, idx);
+        advance_season_weather(
+            &mut game.season_state,
+            game.flower_battle_seed,
+            idx,
+            game.flower_battle_settings.acid_rain_enabled,
+        );
     }
 
     let mut autumn_reward_teams = Vec::new();
@@ -155,7 +162,7 @@ fn apply_growth_from_answers(game: &mut Game) -> Vec<String> {
             base_growth,
             q_idx,
         );
-        if _round.autumn_reward_eligible {
+        if _round.autumn_reward_eligible && game.flower_battle_settings.powerups_enabled {
             game.season_state
                 .autumn_offer_granted
                 .insert(team_id.clone());
@@ -168,6 +175,9 @@ fn apply_growth_from_answers(game: &mut Game) -> Vec<String> {
         }
         if _round.winter_dormant_suppressed {
             accumulate_dormant_growth(&mut game.season_state, &team_id);
+        }
+        if !game.flower_battle_settings.powerups_enabled {
+            continue;
         }
 
         // SDD §5 Schritt 9 — Summer sun-point bonus: team's round is "perfect"
@@ -218,7 +228,7 @@ fn offer_and_open_vote(
     team_id: &str,
     q_idx: i32,
     expires_at: i64,
-    has_multiple_teams: bool,
+    targets: OfferTargets,
 ) -> bool {
     if game.flower_battle_votes.contains_key(team_id) {
         return false;
@@ -232,7 +242,7 @@ fn offer_and_open_vote(
         q_idx,
         &active,
         expires_at,
-        has_multiple_teams,
+        targets,
     ) {
         Ok(o) => o,
         Err(e) => {
@@ -285,39 +295,28 @@ fn generate_offers_after_growth(
         }
         teams.len() >= 2
     };
+    let targets = if !has_multiple_teams {
+        OfferTargets::NoOpponent
+    } else if game.flower_battle_settings.acid_rain_enabled {
+        OfferTargets::Opponents
+    } else {
+        OfferTargets::OpponentsWithoutAcidRain
+    };
+    let threshold = game.flower_battle_settings.powerup_threshold();
 
     for team_id in team_ids {
         let sun = *game.flower_battle_sun_points.get(&team_id).unwrap_or(&0);
-        if !should_trigger_offer(sun) {
-            continue;
-        }
-        let (triggered, remaining) = consume_and_excess(sun);
+        let (triggered, remaining) = consume_and_excess(sun, threshold);
         if !triggered {
             continue;
         }
         game.flower_battle_sun_points
             .insert(team_id.clone(), remaining);
-        let _ = offer_and_open_vote(
-            io,
-            game,
-            game_id,
-            &team_id,
-            q_idx,
-            expires_at,
-            has_multiple_teams,
-        );
+        let _ = offer_and_open_vote(io, game, game_id, &team_id, q_idx, expires_at, targets);
     }
 
     for team_id in autumn_reward_teams {
-        let _ = offer_and_open_vote(
-            io,
-            game,
-            game_id,
-            team_id,
-            q_idx,
-            expires_at,
-            has_multiple_teams,
-        );
+        let _ = offer_and_open_vote(io, game, game_id, team_id, q_idx, expires_at, targets);
     }
 }
 
@@ -409,6 +408,132 @@ mod tests {
             team_id: Some(team_id.into()),
             identifier_hash: None,
         }
+    }
+
+    fn r94l_game(settings: Option<serde_json::Value>) -> Game {
+        use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
+
+        let mut game = flb_game();
+        game.engine.quiz.questions = vec![choice_question(), choice_question()];
+        let mut snapshot = game_to_snapshot(&game);
+        snapshot
+            .as_object_mut()
+            .unwrap()
+            .remove("flowerBattleSettings");
+        if let Some(settings) = settings {
+            snapshot["flowerBattleSettings"] = settings;
+        }
+        let mut game = game_from_snapshot(&snapshot).expect("restore lobby");
+        game.engine.players = vec![
+            mk_player("s-blue", "c-blue", "blue", 0),
+            mk_player("s-red", "c-red", "red", 0),
+        ];
+        game.players = game.engine.players.clone();
+        game.window_participants = None;
+        game
+    }
+
+    fn r94l_reveal(game: &mut Game) {
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("c-blue", Some(0), None, None)
+            .unwrap();
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+        let game_id = game.game_id.clone();
+        apply_reveal_tick(&make_io(), game, &game_id);
+    }
+
+    #[test]
+    fn r94l_powerups_off_grows_without_sun_points_or_votes() {
+        let mut game = r94l_game(Some(serde_json::json!({"powerupsEnabled": false})));
+        game.season_state.mode = SeasonMode::Balanced;
+        game.season_state.schedule.rounds_per_season = [0, 0, 2, 0];
+        r94l_reveal(&mut game);
+        assert!(game.flower_battle_effects.stage_of("blue") > 0);
+        assert!(game.flower_battle_sun_points.is_empty());
+        assert!(game.flower_battle_offers.is_empty());
+        assert!(game.flower_battle_votes.is_empty());
+        assert!(super::super::vote_time_left(
+            &game,
+            razzoozle_engine::flower_battle::VoteKind::Powerup
+        )
+        .is_none());
+        assert_eq!(game.engine.phase, GamePhase::ShowResult);
+    }
+
+    #[test]
+    fn r94l_acid_rain_off_preserves_three_options_and_filters_season_weather() {
+        use razzoozle_engine::flower_battle::{WeatherKind, OPTION_ACID_RAIN};
+
+        let mut game = r94l_game(Some(serde_json::json!({"acidRainEnabled": false})));
+        game.flower_battle_sun_points.insert("blue".into(), 3);
+        game.season_state.mode = SeasonMode::Balanced;
+        game.season_state.schedule.rounds_per_season = [2, 0, 0, 0];
+        game.season_state.announced_weather = Some(WeatherKind::AcidRain);
+        r94l_reveal(&mut game);
+
+        let vote = &game.flower_battle_votes["blue"];
+        assert!(!vote.candidates.iter().any(|id| id == OPTION_ACID_RAIN));
+        assert_eq!(
+            vote.candidates
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            3
+        );
+        assert_ne!(
+            game.season_state.active_weather.map(|weather| weather.kind),
+            Some(WeatherKind::AcidRain)
+        );
+        assert_ne!(
+            game.season_state.announced_weather,
+            Some(WeatherKind::AcidRain)
+        );
+    }
+
+    #[test]
+    fn r94l_threshold_and_old_snapshot_default_control_the_first_offer() {
+        for (settings, initial_sun, remaining, offered) in [
+            (Some(serde_json::json!({"powerupThreshold": 1})), 0, 1, true),
+            (
+                Some(serde_json::json!({"powerupThreshold": 5})),
+                2,
+                4,
+                false,
+            ),
+            (Some(serde_json::json!({"powerupThreshold": 5})), 3, 0, true),
+            (None, 1, 0, true),
+        ] {
+            let mut game = r94l_game(settings);
+            game.flower_battle_sun_points
+                .insert("blue".into(), initial_sun);
+            r94l_reveal(&mut game);
+            assert_eq!(game.flower_battle_votes.contains_key("blue"), offered);
+            assert_eq!(game.flower_battle_sun_points["blue"], remaining);
+        }
+    }
+
+    #[test]
+    fn r94l_snapshot_preserves_settings_and_uses_defaults_when_missing() {
+        use crate::state::snapshot::game_to_snapshot;
+
+        let settings = serde_json::json!({
+            "powerupsEnabled": false, "acidRainEnabled": false, "powerupThreshold": 5
+        });
+        let restored = r94l_game(Some(settings.clone()));
+        assert_eq!(
+            game_to_snapshot(&restored)["flowerBattleSettings"],
+            settings
+        );
+        let legacy = r94l_game(None);
+        assert_eq!(
+            game_to_snapshot(&legacy)["flowerBattleSettings"],
+            serde_json::json!({
+                "powerupsEnabled": true, "acidRainEnabled": true, "powerupThreshold": 3
+            })
+        );
     }
 
     /// Stage-10 multi-team finish with unequal engine scores → sole max-score winner.
@@ -883,7 +1008,10 @@ mod tests {
         // 3). On the final question there is no next round to use the offer.
         let bonus_total = expected_base_sun + 1;
         assert!(
-            should_trigger_offer(bonus_total),
+            razzoozle_engine::flower_battle::should_trigger_offer(
+                bonus_total,
+                game.flower_battle_settings.powerup_threshold()
+            ),
             "test assumption: base growth + Summer bonus must reach the offer threshold"
         );
         assert!(game.flower_battle_votes.is_empty());

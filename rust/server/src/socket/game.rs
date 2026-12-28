@@ -1,7 +1,7 @@
 //! Game lifecycle handlers: CREATE and DISCONNECT
 use super::HandlerCtx;
 use crate::socket::manager::game_flow::experience;
-use crate::state::socket_role;
+use crate::state::{socket_role, FlowerBattleSettings};
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::{EndScreen, ExperienceMode, GameCreate};
 use razzoozle_protocol::status::ScoringMode;
@@ -123,7 +123,8 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                 // Read global config for availability gates
                 let (team_mode_avail, low_latency_enabled, _, randomize_answers, _,
                      low_latency_config, klassen_enabled, end_screen_modes, experience_modes_enabled,
-                     _, _, _, _) =
+                     _, flower_battle_powerups_enabled, flower_battle_acid_rain_enabled,
+                     flower_battle_powerup_threshold) =
                     crate::db::get_game_config(&ctx.db_pool).await;
 
                 let low_latency = low_latency_enabled.unwrap_or(false);
@@ -262,6 +263,13 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                             g.engine.set_achievements_config(cfg);
                             g.engine.set_randomize_answers(randomize_answers.unwrap_or(false));
                             g.engine.set_scoring_mode(validated_scoring_mode);
+                            if validated_experience_mode == Some(ExperienceMode::FlowerBattle) {
+                                g.flower_battle_settings = FlowerBattleSettings::from_config(
+                                    flower_battle_powerups_enabled,
+                                    flower_battle_acid_rain_enabled,
+                                    flower_battle_powerup_threshold,
+                                );
+                            }
 
                             // Wave-1: bind class for klassen mode
                             g.class_id = bound_class_id;
@@ -537,5 +545,97 @@ mod tests {
         let expected = format!("Game created: gameId={game_id}");
         assert!(logs.lines().any(|line| line.ends_with(&expected)), "{logs}");
         server.abort();
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the isolated database"]
+    async fn r94l_create_copies_flower_battle_settings_for_each_game() {
+        use crate::socket::test_support::{connect_with_role, AbortOnDrop};
+        use crate::state::{snapshot::game_to_snapshot, GameRegistry, QuizFixture};
+        use serde_json::json;
+
+        let pool = sqlx::PgPool::connect(&crate::migrate::tests::test_database_url())
+            .await
+            .unwrap();
+        let before = crate::db::get_game_config(&Some(pool.clone())).await;
+        let test_id = uuid::Uuid::new_v4().to_string();
+        let user_id = crate::db::users::create_user(&pool, &test_id, "test-password", "admin")
+            .await
+            .unwrap();
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert(test_id.clone(), quiz);
+        let registry = Arc::new(tokio::sync::RwLock::new(registry));
+        let (client, socket, mut ctx, server) =
+            connect_with_role(user_id, "admin", "flower-config-host", registry.clone()).await;
+        let _server = AbortOnDrop(server);
+        ctx.session_token = Some(
+            crate::db::users::mint_session(&pool, user_id, 1)
+                .await
+                .unwrap(),
+        );
+        ctx.db_pool = Some(pool.clone());
+        register_create(&socket, ctx);
+
+        let mut created_ids = Vec::new();
+        for (powerups, acid_rain, threshold) in [(false, false, 5), (true, true, 1)] {
+            crate::db::update_game_config(
+                &Some(pool.clone()),
+                &json!({
+                    "experienceModesEnabled": "flowerbattle",
+                    "flowerBattlePowerupsEnabled": powerups,
+                    "flowerBattleAcidRainEnabled": acid_rain,
+                    "flowerBattlePowerupThreshold": threshold,
+                }),
+            )
+            .await
+            .unwrap();
+            client
+                .emit(
+                    constants::game::CREATE,
+                    json!({
+                        "quizzId": test_id,
+                        "selectedModes": { "experienceMode": "flowerBattle" },
+                    }),
+                )
+                .await;
+            let events = client.poll_events().await;
+            created_ids.push(
+                events
+                    .into_iter()
+                    .find(|(event, _)| event == constants::manager::GAME_CREATED)
+                    .and_then(|(_, payload)| payload["gameId"].as_str().map(str::to_owned)),
+            );
+        }
+
+        sqlx::query(
+            "UPDATE games_config SET experience_modes_enabled = $1, flower_battle_powerups_enabled = $2,
+             flower_battle_acid_rain_enabled = $3, flower_battle_powerup_threshold = $4 WHERE id = 1",
+        ).bind(before.8).bind(before.10).bind(before.11).bind(before.12).execute(&pool).await.unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        socket_role::release(&socket.id.to_string());
+
+        let registry = registry.read().await;
+        let saved_settings: Vec<_> = created_ids
+            .into_iter()
+            .map(|game_id| {
+                let game = registry
+                    .get_game_by_id(&game_id.expect("created Flower Battle game"))
+                    .unwrap();
+                let game = game.lock().unwrap();
+                game_to_snapshot(&game)["flowerBattleSettings"].clone()
+            })
+            .collect();
+        assert_eq!(
+            saved_settings,
+            vec![
+                json!({"powerupsEnabled": false, "acidRainEnabled": false, "powerupThreshold": 5}),
+                json!({"powerupsEnabled": true, "acidRainEnabled": true, "powerupThreshold": 1}),
+            ]
+        );
     }
 }

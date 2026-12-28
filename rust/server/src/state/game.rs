@@ -1,6 +1,8 @@
 use crate::bot::BotManager;
 use rand::Rng;
-use razzoozle_engine::flower_battle::{EffectsState, OfferCacheKey, SeasonState, VoteState};
+use razzoozle_engine::flower_battle::{
+    EffectsState, OfferCacheKey, SeasonState, VoteState, OFFER_THRESHOLD,
+};
 use razzoozle_engine::state::{GameError, GamePhase, GameState};
 use razzoozle_protocol::experience::{
     FinalResultsProjection, GameResultPlayerProjection, PowerupOffer, PyramidConfidenceOutcome,
@@ -143,6 +145,52 @@ pub struct AnswerWindow {
     /// response time.
     #[serde(default)]
     pub extra_ms: i64,
+}
+
+/// Flower Battle rules fixed at game creation.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FlowerBattleSettings {
+    pub powerups_enabled: bool,
+    pub acid_rain_enabled: bool,
+    powerup_threshold: u8,
+}
+
+impl Default for FlowerBattleSettings {
+    fn default() -> Self {
+        Self::from_config(None, None, None)
+    }
+}
+
+impl FlowerBattleSettings {
+    pub fn from_config(
+        powerups_enabled: Option<bool>,
+        acid_rain_enabled: Option<bool>,
+        powerup_threshold: Option<i32>,
+    ) -> Self {
+        Self {
+            powerups_enabled: powerups_enabled.unwrap_or(true),
+            acid_rain_enabled: acid_rain_enabled.unwrap_or(true),
+            powerup_threshold: powerup_threshold
+                .filter(|value| (1..=5).contains(value))
+                .map_or(OFFER_THRESHOLD, |value| value as u8),
+        }
+    }
+
+    pub fn powerup_threshold(self) -> u8 {
+        match self.powerup_threshold {
+            threshold @ 1..=5 => threshold,
+            _ => OFFER_THRESHOLD,
+        }
+    }
+
+    pub fn sun_points_target(self) -> Option<u8> {
+        if !self.powerups_enabled {
+            return Some(0);
+        }
+        let target = self.powerup_threshold();
+        (target != OFFER_THRESHOLD).then_some(target)
+    }
 }
 
 /// In-memory game state, wrapping the engine's GameState.
@@ -313,6 +361,7 @@ pub struct Game {
     /// crash-restore and every Display/Presenter/Satellite client project the
     /// identical `FlowerGardenScene` background for the life of the session.
     pub flower_battle_seed: u64,
+    pub flower_battle_settings: FlowerBattleSettings,
     /// Season/Weather cycle state (WP-SEASON-0, `docs/sdd/flower-battle-v3-seasons.md`).
     /// Additive to the existing envelope — no new `GamePhase`, no second root
     /// state. `Default` is `SeasonMode::Off` (inactive), which is also the
@@ -480,6 +529,7 @@ impl Game {
             flower_battle_winner_team_ids: None,
             finish_broadcast_done: false,
             flower_battle_seed,
+            flower_battle_settings: FlowerBattleSettings::default(),
             season_state: SeasonState::default(),
             pyramid_confidence_votes: HashMap::new(),
             pyramid_confidence_points: HashMap::new(),

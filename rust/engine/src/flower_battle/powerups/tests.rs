@@ -15,18 +15,18 @@ fn base_growth_to_sunpoints_all_four() {
 
 #[test]
 fn consume_and_excess_literals() {
-    assert_eq!(consume_and_excess(5), (true, 2));
-    assert_eq!(consume_and_excess(2), (false, 2));
-    assert_eq!(consume_and_excess(3), (true, 0));
-    assert_eq!(consume_and_excess(6), (true, 3));
+    assert_eq!(consume_and_excess(5, OFFER_THRESHOLD), (true, 2));
+    assert_eq!(consume_and_excess(2, OFFER_THRESHOLD), (false, 2));
+    assert_eq!(consume_and_excess(3, OFFER_THRESHOLD), (true, 0));
+    assert_eq!(consume_and_excess(6, OFFER_THRESHOLD), (true, 3));
 }
 
 #[test]
 fn should_trigger_offer_threshold() {
-    assert!(!should_trigger_offer(0));
-    assert!(!should_trigger_offer(2));
-    assert!(should_trigger_offer(3));
-    assert!(should_trigger_offer(5));
+    assert!(!should_trigger_offer(0, OFFER_THRESHOLD));
+    assert!(!should_trigger_offer(2, OFFER_THRESHOLD));
+    assert!(should_trigger_offer(3, OFFER_THRESHOLD));
+    assert!(should_trigger_offer(5, OFFER_THRESHOLD));
 }
 
 // --- 3. Seed determinism ---
@@ -45,15 +45,32 @@ fn offer_seed_stable_for_same_inputs() {
 #[test]
 fn generate_offer_deterministic_id_and_type() {
     let e: &[FlowerBattleEffect] = &[];
-    let o1 = generate_powerup_offer("game-a", "team-1", 0, e, 1_700_000_000_000, true).expect("ok");
-    let o2 = generate_powerup_offer("game-a", "team-1", 0, e, 1_700_000_000_000, true).expect("ok");
+    let o1 = generate_powerup_offer(
+        "game-a",
+        "team-1",
+        0,
+        e,
+        1_700_000_000_000,
+        OfferTargets::Opponents,
+    )
+    .expect("ok");
+    let o2 = generate_powerup_offer(
+        "game-a",
+        "team-1",
+        0,
+        e,
+        1_700_000_000_000,
+        OfferTargets::Opponents,
+    )
+    .expect("ok");
     assert_eq!(o1.id, o2.id);
     assert_eq!(o1.offer_type, o2.offer_type);
     assert_eq!(o1.expires_at, o2.expires_at);
     assert!(o1.id.starts_with("offer_"));
     // Same seed → same id even if caller passes a different expires_at
     // (id is seed-only; registry preserves first expires_at on reconnect).
-    let o3 = generate_powerup_offer("game-a", "team-1", 0, e, 99, true).expect("ok");
+    let o3 =
+        generate_powerup_offer("game-a", "team-1", 0, e, 99, OfferTargets::Opponents).expect("ok");
     assert_eq!(o1.id, o3.id);
     assert_eq!(o1.offer_type, o3.offer_type);
 }
@@ -64,7 +81,8 @@ fn generate_offer_deterministic_id_and_type() {
 fn sunbeam_excludes_umbrella_shield() {
     let effects = [FlowerBattleEffect::sunbeam(0)];
     for q in 0..32 {
-        let offer = generate_powerup_offer("g", "t", q, &effects, 1, true).expect("ok");
+        let offer =
+            generate_powerup_offer("g", "t", q, &effects, 1, OfferTargets::Opponents).expect("ok");
         let opts = parse_offer_options(&offer.offer_type);
         assert!(
             !opts.contains(&OPTION_UMBRELLA_SHIELD),
@@ -78,7 +96,8 @@ fn sunbeam_excludes_umbrella_shield() {
 fn umbrella_excludes_sunbeam() {
     let effects = [FlowerBattleEffect::umbrella_shield(2)];
     for q in 0..32 {
-        let offer = generate_powerup_offer("g", "t", q, &effects, 1, true).expect("ok");
+        let offer =
+            generate_powerup_offer("g", "t", q, &effects, 1, OfferTargets::Opponents).expect("ok");
         let opts = parse_offer_options(&offer.offer_type);
         assert!(
             !opts.contains(&OPTION_SUNBEAM),
@@ -94,7 +113,8 @@ fn umbrella_excludes_sunbeam() {
 fn three_option_rule_positive_and_negative_bounds() {
     let e: &[FlowerBattleEffect] = &[];
     for q in 0..48 {
-        let offer = generate_powerup_offer("game-x", "team-y", q, e, 1, true).expect("ok");
+        let offer = generate_powerup_offer("game-x", "team-y", q, e, 1, OfferTargets::Opponents)
+            .expect("ok");
         let opts = parse_offer_options(&offer.offer_type);
         assert_eq!(opts.len(), 3, "q={q}");
         // Distinct under normal pool (fallback is the only triple-dup path).
@@ -117,7 +137,8 @@ fn three_option_rule_positive_and_negative_bounds() {
 fn acid_rain_excluded_without_target_team() {
     let e: &[FlowerBattleEffect] = &[];
     for q in 0..32 {
-        let offer = generate_powerup_offer("g", "t", q, e, 1, false).expect("ok");
+        let offer =
+            generate_powerup_offer("g", "t", q, e, 1, OfferTargets::NoOpponent).expect("ok");
         let opts = parse_offer_options(&offer.offer_type);
         assert!(
             !opts.contains(&OPTION_ACID_RAIN),
@@ -133,7 +154,8 @@ fn acid_rain_excluded_without_target_team() {
 fn locust_swarm_excluded_without_target_team() {
     let e: &[FlowerBattleEffect] = &[];
     for q in 0..32 {
-        let offer = generate_powerup_offer("g", "t", q, e, 1, false).expect("ok");
+        let offer =
+            generate_powerup_offer("g", "t", q, e, 1, OfferTargets::NoOpponent).expect("ok");
         let opts = parse_offer_options(&offer.offer_type);
         assert!(
             !opts.contains(&OPTION_LOCUST_SWARM),
@@ -154,12 +176,13 @@ fn locust_swarm_reachable_in_pool_with_target_team() {
     let e: &[FlowerBattleEffect] = &[];
     let mut seen = false;
     for q in 0..64 {
-        let offer = generate_powerup_offer("g", "t", q, e, 1, true).expect("ok");
+        let offer = generate_powerup_offer("g", "t", q, e, 1, OfferTargets::Opponents).expect("ok");
         let opts = parse_offer_options(&offer.offer_type);
         if opts.contains(&OPTION_LOCUST_SWARM) {
             seen = true;
             // Same seed → same options (registry determinism, spot-checked here too).
-            let offer2 = generate_powerup_offer("g", "t", q, e, 1, true).expect("ok");
+            let offer2 =
+                generate_powerup_offer("g", "t", q, e, 1, OfferTargets::Opponents).expect("ok");
             assert_eq!(offer.offer_type, offer2.offer_type, "q={q} not stable");
         }
     }
@@ -173,7 +196,7 @@ fn locust_swarm_reachable_in_pool_with_target_team() {
 fn acid_rain_and_locust_swarm_never_coexist_in_one_offer() {
     let e: &[FlowerBattleEffect] = &[];
     for q in 0..64 {
-        let offer = generate_powerup_offer("g", "t", q, e, 1, true).expect("ok");
+        let offer = generate_powerup_offer("g", "t", q, e, 1, OfferTargets::Opponents).expect("ok");
         let opts = parse_offer_options(&offer.offer_type);
         let has_both = opts.contains(&OPTION_ACID_RAIN) && opts.contains(&OPTION_LOCUST_SWARM);
         assert!(!has_both, "q={q}: both negatives in one offer: {:?}", opts);
@@ -195,11 +218,12 @@ fn all_options_excluded_uses_fertilizer_fallback() {
         FlowerBattleEffect::umbrella_shield(2),
     ];
     let seed = offer_seed("solo", "only", 0);
-    let opts = select_offer_options(seed, &effects, false);
+    let opts = select_offer_options(seed, &effects, OfferTargets::NoOpponent);
     // Available: fertilizer only → cannot form 3 distinct → fallback.
     assert_eq!(opts, FALLBACK_OPTIONS);
 
-    let offer = generate_powerup_offer("solo", "only", 0, &effects, 42, false).expect("ok");
+    let offer = generate_powerup_offer("solo", "only", 0, &effects, 42, OfferTargets::NoOpponent)
+        .expect("ok");
     assert_eq!(
         parse_offer_options(&offer.offer_type),
         vec![OPTION_FERTILIZER, OPTION_FERTILIZER, OPTION_FERTILIZER]
@@ -213,9 +237,13 @@ fn all_options_excluded_uses_fertilizer_fallback() {
 fn registry_reconnect_returns_same_offer() {
     let mut cache = HashMap::new();
     let e: &[FlowerBattleEffect] = &[];
-    let first = existing_offer_or_create(&mut cache, "g", "t", 7, e, 1_111, true).expect("ok");
+    let first =
+        existing_offer_or_create(&mut cache, "g", "t", 7, e, 1_111, OfferTargets::Opponents)
+            .expect("ok");
     // Different expires_at argument must NOT rewrite the cached offer.
-    let second = existing_offer_or_create(&mut cache, "g", "t", 7, e, 9_999, true).expect("ok");
+    let second =
+        existing_offer_or_create(&mut cache, "g", "t", 7, e, 9_999, OfferTargets::Opponents)
+            .expect("ok");
     assert_eq!(first, second);
     assert_eq!(second.expires_at, 1_111);
     assert_eq!(cache.len(), 1);
@@ -225,8 +253,10 @@ fn registry_reconnect_returns_same_offer() {
 fn registry_different_question_is_new_offer() {
     let mut cache = HashMap::new();
     let e: &[FlowerBattleEffect] = &[];
-    let a = existing_offer_or_create(&mut cache, "g", "t", 0, e, 1, true).expect("ok");
-    let b = existing_offer_or_create(&mut cache, "g", "t", 1, e, 1, true).expect("ok");
+    let a = existing_offer_or_create(&mut cache, "g", "t", 0, e, 1, OfferTargets::Opponents)
+        .expect("ok");
+    let b = existing_offer_or_create(&mut cache, "g", "t", 1, e, 1, OfferTargets::Opponents)
+        .expect("ok");
     assert_ne!(a.id, b.id);
     assert_eq!(cache.len(), 2);
 }
@@ -234,7 +264,7 @@ fn registry_different_question_is_new_offer() {
 #[test]
 fn offer_type_encodes_three_csv_options() {
     let e: &[FlowerBattleEffect] = &[];
-    let o = generate_powerup_offer("g", "t", 1, e, 0, true).expect("ok");
+    let o = generate_powerup_offer("g", "t", 1, e, 0, OfferTargets::Opponents).expect("ok");
     let parts: Vec<_> = o.offer_type.split(',').collect();
     assert_eq!(parts.len(), 3);
 }

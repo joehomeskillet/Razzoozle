@@ -82,12 +82,11 @@ export interface ManagerConfig {
   // db::update_game_config persists them to games_config; get_game_config /
   // emitConfig round-trip them back on the ManagerConfig payload.
   //
-  // Target growth level a team must reach to win the round. UI-only concept
-  // today (no matching engine constant); default 10 if absent.
+  // Legacy setting retained for older consoles.
   flowerBattleTargetLevel?: number
-  // Power-ups master switch for the round. Default true (on) if absent.
+  // Power-ups master switch for the game. Default true (on) if absent.
   flowerBattlePowerupsEnabled?: boolean
-  // Acid-rain hazard switch for the round. Default true (on) if absent.
+  // Acid-rain hazard switch for the game. Default true (on) if absent.
   flowerBattleAcidRainEnabled?: boolean
   // Sun-point threshold that triggers a power-up offer. Mirrors
   // engine::flower_battle::powerups::OFFER_THRESHOLD (3); default 3 if absent.

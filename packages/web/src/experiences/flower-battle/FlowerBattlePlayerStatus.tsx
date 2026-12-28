@@ -47,11 +47,7 @@ import { useEffectAfterglow } from "./useEffectAfterglow"
 export type FlowerBattleActiveEffect =
   "umbrella_shield" | "acid_rain" | "sunbeam" | "locust_swarm"
 
-/**
- * Sun-point threshold shown in the header ("☀ {sunPoints}/3"). UI-level
- * display cap — backend tracks the accumulator without a named cap.
- */
-const MAX_SUN_POINTS = 3
+const DEFAULT_SUN_POINTS_TARGET = 3
 
 const KNOWN_EFFECT_KINDS = new Set<string>([
   "umbrella_shield",
@@ -112,9 +108,9 @@ const TEAM_LABEL_DEFAULTS: Record<TeamColorKey, string> = {
   yellow: "Gelb",
 }
 
-const clampSunPoints = (value: number): number => {
+const clampSunPoints = (value: number, target: number): number => {
   if (!Number.isFinite(value)) return 0
-  return Math.min(MAX_SUN_POINTS, Math.max(0, Math.floor(value)))
+  return Math.min(target, Math.max(0, Math.floor(value)))
 }
 
 // Issue 982 / wp-b813aed8d3fc: maxGrowthStage is a display bound too — clamp
@@ -190,6 +186,7 @@ type ResolvedView = {
   growthStage: number
   maxGrowthStage: number
   sunPoints: number
+  sunPointsTarget: number
   effectKinds: FlowerBattleActiveEffect[]
 }
 
@@ -197,6 +194,7 @@ const resolveFromStatus = (
   status: FlowerBattlePlayerStatusData,
 ): ResolvedView => {
   const teamId = status.teamId
+  const sunPointsTarget = status.sunPointsTarget ?? DEFAULT_SUN_POINTS_TARGET
   const growth = clampGrowthAgainstMax(
     status.growthStage,
     status.maxGrowthStage,
@@ -208,7 +206,8 @@ const resolveFromStatus = (
     teamName: null,
     growthStage: growth.growthStage,
     maxGrowthStage: growth.maxGrowthStage,
-    sunPoints: clampSunPoints(status.sunPoints),
+    sunPoints: clampSunPoints(status.sunPoints, sunPointsTarget),
+    sunPointsTarget,
     effectKinds: normalizeEffectKinds(status.activeEffects),
   }
 }
@@ -227,7 +226,8 @@ const resolveFromLegacy = (
     teamName: humanName,
     growthStage: growth.growthStage,
     maxGrowthStage: growth.maxGrowthStage,
-    sunPoints: clampSunPoints(props.sunPoints),
+    sunPoints: clampSunPoints(props.sunPoints, DEFAULT_SUN_POINTS_TARGET),
+    sunPointsTarget: DEFAULT_SUN_POINTS_TARGET,
     effectKinds: normalizeEffectKinds(props.activeEffects),
   }
 }
@@ -383,26 +383,28 @@ export function FlowerBattlePlayerStatus(props: FlowerBattlePlayerStatusProps) {
     })
   })()
 
-  // Single clean sentence for the aria-live announcement — always carries the
-  // full growth/sun numbers, even when the matching pill below is hidden.
+  // Announce zero values too, but only when the corresponding meter is in use.
   const srSummary = displayTeamName
     ? t("flowerBattlePlayerStatus.srSummary", {
         defaultValue:
-          "Team {{teamName}}. Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}. Sonnen {{sunPoints}} von {{maxSunPoints}}.",
+          "Team {{teamName}}. Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}.",
         teamName: displayTeamName,
         growthStage: view.growthStage,
         maxGrowthStage: view.maxGrowthStage,
-        sunPoints: view.sunPoints,
-        maxSunPoints: MAX_SUN_POINTS,
       })
     : t("flowerBattlePlayerStatus.srSummaryNeutral", {
         defaultValue:
-          "Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}. Sonnen {{sunPoints}} von {{maxSunPoints}}.",
+          "Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}.",
         growthStage: view.growthStage,
         maxGrowthStage: view.maxGrowthStage,
-        sunPoints: view.sunPoints,
-        maxSunPoints: MAX_SUN_POINTS,
       })
+  const srSunSummary = view.sunPointsTarget > 0
+    ? t("flowerBattlePlayerStatus.srSunSummary", {
+        defaultValue: "Sonnen {{sunPoints}} von {{maxSunPoints}}.",
+        sunPoints: view.sunPoints,
+        maxSunPoints: view.sunPointsTarget,
+      })
+    : null
 
   const growthLabel = t("flowerBattlePlayerStatus.growthLabel", {
     defaultValue: "Blüte",
@@ -426,7 +428,7 @@ export function FlowerBattlePlayerStatus(props: FlowerBattlePlayerStatusProps) {
       className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1"
     >
       <span className="sr-only" role="status" aria-live="polite">
-        {[srSummary, ...effectPills.map(({ label }) => label)].join(" ")}
+        {[srSummary, srSunSummary, ...effectPills.map(({ label }) => label)].filter(Boolean).join(" ")}
       </span>
 
       {displayTeamName && (
@@ -463,7 +465,7 @@ export function FlowerBattlePlayerStatus(props: FlowerBattlePlayerStatusProps) {
           className={CHIP_CLASS}
         >
           <Sun aria-hidden="true" className="size-3.5 text-accent" />
-          {view.sunPoints}/{MAX_SUN_POINTS}
+          {view.sunPoints}/{view.sunPointsTarget}
         </span>
       )}
 

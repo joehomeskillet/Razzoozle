@@ -202,6 +202,7 @@ fn project_team_rosters(players: &[Player], game: &Game) -> Vec<FlowerBattleTeam
                 effects,
                 growth_stage: i32::from(growth),
                 sun_points: sun,
+                sun_points_target: game.flower_battle_settings.sun_points_target(),
                 previous_attacker_team_id: prev,
             }
         })
@@ -232,6 +233,7 @@ fn project_team_rosters_basic(players: &[Player]) -> Vec<FlowerBattleTeamState> 
             effects: vec![],
             growth_stage: 0,
             sun_points: 0,
+            sun_points_target: None,
             previous_attacker_team_id: None,
         })
         .collect()
@@ -476,6 +478,7 @@ mod tests {
             "sourceTeamId",
             "growthStage",
             "sunPoints",
+            "sunPointsTarget",
             "previousAttackerTeamId",
             "background",
             "seed",
@@ -511,6 +514,7 @@ mod tests {
                     ],
                     growth_stage: 3,
                     sun_points: 2,
+                    sun_points_target: Some(5),
                     previous_attacker_team_id: Some("blue".into()),
                 }],
                 background: FlowerBattleBackground {

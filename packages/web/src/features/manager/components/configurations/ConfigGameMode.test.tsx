@@ -6,6 +6,9 @@ import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-
 import managerDe from "@razzoozle/web/locales/de/manager.json"
 
 import ConfigGameMode from "./ConfigGameMode"
+import { useOptimisticConfigToggle } from "./useOptimisticConfigToggle"
+
+vi.mock("./useOptimisticConfigToggle", { spy: true })
 
 // Node-env SSR render (no jsdom — see vitest.config.ts). Same convention as
 // ParticipantCapSetting.test.tsx: i18next mocked to return the raw key (or
@@ -13,8 +16,16 @@ import ConfigGameMode from "./ConfigGameMode"
 // instead of locale copy that can change independently of this test.
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { defaultValue?: string; count?: number }) =>
-      options?.defaultValue ?? key,
+    t: (key: string, options?: { defaultValue?: string; count?: number; threshold?: number }) => {
+      const prefix = "manager:gameMode.flowerBattle."
+      const name = key.slice(prefix.length)
+      const flower = managerDe.gameMode.flowerBattle as Record<string, unknown>
+      const message = flower[name]
+      if (key.startsWith(prefix) && /^(powerups|acidRain)(On|Off)$|^powerupThresholdSaved$/.test(name) && typeof message === "string") {
+        return message.replace("{{threshold}}", String(options?.threshold))
+      }
+      return options?.defaultValue ?? key
+    },
   }),
 }))
 
@@ -144,22 +155,26 @@ describe("ConfigGameMode — Blüten-Battle mode card (WP-FLB-18)", () => {
     )
     expect(html).not.toContain("manager:gameMode.flowerBattle.backgroundHint")
     expect(html).not.toContain("<img")
-    // No background/seed selector — only the target/power-up settings.
+    // No background/seed selector — only the power-up settings.
     expect(html).not.toContain('id="setting-flower-battle-background"')
   })
 
-  it("renders exactly the 4 value-bounded target-level options, default 10 selected", () => {
-    const html = renderGameMode(baseConfig)
+  it("hides the legacy target level and explains when settings take effect", () => {
+    const html = renderGameMode({ ...baseConfig, flowerBattleTargetLevel: 20 })
+    expect(html).not.toContain('id="flower-battle-target-level"')
+    expect(html).toContain("manager:gameMode.flowerBattle.nextGame")
+  })
 
-    const select = /<select[^>]*id="flower-battle-target-level"[^>]*>[\s\S]*?<\/select>/.exec(
-      html,
-    )?.[0]
-    expect(select).toBeDefined()
-    const optionValues = [...(select ?? "").matchAll(/<option value="(\d+)"/g)].map(
-      (m) => m[1],
-    )
-    expect(optionValues).toEqual(["5", "10", "15", "20"])
-    expect(select).toContain('value="10" selected')
+  it("provides concise, value-specific messages for acknowledged saves", () => {
+    renderGameMode(baseConfig)
+    const options = vi.mocked(useOptimisticConfigToggle).mock.calls.map(([option]) => option)
+    const message = (key: string, value: boolean | number) =>
+      options.find((option) => option.patchKey === key)?.toastMessage(value)
+    expect(message("flowerBattlePowerupsEnabled", false)).toBe("Power-ups ausgeschaltet")
+    expect(message("flowerBattlePowerupsEnabled", true)).toBe("Power-ups eingeschaltet")
+    expect(message("flowerBattleAcidRainEnabled", false)).toBe("Saurer Regen ausgeschaltet")
+    expect(message("flowerBattleAcidRainEnabled", true)).toBe("Saurer Regen eingeschaltet")
+    expect(message("flowerBattlePowerupThreshold", 3)).toBe("Schwelle: 3 Sonnenpunkte")
   })
 
   it("renders exactly the 5 value-bounded power-up threshold options, default 3 selected", () => {
@@ -190,16 +205,11 @@ describe("ConfigGameMode — Blüten-Battle mode card (WP-FLB-18)", () => {
   it("reflects a persisted config value instead of the default", () => {
     const html = renderGameMode({
       ...baseConfig,
-      flowerBattleTargetLevel: 20,
       flowerBattlePowerupsEnabled: false,
       flowerBattleAcidRainEnabled: false,
       flowerBattlePowerupThreshold: 1,
     })
 
-    const targetSelect = /<select[^>]*id="flower-battle-target-level"[^>]*>[\s\S]*?<\/select>/.exec(
-      html,
-    )?.[0]
-    expect(targetSelect).toContain('value="20" selected')
     expect(toggleStateAfter(html, "setting-flower-battle-powerups")).toBe(
       "false",
     )

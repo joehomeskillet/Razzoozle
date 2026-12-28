@@ -890,8 +890,9 @@
       "locustSwarm": "⚠ Kein Wachstum diese Runde",
       "sunbeam": "☀ Nächstes Wachstum +1"
     },
-    "srSummary": "Team {{teamName}}. Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}. Sonnen {{sunPoints}} von {{maxSunPoints}}.",
-    "srSummaryNeutral": "Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}. Sonnen {{sunPoints}} von {{maxSunPoints}}.",
+    "srSummary": "Team {{teamName}}. Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}.",
+    "srSummaryNeutral": "Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}.",
+    "srSunSummary": "Sonnen {{sunPoints}} von {{maxSunPoints}}.",
     "growthLabel": "Blüte",
     "season": {
       "name": {

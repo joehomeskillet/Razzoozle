@@ -31,6 +31,8 @@
       "label": "Sonnenpunkte"
     },
     "plantCard": {
+      "ariaLabelWithoutSun": "Team {{name}} — Stufe {{stage}} von {{target}}",
+      "progressAriaWithoutSun": "Wachstum {{stage}} von {{target}}",
       "ariaLabel": "Team {{name}} — Stufe {{stage}} von {{target}}, Sonnenpunkte {{percent}} Prozent",
       "progressAria": "Wachstum {{stage}} von {{target}}, Sonnenpunkte {{percent}} Prozent",
       "effectsSummary": "Aktive Effekte: {{effects}}"

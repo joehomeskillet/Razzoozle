@@ -44,6 +44,8 @@
     },
     "plantCard": {
       "effectsSummary": "生效中的效果：{{effects}}",
+      "ariaLabelWithoutSun": "队伍 {{name}} — 第 {{stage}}/{{target}} 阶段",
+      "progressAriaWithoutSun": "成长 {{stage}}/{{target}}",
       "ariaLabel": "队伍 {{name}} — 第 {{stage}}/{{target}} 阶段，阳光点数 {{percent}}%",
       "progressAria": "成长 {{stage}}/{{target}}，阳光点数 {{percent}}%"
     },

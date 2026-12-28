@@ -891,8 +891,9 @@
       "locustSwarm": "⚠ Pas de croissance ce tour",
       "sunbeam": "☀ Prochaine croissance +1"
     },
-    "srSummary": "Équipe {{teamName}}. Progression de la fleur {{growthStage}} sur {{maxGrowthStage}}. Soleils {{sunPoints}} sur {{maxSunPoints}}.",
-    "srSummaryNeutral": "Progression de la fleur {{growthStage}} sur {{maxGrowthStage}}. Soleils {{sunPoints}} sur {{maxSunPoints}}.",
+    "srSummary": "Équipe {{teamName}}. Progression de la fleur {{growthStage}} sur {{maxGrowthStage}}.",
+    "srSummaryNeutral": "Progression de la fleur {{growthStage}} sur {{maxGrowthStage}}.",
+    "srSunSummary": "Soleils {{sunPoints}} sur {{maxSunPoints}}.",
     "growthLabel": "Fleur",
     "season": {
       "name": {

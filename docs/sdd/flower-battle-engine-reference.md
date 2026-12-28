@@ -56,39 +56,29 @@ run_game_lifecycle()                         rust/server/src/socket/lifecycle/mo
   │        VoteState::evaluate_at()  → VotingResult (5 Varianten)
   │        terminal? → apply_effects() + game.flower_battle_votes.remove()  (siehe 2.2, #1208)
   │
-  ├─ perform_reveal_and_broadcast(...)         …/lifecycle/mod.rs:397   (S2: Reveal)
+  ├─ perform_reveal_and_broadcast(...)         …/lifecycle/mod.rs      (S2: Reveal)
+  │    └─ apply_reveal_tick(io, game, …)       …/reveal_helpers.rs     (S3: NACH Reveal)
+  │         ├─ apply_growth_from_answers(game)  …/lifecycle/flower_battle_tick.rs
+  │         │    ├─ advance_season_weather()     wenn die Jahreszeiten aktiv sind
+  │         │    ├─ team_round_ratio() → ratio_to_base_growth() → apply_question_growth()
+  │         │    ├─ bei Power-ups: Sonnenpunkte aus Wachstum und Sommerbonus
+  │         │    └─ apply_finale_dormant_growth()
+  │         ├─ emit_round_resolved(), emit_flb_snapshot()
+  │         ├─ weitere Frage und Power-ups an → generate_offers_after_growth()
+  │         │    └─ offer_and_open_vote()        bei erreichter Schwelle oder Herbstbonus
+  │         │         ├─ vorhandene Abstimmung behalten
+  │         │         ├─ existing_offer_or_create() (Registry-Cache, reconnect-stabil)
+  │         │         └─ VoteState::new_powerup() → game.flower_battle_votes.insert(...)
+  │         └─ emit_player_statuses(io, game_id, &mut game)
   │
-  └─ after_reveal_tick(io, game_ref, …)        …/lifecycle/mod.rs:412 ──┐ (S3: NACH Reveal)
-        │                                       flower_battle_tick.rs:50
-        ├─ apply_growth_from_answers(game)      flower_battle_tick.rs:120
-        │     ├─ Season/Wetter fortschalten     advance_season_weather() (nur wenn season_state.mode != Off)
-        │     ├─ pro Team: team_round_ratio()→ratio_to_base_growth()→apply_question_growth()
-        │     │     apply_question_growth()     engine/flower_battle/effects.rs:306
-        │     │       → QuestionGrowthResult { round, autumn_reward_eligible,
-        │     │                                 spring_bonus_applied, winter_dormant_suppressed }
-        │     ├─ Sun-Points: base_growth_to_sunpoints() + Summer-Perfect-Bonus (SDD §5 Schritt 9)
-        │     └─ apply_finale_dormant_growth(effects, season)   effects.rs:513
-        │
-        ├─ emit_round_resolved(), emit_flb_snapshot()
-        ├─ Letzte Frage → Ergebnis zeigen, dann Spielende
-        │
-        ├─ Weitere Frage → generate_offers_after_growth(io, game, …)
-        │              für jedes Team über Threshold:
-        │              offer_and_open_vote(io, game, team_id, …)  flower_battle_tick.rs:258
-        │                ├─ Anti-Clobber-Guard: game.flower_battle_votes.contains_key(team_id) → return false
-        │                ├─ existing_offer_or_create() (Registry-Cache, reconnect-stabil)
-        │                └─ VoteState::new_powerup() → game.flower_battle_votes.insert(...)
-        │
-        ├─ Spielende → rank_teams(), mark_victory_resolved(), Phase = Finished
-        │              danach Ergebnis speichern und gameCompleted senden
-        │
-        └─ emit_player_statuses(io, game_id, &mut game)   (Payload-Projektion, siehe 1.2)
+  └─ finish_and_broadcast(...)               …/lifecycle/mod.rs      (Spielende)
+       └─ rank_teams(), mark_victory_resolved(), Phase = Finished
+          danach Ergebnis speichern und gameCompleted senden
 ```
 
 Das Spiel läuft bis zur letzten Frage. Stufe 10 ist die Obergrenze für jede
 Blüte. Sind weitere Fragen offen, geht das Spiel auch nach einem Neustart
-weiter. Die Zielstufe in den Einstellungen wird gespeichert und hat keinen
-Einfluss auf den Spielablauf oder die Wertung.
+weiter. Der Server nimmt die Zielstufe weiterhin von älteren Konsolen an.
 
 Die höchste Wachstumsstufe gewinnt. Bei gleicher Stufe entscheiden die
 Quizpunkte. Bei gleichem Punktestand teilen sich die Teams den Rang.
@@ -153,10 +143,10 @@ zurück statt erneut zu mutieren.
 
 Zwei Engine-Module + zwei Server-Tick-Module bilden zusammen den Lifecycle:
 
-- **Offer-Generierung** (`engine/flower_battle/powerups/mod.rs`, 338 Zeilen):
-  `OFFER_THRESHOLD = 3` Sun-Points lösen einen Offer aus
-  (`should_trigger_offer`/`consume_and_excess`, Zeilen 20, 70-78 — Beispiel im
-  Docstring: `5 sun → (triggered=true, remaining=2)`). Der Seed ist
+- **Offer-Generierung** (`engine/flower_battle/powerups/mod.rs`):
+  `consume_and_excess` verwendet die beim Erstellen übernommene Schwelle
+  von 1 bis 5 Sonnenpunkten. Standard sind 3. Die Einstellungen für
+  Power-ups, sauren Regen und Schwelle bleiben im Snapshot erhalten. Der Seed ist
   deterministisch: FNV-1a-Hash über `(game_id, team_id, question_index)`
   (`offer_seed`, Zeile 93) — **niemals Systemzeit**. `existing_offer_or_create`
   cached über einen Registry-`HashMap`, damit ein Reconnect denselben Offer
