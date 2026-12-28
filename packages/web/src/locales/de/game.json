@@ -890,8 +890,9 @@
       "locustSwarm": "⚠ Kein Wachstum diese Runde",
       "sunbeam": "☀ Nächstes Wachstum +1"
     },
-    "srSummary": "Team {{teamName}}. Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}. Sonnen {{sunPoints}} von {{maxSunPoints}}.",
-    "srSummaryNeutral": "Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}. Sonnen {{sunPoints}} von {{maxSunPoints}}.",
+    "srSummary": "Team {{teamName}}. Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}.",
+    "srSummaryNeutral": "Blütenfortschritt {{growthStage}} von {{maxGrowthStage}}.",
+    "srSunSummary": "Sonnen {{sunPoints}} von {{maxSunPoints}}.",
     "growthLabel": "Blüte",
     "season": {
       "name": {
@@ -1100,8 +1101,8 @@
   },
   "finalResults": {
     "pyramidRanking": "Für den Rang zählen alle Punkte des Teams. Für die Stufe zählt der Durchschnitt pro Kind. Wetten und Gegenstände können die Stufe ändern.",
-    "flowerRanking": "Erreichen mehrere Teams Stufe 10, gewinnt das Team mit den meisten Quizpunkten.",
-    "flowerNoWinner": "Kein Team hat Stufe 10 erreicht. Darum zählen die Quizpunkte.",
+    "flowerRanking": "Zum Schluss gewinnt die höchste Blüte. Bei gleicher Stufe zählen die Quizpunkte. Bei Gleichstand gewinnen die Teams zusammen.",
+    "flowerNoWinner": "Die Wachstumsstufe entscheidet, danach die Quizpunkte. Bei Gleichstand teilen sich die Teams den Sieg.",
     "yourRank": "Deine Platzierung",
     "standings": "Endergebnisse",
     "showStandings": "Rangliste anzeigen",

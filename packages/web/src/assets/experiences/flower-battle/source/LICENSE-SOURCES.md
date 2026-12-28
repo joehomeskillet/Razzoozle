@@ -315,7 +315,7 @@ Diese sind **Referenzen nur**, keine direkten Importe:
 
 **Bei jedem neuen Asset-Import:**
 
-1. CSV-Zeile aus [flower-battle-asset-inventory.md](../flower-battle-asset-inventory.md) in dieses Dokument kopieren
+1. CSV-Zeile aus [flower-battle-asset-inventory.md](../../../../../../../docs/design/flower-battle-asset-inventory.md) in dieses Dokument kopieren
 2. Alle `[TBD]`-Platzhalter mit echten Werten füllen
 3. `Abrufdatum` im Format `YYYY-MM-DD` erfassen (Importtag)
 4. Nach Import: `Commit-SHA` nachtragen (aus `git log --oneline`)

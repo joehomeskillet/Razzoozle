@@ -292,6 +292,11 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         snapshot["consoleDetachedAtMs"] = detached_at_ms.into();
     }
     // Set these separately: the json! literal above is at the macro recursion limit.
+    if game.selected_modes.experience_mode
+        == Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle)
+    {
+        snapshot["flowerBattleSettings"] = serde_json::json!(game.flower_battle_settings);
+    }
     if !game.engine.result_player_ids.is_empty() {
         snapshot["resultPlayerIds"] = serde_json::json!(game.engine.result_player_ids);
     }
@@ -1085,18 +1090,16 @@ fn game_from_snapshot_with_version(
         .and_then(|value| serde_json::from_value(value.clone()).ok())
         .unwrap_or_default();
 
-    // WP #821: Check snapshot instance ID
-    let snapshot_instance_id = snap
-        .get("snapshotInstanceId")
-        .and_then(|v| v.as_str())
-        .map(|id| {
-            warn!("Snapshot has snapshotInstanceId: {}", id);
-            id.to_string()
-        })
-        .unwrap_or_else(|| {
-            warn!("Restoring old snapshot without snapshotInstanceId");
-            uuid::Uuid::new_v4().to_string()
-        });
+    let snapshot_instance_id = super::game::SNAPSHOT_INSTANCE_ID.clone();
+    if let Some(saved_id) = snap.get("snapshotInstanceId").and_then(|v| v.as_str()) {
+        if saved_id != snapshot_instance_id {
+            warn!(
+                snapshot_instance_id = saved_id,
+                server_instance_id = %snapshot_instance_id,
+                "Restoring snapshot from a different server instance"
+            );
+        }
+    }
 
     let votes = SavedFlowerVotes::deserialize(snap).unwrap_or_default();
     let paused_state = SavedPause::from_snapshot(snap).map(|(phase, pause)| {
@@ -1144,7 +1147,8 @@ fn game_from_snapshot_with_version(
         paused: paused_state.is_some(),
         paused_at_ms: paused_state.as_ref().map(|_| now as i64),
         paused_state,
-        leaderboard_deadline: None,
+        auto_wait: None,
+        auto_deadline: None,
         last_manager_status: None,
         last_display_status: None,
         terminal_view: snap
@@ -1203,6 +1207,10 @@ fn game_from_snapshot_with_version(
             .get("flowerBattleSeed")
             .and_then(|v| v.as_u64())
             .unwrap_or(0),
+        flower_battle_settings: snap
+            .get("flowerBattleSettings")
+            .and_then(|value| serde_json::from_value(value.clone()).ok())
+            .unwrap_or_default(),
         // WP-SEASON-0/4: seasonState (v9); v1–v8 snapshots omit it → safe
         // default (SeasonMode::Off, all counters/sets empty), never a crash.
         season_state: snap
@@ -1239,6 +1247,27 @@ fn game_from_snapshot_with_version(
         display_recap: None,
     };
 
+    // Finished snapshots from before growth ranking can still be replayed.
+    let flower_standings = (game.engine.phase == GamePhase::Finished
+        && game.finish_broadcast_done
+        && snap["activeEffects"]["growthStage"].is_object()
+        && game
+            .final_results_projection
+            .as_ref()
+            .is_none_or(|results| {
+                results
+                    .team_standings
+                    .as_ref()
+                    .is_none_or(|teams| teams.iter().any(|team| team.rank.is_none()))
+            })
+        && game.selected_modes.experience_mode
+            == Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle))
+    .then(|| crate::socket::lifecycle::flower_battle_tick::final_team_standings(&game))
+    .filter(|standings| !standings.is_empty());
+    if let Some(standings) = &flower_standings {
+        crate::socket::lifecycle::flower_battle_tick::resolve_winners(&mut game, standings);
+    }
+
     // Older terminal caches can still contain bots marked in the roster.
     let bot_names: std::collections::HashSet<_> = game
         .players
@@ -1256,6 +1285,10 @@ fn game_from_snapshot_with_version(
         .collect();
         for (player, rank) in results.display_results.iter_mut().zip(ranks) {
             player.rank = rank;
+        }
+        if let Some(standings) = &flower_standings {
+            results.team_standings = Some(standings.clone());
+            results.winner_team_ids = game.flower_battle_winner_team_ids.clone();
         }
         // Results saved before they named the winners: the game still knows them.
         if results.winner_team_ids.is_none() {
@@ -1286,6 +1319,11 @@ fn game_from_snapshot_with_version(
     }
     for status in [&mut game.last_manager_status, &mut game.last_display_status] {
         if let Some((Status::Finished, data)) = status {
+            if let Some(standings) = &flower_standings {
+                if data.is_object() {
+                    data["teamStandings"] = serde_json::json!(standings);
+                }
+            }
             if let Some(top) = data
                 .get_mut("top")
                 .and_then(serde_json::Value::as_array_mut)
@@ -1364,9 +1402,7 @@ pub struct ResumePlan {
     pub game_id: String,
     /// Question index the resumed lifecycle loop opens first.
     pub start_index: usize,
-    /// The snapshot caught the game AFTER the last question was already scored
-    /// (post-reveal on the final question) — drive straight to FINISHED instead
-    /// of opening a non-existent next question.
+    /// Resume directly at the finale after the last question or a pending finish.
     pub finish_now: bool,
 }
 
@@ -1380,7 +1416,7 @@ pub struct ResumePlan {
 ///
 /// Post-reveal phases (SHOW_RESULT/SHOW_ROUND_RECAP/SHOW_LEADERBOARD) already
 /// scored question `index` (points are persisted in the players), so we advance
-/// PAST it to the next question — or finish, when it was the last one, to avoid
+/// PAST it to the next question — or finish when it was the last one — to avoid
 /// re-revealing and double-counting it.
 ///
 /// FINISHED with the broadcast pending or incomplete → repeat the finale. The
@@ -2974,6 +3010,8 @@ mod tests {
     /// WP #821: Snapshot with instance ID loads successfully with warning if IDs differ
     #[test]
     fn test_snapshot_instance_id_mismatch_warns_and_loads() {
+        use crate::socket::test_support::{capture_logs, captured_logs};
+
         let snap = serde_json::json!({
             "gameId": "game-1",
             "inviteCode": "invite-1",
@@ -2990,13 +3028,26 @@ mod tests {
             "currentQuestionIndex": 0,
             "snapshotInstanceId": "different-instance-uuid"
         });
+        capture_logs();
         let restored = game_from_snapshot(&snap).expect("Should load");
+        let logs = captured_logs();
         assert_eq!(restored.game_id, "game-1");
+        assert_ne!(restored.snapshot_instance_id, "different-instance-uuid");
+        assert!(logs.contains("WARN"), "{logs}");
+        assert!(logs.contains("different-instance-uuid"), "{logs}");
+        assert!(logs.contains(&restored.snapshot_instance_id), "{logs}");
+
+        let saved = game_to_snapshot(&restored);
+        assert!(game_from_snapshot(&saved).is_some());
+        let logs = captured_logs();
+        assert!(!logs.contains("WARN"), "{logs}");
     }
 
-    /// WP #821: Old snapshot without instance ID loads successfully with warning
+    /// WP #821: Old snapshot without an instance ID still loads.
     #[test]
     fn test_snapshot_without_instance_id_backward_compat() {
+        use crate::socket::test_support::{capture_logs, captured_logs};
+
         let snap = serde_json::json!({
             "gameId": "old-game",
             "inviteCode": "old-invite",
@@ -3012,9 +3063,12 @@ mod tests {
             "autoMode": false,
             "currentQuestionIndex": 0
         });
+        capture_logs();
         let restored = game_from_snapshot(&snap).expect("Should load old");
         assert_eq!(restored.game_id, "old-game");
         assert!(!restored.snapshot_instance_id.is_empty());
+        let logs = captured_logs();
+        assert!(!logs.contains("WARN"), "{logs}");
     }
 
     /// Test roundtrip: pyramid_item_spawns persisted and restored correctly.

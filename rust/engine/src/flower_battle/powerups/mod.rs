@@ -67,17 +67,17 @@ pub type OfferCacheKey = (String, String, i32);
 
 //< Map accumulated sun points → whether an offer should fire (≥ threshold).
 #[inline]
-pub fn should_trigger_offer(accumulated_sunpoints: u8) -> bool {
-    accumulated_sunpoints >= OFFER_THRESHOLD
+pub fn should_trigger_offer(accumulated_sunpoints: u8, threshold: u8) -> bool {
+    accumulated_sunpoints >= threshold
 }
 
 //< Consume one offer's worth of sun points; return (triggered, remaining).
 ///
-/// Excess is kept: e.g. `5` → `(true, 2)`, `2` → `(false, 2)`, `3` → `(true, 0)`.
+/// With a threshold of 3: `5` → `(true, 2)`, `2` → `(false, 2)`, `3` → `(true, 0)`.
 /// Caller enforces max-one-active-offer per team at game-state layer (WP #932+).
-pub fn consume_and_excess(accumulated_sunpoints: u8) -> (bool, u8) {
-    if accumulated_sunpoints >= OFFER_THRESHOLD {
-        (true, accumulated_sunpoints - OFFER_THRESHOLD)
+pub fn consume_and_excess(accumulated_sunpoints: u8, threshold: u8) -> (bool, u8) {
+    if should_trigger_offer(accumulated_sunpoints, threshold) {
+        (true, accumulated_sunpoints - threshold)
     } else {
         (false, accumulated_sunpoints)
     }
@@ -176,10 +176,16 @@ fn has_umbrella(active_effects: &[FlowerBattleEffect]) -> bool {
         .any(FlowerBattleEffect::is_umbrella_shield)
 }
 
+#[derive(Clone, Copy)]
+pub enum OfferTargets {
+    NoOpponent,
+    Opponents,
+    OpponentsWithoutAcidRain,
+}
+
 //< Whether `option_id` is allowed given active effects + target availability.
 ///
-/// `locust_swarm` mirrors `acid_rain` exactly here: it needs a valid enemy
-/// target and nothing else gates it at the pool level. Whether the *target*
+/// Both attacks need a valid enemy, and acid rain needs to be enabled. Whether the *target*
 /// team already carries an active negative status (acid_rain or locust_swarm)
 /// is deliberately **not** checked here — `acid_rain` never checked it either,
 /// because `active_effects` is the *offering* team's own effect list, not the
@@ -189,12 +195,13 @@ fn has_umbrella(active_effects: &[FlowerBattleEffect]) -> bool {
 fn is_option_available(
     option_id: &str,
     active_effects: &[FlowerBattleEffect],
-    has_target_team: bool,
+    targets: OfferTargets,
 ) -> bool {
     match option_id {
         OPTION_UMBRELLA_SHIELD if has_sunbeam(active_effects) => false,
         OPTION_SUNBEAM if has_umbrella(active_effects) => false,
-        OPTION_ACID_RAIN | OPTION_LOCUST_SWARM if !has_target_team => false,
+        OPTION_ACID_RAIN => matches!(targets, OfferTargets::Opponents),
+        OPTION_LOCUST_SWARM => !matches!(targets, OfferTargets::NoOpponent),
         _ => true,
     }
 }
@@ -228,12 +235,12 @@ fn valid_option_sets<'a>(available: &[&'a str]) -> Vec<[&'a str; 3]> {
 pub fn select_offer_options(
     seed: u64,
     active_effects: &[FlowerBattleEffect],
-    has_target_team: bool,
+    targets: OfferTargets,
 ) -> [&'static str; 3] {
     let available: Vec<&str> = ALL_OPTIONS
         .iter()
         .copied()
-        .filter(|id| is_option_available(id, active_effects, has_target_team))
+        .filter(|id| is_option_available(id, active_effects, targets))
         .collect();
 
     if available.is_empty() {
@@ -274,9 +281,7 @@ fn offer_id_from_seed(seed: u64) -> String {
 
 /// Generate a deterministic [`PowerupOffer`].
 ///
-/// `has_target_team`: when `false`, both targeted negatives (`acid_rain`,
-/// `locust_swarm`) are excluded (no valid target). For this WP, callers that
-/// always have another team pass `true`.
+/// Targeted options need an opponent. Acid rain also needs to be enabled.
 ///
 /// On empty/unusable option pools, returns fertilizer fallback (`Ok`), never panics.
 /// [`OfferGenerationError`] is reserved for future strict modes.
@@ -286,10 +291,10 @@ pub fn generate_powerup_offer(
     question_index: i32,
     active_effects: &[FlowerBattleEffect],
     expires_at: i64,
-    has_target_team: bool,
+    targets: OfferTargets,
 ) -> Result<PowerupOffer, OfferGenerationError> {
     let seed = offer_seed(game_id, team_id, question_index);
-    let options = select_offer_options(seed, active_effects, has_target_team);
+    let options = select_offer_options(seed, active_effects, targets);
     Ok(PowerupOffer {
         id: offer_id_from_seed(seed),
         offer_type: encode_offer_options(&options),
@@ -312,7 +317,7 @@ pub fn existing_offer_or_create(
     question_index: i32,
     active_effects: &[FlowerBattleEffect],
     expires_at: i64,
-    has_target_team: bool,
+    targets: OfferTargets,
 ) -> Result<PowerupOffer, OfferGenerationError> {
     let key: OfferCacheKey = (game_id.to_string(), team_id.to_string(), question_index);
     if let Some(existing) = cache.get(&key) {
@@ -324,7 +329,7 @@ pub fn existing_offer_or_create(
         question_index,
         active_effects,
         expires_at,
-        has_target_team,
+        targets,
     )?;
     cache.insert(key, offer.clone());
     Ok(offer)

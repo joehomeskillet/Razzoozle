@@ -89,7 +89,7 @@ const Responses = ({
       data-testid="responses-view"
       className="flex h-full flex-1 flex-col justify-between"
     >
-      <div className={`mx-auto inline-flex h-full w-full max-w-7xl flex-1 flex-col items-center justify-center gap-5 lg:max-w-[85vw] ${stageQuestionSize(question)}`}>
+      <div className={`mx-auto inline-flex h-full w-full max-w-7xl flex-1 flex-col items-center justify-center gap-5 [@media(height<40rem)]:gap-(--game-space-2) lg:max-w-[85vw] ${stageQuestionSize(question)}`}>
         <h2 className={`min-w-0 ${STAGE_TITLE}`}>
           <Markdown>{question}</Markdown>
         </h2>
@@ -137,7 +137,7 @@ const Responses = ({
         type !== "micro-lesson" &&
         !isBrainstorm && (
           <div>
-            <div data-testid="response-tiles" className={`mx-auto mt-3 mb-4 grid w-full max-w-7xl gap-2 px-2 font-bold md:gap-3 lg:max-w-[85vw] ${type === "confidence" ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"}`}>
+            <div data-testid="response-tiles" className={`mx-auto mt-3 mb-4 [@media(height<40rem)]:my-2 grid w-full max-w-7xl gap-2 px-2 font-bold md:gap-3 lg:max-w-[85vw] ${type === "confidence" ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"}`}>
               {answerList.map((answer, key) => {
                 const correct = hasSolutions && solutionList.includes(key)
                 const wrong = hasSolutions && !correct

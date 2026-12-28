@@ -114,13 +114,15 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
             let client_id = ctx.client_id.clone();
 
             tokio::spawn(async move {
-                if invite_code.len() != 6 {
+                // Names the refused PIN: the player may have typed another one since.
+                let refuse = |error: &str| {
+                    let pin = serde_json::json!({ "inviteCode": invite_code });
                     socket
-                        .emit(
-                            constants::game::ERROR_MESSAGE,
-                            "errors:auth.invalidInviteCode",
-                        )
+                        .emit(constants::game::ERROR_MESSAGE, &(error, pin))
                         .ok();
+                };
+                if invite_code.len() != 6 {
+                    refuse("errors:auth.invalidInviteCode");
                     return;
                 }
 
@@ -168,6 +170,7 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
 
                         let payload = GameSuccessRoom {
                             game_id,
+                            invite_code: Some(invite_code.clone()),
                             require_identifier: Some(false),
                             klassen: klassen_flag,
                             roster,
@@ -181,9 +184,7 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                     None => {
                         info!("Game not found for invite code (len={})", invite_code.len());
-                        socket
-                            .emit(constants::game::ERROR_MESSAGE, "errors:game.notFound")
-                            .ok();
+                        refuse("errors:game.notFound");
                     }
                 }
             });
@@ -372,8 +373,14 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     }
                                 };
 
-                                let (game_id_ret, manager_socket_id, player, ghost_old_socket_ids) =
-                                {
+                                let (
+                                    game_id_ret,
+                                    manager_socket_id,
+                                    player,
+                                    ghost_old_socket_ids,
+                                    resumed_from,
+                                    announce_player,
+                                ) = {
                                     let mut game = game_ref.lock().unwrap();
 
                                     let game_ended = game.engine.phase == GamePhase::Finished;
@@ -381,6 +388,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     let join_open = join_rejection.is_none();
                                     let mut ghost_old_socket_ids = Vec::new();
                                     let mut replacing_active_socket = false;
+                                    let mut resumed_from = None;
                                     let resumed = if is_klassen && game_ended {
                                         None
                                     } else if is_klassen {
@@ -488,7 +496,8 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                                     .ok();
                                             }
                                         }
-                                        ghost_old_socket_ids.push(old_id);
+                                        ghost_old_socket_ids.push(old_id.clone());
+                                        resumed_from = Some(old_id);
                                         player
                                     } else {
                                         match game.add_player(
@@ -530,14 +539,24 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                         player.identifier_hash = Some(sid_str);
                                     }
 
+                                    // The host knows a resumed player, unless the team is new.
+                                    let mut announce_player = resumed_from.is_none();
                                     if let Some(team) = assign_team_if_needed(&mut game, &player.id) {
                                         player.team_id = Some(team.to_owned());
+                                        announce_player = true;
                                     }
 
                                     let game_id = game.game_id.clone();
                                     let manager_socket_id = game.manager_socket_id.clone();
 
-                                    (game_id, manager_socket_id, player, ghost_old_socket_ids)
+                                    (
+                                        game_id,
+                                        manager_socket_id,
+                                        player,
+                                        ghost_old_socket_ids,
+                                        resumed_from,
+                                        announce_player,
+                                    )
                                 };
 
                                 reindex_player_socket(
@@ -578,6 +597,9 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                 }
 
                                 for old_socket_id in ghost_old_socket_ids {
+                                    if resumed_from.as_ref() == Some(&old_socket_id) {
+                                        continue;
+                                    }
                                     notify_manager_ghost_removal(
                                         io_handle.clone(),
                                         manager_socket_id.clone(),
@@ -588,7 +610,21 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
 
                                 if let Ok(sid) = manager_socket_id.parse() {
                                     if let Some(mgr) = io_handle.get_socket(sid) {
-                                        mgr.emit(constants::manager::NEW_PLAYER, &player).ok();
+                                        // Same slot, new socket: the host keeps its place.
+                                        if let Some(old_socket_id) = resumed_from {
+                                            mgr.emit(
+                                                constants::manager::PLAYER_RECONNECTED,
+                                                &serde_json::json!({
+                                                    "id": player.id,
+                                                    "oldId": old_socket_id,
+                                                    "username": player.username,
+                                                }),
+                                            )
+                                            .ok();
+                                        }
+                                        if announce_player {
+                                            mgr.emit(constants::manager::NEW_PLAYER, &player).ok();
+                                        }
                                     }
                                 }
 

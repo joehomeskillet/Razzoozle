@@ -282,19 +282,17 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                 }
 
                 let status = game.last_manager_game_status();
-                let remaining = match (game.engine.phase, &status) {
+                let deadline = match (game.engine.phase, &status) {
                     (GamePhase::ShowQuestion, Some(GameStatus::ShowQuestion(_))) => {
-                        game.deadline_instant.take().map(|deadline| {
-                            deadline.saturating_duration_since(Instant::now())
-                        })
+                        game.deadline_instant.take()
                     }
                     (GamePhase::ShowLeaderboard, Some(GameStatus::ShowLeaderboard(_))) => {
-                        game.leaderboard_deadline.take().map(|deadline| {
-                            deadline.saturating_duration_since(Instant::now())
-                        })
+                        game.auto_deadline.take()
                     }
                     (GamePhase::ShowResult, Some(GameStatus::ShowResponses(_)))
-                        if game.selected_modes.experience_mode.is_some_and(|mode| mode != ExperienceMode::Classic) => None,
+                        if game.selected_modes.experience_mode.is_some_and(|mode| mode != ExperienceMode::Classic) => {
+                            game.auto_deadline.take()
+                        }
                     _ => {
                         info!(
                             "manager:pauseGame rejected: current status is not pausable (phase={:?}), gameId={}",
@@ -304,6 +302,7 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
                 game.paused = true;
+                let remaining = deadline.map(|end| end.saturating_duration_since(Instant::now()));
                 // Wake the running wait, so that it stops its deadline.
                 game.pause_resume.notify_waiters();
                 game.paused_state = status.map(|status| (status, remaining));
@@ -479,6 +478,10 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                     if let Some(paused_at) = game.paused_at_ms.take() {
                         game.resume_flower_votes(paused_at, now_ms());
                     }
+                    let left = remaining.or(game.auto_wait).filter(|_| game.auto_mode);
+                    if matches!(status, GameStatus::ShowLeaderboard(_) | GameStatus::ShowResponses(_)) {
+                        game.auto_deadline = left.and_then(|time| Instant::now().checked_add(time));
+                    }
                     match &mut status {
                         GameStatus::ShowQuestion(data) => {
                             let remaining = remaining.unwrap_or_default();
@@ -487,8 +490,6 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                             broadcast_status_locked(&ctx.io, &mut game, &game_id, &status, &[]);
                         }
                         GameStatus::ShowLeaderboard(data) => {
-                            let left = remaining.filter(|_| game.auto_mode);
-                            game.leaderboard_deadline = left.and_then(|time| Instant::now().checked_add(time));
                             data.auto_advance_ms = left.and_then(|time| i32::try_from(time.as_millis()).ok());
                             send_locked_status_to_manager(&ctx.io, &mut game, &game_id, &status);
                         }
@@ -1274,6 +1275,190 @@ mod tests {
         round
     }
 
+    async fn host_countdown(round: &RunningRound, screen: &str) -> i64 {
+        let events = round.clients[0].poll_events().await;
+        let (_, timer) = events
+            .iter()
+            .find(|(event, data)| event == "manager:autoAdvance" && data["screen"] == screen)
+            .unwrap_or_else(|| panic!("missing host countdown for {screen}"));
+        assert_eq!(timer["gameId"], round.game_id);
+        let left = timer["remainingMs"].as_i64().unwrap();
+        if left > 0 {
+            let deadline = timer["deadlineAtServerMs"].as_i64().unwrap();
+            assert!((now_ms() + left - deadline).abs() < 1000);
+        }
+        left
+    }
+
+    #[tokio::test]
+    async fn host_countdown_is_private_and_only_follows_real_waits() {
+        async fn check(mode: Option<ExperienceMode>) {
+            let round = start_round(mode, 0).await;
+            wait_until(&round.game_ref, shows(Status::SelectAnswer)).await;
+            round.set_auto("SELECT_ANSWER", true).await;
+            assert!(crate::socket::lifecycle::request_abort(
+                &round.game_ref,
+                GamePhase::SelectAnswer
+            ));
+            wait_until(&round.game_ref, shows(Status::ShowResponses)).await;
+            assert!((5500..=6000).contains(&host_countdown(&round, "SHOW_RESPONSES").await));
+            assert!(crate::socket::lifecycle::request_abort(
+                &round.game_ref,
+                GamePhase::ShowResult
+            ));
+            if mode.is_none() {
+                wait_until(&round.game_ref, shows(Status::ShowLeaderboard)).await;
+                assert!((4500..=5000).contains(&host_countdown(&round, "SHOW_LEADERBOARD").await));
+                assert_eq!(
+                    round
+                        .game_ref
+                        .lock()
+                        .unwrap()
+                        .last_manager_status
+                        .as_ref()
+                        .unwrap()
+                        .1["autoAdvanceMs"],
+                    5000
+                );
+            } else {
+                wait_until(&round.game_ref, shows(Status::ShowPrepared)).await;
+                assert!(round.clients[0]
+                    .poll_events()
+                    .await
+                    .iter()
+                    .all(|(name, _)| name != "manager:autoAdvance"));
+            }
+            for (role, client) in round.clients[1..=2].iter().enumerate() {
+                let events = client.poll_events().await;
+                assert!(events.iter().all(|(name, _)| name != "manager:autoAdvance"));
+                if role == 0 {
+                    let result =
+                        status_named(&events, constants::game::STATUS, "SHOW_RESULT").unwrap();
+                    assert_eq!(result["data"]["autoAdvanceMs"], 6000);
+                }
+            }
+        }
+        tokio::join!(
+            check(None),
+            check(Some(ExperienceMode::FlowerBattle)),
+            check(Some(ExperienceMode::DeepSeaEscape)),
+            check(Some(ExperienceMode::PyramidClimb)),
+        );
+    }
+
+    #[tokio::test]
+    async fn host_countdown_on_toggle_and_reconnect_uses_the_running_clock() {
+        let round = running_round().await;
+        round.show_team_leaderboard().await;
+        for auto in [true, false, true] {
+            round.clients[0]
+                .emit(
+                    constants::manager::SET_AUTO,
+                    serde_json::json!({
+                        "gameId": round.game_id, "auto": auto, "screen": "SHOW_LEADERBOARD",
+                    }),
+                )
+                .await;
+            wait_until(&round.game_ref, |game| game.auto_mode == auto).await;
+            let left = host_countdown(&round, "SHOW_LEADERBOARD").await;
+            if auto {
+                assert!((4500..=5000).contains(&left));
+            } else {
+                assert_eq!(left, 0);
+            }
+        }
+        tokio::time::pause();
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        tokio::time::resume();
+        let previous = round.game_ref.lock().unwrap().manager_socket_id.clone();
+        round.clients[3]
+            .emit(
+                constants::manager::RECONNECT,
+                serde_json::json!({
+                    "gameId": round.game_id, "previousSocketId": previous,
+                }),
+            )
+            .await;
+        wait_until(&round.game_ref, |game| game.manager_socket_id != previous).await;
+        let events = round.clients[3].poll_events().await;
+        let left = events
+            .iter()
+            .find(|(event, _)| event == "manager:autoAdvance")
+            .expect("countdown on reconnect")
+            .1["remainingMs"]
+            .as_i64()
+            .unwrap();
+        assert!((1500..=2100).contains(&left), "{left} ms left");
+    }
+
+    #[tokio::test]
+    async fn host_countdown_keeps_the_remaining_recap_time_when_toggled_during_pause() {
+        let round = running_round().await;
+        {
+            let mut game = round.game_ref.lock().unwrap();
+            game.selected_modes.round_recap = Some(true);
+            game.engine
+                .record_answer("ada", Some(1), None, None)
+                .unwrap();
+        }
+        round.set_auto("SELECT_ANSWER", true).await;
+        round.reveal().await;
+        assert!(crate::socket::lifecycle::request_abort(
+            &round.game_ref,
+            GamePhase::ShowResult
+        ));
+        wait_until(&round.game_ref, shows(Status::ShowRoundRecap)).await;
+        let full = host_countdown(&round, "SHOW_ROUND_RECAP").await;
+        tokio::time::pause();
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        tokio::time::resume();
+        let pause_cards = |paused| {
+            let mut game = round.game_ref.lock().unwrap();
+            game.display_recap = Some((0, paused));
+            game.pause_resume.notify_waiters();
+        };
+        pause_cards(true);
+        assert_eq!(host_countdown(&round, "SHOW_ROUND_RECAP").await, 0);
+        round.set_auto("SHOW_ROUND_RECAP", false).await;
+        pause_cards(true);
+        round.set_auto("SHOW_ROUND_RECAP", true).await;
+        pause_cards(false);
+        let left = host_countdown(&round, "SHOW_ROUND_RECAP").await;
+        assert!((1500..=2500).contains(&(full - left)), "{full} to {left}");
+    }
+
+    #[tokio::test]
+    async fn host_countdown_restores_the_remaining_world_time_after_pause() {
+        let mut round = start_round(Some(ExperienceMode::PyramidClimb), 0).await;
+        wait_until(&round.game_ref, shows(Status::SelectAnswer)).await;
+        round.set_auto("SELECT_ANSWER", true).await;
+        round.reveal().await;
+        tokio::time::pause();
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        tokio::time::resume();
+        assert_eq!(
+            round
+                .click(constants::manager::PAUSE_GAME, "SHOW_RESPONSES")
+                .await,
+            true
+        );
+        round.restart().await;
+        round.reconnect("PAUSED", true).await;
+        round.set_auto("PAUSED", false).await;
+        round.set_auto("PAUSED", true).await;
+        round.clients[0]
+            .emit(
+                constants::manager::RESUME_GAME,
+                serde_json::json!({
+                    "gameId": round.game_id, "screen": "PAUSED",
+                }),
+            )
+            .await;
+        wait_until(&round.game_ref, shows(Status::ShowResponses)).await;
+        let left = host_countdown(&round, "SHOW_RESPONSES").await;
+        assert!((1500..=2100).contains(&left), "{left} ms left");
+    }
+
     async fn start_round(mode: Option<ExperienceMode>, reading_secs: i32) -> RunningRound {
         let (clients, io, sockets, server) = PollingSocketClient::connect_many(6).await;
         let quiz = QuizFixture::load().expect("fixture quiz loads");
@@ -1492,6 +1677,16 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn enabling_auto_during_a_manual_leaderboard_pause_starts_the_full_wait() {
+        let mut round = running_round().await;
+        round.show_team_leaderboard().await;
+        round.pause_and_reconnect("SHOW_LEADERBOARD").await;
+        round.set_auto("PAUSED", true).await;
+        let resumed = round.resume("SHOW_LEADERBOARD").await;
+        assert_eq!(resumed["data"]["autoAdvanceMs"], 5000);
+    }
+
+    #[tokio::test]
     async fn restart_keeps_the_remaining_auto_leaderboard_time() {
         let mut round = running_round().await;
         round.show_team_leaderboard().await;
@@ -1505,6 +1700,8 @@ mod tests {
                 .await,
             true
         );
+        round.set_auto("PAUSED", false).await;
+        round.set_auto("PAUSED", true).await;
         round.restart().await;
         round.reconnect("PAUSED", false).await;
         let resumed = round.resume("SHOW_LEADERBOARD").await;
@@ -1643,7 +1840,7 @@ mod tests {
     #[tokio::test]
     async fn fa4_powerup_vote_stays_open_after_resuming() {
         use razzoozle_engine::flower_battle::{
-            generate_powerup_offer, parse_offer_options, VoteState,
+            generate_powerup_offer, parse_offer_options, OfferTargets, VoteState,
         };
         let round = start_round(Some(ExperienceMode::FlowerBattle), 0).await;
         round.reveal().await;
@@ -1651,8 +1848,15 @@ mod tests {
             let mut game = round.game_ref.lock().unwrap();
             game.players[0].team_id = Some("red".into());
             let expiry = crate::state::get_now_ms() as i64 + 600;
-            let offer =
-                generate_powerup_offer(&round.game_id, "red", 0, &[], expiry, false).unwrap();
+            let offer = generate_powerup_offer(
+                &round.game_id,
+                "red",
+                0,
+                &[],
+                expiry,
+                OfferTargets::NoOpponent,
+            )
+            .unwrap();
             let mut vote = VoteState::new_powerup(
                 expiry,
                 1,

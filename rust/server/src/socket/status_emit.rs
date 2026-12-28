@@ -1019,6 +1019,9 @@ pub fn complete_manager_reconnect(
     }
     // A signed-in second window shows the stage as well, so it needs the pause too.
     super::display::emit_paused(socket, &game);
+    if has_control && game.auto_deadline.is_some() {
+        super::lifecycle::timing::send_auto_advance(socket, &game);
+    }
 
     // WP #966 — for active FlowerBattle games the manager's display also needs
     // the mode envelope replayed (snapshot) plus per-player status for any
@@ -1935,6 +1938,7 @@ pub(crate) mod tests {
                         team_id: "red".into(),
                         points: 500,
                         player_count: 1,
+                        ..TeamStanding::default()
                     }]
                 }),
                 recap: Some(serde_json::json!({
@@ -2030,6 +2034,7 @@ pub(crate) mod tests {
                 team_id: "red".into(),
                 points: 500,
                 player_count: 1,
+                ..TeamStanding::default()
             }]),
             recap: Some(serde_json::json!({ "mustNotLeak": true })),
             auto_mode: Some(false),
@@ -3031,6 +3036,7 @@ pub(crate) mod tests {
                 team_id: "red".into(),
                 points: 700,
                 player_count: 1,
+                ..TeamStanding::default()
             }]),
             recap: Some(serde_json::json!({ "FORBIDDEN_RECAP": true })),
             auto_mode: Some(true),

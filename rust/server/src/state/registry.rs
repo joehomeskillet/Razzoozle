@@ -449,7 +449,10 @@ impl GameRegistry {
             let invite_code = game.invite_code.clone();
             if game.engine.phase == GamePhase::Finished {
                 // Older terminal snapshots have no link to their random DB keys.
-                self.result_outbox.entry(game_id.clone()).or_insert(None);
+                let pending = self.result_outbox.entry(game_id.clone()).or_insert(None);
+                if let Some(result) = pending.as_mut().and_then(Arc::get_mut) {
+                    result.fill_flower_battle_standings(&game);
+                }
             }
             // The stale-game reaper owns the deadline for console-detached games.
             if game.console_detached_at_ms.is_none() {

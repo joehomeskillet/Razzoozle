@@ -891,8 +891,9 @@
       "locustSwarm": "⚠ Nessuna crescita questo turno",
       "sunbeam": "☀ Prossima crescita +1"
     },
-    "srSummary": "Squadra {{teamName}}. Crescita del fiore {{growthStage}} su {{maxGrowthStage}}. Soli {{sunPoints}} su {{maxSunPoints}}.",
-    "srSummaryNeutral": "Crescita del fiore {{growthStage}} su {{maxGrowthStage}}. Soli {{sunPoints}} su {{maxSunPoints}}.",
+    "srSummary": "Squadra {{teamName}}. Crescita del fiore {{growthStage}} su {{maxGrowthStage}}.",
+    "srSummaryNeutral": "Crescita del fiore {{growthStage}} su {{maxGrowthStage}}.",
+    "srSunSummary": "Soli {{sunPoints}} su {{maxSunPoints}}.",
     "growthLabel": "Fiore",
     "season": {
       "name": {
@@ -1101,8 +1102,8 @@
   },
   "finalResults": {
     "pyramidRanking": "Il posto dipende dai punti di tutta la squadra. Il gradino dipende dalla media per bambino. Le scommesse e gli oggetti possono cambiarlo.",
-    "flowerRanking": "Se più squadre raggiungono il livello 10, vince quella con più punti nel quiz.",
-    "flowerNoWinner": "Nessuna squadra ha raggiunto il livello 10. Perciò contano i punti del quiz.",
+    "flowerRanking": "Alla fine vince il fiore più alto. A pari livello contano i punti del quiz. Se sono pari, le squadre vincono insieme.",
+    "flowerNoWinner": "Conta il livello di crescita, poi i punti del quiz. In caso di parità la vittoria è condivisa.",
     "yourRank": "La tua posizione",
     "standings": "Risultati finali",
     "showStandings": "Mostra la classifica",

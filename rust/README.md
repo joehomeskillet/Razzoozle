@@ -1,49 +1,19 @@
 # 🦀 Razzoozle in Rust
 
-A production-ready Rust rewrite of the Razzoozle game server — an `axum` +
-`socketioxide` server that speaks the **exact same socket.io wire protocol**
-as the Node.js server (`packages/socket`), so the React frontend and
-every connected phone work unchanged against either backend.
+The Razzoozle game server: an `axum` + `socketioxide` server that speaks socket.io with
+the React frontend in `packages/web` and serves its built files. It is the only backend; the socket.io
+handlers live in `server/src/socket/`.
 
-**Deployment:** The Rust server runs in parallel to the Node server as an
-**opt-in alternative backend**. In production, it listens on `:3012` (via
-`docker run ... --restart unless-stopped`); the frontend reaches it through
-Caddy's `/_rust/*` proxy routes. The Node server remains the default path
-(`:3011` via `docker compose`); Rust is feature-complete and passes a real-game
-CI gate but is not yet the default production backend. This allows safe
-experimentation and gradual migration.
+In the container it listens on `3020` (`PORT`). See [Self-Hosting](../docs/operations/self-hosting.md)
+for deployment, [configuration](../docs/operations/configuration.md) for the environment and
+[migrations](../docs/operations/migrations.md) for the database.
 
-**Why Rust:** The endgame is shipping the desktop host as a **~10 MB Tauri app**
-(Rust server as a sidecar) instead of a ~150 MB Electron bundle that ships a full
-Node runtime. Along the way, the game's state machine (Lobby → Round → Reveal →
-Scoreboard) becomes compile-time-checked, and a single static binary makes both
-the hosted and desktop cases cheaper (RAM, cold start).
+Commands:
 
-> Plugin-runtime decision (Node-sidecar):
-> [`../docs/adr/rust-port-plugin-runtime.md`](../docs/adr/rust-port-plugin-runtime.md)
-
----
-
-## Status — 2026-07-29
-
-| Phase | What | State |
-|---|---|---|
-| **0 — Spike & Gate** | socketioxide talks socket.io to the real client; golden-frame baseline recorded; plugin-runtime decision (Node-sidecar) | ✅ **PASS** — no protocol blockers |
-| **1 — Protocol & types** | Every socket event/payload as a Rust type, `ts-rs` generates the TS bindings (Rust leads, one source of truth) | ✅ **9 modules, ~200 types, 50+ tests** |
-| **1b — Engine logic** | Sentence-builder chunk generation + shuffle guard, ported 1:1 from TS | ✅ **19 tests** |
-| **2 — Server MVP → feature-complete** | Full scored multi-question game, all question types, player lifecycle + reconnect, manager auth, quiz-from-disk, HTTP + solo endpoints, game-control (skip/reveal/adjust-timer), snapshot/restore persistence, bots, display/kiosk, satellite-auth (env SATELLITE_TOKEN), AI/media | ✅ **deployed :3012, feature-complete** |
-| **2.x — Real-game CI gate** | Every deploy plays a **100-player game to FINISHED + reconnect** against the running container before it's considered good | ✅ **CI gate live** |
-| **v2.0 — Hardening (in progress)** | Adversarial multi-model bughunt (19 confirmed findings) → resource caps + game eviction, per-IP rate-limits, path-traversal allowlist, Unicode-correct text matching, **server-minted host-token auth** closing a cross-game-control (IDOR) hole. Applied to both Node and Rust twins. `ts-rs` now also exports host-token/status types | 🚧 in progress |
-| **Next** | Modularization + actor-per-game refactor; shadow cutover planning | ⏳ later |
-
-The Rust server **plays a real, scored, multi-question game**. Verified end-to-end
-against the real `socket.io-client` 4.8.3, and re-verified on every deploy by a
-100-player CI gate:
-
-```
-create → join → login → startGame
-  Q1: SHOW_QUESTION → SELECT_ANSWER → answer → reveal SHOW_RESULT → SHOW_LEADERBOARD (scored)
-  Q2: … → SHOW_LEADERBOARD → FINISHED            ✅ full game, 100 players + reconnect
+```bash
+razzoozle-server serve        # default without argument
+razzoozle-server migrate      # apply pending migrations (needs DATABASE_URL or DATABASE_URL_FILE)
+razzoozle-server healthcheck  # probe /livez, used by the container HEALTHCHECK
 ```
 
 ---
@@ -52,14 +22,11 @@ create → join → login → startGame
 
 | Crate | Purpose |
 |---|---|
-| [`protocol/`](protocol) | `razzoozle-protocol` — **wire types for every socket event + payload**, `serde` (camelCase) + `ts-rs`. **Rust is the source of truth**; `cargo test` in this crate regenerates the TypeScript bindings in `packages/common/src/types/`. Exports ~200 types across 9 modules: `game`, `status`, `player`, `results_display`, `quizz`, `manager`, `theme`, `media_ai`, `constants`. |
-| [`engine/`](engine) | `razzoozle-engine` — **pure, IO-free game logic**. Sentence-builder chunk generation + Fisher-Yates shuffle with anti-identity guard. Scoring, achievement awards, round recap logic. No network, no database — this crate is deterministic and fully tested. Exports state types and evaluation functions used by the server. |
-| [`server/`](server) | `razzoozle-server` — **the running game container**. `axum` HTTP routes + `socketioxide` socket.io namespace. In-memory game registry (games are ephemeral; only scorecards persist to Postgres). Implements the lobby → question → reveal → leaderboard loop. Manager auth (host-token based). Rate-limits + resource caps. Snapshot/restore persistence. Bots. Admin endpoints (quiz catalog, themes, display/kiosk links, media transcoding). |
+| [`protocol/`](protocol) | `razzoozle-protocol` — wire types for socket events and payloads, `serde` (camelCase) + `ts-rs`. **Rust is the source of truth**; `cargo test -p razzoozle-protocol` regenerates the bindings in [`protocol/bindings/`](protocol/bindings). The web client uses hand-maintained types in `packages/common`, which must stay aligned. |
+| [`engine/`](engine) | `razzoozle-engine` — **pure, IO-free game logic**: chunk generation and shuffle, scoring, answer evaluation, achievements, round recap. |
+| [`server/`](server) | `razzoozle-server` — HTTP routes and socket.io handlers, game registry with snapshot/restore, PostgreSQL access, manager and class accounts, rate limits, bots, AI and media. |
 
-Spikes that proved the approach live under [`../spikes/`](../spikes):
-`socketioxide-lobby` (protocol compat), `ts-rs-events` (type-gen), `golden-frames`
-(byte-level Node baseline the Rust server is diffed against; also runs the
-100-player real-game CI gate).
+The protocol baseline used by the port lives in [`../spikes/golden-frames/`](../spikes/golden-frames).
 
 ---
 
@@ -83,21 +50,12 @@ much faster on subsequent builds thanks to BuildKit cache mounts in the Dockerfi
 
 ```bash
 cd rust
-cargo test --lib --bin        # all unit + integration tests (library crates + binaries)
-cargo test --workspace        # synonym
+cargo test --workspace -- --test-threads=1
 ```
 
-**Important:** Several test modules hold global state in `lazy_static` registries
-(Rate-Limiter windows, LRU eviction, Invite-Code index) and flake when run in
-parallel. The test suite auto-runs single-threaded (`--test-threads=1`) to
-ensure deterministic results. Total runtime: ~5–10 seconds. If you see flakes in
-any of these tests individually, they pass when rerun:
-- `test_lru_eviction_order`
-- `test_within_rate`
-- `test_load_snapshot_restores_games_by_invite_code`
-
-These are isolated module-state bugs, not code bugs. See `rust/gate.sh` (lines
-31–37) for context.
+Several test modules hold global state (rate-limiter windows, LRU eviction, invite-code
+index) and can flake in parallel, hence `--test-threads=1`. Database tests are marked
+`#[ignore]`; run them through `rust/gate.sh`.
 
 ### Run locally
 
@@ -107,17 +65,9 @@ PORT=3020 RUST_LOG=info cargo run --bin razzoozle-server
 # → GET http://127.0.0.1:3020/health ⇒ 200 OK
 ```
 
-The server embeds a fixture quiz at compile time via `include_str!`, so it works
-from any working directory. The default `PORT=3020` can be overridden via the
-`PORT` environment variable (used in production: `PORT=3012` when deployed as a
-container).
-
-**Ports on the dev host:** If ports 3001, 3011, 3020, 3030, 3310 are already
-taken by the Node stack or Docker, pick a free port:
-
-```bash
-PORT=3478 cargo run --bin razzoozle-server
-```
+The server embeds a fixture quiz at compile time via `include_str!`. Without
+`DATABASE_URL` it starts in file mode; set `PORT` if `3020` is already in use.
+Run `migrate` first when you use a database.
 
 ---
 
@@ -135,34 +85,17 @@ applies migrations and passes that database to the server tests as
 `TEST_DATABASE_URL`. When running ignored DB tests directly, set
 `TEST_DATABASE_URL` to an already migrated disposable database.
 
-This is the **single source of truth** for the Rust server's health. Never trust
-a worker's self-report ("build passes"), always run the gate. It is deterministic
-and runs all checks:
+The gate runs:
 
-1. **Compilation** — `cargo build -p razzoozle-server` succeeds with no errors.
-2. **Tests** — All workspace tests pass single-threaded. Uses `cargo-nextest` if
-   available (faster, clearer output), falls back to `cargo test --test-threads=1`.
-3. **Anti-regression markers** — Shipped feature batches leave fingerprints (e.g.,
-   "B2 answer-types" = ≥12 instances of `answer_keys` or `answer_text`).
-   If a marker count drops, a batch was reverted.
-4. **Source floor** — Total lines in `server/src/` must not fall below 2400
-   (guards against mass deletion / wholesale rewrites).
-5. **Advisory rustfmt + clippy** — Reported but never blocking. If the toolchain
-   is present, Rust code style and lints are shown.
-6. **Locale JSON validity** — Every web locale namespace (de/game.json,
-   fr/game.json, etc.) is valid JSON. Checked via `scripts/check-locales.sh`.
-   A textual merge or stale checkout can silently corrupt locale files — this
-   gate catches it.
-7. **Question-type consistency** — All 10+ question types must appear at all five
-   touchpoints: constants, validators, editor, answer handlers, Rust engine.
-   Checked via `scripts/check-question-types.sh`. Prevents types from slipping
-   through the cracks during refactors.
-8. **Unified Design System Gate** — Runs the full token verification chain
-   (`pnpm tokens:validate`, `tokens:hex-lint`, `tokens:wasm`, `tokens:morph`,
-   `tokens:neural`, `tokens:ai-audit`, `tokens:daemon`) on the web frontend.
-   Ensures component tokens stay mapped and no arbitrary hex sneaks in.
+1. `cargo build -p razzoozle-server` and all workspace tests (`cargo-nextest` if installed,
+   otherwise `cargo test --test-threads=1`).
+2. The ignored database tests and the Postgres harness self-test. Without a test database
+   the gate fails.
+3. Feature markers and a source-size floor for `server/src` against accidental reverts.
+4. `cargo fmt --all --check` (blocking) and clippy (blocking above the recorded baseline).
+5. Locale JSON validity, question-type consistency and the design token gate.
 
-Exit code: **0** = GO ✅ (deploy safe), **1** = GATE FAILED ❌ (discard output).
+Exit code: **0** = GO, **1** = gate failed.
 
 ---
 
@@ -178,7 +111,7 @@ Exit code: **0** = GO ✅ (deploy safe), **1** = GATE FAILED ❌ (discard output
   keeps `skip_serializing_if`.
 - **The fixture quiz is embedded** via `include_str!(concat!(env!("CARGO_MANIFEST_DIR"), …))`
   so the binary runs from any working directory.
-- **Manager auth is now a server-minted host-token**, not a shared password
+- **Manager auth uses a server-minted host-token**, not a shared password
   check alone — a client that knows a game PIN can no longer forge control
   commands for a game it doesn't own (the IDOR the v2.0 bughunt found).
 - **Unicode-correct text matching** for type-answer questions — naive
@@ -187,5 +120,5 @@ Exit code: **0** = GO ✅ (deploy safe), **1** = GATE FAILED ❌ (discard output
 
 ## Non-goals (kept deliberately)
 
-No frontend port (React ecosystem stays), no protocol changes during the port
-(wire-format freeze), no Redis/persistence rework (snapshot/restore extends in-memory persistence), `packages/mcp` stays Node for now.
+No frontend port (the React client stays), no Redis (running games live in memory with
+snapshot/restore), and `packages/mcp` stays a Node.js tool outside the runtime image.

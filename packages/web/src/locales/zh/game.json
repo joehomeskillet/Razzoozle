@@ -888,8 +888,9 @@
       "locustSwarm": "⚠ 本轮无成长",
       "sunbeam": "☀ 下次成长 +1"
     },
-    "srSummary": "队伍 {{teamName}}。花朵进度 {{growthStage}} / {{maxGrowthStage}}。太阳 {{sunPoints}} / {{maxSunPoints}}。",
-    "srSummaryNeutral": "花朵进度 {{growthStage}} / {{maxGrowthStage}}。太阳 {{sunPoints}} / {{maxSunPoints}}。",
+    "srSummary": "队伍 {{teamName}}。花朵进度 {{growthStage}} / {{maxGrowthStage}}。",
+    "srSummaryNeutral": "花朵进度 {{growthStage}} / {{maxGrowthStage}}。",
+    "srSunSummary": "太阳 {{sunPoints}} / {{maxSunPoints}}。",
     "growthLabel": "花朵",
     "season": {
       "name": {
@@ -1097,8 +1098,8 @@
   },
   "finalResults": {
     "pyramidRanking": "排名看全队总分，台阶看每个孩子的平均分。押分和道具也会影响台阶。",
-    "flowerRanking": "如果多支队伍达到第10级，答题总分最高的队伍获胜。",
-    "flowerNoWinner": "没有队伍达到第10级，因此按答题总分排名。",
+    "flowerRanking": "游戏结束时，花长得最高的队伍获胜。等级相同时比答题分数，分数也相同就并列获胜。",
+    "flowerNoWinner": "先比生长等级，再比答题分数。两项都相同就并列获胜。",
     "yourRank": "你的排名",
     "standings": "最终结果",
     "showStandings": "显示排名",

@@ -104,6 +104,8 @@
     "selectQuiz": "Select “{{name}}”",
     "moreActions": "More options",
     "intro": "Create, edit and organise quizzes.",
+    "chooseFile": "Choose file",
+    "importFormats": "Choose an exported quiz (JSON) or a CSV file with one question per row. The required CSV columns are question, answer1, answer2 and correctIndex.",
     "readError": "Could not read file",
     "importTooLarge": "The file is too large (max. {{limit, number}} MB). Choose a smaller file.",
     "imported": "Quiz imported",
@@ -867,30 +869,26 @@
     "experienceModesDisabled": "Experience modes disabled",
     "flowerBattle": {
       "name": "Flower Battle",
-      "description": "Teams grow their plants by answering correctly — first team to reach the target level wins the round.",
+      "description": "Correct answers make your flower grow. The game continues through the last question. The tallest flower wins. At the same stage, quiz points decide. Teams with the same score share the win.",
       "recommendedParticipants": "Recommended: at least two teams (same as Pyramid Climb).",
-      "targetLevel": {
-        "label": "Target level",
-        "description": "Growth level a team must reach to win."
-      },
-      "targetLevelSavedLocally": "Target level {{level}} saved locally — server sync coming soon",
+      "nextGame": "Changes apply from the next game.",
       "powerupsEnabled": {
         "label": "Power-ups",
-        "description": "Allows sunbeam, fertilizer, and umbrella power-ups during the round."
+        "description": "Teams can earn power-ups and vote on them."
       },
-      "powerupsEnabledLocally": "Power-ups enabled (local — server sync coming soon)",
-      "powerupsDisabledLocally": "Power-ups disabled (local — server sync coming soon)",
+      "powerupsOn": "Power-ups on",
+      "powerupsOff": "Power-ups off",
       "acidRainEnabled": {
         "label": "Acid rain",
-        "description": "Adds an acid-rain hazard that can slow plant growth."
+        "description": "Acid rain can slow plant growth."
       },
-      "acidRainEnabledLocally": "Acid rain enabled (local — server sync coming soon)",
-      "acidRainDisabledLocally": "Acid rain disabled (local — server sync coming soon)",
+      "acidRainOn": "Acid rain on",
+      "acidRainOff": "Acid rain off",
       "powerupThreshold": {
         "label": "Sun-point threshold",
-        "description": "Sun points required before a power-up is offered."
+        "description": "Sun points a team needs to earn a power-up."
       },
-      "powerupThresholdSavedLocally": "Threshold {{threshold}} saved locally — server sync coming soon"
+      "powerupThresholdSaved": "Threshold: {{threshold}} sun points"
     },
     "intro": "Set how games run and how they are scored."
   },

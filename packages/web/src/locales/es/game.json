@@ -891,8 +891,9 @@
       "locustSwarm": "⚠ Sin crecimiento esta ronda",
       "sunbeam": "☀ Próximo crecimiento +1"
     },
-    "srSummary": "Equipo {{teamName}}. Progreso de la flor {{growthStage}} de {{maxGrowthStage}}. Soles {{sunPoints}} de {{maxSunPoints}}.",
-    "srSummaryNeutral": "Progreso de la flor {{growthStage}} de {{maxGrowthStage}}. Soles {{sunPoints}} de {{maxSunPoints}}.",
+    "srSummary": "Equipo {{teamName}}. Progreso de la flor {{growthStage}} de {{maxGrowthStage}}.",
+    "srSummaryNeutral": "Progreso de la flor {{growthStage}} de {{maxGrowthStage}}.",
+    "srSunSummary": "Soles {{sunPoints}} de {{maxSunPoints}}.",
     "growthLabel": "Flor",
     "season": {
       "name": {
@@ -1101,8 +1102,8 @@
   },
   "finalResults": {
     "pyramidRanking": "El puesto depende de los puntos de todo el equipo. El escalón depende de la media por niño. Las apuestas y los objetos pueden cambiarlo.",
-    "flowerRanking": "Si varios equipos llegan al nivel 10, gana el que tenga más puntos en el concurso.",
-    "flowerNoWinner": "Ningún equipo ha llegado al nivel 10. Por eso deciden los puntos del concurso.",
+    "flowerRanking": "Al final gana la flor más alta. A igual nivel, deciden los puntos. Si empatan, ganan juntos.",
+    "flowerNoWinner": "Nivel de la flor, luego puntos. Si empatan, ganan juntos.",
     "yourRank": "Tu rango",
     "standings": "Resultados finales",
     "showStandings": "Mostrar clasificación",

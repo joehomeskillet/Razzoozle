@@ -104,6 +104,8 @@
     "selectQuiz": "Seleccionar «{{name}}»",
     "moreActions": "Más opciones",
     "intro": "Crea, edita y organiza cuestionarios.",
+    "chooseFile": "Elegir archivo",
+    "importFormats": "Elige un cuestionario exportado (JSON) o un archivo CSV con una pregunta por fila. Las columnas obligatorias del CSV son question, answer1, answer2 y correctIndex.",
     "readError": "No se pudo leer el archivo",
     "importTooLarge": "El archivo es demasiado grande (máx. {{limit, number}} MB). Elige un archivo más pequeño.",
     "imported": "Cuestionario importado",
@@ -867,30 +869,26 @@
     "experienceModesDisabled": "Modos de experiencia desactivados",
     "flowerBattle": {
       "name": "Batalla de Flores",
-      "description": "Los equipos hacen crecer sus plantas respondiendo correctamente — el primer equipo en alcanzar el nivel objetivo gana la ronda.",
+      "description": "Las respuestas correctas hacen crecer vuestra flor. La partida sigue hasta la última pregunta. Gana la más alta. Si están en el mismo nivel, deciden los puntos del concurso. Si empatan, comparten la victoria.",
       "recommendedParticipants": "Recomendado: al menos dos equipos (igual que Ascenso a la pirámide).",
-      "targetLevel": {
-        "label": "Nivel objetivo",
-        "description": "Nivel de crecimiento que un equipo debe alcanzar para ganar."
-      },
-      "targetLevelSavedLocally": "Nivel objetivo {{level}} guardado localmente — la sincronización con el servidor llegará pronto",
+      "nextGame": "Los cambios se aplican a partir de la próxima partida.",
       "powerupsEnabled": {
         "label": "Power-ups",
-        "description": "Permite power-ups de rayo de sol, fertilizante y sombrilla durante la ronda."
+        "description": "Los equipos pueden conseguir potenciadores y votar por ellos."
       },
-      "powerupsEnabledLocally": "Power-ups activados (local — la sincronización con el servidor llegará pronto)",
-      "powerupsDisabledLocally": "Power-ups desactivados (local — la sincronización con el servidor llegará pronto)",
+      "powerupsOn": "Potenciadores activados",
+      "powerupsOff": "Potenciadores desactivados",
       "acidRainEnabled": {
         "label": "Lluvia ácida",
-        "description": "Añade un peligro de lluvia ácida que puede ralentizar el crecimiento de las plantas."
+        "description": "La lluvia ácida puede frenar el crecimiento."
       },
-      "acidRainEnabledLocally": "Lluvia ácida activada (local — la sincronización con el servidor llegará pronto)",
-      "acidRainDisabledLocally": "Lluvia ácida desactivada (local — la sincronización con el servidor llegará pronto)",
+      "acidRainOn": "Lluvia ácida activada",
+      "acidRainOff": "Lluvia ácida desactivada",
       "powerupThreshold": {
         "label": "Umbral de puntos de sol",
-        "description": "Puntos de sol necesarios antes de ofrecer un power-up."
+        "description": "Puntos de sol que necesita un equipo para conseguir un potenciador."
       },
-      "powerupThresholdSavedLocally": "Umbral {{threshold}} guardado localmente — la sincronización con el servidor llegará pronto"
+      "powerupThresholdSaved": "Umbral: {{threshold}} puntos de sol"
     },
     "intro": "Define cómo se desarrollan las partidas y cómo se puntúan."
   },

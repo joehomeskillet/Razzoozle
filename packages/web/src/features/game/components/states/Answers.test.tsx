@@ -729,6 +729,24 @@ it("counts a replayed result once across page mounts and counts the next round",
   expect(count()).toBe(2)
 })
 
+it("counts a child who joined during the question also when the total arrives before the HUD", () => {
+  const container = installAnswerDom()
+  act(() => activeRoot?.render(<PlayerPage />))
+  const open = { ...choiceQuestion, totalPlayer: 4, answeredCount: 4 }
+  // The server sends the state of the open question, then the current total.
+  receiveAll(stateReply(false, { data: open }), [EVENTS.GAME.TOTAL_PLAYERS, 5])
+  expect(container.textContent).toContain("4/5")
+  expect(container.textContent).not.toContain("4/4")
+
+  receive(EVENTS.GAME.TOTAL_PLAYERS, 6)
+  expect(container.textContent).toContain("4/6")
+
+  // The next game must not start with this number.
+  const { onLeave } = Route as unknown as { onLeave: (match: object) => void }
+  act(() => onLeave({ params: { gameId: "game-1" } }))
+  expect(usePlayerStore.getState().totalPlayers).toBeNull()
+})
+
 it("shows an answer as sending until the server confirms it, never as saved", () => {
   const container = renderPage()
   expect(answerStatus(container)).toBe("")

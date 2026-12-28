@@ -31,6 +31,14 @@ const server = createServer(async (request, response) => {
 
 const origin = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 const questionText = "Which planet has rings?"
+const hudLocale = /^src\/locales\/(?:fr|en)\/experience_hud\.json$/u
+
+async function hudFiles() {
+  const manifest = JSON.parse(await readFile(new URL(".vite/manifest.json", dist), "utf8")) as Record<string, { file: string }>
+  const files = Object.keys(manifest).filter((key) => hudLocale.test(key)).map((key) => `/${manifest[key].file}`)
+  expect(files).toHaveLength(2)
+  return files
+}
 
 /** Answers like the server for one player and one display that is paired by code. */
 async function serveGame(page: Page, gameId: string) {
@@ -120,6 +128,13 @@ test("keeps the game open offline and retries a navigation without a cached shel
   expect(cached?.fromServiceWorker()).toBe(true)
   await expect(page.locator("#root")).not.toBeEmpty()
 
+  // The handset never opened a presenter route. Both HUD locales are still in the worker cache.
+  const files = await hudFiles()
+  const responses = files.map((file) => page.waitForResponse(`${origin()}${file}`))
+  expect(await page.evaluate((paths) => Promise.all(paths.map(async (path) => (await fetch(path)).ok)), files))
+    .toEqual([true, true])
+  for (const response of await Promise.all(responses)) expect(response.fromServiceWorker()).toBe(true)
+
   // Simulate an evicted HTML shell while the precache remains installed.
   await page.evaluate(async () => {
     localStorage.setItem("i18nextLng", "de-CH")
@@ -173,6 +188,32 @@ test.describe("a short outage while a chunk loads", () => {
     return () => documents
   }
   const playRoute = /^src\/pages\/party\/\$gameId\.tsx\?/u
+
+  test("waits for presenter translations before showing a paired scene", async ({ page }) => {
+    const game = await serveGame(page, "slow-hud")
+    const files = await hudFiles()
+    let release!: () => void
+    const slow = new Promise<void>((resolve) => { release = resolve })
+    let requested = 0
+    await page.route(({ pathname }) => files.includes(pathname), async (route) => {
+      requested += 1
+      await slow
+      await route.continue()
+    })
+
+    try {
+      await page.goto(`${origin()}/display`, { waitUntil: "commit" })
+      await expect(page.getByText("4711", { exact: true })).toBeVisible()
+      expect(requested).toBe(0)
+      game.pairDisplay()
+      await expect.poll(() => requested).toBe(2)
+      await expect(page.getByTestId("deep-sea-static-fallback")).toHaveCount(0)
+      await expect(page.getByLabel("Scène de fosse abyssale")).toHaveCount(0)
+    } finally {
+      release()
+    }
+    await expect(page.getByLabel("Scène de fosse abyssale").first()).toBeVisible()
+  })
 
   test("joins in the same document after the prefetch of the game failed", async ({ page }) => {
     await serveGame(page, "prefetch-regression")

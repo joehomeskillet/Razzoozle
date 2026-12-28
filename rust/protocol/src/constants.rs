@@ -107,6 +107,7 @@ pub mod manager {
     /// Wire name kept as `gameFlow:startWarning` per experience-modes contract.
     pub const START_WARNING: &str = "gameFlow:startWarning";
     pub const SET_AUTO: &str = "manager:setAuto";
+    pub const AUTO_ADVANCE_STATUS: &str = "manager:autoAdvance";
     pub const ADD_BOTS: &str = "manager:addBots";
     pub const ABORT_QUIZ: &str = "manager:abortQuiz";
     pub const NEXT_QUESTION: &str = "manager:nextQuestion";

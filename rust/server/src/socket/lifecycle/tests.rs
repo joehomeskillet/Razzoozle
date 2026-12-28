@@ -732,7 +732,13 @@ async fn pause_during_manual_dwell_does_not_advance() {
     let game_ref_dwell = game_ref.clone();
 
     let dwell = tokio::spawn(async move {
-        dwell_auto_or_manual(&game_ref_dwell, 1, abort).await;
+        dwell_auto_or_manual(
+            &SocketIo::builder().build_layer().1,
+            &game_ref_dwell,
+            1,
+            abort,
+        )
+        .await;
     });
 
     tokio::time::sleep(Duration::from_secs(5)).await;
@@ -774,10 +780,15 @@ async fn a_pause_keeps_the_rest_of_the_auto_dwell() {
         game.pause_resume.notify_waiters();
     };
     let dwelling = game_ref.clone();
-    let dwell =
-        tokio::spawn(
-            async move { dwell_auto_or_manual(&dwelling, 5, Arc::new(Notify::new())).await },
-        );
+    let dwell = tokio::spawn(async move {
+        dwell_auto_or_manual(
+            &SocketIo::builder().build_layer().1,
+            &dwelling,
+            5,
+            Arc::new(Notify::new()),
+        )
+        .await
+    });
 
     tokio::time::sleep(Duration::from_secs(1)).await;
     set_paused(true);
@@ -1047,6 +1058,7 @@ fn manual_game() -> Arc<Mutex<Game>> {
 /// `request_abort` / `dwell_auto_or_manual`.
 #[tokio::test(start_paused = true)]
 async fn last_question_show_leaderboard_lost_wakeup_repro_and_fix() {
+    let (_, io) = SocketIo::builder().build_layer();
     // --- BROKEN ordering: result-dwell Notify armed AFTER phase flip + signal.
     {
         let game_ref = manual_game();
@@ -1065,7 +1077,7 @@ async fn last_question_show_leaderboard_lost_wakeup_repro_and_fix() {
         let abort_result = { game_ref.lock().unwrap().arm_abort() };
         let outcome = tokio::time::timeout(
             Duration::from_secs(30),
-            dwell_auto_or_manual(&game_ref, RESULT_DWELL_SECS, abort_result),
+            dwell_auto_or_manual(&io, &game_ref, RESULT_DWELL_SECS, abort_result),
         )
         .await;
         assert!(
@@ -1087,7 +1099,7 @@ async fn last_question_show_leaderboard_lost_wakeup_repro_and_fix() {
         assert!(request_abort(&game_ref, GamePhase::ShowResult));
         let outcome = tokio::time::timeout(
             Duration::from_secs(30),
-            dwell_auto_or_manual(&game_ref, RESULT_DWELL_SECS, abort_result),
+            dwell_auto_or_manual(&io, &game_ref, RESULT_DWELL_SECS, abort_result),
         )
         .await;
         assert!(

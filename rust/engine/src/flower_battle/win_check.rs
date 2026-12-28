@@ -1,89 +1,51 @@
-//! FlowerBattle early-finish win check (WP #933 / WP-FLB-08).
-//!
-//! Pure: reads growth stages + optional team scores; emits generic
-//! [`crate::state::ModeOutcome`] (no flower-named lifecycle API).
-//!
-//! Victory when any team reaches [`VICTORY_GROWTH_STAGE`] (10). Ties among
-//! teams that hit the stage use existing score ranking — higher team score
-//! wins; equal scores keep all tied teams in `winner_team_ids` (no new
-//! coin-flip tie-break).
-
-use std::collections::HashMap;
+//! Shared Flower Battle ranking for the finale and results saved by the host.
 
 use super::effects::EffectsState;
-use crate::state::ModeOutcome;
+use razzoozle_protocol::status::TeamStanding;
 
-/// Cumulative plant growth stage that ends the battle immediately.
-pub const VICTORY_GROWTH_STAGE: u8 = 10;
+/// Plant ceiling (`EffectsState.max_growth_stage`).
+pub const PLANT_MAX_GROWTH_STAGE: u8 = 10;
 
-/// Plant ceiling (`EffectsState.max_growth_stage`) — same as victory threshold.
-pub const PLANT_MAX_GROWTH_STAGE: u8 = VICTORY_GROWTH_STAGE;
-
-/// Inspect growth stages after power-up apply + growth pipeline.
-///
-/// - No team at [`VICTORY_GROWTH_STAGE`] → [`ModeOutcome::Ongoing`].
-/// - One or more at the stage → [`ModeOutcome::Completed`].
-/// - Multiple at the stage: keep only those with the highest
-///   `team_scores` entry (missing score treated as 0). Equal top scores
-///   → multiple `winner_team_ids` (shared win).
-pub fn check_mode_outcome(
-    effects: &EffectsState,
-    team_scores: &HashMap<String, i32>,
-) -> ModeOutcome {
-    if effects.victory_resolved {
-        // Idempotent: already finished — re-emit winners from current stages.
-        return completed_from_stages(effects, team_scores);
+/// Order teams by growth, then by quiz points. Team IDs only stabilize the
+/// order of shared ranks. Keep plants whose last player was removed.
+pub fn rank_teams(effects: &EffectsState, mut teams: Vec<TeamStanding>) -> Vec<TeamStanding> {
+    teams.retain(|team| !team.team_id.trim().is_empty());
+    for team_id in effects.growth_stage.keys() {
+        if !teams.iter().any(|team| &team.team_id == team_id) {
+            teams.push(TeamStanding {
+                team_id: team_id.clone(),
+                ..TeamStanding::default()
+            });
+        }
     }
-
-    let at_victory: Vec<String> = effects
-        .growth_stage
-        .iter()
-        .filter(|(_, &stage)| stage >= VICTORY_GROWTH_STAGE)
-        .map(|(tid, _)| tid.clone())
-        .collect();
-
-    if at_victory.is_empty() {
-        return ModeOutcome::Ongoing;
+    for team in &mut teams {
+        team.growth_stage = Some(effects.stage_of(&team.team_id));
     }
+    teams.sort_by(|a, b| {
+        (b.growth_stage, b.points)
+            .cmp(&(a.growth_stage, a.points))
+            .then_with(|| a.team_id.cmp(&b.team_id))
+    });
 
-    ModeOutcome::Completed {
-        winner_team_ids: rank_winners(&at_victory, team_scores),
+    let mut previous = None;
+    let mut rank = 0;
+    for (index, team) in teams.iter_mut().enumerate() {
+        let key = (team.growth_stage, team.points);
+        if previous != Some(key) {
+            rank = index as i32 + 1;
+            previous = Some(key);
+        }
+        team.rank = Some(rank);
     }
+    teams
 }
 
-fn completed_from_stages(
-    effects: &EffectsState,
-    team_scores: &HashMap<String, i32>,
-) -> ModeOutcome {
-    let at_victory: Vec<String> = effects
-        .growth_stage
+pub fn winner_team_ids(standings: &[TeamStanding]) -> Vec<String> {
+    standings
         .iter()
-        .filter(|(_, &stage)| stage >= VICTORY_GROWTH_STAGE)
-        .map(|(tid, _)| tid.clone())
-        .collect();
-    ModeOutcome::Completed {
-        winner_team_ids: rank_winners(&at_victory, team_scores),
-    }
-}
-
-/// Among `candidates`, keep those with the max team score (0 if missing).
-/// Sorted lexicographically for stable wire output.
-fn rank_winners(candidates: &[String], team_scores: &HashMap<String, i32>) -> Vec<String> {
-    if candidates.is_empty() {
-        return Vec::new();
-    }
-    let max_score = candidates
-        .iter()
-        .map(|tid| team_scores.get(tid).copied().unwrap_or(0))
-        .max()
-        .unwrap_or(0);
-    let mut winners: Vec<String> = candidates
-        .iter()
-        .filter(|tid| team_scores.get(*tid).copied().unwrap_or(0) == max_score)
-        .cloned()
-        .collect();
-    winners.sort();
-    winners
+        .take_while(|team| team.rank == Some(1))
+        .map(|team| team.team_id.clone())
+        .collect()
 }
 
 #[cfg(test)]

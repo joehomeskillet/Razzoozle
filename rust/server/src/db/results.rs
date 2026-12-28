@@ -96,6 +96,7 @@ pub async fn try_get_result_by_id(
 }
 
 /// Insert a new game result with full player data, questions history, and optional recap.
+/// A quiz or owner deleted during the game leaves the link empty, like ON DELETE SET NULL.
 /// Returns Ok(id) on success, or Err on database failure.
 pub async fn insert_result(
     pool: &Option<PgPool>,
@@ -115,7 +116,8 @@ pub async fn insert_result(
 
     sqlx::query(
         "INSERT INTO game_results (id, quiz_id, subject, date, players, questions, recap, owner_id) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+         VALUES ($1, (SELECT id FROM quizzes WHERE id = $2), $3, $4, $5, $6, $7, \
+                 (SELECT id FROM users WHERE id = $8))",
     )
     .bind(id)
     .bind(quiz_id)
@@ -269,6 +271,40 @@ mod tests {
         // Non-owner path is SQL-guarded; without a pool the call is a no-op fail-closed.
         assert!(!delete_result(&None, "any-id", Some(99)).await);
         assert!(!delete_result(&None, "any-id", None).await);
+    }
+
+    /// Deleting a quiz or an account keeps its results without the link. A game that
+    /// ends after the deletion must be saved in the same way.
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn saves_a_result_whose_quiz_and_owner_are_gone() {
+        let pool = crate::migrate::tests::disposable_test_pool().await;
+        let id = format!("test-result-gone-{}", uuid::Uuid::new_v4().simple());
+        let saved = insert_result(
+            &Some(pool.clone()),
+            &id,
+            Some("deleted-quiz"),
+            "Deleted quiz",
+            chrono::Utc::now(),
+            &serde_json::json!([]),
+            None,
+            None,
+            Some(i64::MAX),
+        )
+        .await;
+        let links: Option<(Option<String>, Option<i64>)> =
+            sqlx::query_as("SELECT quiz_id, owner_id FROM game_results WHERE id = $1")
+                .bind(&id)
+                .fetch_optional(&pool)
+                .await
+                .unwrap();
+        sqlx::query("DELETE FROM game_results WHERE id = $1")
+            .bind(&id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(saved, Ok(id));
+        assert_eq!(links, Some((None, None)));
     }
 
     /// Player count comes from SQL. A non-array `players` value still returns the

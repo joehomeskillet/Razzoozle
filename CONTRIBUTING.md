@@ -78,9 +78,9 @@ pnpm e2e               # End-to-end tests (Playwright)
 
 ### Database Migrations
 
-- New schema changes go in `db/migrations/NNN_description.sql` (sequential numbering; currently `001`–`029`).
+- New schema changes go in `db/migrations/NNN_description.sql` (sequential numbering; currently `001`–`031`).
 - `razzoozle-server` uses runtime `sqlx::query*` calls (no offline `.sqlx/` query cache) and embeds migrations at compile time via `sqlx::migrate!("../../db/migrations/")`.
-- Test locally against PostgreSQL (`postgres:16.4-alpine`) before committing with `DATABASE_URL=... cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate` (note `migrate` reads plain `DATABASE_URL`, not `DATABASE_URL_FILE`).
+- Test locally against PostgreSQL (`postgres:16.4-alpine`) before committing with `DATABASE_URL=... cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate`.
 
 ## Protocol Types
 

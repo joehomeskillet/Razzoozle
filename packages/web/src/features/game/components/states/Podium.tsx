@@ -567,7 +567,7 @@ const Podium = ({
   )
   const isDisplay = useGameAudience() === "display"
   const teams = !!teamStandings?.length && <TeamLeaderboard standings={teamStandings} />
-  const { viewport, list, onScroll, visibleRows, remaining } = useWholeRankingRows(rankingList, true)
+  const { viewport, list, hint, onScroll, visibleRows, remaining } = useWholeRankingRows(rankingList, true)
   const showRankingList = rankingList.length > 0
   const showSpotlight =
     !showStandings && apparition === 3 && top.length >= 3 && !reveal.reduced && !revisited
@@ -628,7 +628,8 @@ const Podium = ({
         <section
           data-testid="podium"
           className={clsx(
-            "relative mx-auto w-full max-w-7xl xl:max-w-[88vw] flex-1 flex-col items-center justify-between lg:min-h-0",
+            "relative mx-auto w-full max-w-7xl xl:max-w-[88vw] flex-1 flex-col items-center justify-between",
+            isDisplay ? "min-h-0" : "lg:min-h-0",
             recapPending ? "hidden" : "flex",
           )}
         >
@@ -659,14 +660,18 @@ const Podium = ({
           ) : (
             // Traditional podium layout for 2+ players. On the big screen the
             // ranking sits beside the podium: stacked below, it squeezed the
-            // blocks until medals and points were clipped.
-            <div className="flex w-full flex-1 flex-col items-center lg:min-h-0 lg:flex-row lg:items-stretch lg:justify-center lg:gap-8">
+            // blocks until medals and points were clipped. Nobody scrolls a
+            // projector, so there it stands beside the podium on small ones too.
+            <div className={clsx("flex w-full flex-1", isDisplay
+              ? "min-h-0 flex-col items-stretch justify-center sm:flex-row lg:gap-8"
+              : "flex-col items-center lg:min-h-0 lg:flex-row lg:items-stretch lg:justify-center lg:gap-8")}>
               <div
                 ref={grid}
                 style={{
                   gridTemplateColumns: `repeat(${topThree.length}, minmax(0, 1fr))`,
                 }}
-                className="grid min-h-100 w-full max-w-200 xl:max-w-5xl flex-1 items-end justify-center justify-self-end sm:min-h-112"
+                className={clsx("grid w-full max-w-200 xl:max-w-5xl flex-1 items-end justify-center justify-self-end",
+                  isDisplay ? "min-h-80" : "min-h-100 sm:min-h-112")}
               >
                 {topThree[1] && (
                   <motion.div
@@ -897,7 +902,9 @@ const Podium = ({
                   podium: above the podium they pushed its points off the
                   projector. Phones keep them on top. */}
               {(teams || showRankingList) && (
-                <div className="contents lg:flex lg:min-h-0 lg:w-full lg:max-w-md lg:flex-col 2xl:max-w-lg">
+                <div className={clsx("lg:w-full lg:max-w-md 2xl:max-w-lg", isDisplay
+                  ? "flex min-h-0 w-full flex-col sm:max-w-xs"
+                  : "contents lg:flex lg:min-h-0 lg:flex-col")}>
                   {teams && (
                     <div className="flex w-full justify-center max-lg:order-first lg:px-4">{teams}</div>
                   )}
@@ -908,17 +915,21 @@ const Podium = ({
                       transition={
                         reveal.reduced ? reveal.spring : { delay: 1, duration: 0.5 }
                       }
-                      className="relative mt-6 flex w-full flex-col px-4 lg:mt-0 lg:min-h-0 lg:flex-1"
+                      className={clsx("relative flex w-full flex-col px-4",
+                        isDisplay ? "min-h-0 flex-1" : "mt-6 lg:mt-0 lg:min-h-0 lg:flex-1")}
                     >
-                      <h3 className="mb-4 shrink-0 text-center text-lg font-semibold text-game-fg lg:text-stage-value">
+                      <h3 className={clsx("shrink-0 text-center text-lg font-semibold text-game-fg lg:text-stage-value", isDisplay ? "mb-2" : "mb-4")}>
                         {t("game:podium.ranking")}
                       </h3>
                       <div
                         ref={viewport}
                         onScroll={onScroll}
                         className={clsx(
-                          "mx-auto w-full max-w-md lg:max-w-none lg:min-h-0 lg:flex-1",
-                          isDisplay ? "lg:overflow-hidden" : "nav-scroll lg:overflow-y-auto",
+                          "mx-auto w-full",
+                          isDisplay
+                            // The hint lies over the end of this frame and needs its height at least.
+                            ? "min-h-12 flex-1 overflow-hidden"
+                            : "nav-scroll max-w-md lg:min-h-0 lg:max-w-none lg:flex-1 lg:overflow-y-auto",
                         )}
                       >
                         <div ref={list} className="relative flex flex-col gap-2">
@@ -928,7 +939,7 @@ const Podium = ({
                               data-ranking-row
                               className={clsx(
                                 "leaderboard-row flex items-center gap-3 px-4 py-2.5 text-base lg:text-[clamp(1.125rem,2.2vh,1.75rem)]",
-                                idx >= visibleRows && "lg:invisible",
+                                idx >= visibleRows && (isDisplay ? "invisible" : "lg:invisible"),
                               )}
                             >
                               <span className="min-w-7 shrink-0 font-bold tabular-nums text-field-ink">
@@ -950,7 +961,7 @@ const Podium = ({
                         </div>
                       </div>
                       {isDisplay && (
-                        <p data-testid="ranking-more" className="hidden h-12 shrink-0 pt-1 text-center font-medium leading-none whitespace-nowrap text-field-ink lg:block lg:text-[clamp(1.25rem,2.5vh,1.75rem)]">
+                        <p ref={hint} data-testid="ranking-more" className="relative -mt-12 h-12 shrink-0 pt-1 text-center text-xl leading-none font-medium whitespace-nowrap text-field-ink lg:text-[clamp(1.25rem,2.5vh,1.75rem)]">
                           {remaining > 0 && t("game:leaderboard.andMore", { count: remaining })}
                         </p>
                       )}

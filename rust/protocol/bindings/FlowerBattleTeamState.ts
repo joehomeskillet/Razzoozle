@@ -10,13 +10,17 @@ export type FlowerBattleTeamState = { name: string,
  */
 members: Array<string>, hp: number, shield: number, effects: Array<FlowerBattleEffect>, 
 /**
- * Cumulative plant growth stage (0..=10); win at 10 (WP #933).
+ * Cumulative plant growth stage (0..=10).
  */
 growthStage: number, 
 /**
  * Accumulated sun points for power-up triggers (WP #930).
  */
 sunPoints: number, 
+/**
+ * Points per offer. Zero disables the meter. Absent means three.
+ */
+sunPointsTarget?: number, 
 /**
  * Last team that successfully acid_rain-attacked this team (WP #931).
  * Used to block back-to-back attacks from the same attacker team.

@@ -29,6 +29,7 @@ import type {
 import type { RecapProgress } from "@razzoozle/common/types/game/socket"
 import Avatar from "@razzoozle/web/components/Avatar"
 import Button from "@razzoozle/web/components/Button"
+import { AutoModeContext } from "@razzoozle/web/features/game/audience"
 import {
   DURATION,
   EASE,
@@ -53,7 +54,7 @@ import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/ex
 import { AnimatePresence, motion } from "motion/react"
 import type { Transition } from "motion/react"
 import clsx from "clsx"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useContext, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
@@ -191,6 +192,7 @@ const RecapSequence = ({
 
   const isFinalCue = step >= total
   const autoStopped = paused
+  const serverAdvancesRound = useContext(AutoModeContext) && Boolean(roundAwards && onProgress)
 
   const advance = useCallback(() => {
     setStep((s) => Math.min(s + 1, total))
@@ -240,6 +242,8 @@ const RecapSequence = ({
     // onComplete so the sequence never dead-ends. A visible "Weiter" button
     // (below) lets the host skip the hold instead of waiting it out.
     if (isFinalCue) {
+      // The host can still skip, but its local cue must not beat the server countdown.
+      if (serverAdvancesRound) return
       // Displays have no controls but still hand over to the podium.
       if (!controls && !(autoMode && onComplete)) return
       const done = setTimeout(fireComplete, FINAL_CUE_MS)
@@ -256,6 +260,7 @@ const RecapSequence = ({
     step,
     total,
     isFinalCue,
+    serverAdvancesRound,
     autoStopped,
     advance,
     autoMode,

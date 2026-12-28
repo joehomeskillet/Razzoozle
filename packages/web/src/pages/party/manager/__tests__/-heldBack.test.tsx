@@ -14,8 +14,10 @@ import {
 import { act, type ReactNode } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () =>
-  (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).socketContextMock)
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => ({
+  ...(await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).socketContextMock,
+  useClockSync: vi.fn(),
+}))
 vi.mock("react-i18next", async () =>
   (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).i18nMock)
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }))

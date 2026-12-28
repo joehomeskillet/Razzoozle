@@ -13,6 +13,7 @@
 // socket.ts, packages/web/.../flower-battle-scene.types.ts) rather than
 // importing across files. New fields are optional so existing minimal
 // envelope literals (e.g. ExperienceDisplay's tests) stay valid.
+import type { TeamStanding } from "./index"
 import type { ItemTypeId } from "./socket"
 
 export interface ExperienceTransition {
@@ -24,16 +25,11 @@ export interface ExperienceTransition {
   answered?: number
   total?: number
   terminalView?: "final_results" | "recap_leaderboard"
-  // Hand-mirror von rust/protocol/bindings/FinalResultsProjection.ts —
-  // TeamStanding = { teamId, points, playerCount } (Wire-Form, R23).
+  // Hand-mirror von rust/protocol/bindings/FinalResultsProjection.ts.
   resultsProjection?: {
     playerRank?: number
     displayResults: Array<{ username: string; points: number; rank: number }>
-    teamStandings?: Array<{
-      teamId: string
-      points: number
-      playerCount: number
-    }>
+    teamStandings?: TeamStanding[]
     /** Flower Battle winners; growth decides, so they can have fewer points. */
     winnerTeamIds?: string[]
   }
@@ -63,9 +59,11 @@ export interface FlowerBattleTeamState {
   hp: number
   shield: number
   effects: FlowerBattleActiveEffect[]
-  /** Cumulative plant growth stage (0..=10); win at 10 (WP #933). */
+  /** Cumulative plant growth stage (0..=10). */
   growthStage: number
   sunPoints: number
+  /** Points per offer. Zero disables the meter. Absent means three. */
+  sunPointsTarget?: number
   previousAttackerTeamId?: string
 }
 

@@ -104,6 +104,8 @@
     "selectQuiz": "«{{name}}» auswählen",
     "moreActions": "Weitere Optionen",
     "intro": "Quizze erstellen, bearbeiten und organisieren.",
+    "chooseFile": "Datei wählen",
+    "importFormats": "Wähle ein exportiertes Quiz (JSON) oder eine CSV-Datei mit einer Frage pro Zeile. Die CSV-Datei braucht die Spalten «Frage», «Antwort 1», «Antwort 2» und «Richtig».",
     "readError": "Datei konnte nicht gelesen werden",
     "importTooLarge": "Die Datei ist zu gross (max. {{limit, number}} MB). Wähle eine kleinere Datei.",
     "imported": "Quiz importiert",
@@ -893,30 +895,26 @@
     "experienceModesDisabled": "Spielwelten deaktiviert",
     "flowerBattle": {
       "name": "Blüten-Battle",
-      "description": "Teams lassen ihre Pflanzen wachsen, indem sie Fragen richtig beantworten — wer zuerst die Zielstufe erreicht, gewinnt die Runde.",
+      "description": "Richtige Antworten lassen eure Blüte wachsen. Das Spiel läuft bis zur letzten Frage. Die höchste Blüte gewinnt. Bei gleicher Stufe zählen die Quizpunkte. Bei Gleichstand gewinnen die Teams zusammen.",
       "recommendedParticipants": "Empfohlen: mindestens zwei Teams (wie bei Pyramiden-Aufstieg).",
-      "targetLevel": {
-        "label": "Zielstufe",
-        "description": "Wachstumsstufe, die ein Team zum Sieg erreichen muss."
-      },
-      "targetLevelSavedLocally": "Zielstufe {{level}} lokal gespeichert — Server-Synchronisierung folgt",
+      "nextGame": "Änderungen gelten ab dem nächsten Spiel.",
       "powerupsEnabled": {
         "label": "Power-ups",
-        "description": "Erlaubt Sonnenstrahl-, Dünger- und Schirm-Power-ups während der Runde."
+        "description": "Teams können Power-ups erhalten und darüber abstimmen."
       },
-      "powerupsEnabledLocally": "Power-ups aktiviert (lokal — Server-Synchronisierung folgt)",
-      "powerupsDisabledLocally": "Power-ups deaktiviert (lokal — Server-Synchronisierung folgt)",
+      "powerupsOn": "Power-ups eingeschaltet",
+      "powerupsOff": "Power-ups ausgeschaltet",
       "acidRainEnabled": {
         "label": "Saurer Regen",
-        "description": "Fügt eine Sauren-Regen-Gefahr hinzu, die das Pflanzenwachstum bremsen kann."
+        "description": "Saurer Regen kann das Wachstum bremsen."
       },
-      "acidRainEnabledLocally": "Saurer Regen aktiviert (lokal — Server-Synchronisierung folgt)",
-      "acidRainDisabledLocally": "Saurer Regen deaktiviert (lokal — Server-Synchronisierung folgt)",
+      "acidRainOn": "Saurer Regen eingeschaltet",
+      "acidRainOff": "Saurer Regen ausgeschaltet",
       "powerupThreshold": {
         "label": "Sonnenpunkte-Schwelle",
-        "description": "Anzahl Sonnenpunkte, ab der ein Power-up angeboten wird."
+        "description": "So viele Sonnenpunkte braucht ein Team für ein Power-up."
       },
-      "powerupThresholdSavedLocally": "Schwelle {{threshold}} lokal gespeichert — Server-Synchronisierung folgt"
+      "powerupThresholdSaved": "Schwelle: {{threshold}} Sonnenpunkte"
     },
     "intro": "Lege fest, wie Spiele ablaufen und gewertet werden."
   },

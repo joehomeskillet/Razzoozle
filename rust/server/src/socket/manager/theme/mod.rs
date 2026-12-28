@@ -20,8 +20,13 @@ use super::public;
 use serde_json::Value;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::path::Path;
+use std::sync::{Arc, LazyLock, Mutex, Weak};
 use tokio::sync::OnceCell;
+
+type LogoDrafts = HashMap<String, Weak<str>>;
+pub(super) static THEME_SAVE_LOCK: LazyLock<tokio::sync::Mutex<LogoDrafts>> =
+    LazyLock::new(|| tokio::sync::Mutex::new(LogoDrafts::new()));
 
 #[derive(Debug)]
 pub(crate) enum ThemeError {
@@ -35,7 +40,7 @@ pub(crate) async fn quiz_theme(
     theme_id: &str,
 ) -> Result<Value, ThemeError> {
     // The quiz editor accepts a string ID. Enforce template visibility on the server.
-    let theme = sqlx::query_scalar::<_, Value>(
+    let mut theme = sqlx::query_scalar::<_, Value>(
         "SELECT t.theme FROM themes t JOIN quizzes q ON q.id = $1
          WHERE t.id = $2 AND t.id <> 'active' AND t.name IS NOT NULL
            AND (t.owner_id = q.owner_id OR EXISTS
@@ -47,6 +52,18 @@ pub(crate) async fn quiz_theme(
     .await
     .map_err(|_| ThemeError::Unavailable)?
     .ok_or(ThemeError::Missing)?;
+    // Saved templates predate required write fields. Fill only missing fields
+    // here so explicit invalid values still fail the normal validation.
+    let fields = theme.as_object_mut().ok_or(ThemeError::Missing)?;
+    let required = ["colorPrimary", "colorSecondary", "answerColors"];
+    if required.iter().any(|field| !fields.contains_key(*field)) {
+        let defaults = public::get_default_theme();
+        for field in required {
+            fields
+                .entry(field)
+                .or_insert_with(|| defaults[field].clone());
+        }
+    }
     validate_theme(&theme).map_err(|_| ThemeError::Missing)?;
     Ok(theme)
 }
@@ -55,6 +72,64 @@ pub(crate) async fn quiz_theme(
 // even if the editor has since changed the quiz or replaced the template.
 type GameThemes = HashMap<String, Arc<OnceCell<Value>>>;
 static GAME_THEMES: LazyLock<Mutex<GameThemes>> = LazyLock::new(Mutex::default);
+
+pub(crate) fn forget_game_theme(id: &str) {
+    if let Ok(mut themes) = GAME_THEMES.lock() {
+        themes.remove(id);
+    }
+}
+
+fn game_may_use_background(url: &str) -> bool {
+    GAME_THEMES.lock().map_or(true, |themes| {
+        themes.values().any(|cell| {
+            cell.get().map_or_else(
+                || Arc::strong_count(cell) > 1,
+                |theme| theme_uses_background(theme, url),
+            )
+        })
+    })
+}
+
+fn theme_uses_background(theme: &Value, url: &str) -> bool {
+    match theme {
+        Value::String(asset) => asset == url,
+        Value::Object(fields) => fields
+            .values()
+            .any(|value| theme_uses_background(value, url)),
+        Value::Array(values) => values.iter().any(|value| theme_uses_background(value, url)),
+        _ => false,
+    }
+}
+
+// A save can arrive after its draft was superseded. Reject only missing files
+// with the server's upload name, keeping legacy and built-in logo URLs valid.
+pub(super) fn validate_saved_logo(theme: &Value) -> Result<(), String> {
+    let config = crate::http::get_config_path();
+    validate_logo_file(theme, &[Path::new(&config), Path::new("config")])
+}
+
+fn validate_logo_file(theme: &Value, config_dirs: &[&Path]) -> Result<(), String> {
+    let Some(filename) = theme["logo"]
+        .as_str()
+        .and_then(|url| url.strip_prefix("/media/backgrounds/"))
+        .filter(|name| {
+            name.strip_prefix("logo-")
+                .and_then(|name| name.rsplit_once('.'))
+                .is_some_and(|(id, ext)| {
+                    matches!(ext, "png" | "jpg" | "webp") && uuid::Uuid::parse_str(id).is_ok()
+                })
+        })
+    else {
+        return Ok(());
+    };
+    if config_dirs
+        .iter()
+        .any(|dir| dir.join("media/backgrounds").join(filename).is_file())
+    {
+        return Ok(());
+    }
+    Err("errors:theme.invalidLogo".to_string())
+}
 
 async fn game_theme(ctx: &HandlerCtx, id: String) -> Result<Value, ThemeError> {
     let (cell, quiz_id, theme_id) = {
@@ -69,9 +144,6 @@ async fn game_theme(ctx: &HandlerCtx, id: String) -> Result<Value, ThemeError> {
             .filter(|s| !s.is_empty())
             .ok_or(ThemeError::Missing)?;
         let mut themes = GAME_THEMES.lock().map_err(|_| ThemeError::Unavailable)?;
-        if !themes.contains_key(&id) {
-            themes.retain(|key, _| registry.get_game_by_id(key).is_some());
-        }
         (
             themes.entry(id).or_default().clone(),
             game.quiz_id.clone(),
@@ -143,7 +215,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
-    async fn r93h_game_theme_pins_the_template_from_the_games_quiz() {
+    async fn r94f_game_theme_pins_the_template_until_the_podium_closes() {
         let pool = crate::db::test_config_pg_pool().await;
         sqlx::raw_sql(
             "CREATE TEMP TABLE quizzes (LIKE public.quizzes INCLUDING DEFAULTS);
@@ -155,6 +227,8 @@ mod tests {
         .unwrap();
         let mut theme = public::get_default_theme();
         theme["appTitle"] = json!("Map");
+        theme.as_object_mut().unwrap().remove("answerColors");
+        theme["backgrounds"] = json!({"auth": "/media/backgrounds/legacy.png"});
         let db = Some(pool.clone());
         let (client, socket, mut ctx, server) =
             connect_with_role(7, "user", "play", empty_registry().await).await;
@@ -213,7 +287,16 @@ mod tests {
                 axum::extract::State(state.clone()),
             )
         };
-        assert_eq!(solo().await.unwrap().0.unwrap()["appTitle"], "Map");
+        let solo_theme = solo().await.unwrap().0.unwrap();
+        assert_eq!(solo_theme["appTitle"], "Map");
+        assert_eq!(
+            solo_theme["answerColors"],
+            public::get_default_theme()["answerColors"]
+        );
+        assert_eq!(
+            solo_theme["backgrounds"]["auth"],
+            "/media/backgrounds/legacy.png"
+        );
         ctx.registry
             .write()
             .await
@@ -233,5 +316,19 @@ mod tests {
                 .await
                 .unwrap();
         }
+
+        let cached = Arc::downgrade(GAME_THEMES.lock().unwrap().get(&id).unwrap());
+        let game = ctx.registry.read().await.get_game_by_id(&id).unwrap();
+        game.lock().unwrap().engine.phase = razzoozle_engine::state::GamePhase::Finished;
+        assert_eq!(
+            game_theme(&ctx, id.clone()).await.unwrap()["appTitle"],
+            "Map"
+        );
+        assert!(ctx.registry.write().await.remove_game(&id));
+        drop(game);
+        assert!(
+            cached.upgrade().is_none(),
+            "ending a game must release its cache"
+        );
     }
 }

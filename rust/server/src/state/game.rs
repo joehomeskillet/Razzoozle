@@ -1,6 +1,8 @@
 use crate::bot::BotManager;
 use rand::Rng;
-use razzoozle_engine::flower_battle::{EffectsState, OfferCacheKey, SeasonState, VoteState};
+use razzoozle_engine::flower_battle::{
+    EffectsState, OfferCacheKey, SeasonState, VoteState, OFFER_THRESHOLD,
+};
 use razzoozle_engine::state::{GameError, GamePhase, GameState};
 use razzoozle_protocol::experience::{
     FinalResultsProjection, GameResultPlayerProjection, PowerupOffer, PyramidConfidenceOutcome,
@@ -15,10 +17,13 @@ use razzoozle_protocol::status::{
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicI32;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tracing::warn;
 use uuid::Uuid;
+
+pub(super) static SNAPSHOT_INSTANCE_ID: LazyLock<String> =
+    LazyLock::new(|| Uuid::new_v4().to_string());
 
 use super::{get_now_ms, GAME_EVICTION_TTL_MS, TEAMS};
 use crate::db::users::hash_token;
@@ -142,6 +147,52 @@ pub struct AnswerWindow {
     pub extra_ms: i64,
 }
 
+/// Flower Battle rules fixed at game creation.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FlowerBattleSettings {
+    pub powerups_enabled: bool,
+    pub acid_rain_enabled: bool,
+    powerup_threshold: u8,
+}
+
+impl Default for FlowerBattleSettings {
+    fn default() -> Self {
+        Self::from_config(None, None, None)
+    }
+}
+
+impl FlowerBattleSettings {
+    pub fn from_config(
+        powerups_enabled: Option<bool>,
+        acid_rain_enabled: Option<bool>,
+        powerup_threshold: Option<i32>,
+    ) -> Self {
+        Self {
+            powerups_enabled: powerups_enabled.unwrap_or(true),
+            acid_rain_enabled: acid_rain_enabled.unwrap_or(true),
+            powerup_threshold: powerup_threshold
+                .filter(|value| (1..=5).contains(value))
+                .map_or(OFFER_THRESHOLD, |value| value as u8),
+        }
+    }
+
+    pub fn powerup_threshold(self) -> u8 {
+        match self.powerup_threshold {
+            threshold @ 1..=5 => threshold,
+            _ => OFFER_THRESHOLD,
+        }
+    }
+
+    pub fn sun_points_target(self) -> Option<u8> {
+        if !self.powerups_enabled {
+            return Some(0);
+        }
+        let target = self.powerup_threshold();
+        (target != OFFER_THRESHOLD).then_some(target)
+    }
+}
+
 /// In-memory game state, wrapping the engine's GameState.
 #[derive(Debug)]
 pub struct Game {
@@ -168,8 +219,7 @@ pub struct Game {
     // `klassen_mode()` is true iff this is Some.
     pub class_id: Option<i64>,
     pub host_token: String,
-    // WP #821: stable instance ID (UUID) generated at game creation; snapshotted
-    // to detect restores across different server instances.
+    // WP #821: UUID of the server process writing the snapshot.
     pub snapshot_instance_id: String,
     pub players: Vec<Player>,
     pub engine: GameState,
@@ -207,10 +257,12 @@ pub struct Game {
     pub cooldown_abort: Option<Arc<tokio::sync::Notify>>,
     // Pause state: when true, the game is paused; paused_state holds the pre-pause status to resume from
     pub paused: bool,
-    // Status to replay and remaining reading or auto-leaderboard time.
+    // Status to replay and remaining reading or auto-advance time.
     pub paused_state: Option<(GameStatus, Option<Duration>)>,
     pub paused_at_ms: Option<i64>,
-    pub leaderboard_deadline: Option<tokio::time::Instant>,
+    // Only a live dwell can be restarted by switching auto mode on.
+    pub auto_wait: Option<Duration>,
+    pub auto_deadline: Option<tokio::time::Instant>,
     // Last status broadcast to the manager room (mirrors Node's lastBroadcastStatus),
     // replayed on manager:reconnect so status.data is not an empty object.
     pub last_manager_status: Option<(Status, serde_json::Value)>,
@@ -309,6 +361,7 @@ pub struct Game {
     /// crash-restore and every Display/Presenter/Satellite client project the
     /// identical `FlowerGardenScene` background for the life of the session.
     pub flower_battle_seed: u64,
+    pub flower_battle_settings: FlowerBattleSettings,
     /// Season/Weather cycle state (WP-SEASON-0, `docs/sdd/flower-battle-v3-seasons.md`).
     /// Additive to the existing envelope — no new `GamePhase`, no second root
     /// state. `Default` is `SeasonMode::Off` (inactive), which is also the
@@ -401,9 +454,6 @@ impl Game {
         // P2a — generate random host_token using uuid v4 (CSPRNG)
         let host_token = Uuid::new_v4().to_string();
 
-        // WP #821 — generate stable instance ID for snapshot detection
-        let snapshot_instance_id = Uuid::new_v4().to_string();
-
         // WP #939A — generate the FlowerBattle garden-background seed exactly
         // once per session (always, regardless of experience_mode: unused for
         // non-FlowerBattle games, but cheap and keeps Game::new() branch-free).
@@ -419,7 +469,7 @@ impl Game {
             owner_user_id: None,
             class_id: None,
             host_token,
-            snapshot_instance_id,
+            snapshot_instance_id: SNAPSHOT_INSTANCE_ID.clone(),
             players: Vec::new(),
             engine: GameState::new(quiz, Vec::new()),
             quiz_id,
@@ -442,7 +492,8 @@ impl Game {
             paused: false,
             paused_state: None,
             paused_at_ms: None,
-            leaderboard_deadline: None,
+            auto_wait: None,
+            auto_deadline: None,
             last_manager_status: None,
             last_display_status: None,
             terminal_view: None,
@@ -478,6 +529,7 @@ impl Game {
             flower_battle_winner_team_ids: None,
             finish_broadcast_done: false,
             flower_battle_seed,
+            flower_battle_settings: FlowerBattleSettings::default(),
             season_state: SeasonState::default(),
             pyramid_confidence_votes: HashMap::new(),
             pyramid_confidence_points: HashMap::new(),

@@ -90,6 +90,7 @@ vi.mock("../quizzes/useQuizzManager", () => ({
     quizz: [],
     navigate: mocks.navigate,
     fileInputRef: { current: null },
+    importOpen: false,
     showArchived: false,
     setShowArchived: vi.fn(),
     search: "",
@@ -255,11 +256,11 @@ describe("ConfigManageQuizz — compact ActionFooter (wp-b-1)", () => {
     expect(importBtn).toBeGreaterThan(template)
   })
 
-  it("wires the file input to the Import icon button", () => {
+  it("points the Import button at the preview dialog and keeps the file input ready", () => {
     const html = render()
 
     expect(html).toContain('data-testid="quizz-file-input"')
     expect(html).toContain('data-action-key="quizz-import"')
-    expect(html).toContain('data-action-key="quizz-create"')
+    expect(html).toContain('aria-controls="quizz-csv-preview"')
   })
 })

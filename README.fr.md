@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![6944 tests réussis](https://img.shields.io/badge/tests-6944%20passed-3DBFA0)
+![7327 tests réussis](https://img.shields.io/badge/tests-7327%20passed-3DBFA0)
 
 **[▶ Démo en direct](https://rust.razzoozle.xyz)** · **[🌐 Galerie](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Documentation](docs/)** · **[Signaler un problème](https://github.com/joehomeskillet/Razzoozle/issues)** · *dérivé de [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -75,7 +75,7 @@ Ouvrez `/manager` via le proxy inverse. Il doit réécrire `/_rust/socket.io/` e
 | 🥇 | **Récapitulatif des prix de fin de partie** — une séquence de superlatifs animée (doigt le plus rapide, plus grand grimpeur, plus longue série, enfant qui revient…) montrant l'avatar et le nom de chaque gagnant, rythme automatique en lecture automatique. |
 | 👥 | **Modes de jeu et d’équipe** — quiz classique plus 3 modes visuels (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), mode équipe rouge / bleu / vert / jaune (`self` ou `auto` + équilibrage), score (`speed` vs `accuracy`), écrans de fin (`full`/`top3`/`private`) et mode faible latence (`lowLatencyMode`). |
 | 📱 | **Solo, pratique et étude** — jouez seul via `/quizz/:id/solo` (avec historique des scores) ou `/quizz/:id/practice`. Le mode étude (`/quizz/:id/study`) montre les solutions dès le début. En solo, elles apparaissent après une erreur. Les propriétaires et les administrateurs y ont toujours accès. Avec l’identifiant d’un quiz `public`, `link` ou `org`, vous pouvez voir les solutions sans connexion, sauf si un devoir noté est ouvert ou si une partie est en cours, dès la salle d’attente. La liste publique affiche uniquement les quiz `public`. |
-| 🏫 | **Mode classe pour les écoles** — un mode enseignant facultatif : créer des classes, gérer une liste d'élèves (ajouter des élèves, les déplacer entre les classes, supprimer), donner à chaque élève son propre code PIN à 4 emojis et attribuer un quiz à une classe entière avec date limite, limite de tentatives et suivi des résultats pseudonyme respectueux de la vie privée. |
+| 🏫 | **Mode classe pour les écoles** — un mode enseignant facultatif : créer des classes, gérer une liste d'élèves (ajouter des élèves, les déplacer entre les classes, supprimer), donner à chaque élève son propre code PIN à 4 emojis et attribuer un quiz à une classe entière avec date limite, limite de tentatives et, si vous le souhaitez, solutions après l’échéance, par lien ou code QR. Les élèves peuvent continuer sur un autre appareil. L’enseignant voit qui a rendu, chaque tentative et, par question, combien d’élèves ont répondu juste dans leur meilleure tentative, et peut télécharger un fichier CSV. |
 | ✍️ | **Dix-sept types de questions** — `choice`, `boolean`, `slider`, `multiple-select`, `type-answer`, `sentence-builder`, `mathematik`, `wortarten`, `sequencing`, `fill-blank`, `matching`, `drop-pin` et 5 formats non notés (`poll`, `word-cloud`, `brainstorm`, `confidence`, `micro-lesson`), en plus des tuiles de réponse de couleur classiques. |
 | 📳 | **Haptique mobile** — vibration optionnelle sur les téléphones des joueurs pour le compte à rebours et les réponses, avec prise en compte de la réduction des mouvements. |
 | 🔗 | **Résultats partageables** — aperçus de lien par résultat riches (déploiement Open Graph), page de résultats avec appels à « jouez-le vous-même / hébergez le vôtre » et autocollants de gagnants téléchargeables. |
@@ -85,7 +85,7 @@ Ouvrez `/manager` via le proxy inverse. Il doit réécrire `/_rust/socket.io/` e
 | 📺 | **Kiosque projecteur + reprise après redémarrage** — vues `/display` et `/satellite`, mode faible latence, points de contrôle automatiques de l’état des parties et de la file d’envoi des résultats, grâce de reconnexion (`10 s`) et serveur MCP pour le contrôle par des outils d’IA. |
 | 🎛️ | **Console animateur unifiée** — une interface animateur redessinée avec système basé sur les lignes, actions multi-sélection, opérations en masse et contrôles cohérents sur les `17` onglets de gestion intégrés. |
 
-La version 8 a enregistré **6944 tests réussis** (5172 pour le web, 246 pour common et 1526 dans l’exécution par défaut du workspace Rust). S’y ajoutent 1503 contrôles de mise en page et 143 tests de bout en bout dans Chromium. Les tests d’intégration PostgreSQL s’exécutent séparément avec `rust/gate.sh`.
+La version 9.3 a enregistré **7327 tests réussis** (5447 pour le web, 311 pour common et 1569 dans l’exécution par défaut du workspace Rust). S’y ajoutent 1909 contrôles de mise en page et 254 tests de bout en bout dans Chromium. Les tests d’intégration PostgreSQL s’exécutent séparément avec `rust/gate.sh`.
 
 Les protections du serveur comprennent une liste d’autorisation contre la traversée de chemin, des plafonds de 100 parties actives et 200 joueurs par partie, des limites de 1200 requêtes solo par minute et par clé et de 60 créations de parties par heure et par compte, des limitations sur les connexions et les PIN, et des jetons d’hôte émis par le serveur. L’image Docker inclut une sonde de vivacité (`rust/Dockerfile`). Testé historiquement jusqu’à **600 joueurs simultanés**.
 
@@ -131,7 +131,7 @@ Chaque joueur choisit ou génère un avatar avant de se joindre :
 
 ### Devoirs pour une classe
 
-Distribue un quiz à une classe avec une date limite et un nombre d’essais. Les élèves choisissent leur nom, saisissent leur code PIN en emojis et peuvent s’arrêter puis reprendre plus tard. Les solutions apparaissent après la date limite :
+Distribue un quiz à une classe avec une date limite et un nombre d’essais. Les élèves choisissent leur nom, saisissent leur code PIN en emojis et peuvent s’arrêter puis reprendre plus tard. Les solutions n’apparaissent que si l’enseignant les autorise et qu’aucun devoir ouvert n’utilise le quiz :
 
 <div align="center">
 
@@ -155,7 +155,7 @@ Personnalisez complètement l'apparence et la convivialité en temps réel — c
 
 ## Serveur Rust
 
-Le backend de Razzoozle est un **serveur Rust** (`axum` + `socketioxide`, sûr en mémoire et léger) couvrant tous les flux de jeu, d’animation, de joueur et d’affichage, et communiquant via Socket.IO avec le client React. **PostgreSQL** stocke les quiz créés dans l’interface d’animation, les comptes, classes, devoirs, résultats, thèmes, médias/plugins et la configuration des jeux (`db/migrations/001`–`029`). Au démarrage, le serveur charge les fichiers JSON de quiz du dossier `quizz/` sous `CONFIG_PATH` uniquement si la base de données ne fournit aucun quiz.
+Le backend de Razzoozle est un **serveur Rust** (`axum` + `socketioxide`, sûr en mémoire et léger) couvrant tous les flux de jeu, d’animation, de joueur et d’affichage, et communiquant via Socket.IO avec le client React. **PostgreSQL** stocke les quiz créés dans l’interface d’animation, les comptes, classes, devoirs, résultats, thèmes, médias/plugins et la configuration des jeux (`db/migrations/001`–`031`). Au démarrage, le serveur charge les fichiers JSON de quiz du dossier `quizz/` sous `CONFIG_PATH` uniquement si la base de données ne fournit aucun quiz.
 
 Le serveur reprend les parties en cours à partir du dernier point de contrôle utilisable sous `CONFIG_PATH`. Un arrêt brutal peut faire perdre les changements postérieurs au dernier point de contrôle réussi. Si l’instantané est absent, illisible, corrompu ou incompatible, aucune partie n’en est restaurée. Voir [Sauvegarde et reprise après redémarrage](docs/Self-Hosting.md#backup-and-restart-recovery).
 

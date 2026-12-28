@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![6944 bestandene Tests](https://img.shields.io/badge/tests-6944%20passed-3DBFA0)
+![7327 bestandene Tests](https://img.shields.io/badge/tests-7327%20passed-3DBFA0)
 
 **[▶ Live-Demo](https://rust.razzoozle.xyz)** · **[🌐 Showcase](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Dokumentation](docs/)** · **[Problem melden](https://github.com/joehomeskillet/Razzoozle/issues)** · *geforkt von [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -75,7 +75,7 @@ Verwende [docker-compose.yaml](docker-compose.yaml) für PostgreSQL (`postgres:1
 | 🥇 | **End-Game-Auszeichnungs-Recap** — eine animierte Superlative-Sequenz (schnellster Finger, größter Aufsteiger, längste Serie, Comeback-Kind…) mit Avatar und Namen jedes Gewinner, automatisch im Autoplay-Modus. |
 | 👥 | **Spiel- & Teammodi** — klassisches Präsentations-Quiz plus 3 visuelle Erlebnis-Modi (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), Teammodus (`red`/`blue`/`green`/`yellow`, Zuweisung `self` oder `auto` + Ausgleich), Scoring (`speed` vs. `accuracy`), Endbildschirme (`full`/`top3`/`private`) sowie optionaler Low-Latency-Modus (`lowLatencyMode`). |
 | 📱 | **Solo, Üben und Lernen** — spiele allein über `/quizz/:id/solo` (mit Punkteverlauf) oder `/quizz/:id/practice`. Im Lernmodus (`/quizz/:id/study`) siehst du die Lösungen sofort, im Solo-Spiel nach einer falschen Antwort. Eigentümer und Admins haben immer Zugriff. Mit der Quiz-ID kannst du bei `public`, `link` und `org` auch ohne Anmeldung lernen. Für alle ohne Verwaltungsrecht sind die Lösungen gesperrt, solange ein bewerteter Auftrag offen ist oder ein Live-Spiel läuft, einschliesslich Warteraum. Die öffentliche Liste zeigt nur `public`. |
-| 🏫 | **Klassenmodus für Schulen** — ein optionaler Lehrer-Modus: erstelle Klassen, verwalte Schülerlisten (Schüler hinzufügen, zwischen Klassen verschieben, entfernen), gib jedem Schüler eine eigene 4-Emoji-PIN und weise ein Quiz einer ganzen Klasse mit Fristablauf, Versuchslimit und datenschutzfreundlichem anonymen Ergebnis-Tracking zu. |
+| 🏫 | **Klassenmodus für Schulen** — ein optionaler Lehrer-Modus: erstelle Klassen, verwalte Schülerlisten (Schüler hinzufügen, zwischen Klassen verschieben, entfernen), gib jedem Schüler eine eigene 4-Emoji-PIN und weise ein Quiz einer ganzen Klasse mit Frist, Versuchslimit und, falls gewünscht, Lösungen nach der Frist zu, per Link oder QR-Code. Die Kinder können auf einem anderen Gerät weitermachen. Die Lehrperson sieht, wer abgegeben hat, jeden Versuch und je Frage, wie viele Kinder sie in ihrem besten Versuch richtig haben, und kann eine CSV-Datei herunterladen. |
 | ✍️ | **Siebzehn Fragetypen** — `choice`, `boolean`, `slider`, `multiple-select`, `type-answer`, `sentence-builder`, `mathematik`, `wortarten`, `sequencing`, `fill-blank`, `matching`, `drop-pin` sowie 5 unbewertete Formate (`poll`, `word-cloud`, `brainstorm`, `confidence`, `micro-lesson`), auf Basis der klassischen farbigen Antwort-Kacheln. |
 | 📳 | **Mobile Haptik** — optionales Vibrations-Feedback auf Spieler-Handys für Countdown und Antworten, mit Rücksicht auf reduzierte Bewegung. |
 | 🔗 | **Teilbare Ergebnisse** — reichhaltige Vorschaulinks pro Ergebnis (Open Graph unfurl), Ergebnis-Seite mit „spiel es selbst / host dein eigenes"-Aufrufen und herunterladbare Gewinner-Sticker. |
@@ -85,7 +85,7 @@ Verwende [docker-compose.yaml](docker-compose.yaml) für PostgreSQL (`postgres:1
 | 📺 | **Beamer-Kiosk + Neustart-Wiederherstellung** — `/display`- & `/satellite`-Ansichten, Low-Latency-Modus, automatische Checkpoints für Spielstand und Ergebnis-Outbox, Reconnect-Grace (`10 s`) und MCP-Server für KI-Tool-Steuerung. |
 | 🎛️ | **Einheitliche Moderator-Konsole** — eine redesignete Moderator-UI mit zeilen-basiertem System, Multi-Select-Aktionen, Massenoperationen und konsistenten Kontrollen über alle `17` integrierten Management-Tabs. |
 
-Für Release 8 sind **6944 bestandene Tests** dokumentiert (5172 Web, 246 Common und 1526 im Standardlauf des Rust-Workspace). Dazu kommen 1503 Layoutprüfungen und 143 End-to-End-Tests in Chromium. Die PostgreSQL-Integrationstests laufen separat über `rust/gate.sh`.
+Für Release 9.3 sind **7327 bestandene Tests** dokumentiert (5447 Web, 311 Common und 1569 im Standardlauf des Rust-Workspace). Dazu kommen 1909 Layoutprüfungen und 254 End-to-End-Tests in Chromium. Die PostgreSQL-Integrationstests laufen separat über `rust/gate.sh`.
 
 Zu den Schutzmassnahmen des Servers gehören eine Allowlist gegen Path-Traversal, Obergrenzen von 100 aktiven Spielen und 200 Spielern pro Spiel, Rate-Limits von 1200 Solo-Anfragen pro Minute und Schlüssel sowie 60 Spielerstellungen pro Stunde und Konto, Login- und PIN-Drosseln und vom Server ausgestellte Host-Tokens. Das Docker-Image enthält eine Liveness-Prüfung (`rust/Dockerfile`). Historisch lastgetestet auf **600 gleichzeitige Spieler**.
 
@@ -131,7 +131,7 @@ Jeder Spieler wählt oder generiert einen Avatar vor dem Beitreten:
 
 ### Aufträge an Klassen
 
-Teile ein Quiz mit Abgabefrist und Anzahl Versuche an eine Klasse aus. Die Kinder wählen ihren Namen, tippen ihre Emoji-PIN und können unterbrechen und später weitermachen. Die Lösungen erscheinen nach der Frist:
+Teile ein Quiz mit Abgabefrist und Anzahl Versuche an eine Klasse aus. Die Kinder wählen ihren Namen, tippen ihre Emoji-PIN und können unterbrechen und später weitermachen. Die Lösungen erscheinen nur, wenn die Lehrperson sie freigibt und kein offener Auftrag zum Quiz sie sperrt:
 
 <div align="center">
 
@@ -155,7 +155,7 @@ Passe das gesamte Aussehen und Verhalten in Echtzeit an — Farben, Hintergründ
 
 ## Rust-Server
 
-Das Backend von Razzoozle ist ein **Rust-Server** (`axum` + `socketioxide`, speichersicher und ressourcenschonend), der alle Spiel-, Moderator-, Spieler- und Display-Abläufe abdeckt und über Socket.IO mit dem React-Client kommuniziert. **PostgreSQL** speichert die im Manager erstellten Quizze, Konten, Klassen, Zuweisungen, Ergebnisse, Themes, Medien/Plugins und die Spielkonfiguration (`db/migrations/001`–`029`). Beim Start lädt der Server Quiz-JSON-Dateien aus `quizz/` unter `CONFIG_PATH` nur dann, wenn die Datenbank keine Quizze liefert.
+Das Backend von Razzoozle ist ein **Rust-Server** (`axum` + `socketioxide`, speichersicher und ressourcenschonend), der alle Spiel-, Moderator-, Spieler- und Display-Abläufe abdeckt und über Socket.IO mit dem React-Client kommuniziert. **PostgreSQL** speichert die im Manager erstellten Quizze, Konten, Klassen, Zuweisungen, Ergebnisse, Themes, Medien/Plugins und die Spielkonfiguration (`db/migrations/001`–`031`). Beim Start lädt der Server Quiz-JSON-Dateien aus `quizz/` unter `CONFIG_PATH` nur dann, wenn die Datenbank keine Quizze liefert.
 
 Der Server setzt laufende Spiele vom letzten verwendbaren Checkpoint unter `CONFIG_PATH` fort. Bei einem harten Abbruch können Änderungen seit dem letzten erfolgreichen Checkpoint verloren gehen. Fehlt der Snapshot oder ist er unlesbar, beschädigt oder inkompatibel, werden daraus keine Spiele wiederhergestellt. Siehe [Backup und Wiederherstellung nach Neustart](docs/Self-Hosting.md#backup-and-restart-recovery).
 

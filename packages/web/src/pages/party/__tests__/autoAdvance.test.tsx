@@ -1,9 +1,11 @@
 // The host's "next in" pill: one CSS run for the bar, one render per second.
 import { STATUS } from "@razzoozle/common/types/game/status"
+import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import {
   cleanup,
   find,
   findAll,
+  fire,
   perform,
   render,
   setupDom,
@@ -25,7 +27,10 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("react-i18next", async () => (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).i18nMock)
 vi.mock(
   "@razzoozle/web/features/game/contexts/socket-context",
-  async () => (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).socketContextMock,
+  async () => ({
+    ...(await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).socketContextMock,
+    useClockSync: vi.fn(),
+  }),
 )
 vi.mock("@razzoozle/web/features/game/hooks/useManagerGameSession", () => ({
   useManagerGameSession: () => ({
@@ -37,8 +42,8 @@ vi.mock("@razzoozle/web/features/game/hooks/useManagerGameSession", () => ({
 vi.mock("@razzoozle/web/features/game/components/GameWrapper", async () => {
   const { AutoModeContext } = await import("@razzoozle/web/features/game/audience")
   return {
-    default: ({ children }: { children?: ReactNode }) => (
-      <AutoModeContext.Provider value={session.auto}>{children}</AutoModeContext.Provider>
+    default: ({ children, countdown }: { children?: ReactNode; countdown?: ReactNode }) => (
+      <AutoModeContext.Provider value={session.auto}>{children}{countdown}</AutoModeContext.Provider>
     ),
   }
 })
@@ -56,8 +61,14 @@ import { Route } from "@razzoozle/web/pages/party/manager/$gameId"
 const { component: HostPage } = Route as unknown as { component: ComponentType }
 const progress = () => find((p) => p.role === "progressbar")
 const bar = () => find((p) => String(p.className).includes("animate-countdown-bar"))
+const pills = () => findAll((p) => p.role === "progressbar").length
+const countdown = (remainingMs: number, delay = 0, gameId = "game-1") =>
+  fire("manager:autoAdvance", {
+    gameId, screen: session.status.name, remainingMs, deadlineAtServerMs: Date.now() + remainingMs - delay,
+  })
 
 beforeEach(() => {
+  session.auto = true
   vi.useFakeTimers()
   setupDom()
   Object.assign(window, { setTimeout, clearTimeout, setInterval, clearInterval })
@@ -65,12 +76,14 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  useLowLatencyStore.getState().reset()
   vi.useRealTimers()
 })
 
 it("runs the bar in CSS over the whole time and only counts the seconds", () => {
   session.status = { name: STATUS.SHOW_LEADERBOARD, data: { autoAdvanceMs: 4000 } }
   render(<HostPage />)
+  countdown(4000)
   expect(bar().style).toEqual({ animationDuration: "4000ms", transform: "scaleX(1)" })
 
   perform(() => void vi.advanceTimersByTime(900))
@@ -81,41 +94,62 @@ it("runs the bar in CSS over the whole time and only counts the seconds", () => 
   expect(bar().style.transform).toBe("scaleX(0.75)")
 
   perform(() => void vi.advanceTimersByTime(3000))
-  expect(progress()["aria-valuenow"]).toBe(0)
+  expect(pills()).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it("leaves with the auto mode and starts over when it is switched on again", () => {
+it("uses the server deadline even when the new countdown or toggle acknowledgement arrives late", () => {
   session.status = { name: STATUS.SHOW_LEADERBOARD, data: { autoAdvanceMs: 4000 } }
-  const pills = () => findAll((p) => p.role === "progressbar").length
   render(<HostPage />)
+  countdown(4000)
   perform(() => void vi.advanceTimersByTime(3000))
   expect(progress()["aria-valuenow"]).toBe(25)
 
+  countdown(0)
+  expect(pills()).toBe(0)
   session.auto = false
   render(<HostPage />)
   expect(pills()).toBe(0)
-  // The server waits the whole time again, too.
+  countdown(5000, 1500)
+  perform(() => void vi.advanceTimersByTime(500))
   session.auto = true
-  render(<HostPage />)
-  expect(progress()["aria-valuenow"]).toBe(100)
-})
-
-it("counts the whole wait after a pause when the auto mode is switched off and on", () => {
-  // Paused with two seconds left. The server resumes those, but starts five new ones.
-  session.status = { name: STATUS.SHOW_LEADERBOARD, data: { autoAdvanceMs: 2000 } }
-  render(<HostPage />)
-  expect(bar().style.animationDuration).toBe("2000ms")
-  session.auto = false
-  render(<HostPage />)
-  session.auto = true
-  render(<HostPage />)
-  expect(bar().style.animationDuration).toBe("5000ms")
-
-  // The next screen brings its own time again.
-  session.status = { name: STATUS.PAUSED, data: {} }
-  render(<HostPage />)
-  session.status = { name: STATUS.SHOW_LEADERBOARD, data: { autoAdvanceMs: 3000 } }
   render(<HostPage />)
   expect(bar().style.animationDuration).toBe("3000ms")
+})
+
+it.each([STATUS.SHOW_RESPONSES, STATUS.SHOW_ROUND_RECAP, STATUS.SHOW_LEADERBOARD])(
+  "only shows a live server wait on %s and resumes with the time left",
+  (name) => {
+    session.status = { name, data: {} }
+    render(<HostPage />)
+    countdown(6000, 0, "other-game")
+    expect(pills()).toBe(0)
+    countdown(6000)
+    expect(bar().style.animationDuration).toBe("6000ms")
+    session.status = { name: STATUS.PAUSED, data: {} }
+    render(<HostPage />)
+    expect(pills()).toBe(0)
+    session.status = { name, data: {} }
+    render(<HostPage />)
+    countdown(1800)
+    expect(bar().style.animationDuration).toBe("1800ms")
+    session.status = { name: STATUS.SHOW_PREPARED, data: {} }
+    render(<HostPage />)
+    expect(pills()).toBe(0)
+  },
+)
+
+it("uses the server clock when the host clock is fast, including a cold reconnect", () => {
+  session.status = { name: STATUS.SHOW_LEADERBOARD, data: {} }
+  render(<HostPage />)
+  countdown(5000, 61000)
+  perform(() => useLowLatencyStore.getState().setOffset(Date.now() - performance.now() - 60000, 10))
+  expect(bar().style.animationDuration).toBe("4000ms")
+})
+
+it("ignores an expired replay and never infers a new wait from a cached status", () => {
+  session.status = { name: STATUS.SHOW_LEADERBOARD, data: { autoAdvanceMs: 5000 } }
+  render(<HostPage />)
+  countdown(5000, 5100)
+  expect(pills()).toBe(0)
 })

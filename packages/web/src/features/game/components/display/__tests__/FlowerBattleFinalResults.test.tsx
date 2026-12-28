@@ -7,6 +7,8 @@ import type { FinalResultsProjection } from "../../../../../../../../rust/protoc
 import gameDe from "../../../../../locales/de/game.json"
 import { FlowerBattleFinalResults } from "../FlowerBattleFinalResults"
 
+const growthRule = "Die Wachstumsstufe entscheidet, danach die Quizpunkte. Bei Gleichstand teilen sich die Teams den Sieg."
+
 const renderResults = async (projection: FinalResultsProjection) => {
   const i18n = createInstance()
   await i18n.init({
@@ -35,6 +37,21 @@ const teamFallbackCases: Array<{
 ]
 
 describe("FlowerBattleFinalResults", () => {
+  it("shows the server's growth ranking and shared winners below stage ten", async () => {
+    const teamStandings = [
+      { teamId: "blue", points: 80, playerCount: 1, growthStage: 8, rank: 1 },
+      { teamId: "red", points: 80, playerCount: 1, growthStage: 8, rank: 1 },
+      { teamId: "yellow", points: 300, playerCount: 1, growthStage: 7, rank: 3 },
+      { teamId: "green", points: 900, playerCount: 1, growthStage: 5, rank: 4 },
+    ]
+    const markup = await renderResults({ displayResults: [], teamStandings, winnerTeamIds: ["blue", "red"] })
+    const rows = markup.split("<li ").slice(1)
+    expect(rows[0]).toContain("Blau")
+    expect(rows[1]).toContain("Platz 1")
+    expect(rows[2]).toContain("Gelb")
+    expect(rows[3]).toContain("Grün")
+    expect(markup).toContain(growthRule)
+  })
   it("explains why the winner on stage 10 can have fewer points than another team", async () => {
     const markup = await renderResults({
       displayResults: [],
@@ -46,20 +63,19 @@ describe("FlowerBattleFinalResults", () => {
       ],
     })
     expect(markup.indexOf(">Rot<")).toBeLessThan(markup.indexOf(">Grün<"))
-    expect(markup).toContain("Erreichen mehrere Teams Stufe 10, gewinnt das Team mit den meisten Quizpunkten.")
+    expect(markup).toContain("Zum Schluss gewinnt die höchste Blüte. Bei gleicher Stufe zählen die Quizpunkte.")
     expect(markup).toContain(">14502<")
   })
 
-  it("says that the quiz points count when no team reached stage 10", async () => {
+  it("explains growth ranking when a legacy result contains no winners", async () => {
     const teamStandings = [
       { teamId: "red", points: 14976, playerCount: 8 },
       { teamId: "green", points: 12707, playerCount: 7 },
     ]
-    const rule = "Kein Team hat Stufe 10 erreicht. Darum zählen die Quizpunkte."
-    expect(await renderResults({ displayResults: [], teamStandings })).toContain(rule)
-    expect(await renderResults({ displayResults: [], teamStandings, winnerTeamIds: [] })).toContain(rule)
-    expect(await renderResults({ displayResults: [], teamStandings, winnerTeamIds: ["green"] })).not.toContain(rule)
-    expect(await renderResults({ displayResults: [{ username: "Ada", points: 90, rank: 1 }] })).not.toContain(rule)
+    expect(await renderResults({ displayResults: [], teamStandings })).toContain(growthRule)
+    expect(await renderResults({ displayResults: [], teamStandings, winnerTeamIds: [] })).toContain(growthRule)
+    expect(await renderResults({ displayResults: [], teamStandings, winnerTeamIds: ["green"] })).not.toContain(growthRule)
+    expect(await renderResults({ displayResults: [{ username: "Ada", points: 90, rank: 1 }] })).not.toContain(growthRule)
   })
 
   it("localizes team names while sorting tied teams by raw team id", async () => {

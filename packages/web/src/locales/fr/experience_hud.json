@@ -44,6 +44,8 @@
     },
     "plantCard": {
       "effectsSummary": "Effets actifs : {{effects}}",
+      "ariaLabelWithoutSun": "Équipe {{name}} — Étape {{stage}} de {{target}}",
+      "progressAriaWithoutSun": "Croissance {{stage}} de {{target}}",
       "ariaLabel": "Équipe {{name}} — Étape {{stage}} de {{target}}, points de soleil {{percent}} pour cent",
       "progressAria": "Croissance {{stage}} de {{target}}, points de soleil {{percent}} pour cent"
     },

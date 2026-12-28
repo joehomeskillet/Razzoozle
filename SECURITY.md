@@ -5,7 +5,6 @@
 **Please do not open a public GitHub issue for security vulnerabilities.** Instead, report security issues directly via:
 
 - **GitHub Security Advisory:** Use the [Report a vulnerability](https://github.com/joehomeskillet/Razzoozle/security/advisories/new) button on the repository's Security tab (private, coordinated disclosure).
-- **Gitea mirror (internal):** If you have access to the internal Gitea instance (git.joelduss.xyz), you may report privately there.
 - **Upstream fork:** For issues in the upstream [Rahoot](https://github.com/Ralex91/Rahoot) project, please report to that repository.
 
 ## What to Include
@@ -27,12 +26,9 @@ When reporting a vulnerability, please provide:
 
 ## Supported Versions
 
-Razzoozle follows semantic versioning. Security fixes are typically released for:
+Security fixes are prioritized for the current release listed in [CHANGELOG.md](CHANGELOG.md). Backports are decided case by case.
 
-- **Latest major version (3.x):** All minor and patch releases receive timely security updates.
-- **Prior major versions (2.x, 1.x):** Limited support; critical issues may be backported at maintainer discretion.
-
-We recommend upgrading to the latest version promptly. See [CHANGELOG.md](CHANGELOG.md) for release notes and [Self-Hosting.md](docs/Self-Hosting.md) for upgrade instructions.
+We recommend upgrading to the latest release promptly. See [CHANGELOG.md](CHANGELOG.md) for release notes and [Self-Hosting.md](docs/Self-Hosting.md) for upgrade instructions.
 
 ## Security Process
 

@@ -339,6 +339,8 @@ export interface FlowerBattleTeamState {
   shield: number
   effects: FlowerBattleEffect[]
   sunPoints: number
+  /** Points per offer. Zero disables the meter. Absent means three. */
+  sunPointsTarget?: number
   previousAttackerTeamId?: string
 }
 
@@ -434,6 +436,8 @@ export interface FlowerBattlePlayerStatus {
   growthStage: number
   maxGrowthStage: number
   sunPoints: number
+  /** Points per offer. Zero disables the meter. Absent means three. */
+  sunPointsTarget?: number
   activeEffects: FlowerBattleEffect[]
   victoryResolved: boolean
   winnerTeamIds: string[]
@@ -533,13 +537,14 @@ export interface ServerToClientEvents {
     name: Status
     data: StatusDataMap[Status]
   }) => void
-  [EVENTS.GAME.SUCCESS_ROOM]: (_data: { gameId: string; requireIdentifier?: boolean; klassen?: boolean; roster?: RosterEntry[] }) => void
+  [EVENTS.GAME.SUCCESS_ROOM]: (_data: { gameId: string; inviteCode?: string; requireIdentifier?: boolean; klassen?: boolean; roster?: RosterEntry[] }) => void
   [EVENTS.GAME.SUCCESS_JOIN]: (_data: {gameId: string; playerToken?: string}) => void
   [EVENTS.GAME.TOTAL_PLAYERS]: (_count: number) => void
   // `minutes`: wait until the next attempt, only with errors:game.createLimit.
+  // `inviteCode`: the PIN this player:join was refused for.
   [EVENTS.GAME.ERROR_MESSAGE]: (
     _message: string,
-    _params?: { minutes: number },
+    _params?: { minutes?: number; inviteCode?: string },
   ) => void
   [EVENTS.GAME.START_COOLDOWN]: () => void
   [EVENTS.GAME.COOLDOWN]: (_count: number) => void
@@ -600,6 +605,12 @@ export interface ServerToClientEvents {
   [EVENTS.PLAYER.DEEP_SEA_STATUS]: (_data: DeepSeaPlayerStatus) => void
 
   // Manager events
+  [EVENTS.MANAGER.AUTO_ADVANCE_STATUS]: (_data: {
+    gameId: string
+    screen: Status
+    remainingMs: number
+    deadlineAtServerMs: number
+  }) => void
   [EVENTS.MANAGER.SUCCESS_RECONNECT]: (_data: {
     gameId: string
     hasControl: boolean

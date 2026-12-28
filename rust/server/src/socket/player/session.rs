@@ -1908,6 +1908,7 @@ mod tests {
                                 team_id: "red".into(),
                                 points: 200,
                                 player_count: 1,
+                                ..TeamStanding::default()
                             }]
                         }),
                         recap: Some(serde_json::json!({

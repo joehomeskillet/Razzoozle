@@ -7,10 +7,10 @@ This directory contains all database schema migrations for Razzoozle's shared Po
 **Current Architecture**: Single Postgres database (version 16) serving as single source of truth for all game state, quizzes, results, themes, and user data.
 
 - **DBMS**: PostgreSQL 16 (alpine container)
-- **Migrations**: 22 SQL files in `db/migrations/`, applied by explicit `razzoozle-server migrate` command
+- **Migrations**: 31 SQL files (`001`–`031`) in `db/migrations/`, applied by explicit `razzoozle-server migrate` command
 - **Ledger**: `_sqlx_migrations` table tracks applied migrations (automatically created by SQLx)
-- **Connection Pool**: 10 connections per Rust backend, 5s acquire timeout
-- **Connection String**: Set via `DATABASE_URL` environment variable
+- **Connection Pool**: At most 25 per Rust backend. A request waits up to 3 s for a connection, a start up to 30 s for the database
+- **Connection String**: Set via `DATABASE_URL` or `DATABASE_URL_FILE`
 
 ## Environment Variables
 
@@ -21,9 +21,9 @@ All configuration is provided via environment variables (or `*_FILE` variants fo
 # Format: postgresql://username:password@host:port/database
 DATABASE_URL=postgresql://razzoozle:<PASSWORD>@localhost:5432/razzoozle
 
-# Optional: Bootstrap admin password for initial setup
-# If set, the Rust server uses this to create or update the manager password on startup
-# Used only once during initialization; afterwards ignored in favor of database-stored value
+# Optional: first admin account. Created on startup only when the users table
+# is empty and both values are set; existing accounts are never changed.
+BOOTSTRAP_ADMIN_USER=<ADMIN_USER>
 BOOTSTRAP_ADMIN_PASSWORD=<ADMIN_PASSWORD>
 
 # Server runtime configuration
@@ -65,7 +65,7 @@ razzoozle-server migrate
 ```
 
 This command:
-- Reads `DATABASE_URL` from environment
+- Reads `DATABASE_URL` or `DATABASE_URL_FILE`
 - Applies all pending migrations
 - Exits with code 0 on success
 - Exits with code 1 on any error (connection failure, SQL error, etc.)
@@ -74,16 +74,7 @@ This command:
 
 ## Ledger State: Pre-sqlx Databases
 
-**For existing production databases** that had migrations applied via bash scripts (before the embedded migrator was deployed):
-- The database schema is fully up-to-date with all 22 migrations
-- However, the `_sqlx_migrations` ledger table may not exist
-- This is a "pre-sqlx" state and **is not an error**
-
-The server detects this state and logs a warning but does **not** block startup or fail readiness checks.
-
-**Baseline initialization** (for existing environments): Before deploying the embedded migrator to production, manually insert the 22 applied migrations into the `_sqlx_migrations` table (without re-running them) to initialize the ledger. This is a one-time, manual operation to prevent migration 001 (which uses `CREATE DOMAIN`) from re-executing.
-
-See issue #796 for ongoing decision on when and how to perform this baseline initialization.
+Databases migrated by the old Bash script have no `_sqlx_migrations` table. The server accepts such a database in `/readyz` with a warning if the [required objects](../docs/operations/migrations.md#empty-database-vs-pre-sqlx) exist, but `migrate` does not detect the history and would apply every file again. Back up the database and follow the [baseline initialization](../docs/operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases) before running `migrate`.
 
 ## Schema Overview
 
@@ -111,13 +102,13 @@ See issue #796 for ongoing decision on when and how to perform this baseline ini
 - **classes**: Class groups with teacher ownership
 
 ### Media & Plugins
-- **media_assets**: Metadata for images, audio, video files (files stored on disk)
-- **installed_plugins**: Installed plugin manifests and configuration
+- **media_assets**: Images, audio and video: metadata and, for uploads stored in the database, the file bytes (`data`)
+- **installed_plugins**: Plugin manifests, configuration and the plugin files (`files`)
 
 ## Constraints & Defaults
 
 ### Foreign Keys & Cascades
-- `solo_results` → `quizzes` (ON DELETE CASCADE): Solo results orphaned if quiz deleted
+- `solo_results` → `quizzes` (ON DELETE CASCADE): Solo results are deleted with their quiz
 - `assignments` → `quizzes` (ON DELETE RESTRICT): A quiz with assignments cannot be deleted
 - `theme_revisions` → `themes` (ON DELETE CASCADE): Revisions removed if theme deleted
 - `game_results` → `quizzes` (ON DELETE SET NULL): Game results preserved if quiz deleted
@@ -161,9 +152,6 @@ If no rows are affected, a ConflictError is raised (update failed, retry).
 
 ### Migrations fail to apply
 ```bash
-# Check if all migration files are valid SQL
-sqlx migrate add -r <name>  # (Optional) add a new migration
-
 # Verify the database connection
 psql "$DATABASE_URL" -c "SELECT version();"
 
@@ -174,17 +162,19 @@ psql "$DATABASE_URL" -c "SELECT * FROM _sqlx_migrations;"
 ### Connection refused
 Verify the Postgres container is running and accessible:
 ```bash
-# Test connection directly
-psql postgresql://razzoozle:<PASSWORD>@localhost:5432/razzoozle -c "SELECT 1;"
+# Standalone
+psql "$DATABASE_URL" -c "SELECT 1;"
+# Docker Compose (the database port is not published)
+docker compose exec -T db psql -U razzoozle -d razzoozle -c "SELECT 1;"
 ```
 
 ### "Migration table does not exist" warning
-This is expected for pre-sqlx databases (see "Ledger State" section). The database is fully migrated; only the ledger is missing. No action required unless you plan to manually initialize the ledger.
+This comes from a pre-sqlx database (see "Ledger State" above). Initialize the baseline before the next `migrate`.
 
 ## Development
 
 When adding a new migration:
-1. Create a new `.sql` file in `db/migrations/` with the next sequential number (e.g., `023_my_change.sql`)
+1. Create a new `.sql` file in `db/migrations/` with the next sequential number (e.g., `032_my_change.sql`)
 2. Write pure SQL (no Rust code)
 3. Build the Rust server — the SQLx macro will include the new file at compile time
 4. Before deploying, run `razzoozle-server migrate` to verify the migration applies cleanly
@@ -192,6 +182,6 @@ When adding a new migration:
 ## Notes
 
 - **Single source of truth**: All game state, quiz definitions, results, and user data centralize in Postgres. The embedded migrator ensures schema consistency across all deployments.
-- **Archived quizzes**: Use soft-delete pattern (`archived=true`). Hard deletion removes all dependent results via CASCADE.
-- **Media files**: Database stores metadata only; actual files live on disk in `/media/` (bind-mount). Orphan detection job should periodically scan for untracked files.
+- **Archived quizzes**: Use soft-delete pattern (`archived=true`). Deleting a quiz deletes its solo results. Live results and submissions stay with `quiz_id = NULL`. A quiz with assignments cannot be deleted.
+- **Media files**: PostgreSQL can hold media bytes and plugin files. On startup the server restores stored media under `media/` in `CONFIG_PATH`. The volume also holds file-only content and game snapshots, so back up both.
 - **No automatic startup migrations**: The server does not run migrations automatically. Explicitly invoke `razzoozle-server migrate` during deployment or initialization.

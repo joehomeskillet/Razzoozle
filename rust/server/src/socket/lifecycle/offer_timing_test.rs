@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use super::super::flower_battle_tick::after_reveal_tick;
+    use super::super::flower_battle_tick::apply_reveal_tick;
     use crate::state::get_now_ms;
     use crate::state::Game;
     use razzoozle_engine::flower_battle::POWERUP_VOTE_TIMEOUT_MS;
@@ -106,12 +106,12 @@ mod tests {
         let game_id = game.game_id.clone();
         let game_ref = Arc::new(Mutex::new(game));
 
-        // Capture time immediately before after_reveal_tick (simulating Q2 reveal time)
+        // Capture time immediately before the growth tick (simulating Q2 reveal time)
         let time_at_reveal = get_now_ms();
 
-        // Call after_reveal_tick: this should call generate_offers_after_growth()
+        // The growth tick calls generate_offers_after_growth()
         // which will see red's 4 sun points, trigger an offer, and set expires_at.
-        after_reveal_tick(&io, &game_ref, &game_id, None).await;
+        apply_reveal_tick(&io, &mut game_ref.lock().unwrap(), &game_id);
 
         let g = game_ref.lock().unwrap();
 

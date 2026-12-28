@@ -4,7 +4,11 @@ import type { RosterEntry } from "./RosterEntry";
 /**
  * game:successRoom payload (S2C)
  */
-export type GameSuccessRoom = { gameId: string, requireIdentifier?: boolean, 
+export type GameSuccessRoom = { gameId: string, 
+/**
+ * The PIN this answers. The client drops the answer to a PIN it gave up on.
+ */
+inviteCode?: string, requireIdentifier?: boolean, 
 /**
  * True when this game is class-mode (class_id is set). Omitted for free-join.
  */

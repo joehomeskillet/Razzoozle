@@ -40,6 +40,7 @@ import {
   fishLanes,
   LANE_BAND_MAX,
   LANE_BAND_MIN,
+  START_COLUMN_WIDTH,
   worldXForProgress,
 } from "./fishLane"
 import {
@@ -85,7 +86,9 @@ const DEFAULT_QUESTION_COUNT = 12
 /** Half a fish with its sway: the first and the last one keep this distance to the edges. */
 const RACE_EDGE_ROOM = 100
 /** All four columns of the starting line. */
-const START_LINE_WIDTH = 960
+const START_LINE_WIDTH = 4 * START_COLUMN_WIDTH
+/** This far to the side, a fish clears the middle of the name in the next lane. */
+const NAME_ROOM = 56
 /**
  * Parallax scroll factors (docs/design/deepsea-sidescroll.md §2). Each
  * factor maps `group.x = -cameraX · factor`; higher = faster = closer.
@@ -435,7 +438,8 @@ export function createTrenchScene(
    * it shares the water between the left edge and the leader, whom the camera
    * follows: the world grows with the quiz, so its own scale would leave most
    * fish behind the screen. An upright window also cuts off the leader's place,
-   * so both ends keep to the part in view.
+   * so both ends keep to the part in view. On the host, equal leaders spread out
+   * in front of the others: the room for that is set aside before anyone is placed.
    */
   const raceX = (progress: number, startOffset: number): number => {
     const left = camera.getTargetX() + cutX + RACE_EDGE_ROOM
@@ -444,16 +448,19 @@ export function createTrenchScene(
       const startX = Math.max(left, leaderWorldX)
       return startX + startOffset * Math.min(1, (right - startX) / START_LINE_WIDTH)
     }
-    const headX = Math.min(right, leaderWorldX)
+    const isShared = (score: number) => !display && scores.filter((other) => other === score).length > 1
+    const columns = 1 + Math.max(...[...lanes.values()].map((lane) => lane.startOffset)) / START_COLUMN_WIDTH
+    const front = isShared(leaderProgress) ? Math.min((columns - 1) * NAME_ROOM, (right - left) / 3) : 0
+    const headX = Math.min(right - front, leaderWorldX)
     const tailX = Math.min(left, headX)
     const at = (score: number) => tailX + (headX - tailX) * (score / leaderProgress)
     const x = at(progress)
     // The host has the names above the fish. Equal scores spread out a little there,
     // so they do not cover each other, but never as far as the next better one.
-    if (display || scores.filter((score) => score === progress).length < 2) return x
+    if (startOffset === 0 || !isShared(progress)) return x
     const better = scores.filter((score) => score > progress)
-    const room = (better.length > 0 ? at(Math.min(...better)) : right) - x
-    return x + startOffset * Math.min(0.5, room / START_LINE_WIDTH)
+    const step = better.length > 0 ? (at(Math.min(...better)) - x) / columns : (right - x) / (columns - 1)
+    return x + (startOffset / START_COLUMN_WIDTH) * Math.min(START_COLUMN_WIDTH / 2, step)
   }
 
   let nameEdges: [left: number, right: number] = [0, 0]

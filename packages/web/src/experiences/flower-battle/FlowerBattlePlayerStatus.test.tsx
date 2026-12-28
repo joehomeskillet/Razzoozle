@@ -65,6 +65,21 @@ const baseStatus = (
 })
 
 describe("FlowerBattlePlayerStatus", () => {
+  it("shows the game's threshold in the pill and the screen-reader summary", () => {
+    const status = { ...baseStatus({ sunPoints: 4 }), sunPointsTarget: 5 }
+    const html = renderToStaticMarkup(<FlowerBattlePlayerStatus status={status} />)
+    expect(html).toContain("4/5")
+    expect(html).toContain("Sonnen 4 von 5.")
+  })
+
+  it("leaves sun points out of both displays when power-ups are off", () => {
+    const status = { ...baseStatus(), sunPointsTarget: 0 }
+    const html = renderToStaticMarkup(<FlowerBattlePlayerStatus status={status} />)
+    expect(html).not.toContain("flower-battle-player-status-sun-pill")
+    expect(html).not.toContain("Sonnen")
+    expect(html).toContain("Blütenfortschritt 4 von 10.")
+  })
+
   describe("legacy props (deprecated compatibility)", () => {
     it("renders team dot + name, growth pill, and sun pill", () => {
       const html = renderToStaticMarkup(

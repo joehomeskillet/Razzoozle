@@ -94,6 +94,7 @@ pub fn build_player_status(
         growth_stage,
         max_growth_stage: game.flower_battle_effects.max_growth_stage,
         sun_points,
+        sun_points_target: game.flower_battle_settings.sun_points_target(),
         active_effects,
         victory_resolved: game.flower_battle_effects.victory_resolved && !game.finale_pending(),
         winner_team_ids,
@@ -181,7 +182,11 @@ pub fn emit_player_statuses(io: &SocketIo, game_id: &str, game: &mut Game) {
     let Some(revision) = reserve_player_status_revision(game) else {
         return;
     };
-    for player in game.players.iter().filter(|player| player.connected) {
+    for player in game
+        .players
+        .iter()
+        .filter(|player| player.connected && player.is_bot != Some(true))
+    {
         let Ok(socket_id) = player.id.parse() else {
             continue;
         };

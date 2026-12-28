@@ -428,6 +428,36 @@ describe("class management", () => {
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.GET_STUDENTS, 1)
   })
 
+  it("loads the names again when an older reply does not fit the new member count", () => {
+    const render = mountClasses()
+    const state = createState()
+    const row = (page = render()) =>
+      propsOf(renderComponent(state, () => ClassList(propsOf(page, ClassList))), ListRow)
+    const requests = () => mocks.socket.emit.mock.calls.filter(([event]) => event === EVENTS.CLASS.GET_STUDENTS)
+    row().actions?.find((a) => a.label === "common:expand")?.onClick()
+    row()
+    expect(requests()).toHaveLength(1)
+
+    // The names were already on their way when the list reported a second member.
+    receive(EVENTS.CLASS.DATA, [{ ...class5a, studentCount: 2 }])
+    receive(EVENTS.CLASS.STUDENTS_DATA, { classId: 1, students: [student] })
+    row()
+    expect(requests()).toHaveLength(2)
+    receive(EVENTS.CLASS.STUDENTS_DATA, { classId: 1, students: [student, { ...student, id: 8 }] })
+    expect(renderToStaticMarkup(row().meta)).toContain("manager:classes.studentCount#2")
+    expect(requests()).toHaveLength(2)
+
+    // The names can also be newer than the count. That must not repeat forever.
+    receive(EVENTS.CLASS.DATA, [class5a])
+    row()
+    expect(requests()).toHaveLength(3)
+    for (let reply = 0; reply < 3; reply += 1) {
+      receive(EVENTS.CLASS.STUDENTS_DATA, { classId: 1, students: [student, { ...student, id: 8 }] })
+      row()
+    }
+    expect(requests()).toHaveLength(4)
+  })
+
   it("attributes a delayed roster error to the requested class", () => {
     const render = mountClasses()
     receive(EVENTS.CLASS.DATA, [class5a, { ...class5a, id: 2, name: "6a" }])

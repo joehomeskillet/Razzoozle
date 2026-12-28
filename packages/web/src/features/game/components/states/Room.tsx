@@ -192,6 +192,8 @@ const Room = ({ data, controls = true }: Props) => {
       ? SIDE_PLACES - 1
       : SIDE_PLACES
   const placesRef = useRef(new Map<string, number>())
+  // React key of the card, for players whose id has changed since it appeared.
+  const cardKeysRef = useRef(new Map<string, string>())
   assignPlaces(
     placesRef.current,
     playerList.map((p) => p.id),
@@ -203,6 +205,9 @@ const Room = ({ data, controls = true }: Props) => {
     if (place !== undefined) {
       placesRef.current.delete(oldId)
       placesRef.current.set(id, place)
+      // Same card on a new connection. A new key would animate it out and in again.
+      cardKeysRef.current.set(id, cardKeysRef.current.get(oldId) ?? oldId)
+      cardKeysRef.current.delete(oldId)
     }
     setPlayerList((prev) => prev.map((p) => p.id === oldId ? { ...p, id } : p))
     setKickTarget((target) => target?.id === oldId ? { ...target, id } : target)
@@ -305,7 +310,7 @@ const Room = ({ data, controls = true }: Props) => {
     )
     return (
       <motion.div
-        key={player.id}
+        key={cardKeysRef.current.get(player.id) ?? player.id}
         className={clsx("min-w-0", floating && "max-lg:transform-none! lg:absolute lg:w-max lg:max-w-36")}
         // The top inset clears half a card.
         style={

@@ -1,5 +1,7 @@
 # Docker Baseline: razzoozle:baseline
 
+> **Historical measurement from 2026-07-29.** The image has changed since: it now runs on a digest-pinned distroless base without a shell, as `10001:999`, with a `HEALTHCHECK` on `/livez`, and migrations run with `razzoozle-server migrate`. For the current setup see [Self-Hosting](../operations/self-hosting.md) and [`rust/Dockerfile`](../../rust/Dockerfile). The values below are not current.
+
 **Baseline Commit:** `606d131e2a0b050495b3847e0a69a2f1754b1cfc`  
 **Measurement Date:** 2026-07-29 (cold build re-measured 2026-07-29 11:42–11:44)  
 **Status:** Initial baseline, Dockerfile unchanged since commit `ca8c19a17` (Issue #791 noted SHA is now 13 commits ahead due to Rust/TypeScript/Gate changes only)

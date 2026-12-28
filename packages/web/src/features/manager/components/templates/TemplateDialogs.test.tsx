@@ -160,7 +160,7 @@ it("focuses the missing name on first submit", async () => {
   expect(propsOf(input)["aria-invalid"]).toBe(true)
 })
 
-const localeFiles = import.meta.glob<ResourceKey>("../../../../locales/*/{common,manager,errors}.json", {
+const localeFiles = import.meta.glob<ResourceKey>("../../../../locales/*/{common,manager,errors,submit}.json", {
   eager: true,
   import: "default",
 })
@@ -193,6 +193,42 @@ it.each(["de", "en", "es", "fr", "it", "zh"])("resolves the template dialogs' tr
     expect(i18n.exists(key)).toBe(true)
   }
   expect([...missing]).toEqual([])
+})
+
+const bundledTemplates = Object.values(import.meta.glob<{ id: string; name: string; category: string }>(
+  "../../../../../../../config/templates/tpl-*.json",
+  { eager: true, import: "default" },
+))
+const categoryKeys: Record<string, string> = {
+  custom: "manager:templates.categoryCustom",
+  deutsch: "common:language.de",
+  english: "common:language.en",
+  geografie: "submit:category.geography",
+  language: "manager:templates.categories.language",
+  math: "manager:templates.categories.math",
+}
+
+it.each(["de", "en", "es", "fr", "it", "zh"])("names the category of every bundled template in %s", async (lng) => {
+  expect(bundledTemplates.length).toBeGreaterThanOrEqual(8)
+  const i18n = createInstance()
+  const namespaces = ["common", "manager", "errors", "submit"]
+  await i18n.init({
+    lng, ns: namespaces, fallbackLng: false,
+    resources: { [lng]: Object.fromEntries(namespaces.map((ns) => [ns, localeFiles[`../../../../locales/${lng}/${ns}.json`]])) },
+  })
+  translate = (key, ns, options) => (i18n.t as TFunction)(key, { ns, ...options })
+  api.listTemplates.mockResolvedValue(bundledTemplates.map(({ id, name, category }) => ({
+    ...template, id, name, category, questionCount: 2, canUse: true,
+  })))
+  await flushAct(() => root.render(<TemplatePickerDialog open onOpenChange={vi.fn()} onRename={vi.fn()} onCreate={vi.fn()} />))
+
+  for (const { id, category } of bundledTemplates) {
+    const key = categoryKeys[category]
+    expect(i18n.exists(key), `${id}: ${category}`).toBe(true)
+    const row = descendants(container).find((node) => node.getAttribute("data-testid") === `template-row-${id}`)!
+    const texts = descendants(row).map((node) => propsOf(node)?.children)
+    expect(texts).toContain(`${i18n.t(key)} · ${i18n.t("manager:templates.questionCount", { count: 2 })}`)
+  }
 })
 
 it("offers Edit for drafts and Use only for templates the server can turn into quizzes", async () => {

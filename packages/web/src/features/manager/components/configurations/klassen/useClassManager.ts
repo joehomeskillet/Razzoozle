@@ -55,6 +55,8 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   const [classes, setClasses] = useState<Class[]>([])
   // Older servers omit the class id on errors.
   const rosterRequests = useRef(new Set<number>())
+  // Member counts of the last class list, until a roster has been checked against them.
+  const listedCounts = useRef(new Map<number, number>())
   const [allStudents, setAllStudents] = useState<AllStudent[]>([])
   const [search, setSearch] = useState("")
 
@@ -82,6 +84,9 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   }, [classes, search])
 
   useEvent(EVENTS.CLASS.DATA, (data: Class[]) => {
+    for (const c of data) {
+      if (c.studentCount !== undefined) listedCounts.current.set(c.id, c.studentCount)
+    }
     setClasses((prev) =>
       data.map((c) => {
         const previous = prev.find((p) => p.id === c.id)
@@ -107,6 +112,11 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
             : c
         )
       )
+      // These names can be older than the list. Ask again, but only once per list:
+      // they can also be newer than its count.
+      const listed = listedCounts.current.get(data.classId)
+      listedCounts.current.delete(data.classId)
+      if (listed !== undefined && listed !== data.students.length) handleFetchStudents(data.classId)
     }
   )
 

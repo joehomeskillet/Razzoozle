@@ -120,14 +120,17 @@ base("CSV preview returns focus to the import button on Escape and Cancel", asyn
   const preview = page.getByTestId("quizz-csv-preview")
 
   for (const close of ["Escape", "Cancel"]) {
-    const fileChooser = page.waitForEvent("filechooser")
     await trigger.press("Enter")
+    const choose = preview.getByRole("button", { name: "Datei wählen" })
+    await expect(choose).toBeFocused()
+    const fileChooser = page.waitForEvent("filechooser")
+    await choose.press("Enter")
     await (await fileChooser).setFiles({
       name: "Geografie.csv",
       mimeType: "text/csv",
       buffer: Buffer.from("question,answer1,answer2,correctIndex\nBern?,Ja,Nein,0"),
     })
-    await expect(preview).toBeVisible()
+    await expect(preview.getByRole("textbox")).toHaveValue("Geografie")
     if (close === "Escape") await page.keyboard.press("Escape")
     else await preview.getByRole("button", { name: "Abbrechen", exact: true }).press("Enter")
     await expect(preview).toBeHidden()

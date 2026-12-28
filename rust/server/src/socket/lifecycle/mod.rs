@@ -144,13 +144,13 @@ async fn active_round<'a>(
 
 /// Keep the phase and auto mode under the same lock as the transition.
 async fn dwell_in_round<'a>(
+    io: &SocketIo,
     registry: &'a RwLock<GameRegistry>,
     game_ref: &'a Arc<Mutex<Game>>,
     game_id: &str,
     index: usize,
-    phase: GamePhase,
+    (phase, auto_secs): (GamePhase, i32),
     abort: Arc<Notify>,
-    auto_secs: i32,
 ) -> Option<(
     tokio::sync::RwLockReadGuard<'a, GameRegistry>,
     std::sync::MutexGuard<'a, Game>,
@@ -158,11 +158,18 @@ async fn dwell_in_round<'a>(
     loop {
         let manual = wait_in_game(
             game_ref,
-            dwell_auto_or_manual(game_ref, auto_secs, abort.clone()),
+            dwell_auto_or_manual(io, game_ref, auto_secs, abort.clone()),
         )
         .await?;
-        let (active, game) = active_round(registry, game_ref, game_id, index, phase).await?;
-        if manual || game.auto_mode {
+        let (active, mut game) = active_round(registry, game_ref, game_id, index, phase).await?;
+        if manual
+            || (game.auto_mode
+                && game
+                    .auto_deadline
+                    .is_some_and(|end| end <= tokio::time::Instant::now()))
+        {
+            game.auto_deadline = None;
+            game.auto_wait = None;
             return Some((active, game));
         }
     }
@@ -621,27 +628,12 @@ async fn run_lifecycle_from(
         let abort_result =
             perform_reveal_and_broadcast(game_ref.clone(), game_id.clone(), io.clone(), true).await;
 
-        let (game_mode, flower_finished) = {
-            let g = game_ref.lock().unwrap();
-            (
-                g.selected_modes.experience_mode,
-                g.flower_battle_effects.victory_resolved && g.engine.phase == GamePhase::Finished,
-            )
-        };
+        let game_mode = game_ref.lock().unwrap().selected_modes.experience_mode;
         drop(active);
 
-        let should_finish = match game_mode {
-            Some(ExperienceMode::FlowerBattle) if flower_finished => {
-                finish_and_broadcast(&io, &game_ref, &game_id, Some(&registry)).await;
-                true
-            }
-            Some(ExperienceMode::DeepSeaEscape) => {
-                deep_sea_tick::after_reveal_tick(&io, &game_ref, &game_id, Some(&registry)).await
-            }
-            _ => false,
-        };
-
-        if should_finish {
+        if game_mode == Some(ExperienceMode::DeepSeaEscape)
+            && deep_sea_tick::after_reveal_tick(&io, &game_ref, &game_id, Some(&registry)).await
+        {
             result_resolution_window.complete();
             return;
         }
@@ -701,13 +693,13 @@ async fn show_round_leaderboard(
     if should_show_recap {
         let (abort_recap, recap_secs) = {
             let (_active, mut game) = dwell_in_round(
+                io,
                 registry,
                 game_ref,
                 game_id,
                 index,
-                GamePhase::ShowResult,
+                (GamePhase::ShowResult, RESULT_DWELL_SECS),
                 abort_result.clone(),
-                RESULT_DWELL_SECS,
             )
             .await?;
             let abort = game.arm_abort();
@@ -736,13 +728,13 @@ async fn show_round_leaderboard(
         // manager's leaderboard screen never carried roundRecap.
         {
             let (_active, mut game) = dwell_in_round(
+                io,
                 registry,
                 game_ref,
                 game_id,
                 index,
-                GamePhase::ShowRoundRecap,
+                (GamePhase::ShowRoundRecap, recap_secs),
                 abort_recap,
-                recap_secs,
             )
             .await?;
             // Transition phase back to ShowResult so leaderboard_view() can proceed normally
@@ -759,13 +751,13 @@ async fn show_round_leaderboard(
             active_round(registry, game_ref, game_id, index, GamePhase::ShowResult).await?
         } else {
             dwell_in_round(
+                io,
                 registry,
                 game_ref,
                 game_id,
                 index,
-                GamePhase::ShowResult,
+                (GamePhase::ShowResult, RESULT_DWELL_SECS),
                 abort_result,
-                RESULT_DWELL_SECS,
             )
             .await?
         };
@@ -796,7 +788,7 @@ async fn show_round_leaderboard(
     // ShowLeaderboard).
     if phase_after_leaderboard == GamePhase::Finished {
         drop(active);
-        flower_battle_tick::finish_once(io, game_ref, game_id, Some(registry)).await;
+        finish_and_broadcast(io, game_ref, game_id, Some(registry)).await;
         return None;
     }
 
@@ -846,13 +838,13 @@ async fn advance_from_leaderboard(
     let next_phase = {
         let (_active, mut game) = if let Some(abort) = abort {
             dwell_in_round(
+                io,
                 registry,
                 game_ref,
                 game_id,
                 index,
-                GamePhase::ShowLeaderboard,
+                (GamePhase::ShowLeaderboard, LEADERBOARD_DWELL_SECS),
                 abort,
-                LEADERBOARD_DWELL_SECS,
             )
             .await?
         } else {
@@ -865,14 +857,13 @@ async fn advance_from_leaderboard(
             )
             .await?
         };
-        game.leaderboard_deadline = None;
         game.engine
             .next_or_finish()
             .map(|phase| (phase, game.engine.current_question_index))
     };
     match next_phase {
         Ok((GamePhase::Finished, _)) => {
-            flower_battle_tick::finish_once(io, game_ref, game_id, Some(registry)).await;
+            finish_and_broadcast(io, game_ref, game_id, Some(registry)).await;
             None
         }
         Ok((GamePhase::ShowQuestion, index)) => Some(index),
@@ -934,7 +925,7 @@ impl PendingGameResult {
             recap.get_or_insert_with(|| serde_json::json!({"superlatives": []}))["endReason"] =
                 reason.into();
         }
-        Self {
+        let mut result = Self {
             game_id: game.game_id.clone(),
             result_id: uuid::Uuid::new_v4(),
             quiz_id: game.quiz_id.clone(),
@@ -944,6 +935,22 @@ impl PendingGameResult {
             questions,
             recap,
             owner_user_id: game.owner_user_id,
+        };
+        result.fill_flower_battle_standings(game);
+        result
+    }
+
+    pub(crate) fn fill_flower_battle_standings(&mut self, game: &Game) {
+        if flower_battle_emit::is_flower_battle(game)
+            && self
+                .recap
+                .as_ref()
+                .is_none_or(|recap| recap.get("flowerBattleStandings").is_none())
+        {
+            self.recap
+                .get_or_insert_with(|| serde_json::json!({"superlatives": []}))
+                ["flowerBattleStandings"] =
+                serde_json::json!(flower_battle_tick::final_team_standings(game));
         }
     }
 
@@ -1000,12 +1007,11 @@ async fn save_finished_result(registry: &RwLock<GameRegistry>, game_id: &str) {
 
 /// Save the result, then broadcast the finale. Reached from both FINISHED sites in
 /// the loop (leaderboard_view on the last round, and next_or_finish) and from
-/// `resume_game_lifecycle` when a restart landed post-reveal on the last
-/// question. Assumes `engine.phase == Finished` and the leaderboard order is
-/// already settled in `engine.players`.
+/// `resume_game_lifecycle` when a restart landed after the final question was scored
+/// or while the finale was pending.
+/// The leaderboard order is already settled in `engine.players`.
 ///
-/// Callers should prefer [`flower_battle_tick::finish_once`] so double-reveal /
-/// retry never re-broadcasts (WP #933 idempotency).
+/// The broadcast guard also covers a double reveal or a retry.
 pub(crate) async fn finish_and_broadcast(
     io: &SocketIo,
     game_ref: &Arc<Mutex<Game>>,
@@ -1026,6 +1032,12 @@ async fn finish_with(
         let mut game = game_ref.lock().unwrap();
         if game.finish_broadcast_done {
             return;
+        }
+        if flower_battle_emit::is_flower_battle(&game)
+            && game.flower_battle_winner_team_ids.is_none()
+        {
+            let standings = flower_battle_tick::final_team_standings(&game);
+            flower_battle_tick::resolve_winners(&mut game, &standings);
         }
         game.engine.phase = GamePhase::Finished;
     }
@@ -1111,18 +1123,11 @@ pub async fn resume_game_lifecycle(
         return;
     };
     if plan.finish_now {
-        // Post-reveal on the last question, or finished without a broadcast on
-        // record: the game is effectively over — drive straight to FINISHED
-        // instead of re-opening/double-counting it.
-        {
-            let mut game = game_ref.lock().unwrap();
-            game.engine.phase = GamePhase::Finished;
-        }
         info!(
-            "Resuming restored game straight to FINISHED (post-reveal on last question): gameId={}",
+            "Resuming restored game straight to FINISHED: gameId={}",
             plan.game_id
         );
-        flower_battle_tick::finish_once(&io, &game_ref, &plan.game_id, Some(&registry)).await;
+        finish_and_broadcast(&io, &game_ref, &plan.game_id, Some(&registry)).await;
         return;
     }
 
