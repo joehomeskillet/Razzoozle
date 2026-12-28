@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Changed
 
 - At the end of a flower battle the highest flower wins. Quiz points decide between teams on the same stage, and teams that are equal in both win together. The game still runs to the last question.
+- The console settings for power-ups, acid rain and the sun-point threshold apply from the next flower battle. They were only stored before. The target level is gone from the console, because it had no effect.
 - In auto mode the host sees in every view when the game continues by itself, also after the reveal and in the game worlds. The time comes from the server and stops during a pause.
 - Joining loads about nine KiB less.
 
@@ -39,6 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - In very low windows a child never confirms a slider value it cannot see.
 - When a child continues on another device, its card stays in place in the lobby.
 - Importing children again after a lost connection creates none twice, also after a server restart.
+- A game whose quiz is deleted while it runs keeps its result.
 - Unsaved logo drafts no longer pile up in the media storage. Older, incomplete designs work in games.
 - `migrate` reads `DATABASE_URL_FILE` like the server, and `AI_KEY_ENCRYPTION_KEY_FILE` takes effect. With Docker Compose, users can store their own AI keys now, and one secret holds the database URL for both services. Setting a variable together with its `_FILE` variant is refused.
 
