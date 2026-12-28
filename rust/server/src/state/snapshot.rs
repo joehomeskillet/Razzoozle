@@ -1239,6 +1239,27 @@ fn game_from_snapshot_with_version(
         display_recap: None,
     };
 
+    // Finished snapshots from before growth ranking can still be replayed.
+    let flower_standings = (game.engine.phase == GamePhase::Finished
+        && game.finish_broadcast_done
+        && snap["activeEffects"]["growthStage"].is_object()
+        && game
+            .final_results_projection
+            .as_ref()
+            .is_none_or(|results| {
+                results
+                    .team_standings
+                    .as_ref()
+                    .is_none_or(|teams| teams.iter().any(|team| team.rank.is_none()))
+            })
+        && game.selected_modes.experience_mode
+            == Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle))
+    .then(|| crate::socket::lifecycle::flower_battle_tick::final_team_standings(&game))
+    .filter(|standings| !standings.is_empty());
+    if let Some(standings) = &flower_standings {
+        crate::socket::lifecycle::flower_battle_tick::resolve_winners(&mut game, standings);
+    }
+
     // Older terminal caches can still contain bots marked in the roster.
     let bot_names: std::collections::HashSet<_> = game
         .players
@@ -1256,6 +1277,10 @@ fn game_from_snapshot_with_version(
         .collect();
         for (player, rank) in results.display_results.iter_mut().zip(ranks) {
             player.rank = rank;
+        }
+        if let Some(standings) = &flower_standings {
+            results.team_standings = Some(standings.clone());
+            results.winner_team_ids = game.flower_battle_winner_team_ids.clone();
         }
         // Results saved before they named the winners: the game still knows them.
         if results.winner_team_ids.is_none() {
@@ -1286,6 +1311,11 @@ fn game_from_snapshot_with_version(
     }
     for status in [&mut game.last_manager_status, &mut game.last_display_status] {
         if let Some((Status::Finished, data)) = status {
+            if let Some(standings) = &flower_standings {
+                if data.is_object() {
+                    data["teamStandings"] = serde_json::json!(standings);
+                }
+            }
             if let Some(top) = data
                 .get_mut("top")
                 .and_then(serde_json::Value::as_array_mut)

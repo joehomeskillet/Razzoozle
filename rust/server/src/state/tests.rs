@@ -1754,7 +1754,7 @@ async fn g1_duplicate_invite_code_does_not_overwrite_game() {
 }
 
 #[tokio::test]
-async fn finale_and_result_survive_a_crash_right_after_the_last_reveal() {
+async fn r94a_finale_and_result_survive_a_crash_right_after_the_last_reveal() {
     use razzoozle_protocol::game::ExperienceMode;
     let _guard = ConfigPathGuard::acquire().unwrap();
     let quiz = test_quiz();
@@ -1780,11 +1780,11 @@ async fn finale_and_result_survive_a_crash_right_after_the_last_reveal() {
             .unwrap();
         game.add_player("socket-2".into(), "player-2".into(), "Bob".into(), None)
             .unwrap();
-        for player in game.players.iter_mut() {
-            player.team_id = Some("blue".into());
-        }
+        game.players[0].team_id = Some("blue".into());
+        game.players[1].team_id = Some("red".into());
         game.engine.players = game.players.clone();
-        game.flower_battle_effects.set_stage("blue", 10);
+        game.flower_battle_effects.set_stage("blue", 8);
+        game.flower_battle_effects.set_stage("red", 5);
         game.engine.start().unwrap();
         game.engine.show_question(last_question).unwrap();
         game.engine.open_answers().unwrap();
@@ -1808,21 +1808,34 @@ async fn finale_and_result_survive_a_crash_right_after_the_last_reveal() {
         )
         .await
     );
-    crate::socket::lifecycle::flower_battle_tick::finish_once(
-        &io,
-        &game,
-        &game_id,
-        Some(&registry),
-    )
-    .await;
+    crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, Some(&registry)).await;
     let (shown_status_revision, shown_results) = {
         let game = game.lock().unwrap();
         assert!(game.finish_broadcast_done);
-        (
-            game.flower_battle_player_status_revision,
-            game.final_results_projection.clone().unwrap(),
-        )
+        let projection = game.final_results_projection.clone().unwrap();
+        let mut legacy = snapshot::game_to_snapshot(&game);
+        legacy["flowerBattleWinnerTeamIds"] = serde_json::Value::Null;
+        legacy["activeEffects"]["victoryResolved"] = false.into();
+        legacy["finalResultsProjection"]["teamStandings"] = serde_json::json!([
+            {"teamId": "red", "points": 900, "playerCount": 1},
+            {"teamId": "blue", "points": 700, "playerCount": 1},
+        ]);
+        legacy["finalResultsProjection"]["winnerTeamIds"] = serde_json::Value::Null;
+        let recovered = snapshot::game_from_snapshot(&legacy).unwrap();
+        assert_eq!(
+            recovered.flower_battle_winner_team_ids,
+            projection.winner_team_ids
+        );
+        assert_eq!(
+            recovered.final_results_projection.as_ref(),
+            Some(&projection)
+        );
+        (game.flower_battle_player_status_revision, projection)
     };
+    assert_eq!(
+        shown_results.winner_team_ids.as_deref(),
+        Some(&["blue".into()][..])
+    );
 
     let mut restarted = GameRegistry::new(&None, quiz).await;
     let mut plans = restarted.load_snapshot().await;
@@ -1831,8 +1844,16 @@ async fn finale_and_result_survive_a_crash_right_after_the_last_reveal() {
         .get(&game_id)
         .and_then(Option::as_ref)
         .expect("the shown result must be on disk before the finale");
+    let saved = serde_json::to_value(pending.as_ref()).unwrap();
     assert_eq!(
-        serde_json::to_value(pending.as_ref()).unwrap()["players"],
+        saved["recap"]["flowerBattleStandings"],
+        serde_json::json!([
+            {"teamId": "blue", "points": 700, "playerCount": 1, "growthStage": 8, "rank": 1},
+            {"teamId": "red", "points": 900, "playerCount": 1, "growthStage": 5, "rank": 2},
+        ])
+    );
+    assert_eq!(
+        saved["players"],
         serde_json::json!([
             {"username": "Bob", "points": 900, "rank": 1},
             {"username": "Alice", "points": 700, "rank": 2},

@@ -263,6 +263,7 @@ pub fn compute_team_standings(players: &[Player]) -> Vec<TeamStanding> {
             team_id: team_id.clone(),
             points: pts,
             player_count: player_count.get(&team_id).copied().unwrap_or(0),
+            ..TeamStanding::default()
         })
         .collect();
 

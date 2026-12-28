@@ -191,6 +191,8 @@ export interface TeamStanding {
   teamId: string
   points: number
   playerCount: number
+  growthStage?: number
+  rank?: number
 }
 
 // ── Post-game recap / awards (WP-A) ──────────────────────────────────────────
@@ -228,6 +230,7 @@ export interface Superlative {
 // question detail (index + correct%) for an optional callout.
 export interface ManagerRecap {
   superlatives: Superlative[]
+  flowerBattleStandings?: TeamStanding[]
   hardestQuestion?: { questionIndex: number; correctPct: number }
 }
 

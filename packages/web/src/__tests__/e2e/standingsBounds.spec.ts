@@ -569,7 +569,13 @@ test("the host still scrolls to the last of 40 in the overall standings", async 
 
 const finale = (mode: string, count: number) => ({
   mode, terminalView: "final_results",
-  resultsProjection: { displayResults: players(12), teamStandings: teams.slice(0, count) },
+  resultsProjection: {
+    displayResults: players(12),
+    teamStandings: teams.slice(0, count).map((team, index) => mode === "flowerBattle"
+      ? { ...team, growthStage: 8 - index, rank: index + 1 }
+      : team),
+    ...(mode === "flowerBattle" && count > 0 && { winnerTeamIds: [teams[0].teamId] }),
+  },
 })
 
 async function checkRadii(page: Page, target: Locator, name: string) {

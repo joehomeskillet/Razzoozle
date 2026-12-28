@@ -17,11 +17,11 @@ const TeamLeaderboard = ({ standings }: Props) => {
   }
 
   // Highest points for proportional bar width calculation.
-  const maxPoints = standings[0]?.points ?? 1
+  const maxPoints = Math.max(...standings.map(({ points }) => points))
 
   return (
     <div className="mb-6 w-full max-w-4xl" data-testid="team-leaderboard">
-      <h3 className="mb-3 text-2xl font-bold text-game-fg lg:text-stage-value">
+      <h3 className={`mb-3 text-2xl font-bold lg:text-stage-value ${standings[0].growthStage == null ? "text-game-fg" : "text-field-ink"}`}>
         {t("game:teams.teamLeaderboard")}
       </h3>
       <div className="flex flex-col gap-2">
@@ -61,7 +61,7 @@ const TeamLeaderboard = ({ standings }: Props) => {
                 <span
                   className={`flex size-8 shrink-0 items-center justify-center rounded-full text-base font-bold tabular-nums lg:text-stage-label ${colors.bar} ${colors.badgeText}`}
                 >
-                  {rank + 1}
+                  {standing.rank ?? rank + 1}
                 </span>
 
                 {/* Team name */}
@@ -93,6 +93,11 @@ const TeamLeaderboard = ({ standings }: Props) => {
                   >
                     {standing.points}
                   </span>
+                  {standing.growthStage != null && (
+                    <span className={`block text-xs font-medium ${colors.text} lg:text-stage-label`}>
+                      {t("game:flowerBattlePlayerStatus.growthLabel")} {standing.growthStage}
+                    </span>
+                  )}
                   <span className={`block text-xs font-medium ${colors.text} opacity-70 lg:text-stage-label lg:leading-tight`}>
                     {t("game:teamLeaderboard.players", {
                       defaultValue: "{{count}} Spieler",

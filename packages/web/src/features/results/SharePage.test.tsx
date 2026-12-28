@@ -176,6 +176,34 @@ it("anchors the recap to the result area below the wordmark", async () => {
   }
 })
 
+it("shows the Flower Battle team ranks alongside the individual podium", async () => {
+  const result: SharedResult = {
+    id: "share-1",
+    subject: "Quiz",
+    date: "2026-12-25",
+    players: [{ username: "Ada", points: 900, rank: 1 }],
+    recap: {
+      superlatives: [],
+      flowerBattleStandings: [
+        { teamId: "blue", points: 80, playerCount: 1, growthStage: 8, rank: 1 },
+        { teamId: "red", points: 900, playerCount: 1, growthStage: 5, rank: 2 },
+      ],
+    },
+  }
+  setupDom()
+  try {
+    await renderDom(<SharePage id={result.id} />)
+    await fire(EVENTS.RESULTS.SHARED_DATA, result)
+    const teams = findAll((props) => props["data-testid"] === "team-leaderboard")
+    expect(teams).toHaveLength(1)
+    expect(hasText("Blue")).toBe(true)
+    expect(hasText("Red")).toBe(true)
+    expect(hasText("Ada")).toBe(true)
+  } finally {
+    cleanup()
+  }
+})
+
 it("renders the same rank and podium height for a four-way tie in a legacy shared result", async () => {
   const result: SharedResult = {
     id: "share-1",

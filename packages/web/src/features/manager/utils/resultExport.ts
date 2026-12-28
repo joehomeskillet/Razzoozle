@@ -40,6 +40,7 @@ export interface ResultCsvLabels {
   rank: string
   player: string
   points: string
+  flowerBattle?: { team: string; growth: string; name: (teamId: string) => string }
   awards?: { title: string; entries: { playerIndex?: number; label: string }[] }
 }
 
@@ -67,7 +68,16 @@ export const buildResultCsv = (
       return row
     })
 
-  const lines = [header, ...rows].map((cols) => cols.map(csvField).join(","))
+  const teams = result.recap?.flowerBattleStandings
+  const teamLabels = labels.flowerBattle
+  const tables = [header, ...rows]
+  if (teams?.length && teamLabels) {
+    tables.push([], [labels.rank, teamLabels.team, labels.points, teamLabels.growth])
+    tables.push(...teams.map(({ teamId, rank, points, growthStage }) => [
+      rank ?? "", teamLabels.name(teamId), points, growthStage ?? "",
+    ]))
+  }
+  const lines = tables.map((cols) => cols.map(csvField).join(","))
 
   return `﻿${lines.join("\r\n")}\r\n`
 }

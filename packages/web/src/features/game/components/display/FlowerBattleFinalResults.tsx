@@ -37,13 +37,18 @@ export function FlowerBattleFinalResults({
     ...standings,
     ...(projection.winnerTeamIds ?? [])
       .filter((id) => !standings.some(({ teamId }) => teamId === id))
-      .map((teamId) => ({ teamId, points: 0 })),
+      .map((teamId) => ({ teamId, points: 0, growthStage: undefined, rank: undefined })),
   ]
+  const firstGrowthStage = standings[0]?.growthStage
+  const belowGoal = firstGrowthStage == null
+    ? !projection.winnerTeamIds?.length
+    : firstGrowthStage < 10
   const rows =
     teams.length > 0
       ? [...teams]
           .sort(
             (left, right) =>
+              (left.rank ?? Infinity) - (right.rank ?? Infinity) ||
               Number(isWinner(right.teamId)) - Number(isWinner(left.teamId)) ||
               right.points - left.points ||
               compareText(left.teamId, right.teamId),
@@ -55,7 +60,8 @@ export function FlowerBattleFinalResults({
                 team.teamId.charAt(0).toUpperCase() + team.teamId.slice(1),
             }),
             points: team.points,
-            rank: isWinner(team.teamId) ? 1 : index + 1,
+            growthStage: team.growthStage,
+            rank: team.rank ?? (isWinner(team.teamId) ? 1 : index + 1),
           }))
       : [...projection.displayResults]
           .sort(
@@ -68,6 +74,7 @@ export function FlowerBattleFinalResults({
             key: `${player.rank}:${player.username}:${player.points}`,
             name: player.username,
             points: player.points,
+            growthStage: undefined,
             rank: player.rank,
           }))
 
@@ -86,9 +93,7 @@ export function FlowerBattleFinalResults({
         </h2>
         {teams.length > 0 && (
           <p className="mt-2 text-lg font-semibold text-balance sm:text-xl lg:text-stage-value">
-            {t(projection.winnerTeamIds?.length
-              ? "game:finalResults.flowerRanking"
-              : "game:finalResults.flowerNoWinner")}
+            {t(belowGoal ? "game:finalResults.flowerNoWinner" : "game:finalResults.flowerRanking")}
           </p>
         )}
       </header>
@@ -117,6 +122,11 @@ export function FlowerBattleFinalResults({
               >
                 {row.name}
               </span>
+              {row.growthStage != null && (
+                <span className="shrink-0 text-sm font-semibold tabular-nums sm:text-lg lg:text-stage-value">
+                  {t("game:flowerBattlePlayerStatus.growthLabel")} {row.growthStage}
+                </span>
+              )}
               <span className="shrink-0 text-lg font-bold tabular-nums sm:text-xl lg:text-4xl">
                 <span className="sr-only">
                   {t("game:podium.points")}: {row.points}

@@ -1935,6 +1935,7 @@ pub(crate) mod tests {
                         team_id: "red".into(),
                         points: 500,
                         player_count: 1,
+                        ..TeamStanding::default()
                     }]
                 }),
                 recap: Some(serde_json::json!({
@@ -2030,6 +2031,7 @@ pub(crate) mod tests {
                 team_id: "red".into(),
                 points: 500,
                 player_count: 1,
+                ..TeamStanding::default()
             }]),
             recap: Some(serde_json::json!({ "mustNotLeak": true })),
             auto_mode: Some(false),
@@ -3031,6 +3033,7 @@ pub(crate) mod tests {
                 team_id: "red".into(),
                 points: 700,
                 player_count: 1,
+                ..TeamStanding::default()
             }]),
             recap: Some(serde_json::json!({ "FORBIDDEN_RECAP": true })),
             auto_mode: Some(true),

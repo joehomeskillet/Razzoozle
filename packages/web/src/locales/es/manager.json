@@ -867,11 +867,11 @@
     "experienceModesDisabled": "Modos de experiencia desactivados",
     "flowerBattle": {
       "name": "Batalla de Flores",
-      "description": "Los equipos hacen crecer sus plantas respondiendo correctamente — el primer equipo en alcanzar el nivel objetivo gana la ronda.",
+      "description": "Las respuestas correctas hacen crecer vuestra flor. Gana la más alta. Si están en el mismo nivel, deciden los puntos del concurso. Si empatan, comparten la victoria.",
       "recommendedParticipants": "Recomendado: al menos dos equipos (igual que Ascenso a la pirámide).",
       "targetLevel": {
         "label": "Nivel objetivo",
-        "description": "Nivel de crecimiento que un equipo debe alcanzar para ganar."
+        "description": "Si un equipo llega al nivel 10, la partida termina tras esa pregunta."
       },
       "targetLevelSavedLocally": "Nivel objetivo {{level}} guardado localmente — la sincronización con el servidor llegará pronto",
       "powerupsEnabled": {

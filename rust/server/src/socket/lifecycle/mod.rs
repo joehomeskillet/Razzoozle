@@ -796,7 +796,7 @@ async fn show_round_leaderboard(
     // ShowLeaderboard).
     if phase_after_leaderboard == GamePhase::Finished {
         drop(active);
-        flower_battle_tick::finish_once(io, game_ref, game_id, Some(registry)).await;
+        finish_and_broadcast(io, game_ref, game_id, Some(registry)).await;
         return None;
     }
 
@@ -872,7 +872,7 @@ async fn advance_from_leaderboard(
     };
     match next_phase {
         Ok((GamePhase::Finished, _)) => {
-            flower_battle_tick::finish_once(io, game_ref, game_id, Some(registry)).await;
+            finish_and_broadcast(io, game_ref, game_id, Some(registry)).await;
             None
         }
         Ok((GamePhase::ShowQuestion, index)) => Some(index),
@@ -934,7 +934,7 @@ impl PendingGameResult {
             recap.get_or_insert_with(|| serde_json::json!({"superlatives": []}))["endReason"] =
                 reason.into();
         }
-        Self {
+        let mut result = Self {
             game_id: game.game_id.clone(),
             result_id: uuid::Uuid::new_v4(),
             quiz_id: game.quiz_id.clone(),
@@ -944,6 +944,22 @@ impl PendingGameResult {
             questions,
             recap,
             owner_user_id: game.owner_user_id,
+        };
+        result.fill_flower_battle_standings(game);
+        result
+    }
+
+    pub(crate) fn fill_flower_battle_standings(&mut self, game: &Game) {
+        if flower_battle_emit::is_flower_battle(game)
+            && self
+                .recap
+                .as_ref()
+                .is_none_or(|recap| recap.get("flowerBattleStandings").is_none())
+        {
+            self.recap
+                .get_or_insert_with(|| serde_json::json!({"superlatives": []}))
+                ["flowerBattleStandings"] =
+                serde_json::json!(flower_battle_tick::final_team_standings(game));
         }
     }
 
@@ -1004,8 +1020,7 @@ async fn save_finished_result(registry: &RwLock<GameRegistry>, game_id: &str) {
 /// question. Assumes `engine.phase == Finished` and the leaderboard order is
 /// already settled in `engine.players`.
 ///
-/// Callers should prefer [`flower_battle_tick::finish_once`] so double-reveal /
-/// retry never re-broadcasts (WP #933 idempotency).
+/// The broadcast guard also covers a double reveal or a retry.
 pub(crate) async fn finish_and_broadcast(
     io: &SocketIo,
     game_ref: &Arc<Mutex<Game>>,
@@ -1026,6 +1041,12 @@ async fn finish_with(
         let mut game = game_ref.lock().unwrap();
         if game.finish_broadcast_done {
             return;
+        }
+        if flower_battle_emit::is_flower_battle(&game)
+            && game.flower_battle_winner_team_ids.is_none()
+        {
+            let standings = flower_battle_tick::final_team_standings(&game);
+            flower_battle_tick::resolve_winners(&mut game, &standings);
         }
         game.engine.phase = GamePhase::Finished;
     }
@@ -1110,19 +1131,19 @@ pub async fn resume_game_lifecycle(
     let Some(game_ref) = registry.read().await.get_game_by_id(&plan.game_id) else {
         return;
     };
-    if plan.finish_now {
-        // Post-reveal on the last question, or finished without a broadcast on
-        // record: the game is effectively over — drive straight to FINISHED
-        // instead of re-opening/double-counting it.
+    let reached_flower_goal = flower_battle_tick::reached_goal(&game_ref.lock().unwrap());
+    if plan.finish_now || reached_flower_goal {
+        // A saved finale or a garden that reached its goal can finish without
+        // opening or scoring another question.
         {
             let mut game = game_ref.lock().unwrap();
             game.engine.phase = GamePhase::Finished;
         }
         info!(
-            "Resuming restored game straight to FINISHED (post-reveal on last question): gameId={}",
+            "Resuming restored game straight to FINISHED: gameId={}",
             plan.game_id
         );
-        flower_battle_tick::finish_once(&io, &game_ref, &plan.game_id, Some(&registry)).await;
+        finish_and_broadcast(&io, &game_ref, &plan.game_id, Some(&registry)).await;
         return;
     }
 

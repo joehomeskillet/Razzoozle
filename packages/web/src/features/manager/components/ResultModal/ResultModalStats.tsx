@@ -9,9 +9,10 @@ const statCell =
   "flex min-w-0 flex-1 flex-col justify-between gap-1 px-2 py-2 sm:flex-row sm:items-center sm:px-5 sm:py-3"
 
 const ResultModalStats = () => {
-  const { correctPct, answeredCount, totalPlayers, questionResult, playerAwards } =
+  const { correctPct, answeredCount, totalPlayers, questionResult, playerAwards, result } =
     useResultModal()
   const { t } = useTranslation()
+  const flowerBattleStandings = result.recap?.flowerBattleStandings
   const isUnscored = isUnscoredQuestionType(questionResult.type)
 
   const timeSummary = useMemo(
@@ -23,6 +24,19 @@ const ResultModalStats = () => {
     ms == null ? "—" : `${(ms / 1000).toFixed(1)} s`
 
   return <>
+    {!!flowerBattleStandings?.length && (
+      <section className="border-b border-line bg-surface px-5 py-3 text-sm text-ink">
+        <h3 className="font-semibold">{t("game:teams.teamLeaderboard")}</h3>
+        <ol className="mt-2 space-y-1">
+          {flowerBattleStandings.map(({ teamId, rank, growthStage, points }) => (
+            <li key={teamId} className="flex flex-wrap justify-between gap-x-3">
+              <span>{rank}. {t(`game:flowerBattle.teams.${teamId}`, { defaultValue: teamId })}</span>
+              <span>{t("game:flowerBattlePlayerStatus.growthLabel")} {growthStage} · {t("game:finalResults.points", { count: points })}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+    )}
     <div className="flex shrink-0 divide-x divide-line border-b border-line bg-surface-2">
       {!isUnscored && (
         <div className={statCell}>

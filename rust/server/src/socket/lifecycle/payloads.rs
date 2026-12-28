@@ -112,7 +112,10 @@ pub(crate) fn broadcast_open_question(
 
 pub(super) fn team_standings(game: &Game) -> Option<Vec<razzoozle_protocol::status::TeamStanding>> {
     let enabled = match game.selected_modes.experience_mode {
-        Some(ExperienceMode::FlowerBattle | ExperienceMode::PyramidClimb) => true,
+        Some(ExperienceMode::FlowerBattle) => {
+            return Some(flower_battle_tick::final_team_standings(game));
+        }
+        Some(ExperienceMode::PyramidClimb) => true,
         Some(ExperienceMode::DeepSeaEscape) => false,
         None | Some(ExperienceMode::Classic) => game.selected_modes.team_mode == Some(true),
     };
@@ -290,6 +293,8 @@ mod tests {
         add_scored_player(&mut game, "Alice", "red", 400);
         add_scored_player(&mut game, "Bob", "red", 250);
         add_scored_player(&mut game, "Cara", "blue", 100);
+        game.flower_battle_effects.set_stage("red", 6);
+        game.flower_battle_effects.set_stage("blue", 8);
 
         let finished = build_finished_data(&game, None);
 
@@ -297,14 +302,18 @@ mod tests {
             finished.team_standings,
             Some(vec![
                 TeamStanding {
-                    team_id: "red".into(),
-                    points: 650,
-                    player_count: 2,
-                },
-                TeamStanding {
                     team_id: "blue".into(),
                     points: 100,
                     player_count: 1,
+                    growth_stage: Some(8),
+                    rank: Some(1),
+                },
+                TeamStanding {
+                    team_id: "red".into(),
+                    points: 650,
+                    player_count: 2,
+                    growth_stage: Some(6),
+                    rank: Some(2),
                 },
             ])
         );
@@ -325,11 +334,15 @@ mod tests {
                     team_id: "blue".into(),
                     points: 500,
                     player_count: 1,
+                    growth_stage: Some(0),
+                    rank: Some(1),
                 },
                 TeamStanding {
                     team_id: "red".into(),
                     points: 500,
                     player_count: 1,
+                    growth_stage: Some(0),
+                    rank: Some(1),
                 },
             ])
         );
@@ -351,11 +364,13 @@ mod tests {
                     team_id: "gold".into(),
                     points: 600,
                     player_count: 1,
+                    ..TeamStanding::default()
                 },
                 TeamStanding {
                     team_id: "teal".into(),
                     points: 500,
                     player_count: 2,
+                    ..TeamStanding::default()
                 },
             ])
         );

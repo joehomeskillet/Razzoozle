@@ -893,11 +893,11 @@
     "experienceModesDisabled": "Spielwelten deaktiviert",
     "flowerBattle": {
       "name": "Blüten-Battle",
-      "description": "Teams lassen ihre Pflanzen wachsen, indem sie Fragen richtig beantworten — wer zuerst die Zielstufe erreicht, gewinnt die Runde.",
+      "description": "Richtige Antworten lassen eure Blüte wachsen. Die höchste Blüte gewinnt. Bei gleicher Stufe zählen die Quizpunkte. Bei Gleichstand gewinnen die Teams zusammen.",
       "recommendedParticipants": "Empfohlen: mindestens zwei Teams (wie bei Pyramiden-Aufstieg).",
       "targetLevel": {
         "label": "Zielstufe",
-        "description": "Wachstumsstufe, die ein Team zum Sieg erreichen muss."
+        "description": "Sobald ein Team Stufe 10 erreicht, endet das Spiel nach dieser Frage."
       },
       "targetLevelSavedLocally": "Zielstufe {{level}} lokal gespeichert — Server-Synchronisierung folgt",
       "powerupsEnabled": {

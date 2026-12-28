@@ -44,6 +44,10 @@ export default function PlayerFinalResults({
     ? projection.displayResults
     : projection.displayResults.slice(0, endScreen === "top3" ? 3 : 0)
 
+  const winners = endScreen === "private" ? [] : (projection.winnerTeamIds ?? []).map((team) =>
+    t(`flowerBattle.teams.${team}`, { defaultValue: team }),
+  )
+
   return (
     <motion.section
       data-testid="finale-container"
@@ -52,6 +56,13 @@ export default function PlayerFinalResults({
       initial="hidden"
       animate="visible"
     >
+      {winners.length > 0 && (
+        <p className="mb-2 text-center font-bold text-field-ink">
+          {winners.length === 1
+            ? t("flowerBattle.winner.singular", { team: winners[0] })
+            : t("flowerBattle.winner.plural", { teams: winners.join(", "), count: winners.length })}
+        </p>
+      )}
       {/* Personal rank display */}
       {projection.playerRank && (
         <motion.div
