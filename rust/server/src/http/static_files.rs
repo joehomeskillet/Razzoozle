@@ -393,13 +393,18 @@ pub async fn handle_media_asset(
 ) -> Result<Response, (StatusCode, String)> {
     let base_dir = format!("{}/media", get_config_path());
 
-    let path = match canonical_static_path(&base_dir, &rel_path).await {
-        Err((StatusCode::NOT_FOUND, _)) if base_dir != "config/media" => {
-            canonical_static_path("config/media", &rel_path).await
+    let mut path = canonical_static_path(&base_dir, &rel_path).await;
+    // Images of bundled templates come with the web build, like the bundled sounds:
+    // the config directory is a volume that no update fills.
+    for fallback in [
+        "config/media".to_string(),
+        format!("{}/media", get_web_dist_path()),
+    ] {
+        if matches!(path, Err((StatusCode::NOT_FOUND, _))) {
+            path = canonical_static_path(&fallback, &rel_path).await;
         }
-        result => result,
     }
-    .map_err(hide_symlink_escape)?;
+    let path = path.map_err(hide_symlink_escape)?;
     serve_file(&path, request, "public, max-age=86400").await
 }
 

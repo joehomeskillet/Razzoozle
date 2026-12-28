@@ -22,6 +22,18 @@
   src/features/game/achievements/iconRegistry.ts for achievement badges.
 - Full license text: https://www.apache.org/licenses/LICENSE-2.0
 
+## Natural Earth
+
+- Source: https://www.naturalearthdata.com/, version 5.1.2, countries and land
+  boundaries at 1:50m
+  (https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson)
+- License: Public Domain
+- Used: bundled image asset /media/europe-natural-earth.webp, the blank map of
+  Europe in the quiz template `config/templates/tpl-geografie-pinpoint.json`
+- Modifications: projected, cropped, recolored and drawn without labels or
+  disputed boundaries by `scripts/build-europe-map.py`
+- License text: https://www.naturalearthdata.com/about/terms-of-use/
+
 ## Flower Battle Sound Effects
 
 ### Fertilizer Granule SFX
