@@ -156,13 +156,11 @@ To stop the stack without removing data:
 docker compose stop
 ```
 
-To remove everything (containers, networks, **and data volumes**):
+To reset the instance, remove containers, networks **and data volumes**. This deletes the database (all quizzes, accounts, classes and results) and all files of the Compose project in the current folder. `docker compose config --volumes` lists the two volumes, and `docker compose ls` shows the project name. [Back up](migrations.md#backup-before-migration) first.
 
 ```bash
 docker compose down -v
 ```
-
-> **Warning:** `docker compose down -v` deletes the `dck09_config` and `dck09_pgdata` volumes. Only use this when resetting the instance.
 
 To remove only containers (keeping volumes):
 
@@ -245,25 +243,20 @@ The database is **never** exposed to the host network.
 
 ### Ownership of mounted folders
 
-The server writes to `/config` as UID `10001`, GID `999`. A new named volume takes this ownership from the image. A host folder mounted at `/config` (bind mount or `docker run -v`) keeps its own ownership, so make it writable for that user before the start, for example with `sudo chown -R 10001:999 /path/to/config`. Files restored into the volume need the same owner.
+The server runs as UID `10001`, GID `999` and needs to read `/config` and to write files and create folders in it. A new named volume takes this ownership from the image. A host folder (bind mount or `docker run -v`) keeps its own permissions, so check them before the start. To change the owner, name only the dedicated data folder, for example `sudo chown -R 10001:999 /path/to/razzoozle-config`. With user namespace remapping use the mapped host IDs. PostgreSQL manages its own volume.
 
 ## Liveness and readiness
 
 | Endpoint | Answers | HTTP 503 when | Use for |
 |----------|---------|---------------|---------|
 | `/livez` | the process serves HTTP | never for database problems | container `HEALTHCHECK` and restarts |
-| `/readyz` | database reachable and migration ledger valid | database down, migrations pending, or the ledger names a version this server does not embed | releasing a new version and routing traffic |
+| `/readyz` | database reachable and migrations accepted | database down, or the [ledger check](migrations.md#ledger-semantics) fails | releasing a new version and routing traffic |
 
 Without a configured database `/readyz` also returns HTTP 200, therefore require `"db":"connected"` as well.
 
 ## Updating and going back
 
-1. Wait until no game is running.
-2. Keep the current image under its own tag, for example `docker tag razzoozle-app:dck09-hardened razzoozle-app:previous`.
-3. [Back up the database](migrations.md#backup-before-migration) and the `config` volume.
-4. Build and start the new version, then require `/readyz` as above.
-
-To go back, set `RAZZOOZLE_IMAGE` to the previous tag and run `docker compose up -d --no-build`. That only works while the new version added no migration: an older server answers `/readyz` with HTTP 503 as soon as the ledger names a migration it does not embed. In that case restore the [backup](migrations.md#2-restore-from-backup), or follow the documented [way back from Release 9 to 8.x](migrations.md#from-release-9-back-to-8x). An older server also ignores a recovery snapshot written in a newer format, so running games are not restored by it.
+Follow [Updating and Going Back](migrations.md#updating-and-going-back): record the running image, back up, update, and the way back if something fails.
 
 ## Security Notes
 
@@ -294,6 +287,8 @@ To go back, set `RAZZOOZLE_IMAGE` to the previous tag and run `docker compose up
    bash scripts/container-gate.sh
    trivy image razzoozle-app:<run-tag>
    ```
+
+The same tool writes an SBOM of an image: `trivy image --format cyclonedx --output sbom.json <image>`.
 
 ## Development vs. Production
 

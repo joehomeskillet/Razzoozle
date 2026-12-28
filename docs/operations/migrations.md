@@ -117,17 +117,37 @@ The readiness probe compares the ledger with the versions and checksums embedded
 
 ### Docker Compose
 
-[docker-compose.yaml](../../docker-compose.yaml) publishes no PostgreSQL port, and its role and database are both `razzoozle`. Run the backup inside the `db` service, from the repository root. Start only `db`: a plain `docker compose up` also runs `migrate`.
+[docker-compose.yaml](../../docker-compose.yaml) publishes no PostgreSQL port. The server and the migrator get their database URL separately: `app` from `.secrets/database_url`, `migrate` from `.env` (or `RAZZOOZLE_MIGRATE_ENV_FILE`). Print the host and database name of both, without the password:
+
+```bash
+sed 's#.*@##' .secrets/database_url
+grep '^DATABASE_URL=' .env | sed 's#.*@##'
+```
+
+Both lines must name the same database. The commands below fit the bundled `db` service. Set `db` to the printed database name (`razzoozle` unless you changed it, for example after a restore). For a database on another server, use the [standalone commands](#standalone) with that URL.
+
+Run the commands from the repository root. Start only `db`: a plain `docker compose up` also runs `migrate`.
 
 ```bash
 docker compose stop app
 docker compose up -d --wait db
 
-dump="razzoozle_$(date +%Y%m%d_%H%M%S).dump"
-docker compose exec -T db pg_dump -U razzoozle -d razzoozle -Fc > "$dump" \
+db=razzoozle
+dump="${db}_$(date +%Y%m%d_%H%M%S).dump"
+docker compose exec -T db pg_dump -U razzoozle -d "$db" -Fc > "$dump" \
   && docker compose exec -T db pg_restore -f /dev/null < "$dump" \
   && echo "Backup verified: $dump" \
   || { echo "Backup failed, do not migrate"; false; }
+docker compose exec -T db psql -U razzoozle -d "$db" \
+  -c "SELECT version, success FROM _sqlx_migrations ORDER BY version;"
+```
+
+The last command shows the migration ledger. If it is missing or has gaps on a database with data, follow the [baseline steps](#pre-sqlx-baseline-initialization-for-existing-databases) first.
+
+The `config` volume (files, media, game snapshots) is not part of the dump. Copy it while `app` is stopped:
+
+```bash
+docker compose cp app:/config "config_$(date +%Y%m%d_%H%M%S)"
 ```
 
 ### Standalone
@@ -172,16 +192,16 @@ The standalone `razzoozle-server migrate` command reads `DATABASE_URL` from its 
 
 ### Verification
 
-After migrations complete, verify the ledger table:
+Require `/readyz` to answer 200 with `"db":"connected"`. With an existing ledger it checks versions, success flags and checksums. A database without a ledger is also ready if it passes the [legacy baseline check](#empty-database-vs-pre-sqlx).
+
+To list the applied migrations (with Compose: `docker compose exec -T db psql -U razzoozle -d razzoozle -c "…"`):
 
 ```bash
-# Connect to the database and count successful migrations, as /readyz does
-psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true;"
-# Expected output: 30
-
-# View all applied migrations with timestamps
-psql $DATABASE_URL -c "SELECT installed_on, version, description, success FROM _sqlx_migrations ORDER BY installed_on;"
+psql "${DATABASE_URL:?DATABASE_URL is not set}" \
+  -c "SELECT installed_on, version, description, success FROM _sqlx_migrations ORDER BY installed_on;"
 ```
+
+A current database has 30 successful entries. The count alone does not verify the checksums.
 
 ### Idempotency
 
@@ -234,6 +254,8 @@ docker compose exec -T db psql -U razzoozle -d razzoozle_recovery \
   -c "SELECT version, success FROM _sqlx_migrations ORDER BY version;"
 ```
 
+The restore writes into the new database and deletes nothing; everything written after the backup is missing from it. When you go back to the previous release, do not run the steps below: start the previous image as described in [Going back](#going-back).
+
 ### 3. Investigate Root Cause
 
 Before retrying:
@@ -259,26 +281,74 @@ If the error persists, **contact the maintainers** with:
 
 ---
 
-## Rollback (Recovery to Prior State)
+## Updating and Going Back
 
-SQLx migrations are **forward-only** — there are no "down" migrations to undo individual migration steps.
+### Update (Docker Compose)
+
+Do not let Watchtower or a similar tool replace these containers. An update needs a backup and a ledger check first.
+
+1. Wait until no game is running.
+2. Keep the running image and note its revision. For an image from a registry, note its manifest digest too.
+
+   ```bash
+   old=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q app)")
+   docker tag "$old" razzoozle-app:previous
+   echo "$old"
+   docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$old"
+   git rev-parse HEAD
+   ```
+
+3. [Back up](#backup-before-migration) the database and the `config` volume, and check the ledger.
+4. Remove a `RAZZOOZLE_IMAGE` line from an earlier rollback in `.env`. Check out the new release, build it once and start it. `migrate` and `app` use the same image.
+
+   ```bash
+   git fetch --tags
+   git checkout <release-tag>
+   RAZZOOZLE_BUILD_SHA=$(git rev-parse HEAD) docker compose build app
+   docker compose up -d --no-build
+   ```
+
+5. Require `/readyz` with `"db":"connected"` and the new revision as `build_sha`, then play a live game.
+
+### Going back
+
+SQLx migrations are **forward-only**. An older server answers `/readyz` with HTTP 503 when the ledger names a migration it does not embed. It also ignores a game snapshot written in a newer format, so running games are not restored.
+
+- **No new migration** (the ledger ends at a version that exists in `db/migrations/` of the old release): start the previous image, as below.
+- **New migration**: [restore the backup](#2-restore-from-backup), which loses everything written after it, then start the previous image. Release 9 has a second way back to 8.x, see below.
+
+```bash
+git checkout <previous-release-tag>
+echo "RAZZOOZLE_IMAGE=razzoozle-app:previous" >> .env
+docker compose up -d --no-build --no-deps app
+```
+
+The line in `.env` keeps a later `docker compose up` from starting the newer migrator again. `--no-deps` starts only the server, so `db` must already run. Require `/readyz` with `"db":"connected"` and the previous revision, then play a live game.
 
 ### From Release 9 Back to 8.x
 
-Release 8.x is not ready while the ledger names migration 030. `db/rollback/030_down.sql` removes it and **deletes all assignments with their attempts**. Free solo results, classes, students and quizzes stay.
+Release 8.x is not ready while the ledger names migration 030. `db/rollback/030_down.sql` removes it.
 
-1. Back up the database and download the CSV files of assignments that are still needed.
-2. Stop Release 9.
-3. Run `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/rollback/030_down.sql`.
-4. Start the 8.x image and check that `/readyz` answers 200.
+- **Target:** the database you name in the command below. Confirm it as in [Backup Before Migration](#backup-before-migration).
+- **Effect:** deletes **all assignments** with all attempts and child sign-ins. Free solo results, classes, students and quizzes stay.
+- **Save first:** the database backup. The CSV download in the manager contains only the best attempt of each child, so download it before stopping Release 9, and keep the backup for the other attempts.
+
+Stop the server (`docker compose stop app`), then run the script. With Compose:
+
+```bash
+db=razzoozle
+docker compose exec -T db psql -U razzoozle -d "$db" -v ON_ERROR_STOP=1 < db/rollback/030_down.sql
+```
+
+Standalone:
+
+```bash
+psql "${DATABASE_URL:?DATABASE_URL is not set}" -v ON_ERROR_STOP=1 -f db/rollback/030_down.sql
+```
+
+Take the script from the Release 9 checkout. Then start the 8.x image as described in [Going back](#going-back). Never start the Release 9 `migrate` afterwards: it applies 030 again.
 
 Rehearsed on 26 December 2026 with a copy of the test data: the schema matches the one before migration 030, and Release 8.3 passes its game and editor tests on it.
-
-### To Rollback to a Previous Database State
-
-Follow [Restore from Backup](#2-restore-from-backup) to recover the schema and ledger together. Verify the restored ledger against the already-applied versions before reapplying pending migrations.
-
-**Critical**: Always create backups BEFORE any production migration. This is your only rollback option.
 
 ---
 

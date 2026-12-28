@@ -8,7 +8,8 @@ This guide covers setting up Razzoozle for local development and running the ver
 - **pnpm** — Version 11.5.1 (specified in `package.json`)
 - **Node.js** — Version 22.13 or later (required by pnpm 11.5.1; the Docker build uses 25)
 - **PostgreSQL** — Version 16 (Compose and `rust/gate.sh` use `postgres:16.4-alpine`)
-- **Docker** — Optional (for containerized deployment)
+- **mold** — linker required for Rust builds on x86-64 Linux when run inside `rust/`, as `rust/gate.sh` does (`rust/.cargo/config.toml`)
+- **Docker** — Optional (for containerized deployment and for the database in `rust/gate.sh`)
 
 ## Clone and Install
 

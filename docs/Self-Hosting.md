@@ -43,7 +43,7 @@ Set `DATABASE_URL` for the standalone process. Complete the migration checks bel
 ## Migrations
 Before running `razzoozle-server migrate` against an existing database, back it up and [verify the applied versions against `_sqlx_migrations`](operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases) even if the ledger already exists. A missing entry for migration 014 can restore a removed class membership. [docker-compose.yaml](../docker-compose.yaml) runs the embedded migrator before starting `app`.
 
-For updates, the way back to the previous version, ownership of mounted folders and the difference between `/livez` and `/readyz`, see [Updating and going back](operations/self-hosting.md#updating-and-going-back).
+For updates, the way back, mounted folders, `/livez` and `/readyz`, see [Updating and going back](operations/migrations.md#updating-and-going-back) and [ownership and health endpoints](operations/self-hosting.md#ownership-of-mounted-folders).
 
 ## Backup and restart recovery
 

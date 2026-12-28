@@ -9,7 +9,7 @@ This directory contains all database schema migrations for Razzoozle's shared Po
 - **DBMS**: PostgreSQL 16 (alpine container)
 - **Migrations**: 30 SQL files (`001`–`030`) in `db/migrations/`, applied by explicit `razzoozle-server migrate` command
 - **Ledger**: `_sqlx_migrations` table tracks applied migrations (automatically created by SQLx)
-- **Connection Pool**: 25 connections per Rust backend, 5s acquire timeout
+- **Connection Pool**: At most 25 per Rust backend. A request waits up to 3 s for a connection, a start up to 30 s for the database
 - **Connection String**: Set via `DATABASE_URL` environment variable
 
 ## Environment Variables
@@ -102,13 +102,13 @@ Databases migrated by the old Bash script have no `_sqlx_migrations` table. The 
 - **classes**: Class groups with teacher ownership
 
 ### Media & Plugins
-- **media_assets**: Metadata for images, audio, video files (files stored on disk)
-- **installed_plugins**: Installed plugin manifests and configuration
+- **media_assets**: Images, audio and video: metadata and, for uploads stored in the database, the file bytes (`data`)
+- **installed_plugins**: Plugin manifests, configuration and the plugin files (`files`)
 
 ## Constraints & Defaults
 
 ### Foreign Keys & Cascades
-- `solo_results` → `quizzes` (ON DELETE CASCADE): Solo results orphaned if quiz deleted
+- `solo_results` → `quizzes` (ON DELETE CASCADE): Solo results are deleted with their quiz
 - `assignments` → `quizzes` (ON DELETE RESTRICT): A quiz with assignments cannot be deleted
 - `theme_revisions` → `themes` (ON DELETE CASCADE): Revisions removed if theme deleted
 - `game_results` → `quizzes` (ON DELETE SET NULL): Game results preserved if quiz deleted
@@ -162,8 +162,10 @@ psql "$DATABASE_URL" -c "SELECT * FROM _sqlx_migrations;"
 ### Connection refused
 Verify the Postgres container is running and accessible:
 ```bash
-# Test connection directly
-psql postgresql://razzoozle:<PASSWORD>@localhost:5432/razzoozle -c "SELECT 1;"
+# Standalone
+psql "$DATABASE_URL" -c "SELECT 1;"
+# Docker Compose (the database port is not published)
+docker compose exec -T db psql -U razzoozle -d razzoozle -c "SELECT 1;"
 ```
 
 ### "Migration table does not exist" warning
@@ -180,6 +182,6 @@ When adding a new migration:
 ## Notes
 
 - **Single source of truth**: All game state, quiz definitions, results, and user data centralize in Postgres. The embedded migrator ensures schema consistency across all deployments.
-- **Archived quizzes**: Use soft-delete pattern (`archived=true`). Hard deletion removes all dependent results via CASCADE.
-- **Media files**: Database stores metadata only; actual files live on disk under `media/` in `CONFIG_PATH` (`/config/media` in the container). Orphan detection job should periodically scan for untracked files.
+- **Archived quizzes**: Use soft-delete pattern (`archived=true`). Deleting a quiz deletes its solo results. Live results and submissions stay with `quiz_id = NULL`. A quiz with assignments cannot be deleted.
+- **Media files**: PostgreSQL can hold media bytes and plugin files. On startup the server restores stored media under `media/` in `CONFIG_PATH`. The volume also holds file-only content and game snapshots, so back up both.
 - **No automatic startup migrations**: The server does not run migrations automatically. Explicitly invoke `razzoozle-server migrate` during deployment or initialization.

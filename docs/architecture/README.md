@@ -4,7 +4,7 @@
 
 Razzoozle is a single-process, Rust-based backend serving a React SPA frontend. The server handles both HTTP REST endpoints and Socket.IO multiplayer game events, with PostgreSQL for persistent storage and in-memory state for active games.
 
-**Key fact:** This is NOT a Node.js backend. The server is a single compiled Rust binary (`razzoozle-server`, built from `rust/server/src/main.rs`), deployed in Docker and running on port 3020. The old Node-based socket package (`packages/socket`) no longer exists as of 2026 — all game server logic has been ported to Rust.
+**Key fact:** This is NOT a Node.js backend. The server is a single compiled Rust binary (`razzoozle-server`, built from `rust/server/src/main.rs`), deployed in Docker and running on port 3020. The Rust server is the only backend; the Socket.IO handlers live in `rust/server/src/socket/`.
 
 ---
 
@@ -177,12 +177,12 @@ rust/
 **Example:** Player submits answer
 ```
 Client                          Server
-socket.emit('player:selectedAnswer', {answerId})
+socket.emit('player:selectedAnswer', …)
                                 │
                                 └─► socket/player/answer.rs
                                     - validate phase
                                     - call engine.evaluate_answer()
-                                    - emit 'game:playerAnswer'
+                                    - emit 'game:playerAnswer' (answer count)
                                 ◄───
 emit 'game:playerAnswer' received
 ```
@@ -197,7 +197,7 @@ emit 'game:playerAnswer' received
 - `POST /api/quizz/:id/solo-score` — solo: finalize score (server recomputes)
 - `POST /api/login` — manager: authenticate with username + password
 - `GET /api/assignment/:id` — fetch assignment details
-- `POST /api/assignment/:id/login` — sign a child in with name and emoji PIN (rate-limited)
+- `POST /api/assignment/:id/login` — sign a child in with `studentId` (the chosen name) and `pin` (rate-limited)
 
 ### Type Contracts
 
@@ -258,14 +258,6 @@ emit 'game:playerAnswer' received
 
 ---
 
-## Historical Note: No Node Socket Package
-
-**packages/socket was removed.** In early versions, a Node.js backend (`packages/socket`) existed to handle Socket.IO. As of mid-2026, all socket logic has been ported to Rust (`rust/server/src/socket/`). The old packages/socket directory no longer exists.
-
-If you find references to `packages/socket` in old docs or comments, they refer to archived code. The current source of truth for socket handlers is `rust/server/src/socket/`.
-
----
-
 ## Key Boundaries & Ownership
 
 ### Server Ownership (Authoritative)
@@ -273,7 +265,7 @@ If you find references to `packages/socket` in old docs or comments, they refer 
 - **GamePhase transitions:** Server enforces all phase guards (only valid state transitions allowed)
 - **Scoring:** Both multiplayer reveal and solo check-answer call the same `razzoozle_engine::eval::evaluate_answer()`; solo's final score is recomputed server-side
 - **Player identity:** player_token is minted once per join, stored securely (#[serde(skip)] prevents wire leak)
-- **Game ownership:** is_game_host() checks hostToken, owner_user_id, or admin role (`main.rs`)
+- **Game ownership:** `is_game_host()` in `main.rs`: a supplied `hostToken` must match. Without one, the admin role, the owning account or, for old games without an owner, the stored client ID decide
 - **Manager credentials:** Passwords hashed with argon2; session tokens hashed with SHA-256
 
 ### Client Ownership (Local State)
@@ -310,16 +302,16 @@ New database schema changes go in `db/migrations/NNN_description.sql`. Migration
 ### Observability
 
 - **Logs:** Structured logs via tracing; live log ring accessible at `GET /api/v1/observability/logs/server`
-- **Metrics:** `GET /api/v1/observability/metrics` (Prometheus format)
+- **Metrics:** `GET /metrics` (Prometheus format, needs `DEV_API_KEY`)
 - **Health:** `GET /health` → 200 OK
 
 ---
 
 ## Gotchas & Anti-Patterns
 
-1. **No packages/socket.** If a build or deploy script references `packages/socket`, it's stale. Socket logic is in `rust/server/src/socket/`.
+1. **One backend.** Socket.IO handlers live in `rust/server/src/socket/`.
 2. **Untyped event payloads.** Some socket events (class/label/user events) parse payloads via ad-hoc `serde_json::Value` instead of typed protocol structs. This is a known gap.
-3. **Solo identity.** Solo play takes a free-text name with no identity binding to a student record. Class-mode identity is unfinished.
+3. **Solo and class assignments are separate.** Free solo play takes a free-text name. A class assignment signs the child in as a student record with the emoji PIN.
 4. **Protocol bindings stale.** `rust/protocol/bindings/` is auto-generated but not imported by web. Web uses hand-synced zod types instead. Keep both in sync if you modify protocol types.
 5. **DB snapshots & clustering.** In-memory game state is saved to disk every 5s. Multi-instance deployments would need a shared snapshot store (not yet implemented).
 

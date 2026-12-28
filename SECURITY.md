@@ -27,12 +27,9 @@ When reporting a vulnerability, please provide:
 
 ## Supported Versions
 
-Razzoozle follows semantic versioning. Security fixes are typically released for:
+Security fixes are prioritized for the current release listed in [CHANGELOG.md](CHANGELOG.md). Backports are decided case by case.
 
-- **Latest major version (3.x):** All minor and patch releases receive timely security updates.
-- **Prior major versions (2.x, 1.x):** Limited support; critical issues may be backported at maintainer discretion.
-
-We recommend upgrading to the latest version promptly. See [CHANGELOG.md](CHANGELOG.md) for release notes and [Self-Hosting.md](docs/Self-Hosting.md) for upgrade instructions.
+We recommend upgrading to the latest release promptly. See [CHANGELOG.md](CHANGELOG.md) for release notes and [Self-Hosting.md](docs/Self-Hosting.md) for upgrade instructions.
 
 ## Security Process
 

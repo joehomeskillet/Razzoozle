@@ -1,8 +1,8 @@
 # 🦀 Razzoozle in Rust
 
 The Razzoozle game server: an `axum` + `socketioxide` server that speaks socket.io with
-the React frontend in `packages/web` and serves its built files. It is the only backend.
-The earlier Node.js server (`packages/socket`) has been removed.
+the React frontend in `packages/web` and serves its built files. It is the only backend; the socket.io
+handlers live in `server/src/socket/`.
 
 In the container it listens on `3020` (`PORT`). See [Self-Hosting](../docs/operations/self-hosting.md)
 for deployment, [configuration](../docs/operations/configuration.md) for the environment and
