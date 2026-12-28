@@ -14,14 +14,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Three visual live modes (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`) alongside classic play. The all-types fixture now covers 17 question types, and all six locales include the `experience_hud` namespace.
 
+### Migration
+
+- Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
+
+## [Release 9.3] — 2026-12-28
+
+### Added
+
+- The map template is back with its own map of Europe and six places to find.
+- The server brings the quiz templates along and places them at startup. Edited templates stay as they are, and deleted ones stay away.
+- "Import" for quizzes first explains the format and offers a sample file. An unreadable file keeps the dialog open for another choice.
+
+### Changed
+
+- At the end of a flower battle the highest flower wins. Quiz points decide between teams on the same stage, and teams that are equal in both win together. The game still runs to the last question.
+- In auto mode the host sees in every view when the game continues by itself, also after the reveal and in the game worlds. The time comes from the server and stops during a pause.
+- Joining loads about nine KiB less.
+
 ### Fixed
 
+- Small projectors show long questions with up to twelve lines and all answers. The podium and the ranking say how many names are missing.
+- A child who joins during a question sees the current number of players. A late reply to a replaced game PIN no longer opens the old room.
+- In very low windows a child never confirms a slider value it cannot see.
+- When a child continues on another device, its card stays in place in the lobby.
+- Importing children again after a lost connection creates none twice, also after a server restart.
+- Unsaved logo drafts no longer pile up in the media storage. Older, incomplete designs work in games.
 - `migrate` reads `DATABASE_URL_FILE` like the server, and `AI_KEY_ENCRYPTION_KEY_FILE` takes effect. With Docker Compose, users can store their own AI keys now, and one secret holds the database URL for both services. Setting a variable together with its `_FILE` variant is refused.
 
 ### Migration
 
-- Migration `031` stores which children an import has already created, so that a repeated request creates none twice, also after a restart. The way back to 9.2 or 9.1 is `db/rollback/031_down.sql`, to 8.x also `030_down.sql`. Both scripts refuse a ledger that does not end with their own migration.
-- Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
+- Migration `031` stores which children an import has already created. The way back to 9.2 or 9.1 is `db/rollback/031_down.sql`, to 8.x also `030_down.sql`. Both scripts refuse a ledger that does not end with their own migration. The guides for backup, update and return were [rehearsed on a disposable installation](docs/releases/rollback-rehearsal-9.3.md).
 
 ## [Release 9.2] — 2026-12-27
 
