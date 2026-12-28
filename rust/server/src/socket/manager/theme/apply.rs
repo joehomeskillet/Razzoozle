@@ -1,14 +1,12 @@
 use super::super::super::HandlerCtx;
 use super::super::config_helper;
-use super::validate_theme;
+use super::{validate_theme, LogoDrafts, THEME_SAVE_LOCK};
 use crate::db;
 use chrono::Utc;
 use razzoozle_protocol::constants;
 use socketioxide::extract::{Data, SocketRef};
 use std::fs;
 use std::path::Path;
-
-pub(super) static THEME_SAVE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Load current theme from disk for revision snapshot
 pub(super) fn load_current_theme() -> Option<serde_json::Value> {
@@ -69,9 +67,18 @@ pub async fn apply_theme(
     payload: &serde_json::Value,
     ctx: &HandlerCtx,
 ) -> Result<serde_json::Value, String> {
+    let drafts = THEME_SAVE_LOCK.lock().await;
+    save_theme(payload, ctx, &drafts).await
+}
+
+async fn save_theme(
+    payload: &serde_json::Value,
+    ctx: &HandlerCtx,
+    drafts: &LogoDrafts,
+) -> Result<serde_json::Value, String> {
     // Validate theme payload structure and field types
     validate_theme(payload)?;
-    let _save = THEME_SAVE_LOCK.lock().await;
+    super::validate_saved_logo(payload)?;
 
     // Clamp the skeleton enable-flags to on-disk file presence (see above): the
     // clamped copy is what we persist, broadcast, and return.
@@ -116,7 +123,17 @@ pub async fn apply_theme(
         eprintln!("apply_theme — DB mirror failed (non-fatal): {}", e);
     } else if let (Some(pool), Some(oldest)) = (&ctx.db_pool, revisions.pop()) {
         // The revision limit can retire the oldest snapshot only after a successful save.
-        match db::delete_unreferenced_backgrounds(pool, &oldest["theme"]).await {
+        let mut retired = oldest["theme"].clone();
+        if let Some(logo) = retired["logo"].as_str() {
+            if drafts
+                .get(logo)
+                .is_some_and(|draft| draft.strong_count() > 0)
+                || super::game_may_use_background(logo)
+            {
+                retired["logo"] = serde_json::Value::Null;
+            }
+        }
+        match db::delete_unreferenced_backgrounds(pool, &retired).await {
             Ok(files) => {
                 for name in files {
                     let _ = fs::remove_file(Path::new("config/media/backgrounds").join(name));
@@ -137,6 +154,7 @@ pub(super) fn register_set_theme(socket: &SocketRef, ctx: HandlerCtx) {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
+                let drafts = THEME_SAVE_LOCK.lock().await;
                 let _user = match ctx.require_admin().await {
                     Some(user) => user,
                     None => {
@@ -145,7 +163,9 @@ pub(super) fn register_set_theme(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                match apply_theme(&payload, &ctx).await {
+                let result = save_theme(&payload, &ctx, &drafts).await;
+                drop(drafts);
+                match result {
                     Ok(theme) => {
                         socket
                             .emit(constants::manager::SET_THEME_SUCCESS, &theme)

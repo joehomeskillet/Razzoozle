@@ -20,8 +20,13 @@ use super::public;
 use serde_json::Value;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::path::Path;
+use std::sync::{Arc, LazyLock, Mutex, Weak};
 use tokio::sync::OnceCell;
+
+type LogoDrafts = HashMap<String, Weak<str>>;
+pub(super) static THEME_SAVE_LOCK: LazyLock<tokio::sync::Mutex<LogoDrafts>> =
+    LazyLock::new(|| tokio::sync::Mutex::new(LogoDrafts::new()));
 
 #[derive(Debug)]
 pub(crate) enum ThemeError {
@@ -94,6 +99,36 @@ fn theme_uses_background(theme: &Value, url: &str) -> bool {
         Value::Array(values) => values.iter().any(|value| theme_uses_background(value, url)),
         _ => false,
     }
+}
+
+// A save can arrive after its draft was superseded. Reject only missing files
+// with the server's upload name, keeping legacy and built-in logo URLs valid.
+pub(super) fn validate_saved_logo(theme: &Value) -> Result<(), String> {
+    let config = crate::http::get_config_path();
+    validate_logo_file(theme, &[Path::new(&config), Path::new("config")])
+}
+
+fn validate_logo_file(theme: &Value, config_dirs: &[&Path]) -> Result<(), String> {
+    let Some(filename) = theme["logo"]
+        .as_str()
+        .and_then(|url| url.strip_prefix("/media/backgrounds/"))
+        .filter(|name| {
+            name.strip_prefix("logo-")
+                .and_then(|name| name.rsplit_once('.'))
+                .is_some_and(|(id, ext)| {
+                    matches!(ext, "png" | "jpg" | "webp") && uuid::Uuid::parse_str(id).is_ok()
+                })
+        })
+    else {
+        return Ok(());
+    };
+    if config_dirs
+        .iter()
+        .any(|dir| dir.join("media/backgrounds").join(filename).is_file())
+    {
+        return Ok(());
+    }
+    Err("errors:theme.invalidLogo".to_string())
 }
 
 async fn game_theme(ctx: &HandlerCtx, id: String) -> Result<Value, ThemeError> {

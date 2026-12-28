@@ -67,9 +67,15 @@ it("aborts a stalled solo request after five seconds and retries once a second l
 
 it("cancels the pending retry when leaving after a 503", async () => {
   vi.useFakeTimers()
-  fetchWithAuth.mockResolvedValue({ status: 503 })
+  let respond!: (response: { status: number }) => void
+  fetchWithAuth.mockImplementation(() => new Promise((resolve) => { respond = resolve }))
   await mountHook(() => usePlayTheme("/quizz/old/solo"))
+  await act(async () => respond({ status: 503 }))
+  await act(() => vi.advanceTimersByTimeAsync(999))
+  expect(vi.getTimerCount()).toBe(1)
+  expect(fetchWithAuth).toHaveBeenCalledTimes(1)
   await unmount()
+  expect(vi.getTimerCount()).toBe(0)
   await act(() => vi.advanceTimersByTimeAsync(6000))
   expect(fetchWithAuth).toHaveBeenCalledTimes(1)
 })

@@ -1,6 +1,6 @@
 use super::super::super::HandlerCtx;
-use super::apply::{load_current_theme, THEME_SAVE_LOCK};
-use super::decode_base64;
+use super::apply::load_current_theme;
+use super::{decode_base64, LogoDrafts, THEME_SAVE_LOCK};
 use crate::db;
 use crate::media_ai::MEDIA_UPLOAD_MAX_BYTES;
 use chrono::Utc;
@@ -151,10 +151,14 @@ async fn replace_logo_draft(
     db_pool: &Option<PgPool>,
     backgrounds_dir: &Path,
     published_path: &Path,
-    draft: &mut Option<String>,
+    draft: &mut Option<Arc<str>>,
+    drafts: &mut LogoDrafts,
 ) {
-    if let (Some(previous), Some(pool)) = (draft.replace(url), db_pool) {
-        let _save = THEME_SAVE_LOCK.lock().await;
+    let current: Arc<str> = Arc::from(url);
+    let previous = draft.replace(current.clone());
+    drafts.retain(|_, draft| draft.strong_count() > 0);
+    drafts.insert(current.to_string(), Arc::downgrade(&current));
+    if let (Some(previous), Some(pool)) = (previous, db_pool) {
         let in_published_theme = match fs::read_to_string(published_path) {
             Ok(theme) => serde_json::from_str::<serde_json::Value>(&theme).map_or(true, |theme| {
                 !theme.is_object() || super::theme_uses_background(&theme, &previous)
@@ -164,7 +168,7 @@ async fn replace_logo_draft(
         if !in_published_theme && !super::game_may_use_background(&previous) {
             match db::delete_unreferenced_backgrounds(
                 pool,
-                &serde_json::json!({ "logo": previous }),
+                &serde_json::json!({ "logo": previous.as_ref() }),
             )
             .await
             {
@@ -331,6 +335,11 @@ pub(super) fn register_upload_background(socket: &SocketRef, ctx: HandlerCtx) {
             let logo_draft = logo_draft.clone();
 
             tokio::spawn(async move {
+                let mut drafts = if payload["slot"] == "logo" {
+                    Some(THEME_SAVE_LOCK.lock().await)
+                } else {
+                    None
+                };
                 let user = match ctx.require_admin().await {
                     Some(user) => user,
                     None => {
@@ -359,11 +368,6 @@ pub(super) fn register_upload_background(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 let backgrounds_dir = Path::new("config/media/backgrounds");
-                let draft = if slot == "logo" {
-                    Some(logo_draft.lock().await)
-                } else {
-                    None
-                };
                 match save_background_image(
                     &slot,
                     &data_url,
@@ -378,13 +382,15 @@ pub(super) fn register_upload_background(socket: &SocketRef, ctx: HandlerCtx) {
                             constants::manager::BACKGROUND_UPLOADED,
                             &serde_json::json!({ "slot": slot, "path": path }),
                         );
-                        if let Some(mut draft) = draft.filter(|_| reply.is_ok()) {
+                        if let Some(drafts) = drafts.as_mut().filter(|_| reply.is_ok()) {
+                            let mut draft = logo_draft.lock().await;
                             replace_logo_draft(
                                 path,
                                 &ctx.db_pool,
                                 backgrounds_dir,
                                 Path::new("config/theme/theme.json"),
                                 &mut draft,
+                                drafts,
                             )
                             .await;
                         }
@@ -458,6 +464,7 @@ pub(super) fn register_upload_sound(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
+                let _save = THEME_SAVE_LOCK.lock().await;
                 let current_theme = match load_current_theme() {
                     Some(theme) => theme,
                     None => super::public::get_default_theme(),
@@ -577,27 +584,21 @@ mod tests {
         .await
         .unwrap();
         let pool = Some(pool);
-        let dir = tempfile::tempdir().unwrap();
-        let published = dir.path().join("theme.json");
+        let config = tempfile::tempdir().unwrap();
+        let dir = config.path().join("media/backgrounds");
+        let published = config.path().join("theme.json");
         let mut draft = None;
-        let upload = async |draft: &mut Option<String>| {
-            let url = save_background_image(
-                "logo",
-                "data:image/png;base64,QQ==",
-                &pool,
-                None,
-                dir.path(),
-            )
-            .await
-            .unwrap();
-            replace_logo_draft(url.clone(), &pool, dir.path(), &published, draft).await;
+        let mut drafts = THEME_SAVE_LOCK.lock().await;
+        let upload = async |draft: &mut Option<Arc<str>>, drafts: &mut LogoDrafts| {
+            let url =
+                save_background_image("logo", "data:image/png;base64,QQ==", &pool, None, &dir)
+                    .await
+                    .unwrap();
+            replace_logo_draft(url.clone(), &pool, &dir, &published, draft, drafts).await;
             url
         };
-        let file = |url: &str| {
-            dir.path()
-                .join(url.trim_start_matches("/media/backgrounds/"))
-        };
-        let saved = upload(&mut draft).await;
+        let file = |url: &str| dir.join(url.trim_start_matches("/media/backgrounds/"));
+        let saved = upload(&mut draft, &mut drafts).await;
         let saved_theme = serde_json::json!({ "logo": saved });
         sqlx::query("INSERT INTO themes (id, name, theme) VALUES ('quiz-design', 'Design', $1)")
             .bind(&saved_theme)
@@ -605,13 +606,13 @@ mod tests {
             .await
             .unwrap();
 
-        let disk_only = upload(&mut draft).await;
+        let disk_only = upload(&mut draft, &mut drafts).await;
         fs::write(
             &published,
             serde_json::json!({ "logo": disk_only }).to_string(),
         )
         .unwrap();
-        let revision_logo = upload(&mut draft).await;
+        let revision_logo = upload(&mut draft, &mut drafts).await;
         db::insert_theme_revision(
             &pool,
             &serde_json::json!({"id": "saved-revision", "theme": {"logo": revision_logo}}),
@@ -619,13 +620,22 @@ mod tests {
         )
         .await
         .unwrap();
-        let old = upload(&mut draft).await;
-        let current = upload(&mut draft).await;
+        let old = upload(&mut draft, &mut drafts).await;
+        let current = upload(&mut draft, &mut drafts).await;
 
         for kept in [&current, &saved, &disk_only, &revision_logo] {
             assert!(file(kept).exists(), "{kept}");
+            assert!(super::super::validate_logo_file(
+                &serde_json::json!({ "logo": kept }),
+                &[config.path()]
+            )
+            .is_ok());
         }
         assert!(!file(&old).exists());
+        assert_eq!(
+            super::super::validate_logo_file(&serde_json::json!({ "logo": old }), &[config.path()]),
+            Err("errors:theme.invalidLogo".to_string())
+        );
         let urls: std::collections::HashSet<_> = db::get_media_for_hydrate(&pool)
             .await
             .into_iter()
