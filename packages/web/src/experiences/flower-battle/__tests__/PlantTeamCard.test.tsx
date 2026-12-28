@@ -49,6 +49,17 @@ const makeTeam = (
 })
 
 describe("PlantTeamCard", () => {
+  it("uses the game's threshold on presenter cards and hides the row when disabled", () => {
+    const team = { ...makeTeam("red", 3, 2), sunPointsTarget: 5 }
+    const enabled = renderToStaticMarkup(<PlantTeamCard {...plantTeamCardPropsFromTeam(team, 0)} />)
+    expect(enabled).toContain(">40 %<")
+
+    team.sunPointsTarget = 0
+    const disabled = renderToStaticMarkup(<PlantTeamCard {...plantTeamCardPropsFromTeam(team, 0)} />)
+    expect(disabled).not.toContain("Sonnenpunkte")
+    expect(disabled).toContain(">3/10<")
+  })
+
   it("puts the growth bar immediately after the stage, before effects and sun points", () => {
     const html = renderToStaticMarkup(
       <PlantTeamCard teamName="Rot" teamKey="red" growthStage={3} sunPoints={2} />,

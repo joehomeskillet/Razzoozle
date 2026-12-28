@@ -124,7 +124,7 @@ fn weather_seed_changes_with_round_ordinal() {
 fn draw_weather_snow_only_in_winter() {
     for season in [SeasonKind::Spring, SeasonKind::Summer, SeasonKind::Autumn] {
         for seed in 0u64..500u64 {
-            assert_ne!(draw_weather(seed, season), WeatherKind::Snow);
+            assert_ne!(draw_weather(seed, season, true), WeatherKind::Snow);
         }
     }
 }
@@ -136,7 +136,7 @@ fn draw_weather_weighting_statistical() {
     let mut summer_rain = 0u32;
     let mut spring_rain = 0u32;
     for seed in 0u64..2000u64 {
-        let summer = draw_weather(seed, SeasonKind::Summer);
+        let summer = draw_weather(seed, SeasonKind::Summer, true);
         if matches!(summer, WeatherKind::Thunderstorm) {
             summer_thunderstorm += 1;
         }
@@ -144,7 +144,7 @@ fn draw_weather_weighting_statistical() {
             summer_rain += 1;
         }
 
-        let spring = draw_weather(seed, SeasonKind::Spring);
+        let spring = draw_weather(seed, SeasonKind::Spring, true);
         if matches!(spring, WeatherKind::Thunderstorm) {
             spring_thunderstorm += 1;
         }
@@ -165,20 +165,20 @@ fn advance_season_weather_lifecycle() {
     assert!(state.active_weather.is_none());
     assert!(state.announced_weather.is_none());
 
-    advance_season_weather(&mut state, 12, 0);
+    advance_season_weather(&mut state, 12, 0, true);
     assert!(state.active_weather.is_none());
     assert!(state.announced_weather.is_some());
 
-    advance_season_weather(&mut state, 12, 1);
+    advance_season_weather(&mut state, 12, 1, true);
     assert!(state.active_weather.is_some());
     assert_eq!(state.active_weather.as_ref().unwrap().rounds_remaining, 2);
     assert!(state.announced_weather.is_some());
 
     let active = state.active_weather.unwrap();
-    advance_season_weather(&mut state, 12, 2);
+    advance_season_weather(&mut state, 12, 2, true);
     assert_eq!(state.active_weather.as_ref().unwrap().rounds_remaining, 1);
 
-    advance_season_weather(&mut state, 12, 3);
+    advance_season_weather(&mut state, 12, 3, true);
     assert!(state.active_weather.is_some() || state.announced_weather.is_some());
     assert_eq!(
         state.active_weather.as_ref().unwrap_or(&active).kind,
@@ -186,7 +186,7 @@ fn advance_season_weather_lifecycle() {
     );
 
     for idx in 4u32..12 {
-        advance_season_weather(&mut state, 12, idx);
+        advance_season_weather(&mut state, 12, idx, true);
         assert!(!(state.active_weather.is_none() && state.announced_weather.is_none()));
     }
 }

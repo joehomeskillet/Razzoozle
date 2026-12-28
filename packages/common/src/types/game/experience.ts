@@ -59,9 +59,11 @@ export interface FlowerBattleTeamState {
   hp: number
   shield: number
   effects: FlowerBattleActiveEffect[]
-  /** Cumulative plant growth stage (0..=10); win at 10 (WP #933). */
+  /** Cumulative plant growth stage (0..=10). */
   growthStage: number
   sunPoints: number
+  /** Points per offer. Zero disables the meter. Absent means three. */
+  sunPointsTarget?: number
   previousAttackerTeamId?: string
 }
 

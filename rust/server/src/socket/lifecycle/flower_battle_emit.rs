@@ -94,6 +94,7 @@ pub fn build_player_status(
         growth_stage,
         max_growth_stage: game.flower_battle_effects.max_growth_stage,
         sun_points,
+        sun_points_target: game.flower_battle_settings.sun_points_target(),
         active_effects,
         victory_resolved: game.flower_battle_effects.victory_resolved && !game.finale_pending(),
         winner_team_ids,

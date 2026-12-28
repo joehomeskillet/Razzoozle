@@ -402,10 +402,14 @@ pub struct FlowerBattleTeamState {
     pub hp: f32,
     pub shield: i32,
     pub effects: Vec<FlowerBattleEffect>,
-    /// Cumulative plant growth stage (0..=10); win at 10 (WP #933).
+    /// Cumulative plant growth stage (0..=10).
     pub growth_stage: i32,
     /// Accumulated sun points for power-up triggers (WP #930).
     pub sun_points: i32,
+    /// Points per offer. Zero disables the meter. Absent means three.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sun_points_target: Option<u8>,
     /// Last team that successfully acid_rain-attacked this team (WP #931).
     /// Used to block back-to-back attacks from the same attacker team.
     /// `None` when never attacked (or after any reset policy lands later).
@@ -544,6 +548,10 @@ pub struct FlowerBattlePlayerStatus {
     pub growth_stage: u8,
     pub max_growth_stage: u8,
     pub sun_points: u8,
+    /// Points per offer. Zero disables the meter. Absent means three.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sun_points_target: Option<u8>,
     pub active_effects: Vec<FlowerBattleEffect>,
     pub victory_resolved: bool,
     pub winner_team_ids: Vec<String>,
@@ -998,6 +1006,7 @@ mod tests {
                     effects: vec![FlowerBattleEffect::sunbeam(0)],
                     growth_stage: 4,
                     sun_points: 2,
+                    sun_points_target: Some(5),
                     previous_attacker_team_id: Some("Violet".into()),
                 }],
                 background: FlowerBattleBackground {
@@ -1032,6 +1041,7 @@ mod tests {
             0
         );
         assert_eq!(v["data"]["state"]["teams"][0]["sunPoints"], 2);
+        assert_eq!(v["data"]["state"]["teams"][0]["sunPointsTarget"], 5);
         assert_eq!(
             v["data"]["state"]["teams"][0]["previousAttackerTeamId"],
             "Violet"
@@ -1097,6 +1107,7 @@ mod tests {
             growth_stage: 7,
             max_growth_stage: 10,
             sun_points: 3,
+            sun_points_target: None,
             active_effects: vec![
                 FlowerBattleEffect::umbrella_shield(1),
                 FlowerBattleEffect::acid_rain("red", 0),
@@ -1114,6 +1125,7 @@ mod tests {
         assert_eq!(value["growthStage"], 7);
         assert_eq!(value["maxGrowthStage"], 10);
         assert_eq!(value["sunPoints"], 3);
+        assert!(value.get("sunPointsTarget").is_none());
         assert_eq!(value["activeEffects"][0]["kind"], "umbrella_shield");
         assert_eq!(value["activeEffects"][1]["sourceTeamId"], "red");
         assert_eq!(value["winnerTeamIds"], json!(["blue", "green"]));

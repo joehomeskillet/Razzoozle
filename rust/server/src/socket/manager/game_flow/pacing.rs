@@ -1840,7 +1840,7 @@ mod tests {
     #[tokio::test]
     async fn fa4_powerup_vote_stays_open_after_resuming() {
         use razzoozle_engine::flower_battle::{
-            generate_powerup_offer, parse_offer_options, VoteState,
+            generate_powerup_offer, parse_offer_options, OfferTargets, VoteState,
         };
         let round = start_round(Some(ExperienceMode::FlowerBattle), 0).await;
         round.reveal().await;
@@ -1848,8 +1848,15 @@ mod tests {
             let mut game = round.game_ref.lock().unwrap();
             game.players[0].team_id = Some("red".into());
             let expiry = crate::state::get_now_ms() as i64 + 600;
-            let offer =
-                generate_powerup_offer(&round.game_id, "red", 0, &[], expiry, false).unwrap();
+            let offer = generate_powerup_offer(
+                &round.game_id,
+                "red",
+                0,
+                &[],
+                expiry,
+                OfferTargets::NoOpponent,
+            )
+            .unwrap();
             let mut vote = VoteState::new_powerup(
                 expiry,
                 1,

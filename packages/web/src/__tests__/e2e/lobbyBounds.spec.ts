@@ -602,7 +602,7 @@ const gardenTeams = ["red", "blue", "green", "yellow"].map((name) => ({
   name, members: [], hp: 0, shield: 0, effects: ["sunbeam"], growthStage: 10, sunPoints: 3,
 }))
 
-async function expectWholeCards(cards: Locator) {
+async function expectWholeCards(cards: Locator, textCount = 4) {
   await expect(cards).toHaveCount(4)
   for (const card of await cards.all()) {
     await expect(card).toBeInViewport({ ratio: 1 })
@@ -612,7 +612,7 @@ async function expectWholeCards(cards: Locator) {
         cut: el.scrollWidth > el.clientWidth,
         share: (parseFloat(getComputedStyle(el).fontSize) / innerHeight) * 100,
       })))
-    expect(texts).toHaveLength(4)
+    expect(texts).toHaveLength(textCount)
     expect(texts.filter(({ cut }) => cut)).toEqual([])
     // Share of the screen height: every projector shows the cards equally large.
     expect(Math.min(...texts.map(({ share }) => share))).toBeGreaterThan(1.6)
@@ -661,6 +661,27 @@ for (const viewport of [{ width: 1280, height: 720 }, LAPTOP, FULL_HD, UHD]) {
     await expectWholeCards(cards)
   })
 }
+
+test("garden team cards use the live threshold and hide sun progress when disabled", async ({ page }) => {
+  await openPage(page, LAPTOP, { path: BEAMER, lang: "de" })
+  await expect(page.getByTestId("game-pin")).toBeVisible()
+  const cards = page.getByTestId("garden-team-overlay").getByTestId("plant-team-card")
+  for (const target of [5, 0]) {
+    await page.evaluate(
+      ([event, data]) =>
+        (window as unknown as { receive: (_: string, __: unknown) => number }).receive(event, data),
+      [EVENTS.EXPERIENCE.TRANSITION, {
+        mode: "flowerBattle", phase: "question",
+        payload: { mode: "flowerBattle", data: { state: {
+          phase: "round1", teams: gardenTeams.map((team) => ({ ...team, sunPointsTarget: target })),
+          background: { seed: "1", recipeVersion: 1 }, powerups: [],
+        } } },
+      }] as const,
+    )
+    await expect(cards.getByText("60 %", { exact: true })).toHaveCount(target === 0 ? 0 : 4)
+    await expectWholeCards(cards, target === 0 ? 2 : 4)
+  }
+})
 
 const LONG_APP_TITLE = "Ａ".repeat(40)
 

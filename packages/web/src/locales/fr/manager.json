@@ -871,28 +871,24 @@
       "name": "Bataille de Fleurs",
       "description": "Les bonnes réponses font pousser votre fleur. La partie continue jusqu’à la dernière question. La plus haute gagne. À niveau égal, les points du quiz départagent les équipes. Si elles restent à égalité, elles gagnent ensemble.",
       "recommendedParticipants": "Recommandé : au moins deux équipes (comme pour Ascension de la pyramide).",
-      "targetLevel": {
-        "label": "Niveau cible",
-        "description": "Le niveau cible est enregistré et n’a aucun effet sur la partie. Le niveau de croissance maximal est de 10."
-      },
-      "targetLevelSavedLocally": "Niveau cible {{level}} enregistré localement — la synchronisation serveur arrive bientôt",
+      "nextGame": "Les changements s’appliquent dès la prochaine partie.",
       "powerupsEnabled": {
         "label": "Bonus",
-        "description": "Autorise les bonus rayon de soleil, engrais et parapluie pendant la manche."
+        "description": "Les équipes peuvent gagner des bonus et voter pour les choisir."
       },
-      "powerupsEnabledLocally": "Bonus activés (local — la synchronisation serveur arrive bientôt)",
-      "powerupsDisabledLocally": "Bonus désactivés (local — la synchronisation serveur arrive bientôt)",
+      "powerupsOn": "Bonus activés",
+      "powerupsOff": "Bonus désactivés",
       "acidRainEnabled": {
         "label": "Pluie acide",
-        "description": "Ajoute un risque de pluie acide qui peut ralentir la croissance des plantes."
+        "description": "La pluie acide peut ralentir la croissance."
       },
-      "acidRainEnabledLocally": "Pluie acide activée (local — la synchronisation serveur arrive bientôt)",
-      "acidRainDisabledLocally": "Pluie acide désactivée (local — la synchronisation serveur arrive bientôt)",
+      "acidRainOn": "Pluie acide activée",
+      "acidRainOff": "Pluie acide désactivée",
       "powerupThreshold": {
         "label": "Seuil de points de soleil",
-        "description": "Points de soleil requis avant qu’un bonus ne soit proposé."
+        "description": "Points de soleil nécessaires à une équipe pour gagner un bonus."
       },
-      "powerupThresholdSavedLocally": "Seuil {{threshold}} enregistré localement — la synchronisation serveur arrive bientôt"
+      "powerupThresholdSaved": "Seuil : {{threshold}} points de soleil"
     },
     "intro": "Définis comment les parties se déroulent et comment elles sont notées."
   },

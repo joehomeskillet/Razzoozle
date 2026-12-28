@@ -891,8 +891,9 @@
       "locustSwarm": "⚠ No growth this round",
       "sunbeam": "☀ Next growth +1"
     },
-    "srSummary": "Team {{teamName}}. Blossom growth {{growthStage}} of {{maxGrowthStage}}. Suns {{sunPoints}} of {{maxSunPoints}}.",
-    "srSummaryNeutral": "Blossom growth {{growthStage}} of {{maxGrowthStage}}. Suns {{sunPoints}} of {{maxSunPoints}}.",
+    "srSummary": "Team {{teamName}}. Blossom growth {{growthStage}} of {{maxGrowthStage}}.",
+    "srSummaryNeutral": "Blossom growth {{growthStage}} of {{maxGrowthStage}}.",
+    "srSunSummary": "Suns {{sunPoints}} of {{maxSunPoints}}.",
     "growthLabel": "Blossom",
     "season": {
       "name": {

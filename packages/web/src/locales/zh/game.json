@@ -888,8 +888,9 @@
       "locustSwarm": "⚠ 本轮无成长",
       "sunbeam": "☀ 下次成长 +1"
     },
-    "srSummary": "队伍 {{teamName}}。花朵进度 {{growthStage}} / {{maxGrowthStage}}。太阳 {{sunPoints}} / {{maxSunPoints}}。",
-    "srSummaryNeutral": "花朵进度 {{growthStage}} / {{maxGrowthStage}}。太阳 {{sunPoints}} / {{maxSunPoints}}。",
+    "srSummary": "队伍 {{teamName}}。花朵进度 {{growthStage}} / {{maxGrowthStage}}。",
+    "srSummaryNeutral": "花朵进度 {{growthStage}} / {{maxGrowthStage}}。",
+    "srSunSummary": "太阳 {{sunPoints}} / {{maxSunPoints}}。",
     "growthLabel": "花朵",
     "season": {
       "name": {

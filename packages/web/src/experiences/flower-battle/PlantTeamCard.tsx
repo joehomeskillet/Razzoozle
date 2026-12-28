@@ -104,8 +104,9 @@ export interface PlantTeamCardProps {
   teamKey: string
   /** Aktuelle Wachstumsstufe 0..PLANT_TEAM_CARD_MAX_GROWTH. */
   growthStage: number
-  /** Aktuelle Sonnenpunkte 0..PLANT_TEAM_CARD_MAX_SUN. */
+  /** Aktuelle Sonnenpunkte. */
   sunPoints: number
+  sunPointsTarget?: number
   /**
    * Aktuell aktive Buffs/Debuffs auf diesem Team
    * (`FlowerBattleTeamState.effects`). Optional mit Default `[]`, damit
@@ -128,12 +129,6 @@ const clampToRange = (value: number, min: number, max: number): number => {
 
 const safeGrowth = (value: number | undefined | null): number =>
   clampToRange(Math.floor(value ?? 0), 0, PLANT_TEAM_CARD_MAX_GROWTH)
-
-const safeSun = (value: number | undefined | null): number =>
-  clampToRange(Math.floor(value ?? 0), 0, PLANT_TEAM_CARD_MAX_SUN)
-
-const safeSunPercent = (points: number): number =>
-  Math.round((points / PLANT_TEAM_CARD_MAX_SUN) * 100)
 
 const growthTargetOf = (value: number | undefined | null): number => {
   if (value === null || value === undefined || !Number.isFinite(value)) {
@@ -162,6 +157,7 @@ export const PlantTeamCard = ({
   teamKey,
   growthStage,
   sunPoints,
+  sunPointsTarget = PLANT_TEAM_CARD_MAX_SUN,
   effects,
 }: PlantTeamCardProps) => {
   const { t } = useTranslation("experience_hud")
@@ -174,8 +170,10 @@ export const PlantTeamCard = ({
     : rawName
   const safeStage = safeGrowth(growthStage)
   const safeStageTarget = growthTargetOf(PLANT_TEAM_CARD_MAX_GROWTH)
-  const safeSunPoints = safeSun(sunPoints)
-  const safePercent = clampToRange(safeSunPercent(safeSunPoints), 0, 100)
+  const safeSunPoints = clampToRange(Math.floor(sunPoints), 0, sunPointsTarget)
+  const sunPercent = sunPointsTarget > 0
+    ? Math.round((safeSunPoints / sunPointsTarget) * 100)
+    : null
   const growthPercent = clampToRange(
     Math.round((safeStage / safeStageTarget) * 100),
     0,
@@ -207,12 +205,16 @@ export const PlantTeamCard = ({
       data-team-key={safeKey}
       data-team-name={rawName}
       role="group"
-      aria-label={t("flowerBattlePresenter.plantCard.ariaLabel", {
+      aria-label={t(sunPercent === null
+        ? "flowerBattlePresenter.plantCard.ariaLabelWithoutSun"
+        : "flowerBattlePresenter.plantCard.ariaLabel", {
         name: displayName,
         stage: safeStage,
         target: safeStageTarget,
-        percent: safePercent,
-        defaultValue: `Team ${displayName} — ${safeStage} von ${safeStageTarget} Fortschritt, ${safePercent} Prozent Sonnenpunkte`,
+        percent: sunPercent,
+        defaultValue: sunPercent === null
+          ? "Team {{name}} — Stufe {{stage}} von {{target}}"
+          : "Team {{name}} — Stufe {{stage}} von {{target}}, Sonnenpunkte {{percent}} Prozent",
       })}
       className="plant-team-card relative isolate w-full min-w-0 rounded-theme bg-surface-cream px-3 py-2.5 text-ink"
     >
@@ -238,15 +240,19 @@ export const PlantTeamCard = ({
         aria-valuemin={0}
         aria-valuemax={safeStageTarget}
         aria-valuenow={safeStage}
-        aria-valuetext={t("flowerBattlePresenter.plantCard.progressAria", {
+        aria-valuetext={t(sunPercent === null
+          ? "flowerBattlePresenter.plantCard.progressAriaWithoutSun"
+          : "flowerBattlePresenter.plantCard.progressAria", {
           stage: safeStage,
           target: safeStageTarget,
-          percent: safePercent,
-          defaultValue: `Wachstum ${safeStage} von ${safeStageTarget}, Sonnenpunkte ${safePercent} Prozent`,
+          percent: sunPercent,
+          defaultValue: sunPercent === null
+            ? "Wachstum {{stage}} von {{target}}"
+            : "Wachstum {{stage}} von {{target}}, Sonnenpunkte {{percent}} Prozent",
         })}
         data-testid="plant-team-card-progress"
         data-progress-percent={growthPercent}
-        data-sun-percent={safePercent}
+        data-sun-percent={sunPercent}
         className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full 2xl:h-2.5"
         style={{ backgroundColor: getThemeTokenCssVar("--surface-muted") }}
       >
@@ -290,19 +296,21 @@ export const PlantTeamCard = ({
         })}
       </div>
 
-      <div className="mt-1 flex min-w-0 items-center justify-between gap-1 text-xs lg:text-stage-label lg:leading-tight">
-        <span className="min-w-0 truncate text-ink-muted">
-          {t("flowerBattlePresenter.sunPoints.label", {
-            defaultValue: "Sonnenpunkte",
-          })}
-        </span>
-        <span
-          aria-hidden="true"
-          className="shrink-0 font-semibold tabular-nums"
-        >
-          {`${safePercent} %`}
-        </span>
-      </div>
+      {sunPercent !== null && (
+        <div className="mt-1 flex min-w-0 items-center justify-between gap-1 text-xs lg:text-stage-label lg:leading-tight">
+          <span className="min-w-0 truncate text-ink-muted">
+            {t("flowerBattlePresenter.sunPoints.label", {
+              defaultValue: "Sonnenpunkte",
+            })}
+          </span>
+          <span
+            aria-hidden="true"
+            className="shrink-0 font-semibold tabular-nums"
+          >
+            {`${sunPercent} %`}
+          </span>
+        </div>
+      )}
     </div>
   )
 }
@@ -328,6 +336,7 @@ export const plantTeamCardPropsFromTeam = (
     teamKey,
     growthStage: team.growthStage,
     sunPoints: team.sunPoints,
+    sunPointsTarget: team.sunPointsTarget,
     effects: team.effects,
   }
 }

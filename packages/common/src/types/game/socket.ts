@@ -339,6 +339,8 @@ export interface FlowerBattleTeamState {
   shield: number
   effects: FlowerBattleEffect[]
   sunPoints: number
+  /** Points per offer. Zero disables the meter. Absent means three. */
+  sunPointsTarget?: number
   previousAttackerTeamId?: string
 }
 
@@ -434,6 +436,8 @@ export interface FlowerBattlePlayerStatus {
   growthStage: number
   maxGrowthStage: number
   sunPoints: number
+  /** Points per offer. Zero disables the meter. Absent means three. */
+  sunPointsTarget?: number
   activeEffects: FlowerBattleEffect[]
   victoryResolved: boolean
   winnerTeamIds: string[]

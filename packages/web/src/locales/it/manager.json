@@ -871,28 +871,24 @@
       "name": "Battaglia dei Fiori",
       "description": "Le risposte giuste fanno crescere il vostro fiore. La partita continua fino all’ultima domanda. Vince il più alto. A pari livello contano i punti del quiz. Se sono pari, le squadre vincono insieme.",
       "recommendedParticipants": "Consigliato: almeno due squadre (come per Scalata alla piramide).",
-      "targetLevel": {
-        "label": "Livello obiettivo",
-        "description": "Il livello obiettivo viene salvato e non influisce sulla partita. Il livello massimo di crescita è 10."
-      },
-      "targetLevelSavedLocally": "Livello obiettivo {{level}} salvato localmente — la sincronizzazione con il server arriverà presto",
+      "nextGame": "Le modifiche valgono dalla prossima partita.",
       "powerupsEnabled": {
         "label": "Power-up",
-        "description": "Consente i power-up raggio di sole, fertilizzante e ombrello durante il round."
+        "description": "Le squadre possono ottenere potenziamenti e votare per sceglierli."
       },
-      "powerupsEnabledLocally": "Power-up attivati (locale — la sincronizzazione con il server arriverà presto)",
-      "powerupsDisabledLocally": "Power-up disattivati (locale — la sincronizzazione con il server arriverà presto)",
+      "powerupsOn": "Potenziamenti attivati",
+      "powerupsOff": "Potenziamenti disattivati",
       "acidRainEnabled": {
         "label": "Pioggia acida",
-        "description": "Aggiunge un pericolo di pioggia acida che può rallentare la crescita delle piante."
+        "description": "La pioggia acida può rallentare la crescita."
       },
-      "acidRainEnabledLocally": "Pioggia acida attivata (locale — la sincronizzazione con il server arriverà presto)",
-      "acidRainDisabledLocally": "Pioggia acida disattivata (locale — la sincronizzazione con il server arriverà presto)",
+      "acidRainOn": "Pioggia acida attivata",
+      "acidRainOff": "Pioggia acida disattivata",
       "powerupThreshold": {
         "label": "Soglia punti sole",
-        "description": "Punti sole necessari prima che venga offerto un power-up."
+        "description": "Punti sole necessari a una squadra per ottenere un potenziamento."
       },
-      "powerupThresholdSavedLocally": "Soglia {{threshold}} salvata localmente — la sincronizzazione con il server arriverà presto"
+      "powerupThresholdSaved": "Soglia: {{threshold}} punti sole"
     },
     "intro": "Stabilisci come si svolgono le partite e come vengono valutate."
   },

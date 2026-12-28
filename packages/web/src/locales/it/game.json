@@ -891,8 +891,9 @@
       "locustSwarm": "⚠ Nessuna crescita questo turno",
       "sunbeam": "☀ Prossima crescita +1"
     },
-    "srSummary": "Squadra {{teamName}}. Crescita del fiore {{growthStage}} su {{maxGrowthStage}}. Soli {{sunPoints}} su {{maxSunPoints}}.",
-    "srSummaryNeutral": "Crescita del fiore {{growthStage}} su {{maxGrowthStage}}. Soli {{sunPoints}} su {{maxSunPoints}}.",
+    "srSummary": "Squadra {{teamName}}. Crescita del fiore {{growthStage}} su {{maxGrowthStage}}.",
+    "srSummaryNeutral": "Crescita del fiore {{growthStage}} su {{maxGrowthStage}}.",
+    "srSunSummary": "Soli {{sunPoints}} su {{maxSunPoints}}.",
     "growthLabel": "Fiore",
     "season": {
       "name": {

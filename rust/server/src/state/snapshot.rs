@@ -292,6 +292,11 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         snapshot["consoleDetachedAtMs"] = detached_at_ms.into();
     }
     // Set these separately: the json! literal above is at the macro recursion limit.
+    if game.selected_modes.experience_mode
+        == Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle)
+    {
+        snapshot["flowerBattleSettings"] = serde_json::json!(game.flower_battle_settings);
+    }
     if !game.engine.result_player_ids.is_empty() {
         snapshot["resultPlayerIds"] = serde_json::json!(game.engine.result_player_ids);
     }
@@ -1202,6 +1207,10 @@ fn game_from_snapshot_with_version(
             .get("flowerBattleSeed")
             .and_then(|v| v.as_u64())
             .unwrap_or(0),
+        flower_battle_settings: snap
+            .get("flowerBattleSettings")
+            .and_then(|value| serde_json::from_value(value.clone()).ok())
+            .unwrap_or_default(),
         // WP-SEASON-0/4: seasonState (v9); v1–v8 snapshots omit it → safe
         // default (SeasonMode::Off, all counters/sets empty), never a crash.
         season_state: snap

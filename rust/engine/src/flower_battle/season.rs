@@ -220,7 +220,7 @@ fn weather_weight(kind: WeatherKind, season: SeasonKind) -> u32 {
 /// Deterministic weighted weather draw from `seed` (see
 /// `weather_seed`), biased by `season` per [`weather_weight`]. Pure, never
 /// panics: an all-zero-weight table falls back to `Sunbeam`.
-pub fn draw_weather(seed: u64, season: SeasonKind) -> WeatherKind {
+pub fn draw_weather(seed: u64, season: SeasonKind, acid_rain_enabled: bool) -> WeatherKind {
     const ALL: [WeatherKind; 7] = [
         WeatherKind::Sunbeam,
         WeatherKind::AcidRain,
@@ -230,7 +230,16 @@ pub fn draw_weather(seed: u64, season: SeasonKind) -> WeatherKind {
         WeatherKind::Thunderstorm,
         WeatherKind::Snow,
     ];
-    let weights: Vec<u32> = ALL.iter().map(|k| weather_weight(*k, season)).collect();
+    let weights: Vec<u32> = ALL
+        .iter()
+        .map(|&kind| {
+            if kind == WeatherKind::AcidRain && !acid_rain_enabled {
+                0
+            } else {
+                weather_weight(kind, season)
+            }
+        })
+        .collect();
     let total: u32 = weights.iter().sum();
     if total == 0 {
         return WeatherKind::Sunbeam;
@@ -253,7 +262,20 @@ pub fn draw_weather(seed: u64, season: SeasonKind) -> WeatherKind {
 /// Round-lifecycle weather tick. Active weather ticks down, queued announcement
 /// promotes one round later and a fresh weather is drawn when the announce slot
 /// is empty.
-pub fn advance_season_weather(season: &mut SeasonState, game_seed: u64, round_ordinal: u32) {
+pub fn advance_season_weather(
+    season: &mut SeasonState,
+    game_seed: u64,
+    round_ordinal: u32,
+    acid_rain_enabled: bool,
+) {
+    if !acid_rain_enabled {
+        season.active_weather = season
+            .active_weather
+            .filter(|weather| weather.kind != WeatherKind::AcidRain);
+        season.announced_weather = season
+            .announced_weather
+            .filter(|&kind| kind != WeatherKind::AcidRain);
+    }
     if let Some(active) = season.active_weather.as_mut() {
         active.rounds_remaining = active.rounds_remaining.saturating_sub(1);
         if active.rounds_remaining == 0 {
@@ -271,7 +293,7 @@ pub fn advance_season_weather(season: &mut SeasonState, game_seed: u64, round_or
     }
     if season.announced_weather.is_none() {
         let seed = weather_seed(game_seed, round_ordinal.wrapping_add(1));
-        season.announced_weather = Some(draw_weather(seed, season.current));
+        season.announced_weather = Some(draw_weather(seed, season.current, acid_rain_enabled));
     }
 }
 

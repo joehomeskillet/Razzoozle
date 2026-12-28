@@ -62,11 +62,7 @@ const VALID_EXPERIENCE_MODES = [
   "flowerbattle",
 ] as const
 
-// Blüten-Battle MVP options (WP-FLB-18). Value-bounded <Select> lists — no
-// free-text numeric input — so the client can never send an out-of-range
-// value even before the server whitelist exists to reject one.
-const FLOWER_BATTLE_DEFAULT_TARGET_LEVEL = 10
-const FLOWER_BATTLE_TARGET_LEVEL_OPTIONS = [5, 10, 15, 20] as const
+// Keep the threshold options in sync with the server whitelist.
 const FLOWER_BATTLE_DEFAULT_POWERUP_THRESHOLD = 3
 const FLOWER_BATTLE_POWERUP_THRESHOLD_OPTIONS = [1, 2, 3, 4, 5] as const
 
@@ -122,9 +118,6 @@ const ConfigGameMode = () => {
   // Blüten-Battle MVP options (WP-FLB-18). Defaults: target level 10 (UI-only
   // concept, no server constant yet); threshold 3 mirrors engine::
   // flower_battle::powerups::OFFER_THRESHOLD.
-  const [flowerBattleTargetLevel, setFlowerBattleTargetLevel] = useState(
-    config.flowerBattleTargetLevel ?? FLOWER_BATTLE_DEFAULT_TARGET_LEVEL,
-  )
   const [flowerBattlePowerupsEnabled, setFlowerBattlePowerupsEnabled] =
     useState(config.flowerBattlePowerupsEnabled ?? true)
   const [flowerBattleAcidRainEnabled, setFlowerBattleAcidRainEnabled] =
@@ -177,18 +170,7 @@ const ConfigGameMode = () => {
     setExperienceModes(config.experienceModesEnabled ?? "")
   }, [config.experienceModesEnabled])
 
-  // PENDING SERVER PERSISTENCE (see ManagerConfig JSDoc): unlike every other
-  // resync above, these four only overwrite local state once the server
-  // actually echoes a value — config.flowerBattle* stays undefined forever
-  // until the follow-up persistence WP lands, so resyncing unconditionally
-  // would silently discard the manager's local choice on the next unrelated
-  // emitConfig broadcast (e.g. another tab saving a different setting).
-  useEffect(() => {
-    if (config.flowerBattleTargetLevel !== undefined) {
-      setFlowerBattleTargetLevel(config.flowerBattleTargetLevel)
-    }
-  }, [config.flowerBattleTargetLevel])
-
+  // Older servers may omit these values in unrelated config broadcasts.
   useEffect(() => {
     if (config.flowerBattlePowerupsEnabled !== undefined) {
       setFlowerBattlePowerupsEnabled(config.flowerBattlePowerupsEnabled)
@@ -300,30 +282,14 @@ const ConfigGameMode = () => {
   const handleExperienceModesToggle = (next: boolean) =>
     experienceModesToggle.commit(next ? VALID_EXPERIENCE_MODES.join(",") : "")
 
-  // Blüten-Battle MVP options (WP-FLB-18). Same optimistic-toggle pattern as
-  // every field above, but the toast wording is deliberately different: the
-  // server whitelist doesn't persist these fields yet (see ManagerConfig
-  // JSDoc), so the toast says so explicitly rather than implying a real save.
-  const flowerBattleTargetLevelToggle = useOptimisticConfigToggle({
-    value: flowerBattleTargetLevel,
-    setValue: setFlowerBattleTargetLevel,
-    patchKey: "flowerBattleTargetLevel",
-    toastMessage: (next) =>
-      t("manager:gameMode.flowerBattle.targetLevelSavedLocally", {
-        level: next,
-      }),
-  })
-  const handleFlowerBattleTargetLevelChange = (next: string) =>
-    flowerBattleTargetLevelToggle.commit(Number(next))
-
   const flowerBattlePowerupsToggle = useOptimisticConfigToggle({
     value: flowerBattlePowerupsEnabled,
     setValue: setFlowerBattlePowerupsEnabled,
     patchKey: "flowerBattlePowerupsEnabled",
     toastMessage: (next) =>
       next
-        ? t("manager:gameMode.flowerBattle.powerupsEnabledLocally")
-        : t("manager:gameMode.flowerBattle.powerupsDisabledLocally"),
+        ? t("manager:gameMode.flowerBattle.powerupsOn")
+        : t("manager:gameMode.flowerBattle.powerupsOff"),
   })
 
   const flowerBattleAcidRainToggle = useOptimisticConfigToggle({
@@ -332,8 +298,8 @@ const ConfigGameMode = () => {
     patchKey: "flowerBattleAcidRainEnabled",
     toastMessage: (next) =>
       next
-        ? t("manager:gameMode.flowerBattle.acidRainEnabledLocally")
-        : t("manager:gameMode.flowerBattle.acidRainDisabledLocally"),
+        ? t("manager:gameMode.flowerBattle.acidRainOn")
+        : t("manager:gameMode.flowerBattle.acidRainOff"),
   })
 
   const flowerBattlePowerupThresholdToggle = useOptimisticConfigToggle({
@@ -341,7 +307,7 @@ const ConfigGameMode = () => {
     setValue: setFlowerBattlePowerupThreshold,
     patchKey: "flowerBattlePowerupThreshold",
     toastMessage: (next) =>
-      t("manager:gameMode.flowerBattle.powerupThresholdSavedLocally", {
+      t("manager:gameMode.flowerBattle.powerupThresholdSaved", {
         threshold: next,
       }),
   })
@@ -616,35 +582,11 @@ const ConfigGameMode = () => {
             <li>{t("manager:selectQuizz.experienceMode.teamsRequiredHint")}</li>
             <li>{t("manager:gameMode.flowerBattle.recommendedParticipants")}</li>
           </ul>
+          <p className="text-xs text-ink-muted">
+            {t("manager:gameMode.flowerBattle.nextGame")}
+          </p>
 
           <div className="flex flex-col gap-4">
-              <LabelRow
-                id="setting-flower-battle-target-level"
-                htmlFor="flower-battle-target-level"
-                label={t("manager:gameMode.flowerBattle.targetLevel.label")}
-                description={t(
-                  "manager:gameMode.flowerBattle.targetLevel.description",
-                )}
-                statusMessage={pendingStatus(
-                  flowerBattleTargetLevelToggle.saving,
-                )}
-              >
-                <Select
-                  id="flower-battle-target-level"
-                  value={String(flowerBattleTargetLevel)}
-                  onChange={(event) =>
-                    handleFlowerBattleTargetLevelChange(event.target.value)
-                  }
-                  disabled={flowerBattleTargetLevelToggle.saving}
-                >
-                  {FLOWER_BATTLE_TARGET_LEVEL_OPTIONS.map((level) => (
-                    <option key={level} value={level}>
-                      {level}
-                    </option>
-                  ))}
-                </Select>
-              </LabelRow>
-
               <ToggleField
                 id="setting-flower-battle-powerups"
                 label={t(
