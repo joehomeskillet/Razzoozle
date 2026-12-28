@@ -144,13 +144,13 @@ async fn active_round<'a>(
 
 /// Keep the phase and auto mode under the same lock as the transition.
 async fn dwell_in_round<'a>(
+    io: &SocketIo,
     registry: &'a RwLock<GameRegistry>,
     game_ref: &'a Arc<Mutex<Game>>,
     game_id: &str,
     index: usize,
-    phase: GamePhase,
+    (phase, auto_secs): (GamePhase, i32),
     abort: Arc<Notify>,
-    auto_secs: i32,
 ) -> Option<(
     tokio::sync::RwLockReadGuard<'a, GameRegistry>,
     std::sync::MutexGuard<'a, Game>,
@@ -158,11 +158,18 @@ async fn dwell_in_round<'a>(
     loop {
         let manual = wait_in_game(
             game_ref,
-            dwell_auto_or_manual(game_ref, auto_secs, abort.clone()),
+            dwell_auto_or_manual(io, game_ref, auto_secs, abort.clone()),
         )
         .await?;
-        let (active, game) = active_round(registry, game_ref, game_id, index, phase).await?;
-        if manual || game.auto_mode {
+        let (active, mut game) = active_round(registry, game_ref, game_id, index, phase).await?;
+        if manual
+            || (game.auto_mode
+                && game
+                    .auto_deadline
+                    .is_some_and(|end| end <= tokio::time::Instant::now()))
+        {
+            game.auto_deadline = None;
+            game.auto_wait = None;
             return Some((active, game));
         }
     }
@@ -701,13 +708,13 @@ async fn show_round_leaderboard(
     if should_show_recap {
         let (abort_recap, recap_secs) = {
             let (_active, mut game) = dwell_in_round(
+                io,
                 registry,
                 game_ref,
                 game_id,
                 index,
-                GamePhase::ShowResult,
+                (GamePhase::ShowResult, RESULT_DWELL_SECS),
                 abort_result.clone(),
-                RESULT_DWELL_SECS,
             )
             .await?;
             let abort = game.arm_abort();
@@ -736,13 +743,13 @@ async fn show_round_leaderboard(
         // manager's leaderboard screen never carried roundRecap.
         {
             let (_active, mut game) = dwell_in_round(
+                io,
                 registry,
                 game_ref,
                 game_id,
                 index,
-                GamePhase::ShowRoundRecap,
+                (GamePhase::ShowRoundRecap, recap_secs),
                 abort_recap,
-                recap_secs,
             )
             .await?;
             // Transition phase back to ShowResult so leaderboard_view() can proceed normally
@@ -759,13 +766,13 @@ async fn show_round_leaderboard(
             active_round(registry, game_ref, game_id, index, GamePhase::ShowResult).await?
         } else {
             dwell_in_round(
+                io,
                 registry,
                 game_ref,
                 game_id,
                 index,
-                GamePhase::ShowResult,
+                (GamePhase::ShowResult, RESULT_DWELL_SECS),
                 abort_result,
-                RESULT_DWELL_SECS,
             )
             .await?
         };
@@ -846,13 +853,13 @@ async fn advance_from_leaderboard(
     let next_phase = {
         let (_active, mut game) = if let Some(abort) = abort {
             dwell_in_round(
+                io,
                 registry,
                 game_ref,
                 game_id,
                 index,
-                GamePhase::ShowLeaderboard,
+                (GamePhase::ShowLeaderboard, LEADERBOARD_DWELL_SECS),
                 abort,
-                LEADERBOARD_DWELL_SECS,
             )
             .await?
         } else {
@@ -865,7 +872,6 @@ async fn advance_from_leaderboard(
             )
             .await?
         };
-        game.leaderboard_deadline = None;
         game.engine
             .next_or_finish()
             .map(|phase| (phase, game.engine.current_question_index))

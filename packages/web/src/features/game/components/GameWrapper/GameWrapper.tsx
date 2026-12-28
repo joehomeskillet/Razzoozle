@@ -63,6 +63,8 @@ type Props = PropsWithChildren & {
   exitButtonRef?: RefObject<HTMLButtonElement | null>
   /** Extra phase action, rendered next to the exit button. */
   toolbarAction?: ReactNode
+  /** Keep the host's countdown outside the scene and its scrolling content. */
+  countdown?: ReactNode
   manager?: boolean
   controls?: boolean
   /**
@@ -95,6 +97,7 @@ const GameWrapper = ({
   onBack,
   exitButtonRef,
   toolbarAction,
+  countdown,
   manager,
   controls = true,
   managerKioskFullBleed = false,
@@ -880,6 +883,8 @@ const GameWrapper = ({
                   </StickyActionsContext.Provider>
                 </div>
               </div>
+
+              {countdown && <AutoModeContext.Provider value={autoOn}>{countdown}</AutoModeContext.Provider>}
 
               {!manager && player && (
                 <div

@@ -305,12 +305,12 @@ it.each([
 })
 
 describe("useClockSync", () => {
-  function ClockProbe() {
-    useClockSync()
+  function ClockProbe({ host }: { host: boolean }) {
+    useClockSync(host)
     return null
   }
 
-  it("resyncs after a short sleep that leaves the socket connected", () => {
+  it.each([true, false])("resyncs after a short sleep that leaves the socket connected (host %s)", (host) => {
     const doc = installDom()
     const visibility = new EventTarget()
     Object.assign(doc, {
@@ -349,7 +349,7 @@ describe("useClockSync", () => {
     })
     vi.spyOn(performance, "now").mockImplementation(() => mono)
     vi.spyOn(Date, "now").mockImplementation(() => wall)
-    useLowLatencyStore.setState({ active: true, offsetMs: 0, rttMs: 0, synced: false })
+    useLowLatencyStore.setState({ active: !host, offsetMs: 0, rttMs: 0, synced: false })
     const root = createRoot(doc.createElement("div") as unknown as HTMLElement)
 
     const step = () => {
@@ -373,7 +373,7 @@ describe("useClockSync", () => {
               reconnect: () => {},
             }}
           >
-            <ClockProbe />
+            <ClockProbe host={host} />
           </SocketContext.Provider>,
         )
       })

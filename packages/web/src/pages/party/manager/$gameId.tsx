@@ -8,6 +8,7 @@ import { ExperienceDisplay } from "@razzoozle/web/features/game/components/displ
 import { ExperiencePauseNotice } from "@razzoozle/web/features/game/components/display/ExperiencePauseNotice"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import {
+  useClockSync,
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
@@ -16,6 +17,8 @@ import { useBackConfirmation } from "@razzoozle/web/features/game/hooks/useBackC
 import Podium from "@razzoozle/web/features/game/components/states/Podium"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
 import { AutoModeContext } from "@razzoozle/web/features/game/audience"
+import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
+import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ExperienceStartWarning from "@razzoozle/web/features/manager/components/configurations/ExperienceStartWarning"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
@@ -26,21 +29,21 @@ import { useCallback, useContext, useEffect, useRef, useState, type MouseEvent }
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
-// Auto-advance countdown overlay. Reads the OPTIONAL `autoAdvanceMs` deadline
-// the socket WP now folds into the SHOW_RESULT / SHOW_LEADERBOARD screen
-// payloads, anchors a client-only local countdown to it, and renders a small
-// progress pill. Absent field (manual mode / old server) => renders nothing.
-const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
+// The server deadline may already be partway through when the toolbar gets its acknowledgement.
+type HostWait = { gameId: string; screen: string; deadlineAtServerMs: number; latestEnd: number }
+
+const AutoAdvanceCountdown = ({ wait, offset }: { wait: HostWait; offset: number | null }) => {
   const { t } = useTranslation()
-  const [seconds, setSeconds] = useState(Math.ceil((ms ?? 0) / 1000))
+  const [{ deadline, ms }] = useState(() => {
+    const now = Date.now()
+    const correction = offset === null ? 0 : now - monoNow() - offset
+    const deadline = Math.min(wait.latestEnd, Math.round(wait.deadlineAtServerMs + correction))
+    return { deadline, ms: deadline - now }
+  })
+  const [seconds, setSeconds] = useState(Math.ceil(ms / 1000))
 
   useEffect(() => {
-    if (typeof ms !== "number" || ms <= 0) {
-      return
-    }
-
     // Anchor to wall-clock so the number stays accurate even if a timer is late.
-    const deadline = Date.now() + ms
     let id = 0
     const tick = () => {
       const left = Math.max(0, deadline - Date.now())
@@ -53,17 +56,17 @@ const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
     tick()
 
     return () => window.clearTimeout(id)
-  }, [ms])
+  }, [deadline])
 
-  if (typeof ms !== "number" || ms <= 0) {
+  if (seconds <= 0) {
     return null
   }
 
   const fraction = Math.min(1, (seconds * 1000) / ms)
 
   return (
-    <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 z-30">
-      <div className="flex min-w-48 flex-col items-center gap-1 rounded-theme border border-hairline bg-white px-4 py-2 shadow-md">
+    <div className="pointer-events-none shrink-0 self-center py-2">
+      <div className="flex min-w-48 flex-col items-center gap-1 rounded-theme border border-hairline bg-surface px-4 py-2 shadow-md">
         <span className="text-sm font-semibold text-field-ink tabular-nums">
           {t("manager:auto.nextIn", {
             seconds,
@@ -71,7 +74,7 @@ const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
           })}
         </span>
         <div
-          className="h-1.5 w-full overflow-hidden rounded-full bg-surface-4 supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/10"
+          className="h-1.5 w-full overflow-hidden rounded-full bg-hairline"
           role="progressbar"
           aria-label={t("manager:auto.countdownLabel", {
             defaultValue: "Auto-advance countdown",
@@ -96,16 +99,13 @@ const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
   )
 }
 
-/** What the server waits in the ranking from the moment the auto mode is switched on there. */
-const RANKING_WAIT_MS = 5_000
-
-/** The countdown belongs to the auto mode. Switched on within the ranking, the whole wait starts over. */
-const AutoAdvance = ({ ms, ranking }: { ms: number | undefined; ranking: boolean }) => {
+const AutoAdvance = ({ wait }: { wait: HostWait }) => {
   const autoOn = useContext(AutoModeContext)
-  const [wasOff, setWasOff] = useState(!autoOn)
-  if (!autoOn && !wasOff) setWasOff(true)
+  const offset = useLowLatencyStore((s) => s.synced ? s.offsetMs : null)
 
-  return autoOn && <AutoAdvanceCountdown ms={wasOff && ranking ? RANKING_WAIT_MS : ms} />
+  return autoOn && (
+    <AutoAdvanceCountdown key={`${wait.deadlineAtServerMs}-${offset}`} wait={wait} offset={offset} />
+  )
 }
 
 const SESSION_CHECK_TIMEOUT_MS = 5_000
@@ -126,6 +126,18 @@ const ManagerGamePage = () => {
   const activeGameRef = useRef<string | null>(gameIdParam)
   const checkingSessionRef = useRef(false)
   const hasLeft = () => activeGameRef.current !== gameIdParam
+
+  // Subscribe before the first status mounts the toolbar, including on cold reconnect.
+  useClockSync(true)
+  const [advance, setAdvance] = useState<HostWait | null>(null)
+  useEvent(EVENTS.GAME.STATUS, () => setAdvance(null))
+  useEvent("disconnect", () => setAdvance(null))
+  useEvent(EVENTS.MANAGER.AUTO_ADVANCE_STATUS, ({ gameId, screen, remainingMs, deadlineAtServerMs }) => {
+    if (gameId !== gameIdParam) return
+    setAdvance(remainingMs > 0 && Number.isFinite(remainingMs) && Number.isFinite(deadlineAtServerMs)
+      ? { gameId, screen, deadlineAtServerMs, latestEnd: Date.now() + remainingMs }
+      : null)
+  })
 
   // An acknowledgement can outlive this page or belong to the previous game.
   useEffect(() => {
@@ -329,12 +341,6 @@ const ManagerGamePage = () => {
     return <LoadingScreen text={t("common:connecting")} />
   }
 
-  // The socket WP attaches `autoAdvanceMs` to the SHOW_RESULT / SHOW_LEADERBOARD
-  // screen payloads while auto-mode is armed. Read it loosely so manual-mode /
-  // older payloads (no such field) simply yield undefined and render nothing.
-  const autoAdvanceMs = (status.data as { autoAdvanceMs?: number })
-    ?.autoAdvanceMs
-
   // Real experience state (not URL/CSS): non-classic envelope → FLOW
   // toolbar (matches the classic manager screen) instead of the floating
   // overlay toolbar. The flower-battle canvas already paints full-bleed via
@@ -387,6 +393,10 @@ const ManagerGamePage = () => {
           experienceTransition?.mode === "flowerBattle" && !terminalView
         }
         onNext={handleSkip}
+        countdown={
+          advance?.gameId === gameIdParam && advance.screen === status.name &&
+          <AutoAdvance wait={advance} />
+        }
         exitButtonRef={exitButtonRef}
         // Exit (LogOut) button opens the confirm dialog instead of leaving
         // immediately; performExit runs after the host confirms.
@@ -414,11 +424,6 @@ const ManagerGamePage = () => {
         }
         manager
       >
-        <AutoAdvance
-          key={status.name}
-          ms={autoAdvanceMs}
-          ranking={status.name === STATUS.SHOW_LEADERBOARD && !experienceTransition}
-        />
         {/* WP #1357: SHOW_ROUND_RECAP is a manager-only interstitial that must render
             CurrentComponent (recap page) even when experienceTransition exists. */}
         {status?.name === STATUS.SHOW_ROUND_RECAP ? (

@@ -105,6 +105,7 @@ export const EVENTS = {
     /** Soft start-gate / unscored-filter warning (WP #878, E-11rev/E-12rev). */
     START_WARNING: "gameFlow:startWarning",
     SET_AUTO: "manager:setAuto",
+    AUTO_ADVANCE_STATUS: "manager:autoAdvance",
     ADD_BOTS: "manager:addBots",
     ABORT_QUIZ: "manager:abortQuiz",
     NEXT_QUESTION: "manager:nextQuestion",

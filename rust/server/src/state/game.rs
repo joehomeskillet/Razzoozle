@@ -209,10 +209,12 @@ pub struct Game {
     pub cooldown_abort: Option<Arc<tokio::sync::Notify>>,
     // Pause state: when true, the game is paused; paused_state holds the pre-pause status to resume from
     pub paused: bool,
-    // Status to replay and remaining reading or auto-leaderboard time.
+    // Status to replay and remaining reading or auto-advance time.
     pub paused_state: Option<(GameStatus, Option<Duration>)>,
     pub paused_at_ms: Option<i64>,
-    pub leaderboard_deadline: Option<tokio::time::Instant>,
+    // Only a live dwell can be restarted by switching auto mode on.
+    pub auto_wait: Option<Duration>,
+    pub auto_deadline: Option<tokio::time::Instant>,
     // Last status broadcast to the manager room (mirrors Node's lastBroadcastStatus),
     // replayed on manager:reconnect so status.data is not an empty object.
     pub last_manager_status: Option<(Status, serde_json::Value)>,
@@ -441,7 +443,8 @@ impl Game {
             paused: false,
             paused_state: None,
             paused_at_ms: None,
-            leaderboard_deadline: None,
+            auto_wait: None,
+            auto_deadline: None,
             last_manager_status: None,
             last_display_status: None,
             terminal_view: None,

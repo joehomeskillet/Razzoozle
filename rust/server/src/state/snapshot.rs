@@ -1142,7 +1142,8 @@ fn game_from_snapshot_with_version(
         paused: paused_state.is_some(),
         paused_at_ms: paused_state.as_ref().map(|_| now as i64),
         paused_state,
-        leaderboard_deadline: None,
+        auto_wait: None,
+        auto_deadline: None,
         last_manager_status: None,
         last_display_status: None,
         terminal_view: snap

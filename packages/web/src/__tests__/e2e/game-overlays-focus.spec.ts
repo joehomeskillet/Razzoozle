@@ -12,6 +12,7 @@ declare global {
     __fireHealth: () => void
     __firePinError: () => void
     __fireGameStatus: (name: string, data: unknown) => void
+    __fireSocketEvent: (name: string, data: unknown) => void
     __fireQuestionUpdate: (current: number, total: number) => void
     __firePlayerKicked: (playerId: string) => void
     __fireStartWarning: () => void
@@ -363,6 +364,7 @@ test.beforeAll(async () => {
             }
 
             window.__socketEmits = emitLog
+            window.__fireSocketEvent = fireSocketEvent
             window.__firePinError = () => {
               fireSocketEvent(EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound")
             }
@@ -1103,6 +1105,56 @@ test("Room dialogs (QR enlarge + Kick confirm)", async ({ page }) => {
   await expect(kickBtn).toHaveCount(0)
   await expect(qrTrigger).toBeFocused()
 })
+
+for (const [width, height] of [[1024, 768], [1280, 720], [1366, 768], [1920, 1080]] as const) {
+  test(`host countdown clears the scene and controls at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(() => window.__mountFixture("manager-exit"))
+    await expect(page.getByTestId("presenter-toolbar")).toBeVisible()
+    const bar = page.getByRole("progressbar", { name: "Automatischer Countdown" })
+    let bottom: number | undefined
+    for (const mode of ["classic", "flowerBattle", "deepSeaEscape", "pyramidClimb"]) {
+      await page.evaluate((mode) => {
+        const gameId = "game-1"
+        const name = mode === "classic" ? "SHOW_LEADERBOARD" : "SHOW_RESPONSES"
+        window.__fireSocketEvent("manager:successReconnect", {
+          gameId, hasControl: true, autoMode: true, players: [], currentQuestion: { current: 1, total: 2 },
+          status: { name, data: { leaderboard: [], oldLeaderboard: [] } },
+        })
+        if (mode !== "classic") {
+          const background = { seed: "7", recipeVersion: 1 }
+          const payload = mode === "flowerBattle"
+            ? { mode, data: { state: { phase: "round1", teams: [], powerups: [], background } } }
+            : mode === "deepSeaEscape"
+              ? { mode: "deepSea", data: { background, players: [] } }
+              : { mode: "pyramid", data: { background, stepCount: 12, teamSteps: [] } }
+          window.__fireSocketEvent("game:experience", { mode, phase: "resolution", payload, answered: 0, total: 2 })
+        }
+        window.__fireSocketEvent("manager:autoAdvance", {
+          gameId, screen: name, remainingMs: 6000, deadlineAtServerMs: Date.now() + 6000,
+        })
+      }, mode)
+      await expect(bar).toBeVisible()
+      await expect(bar.locator("..")).toContainClass("bg-surface")
+      if (mode !== "classic") {
+        await expect(page.locator(`[data-content-transition-key="${mode}"] canvas`).first()).toBeVisible()
+      }
+      const rect = await bar.evaluate((el) => {
+        const pill = el.parentElement!.getBoundingClientRect()
+        const covered = [...document.querySelectorAll("canvas, button")].filter((node) => {
+          const r = node.getBoundingClientRect()
+          return r.bottom > pill.top && r.top < pill.bottom && r.left < pill.right && r.right > pill.left
+        })
+        return { centre: pill.x + pill.width / 2, bottom: pill.bottom, covered: covered.length }
+      })
+      expect(rect.centre).toBeCloseTo(width / 2, 0)
+      expect(rect.bottom).toBeLessThanOrEqual(height)
+      bottom ??= rect.bottom
+      expect(rect.bottom).toBe(bottom)
+      expect(rect.covered).toBe(0)
+    }
+  })
+}
 
 test("ManagerGamePage exit confirm AlertDialog: focuses Cancel on open and returns focus to Exit button on Escape", async ({
   page,
