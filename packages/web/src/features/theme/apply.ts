@@ -179,6 +179,26 @@ export const applyTheme = (theme: Theme) => {
   }
 }
 
+const isThemeObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+function backfillTheme(defaults: unknown, value: unknown): unknown {
+  if (!isThemeObject(defaults) || !isThemeObject(value)) return value
+  return {
+    ...defaults,
+    ...Object.fromEntries(
+      Object.entries(value).map(([key, field]) => [key, backfillTheme(defaults[key], field)]),
+    ),
+  }
+}
+
+export async function parseTheme(value: unknown): Promise<Theme | undefined> {
+  if (!isThemeObject(value)) return
+  const { themeValidator } = await import("@razzoozle/common/validators/theme")
+  const result = themeValidator.safeParse(backfillTheme(DEFAULT_THEME, value))
+  return result.success ? result.data : undefined
+}
+
 // Fetch the persisted theme from the served config volume; fall back to the
 // bundled default (and fill any missing fields) if missing or invalid.
 //
@@ -197,27 +217,7 @@ export const fetchTheme = async (signal?: AbortSignal): Promise<Theme> => {
       return DEFAULT_THEME
     }
 
-    const parsed: unknown = await res.json()
-
-    // Guard against valid-but-unexpected JSON (null, an array, a primitive):
-    // only merge when it's a plain object, otherwise keep the pure default.
-    if (
-      typeof parsed !== "object" ||
-      parsed === null ||
-      Array.isArray(parsed)
-    ) {
-      return DEFAULT_THEME
-    }
-
-    // Backfill defaults first (so a partial/old theme.json keeps validating),
-    // then run it through the zod validator instead of an unchecked
-    // `as Partial<Theme>` cast. safeParse normalizes nested defaults and rejects
-    // malformed values (bad hex, out-of-range numbers); on failure we fall back
-    // to the bundled default rather than apply an invalid theme.
-    const { themeValidator } = await import("@razzoozle/common/validators/theme")
-    const result = themeValidator.safeParse({ ...DEFAULT_THEME, ...parsed })
-
-    return result.success ? result.data : DEFAULT_THEME
+    return await parseTheme(await res.json()) ?? DEFAULT_THEME
   } catch {
     return DEFAULT_THEME
   }

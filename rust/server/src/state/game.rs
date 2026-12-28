@@ -15,10 +15,13 @@ use razzoozle_protocol::status::{
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicI32;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tracing::warn;
 use uuid::Uuid;
+
+pub(super) static SNAPSHOT_INSTANCE_ID: LazyLock<String> =
+    LazyLock::new(|| Uuid::new_v4().to_string());
 
 use super::{get_now_ms, GAME_EVICTION_TTL_MS, TEAMS};
 use crate::db::users::hash_token;
@@ -168,8 +171,7 @@ pub struct Game {
     // `klassen_mode()` is true iff this is Some.
     pub class_id: Option<i64>,
     pub host_token: String,
-    // WP #821: stable instance ID (UUID) generated at game creation; snapshotted
-    // to detect restores across different server instances.
+    // WP #821: UUID of the server process writing the snapshot.
     pub snapshot_instance_id: String,
     pub players: Vec<Player>,
     pub engine: GameState,
@@ -401,9 +403,6 @@ impl Game {
         // P2a — generate random host_token using uuid v4 (CSPRNG)
         let host_token = Uuid::new_v4().to_string();
 
-        // WP #821 — generate stable instance ID for snapshot detection
-        let snapshot_instance_id = Uuid::new_v4().to_string();
-
         // WP #939A — generate the FlowerBattle garden-background seed exactly
         // once per session (always, regardless of experience_mode: unused for
         // non-FlowerBattle games, but cheap and keeps Game::new() branch-free).
@@ -419,7 +418,7 @@ impl Game {
             owner_user_id: None,
             class_id: None,
             host_token,
-            snapshot_instance_id,
+            snapshot_instance_id: SNAPSHOT_INSTANCE_ID.clone(),
             players: Vec::new(),
             engine: GameState::new(quiz, Vec::new()),
             quiz_id,

@@ -8,6 +8,8 @@ use socketioxide::extract::{Data, SocketRef};
 use std::fs;
 use std::path::Path;
 
+pub(super) static THEME_SAVE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Load current theme from disk for revision snapshot
 pub(super) fn load_current_theme() -> Option<serde_json::Value> {
     let theme_path = Path::new("config/theme/theme.json");
@@ -69,6 +71,7 @@ pub async fn apply_theme(
 ) -> Result<serde_json::Value, String> {
     // Validate theme payload structure and field types
     validate_theme(payload)?;
+    let _save = THEME_SAVE_LOCK.lock().await;
 
     // Clamp the skeleton enable-flags to on-disk file presence (see above): the
     // clamped copy is what we persist, broadcast, and return.
@@ -113,7 +116,7 @@ pub async fn apply_theme(
         eprintln!("apply_theme — DB mirror failed (non-fatal): {}", e);
     } else if let (Some(pool), Some(oldest)) = (&ctx.db_pool, revisions.pop()) {
         // The revision limit can retire the oldest snapshot only after a successful save.
-        match db::delete_retired_backgrounds(pool, &oldest).await {
+        match db::delete_unreferenced_backgrounds(pool, &oldest["theme"]).await {
             Ok(files) => {
                 for name in files {
                     let _ = fs::remove_file(Path::new("config/media/backgrounds").join(name));

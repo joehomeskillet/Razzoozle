@@ -90,8 +90,9 @@ async fn the_migration_keeps_every_row_and_can_be_undone() {
         "a table without rows"
     );
 
-    let all = sqlx::migrate!("../../db/migrations/");
-    all.run(&pool).await.unwrap();
+    let mut through_30 = sqlx::migrate!("../../db/migrations/");
+    through_30.migrations.to_mut().retain(|m| m.version <= 30);
+    through_30.run(&pool).await.unwrap();
     assert_eq!(content(&pool).await, old_content);
     let new_shape = shape(&pool).await;
     assert_ne!(new_shape, old_shape);
@@ -153,7 +154,7 @@ async fn the_migration_keeps_every_row_and_can_be_undone() {
     assert_eq!(newest, 29);
     before.run(&pool).await.unwrap();
 
-    all.run(&pool).await.unwrap();
+    through_30.run(&pool).await.unwrap();
     assert_eq!(
         (content(&pool).await, shape(&pool).await),
         (left, new_shape)

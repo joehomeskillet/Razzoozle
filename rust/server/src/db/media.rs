@@ -290,10 +290,10 @@ pub async fn delete_media_asset(pool: &Option<PgPool>, id: &str, me: Option<i64>
     }
 }
 
-/// Only reclaim uploads from a retired revision. Other files may be unsaved drafts.
-pub async fn delete_retired_backgrounds(
+/// Reclaim only the supplied design's background uploads that have no saved reference.
+pub async fn delete_unreferenced_backgrounds(
     pool: &PgPool,
-    revision: &serde_json::Value,
+    theme: &serde_json::Value,
 ) -> Result<Vec<String>, sqlx::Error> {
     sqlx::query_scalar(&format!(
         "{MEDIA_REFERENCES}
@@ -306,7 +306,7 @@ pub async fn delete_retired_backgrounds(
          RETURNING filename"
     ))
     .bind(None::<i64>)
-    .bind(&revision["theme"])
+    .bind(theme)
     .fetch_all(pool)
     .await
 }

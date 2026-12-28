@@ -17,9 +17,6 @@ use crate::db;
 use razzoozle_protocol::constants;
 use serde::Deserialize;
 use socketioxide::extract::{Data, SocketRef};
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 /// Max ids accepted per class bulk op (matches users/results bulk cap).
 const BULK_MAX_IDS: usize = db::classes::BULK_MAX_IDS;
@@ -1060,38 +1057,6 @@ fn register_list_all_students(socket: &SocketRef, ctx: HandlerCtx) {
     });
 }
 
-/// The student that one create request stored. The lock is held until then, so that
-/// a repeat waits for the first request.
-type CreatedStudent = Arc<tokio::sync::Mutex<Option<i64>>>;
-
-const CREATE_REQUEST_TTL: Duration = Duration::from_secs(60 * 60);
-/// More than the 40 names of one list.
-const CREATE_REQUESTS_PER_USER: usize = 100;
-
-/// Recent create requests by user and request id. A client that lost the reply
-/// repeats its request and gets the same student instead of a second one.
-static CREATE_REQUESTS: Mutex<BTreeMap<(i64, String), (Instant, CreatedStudent)>> =
-    Mutex::new(BTreeMap::new());
-
-fn create_request(user_id: i64, request_id: &str) -> CreatedStudent {
-    let mut requests = CREATE_REQUESTS.lock().unwrap_or_else(|e| e.into_inner());
-    requests.retain(|_, (since, _)| since.elapsed() < CREATE_REQUEST_TTL);
-    let key = (user_id, request_id.to_string());
-    if let Some((_, created)) = requests.get(&key) {
-        return created.clone();
-    }
-    let own = || requests.iter().filter(|((user, _), _)| *user == user_id);
-    if own().count() >= CREATE_REQUESTS_PER_USER {
-        let oldest = own().min_by_key(|(_, (since, _))| *since);
-        if let Some(oldest) = oldest.map(|(key, _)| key.clone()) {
-            requests.remove(&oldest);
-        }
-    }
-    let created = CreatedStudent::default();
-    requests.insert(key, (Instant::now(), created.clone()));
-    created
-}
-
 fn register_create_student(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::class::CREATE_STUDENT, {
         let ctx = ctx.clone();
@@ -1158,10 +1123,10 @@ fn register_create_student(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 // Old clients send no request id.
-                let request = match payload.get("requestId") {
-                    None => CreatedStudent::default(),
+                let request_id = match payload.get("requestId") {
+                    None => None,
                     Some(id) => match id.as_str().filter(|id| (1..=64).contains(&id.len())) {
-                        Some(id) => create_request(user.user_id, id),
+                        Some(id) => Some(id),
                         None => {
                             tracing::warn!("class:createStudent rejected: invalid request id");
                             socket.emit(constants::class::ERROR, "errors:class.createStudentFailed").ok();
@@ -1175,38 +1140,18 @@ fn register_create_student(socket: &SocketRef, ctx: HandlerCtx) {
 
                 let me = if user.role == "admin" { None } else { Some(user.user_id) };
 
-                let mut created = request.lock().await;
-                let repeated = match *created {
-                    None => None,
-                    // A student deleted since then is created again.
-                    Some(student_id) => {
-                        match db::class_created_student_pin(&ctx.db_pool, student_id, user.user_id).await {
-                            Ok(pin) => pin.map(|pin| (student_id, pin)),
-                            Err(e) => {
-                                tracing::warn!("class:createStudent repeat failed: {}", e);
-                                socket.emit(constants::class::ERROR, "errors:class.createStudentFailed").ok();
-                                return;
-                            }
-                        }
-                    }
-                };
-
                 // Bug A fix: the classIds ownership check must use the admin-aware
                 // `me` (None = admin, bypasses ownership), while the student row's
                 // owner_id is always the REAL creator (user.user_id) — previously
                 // both were collapsed into one `me.unwrap_or(1)` value, so an admin
                 // (me=None) got hardcoded to a fake owner_id=1 for the check, which
                 // then denied any class not owned by user id 1.
-                let stored = match repeated {
-                    Some(student) => Ok(student),
-                    None => db::create_student(&ctx.db_pool, first_name, last_name, &class_ids, user.user_id, me, birthdate, &new_pin)
-                        .await
-                        .map(|student_id| (student_id, new_pin)),
-                };
+                let stored = db::create_student_with_request(
+                    &ctx.db_pool, first_name, last_name, &class_ids, user.user_id, me,
+                    birthdate, &new_pin, request_id,
+                ).await;
                 match stored {
                     Ok((student_id, pin)) => {
-                        *created = Some(student_id);
-                        drop(created);
                         let labels = crate::http::emoji_pin::labels_for(&pin).unwrap_or_default();
 
                         // Fetch class names for the response
@@ -1421,28 +1366,10 @@ mod tests {
         server.abort();
     }
 
-    #[test]
-    fn a_repeated_create_request_finds_the_first_one_of_the_same_user() {
-        let first = create_request(91_020, "row-1");
-        assert!(Arc::ptr_eq(&first, &create_request(91_020, "row-1")));
-        assert!(!Arc::ptr_eq(&first, &create_request(91_020, "row-2")));
-        assert!(!Arc::ptr_eq(&first, &create_request(91_021, "row-1")));
-
-        // The memory of one account stays bounded. The oldest request goes first.
-        for n in 0..CREATE_REQUESTS_PER_USER {
-            create_request(91_020, &format!("more-{n}"));
-        }
-        let requests = CREATE_REQUESTS.lock().unwrap();
-        let own = requests.keys().filter(|(user, _)| *user == 91_020);
-        assert_eq!(own.count(), CREATE_REQUESTS_PER_USER);
-        assert!(!requests.contains_key(&(91_020, "row-1".to_string())));
-        assert!(requests.contains_key(&(91_021, "row-1".to_string())));
-    }
-
     /// The server stored the student, but its reply was lost: the client repeats.
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
-    async fn a_repeated_create_returns_the_same_student_with_its_pin() {
+    async fn r94f_a_repeated_create_returns_the_same_student_with_its_pin() {
         let pool = crate::migrate::tests::disposable_test_pool().await;
         let run = uuid::Uuid::new_v4().simple().to_string();
         let teacher = db::users::create_user(&pool, &run, "test-only", "lehrkraft")
@@ -1488,6 +1415,17 @@ mod tests {
         send("row-1").await;
         send("row-1").await;
         let same = replies(2).await;
+        // The receipt must survive the server, together with the student.
+        let persisted: i64 = sqlx::query_scalar(
+            "SELECT student_id FROM student_create_requests WHERE creator_id = $1 AND request_id = 'row-1'",
+        )
+        .bind(teacher)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(same[0]["id"], persisted);
+        send("row-1").await;
+        let after_restart = replies(1).await;
         send("row-2").await;
         let other = replies(1).await;
         let first_id = same[0]["id"].as_i64().unwrap();
@@ -1498,6 +1436,25 @@ mod tests {
             .unwrap();
         send("row-1").await;
         let again = replies(1).await;
+        sqlx::query(
+            "UPDATE student_create_requests SET created_at = now() - interval '31 days'
+             WHERE creator_id = $1 AND request_id = 'row-2'",
+        )
+        .bind(teacher)
+        .execute(&pool)
+        .await
+        .unwrap();
+        send("row-1").await;
+        assert_eq!(replies(1).await, again);
+        let expired_exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM student_create_requests
+             WHERE creator_id = $1 AND request_id = 'row-2')",
+        )
+        .bind(teacher)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(!expired_exists);
         let stored: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM students WHERE owner_id = $1")
             .bind(teacher)
             .fetch_one(&pool)
@@ -1518,6 +1475,7 @@ mod tests {
         server.abort();
 
         assert_eq!(same[0], same[1]);
+        assert_eq!(same[0], after_restart[0]);
         assert_eq!(same[0]["symbols"].as_array().unwrap().len(), 4);
         assert_eq!(same[0]["classes"][0]["id"], class_id);
         assert_ne!(other[0]["id"], same[0]["id"]);

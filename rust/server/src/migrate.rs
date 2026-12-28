@@ -48,6 +48,7 @@ const LEGACY_BASELINE_TABLES: &[&str] = &[
     "catalog_add_requests",
     "assignment_attempts",
     "assignment_access",
+    "student_create_requests",
 ];
 
 /// Migration status for readiness checks.
@@ -74,7 +75,7 @@ fn is_undefined_table_error(err: &sqlx::Error) -> bool {
         .is_some_and(|code| code == "42P01")
 }
 
-/// Verify the core tables and schema changes from migrations 023–030.
+/// Verify the core tables and schema changes from migrations 023–031.
 async fn has_verified_legacy_baseline(pool: &PgPool) -> Result<bool, String> {
     sqlx::query_scalar(
         "SELECT (SELECT COUNT(*) FROM information_schema.tables
@@ -94,7 +95,11 @@ async fn has_verified_legacy_baseline(pool: &PgPool) -> Result<bool, String> {
                       ('solo_sessions', 'id'),
                       ('solo_sessions', 'token_hash'),
                       ('solo_sessions', 'consumed_at'),
-                      ('assignments', 'show_solutions')
+                      ('assignments', 'show_solutions'),
+                      ('student_create_requests', 'creator_id'),
+                      ('student_create_requests', 'request_id'),
+                      ('student_create_requests', 'student_id'),
+                      ('student_create_requests', 'created_at')
                EXCEPT
                SELECT table_name, column_name FROM information_schema.columns
                WHERE table_schema = current_schema()
@@ -490,8 +495,8 @@ pub(crate) mod tests {
             tx.commit().await.unwrap();
 
             let expected = match migration.version {
-                24 | 26 | 27 | 29 => StatusCode::SERVICE_UNAVAILABLE,
-                30 => StatusCode::OK,
+                24 | 26 | 27 | 29 | 30 => StatusCode::SERVICE_UNAVAILABLE,
+                31 => StatusCode::OK,
                 _ => continue,
             };
             let response = app
