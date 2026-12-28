@@ -441,21 +441,13 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                     game.auto_mode = auto_flag;
                     info!("auto_mode set to {} for game {}", game.auto_mode, game_id);
 
-                    if was_auto == game.auto_mode {
-                        return Ok(());
-                    }
-                    if game.paused {
-                        let wait = game.auto_wait.filter(|_| auto_flag);
-                        if let Some((GameStatus::ShowLeaderboard(_) | GameStatus::ShowResponses(_), left)) =
-                            &mut game.paused_state
-                        {
-                            *left = wait;
-                        }
+                    // Resume applies the final mode to the time saved at pause.
+                    if was_auto == game.auto_mode || lifecycle::timing::auto_paused(&game) {
                         return Ok(());
                     }
                     // Anchor the new wait before acknowledging, even if the lifecycle wakes late.
                     game.auto_deadline = game.auto_wait
-                        .filter(|_| auto_flag && !lifecycle::timing::recap_paused(&game))
+                        .filter(|_| auto_flag)
                         .map(|wait| tokio::time::Instant::now() + wait);
                     game.pause_resume.notify_waiters();
                     if game.auto_mode && game.engine.phase == GamePhase::ShowResult {

@@ -478,7 +478,7 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                     if let Some(paused_at) = game.paused_at_ms.take() {
                         game.resume_flower_votes(paused_at, now_ms());
                     }
-                    let left = remaining.filter(|_| game.auto_mode);
+                    let left = remaining.or(game.auto_wait).filter(|_| game.auto_mode);
                     if matches!(status, GameStatus::ShowLeaderboard(_) | GameStatus::ShowResponses(_)) {
                         game.auto_deadline = left.and_then(|time| Instant::now().checked_add(time));
                     }
@@ -1392,6 +1392,42 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn host_countdown_keeps_the_remaining_recap_time_when_toggled_during_pause() {
+        let round = running_round().await;
+        {
+            let mut game = round.game_ref.lock().unwrap();
+            game.selected_modes.round_recap = Some(true);
+            game.engine
+                .record_answer("ada", Some(1), None, None)
+                .unwrap();
+        }
+        round.set_auto("SELECT_ANSWER", true).await;
+        round.reveal().await;
+        assert!(crate::socket::lifecycle::request_abort(
+            &round.game_ref,
+            GamePhase::ShowResult
+        ));
+        wait_until(&round.game_ref, shows(Status::ShowRoundRecap)).await;
+        let full = host_countdown(&round, "SHOW_ROUND_RECAP").await;
+        tokio::time::pause();
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        tokio::time::resume();
+        let pause_cards = |paused| {
+            let mut game = round.game_ref.lock().unwrap();
+            game.display_recap = Some((0, paused));
+            game.pause_resume.notify_waiters();
+        };
+        pause_cards(true);
+        assert_eq!(host_countdown(&round, "SHOW_ROUND_RECAP").await, 0);
+        round.set_auto("SHOW_ROUND_RECAP", false).await;
+        pause_cards(true);
+        round.set_auto("SHOW_ROUND_RECAP", true).await;
+        pause_cards(false);
+        let left = host_countdown(&round, "SHOW_ROUND_RECAP").await;
+        assert!((1500..=2500).contains(&(full - left)), "{full} to {left}");
+    }
+
+    #[tokio::test]
     async fn host_countdown_restores_the_remaining_world_time_after_pause() {
         let mut round = start_round(Some(ExperienceMode::PyramidClimb), 0).await;
         wait_until(&round.game_ref, shows(Status::SelectAnswer)).await;
@@ -1408,6 +1444,8 @@ mod tests {
         );
         round.restart().await;
         round.reconnect("PAUSED", true).await;
+        round.set_auto("PAUSED", false).await;
+        round.set_auto("PAUSED", true).await;
         round.clients[0]
             .emit(
                 constants::manager::RESUME_GAME,
@@ -1639,6 +1677,16 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn enabling_auto_during_a_manual_leaderboard_pause_starts_the_full_wait() {
+        let mut round = running_round().await;
+        round.show_team_leaderboard().await;
+        round.pause_and_reconnect("SHOW_LEADERBOARD").await;
+        round.set_auto("PAUSED", true).await;
+        let resumed = round.resume("SHOW_LEADERBOARD").await;
+        assert_eq!(resumed["data"]["autoAdvanceMs"], 5000);
+    }
+
+    #[tokio::test]
     async fn restart_keeps_the_remaining_auto_leaderboard_time() {
         let mut round = running_round().await;
         round.show_team_leaderboard().await;
@@ -1652,6 +1700,8 @@ mod tests {
                 .await,
             true
         );
+        round.set_auto("PAUSED", false).await;
+        round.set_auto("PAUSED", true).await;
         round.restart().await;
         round.reconnect("PAUSED", false).await;
         let resumed = round.resume("SHOW_LEADERBOARD").await;

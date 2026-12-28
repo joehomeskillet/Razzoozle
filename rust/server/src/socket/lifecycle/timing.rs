@@ -24,7 +24,7 @@ pub(crate) fn send_auto_advance(socket: &socketioxide::extract::SocketRef, game:
     };
     let left = game
         .auto_deadline
-        .filter(|_| game.auto_mode && !game.paused && !recap_paused(game))
+        .filter(|_| game.auto_mode && !auto_paused(game))
         .map(|end| end.saturating_duration_since(tokio::time::Instant::now()))
         .unwrap_or_default()
         .as_millis() as i64;
@@ -41,9 +41,10 @@ pub(crate) fn send_auto_advance(socket: &socketioxide::extract::SocketRef, game:
         .ok();
 }
 
-pub(crate) fn recap_paused(game: &Game) -> bool {
-    game.engine.phase == GamePhase::ShowRoundRecap
-        && game.display_recap.is_some_and(|(_, paused)| paused)
+pub(crate) fn auto_paused(game: &Game) -> bool {
+    game.paused
+        || (game.engine.phase == GamePhase::ShowRoundRecap
+            && game.display_recap.is_some_and(|(_, paused)| paused))
 }
 
 /// Return true for a manual advance. A pause stops the auto deadline, so the
@@ -69,16 +70,16 @@ pub(crate) async fn dwell_auto_or_manual(
         let deadline = {
             let mut game = game_ref.lock().unwrap();
             let now = Instant::now();
-            let paused = game.paused || recap_paused(&game);
-            if !game.auto_mode {
-                game.auto_deadline = None;
-                paused_since = None;
-            } else if paused {
+            let paused = auto_paused(&game);
+            if paused {
                 // The pause handler saves the balance in paused_state. A recap
                 // instead pauses just its cards and leaves the deadline here.
                 if game.auto_deadline.is_some() {
                     paused_since.get_or_insert(now);
                 }
+            } else if !game.auto_mode {
+                game.auto_deadline = None;
+                paused_since = None;
             } else {
                 if let Some(since) = paused_since.take() {
                     game.auto_deadline = game.auto_deadline.map(|end| end + (now - since));

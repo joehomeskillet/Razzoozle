@@ -1135,6 +1135,7 @@ for (const [width, height] of [[1024, 768], [1280, 720], [1366, 768], [1920, 108
         })
       }, mode)
       await expect(bar).toBeVisible()
+      await expect(bar.locator("..")).toContainClass("bg-surface")
       if (mode !== "classic") {
         await expect(page.locator(`[data-content-transition-key="${mode}"] canvas`).first()).toBeVisible()
       }

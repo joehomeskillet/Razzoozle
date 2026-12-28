@@ -66,7 +66,7 @@ const AutoAdvanceCountdown = ({ wait, offset }: { wait: HostWait; offset: number
 
   return (
     <div className="pointer-events-none shrink-0 self-center py-2">
-      <div className="flex min-w-48 flex-col items-center gap-1 rounded-theme border border-hairline bg-white px-4 py-2 shadow-md">
+      <div className="flex min-w-48 flex-col items-center gap-1 rounded-theme border border-hairline bg-surface px-4 py-2 shadow-md">
         <span className="text-sm font-semibold text-field-ink tabular-nums">
           {t("manager:auto.nextIn", {
             seconds,
