@@ -201,6 +201,7 @@
     "green": "Grün",
     "yellow": "Gelb",
     "pick": "Team wählen",
+    "assigned": "Du bist im Team {{team}}",
     "unbalanced": "Teams unausgeglichen"
   },
   "solo": {
@@ -213,6 +214,7 @@
     "autoNext": "Auto-Weiter",
     "autoNextTitle": "Automatisch zur nächsten Frage",
     "finish": "Zum Ergebnis",
+    "returnToEditor": "Zurück zum Editor",
     "finishAssignment": "Auftrag abschliessen",
     "rank": "Platz {{rank}}",
     "replay": "Nochmal spielen",

@@ -549,6 +549,8 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
                   type: t("quizz:editor.slideError", { index: undoIndex + 1, message: t("quizz:editor.typeChanged") }),
                   delete: t("quizz:editor.questionDeleted"),
                   deleteMany: t("quizz:editor.questionsDeleted"),
+                  move: t("quizz:reorderSlide.moved", { index: undoIndex + 1 }),
+                  duplicate: t("quizz:editor.questionDuplicated"),
                 }[undoKind]}
                 <Button size="sm" variant="secondary" onClick={() => {
                   undo()

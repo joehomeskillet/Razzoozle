@@ -40,6 +40,8 @@
     "locked": "Der Warteraum ist gesperrt. Neue Kinder können nicht mehr beitreten.",
     "playerNotFound": "Spiel oder Spieler nicht gefunden — bitte neu beitreten",
     "invalidCredentials": "Name oder PIN stimmen nicht mit der Klasse überein.",
+    "classPinLocked": "Zu viele Versuche. Warte noch {{minutes}} Minuten oder frag vorne nach.",
+    "classPinLocked_one": "Zu viele Versuche. Warte noch {{minutes}} Minute oder frag vorne nach.",
     "alreadyJoined": "Dieser Name ist schon beigetreten.",
     "duplicateName": "Dieser Name ist schon vergeben.",
     "classInactive": "Diese Klasse ist deaktiviert.",

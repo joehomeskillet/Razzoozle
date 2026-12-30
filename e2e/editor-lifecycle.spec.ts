@@ -463,10 +463,7 @@ test("12 solo accepts the correct half-step slider answer", async ({
   const popup = page.waitForEvent("popup")
   await button(page, "Probe spielen").click()
   const solo = await popup
-  await solo
-    .getByRole("textbox", { name: "Dein Name", exact: true })
-    .fill("E2E T1")
-  await button(solo, "Spiel starten").click()
+  // A test run starts at the first question, without a name.
   const slider = solo.getByRole("slider", { name: "Antwort", exact: true })
   await slider.press("Home")
   for (let step = 0; step < 3; step++) await slider.press("ArrowRight")

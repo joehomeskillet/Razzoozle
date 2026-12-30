@@ -561,6 +561,7 @@ const results = vi.hoisted(() => [
 ])
 
 const writeText = vi.fn(() => Promise.resolve())
+const detailDialog = vi.hoisted(() => ({ real: false }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("./testHarness")).socketContext)
 vi.mock("react-i18next", async () => (await import("./testHarness")).i18n)
@@ -574,11 +575,17 @@ vi.mock("@razzoozle/web/components/manager/BulkActionToolbar", () => ({
 }))
 vi.mock("@razzoozle/web/components/DateInput", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/features/manager/components/ResultModal", () => ({
-  default: ({ result }: { result: { id: string } }) => (
-    <div data-testid="result-modal">{result.id}</div>
-  ),
-}))
+vi.mock("@razzoozle/web/features/manager/components/ResultModal", async (importOriginal) => {
+  const { default: ResultModal } = await importOriginal<
+    typeof import("@razzoozle/web/features/manager/components/ResultModal")
+  >()
+  return {
+    default: (props: Parameters<typeof ResultModal>[0]) =>
+      detailDialog.real ? <ResultModal {...props} /> : (
+        <div data-testid="result-modal">{props.result.id}</div>
+      ),
+  }
+})
 vi.mock("@razzoozle/web/features/manager/contexts/select-console-tab", () => ({
   useSelectConsoleTab: () => vi.fn(),
 }))
@@ -682,7 +689,10 @@ beforeEach(async () => {
   vi.stubGlobal("navigator", { clipboard: { writeText } })
 })
 
-afterEach(resetHarness)
+afterEach(async () => {
+  await resetHarness()
+  detailDialog.real = false
+})
 
 it("keeps the public-result warning in German", () => {
   expect(deManager.result.share).toMatchObject({
@@ -730,6 +740,32 @@ it("opens a finished result while nothing is being shared and ignores unsolicite
 
   expect(dialogs()).toHaveLength(0)
   expect(resultModal()?.textContent).toBe("result-1")
+})
+
+it("returns focus to the opened result row on Escape, even when the click does not focus it", async () => {
+  detailDialog.real = true
+  vi.stubGlobal("HTMLInputElement", window.HTMLInputElement)
+  const button = openRowButton(1)
+  await click(button)
+  expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-2"])
+  await reply(EVENTS.RESULTS.DATA, {
+    ...results[1],
+    players: [],
+    questions: [],
+  })
+  await settle()
+  const details = () => findAll(body(), (node) => attribute(node, "role") === "dialog")
+  expect(details()).toHaveLength(1)
+
+  await act(async () => {
+    const escape = new Event("keydown", { bubbles: true, cancelable: true })
+    Object.defineProperty(escape, "key", { value: "Escape" })
+    document.dispatchEvent(escape)
+  })
+  await settle()
+
+  expect(details()).toHaveLength(0)
+  expect(document.activeElement === (button as unknown)).toBe(true)
 })
 
 it("discards an in-flight detail reply when opening share on another row and returns focus", async () => {

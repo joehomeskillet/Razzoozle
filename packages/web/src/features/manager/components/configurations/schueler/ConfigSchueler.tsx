@@ -431,7 +431,7 @@ const ConfigSchueler = () => {
           name: pendingRemoveFromClass?.displayName ?? "",
           className: pendingRemoveFromClass?.className ?? "",
         })}
-        confirmLabel={t("common:delete")}
+        confirmLabel={t("manager:classes.removeStudent")}
         onConfirm={handleRemoveFromClass}
       />
 

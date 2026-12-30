@@ -4,9 +4,11 @@ use super::super::HandlerCtx;
 use super::plugins;
 use crate::db;
 use crate::db::users::AuthUser;
+use crate::state::GameRegistry;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::status::ScoringMode;
 use socketioxide::extract::SocketRef;
+use std::time::Duration;
 
 /// Admin sees everything (`None`); non-admin is scoped to own rows (`Some(user_id)`).
 fn scope_me(user: &AuthUser) -> Option<i64> {
@@ -44,7 +46,6 @@ async fn emit_config_for_user(socket: &SocketRef, ctx: &HandlerCtx, user: &AuthU
         Ok(rows) => (Some(serde_json::Value::Array(rows)), None),
         Err(error) => (None, Some(error)),
     };
-    let results = db::get_results(&ctx.db_pool, me).await;
     let theme_templates = db::get_themes(&ctx.db_pool, me).await;
     let achievements = db::get_achievements(&ctx.db_pool).await;
     // DISK read (spec_plugins.md ruling 2): config/plugins/index.json is the
@@ -73,6 +74,18 @@ async fn emit_config_for_user(socket: &SocketRef, ctx: &HandlerCtx, user: &AuthU
 
     // The personal link belongs to this account, independently of list scope.
     let submit_token = db::users::get_submit_token(&ctx.db_pool, user.user_id).await;
+
+    // An immediate tab switch can beat the durable snapshot and result insert.
+    // Give the existing writer time to finish so listed rows are also shareable.
+    // Well below the 5 s after which the console reports a failed load.
+    if ctx.db_pool.is_some() {
+        let _ = tokio::time::timeout(
+            Duration::from_secs(1),
+            GameRegistry::wait_for_result_writes(&ctx.registry, me),
+        )
+        .await;
+    }
+    let results = db::get_results(&ctx.db_pool, me).await;
 
     let payload = razzoozle_protocol::manager::ManagerConfig {
         quizz: serde_json::Value::Array(quizz),

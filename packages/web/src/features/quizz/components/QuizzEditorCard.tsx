@@ -17,6 +17,7 @@ import {
   Trash2,
 } from "lucide-react"
 import {
+  useRef,
   useSyncExternalStore,
   type KeyboardEvent,
   type MouseEvent,
@@ -98,6 +99,7 @@ const QuizzEditorCard = ({
   const MoveForwardIcon = isVertical ? ArrowDown : ArrowRight
   const catalogLabel = t("manager:catalog.saveQuestionToCatalog", { index: index + 1 })
   const descriptionId = `${slideElementId(question.id)}-description`
+  const activation = useRef<{ x: number; y: number; time: number } | null>(null)
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -121,7 +123,12 @@ const QuizzEditorCard = ({
         aria-pressed={selected ? "true" : undefined}
         aria-label={t("quizz:slideLabel", { index: index + 1 })}
         aria-describedby={descriptionId}
-        onClick={onClick}
+        onClick={(event) => {
+          if (!isActive && !event.ctrlKey && !event.metaKey) {
+            activation.current = { x: event.clientX, y: event.clientY, time: event.timeStamp }
+          }
+          onClick(event)
+        }}
         onMouseDown={(e) => {
           // Moving the focus folds the actions of the last card. The list would then
           // slide away under the pointer and the click of a multi-selection be lost.
@@ -149,10 +156,24 @@ const QuizzEditorCard = ({
         </div>
       </div>
 
-      <div className={clsx(
-        "items-center justify-between border-t border-line",
-        isActive ? "flex" : "hidden group-focus-within:flex",
-      )}>
+      <div
+        className={clsx(
+          "items-center justify-between border-t border-line",
+          isActive ? "flex" : "hidden group-focus-within:flex",
+        )}
+        onClickCapture={(event) => {
+          // The toolbar can slide under a second tap, which may have a click count of one.
+          const first = activation.current
+          activation.current = null
+          if (
+            first && (event.detail > 1 || event.timeStamp - first.time < 500) &&
+            Math.hypot(event.clientX - first.x, event.clientY - first.y) < 20
+          ) {
+            event.preventDefault()
+            event.stopPropagation()
+          }
+        }}
+      >
         <Button
           variant="ghost"
           size="icon"

@@ -954,6 +954,10 @@ impl PendingGameResult {
         }
     }
 
+    pub(crate) fn visible_to(&self, me: Option<i64>) -> bool {
+        me.is_none() || self.owner_user_id == me
+    }
+
     pub(crate) async fn persist(&self, pool: &Option<sqlx::PgPool>) -> Result<(), String> {
         let result_id = self.result_id.to_string();
         let result = db::insert_result(

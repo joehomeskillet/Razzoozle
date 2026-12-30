@@ -18,6 +18,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
+## [Release 9.3.1] — 2026-12-30
+
+### Changed
+
+- Matching and fill-in-the-blank questions show their options in a shuffled order. It differs per person and stays the same after a reconnect.
+- A test run from the quiz editor starts without a name, does not count for the leaderboard and leads back to the editor.
+- Ctrl+Z or Cmd+Z undoes moving, deleting and duplicating questions. In text fields it still undoes typing.
+- In a game with automatic teams the phone names the assigned team and no longer offers a choice.
+
+### Fixed
+
+- Several wrong picture codes no longer lock a whole class that shares one network address. The lock now applies to one person and shows the remaining time.
+- The console shows short messages again after a hosted game.
+- A double click in the question list no longer moves the question, and a second click on a quiz no longer deselects it.
+- The lists on "Play", "Quiz" and "Results" are up to date when you open them.
+- The media search finds names with umlauts and several words.
+- Deleting a template keeps the template dialog open, and the import preview shows question numbers from ten on in full.
+- Dragging a target area in an image no longer selects the image.
+
 ## [Release 9.3] — 2026-12-28
 
 ### Added

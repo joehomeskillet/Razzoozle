@@ -46,8 +46,9 @@ vi.mock("react-i18next", async () => {
   await i18n.init({ lng: "de", ns: ["errors", "manager"], resources: { de: { errors, manager } } })
   return {
     useTranslation: () => ({
-      t: (key: string, options?: { defaultValue?: string }) =>
-        key.startsWith("errors:") || key.startsWith("manager:quizz.noResults")
+      t: (key: string, options?: { count?: number; defaultValue?: string }) =>
+        key.startsWith("errors:") || key.startsWith("manager:quizz.noResults") ||
+        key === "manager:selectQuizz.meta.questions"
           ? i18n.t(key, options)
           : (options?.defaultValue ?? key),
     }),
@@ -455,6 +456,77 @@ it("moves the single quiz tab stop and selection with the arrow keys", async () 
     expect(reactProps(radios[1])["aria-checked"]).toBe(true)
   } finally {
     await resetHarness()
+  }
+})
+
+it("keeps the selected radio checked on repeated activation", async () => {
+  currentUseConfig.mockReturnValue(fullConfig)
+  const container = await mount(<ConfigSelectQuizz />)
+  const row = () =>
+    findElement(container, (node) => node.getAttribute("data-testid") === "quizz-row-q-1")!
+  const start = () =>
+    findElement(container, (node) => node.getAttribute("data-testid") === "quizz-start-btn")!
+
+  try {
+    await clickOn(container, "quizz-row-q-1")
+    expect(reactProps(row())["aria-checked"]).toBe(true)
+    expect(start().getAttribute("aria-disabled")).not.toBe("true")
+
+    await clickOn(container, "quizz-row-q-1")
+    expect(reactProps(row())["aria-checked"]).toBe(true)
+    expect(start().getAttribute("aria-disabled")).not.toBe("true")
+  } finally {
+    await resetHarness()
+  }
+})
+
+it("keeps search input and selected quiz intact when refreshed config updates a quiz", async () => {
+  const Wrapper = ({ subject, count }: { subject: string; count: number }) => {
+    currentUseConfig.mockReturnValue({
+      ...fullConfig,
+      quizz: [{ ...QUIZZ, subject, questionCount: count }],
+    })
+    return <ConfigSelectQuizz />
+  }
+  await resetHarness()
+
+  const { createDomDocument } = await import("@razzoozle/web/experiences/shared/test-utils/dom-shim")
+  const { createRoot } = await import("react-dom/client")
+  const doc = createDomDocument()
+  const createElement = doc.createElement
+  Object.assign(doc, {
+    createElementNS: (_namespace: string, tag: string) => createElement(tag),
+    createElement: (tag: string) => {
+      const element = createElement(tag)
+      return tag === "select" ? Object.assign(element, { options: element.children }) : element
+    },
+  })
+  vi.stubGlobal("window", doc.defaultView)
+  vi.stubGlobal("document", doc)
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  const container = doc.createElement("div")
+  const root = createRoot(container as unknown as HTMLElement)
+  await React.act(async () => root.render(<Wrapper subject="Geography Bee" count={12} />))
+  try {
+    const search = findElement(container, (node) => node.getAttribute("id") === "play-quizz-search")!
+    await React.act(async () => reactProps(search).onChange({ target: { value: "Bee" } }))
+    await clickOn(container, "quizz-row-q-1")
+
+    await React.act(async () => root.render(<Wrapper subject="Geography Bee Neu" count={13} />))
+
+    const row = findElement(container, (node) => node.getAttribute("data-testid") === "quizz-row-q-1")!
+    const start = findElement(container, (node) => node.getAttribute("data-testid") === "quizz-start-btn")!
+    const searchAfter = findElement(container, (node) => node.getAttribute("id") === "play-quizz-search")!
+    const updatedTitle = findElement(row, (node) => Reflect.get(node, "textContent") === "Geography Bee Neu")
+    const updatedCount = findElement(row, (node) => Reflect.get(node, "textContent") === "13 Fragen")
+    expect(reactProps(searchAfter).value).toBe("Bee")
+    expect(reactProps(row)["aria-checked"]).toBe(true)
+    expect(start.getAttribute("aria-disabled")).not.toBe("true")
+    expect(updatedTitle).toBeDefined()
+    expect(updatedCount).toBeDefined()
+  } finally {
+    await React.act(async () => root.unmount())
+    vi.unstubAllGlobals()
   }
 })
 

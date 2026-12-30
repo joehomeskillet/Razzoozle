@@ -35,6 +35,8 @@
     "locked": "Cette partie est verrouillée — aucun nouveau joueur ne peut rejoindre.",
     "playerNotFound": "Partie ou joueur introuvable. Essaie de rejoindre à nouveau.",
     "invalidCredentials": "Le nom ou le PIN ne correspond pas à la classe.",
+    "classPinLocked": "Trop de tentatives. Attends encore {{minutes}} minutes ou demande à ton enseignant.",
+    "classPinLocked_one": "Trop de tentatives. Attends encore {{minutes}} minute ou demande à ton enseignant.",
     "alreadyJoined": "Ce nom a déjà rejoint.",
     "classInactive": "Cette classe est désactivée.",
     "duplicateName": "Ce nom est déjà pris.",

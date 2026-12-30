@@ -33,7 +33,7 @@ import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 import { ACK_TIMEOUT_MS, describeBatch, useAckQueue } from "../useAckQueue"
-import { MANAGER_MEDIA_ACCEPT, mediaDisplayName } from "./acceptedMedia"
+import { MANAGER_MEDIA_ACCEPT, mediaDisplayName, mediaSearchFilter } from "./acceptedMedia"
 import MediaCard from "./MediaCard"
 import { useMediaDragDrop } from "./useMediaDragDrop"
 import { useMediaSelection } from "./useMediaSelection"
@@ -172,19 +172,14 @@ const ConfigMedia = () => {
   })
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
-
+    const matchesSearch = mediaSearchFilter(search)
     return items.filter((item) => {
       const matchesSource =
         sourceFilter === "all" || item.source === sourceFilter
-      const matchesSearch =
-        !q ||
-        mediaDisplayName(item.filename).toLowerCase().includes(q) ||
-        item.category.toLowerCase().includes(q)
       const matchesLabel =
         labelFilter === null || (item.labelIds?.includes(labelFilter) ?? false)
 
-      return matchesSource && matchesSearch && matchesLabel
+      return matchesSource && matchesLabel && matchesSearch(item)
     })
   }, [items, search, sourceFilter, labelFilter])
 

@@ -81,6 +81,7 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: { component: React.ComponentType }) => opts,
   useNavigate: () => vi.fn(),
   useParams: () => ({ id: currentRouteId }),
+  useSearch: () => ({}),
 }))
 
 vi.mock("react-i18next", () => ({
@@ -518,7 +519,7 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
 
     expect(mockStore.loadQuiz).toHaveBeenCalledTimes(1)
     const firstSignal = mockStore.loadQuiz.mock.calls[0]?.[1] as AbortSignal
-    expect(mockStore.loadQuiz).toHaveBeenNthCalledWith(1, "quiz-a", firstSignal)
+    expect(mockStore.loadQuiz).toHaveBeenNthCalledWith(1, "quiz-a", firstSignal, undefined)
     expect(firstSignal.aborted).toBe(false)
     expect(mockStore.finishGame).toHaveBeenCalledTimes(1)
     expect(mockStore.finishGame).toHaveBeenNthCalledWith(1, "quiz-a")
@@ -540,7 +541,7 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
     expect(mockStore.reset).toHaveBeenCalledTimes(1)
     expect(mockStore.loadQuiz).toHaveBeenCalledTimes(2)
     const secondSignal = mockStore.loadQuiz.mock.calls[1]?.[1] as AbortSignal
-    expect(mockStore.loadQuiz).toHaveBeenNthCalledWith(2, "quiz-b", secondSignal)
+    expect(mockStore.loadQuiz).toHaveBeenNthCalledWith(2, "quiz-b", secondSignal, undefined)
     expect(secondSignal.aborted).toBe(false)
     // Must not submit quiz-b while store still holds quiz-a's finished state.
     expect(mockStore.finishGame).toHaveBeenCalledTimes(1)

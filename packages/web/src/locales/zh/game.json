@@ -194,6 +194,7 @@
     "green": "绿队",
     "yellow": "黄队",
     "pick": "选择队伍",
+    "assigned": "你在{{team}}",
     "unbalanced": "队伍不均衡"
   },
   "solo": {
@@ -206,6 +207,7 @@
     "autoNext": "自动继续",
     "autoNextTitle": "自动前进到下一题",
     "finish": "查看结果",
+    "returnToEditor": "返回编辑器",
     "finishAssignment": "完成任务",
     "rank": "第 {{rank}} 名",
     "replay": "再玩一次",

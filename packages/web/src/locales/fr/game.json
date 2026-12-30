@@ -195,6 +195,7 @@
     "green": "Vert",
     "yellow": "Jaune",
     "pick": "Choisis une équipe",
+    "assigned": "Tu es dans l’équipe {{team}}",
     "unbalanced": "Équipes déséquilibrées"
   },
   "solo": {
@@ -207,6 +208,7 @@
     "autoNext": "Avance auto",
     "autoNextTitle": "Passer automatiquement à la question suivante",
     "finish": "Voir le résultat",
+    "returnToEditor": "Retour à l’éditeur",
     "finishAssignment": "Terminer le devoir",
     "rank": "Place {{rank}}",
     "replay": "Rejouer",

@@ -9,18 +9,18 @@ import {
   emitted,
   findAll,
   fire,
+  hasText,
   render,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-vi.mock("react-i18next", async () => {
-  const { i18nMock } = await import(
-    "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
-  )
-
-  return i18nMock
-})
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, opts?: { team?: string }) =>
+      opts?.team ? `${key} ${opts.team}` : key,
+  }),
+}))
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
   const { socketContextMock } = await import(
     "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
@@ -46,13 +46,21 @@ const roster = (teamId?: string) =>
     ],
   })
 
-const mount = () => {
+const mount = (teamAssignment?: "self" | "auto") => {
   setupDom()
   // Wait looks for the first avatar style; the DOM shim has no selectors.
   const create = document.createElement.bind(document)
   document.createElement = ((tag: string) =>
     Object.assign(create(tag), { querySelector: () => null })) as typeof create
-  render(<Wait data={{ text: "game:waitingForPlayers", teamMode: true }} />)
+  render(
+    <Wait
+      data={{
+        text: "game:waitingForPlayers",
+        teamMode: true,
+        ...(teamAssignment ? { teamAssignment } : {}),
+      }}
+    />,
+  )
 }
 
 beforeEach(() => usePlayerStore.getState().reset())
@@ -82,6 +90,16 @@ it("marks the team again after a reload, but not in another game", () => {
   usePlayerStore.getState().join("next-game")
   mount()
   expect(marked()).toEqual([])
+})
+
+it("names the assigned team and accepts no other choice when assignment is automatic", () => {
+  usePlayerStore.getState().setPlayer({ username: "Mia", teamId: "red" })
+  mount("auto")
+
+  expect(marked()).toEqual([])
+  expect(hasText("game:teams.pick")).toBe(false)
+  expect(hasText("game:teams.assigned game:teams.red")).toBe(true)
+  expect(emitted(EVENTS.PLAYER.SELECT_TEAM)).toEqual([])
 })
 
 it("offers the teams before the avatar, which fills a small phone", () => {

@@ -136,6 +136,7 @@ fn send_answer_wait(socket: &SocketRef, game: &crate::state::Game, question_inde
         let wait_status = GameStatus::Wait(WaitData {
             text: "game:waitingForAnswers".into(),
             team_mode: None,
+            team_assignment: None,
         });
         socket.emit(constants::game::STATUS, &wait_status).ok();
     }

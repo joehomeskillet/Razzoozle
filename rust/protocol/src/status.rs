@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use ts_rs::TS;
 
 // Import Player from sibling module
+use crate::game::TeamAssignment;
 use crate::player::Player;
 use crate::quizz::{Hotspot, QuestionMedia, SequencingItem};
 
@@ -526,6 +527,11 @@ pub struct WaitData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub team_mode: Option<bool>,
+    /// Sent only when the server assigns the team. Omitted for self-select and
+    /// for payloads from before the field existed, so old phones keep the picker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub team_assignment: Option<TeamAssignment>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

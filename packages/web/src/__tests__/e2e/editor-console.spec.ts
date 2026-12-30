@@ -250,6 +250,35 @@ test("quiz import stays open on cancellation and retries unreadable files in pla
   await expect(dialog.getByRole("textbox")).toHaveCount(0)
 })
 
+test("expanded import preview leaves room for double-digit question numbers", async ({ page }) => {
+  await open(page, "/quizzes")
+  await page.getByTestId("quizz-import-btn").click()
+  const dialog = page.getByRole("dialog")
+  const picker = page.waitForEvent("filechooser")
+  await dialog.getByRole("button", { name: "Choose file" }).click()
+  await (await picker).setFiles({
+    name: "quiz.csv", mimeType: "text/csv",
+    buffer: Buffer.from(["question,answer1,answer2,correctIndex",
+      ...Array.from({ length: 12 }, (_, i) => `Question ${i + 1}?,Yes,No,0`)].join("\n")),
+  })
+  await dialog.locator("summary").click()
+  const tenth = dialog.locator("details ol > li").nth(7)
+  await tenth.scrollIntoViewIfNeeded()
+  await expect(tenth).toContainText("Question 10?")
+  const markerSpace = await tenth.evaluate((item) => {
+    const marker = document.createElement("span")
+    marker.textContent = "10. "
+    marker.style.whiteSpace = "pre"
+    item.append(marker)
+    const width = marker.getBoundingClientRect().width
+    marker.remove()
+    const text = document.createRange()
+    text.selectNodeContents(item.firstChild!)
+    return text.getBoundingClientRect().left - item.parentElement!.getBoundingClientRect().left - width
+  })
+  expect(markerSpace).toBeGreaterThanOrEqual(0)
+})
+
 test("quiz creation paths fit the footer and share an editable import preview", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await open(page, "/quizzes")
@@ -338,6 +367,30 @@ test("last edited sorts dated quizzes first while the default stays A–Z", asyn
   await expect(titles).toHaveText([/History/, /Geography/])
   await titles.first().press("Enter")
   await expect(page.getByTestId("destination")).toHaveText("/manager/quizz/two")
+})
+
+test("deleting a template keeps the picker open with the remaining rows", async ({ page }) => {
+  await open(page, "/quizzes")
+  await page.route("**/api/templates", (route) => route.fulfill({
+    json: ["Places", "History"].map((name) => ({
+      id: name, name, category: "custom", description: "", tags: [], questionCount: 2, canUse: true,
+    })),
+  }))
+  await page.route("**/api/templates/Places", (route) => route.fulfill({ status: 204 }))
+  await page.getByTestId("quizz-template-btn").click()
+  const row = page.getByTestId("template-row-Places")
+  await row.locator('[aria-haspopup="menu"]').click()
+  await page.getByTestId("template-delete-Places").click()
+  const confirm = page.getByRole("alertdialog")
+  const deleted = page.waitForRequest(request => request.method() === "DELETE")
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click()
+  expect((await deleted).url()).toContain("/api/templates/Places")
+  await expect(confirm).toHaveCount(0)
+  await expect(row).toHaveCount(0)
+  await expect(page.getByTestId("template-row-History")).toBeVisible()
+  await expect(page.locator('[role="dialog"]:focus-within')).toHaveCount(1)
+  await page.keyboard.press("Escape")
+  await expect(page.getByTestId("template-picker")).toHaveCount(0)
 })
 
 test("template rows open an editable title and the create button posts it once", async ({ page }) => {

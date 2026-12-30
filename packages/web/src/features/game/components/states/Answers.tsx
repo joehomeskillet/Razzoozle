@@ -637,6 +637,7 @@ const AnswerQuestion = ({
           onChange={setSlotSelections}
           onSubmit={submitSlotAnswer}
           disabled={locked}
+          shuffleSeed={interactive ? JSON.stringify([gameId, username, questionNumber]) : undefined}
           slotOptions={
             isFillBlank
               ? (slotOptions ?? [])

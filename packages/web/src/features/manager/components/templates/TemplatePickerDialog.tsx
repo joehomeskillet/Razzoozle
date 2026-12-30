@@ -359,6 +359,17 @@ const TemplatePickerDialog = ({
             </div>
           )}
         </div>
+        {/* Keep clicks in the confirmation inside the picker's React tree for Radix. */}
+        <AlertDialog
+          open={deleteConfirmOpen}
+          onOpenChange={setDeleteConfirmOpen}
+          title={t("manager:templates.deleteConfirm.title", {
+            defaultValue: "Template löschen",
+          })}
+          description={t("manager:quizz.deleteConfirm", { name: templateToDelete?.name })}
+          confirmLabel={t("common:delete", { defaultValue: "Löschen" })}
+          onConfirm={handleConfirmDelete}
+        />
       </DialogPanel>
 
       <DialogPanel
@@ -413,17 +424,6 @@ const TemplatePickerDialog = ({
           {createError && <p role="alert" className="mt-2 text-sm text-status-offline-text">{createError}</p>}
         </form>
       </DialogPanel>
-
-      <AlertDialog
-        open={deleteConfirmOpen}
-        onOpenChange={setDeleteConfirmOpen}
-        title={t("manager:templates.deleteConfirm.title", {
-          defaultValue: "Template löschen",
-        })}
-        description={t("manager:quizz.deleteConfirm", { name: templateToDelete?.name })}
-        confirmLabel={t("common:delete", { defaultValue: "Löschen" })}
-        onConfirm={handleConfirmDelete}
-      />
     </>
   )
 }

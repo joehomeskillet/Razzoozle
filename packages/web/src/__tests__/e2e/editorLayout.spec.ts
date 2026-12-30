@@ -830,6 +830,82 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1536, height: 864
 }
 
 const laptop = { width: 1366, height: 768 }
+for (const action of ["Nach unten", "Frage duplizieren"]) {
+  test(`question rail double click on slide three does not trigger ${action}`, async ({ page }) => {
+    await openFixture(page, laptop, "renderShell", { subject: TITLE, questions: deck })
+    const third = slides(page).nth(2)
+    const card = await box(third)
+    const order = await slides(page).allTextContents()
+    const button = await box(page.getByRole("button", { name: action }))
+    const x = button.x + button.width / 2
+    const y = card.y + card.height * 0.75
+    if (action === "Nach unten") {
+      await page.mouse.dblclick(x, y)
+    } else {
+      await page.mouse.click(x, y)
+      await page.mouse.click(x + 3, y)
+    }
+    expect(await slides(page).allTextContents()).toEqual(order)
+    await expect(third).toHaveAttribute("aria-current", "true")
+  })
+}
+
+test.describe("question rail touch", () => {
+  test.use({ hasTouch: true })
+  test("a second tap on a newly opened card cannot delete it", async ({ page }) => {
+    await openFixture(page, laptop, "renderShell", { subject: TITLE, questions: deck })
+    const third = slides(page).nth(2)
+    const card = await box(third)
+    const remove = await box(page.getByRole("button", { name: "Frage löschen" }))
+    const tap = () => page.touchscreen.tap(remove.x + remove.width / 2, card.y + card.height * 0.75)
+    await tap()
+    await expect(third).toHaveAttribute("aria-current", "true")
+    await tap()
+    await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  })
+})
+
+test("question rail allows two deliberate moves of the active slide", async ({ page }) => {
+  await openFixture(page, laptop, "renderShell", { subject: TITLE, questions: deck })
+  const down = page.getByRole("button", { name: "Nach unten" })
+  await down.click()
+  await down.click()
+  await expect(slides(page).nth(2)).toContainText("Hauptstadt")
+})
+
+test("question rail Ctrl+Z undoes a move without editing the last answer", async ({ page }) => {
+  await openFixture(page, laptop, "renderShell", { subject: TITLE, questions: deck })
+  const answer = page.getByTestId("answer-input-3")
+  await answer.press("End")
+  await page.keyboard.type(" neu")
+  await expect(answer).toHaveValue("Genf neu")
+  await page.getByRole("button", { name: "Nach unten" }).click()
+  await expect(slides(page).nth(1)).toContainText("Hauptstadt")
+  await page.keyboard.press("Control+z")
+  await expect(answer).toHaveValue("Genf neu")
+  await expect(slides(page).first()).toContainText("Hauptstadt")
+  await expect(slides(page).nth(1)).toContainText("Rhein")
+  await page.keyboard.press("Control+z")
+  await expect(answer).toHaveValue("Genf neu")
+  await answer.focus()
+  await page.keyboard.press("Control+z")
+  await expect(answer).not.toHaveValue("Genf neu")
+})
+
+test("question rail Cmd+Z undoes duplication and deletion", async ({ page }) => {
+  await openFixture(page, laptop, "renderShell", { subject: TITLE, questions: deck })
+  const order = await slides(page).allTextContents()
+  await page.getByRole("button", { name: "Frage duplizieren" }).click()
+  await expect(slides(page)).toHaveCount(deck.length + 1)
+  await page.keyboard.press("Meta+z")
+  expect(await slides(page).allTextContents()).toEqual(order)
+  await page.getByRole("button", { name: "Frage löschen" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Löschen" }).click()
+  await expect(slides(page)).toHaveCount(deck.length - 1)
+  await page.keyboard.press("Meta+z")
+  expect(await slides(page).allTextContents()).toEqual(order)
+})
+
 test("question rail supports pointer dragging from the open card", async ({ page }) => {
   await openFixture(page, laptop, "renderShell", { subject: TITLE, questions: deck })
   const start = await box(page.getByRole("button", { name: "Frage 1 verschieben" }))

@@ -310,8 +310,7 @@ const ConfigSelectQuizz = () => {
     }
   }, [classes, classId])
 
-  const handleSelect = (id: string) => () =>
-    setSelected((current) => (current === id ? null : id))
+  const handleSelect = (id: string) => () => setSelected(id)
 
   const handleQuizListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const { key, currentTarget, target } = event
@@ -664,7 +663,7 @@ const ConfigSelectQuizz = () => {
             }}
           />
         </div>
-        {assignmentActions.length > 0 && <ActionFooterCompact instanceId="play" actions={assignmentActions} />}
+        {assignmentActions.length > 0 && <ActionFooterCompact instanceId="play" actions={assignmentActions} /> /* token-ok: early return, never beside the footer below */}
       </div>
     )
   }

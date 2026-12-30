@@ -25,7 +25,7 @@ interface Props {
   waitAnswer?: "game:sending" | "game:hud.answerSaved"
 }
 
-const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
+const Wait = ({ data: { text, teamMode, teamAssignment }, waitAnswer }: Props) => {
   const { t } = useTranslation()
   const { socket } = useSocket()
   const reveal = useReveal()
@@ -81,6 +81,8 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
   // state is reused between questions where the picker would be out of place.
   const isLobby = text === "game:waitingForPlayers"
   useStickyActions(isLobby && showPicker)
+  const autoAssigned = teamAssignment === "auto"
+  const assignedTeam = TEAMS.find((team) => team === selectedTeam)
   const teamsUnbalanced =
     isLobby && Boolean(teamMode) && isTeamsUnbalanced(roster)
 
@@ -100,13 +102,29 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
       data-testid={isLobby ? "waiting-room" : undefined}
       className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center"
     >
-      {/* Team picker — only rendered in the lobby of a team-mode game. The
-          server sends teamMode in the lobby WAIT payload; outside team mode the
-          picker would be a dead control (SELECT_TEAM is a no-op), so we gate it.
-          Visually compact and non-blocking so it doesn't interfere with the
-          avatar flow. It comes first: on a small phone the open avatar choice
-          fills the screen down to the sticky "done" row. */}
-      {isLobby && teamMode && (
+      {/* Team choice — only in the lobby of a team-mode game. Automatic
+          assignment names the given team and offers no buttons; the server
+          drops a pick. Outside team mode the picker would be a dead control.
+          It comes first: on a small phone the open avatar choice fills the
+          screen down to the sticky "done" row. */}
+      {isLobby && teamMode && autoAssigned && assignedTeam && (
+        <motion.div
+          data-testid="assigned-team"
+          variants={reveal.item()}
+          initial="hidden"
+          animate="visible"
+          transition={reveal.spring}
+          className={`mt-4 w-full max-w-md px-4 py-3 ${ANSWER_TILE_SURFACE}`}
+        >
+          <p className="text-center text-lg font-bold text-field-ink">
+            {t("game:teams.assigned", {
+              team: t(`game:teams.${assignedTeam}`),
+            })}
+          </p>
+        </motion.div>
+      )}
+
+      {isLobby && teamMode && !autoAssigned && (
         <motion.div
           variants={reveal.item()}
           initial="hidden"

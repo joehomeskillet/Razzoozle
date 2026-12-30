@@ -268,6 +268,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                 &GameStatus::Wait(WaitData {
                                     text: "game:waitingForAnswers".to_string(),
                                     team_mode: None,
+                                    team_assignment: None,
                                 }),
                             )
                             .ok();

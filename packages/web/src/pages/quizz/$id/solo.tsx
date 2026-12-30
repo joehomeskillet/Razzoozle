@@ -24,7 +24,7 @@ import {
 import { getSoloSubmitErrorContent } from "@razzoozle/web/features/game/components/solo/soloSubmitError"
 import Question from "@razzoozle/web/features/game/components/states/Question"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
-import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
+import { createFileRoute, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import { useTranslation } from "react-i18next"
@@ -91,6 +91,7 @@ export function shouldAutoSubmitSoloScore(params: {
 
 const SoloPlayPage = () => {
   const { id } = useParams({ from: "/quizz/$id/solo" })
+  const { preview } = useSearch({ from: "/quizz/$id/solo" })
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { updatePoints } = usePlayerStore()
@@ -125,7 +126,7 @@ const SoloPlayPage = () => {
     reset,
   } = useSoloStore()
 
-  const correctName = needsNameCorrection({ phase, playerName, submitError })
+  const correctName = !preview && needsNameCorrection({ phase, playerName, submitError })
 
   // Track if finishGame has been called for the current quiz run to avoid
   // double-submit. Reset whenever the route quiz id changes or on replay.
@@ -142,13 +143,13 @@ const SoloPlayPage = () => {
     const controller = new AbortController()
     loadAbortRef.current = controller
     finishedRef.current = false
-    void loadQuiz(id, controller.signal)
+    void loadQuiz(id, controller.signal, preview ? "preview" : undefined)
   }
 
-  // Load quiz on mount / when id changes.
+  // Load quiz on mount or when the route switches quiz or mode.
   useEffect(() => {
     finishedRef.current = false
-    if (!resumePendingScore(id)) load()
+    if (preview || !resumePendingScore(id)) load()
     return () => {
       loadAbortRef.current?.abort()
       loadAbortRef.current = null
@@ -156,12 +157,12 @@ const SoloPlayPage = () => {
       reset({ keepProgress: true })
     }
     // oxlint-disable-next-line
-  }, [id])
+  }, [id, preview])
 
   // When phase transitions to "finished" for the current quiz id, POST the score once.
   useEffect(() => {
     if (
-      !correctName &&
+      !preview && !correctName &&
       shouldAutoSubmitSoloScore({
         phase,
         quizzId,
@@ -172,7 +173,7 @@ const SoloPlayPage = () => {
       finishedRef.current = true
       void finishGame(id)
     }
-  }, [phase, id, quizzId, correctName, finishGame])
+  }, [phase, id, quizzId, preview, correctName, finishGame])
 
   // Keep the player store's point counter in sync for the bottom bar reference.
   useEffect(() => {
@@ -254,6 +255,19 @@ const SoloPlayPage = () => {
   }
 
   // ---- Finished ----
+  if (phase === "finished" && preview) {
+    return (
+      <FinishedScreen
+        subject={subject}
+        totalPoints={totalPoints}
+        leaderboard={leaderboard}
+        playerName={playerName}
+        answers={answers}
+        editorHref={`/manager/quizz/${encodeURIComponent(id)}`}
+      />
+    )
+  }
+
   if (phase === "finished") {
     const submitErrorContent = assignmentOpen
       ? { titleKey: "errors:game.submitRejectedTitle", messageKey: error, canRetry: false }
@@ -365,7 +379,7 @@ const SoloPlayPage = () => {
       <SoloShell
         questionCurrent={currentIndex + 1}
         questionTotal={questions.length}
-        playerName={playerName}
+        playerName={preview ? undefined : playerName}
         totalPoints={totalPoints}
         phaseKey={`${currentIndex}-${phase === "question" ? "question" : "answers"}`}
         variant="solo"
@@ -427,7 +441,7 @@ const SoloPlayPage = () => {
 
       <SoloRewardToast
         achievementIds={lastAchievements}
-        visible={toastVisible}
+        visible={!preview && toastVisible}
       />
     </>
   )
@@ -438,5 +452,7 @@ const SoloPlayPage = () => {
 // ---------------------------------------------------------------------------
 
 export const Route = createFileRoute("/quizz/$id/solo")({
+  validateSearch: ({ preview }: Record<string, unknown>): { preview?: boolean } =>
+    preview === true ? { preview: true } : {},
   component: SoloPlayPage,
 })

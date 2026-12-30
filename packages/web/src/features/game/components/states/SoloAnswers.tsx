@@ -681,6 +681,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           value={slotSelections}
           onChange={whileOpen(setSlotSelections)}
           onSubmit={submitSlotAnswer}
+          shuffleSeed={JSON.stringify([quizzId, target.submissionId, target.questionIndex])}
           disabled={locked}
           testIdPrefix="solo-"
           slotOptions={

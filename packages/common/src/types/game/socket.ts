@@ -542,9 +542,10 @@ export interface ServerToClientEvents {
   [EVENTS.GAME.TOTAL_PLAYERS]: (_count: number) => void
   // `minutes`: wait until the next attempt, only with errors:game.createLimit.
   // `inviteCode`: the PIN this player:join was refused for.
+  // `retryAfterSeconds`: the remaining class PIN lock, as in assignment login.
   [EVENTS.GAME.ERROR_MESSAGE]: (
     _message: string,
-    _params?: { minutes?: number; inviteCode?: string },
+    _params?: { minutes?: number; inviteCode?: string; retryAfterSeconds?: number },
   ) => void
   [EVENTS.GAME.START_COOLDOWN]: () => void
   [EVENTS.GAME.COOLDOWN]: (_count: number) => void

@@ -25,12 +25,26 @@ import { useConfig } from "@razzoozle/web/features/manager/contexts/config-conte
 import { useSelectConsoleTab } from "@razzoozle/web/features/manager/contexts/select-console-tab"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { BarChart3, SearchX, Share2, Trash2 } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 import AssignmentList from "./assignments/AssignmentList"
 import { type AckSummary, describeBatch, useAckQueue } from "./useAckQueue"
+
+// Safari does not focus a button on click, so activeElement stays on the
+// previous control. currentTarget is the trigger button either way.
+// https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus
+const captureFocusTrigger = (
+  ref: MutableRefObject<HTMLElement | null>,
+  event?: { currentTarget: EventTarget | null },
+) => {
+  const trigger = event?.currentTarget
+  ref.current =
+    trigger && typeof (trigger as HTMLElement).focus === "function"
+      ? (trigger as HTMLElement)
+      : null
+}
 
 const formatDate = (iso: string, locale?: string) => {
   const d = new Date(iso)
@@ -70,6 +84,7 @@ const ConfigResults = () => {
   } | null>(null)
   const [pendingShareId, setPendingShareId] = useState<string | null>(null)
   const shareReturnFocus = useRef<HTMLElement | null>(null)
+  const resultReturnFocus = useRef<HTMLElement | null>(null)
   // Results whose details are on their way, at most one request each.
   const openDetailIds = useRef(new Set<string>())
   // The result to show once its details arrive. Opening Teilen clears it.
@@ -118,11 +133,21 @@ const ConfigResults = () => {
     }, []),
   )
 
-  const handleOpen = (id: string) => () => {
+  const handleOpen = (id: string) => (event?: { currentTarget: EventTarget | null }) => {
+    captureFocusTrigger(resultReturnFocus, event)
     wantedDetailId.current = id
     if (openDetailIds.current.has(id)) return
     openDetailIds.current.add(id)
     socket.emit(EVENTS.RESULTS.GET, id)
+  }
+
+  const handleResultCloseAutoFocus = (event: Event) => {
+    const returnFocus = resultReturnFocus.current
+    resultReturnFocus.current = null
+    if (returnFocus) {
+      event.preventDefault()
+      returnFocus.focus()
+    }
   }
 
   // Single deletes use results:bulkDelete too: only its reply names the ids. A
@@ -189,15 +214,9 @@ const ConfigResults = () => {
     setTypeConfirmValue("")
   }
 
-  // Safari does not focus a button on click, so activeElement stays on the
-  // previous control. currentTarget is the share button either way.
-  // https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus
   const handleShare = (id: string) => (event?: { currentTarget: EventTarget | null }) => {
-    const trigger = event?.currentTarget
-    shareReturnFocus.current =
-      trigger && typeof (trigger as HTMLElement).focus === "function"
-        ? (trigger as HTMLElement)
-        : null
+    captureFocusTrigger(shareReturnFocus, event)
+    resultReturnFocus.current = null
     wantedDetailId.current = null
     setPendingShareId(id)
   }
@@ -263,6 +282,7 @@ const ConfigResults = () => {
                 {t("manager:assignments.gamesTab")}
               </FilterPill>
               <FilterPill active={assignments} onClick={() => {
+                resultReturnFocus.current = null
                 wantedDetailId.current = null
                 setAssignments(true)
               }}>
@@ -481,6 +501,7 @@ const ConfigResults = () => {
         <ResultModal
           result={selectedResult}
           onClose={() => setSelectedResult(null)}
+          onCloseAutoFocus={handleResultCloseAutoFocus}
         />
       )}
     </div>

@@ -155,7 +155,7 @@ const TemplateMetaDialog = ({
         <div className="space-y-1">
           <label htmlFor="template-name" className="block text-sm font-medium text-ink-muted">
             {t("templates.form.name")}
-            <span className="text-primary">*</span>
+            <span className="text-brand-primary">*</span>
           </label>
           <Input
             ref={nameInputRef}

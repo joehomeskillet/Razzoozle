@@ -17,6 +17,7 @@ export const RESULT_MODAL_TITLE_ID = "result-modal-title"
 interface Props {
   result: GameResult
   onClose: () => void
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 // One scroll owner for everything below the header, in both directions: a long
@@ -55,7 +56,7 @@ const ResultModalBody = () => {
 // urgent confirmation — so it should carry `role="dialog"`, not
 // `role="alertdialog"`. Parts used: Root/Portal/Overlay/Content; the Title and
 // Close live in ResultModalHeader.
-const ResultModal = ({ result, onClose }: Props) => (
+const ResultModal = ({ result, onClose, onCloseAutoFocus }: Props) => (
   <RadixDialog.Root
     open
     onOpenChange={(next) => {
@@ -69,6 +70,7 @@ const ResultModal = ({ result, onClose }: Props) => (
       <RadixDialog.Content
         aria-labelledby={RESULT_MODAL_TITLE_ID}
         aria-describedby={undefined}
+        onCloseAutoFocus={onCloseAutoFocus}
         // Portaled out of .console-shell: re-pin the console tokens here.
         className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-60 flex max-h-[92vh] w-dialog max-w-2xl flex-col overflow-hidden rounded-theme bg-surface shadow-flat focus:outline-none"
       >

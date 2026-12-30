@@ -9,7 +9,7 @@ use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::{GameSuccessRoom, RosterEntry};
 use razzoozle_protocol::player::Player;
-use razzoozle_protocol::status::{GameStatus, WaitData};
+use razzoozle_protocol::status::GameStatus;
 use socketioxide::extract::{Data, SocketRef};
 use std::sync::Arc;
 use std::time::Duration;
@@ -322,6 +322,18 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                                 .ok();
                                             return;
                                         }
+                                        KlassenValidationResult::Locked { retry_after_seconds } => {
+                                            socket
+                                                .emit(
+                                                    constants::game::ERROR_MESSAGE,
+                                                    &(
+                                                        "errors:game.classPinLocked",
+                                                        serde_json::json!({ "retryAfterSeconds": retry_after_seconds }),
+                                                    ),
+                                                )
+                                                .ok();
+                                            return;
+                                        }
                                         KlassenValidationResult::AlreadyJoined => {
                                             info!("klassen player:login rejected (already joined from pre-lock check)");
                                             socket
@@ -579,10 +591,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     let game = game_ref.lock().unwrap();
                                     let in_lobby = game.engine.phase == GamePhase::ShowRoom;
                                     if in_lobby {
-                                        let wait_status = GameStatus::Wait(WaitData {
-                                            text: "game:waitingForPlayers".to_string(),
-                                            team_mode: Some(game.selected_modes.team_mode.unwrap_or(false)),
-                                        });
+                                        let wait_status = GameStatus::Wait(game.player_lobby_wait());
                                         socket.emit(constants::game::STATUS, &wait_status).ok();
                                     }
                                     in_lobby

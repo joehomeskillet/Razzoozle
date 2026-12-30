@@ -697,7 +697,7 @@ it("reserves the test tab on click, then plays the newly confirmed quiz and adop
   expect(tab.location.replace).not.toHaveBeenCalled()
   const [{ requestId }] = sent(EVENTS.QUIZZ.SAVE)
   await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { requestId, id: "quiz-1" }))
-  expect(tab.location.replace).toHaveBeenCalledWith("/quizz/quiz-1/solo")
+  expect(tab.location.replace).toHaveBeenCalledWith("/quizz/quiz-1/solo?preview=true")
   expect(router.state.location.pathname).toBe("/manager/quizz/quiz-1")
 })
 

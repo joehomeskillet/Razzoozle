@@ -98,8 +98,11 @@ pub const PIN_RATE_WINDOW_MS: u64 = 60_000; // 60 seconds
 /// Hard limit for the entries of each PIN table.
 pub const PIN_RATE_MAX_KEYS: usize = 10_000;
 
-// ── Klassen live-join PIN throttle (A9 dual: game-scoped 5 fails / 5 min) ─────
-pub const KLASSEN_PIN_RATE_MAX: i32 = 5; // max 5 failed PIN attempts / 5 min per (game, client_ip)
+// ── Klassen live-join PIN throttle ──────────────────────────────────────────
+// A class of 40 can miss twice each behind one IP (80 misses), with room for retries.
+// The shared ceiling still catches guessing across student IDs in the same game.
+pub const KLASSEN_PIN_RATE_MAX_PER_ADDRESS: i32 = 100;
+pub const KLASSEN_PIN_RATE_MAX_PER_STUDENT: i32 = 5;
 pub const KLASSEN_PIN_RATE_WINDOW_MS: u64 = 300_000; // 5 minutes
 
 // ── Game-create rate limiting (per-authenticated-user) ──────────────────────────

@@ -65,7 +65,7 @@ const MediaCard = ({
       className={clsx(
         "relative flex flex-col overflow-hidden rounded-theme border-2 bg-surface transition-colors",
         isSelected
-          ? "border-primary"
+          ? "border-brand-primary"
           : "border-hairline",
       )}
     >

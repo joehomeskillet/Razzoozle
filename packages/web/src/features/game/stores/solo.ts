@@ -75,7 +75,7 @@ export type SubmitError =
   | { kind: "network" }
 
 type StoredMode = "ranked" | "practice"
-type SoloMode = StoredMode | "assignment"
+type SoloMode = StoredMode | "assignment" | "preview"
 type RejectedSubmission = Extract<SubmitError, { kind: "rejected" }>
 
 // Cap the score POST so a hung request can be retried instead of leaving
@@ -178,7 +178,7 @@ interface SoloState {
 
   // Actions
   setQuizzId: (id: string) => void
-  loadQuiz: (id: string, signal?: AbortSignal, mode?: StoredMode) => Promise<void>
+  loadQuiz: (id: string, signal?: AbortSignal, mode?: StoredMode | "preview") => Promise<void>
   // Rejects with the error of the API client, for the form to show.
   loginAssignment: (id: string, quizzId: string, studentId: number, pin: string) => Promise<void>
   // Starts or continues an attempt.
@@ -533,7 +533,7 @@ function toStoredProgress(state: SoloState, quizzId: string): StoredSoloProgress
 // change without threading a persist call into each action. Keep the last
 // settled snapshot, including the start of answering, before any check goes out.
 function persistSoloProgress(state: SoloState, previous: SoloState) {
-  if (!state.quizzId || state.mode === "assignment") return
+  if (!state.quizzId || state.mode === "assignment" || state.mode === "preview") return
   // Save the mode with the finished run before the page starts submitting it.
   const settled =
     state.phase === "name" ||
@@ -566,7 +566,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     // to zero) when there's a matching in-progress snapshot.
     // An unsent run makes room first; the slot is about to be written again.
     if (mode === "ranked") moveFinishedRunToPending()
-    const saved = loadSoloProgress(id, mode)
+    const saved = mode === "preview" ? null : loadSoloProgress(id, mode)
     if (saved) {
       // Reconstruct lastResult/lastAchievements from the persisted answer when
       // resuming on the result screen so callers (e.g. practice.tsx, SoloAnswers)
@@ -670,7 +670,8 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         leaderboard: [],
         submitError: null,
         isSubmittingScore: false,
-        phase: "name",
+        phase: mode === "preview" ? "question" : "name",
+        submissionId: mode === "preview" ? uuid() : undefined,
         error: null,
       })
     } catch {
@@ -1035,7 +1036,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     runSeq += 1
     inFlightSubmitKey = null
     const { mode } = get()
-    if (!keepProgress && mode !== "assignment") {
+    if (!keepProgress && (mode === "ranked" || mode === "practice")) {
       // Leaving any quiz must preserve a ranked run still waiting in the slot.
       const stored = mode === "ranked" ? loadStoredRun() : null
       const waiting = stored?.phase === "finished" && stored.mode === "ranked"

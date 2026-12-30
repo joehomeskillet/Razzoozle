@@ -8,11 +8,11 @@ use razzoozle_protocol::experience::{
     FinalResultsProjection, GameResultPlayerProjection, PowerupOffer, PyramidConfidenceOutcome,
     TerminalViewKind,
 };
-use razzoozle_protocol::game::SelectedModes;
+use razzoozle_protocol::game::{SelectedModes, TeamAssignment};
 use razzoozle_protocol::player::{ItemTypeId, Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
 use razzoozle_protocol::status::{
-    FinishedData, GameStatus, RoundRecapAward, ShowResultData, ShowStartData, Status,
+    FinishedData, GameStatus, RoundRecapAward, ShowResultData, ShowStartData, Status, WaitData,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -901,6 +901,20 @@ impl Game {
         })
     }
 
+    /// Lobby WAIT the phone sees on join and on reconnect.
+    /// `teamAssignment` is sent only for automatic assignment, so self-select
+    /// and older snapshots keep the JSON they already send.
+    pub fn player_lobby_wait(&self) -> WaitData {
+        let team_mode = self.selected_modes.team_mode.unwrap_or(false);
+        WaitData {
+            text: "game:waitingForPlayers".to_string(),
+            team_mode: Some(team_mode),
+            team_assignment: (team_mode
+                && self.selected_modes.team_assignment == TeamAssignment::Auto)
+                .then_some(TeamAssignment::Auto),
+        }
+    }
+
     /// Status block for player:successReconnect: what this player would see now
     /// without the interruption. The recorded status is the host's, so the ones
     /// a player never receives live (reveal, recap, leaderboard) become a WAIT.
@@ -917,9 +931,11 @@ impl Game {
             Some((Status::Paused, data)) => (Self::status_wire_name(&Status::Paused), data.clone()),
             _ if phase == GamePhase::ShowRoom => (
                 "WAIT".to_string(),
-                serde_json::json!({
-                    "text": "game:waitingForPlayers",
-                    "teamMode": self.selected_modes.team_mode.unwrap_or(false),
+                serde_json::to_value(self.player_lobby_wait()).unwrap_or_else(|_| {
+                    serde_json::json!({
+                        "text": "game:waitingForPlayers",
+                        "teamMode": self.selected_modes.team_mode.unwrap_or(false),
+                    })
                 }),
             ),
             // The answer window is over, the reveal still waits for a target vote.

@@ -359,6 +359,7 @@ const QuestionEditorDropPin = () => {
             onPointerDown={(event) => {
               const point = pointFromEvent(event)
               if (!point) return
+              event.preventDefault()
               frameRef.current?.setPointerCapture(event.pointerId)
               setDrag({ mode: "draw", start: point })
             }}

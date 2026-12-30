@@ -4,10 +4,11 @@ use std::sync::Mutex;
 
 use super::{
     get_now_ms, ASSIGNMENT_MISS_RATE_MAX_PER_CLIENT, AUTH_RATE_MAX_PER_CLIENT,
-    GAME_CREATE_RATE_MAX_PER_USER, GAME_CREATE_RATE_WINDOW_MS, KLASSEN_PIN_RATE_MAX,
-    KLASSEN_PIN_RATE_WINDOW_MS, PIN_RATE_MAX_KEYS, PIN_RATE_MAX_PER_CLIENT, PIN_RATE_WINDOW_MS,
-    SOLO_RATE_MAX_PER_CLIENT, SOLO_RATE_WINDOW_MS, SUBMISSION_GLOBAL_MAX,
-    SUBMISSION_GLOBAL_WINDOW_MS, SUBMISSION_RATE_MAX_PER_CLIENT, SUBMISSION_RATE_WINDOW_MS,
+    GAME_CREATE_RATE_MAX_PER_USER, GAME_CREATE_RATE_WINDOW_MS, KLASSEN_PIN_RATE_MAX_PER_ADDRESS,
+    KLASSEN_PIN_RATE_MAX_PER_STUDENT, KLASSEN_PIN_RATE_WINDOW_MS, PIN_RATE_MAX_KEYS,
+    PIN_RATE_MAX_PER_CLIENT, PIN_RATE_WINDOW_MS, SOLO_RATE_MAX_PER_CLIENT, SOLO_RATE_WINDOW_MS,
+    SUBMISSION_GLOBAL_MAX, SUBMISSION_GLOBAL_WINDOW_MS, SUBMISSION_RATE_MAX_PER_CLIENT,
+    SUBMISSION_RATE_WINDOW_MS,
 };
 
 #[derive(Debug, Clone)]
@@ -73,7 +74,7 @@ pub struct RateLimiter {
     submission_by_key: Mutex<HashMap<String, RateState>>,
     submission_global: Mutex<RateState>,
     pin_by_key: Mutex<HashMap<String, RateState>>,
-    /// A9: per-(game, client_ip) 5 fails / 5 min for klassen live-join.
+    /// Per-game and source address for klassen live-join.
     klassen_pin_by_key: Mutex<HashMap<String, RateState>>,
     /// A9: per-(game, student_id) 5 fails / 5 min for klassen live-join (per-student throttle).
     student_pin_by_key: Mutex<HashMap<String, RateState>>,
@@ -248,7 +249,7 @@ impl RateLimiter {
         self.check_submission_rate(key) && self.check_global_submission_rate()
     }
 
-    /// Check a caller-provided class game/client or display source key.
+    /// Check a display source key.
     /// Only failures are stored and counted. The fourth failure within 60 seconds
     /// trips the limit. New keys are denied if the table is full and no entry can be evicted.
     pub fn check_pin_rate(&self, key: &str, failed: bool) -> bool {
@@ -284,71 +285,56 @@ impl RateLimiter {
         }
     }
 
-    /// A9 dual throttle (game-scoped): 5 failed PIN attempts / 5 min per (game, client_ip).
-    /// Same semantics as `check_pin_rate`: increments only when `failed=true`.
-    /// Returns false if rate-limited, true if allowed.
-    pub fn check_klassen_pin_rate(&self, key: &str, failed: bool) -> bool {
-        let now = get_now_ms();
-        if let Ok(mut map) = self.klassen_pin_by_key.lock() {
-            let entry = map.entry(key.to_string()).or_insert_with(RateState::new);
-
-            if now.saturating_sub(entry.window_start_ms) > KLASSEN_PIN_RATE_WINDOW_MS {
-                entry.count = 0;
-                entry.window_start_ms = now;
-            }
-
-            if failed {
-                entry.count += 1;
-            }
-
-            // A9: 5 fails/5min → blocked (count >= max after the 5th fail).
-            let is_limited = entry.count >= KLASSEN_PIN_RATE_MAX;
-
-            if map.len() > 10000 {
-                let now = get_now_ms();
-                map.retain(|_, state| {
-                    now.saturating_sub(state.window_start_ms) <= KLASSEN_PIN_RATE_WINDOW_MS
-                });
-            }
-
-            !is_limited
-        } else {
-            true
-        }
+    /// Check the shared address budget for one game. Errors carry the wait in seconds.
+    pub fn check_klassen_pin_rate(&self, key: &str, failed: bool) -> Result<(), u64> {
+        Self::check_class_pin_rate(
+            &self.klassen_pin_by_key,
+            key,
+            failed,
+            KLASSEN_PIN_RATE_MAX_PER_ADDRESS,
+        )
     }
 
-    /// A9 per-student throttle: 5 failed PIN attempts / 5 min per (game, student_id).
-    /// Same semantics as `check_klassen_pin_rate`: increments only when `failed=true`.
-    /// Returns false if rate-limited, true if allowed.
-    /// Key format from caller: `klassen:{game_id}:{student_id}`.
-    pub fn check_student_pin_rate(&self, key: &str, failed: bool) -> bool {
+    /// Check the independent five-attempt budget for one student in a game.
+    pub fn check_student_pin_rate(&self, key: &str, failed: bool) -> Result<(), u64> {
+        Self::check_class_pin_rate(
+            &self.student_pin_by_key,
+            key,
+            failed,
+            KLASSEN_PIN_RATE_MAX_PER_STUDENT,
+        )
+    }
+
+    fn check_class_pin_rate(
+        table: &Mutex<HashMap<String, RateState>>,
+        key: &str,
+        failed: bool,
+        limit: i32,
+    ) -> Result<(), u64> {
+        let Ok(mut map) = table.lock() else {
+            return Ok(()); // Keep the existing fail-open behaviour on lock failure.
+        };
         let now = get_now_ms();
-        if let Ok(mut map) = self.student_pin_by_key.lock() {
-            let entry = map.entry(key.to_string()).or_insert_with(RateState::new);
-
-            if now.saturating_sub(entry.window_start_ms) > KLASSEN_PIN_RATE_WINDOW_MS {
-                entry.count = 0;
-                entry.window_start_ms = now;
-            }
-
-            if failed {
-                entry.count += 1;
-            }
-
-            // A9: 5 fails/5min → blocked (count >= max after the 5th fail).
-            let is_limited = entry.count >= KLASSEN_PIN_RATE_MAX;
-
-            if map.len() > 10000 {
-                let now = get_now_ms();
-                map.retain(|_, state| {
-                    now.saturating_sub(state.window_start_ms) <= KLASSEN_PIN_RATE_WINDOW_MS
-                });
-            }
-
-            !is_limited
-        } else {
-            true
+        let entry = map.entry(key.to_string()).or_insert_with(RateState::new);
+        let mut elapsed = now.saturating_sub(entry.window_start_ms);
+        if elapsed > KLASSEN_PIN_RATE_WINDOW_MS {
+            entry.count = 0;
+            entry.window_start_ms = now;
+            elapsed = 0;
         }
+
+        if failed && entry.count < limit {
+            entry.count += 1;
+        }
+        let remaining = (entry.count >= limit)
+            .then(|| (KLASSEN_PIN_RATE_WINDOW_MS - elapsed).div_ceil(1000).max(1));
+
+        if map.len() > PIN_RATE_MAX_KEYS {
+            map.retain(|_, state| {
+                now.saturating_sub(state.window_start_ms) <= KLASSEN_PIN_RATE_WINDOW_MS
+            });
+        }
+        remaining.map_or(Ok(()), Err)
     }
 
     /// SEC-03: Check if a game-create is allowed for the given user.
@@ -549,28 +535,33 @@ mod tests {
     }
 
     #[test]
-    fn test_klassen_pin_rate_5_fails_then_blocked() {
+    fn class_address_budget_gives_remaining_time_and_expires() {
         let limiter = RateLimiter::new();
         let key = "game-abc:10.0.0.1";
 
-        // Peek allowed while under threshold
-        assert!(limiter.check_klassen_pin_rate(key, false));
-
-        // Record 4 fails — still under lockout (peek still allowed)
-        for i in 0..4 {
-            let _ = limiter.check_klassen_pin_rate(key, true);
-            assert!(
-                limiter.check_klassen_pin_rate(key, false),
-                "after {} fails, peek should still be allowed",
-                i + 1
-            );
+        for _ in 1..KLASSEN_PIN_RATE_MAX_PER_ADDRESS {
+            assert_eq!(limiter.check_klassen_pin_rate(key, true), Ok(()));
         }
-        // 5th fail reaches the cap
-        let _ = limiter.check_klassen_pin_rate(key, true);
-        assert!(
-            !limiter.check_klassen_pin_rate(key, false),
-            "after 5 fails, further attempts must be blocked"
-        );
+        assert!(limiter.check_klassen_pin_rate(key, true).is_err());
+
+        limiter
+            .klassen_pin_by_key
+            .lock()
+            .unwrap()
+            .get_mut(key)
+            .unwrap()
+            .window_start_ms = get_now_ms() - 250_000;
+        let remaining = limiter.check_klassen_pin_rate(key, false).unwrap_err();
+        assert!((49..=50).contains(&remaining));
+
+        limiter
+            .klassen_pin_by_key
+            .lock()
+            .unwrap()
+            .get_mut(key)
+            .unwrap()
+            .window_start_ms -= KLASSEN_PIN_RATE_WINDOW_MS;
+        assert_eq!(limiter.check_klassen_pin_rate(key, false), Ok(()));
     }
 
     #[test]
@@ -579,23 +570,21 @@ mod tests {
         let key = "klassen:game-abc:99";
 
         // Peek allowed while under threshold
-        assert!(limiter.check_student_pin_rate(key, false));
+        assert_eq!(limiter.check_student_pin_rate(key, false), Ok(()));
 
         // Record 4 fails — still under lockout (peek still allowed)
         for i in 0..4 {
-            let _ = limiter.check_student_pin_rate(key, true);
-            assert!(
+            assert_eq!(limiter.check_student_pin_rate(key, true), Ok(()));
+            assert_eq!(
                 limiter.check_student_pin_rate(key, false),
+                Ok(()),
                 "after {} fails, peek should still be allowed",
                 i + 1
             );
         }
         // 5th fail reaches the cap
-        let _ = limiter.check_student_pin_rate(key, true);
-        assert!(
-            !limiter.check_student_pin_rate(key, false),
-            "after 5 fails, further attempts must be blocked"
-        );
+        assert!(limiter.check_student_pin_rate(key, true).is_err());
+        assert!(limiter.check_student_pin_rate(key, false).is_err());
     }
 
     #[test]

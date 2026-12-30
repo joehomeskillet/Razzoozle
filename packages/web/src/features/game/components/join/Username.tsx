@@ -28,6 +28,8 @@ import { useTranslation } from "react-i18next"
 const LOGIN_TIMEOUT_MS = 8000
 const CLASS_ROSTER_ERROR_ID = "class-roster-error"
 const CLASS_SELECTED_NAME_ID = "class-selected-name"
+const CLASS_PIN_LOCKED = "errors:game.classPinLocked"
+const MINUTE_MS = 60_000
 // Only these say something is wrong with the name itself.
 const NAME_ERROR_KEYS = new Set([
   "game:usernameRequired",
@@ -99,11 +101,26 @@ const Username = () => {
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null)
   const [emojiPin, setEmojiPin] = useState<string[]>(["", "", "", ""])
   const [pinFocusRequest, setPinFocusRequest] = useState(0)
-  const [klassErrorKey, setKlassErrorKey] = useState<string | null>(null)
+  const [classError, setClassError] = useState<string | {
+    endsAt: number
+    minutes: number
+    announcedMinutes: number
+  } | null>(null)
 
   const { t } = useTranslation()
   // Translate on render so a language change updates an alert that is already open.
-  const klassError = klassErrorKey ? t(klassErrorKey) : ""
+  const klassError = typeof classError === "string" ? t(classError) : ""
+  const pinLock = typeof classError === "string" ? null : classError
+
+  useEffect(() => {
+    if (!pinLock) return
+    const nextChange = pinLock.endsAt - (pinLock.minutes - 1) * MINUTE_MS
+    const id = setTimeout(() => {
+      const minutes = Math.ceil((pinLock.endsAt - Date.now()) / MINUTE_MS)
+      setClassError(minutes > 0 ? { ...pinLock, minutes } : null)
+    }, Math.max(1, nextChange - Date.now()))
+    return () => clearTimeout(id)
+  }, [pinLock])
 
   // Apply SUCCESS_ROOM stash from Room → Username swap (event is not replayed).
   useEffect(() => {
@@ -113,7 +130,7 @@ const Username = () => {
     setKlassen(pendingRoom.klassen)
     if (pendingRoom.klassen) {
       setRoster(pendingRoom.roster)
-      setKlassErrorKey(null)
+      setClassError(null)
     } else {
       setRequireIdentifier(pendingRoom.requireIdentifier)
     }
@@ -128,13 +145,19 @@ const Username = () => {
     setIsSubmitting(false)
   }
 
-  const handleLoginError = (message: string, params?: { inviteCode?: string }) => {
+  const handleLoginError = (message: string, params?: { inviteCode?: string; retryAfterSeconds?: number }) => {
     // Refuses a PIN of the step before, not this login.
     if (params?.inviteCode) return
     finishSubmit()
     if (klassen) {
       // Name and PIN stay filled for the next attempt.
-      setKlassErrorKey(classServerErrorKey(message))
+      const seconds = params?.retryAfterSeconds
+      if (message === CLASS_PIN_LOCKED && typeof seconds === "number" && Number.isInteger(seconds) && seconds > 0 && seconds <= 300) {
+        const minutes = Math.ceil(seconds / 60)
+        setClassError({ endsAt: Date.now() + seconds * 1000, minutes, announcedMinutes: minutes })
+      } else {
+        setClassError(classServerErrorKey(message))
+      }
       return
     }
     setErrorKey(serverErrorKey(message))
@@ -198,7 +221,7 @@ const Username = () => {
     }
 
     // Drop the previous alert so the same rejection mounts a new one and is read again.
-    setKlassErrorKey(null)
+    setClassError(null)
 
     const style =
       AVATAR_STYLES[Math.floor(Math.random() * AVATAR_STYLES.length)]!
@@ -255,7 +278,7 @@ const Username = () => {
     if (isKlassen) {
       setRoster(rosterData)
       // Clear any previous errors when reconnecting
-      setKlassErrorKey(null)
+      setClassError(null)
     }
 
     // For free-text flow, extract requireIdentifier (backward compat)
@@ -317,7 +340,7 @@ const Username = () => {
               value={selectedStudentId}
               onChange={(studentId) => {
                 setSelectedStudentId(studentId)
-                setKlassErrorKey(null)
+                setClassError(null)
                 setPinFocusRequest((count) => count + 1)
               }}
               disabled={isSubmitting}
@@ -336,7 +359,7 @@ const Username = () => {
                 value={emojiPin}
                 onChange={(next) => {
                   setEmojiPin(next)
-                  setKlassErrorKey(null)
+                  setClassError(null)
                 }}
                 error={klassError || undefined}
                 disabled={isSubmitting}
@@ -353,6 +376,18 @@ const Username = () => {
             >
               <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
               {klassError}
+            </p>
+          )}
+
+          {pinLock && (
+            <p role="alert" className={FIELD_ERROR}>
+              <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+              <span className="sr-only">
+                {t(CLASS_PIN_LOCKED, { count: pinLock.announcedMinutes, minutes: pinLock.announcedMinutes })}
+              </span>
+              <span aria-hidden="true" className="tabular-nums">
+                {t(CLASS_PIN_LOCKED, { count: pinLock.minutes, minutes: pinLock.minutes })}
+              </span>
             </p>
           )}
 

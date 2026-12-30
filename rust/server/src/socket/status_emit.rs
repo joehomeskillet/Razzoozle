@@ -2172,6 +2172,7 @@ pub(crate) mod tests {
             GameStatus::Wait(WaitData {
                 text: "x".into(),
                 team_mode: None,
+                team_assignment: None,
             }),
             GameStatus::Paused(PausedData { reason: None }),
         ];

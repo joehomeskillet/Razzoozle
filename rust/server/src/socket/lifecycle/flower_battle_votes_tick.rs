@@ -67,6 +67,7 @@ pub(super) fn show_question_closed(io: &SocketIo, game: &Game, game_id: &str) {
     let wait_status = GameStatus::Wait(WaitData {
         text: "game:waitingForAnswers".to_string(),
         team_mode: None,
+        team_assignment: None,
     });
     for player in game.players.iter().filter(|player| player.connected) {
         let Ok(socket_id) = player.id.parse() else {

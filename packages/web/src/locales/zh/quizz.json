@@ -251,6 +251,7 @@
     "incompleteQuestions_one": "有 {{count}} 道题未完成：{{numbers}}",
     "incompleteQuestions_other": "有 {{count}} 道题未完成：{{numbers}}",
     "questionDeleted": "题目已删除",
+    "questionDuplicated": "题目已复制",
     "questionsDeleted": "题目已删除",
     "typeChanged": "题型已更改",
     "incomplete": "未完成",

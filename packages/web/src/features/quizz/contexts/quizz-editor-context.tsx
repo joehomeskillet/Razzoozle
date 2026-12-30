@@ -44,10 +44,10 @@ interface QuizzEditorContextType {
   addQuestion: () => void
   isStartQuestion: boolean
   restoreQuestions: (questions: Question[]) => void
-  undoKind?: "delete" | "deleteMany" | "type"
+  undoKind?: "delete" | "deleteMany" | "type" | "move" | "duplicate"
   /** Current position of the (first) question that undo() brings back. */
   undoIndex?: number
-  undo: () => void
+  undo: (scope?: "list") => void
   removeQuestion: (_index: number) => void
   removeQuestions: (_indices: number[]) => void
   reorderQuestions: (_from: number, _to: number) => void
@@ -168,6 +168,8 @@ const snapshotOf = (
 interface Deck {
   questions: QuestionWithId[]
   currentIndex: number
+  // A move or copy can coexist with the explicit offer to restore a question's type.
+  listChange?: { kind: "move" | "duplicate"; from: number; to: number }
   // A deletion ends with the next structural change, so its positions stay valid.
   // A type change is found by the id of its question. It ends with the next edit
   // of that question, which undo would lose, and once it is saved.
@@ -186,9 +188,11 @@ const typeChangeIndex = ({ questions, previous }: Deck): number =>
   previous?.kind === "type" ? questions.findIndex((q) => q.id === previous.entries[0].question.id) : -1
 
 /** The deck after questions were added, moved or replaced. */
-const restructured = ({ previous }: Deck, questions: QuestionWithId[], currentIndex: number): Deck => {
-  const next = { questions, currentIndex, previous }
-  return typeChangeIndex(next) < 0 ? { questions, currentIndex } : next
+const restructured = (
+  { previous }: Deck, questions: QuestionWithId[], currentIndex: number, listChange?: Deck["listChange"],
+): Deck => {
+  const next = { questions, currentIndex, listChange, previous }
+  return typeChangeIndex(next) < 0 ? { questions, currentIndex, listChange } : next
 }
 
 type QuizzEditorProviderProps = PropsWithChildren<{
@@ -217,7 +221,7 @@ const QuizzEditorState = ({
       : [defaultQuestion()],
     currentIndex: 0,
   }))
-  const { questions, currentIndex, previous } = deck
+  const { questions, currentIndex, previous, listChange } = deck
   const [suggestionCount, setSuggestionCount] = useState(0)
   const [startQuestion] = useState(() => !initialData ? questions[0] : undefined)
 
@@ -292,9 +296,16 @@ const QuizzEditorState = ({
     if (draft.length) setDeck({ questions: draft.map(toQuestionWithId), currentIndex: 0 })
   }
 
-  const undo = () => {
+  const undo = (scope?: "list") => {
     setDeck((prev) => {
-      if (!prev.previous) return prev
+      if (prev.listChange && (scope === "list" || !prev.previous)) {
+        const { kind, from, to } = prev.listChange
+        const restored = [...prev.questions]
+        const [question] = restored.splice(to, 1)
+        if (kind === "move") restored.splice(from, 0, question)
+        return restructured(prev, restored, from)
+      }
+      if (!prev.previous || (scope === "list" && prev.previous.kind === "type")) return prev
       const { kind, entries } = prev.previous
       const restored = [...prev.questions]
       if (kind === "type") {
@@ -371,6 +382,7 @@ const QuizzEditorState = ({
           ...prev.questions.slice(at + 1),
         ],
         at + 1,
+        { kind: "duplicate", from: at, to: at + 1 },
       )
     })
   }
@@ -423,7 +435,7 @@ const QuizzEditorState = ({
       const [moved] = next.splice(from, 1)
       next.splice(to, 0, moved)
 
-      return restructured(prev, next, to)
+      return restructured(prev, next, to, { kind: "move", from, to })
     })
   }
 
@@ -436,6 +448,9 @@ const QuizzEditorState = ({
       const changedType = (question.type ?? "choice") !== (next.type ?? "choice")
       return {
         ...prev,
+        // Undoing a copy after editing it would silently discard the edits.
+        listChange: prev.listChange?.kind === "duplicate" && prev.listChange.to === index
+          ? undefined : prev.listChange,
         previous: changedType && !blank
           ? { kind: "type", entries: [{ question, index }] }
           : typeChangeIndex(prev) === index ? undefined : prev.previous,
@@ -481,8 +496,8 @@ const QuizzEditorState = ({
         addQuestion,
         isStartQuestion: !quizzId && questions.length === 1 && currentQuestion === startQuestion,
         restoreQuestions,
-        undoKind: previous && previous.entries.length > 1 ? "deleteMany" : previous?.kind,
-        undoIndex: previous?.kind === "type" ? typeChangeIndex(deck) : previous?.entries[0].index,
+        undoKind: previous && previous.entries.length > 1 ? "deleteMany" : previous?.kind ?? listChange?.kind,
+        undoIndex: previous?.kind === "type" ? typeChangeIndex(deck) : previous?.entries[0].index ?? listChange?.to,
         undo,
         removeQuestion,
         removeQuestions,

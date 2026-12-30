@@ -1,11 +1,12 @@
 //! Class-mode (klassen) login validation and decision handling.
 
 use super::request::{client_ip_key, decide_klassen_login, join_emoji_pin, KlassenLoginDecision};
-use crate::state::Game;
+use crate::state::{Game, RateLimiter};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::player::Player;
 use socketioxide::extract::SocketRef;
 use sqlx::PgPool;
+use std::future::Future;
 use tracing::warn;
 
 /// Klassen login validation result.
@@ -18,6 +19,8 @@ pub(crate) enum KlassenValidationResult {
     },
     /// Invalid credentials (wrong PIN, non-rostered, already joined, etc).
     InvalidCredentials,
+    /// Retry time for a class PIN lock, independent of the submitted PIN.
+    Locked { retry_after_seconds: u64 },
     /// Player already joined from this student_id.
     AlreadyJoined,
     /// Game configuration error (no class_id/owner_id).
@@ -57,17 +60,7 @@ pub(super) fn resume_class_slot(
     game.resume_student_slot(student_id, client_id, socket_id)
 }
 
-/// Perform klassen login validation and decision against roster.
-///
-/// This function:
-/// 1. Performs rate-limit checks (game, PIN, per-student)
-/// 2. Joins emoji PIN symbols and validates format
-/// 3. Queries students_with_pins from the database
-/// 4. Calls decide_klassen_login to evaluate credentials
-/// 5. Returns allow/deny/error decision
-///
-/// SECURITY: Rate limiting is consulted but NOT consumed here; the caller must
-/// call the rate limiter again with the result to actually record the attempt.
+/// Check the class PIN limits, read the roster and count rejected credentials.
 pub(super) async fn validate_klassen_login(
     socket: &SocketRef,
     client_id: &str,
@@ -79,16 +72,57 @@ pub(super) async fn validate_klassen_login(
     emoji_pin_symbols: Option<Vec<String>>,
     active_student_ids: &[i64],
 ) -> KlassenValidationResult {
-    // Rate limit check: game + client IP
     let client_ip = client_ip_key(socket, client_id);
-    let game_rate_key = format!("{}:{}", game_id, client_ip);
-    let pin_rate_key = format!("klassen:{}:{}", game_id, client_ip);
+    validate_klassen_credentials(
+        &crate::http::RATE_LIMITER,
+        game_id,
+        &client_ip,
+        student_id,
+        emoji_pin_symbols,
+        active_student_ids,
+        async {
+            match (class_id, owner_id) {
+                (Some(cid), Some(oid)) => crate::db::pins::students_with_pins(db_pool, cid, oid)
+                    .await
+                    .map(Some),
+                _ => Ok(None),
+            }
+        },
+    )
+    .await
+}
 
-    let throttled = !crate::http::RATE_LIMITER.check_klassen_pin_rate(&game_rate_key, false)
-        || !crate::http::RATE_LIMITER.check_pin_rate(&pin_rate_key, false);
-
-    if throttled {
+async fn validate_klassen_credentials(
+    limiter: &RateLimiter,
+    game_id: &str,
+    client_ip: &str,
+    student_id: Option<i64>,
+    emoji_pin_symbols: Option<Vec<String>>,
+    active_student_ids: &[i64],
+    roster: impl Future<Output = Result<Option<Vec<(i64, String, String, bool)>>, sqlx::Error>>,
+) -> KlassenValidationResult {
+    // A request with no identity cannot match a roster PIN or consume a shared budget.
+    let Some(student_id) = student_id else {
         return KlassenValidationResult::InvalidCredentials;
+    };
+    let game_rate_key = format!("{}:{}", game_id, client_ip);
+    let student_rate_key = format!("klassen:{}:{}", game_id, student_id);
+    let check_limits = |failed| {
+        limiter
+            .check_klassen_pin_rate(&game_rate_key, failed)
+            .err()
+            .max(
+                limiter
+                    .check_student_pin_rate(&student_rate_key, failed)
+                    .err(),
+            )
+            .map(|retry_after_seconds| KlassenValidationResult::Locked {
+                retry_after_seconds,
+            })
+    };
+
+    if let Some(locked) = check_limits(false) {
+        return locked;
     }
 
     // Join emoji PIN from client symbols
@@ -96,43 +130,31 @@ pub(super) async fn validate_klassen_login(
         .as_ref()
         .and_then(|syms| join_emoji_pin(syms));
 
-    // Validate class_id and owner_id are present
-    let (cid, oid) = match (class_id, owner_id) {
-        (Some(c), Some(o)) => (c, o),
-        _ => {
-            // Record failed attempt
-            crate::http::RATE_LIMITER.check_klassen_pin_rate(&game_rate_key, true);
-            crate::http::RATE_LIMITER.check_pin_rate(&pin_rate_key, true);
-            return KlassenValidationResult::MissingClassConfig;
-        }
-    };
-
     // Query students with PINs from database
-    let students_with_pins = match crate::db::pins::students_with_pins(db_pool, cid, oid).await {
-        Ok(students) => students,
+    let students_with_pins = match roster.await {
+        Ok(Some(students)) => students,
+        Ok(None) => {
+            return match limiter.check_klassen_pin_rate(&game_rate_key, true) {
+                Ok(()) => KlassenValidationResult::MissingClassConfig,
+                Err(retry_after_seconds) => KlassenValidationResult::Locked {
+                    retry_after_seconds,
+                },
+            };
+        }
         Err(error) => {
             warn!("klassen login unavailable: roster read failed: {}", error);
             return KlassenValidationResult::Unavailable;
         }
     };
 
-    // Per-student rate limiting
-    let student_rate_key = if let Some(sid) = student_id {
-        format!("klassen:{}:{}", game_id, sid)
-    } else {
-        format!("klassen:{}:none", game_id)
-    };
-
-    let student_throttled =
-        !crate::http::RATE_LIMITER.check_student_pin_rate(&student_rate_key, false);
-
-    if student_throttled {
-        return KlassenValidationResult::InvalidCredentials;
+    // Other sockets can reach either limit while this request is reading the roster.
+    if let Some(locked) = check_limits(false) {
+        return locked;
     }
 
     // Evaluate credentials against roster
     let credentials_decision = decide_klassen_login(
-        student_id,
+        Some(student_id),
         joined_pin.as_deref(),
         &students_with_pins,
         active_student_ids,
@@ -142,14 +164,10 @@ pub(super) async fn validate_klassen_login(
     match credentials_decision {
         KlassenLoginDecision::Allow { display_name } => KlassenValidationResult::Allow {
             display_name,
-            student_id,
+            student_id: Some(student_id),
         },
         KlassenLoginDecision::InvalidCredentials => {
-            // Record failed attempt
-            crate::http::RATE_LIMITER.check_klassen_pin_rate(&game_rate_key, true);
-            crate::http::RATE_LIMITER.check_pin_rate(&pin_rate_key, true);
-            crate::http::RATE_LIMITER.check_student_pin_rate(&student_rate_key, true);
-            KlassenValidationResult::InvalidCredentials
+            check_limits(true).unwrap_or(KlassenValidationResult::InvalidCredentials)
         }
         KlassenLoginDecision::AlreadyJoined => KlassenValidationResult::AlreadyJoined,
     }
@@ -159,6 +177,103 @@ pub(super) async fn validate_klassen_login(
 mod tests {
     use super::*;
     use crate::state::QuizFixture;
+
+    async fn class_attempt(
+        limiter: &RateLimiter,
+        student: Option<i64>,
+        pin: &str,
+    ) -> KlassenValidationResult {
+        let roster = (1..=120)
+            .map(|id| (id, format!("Student {id}"), "🐱🐶🐭🐹".into(), true))
+            .collect();
+        validate_klassen_credentials(
+            limiter,
+            "test-game",
+            "192.0.2.1",
+            student,
+            Some(pin.chars().map(|symbol| symbol.to_string()).collect()),
+            &[],
+            std::future::ready(Ok(Some(roster))),
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn school_address_allows_two_misses_per_student() {
+        for size in [30, 40] {
+            let limiter = RateLimiter::new();
+            for id in 1..=size {
+                for _ in 0..2 {
+                    assert_eq!(
+                        class_attempt(&limiter, Some(id), "🍕📚🎮🌸").await,
+                        KlassenValidationResult::InvalidCredentials
+                    );
+                }
+            }
+            assert!(matches!(
+                class_attempt(&limiter, Some(size + 1), "🐱🐶🐭🐹").await,
+                KlassenValidationResult::Allow { .. }
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn one_student_is_locked_after_five_misses_but_the_next_can_join() {
+        let limiter = RateLimiter::new();
+        for _ in 0..4 {
+            assert_eq!(
+                class_attempt(&limiter, Some(1), "🍕📚🎮🌸").await,
+                KlassenValidationResult::InvalidCredentials
+            );
+        }
+        for pin in ["🍕📚🎮🌸", "🐱🐶🐭🐹", "🍕📚🎮🌸"] {
+            let KlassenValidationResult::Locked {
+                retry_after_seconds,
+            } = class_attempt(&limiter, Some(1), pin).await
+            else {
+                panic!("expected a class PIN lock after five misses");
+            };
+            assert!((1..=300).contains(&retry_after_seconds));
+        }
+        assert!(matches!(
+            class_attempt(&limiter, Some(2), "🐱🐶🐭🐹").await,
+            KlassenValidationResult::Allow { .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn the_address_limit_stops_guesses_across_student_ids() {
+        let limiter = RateLimiter::new();
+        for id in 1..100 {
+            assert_eq!(
+                class_attempt(&limiter, Some(id), "🍕📚🎮🌸").await,
+                KlassenValidationResult::InvalidCredentials
+            );
+        }
+        assert!(matches!(
+            class_attempt(&limiter, Some(100), "🍕📚🎮🌸").await,
+            KlassenValidationResult::Locked { .. }
+        ));
+        assert!(matches!(
+            class_attempt(&limiter, Some(101), "🐱🐶🐭🐹").await,
+            KlassenValidationResult::Locked { .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn requests_without_student_id_cannot_lock_the_class() {
+        let limiter = RateLimiter::new();
+        for _ in 0..120 {
+            assert_eq!(
+                class_attempt(&limiter, None, "🐱🐶🐭🐹").await,
+                KlassenValidationResult::InvalidCredentials
+            );
+        }
+        assert!(matches!(
+            class_attempt(&limiter, Some(1), "🐱🐶🐭🐹").await,
+            KlassenValidationResult::Allow { .. }
+        ));
+    }
 
     #[test]
     fn same_browser_student_keeps_lobby_slot_and_team() {

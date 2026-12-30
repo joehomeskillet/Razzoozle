@@ -254,7 +254,7 @@ const QuizzDialogs = ({
               <p className="text-sm font-semibold text-ink">
                 {t("manager:templates.questionCount", { count: questions.length })}
               </p>
-              <ol className="mt-1 list-decimal space-y-2 ps-5 text-ink">
+              <ol className="mt-1 list-inside list-decimal space-y-2 text-ink">
                 {questions.slice(0, 2).map(renderQuestion)}
               </ol>
               {questions.length > 2 && (
@@ -263,7 +263,7 @@ const QuizzDialogs = ({
                     {t("manager:quizz.importMore", { count: questions.length - 2 })}
                   </summary>
                   {expandedPreview && (
-                    <ol start={3} className="max-h-60 list-decimal space-y-2 overflow-y-auto ps-5 text-ink">
+                    <ol start={3} className="max-h-60 list-inside list-decimal space-y-2 overflow-y-auto text-ink">
                       {questions.slice(2).map((question, index) => renderQuestion(question, index + 2))}
                     </ol>
                   )}

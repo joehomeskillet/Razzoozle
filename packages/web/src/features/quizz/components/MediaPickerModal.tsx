@@ -4,7 +4,7 @@ import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
 import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
-import { mediaDisplayName } from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/acceptedMedia"
+import { mediaDisplayName, mediaSearchFilter } from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/acceptedMedia"
 import { MEDIA_LOAD_FAILED } from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/useMediaUpload"
 import { ACK_TIMEOUT_MS } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
@@ -138,19 +138,10 @@ const MediaPickerModal = ({
     [items],
   )
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
-
-    if (!q) {
-      return images
-    }
-
-    return images.filter(
-      (item) =>
-        mediaDisplayName(item.filename).toLowerCase().includes(q) ||
-        item.category.toLowerCase().includes(q),
-    )
-  }, [images, search])
+  const filtered = useMemo(
+    () => images.filter(mediaSearchFilter(search)),
+    [images, search],
+  )
 
   return (
     <DialogPanel

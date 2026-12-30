@@ -6,6 +6,7 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useCallback, useEffect } from "react"
 
 const CONFIG_REQUEST_TIMEOUT_MS = 5_000
+const REFRESH_ON_ENTER_TABS = new Set(["play", "quiz", "results"])
 
 // Both lists can arrive out of order. Moderation only transitions from pending.
 export function mergeSubmissions<T extends Submission | SubmissionMeta>(current: T[], incoming: T[]): T[] {
@@ -13,7 +14,7 @@ export function mergeSubmissions<T extends Submission | SubmissionMeta>(current:
   return incoming.map((s) => s.status === "pending" ? decided.get(s.id) ?? s : s)
 }
 
-export function useManagerConfig() {
+export function useManagerConfig(activeTab?: string) {
   const { socket, isConnected } = useSocket()
   const config = useManagerStore((state) => state.config)
   const setConfig = useManagerStore((state) => state.setConfig)
@@ -69,6 +70,17 @@ export function useManagerConfig() {
       clearTimeout(retry)
     }
   }, [isConnected, socket, config])
+
+  // The cold-load effect already requests config when the cache is empty.
+  // Keep the current config while refreshing and do not re-run on its reply.
+  useEffect(() => {
+    if (
+      isConnected && activeTab && REFRESH_ON_ENTER_TABS.has(activeTab) &&
+      useManagerStore.getState().config
+    ) {
+      socket.emit(EVENTS.MANAGER.GET_CONFIG)
+    }
+  }, [activeTab, isConnected, socket])
 
   return { config, isConnected }
 }

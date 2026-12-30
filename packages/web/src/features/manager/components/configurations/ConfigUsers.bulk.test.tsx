@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   bulkUserActionApi: vi.fn(),
   buttons: new Map<string, (() => void) | undefined>(),
   confirmBulk: undefined as (() => Promise<void>) | undefined,
+  confirmLabel: undefined as string | undefined,
+  confirmVariant: undefined as string | undefined,
   selection: undefined as
     | { toggle: (id: number) => void; selected: Set<number> }
     | undefined,
@@ -45,9 +47,19 @@ vi.mock("./users/userManagementApi", () => ({
   toggleUserActiveApi: vi.fn(),
 }))
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
-  default: (props: { title?: string; onConfirm?: () => Promise<void> }) => {
+  default: (props: {
+    open?: boolean
+    title?: string
+    confirmLabel?: string
+    confirmVariant?: "primary" | "danger"
+    onConfirm?: () => Promise<void>
+  }) => {
     if (String(props.title ?? "").startsWith("manager:users.bulkConfirm")) {
       mocks.confirmBulk = props.onConfirm
+      if (props.open) {
+        mocks.confirmLabel = props.confirmLabel
+        mocks.confirmVariant = props.confirmVariant ?? "danger"
+      }
     }
     return null
   },
@@ -81,6 +93,8 @@ vi.mock("./users/UserManagementList", () => ({
 beforeEach(() => {
   mocks.buttons.clear()
   mocks.confirmBulk = undefined
+  mocks.confirmLabel = undefined
+  mocks.confirmVariant = undefined
   mocks.selection = undefined
   mocks.listed = 0
   mocks.fetchUsers.mockReset()
@@ -113,4 +127,20 @@ it("keeps a skipped account selected and does not report success", async () => {
   expect(toast.success).not.toHaveBeenCalled()
   expect(toast.error).toHaveBeenCalled()
   expect(mocks.selection?.selected.has(1)).toBe(true)
+})
+
+it("labels the activate dialog with primary Aktivieren and the deactivate dialog with Deaktivieren", async () => {
+  await mount(<ConfigUsers />)
+  await act(async () => {
+    await mocks.fetchUsers.mock.results[0]?.value
+  })
+  await act(async () => mocks.selection?.toggle(1))
+
+  await act(async () => mocks.buttons.get("manager:bulk.activate")?.())
+  expect(mocks.confirmLabel).toBe("manager:bulk.activate")
+  expect(mocks.confirmVariant).toBe("primary")
+
+  await act(async () => mocks.buttons.get("manager:bulk.deactivate")?.())
+  expect(mocks.confirmLabel).toBe("manager:bulk.deactivate")
+  expect(mocks.confirmVariant).toBe("danger")
 })

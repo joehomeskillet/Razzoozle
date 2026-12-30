@@ -25,10 +25,12 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
+let preview = false
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: { component: ComponentType }) => opts,
   useNavigate: () => vi.fn(),
   useParams: () => ({ id: "quiz" }),
+  useSearch: () => ({ preview }),
 }))
 
 // The DOM shim cannot host Radix's focus and scroll guards. Keep the mobile
@@ -164,6 +166,7 @@ beforeEach(() => {
   // Keep setTimeout real so flushAct can settle. The clock reads Date and setInterval.
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] })
   fetchMock.mockReset()
+  preview = false
   storage = new Map()
   const sessionStorage = {
     getItem: (key: string) => storage.get(key) ?? null,
@@ -174,6 +177,7 @@ beforeEach(() => {
   const createElement = document.createElement.bind(document)
   document.createElement = (tag: string) => {
     const element = createElement(tag)
+    if (tag === "select") Object.defineProperty(element, "options", { get: () => element.children })
     return Object.assign(element, {
       querySelector: () => null,
       // Without a layout everything counts as on screen.
@@ -242,6 +246,80 @@ afterEach(async () => {
   useSoloStore.getState().reset()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+it.each([true, false])("only saves a ranked run (preview = %s)", async (isPreview) => {
+  preview = isPreview
+  fetchMock.mockResolvedValueOnce(Response.json({
+    subject: "Quiz", questions: [{ ...choice("Hauptstadt"), cooldown: 5 }],
+  }))
+    .mockResolvedValueOnce(Response.json({ correct: true, points: 900 }))
+    .mockResolvedValueOnce(Response.json({ leaderboard: [] }))
+  const close = vi.fn()
+  Object.assign(window, { close })
+  const store = useSoloStore.getState
+  await flushAct(() => root.render(<SoloPlayPage />))
+
+  expect(store().phase).toBe(preview ? "question" : "name")
+  await flushAct(() => {
+    if (!preview) {
+      store().setPlayerName("Anna")
+      store().startGame()
+    }
+    store().beginAnswering()
+  })
+  await flushAct(async () => {
+    await store().submitAnswer("quiz", { answerId: 0 })
+  })
+  await flushAct(() => store().nextQuestion())
+
+  expect(store().phase).toBe("finished")
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    "/api/quizz/quiz/solo", "/api/quizz/quiz/check-answer",
+    ...(preview ? [] : ["/api/quizz/quiz/solo-score"]),
+  ])
+  const returnLink = findElement(container, (node) => node.tagName.toLowerCase() === "a" &&
+    node.getAttribute("href") === "/manager/quizz/quiz")
+  expect(Boolean(queryTestId("solo-finished-leaderboard"))).toBe(!preview)
+  if (preview) {
+    expect(store().playerName).toBe("")
+    expect(storage.size).toBe(0)
+    expect(returnLink).toBeDefined()
+    ;(reactProps(returnLink!)!.onClick as () => void)()
+    expect(close).toHaveBeenCalledOnce()
+  } else {
+    expect(store().scoreSent).toBe(true)
+    expect(returnLink).toBeUndefined()
+  }
+})
+
+it.each(["ranked", "practice"] as const)("restores the %s dropdown order and submitted option", async (mode) => {
+  const options = ["Bern", "Basel", "Genf", "Luzern"]
+  const question: SoloQuestion = {
+    question: "Hauptstadt", type: "fill-blank", time: 20, cooldown: 0,
+    segments: ["Die Hauptstadt ist", "."],
+    slots: [{ options, correctIndex: 0 }],
+  }
+  useSoloStore.setState({ mode })
+  await showQuestion(question)
+  const dropdown = () => queryTestId("solo-slot-select-0")!
+  const order = () => (dropdown().children as DomElement[]).slice(1)
+    .map((option) => reactProps(option)?.children)
+  const before = order()
+  expect(before).not.toEqual(options)
+
+  fetchMock.mockResolvedValueOnce(Response.json({ correct: true, points: 900 }))
+  await type("solo-slot-select-0", "0")
+  await click("solo-slot-submit")
+  expect(sentBodies()).toEqual([{ questionIndex: 0, answerText: "[0]" }])
+
+  await flushAct(() => root.render(null))
+  const store = useSoloStore.getState
+  store().reset({ keepProgress: true })
+  await store().loadQuiz("quiz", undefined, mode)
+  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={store().questions[0]!} />))
+  expect(order()).toEqual(before)
+  expect(props("solo-slot-select-0")).toMatchObject({ value: 0, disabled: true })
 })
 
 it.each(["ranked", "practice"] as const)("expires a %s question at its original deadline after a reload", async (mode) => {

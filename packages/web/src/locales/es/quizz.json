@@ -251,6 +251,7 @@
     "incompleteQuestions_one": "{{count}} pregunta está incompleta: {{numbers}}",
     "incompleteQuestions_other": "{{count}} preguntas están incompletas: {{numbers}}",
     "questionDeleted": "Pregunta eliminada",
+    "questionDuplicated": "Pregunta duplicada",
     "questionsDeleted": "Preguntas eliminadas",
     "typeChanged": "Tipo de pregunta cambiado",
     "incomplete": "Incompleta",

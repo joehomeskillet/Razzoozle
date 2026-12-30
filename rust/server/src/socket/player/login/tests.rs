@@ -379,43 +379,58 @@ fn create_test_game(registry: &mut GameRegistry) -> String {
 
 #[tokio::test]
 async fn database_failure_does_not_count_as_a_wrong_class_pin() {
-    let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+    let (clients, io, sockets, server) =
+        PollingSocketClient::connect_many_with_peer_info(2, true).await;
     let mut registry = registry_with_quiz().await;
     let game_id = create_test_game(&mut registry);
     let game_ref = registry.get_game_by_id(&game_id).unwrap();
     game_ref.lock().unwrap().class_id = Some(1);
     let registry = Arc::new(RwLock::new(registry));
-    // Both sockets belong to the same tablet. The second one reads an empty roster,
+    // Both devices share one address. The second one reads an empty roster,
     // so every PIN it sends is wrong.
     register_login(
         &sockets[0],
         handler_ctx(&registry, &io, "tablet", unavailable_db().await),
     );
-    register_login(&sockets[1], handler_ctx(&registry, &io, "tablet", None));
+    register_login(&sockets[1], handler_ctx(&registry, &io, "phone", None));
     let payload = json!({ "gameId": game_id, "data": {
         "username": "Alice", "studentId": 7, "emojiPin": ["🐱", "🐶", "🐭", "🐹"]
     } });
     let limiter = &crate::http::RATE_LIMITER;
-    // The same three limits the login consults.
-    let pin_allowed = || {
-        limiter.check_klassen_pin_rate(&format!("{game_id}:cid:tablet"), false)
-            && limiter.check_pin_rate(&format!("klassen:{game_id}:cid:tablet"), false)
-            && limiter.check_student_pin_rate(&format!("klassen:{game_id}:7"), false)
+    let student_allowed = || {
+        limiter
+            .check_student_pin_rate(&format!("klassen:{game_id}:7"), false)
+            .is_ok()
     };
 
-    for (client, error, still_allowed) in [
-        (&clients[0], "errors:game.serverBusy", true),
-        (&clients[1], INVALID_CREDENTIALS, false),
+    for (client, error, attempts) in [
+        (&clients[0], "errors:game.serverBusy", 5),
+        (&clients[1], INVALID_CREDENTIALS, 4),
     ] {
-        for _ in 0..5 {
+        for _ in 0..attempts {
             client.emit(constants::player::LOGIN, payload.clone()).await;
             assert_eq!(
                 client.poll_events().await,
                 vec![(constants::game::ERROR_MESSAGE.into(), json!(error))]
             );
         }
-        assert_eq!(pin_allowed(), still_allowed, "after five times {error}");
+        assert!(
+            student_allowed(),
+            "the attempts returning {error} must not lock the PIN yet"
+        );
     }
+    clients[1]
+        .emit(constants::player::LOGIN, payload.clone())
+        .await;
+    let packet = clients[1].poll_packets().await;
+    let event: Value = serde_json::from_str(packet.strip_prefix("42").unwrap()).unwrap();
+    assert_eq!(event[0], constants::game::ERROR_MESSAGE);
+    assert_eq!(event[1], "errors:game.classPinLocked");
+    assert!((1..=300).contains(&event[2]["retryAfterSeconds"].as_u64().unwrap()));
+    assert!(!student_allowed());
+    assert!(limiter
+        .check_klassen_pin_rate(&format!("{game_id}:127.0.0.1"), false)
+        .is_ok());
     server.abort();
 }
 

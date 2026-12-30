@@ -3,6 +3,7 @@ import type { Status } from "@razzoozle/common/types/game/status"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
+import { setHideConnectionLoading } from "@razzoozle/web/components/Toaster"
 import DisplayControl from "@razzoozle/web/features/manager/components/DisplayControl"
 import DisplayStatusCard from "@razzoozle/web/features/manager/components/DisplayStatusCard"
 import SimControl from "@razzoozle/web/features/manager/components/SimControl"
@@ -44,7 +45,7 @@ import {
   useState,
   useRef,
 } from "react"
-import toast, { useToasterStore } from "react-hot-toast"
+import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 type PresenterLayout = "normal" | "experience-immersive"
@@ -120,12 +121,11 @@ const GameWrapper = ({
   const reconnecting = statusName === STATUS.FINISHED && !manager
     ? false
     : !isConnected || (!manager && !playerSynced)
-  const { toasts } = useToasterStore()
-  const duplicateNotice = !manager && reconnecting && statusName &&
-    toasts.some(({ id, type }) => id === "connection-status" && type === "loading")
+  const hideConnectionToast = !manager && Boolean(reconnecting && statusName)
   useLayoutEffect(() => {
-    if (duplicateNotice) toast.remove("connection-status")
-  }, [duplicateNotice])
+    setHideConnectionLoading(hideConnectionToast)
+    return () => setHideConnectionLoading(false)
+  }, [hideConnectionToast])
   const [isDisabled, setIsDisabled] = useState(false)
   // The first reconnect status can mount this wrapper after the event has fired.
   const [autoOn, setAutoOn] = useState(

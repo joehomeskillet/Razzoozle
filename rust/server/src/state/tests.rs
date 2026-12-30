@@ -7,7 +7,7 @@ use crate::socket::status_emit::tests::PollingSocketClient;
 use crate::socket::HandlerCtx;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
-use razzoozle_protocol::game::ExperienceMode;
+use razzoozle_protocol::game::{ExperienceMode, TeamAssignment};
 use razzoozle_protocol::player::{Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
 use razzoozle_protocol::status::{
@@ -1232,6 +1232,48 @@ fn test_player_reconnect_fallback_when_nothing_recorded() {
     );
 }
 
+/// Automatic assignment (classic, Blüten-Battle, Pyramide) must reach the phone.
+/// Self-select and old snapshots omit the field, so the picker stays.
+#[test]
+fn player_lobby_tells_the_phone_when_teams_are_assigned() {
+    for mode in [
+        ExperienceMode::Classic,
+        ExperienceMode::FlowerBattle,
+        ExperienceMode::PyramidClimb,
+    ] {
+        let mut game = Game::new(
+            "game-auto-team".into(),
+            "INVITE".into(),
+            "manager-socket".into(),
+            "test-quiz".into(),
+            test_quiz(),
+        );
+        game.engine.phase = GamePhase::ShowRoom;
+        game.selected_modes.team_mode = Some(true);
+        game.selected_modes.team_assignment = TeamAssignment::Auto;
+        game.selected_modes.experience_mode = Some(mode);
+        let (name, data) = game.player_reconnect_status();
+        assert_eq!(name, "WAIT", "{mode:?}");
+        assert_eq!(data["text"], "game:waitingForPlayers");
+        assert_eq!(data["teamMode"], true);
+        assert_eq!(data["teamAssignment"], "auto", "{mode:?}");
+    }
+
+    let mut game = Game::new(
+        "game-self-team".into(),
+        "INVITE".into(),
+        "manager-socket".into(),
+        "test-quiz".into(),
+        test_quiz(),
+    );
+    game.engine.phase = GamePhase::ShowRoom;
+    game.selected_modes.team_mode = Some(true);
+    game.selected_modes.team_assignment = TeamAssignment::SelfAssign;
+    game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
+    let (_, data) = game.player_reconnect_status();
+    assert!(data.get("teamAssignment").is_none());
+}
+
 /// A player has no screen for the host's reveal, recap and leaderboard, and
 /// their payloads name every other player.
 #[test]
@@ -2017,6 +2059,44 @@ async fn registry_with_finished_game() -> (tokio::sync::RwLock<GameRegistry>, St
         game.engine.phase = GamePhase::Finished;
     }
     (tokio::sync::RwLock::new(registry), game_id)
+}
+
+#[tokio::test]
+async fn manager_config_can_wait_for_the_ended_games_result_write() {
+    use std::time::Duration;
+
+    let (registry, game_id) = registry_with_finished_game().await;
+    {
+        let mut reg = registry.write().await;
+        let game_ref = reg.get_game_by_id(&game_id).unwrap();
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.owner_user_id = Some(7);
+            // A host ends the game after answers have already been scored.
+            game.engine.phase = GamePhase::ShowLeaderboard;
+        }
+        assert!(reg.remove_game_with_reason(&game_id, "hostEnded"));
+    }
+
+    let waiting = GameRegistry::wait_for_result_writes(&registry, Some(7));
+    tokio::pin!(waiting);
+    tokio::select! {
+        biased;
+        _ = &mut waiting => panic!("read would race the pending result write"),
+        _ = std::future::ready(()) => {}
+    }
+
+    tokio::time::timeout(
+        Duration::from_secs(1),
+        GameRegistry::wait_for_result_writes(&registry, Some(8)),
+    )
+    .await
+    .expect("other teachers do not wait for this write");
+
+    registry.write().await.acknowledge_result(&game_id);
+    tokio::time::timeout(Duration::from_secs(1), waiting)
+        .await
+        .expect("persisting the result wakes the waiting config read");
 }
 
 #[test]

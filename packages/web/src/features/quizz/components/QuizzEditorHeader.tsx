@@ -198,7 +198,7 @@ const answers = (request: SaveRequest, requestId?: string) =>
 const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: QuizzEditorHeaderProps) => {
   const {
     quizzId, updatedAt, subject, setSubject, themeId, setThemeId,
-    questions, setCurrentIndex, updateQuestionById, isDirty, createSnapshot, markSaved,
+    questions, setCurrentIndex, updateQuestionById, isDirty, createSnapshot, markSaved, undo,
   } = useQuizzEditor()
   const {
     setIssues, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate,
@@ -487,9 +487,19 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      if (!event.ctrlKey && !event.metaKey) return
+      const key = event.key.toLowerCase()
+      if (key === "s") {
         event.preventDefault()
         if (!dialog && blocker.status === "idle") handleSave()
+      } else if (key === "z" && !event.shiftKey && !event.altKey && !event.defaultPrevented) {
+        const target = event.target as HTMLElement | null
+        if (target?.isContentEditable || target?.tagName === "TEXTAREA") return
+        if (target?.tagName === "INPUT" && !target.matches?.('[type="radio"], [type="checkbox"], [type="range"], [type="file"]')) return
+        // Native undo can still change a text field after focus has left it.
+        event.preventDefault()
+        if (draftOffered || dialog || blocker.status !== "idle") return
+        if (!target?.closest?.('[role="dialog"], [role="alertdialog"]')) undo("list")
       }
     }
     window.addEventListener("keydown", onKeyDown)
@@ -504,7 +514,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     void navigate({ to: "/manager/config/$tab", params: { tab: "quiz" } })
   }
 
-  const testUrl = (id: string) => `/quizz/${encodeURIComponent(id)}/solo`
+  const testUrl = (id: string) => `/quizz/${encodeURIComponent(id)}/solo?preview=true`
   const openTestPlay = () => {
     if (quizzId) window.open(testUrl(quizzId), "_blank", "noopener,noreferrer")
   }

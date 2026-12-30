@@ -162,7 +162,13 @@ export interface CommonStatusDataMap {
     // Word-cloud and brainstorm: normalized text -> count aggregation (additive).
     textResponses?: Record<string, number>
   }
-  WAIT: { text: string; teamMode?: boolean }
+  WAIT: {
+    text: string
+    teamMode?: boolean
+    // Present only when the server assigns the team. Omitted for self-select
+    // and for snapshots from before the field existed, so old phones keep the picker.
+    teamAssignment?: "self" | "auto"
+  }
   PAUSED: { reason?: string }
   FINISHED: {
     subject: string

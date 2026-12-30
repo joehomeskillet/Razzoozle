@@ -40,6 +40,8 @@
     "locked": "This game is locked — no new players can join.",
     "playerNotFound": "Game or player not found — please rejoin",
     "invalidCredentials": "Name or PIN doesn’t match the class.",
+    "classPinLocked": "Too many attempts. Wait {{minutes}} more minutes or ask your teacher.",
+    "classPinLocked_one": "Too many attempts. Wait {{minutes}} more minute or ask your teacher.",
     "alreadyJoined": "This name has already joined.",
     "classInactive": "This class is deactivated.",
     "duplicateName": "This name is already taken.",

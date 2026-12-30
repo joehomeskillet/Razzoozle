@@ -154,3 +154,32 @@ it("clears a search without hits and brings the images back", () => {
   expect(focused).toEqual(["media-picker-search"])
   expect(findAll((p) => p.src === image.url)).toHaveLength(1)
 })
+
+it("finds normalized uploaded filenames across umlauts, ß, spaces, and hyphens", () => {
+  const santis = {
+    id: "2",
+    type: "image",
+    filename: "bed-finden-santis-fd977569.webp",
+    category: "questions",
+    url: "/media/bed-finden-santis-fd977569.webp",
+  }
+  const strasse = {
+    id: "3",
+    type: "image",
+    filename: "grosse-strasse-12345678.webp",
+    category: "questions",
+    url: "/media/grosse-strasse-12345678.webp",
+  }
+  render(picker)
+  fire(EVENTS.MEDIA.DATA, [image, santis, strasse])
+
+  for (const query of ["säntis", "bed finden", "bed-finden", "bed säntis"]) {
+    perform(() => search().onChange({ target: { value: query } }))
+    expect(findAll((p) => p.src === santis.url), query).toHaveLength(1)
+    expect(findAll((p) => p.src === image.url), query).toHaveLength(0)
+  }
+
+  perform(() => search().onChange({ target: { value: "große straße" } }))
+  expect(findAll((p) => p.src === strasse.url)).toHaveLength(1)
+  expect(findAll((p) => p.src === santis.url)).toHaveLength(0)
+})

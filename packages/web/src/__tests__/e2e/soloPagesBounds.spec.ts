@@ -278,6 +278,29 @@ test.beforeAll(async () => {
   }
 })
 
+test("an editor preview skips the name and returns to the editor without ranking", async ({ page }) => {
+  const scoreRequests: string[] = []
+  page.on("request", request => {
+    if (request.url().endsWith("/solo-score")) scoreRequests.push(request.url())
+  })
+  await open(page, "/quizz/learn/solo?preview=true")
+  await expect(page.getByRole("textbox")).toHaveCount(0)
+  await page.getByTestId("solo-choice-tile-0").click()
+  await page.getByRole("button", { name: game.solo.finish }).click()
+  const back = page.getByRole("link", { name: game.solo.returnToEditor })
+  await expect(page.getByTestId("solo-finished-leaderboard")).toHaveCount(0)
+  for (const [width, height] of [[375, 667], [390, 844], [440, 956]]) {
+    await page.setViewportSize({ width, height })
+    await expect(back).toBeInViewport({ ratio: 1 })
+  }
+  expect(scoreRequests).toEqual([])
+
+  // A directly opened tab with navigation history cannot close itself.
+  await page.evaluate(() => history.pushState(null, "", "/preview-history"))
+  await back.click()
+  await expect(page).toHaveURL("https://solo-fixture.invalid/manager/quizz/learn")
+})
+
 test("practice links from an unlocked solo start and result, without showing points", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await open(page, "/quizz/learn/solo")

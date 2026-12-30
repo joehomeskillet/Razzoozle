@@ -195,6 +195,7 @@
     "green": "Verde",
     "yellow": "Giallo",
     "pick": "Scegli una squadra",
+    "assigned": "Sei nella squadra {{team}}",
     "unbalanced": "Squadre sbilanciate"
   },
   "solo": {
@@ -207,6 +208,7 @@
     "autoNext": "Avanzamento auto",
     "autoNextTitle": "Passa automaticamente alla domanda successiva",
     "finish": "Vedi il risultato",
+    "returnToEditor": "Torna all’editor",
     "finishAssignment": "Concludi il compito",
     "rank": "Posto {{rank}}",
     "replay": "Gioca di nuovo",

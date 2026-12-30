@@ -9,6 +9,7 @@ import {
   createFileRoute,
   Outlet,
   redirect,
+  useMatch,
   useNavigate,
   useRouter,
 } from "@tanstack/react-router"
@@ -48,7 +49,12 @@ const ManagerConfigLayout = () => {
     navigate({ to: "/manager", search: { redirect: pathname }, replace: true })
   })
 
-  const { config, isConnected } = useManagerConfig()
+  const activeTab = useMatch({
+    from: "/manager/config/$tab",
+    shouldThrow: false,
+    select: (match) => match.params.tab,
+  })
+  const { config, isConnected } = useManagerConfig(activeTab)
   if (!config) {
     return (
       <Background plain>

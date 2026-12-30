@@ -26,7 +26,6 @@ const AvToggles = ({ onMuteChange }: { onMuteChange?: (_muted: boolean) => void 
           toggleMuted()
           onMuteChange?.(useSoundStore.getState().muted)
         }}
-        aria-pressed={muted}
         title={t(muted ? "game:controls.unmute" : "game:controls.mute")}
         aria-label={t(
           muted ? "game:controls.unmute" : "game:controls.mute",
@@ -50,7 +49,6 @@ const AvToggles = ({ onMuteChange }: { onMuteChange?: (_muted: boolean) => void 
           toggleHaptics()
           if (!wasEnabled) hapticConfirm()
         }}
-        aria-pressed={hapticsEnabled}
         title={
           !hapticsSupported
             ? t("game:controls.hapticsUnsupported", {

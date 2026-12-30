@@ -428,7 +428,16 @@ const ConfigUsers = () => {
             </>
           ) : bulkAction ? bulkNamePreview : ""
         }
-        confirmLabel={bulkAction === "delete" ? t("manager:bulk.deleteSelected") : t("common:confirm")}
+        confirmLabel={
+          bulkAction === "activate"
+            ? t("manager:bulk.activate")
+            : bulkAction === "deactivate"
+              ? t("manager:bulk.deactivate")
+              : bulkAction === "delete"
+                ? t("manager:bulk.deleteSelected")
+                : undefined
+        }
+        confirmVariant={bulkAction === "activate" ? "primary" : "danger"}
         confirmDisabled={bulkProcessing}
         onConfirm={handleBulkAction}
       />

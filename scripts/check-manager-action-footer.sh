@@ -73,7 +73,8 @@ grep -rnoE 'className="[^"]*\b(sticky|bottom-0|bottom-1|sticky-top|fixed-bottom)
 # (only one per tab allowed; multiple suggests incorrectly split logic).
 # This is a per-file count > 1 check.
 for file in $(find "$SCAN_ROOT" -name 'Config*.tsx' -type f 2>/dev/null); do
-  count=$(grep -c '<ActionFooterCompact' "$file" 2>/dev/null || echo "0")
+  # A tab that returns early (empty list) may render its footer there; mark that line token-ok:.
+  count=$(grep '<ActionFooterCompact' "$file" 2>/dev/null | grep -vc 'token-ok:' || echo "0")
   # Trim whitespace from count in case grep adds extra output
   count="${count%% *}"
   if [[ "$count" =~ ^[0-9]+$ ]] && [[ $count -gt 1 ]]; then

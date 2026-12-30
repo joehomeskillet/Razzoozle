@@ -610,6 +610,7 @@ const ConsoleShell = ({
             ref={panelRef}
             role="tabpanel"
             id={`${baseId}-panel`}
+            data-skip-target="console-panel"
             aria-labelledby={tabsMounted ? activeTabId : undefined}
             aria-label={tabsMounted ? undefined : activeTabLabel}
             tabIndex={0}

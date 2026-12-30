@@ -1177,6 +1177,60 @@ const startedAt = 1_700_000_000_000
 const byTestId = (container: DomNode, id: string) =>
   container.querySelectorAll(`[data-testid="${id}"]`)[0]!
 
+it.each(["fill-blank", "matching"] as const)(
+  "shuffles %s for each player and keeps the original selection after reconnect",
+  (type) => {
+    const options = ["Bern", "Basel", "Genf", "Luzern"]
+    const data = {
+      ...choiceQuestion,
+      type,
+      slotOptions: type === "fill-blank" ? [options] : undefined,
+      matchItems: type === "matching" ? [{ label: "Stadt", options }] : undefined,
+      questionStartAtServerMs: startedAt,
+    }
+    const container = renderPage(data)
+    const select = () => byTestId(container, "slot-select-0")
+    const visible = () => select().children.slice(1).map((option) => option.textContent)
+    const order = visible()
+
+    const orders = [order]
+    for (const username of ["Ben", "Lea", "Noah", "Mia", "Lina"]) {
+      act(() => usePlayerStore.getState().setPlayer({ username }))
+      orders.push(visible())
+    }
+    expect(new Set(orders.map((order) => order.join(","))).size).toBeGreaterThan(1)
+    expect(orders.some((order) => order.join(",") !== options.join(","))).toBe(true)
+
+    act(() => usePlayerStore.getState().setPlayer({ username: "Ada" }))
+    expect(visible()).toEqual(order)
+    const position = order.findIndex((label, index) => label !== options[index])
+    expect(position).toBeGreaterThanOrEqual(0)
+    const originalIndex = options.indexOf(order[position]!)
+    act(() => {
+      select().value = select().children[position + 1]!.value
+      select().dispatchEvent({ type: "change", bubbles: true })
+    })
+
+    setConnected(false, <PlayerPage />)
+    setConnected(true, <PlayerPage />)
+    receive(...stateReply(false, { data: structuredClone(data) }))
+    expect(visible()).toEqual(order)
+    expect(byTestId(container, "slot-submit").disabled).toBe(false)
+    act(() => byTestId(container, "slot-submit").click())
+    expect(sentAnswers()).toEqual([
+      { answerKey: -1, answerText: JSON.stringify([originalIndex]), questionIndex: 2 },
+    ])
+    expect(useAnswerStore.getState().submittedChunks).toEqual([order[position]])
+
+    act(() => activeRoot?.render(
+      <GameAudienceContext.Provider value="display">
+        <Answers data={data} />
+      </GameAudienceContext.Provider>,
+    ))
+    expect(visible()).toEqual(options)
+  },
+)
+
 it("keeps the submitted sentence chunks intact for the reveal", () => {
   const container = renderChoice({
     ...choiceQuestion,

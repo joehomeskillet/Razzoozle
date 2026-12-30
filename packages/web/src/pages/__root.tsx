@@ -136,6 +136,13 @@ const GameLayout = () => {
           the persistent chrome straight to the page content (#main below). */}
       <a
         href="#main"
+        onClick={(event) => {
+          const target = document.getElementById("main")
+            ?.querySelector<HTMLElement>("[data-skip-target]")
+          if (!target) return
+          event.preventDefault()
+          target.focus()
+        }}
         className="button-primary sr-only z-50 rounded-md bg-brand-primary px-4 py-2 font-semibold text-primary-contrast-text focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:inline-flex focus:min-h-11 focus:items-center focus:px-4 focus:outline-2 focus:outline-offset-2 focus:outline-field-ink"
       >
         {t("common:skipToContent")}

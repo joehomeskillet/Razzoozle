@@ -15,6 +15,7 @@ interface FinishedScreenProps {
   totalPoints: number
   leaderboard: import("@razzoozle/common/types/game").SoloScoreEntry[]
   playerName: string
+  editorHref?: string
   // Without a handler (e.g. closed assignment) there is no replay button.
   onReplay?: () => void
   studyAction?: React.ReactNode
@@ -122,6 +123,7 @@ const FinishedScreen = ({
   totalPoints,
   leaderboard,
   playerName,
+  editorHref,
   onReplay,
   studyAction,
   replayDisabled = false,
@@ -161,7 +163,7 @@ const FinishedScreen = ({
           </div>
         </motion.div>
 
-        {(leaderboard.length > 0 || leaderboardStatus !== "failed") && (
+        {!editorHref && (leaderboard.length > 0 || leaderboardStatus !== "failed") && (
           <div data-testid="solo-finished-leaderboard" className="w-full max-w-xl">
             <SoloLeaderboard
               leaderboard={leaderboard}
@@ -175,25 +177,33 @@ const FinishedScreen = ({
         {answers && answers.length > 0 && <SoloRecapCard answers={answers} />}
 
         <div className="flex max-w-full flex-col justify-center gap-2 pb-10 sm:flex-row sm:flex-wrap">
-          {onReplay && (
-            <Button
-              data-testid="solo-finished-restart"
-              type="button"
-              onClick={onReplay}
-              disabled={replayDisabled}
-              variant="primary"
-              size="lg"
-            >
-              {t("game:solo.replay")}
-            </Button>
+          {editorHref ? (
+            <a href={editorHref} className={buttonClass("primary", "lg")} onClick={() => window.close()}>
+              {t("game:solo.returnToEditor")}
+            </a>
+          ) : (
+            <>
+              {onReplay && (
+                <Button
+                  data-testid="solo-finished-restart"
+                  type="button"
+                  onClick={onReplay}
+                  disabled={replayDisabled}
+                  variant="primary"
+                  size="lg"
+                >
+                  {t("game:solo.replay")}
+                </Button>
+              )}
+              {studyAction}
+              <a href="/trophies" className={buttonClass("stage", "lg")}>
+                {t("game:solo.trophies")}
+              </a>
+              <a href="/" className={buttonClass("stage", "lg")}>
+                {t("common:home")}
+              </a>
+            </>
           )}
-          {studyAction}
-          <a href="/trophies" className={buttonClass("stage", "lg")}>
-            {t("game:solo.trophies")}
-          </a>
-          <a href="/" className={buttonClass("stage", "lg")}>
-            {t("common:home")}
-          </a>
         </div>
       </div>
     </section>

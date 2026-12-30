@@ -169,6 +169,25 @@ describe("drop-pin pointer drag", () => {
   const press = (key: string) =>
     perform(() => part("zone-0").onKeyDown({ key, preventDefault: () => {} }))
 
+  it("blocks native selection when drawing a zone on the picture", () => {
+    const create = document.createElement.bind(document)
+    vi.spyOn(document, "createElement").mockImplementation((tag) => {
+      const element = create(tag)
+      if (tag === "div") {
+        element.querySelector = vi.fn().mockReturnValue({ naturalWidth: 200, naturalHeight: 500 })
+        element.getBoundingClientRect = vi.fn().mockReturnValue({ left: 0, top: 0, width: 1000, height: 500 })
+      }
+      return element
+    })
+    mountEditor(<QuestionEditorDropPin />, [question({})])
+    const preventDefault = vi.fn()
+    perform(() => part("canvas").onPointerDown({ ...event(450, 100), preventDefault }))
+    move(500, 200)
+    up(500, 200)
+    expect(editor.currentQuestion.hotspots).toEqual([{ x: 0.25, y: 0.2, w: 0.25, h: 0.2 }])
+    expect(preventDefault).toHaveBeenCalledOnce()
+  })
+
   it("stores only the drag and keeps the keyboard draft open for Escape", () => {
     mountEditor(<QuestionEditorDropPin />, [question({ hotspots: [zone] })])
 

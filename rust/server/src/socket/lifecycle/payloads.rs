@@ -97,6 +97,7 @@ pub(crate) fn broadcast_open_question(
     let wait_status = GameStatus::Wait(WaitData {
         text: "game:waitingForAnswers".to_string(),
         team_mode: None,
+        team_assignment: None,
     });
     for socket_id in &answered_socket_ids {
         let Ok(sid) = socket_id.parse() else {

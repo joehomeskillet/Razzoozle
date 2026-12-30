@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, RwLock};
 use tracing::warn;
 use uuid::Uuid;
 
@@ -40,6 +40,7 @@ pub struct GameRegistry {
     // for a game still in the registry, so later checkpoints cannot enqueue it again.
     pub(super) result_outbox: HashMap<String, Option<Arc<PendingGameResult>>>,
     pub(crate) finale_snapshot_saved: Arc<Notify>,
+    result_persisted: Arc<Notify>,
 }
 
 impl GameRegistry {
@@ -105,6 +106,7 @@ impl GameRegistry {
             empty_games: Vec::new(),
             result_outbox: HashMap::new(),
             finale_snapshot_saved: Arc::new(Notify::new()),
+            result_persisted: Arc::new(Notify::new()),
         }
     }
 
@@ -487,6 +489,26 @@ impl GameRegistry {
             self.result_outbox.insert(game_id.to_owned(), None);
         } else {
             self.result_outbox.remove(game_id);
+        }
+        self.result_persisted.notify_waiters();
+    }
+
+    pub(crate) async fn wait_for_result_writes(registry: &RwLock<Self>, me: Option<i64>) {
+        let result_persisted = registry.read().await.result_persisted.clone();
+        loop {
+            // Subscribe before reading so a concurrent acknowledgement cannot be missed.
+            let next_write = result_persisted.notified();
+            if !registry
+                .read()
+                .await
+                .result_outbox
+                .values()
+                .flatten()
+                .any(|pending| pending.visible_to(me))
+            {
+                return;
+            }
+            next_write.await;
         }
     }
 

@@ -14,7 +14,7 @@ import {
   createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider,
   type AnyRoute,
 } from "@tanstack/react-router"
-import { act, type ReactNode } from "react"
+import { act, type ReactElement, type ReactNode } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () =>
@@ -33,7 +33,7 @@ vi.mock("@razzoozle/web/components/ui/ActionFooter.compact", () => ({
 
 const settle = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 5) }) })
 
-const open = async (path: string) => {
+const openRouter = async (path: string, tabComponent: () => ReactElement | null = ConfigKlassen) => {
   const rootRoute = createRootRoute({ component: Outlet })
   // As the generated route tree wires the file routes.
   const wire = (route: unknown, id: string, parent: AnyRoute) =>
@@ -44,7 +44,7 @@ const open = async (path: string) => {
     routeTree: rootRoute.addChildren([
       wire(LoginRoute, "/manager/", rootRoute),
       config.addChildren([
-        createRoute({ getParentRoute: () => config, path: "$tab", component: ConfigKlassen }),
+        createRoute({ getParentRoute: () => config, path: "$tab", component: tabComponent }),
       ]),
       createRoute({ getParentRoute: () => rootRoute, path: "party/manager/$gameId" }),
     ]),
@@ -53,6 +53,11 @@ const open = async (path: string) => {
   })
   render(<RouterProvider router={router} />)
   await settle()
+  return router
+}
+
+const open = async (path: string) => {
+  const router = await openRouter(path)
   return () => router.state.location.pathname
 }
 
@@ -245,4 +250,61 @@ it("forgets the class name once the class exists", async () => {
   await signIn("anna")
   expect(path()).toBe("/manager/config/classes")
   expect(classNameInput()).toBeUndefined()
+})
+
+it("requests fresh config once when switching to play, quiz, or results without clearing the list", async () => {
+  vi.stubGlobal("__APP_VERSION__", "test")
+  const initialConfig: ManagerConfig = {
+    quizz: [{ id: "q1", subject: "Geo", questionCount: 1 }],
+    results: [],
+    submissions: [],
+  }
+  useManagerStore.setState({ config: initialConfig })
+  const router = await openRouter("/manager/config/classes", () => null)
+
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(0)
+
+  await act(async () => router.navigate({ to: "/manager/config/$tab", params: { tab: "results" } }))
+  await settle()
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(1)
+  expect(useManagerStore.getState().config).toBe(initialConfig)
+
+  const updated: ManagerConfig = {
+    ...initialConfig,
+    quizz: [{ id: "q1", subject: "Geo", questionCount: 2 }],
+    results: [{ id: "r1", subject: "Geo", date: "2026-12-24T11:00:00Z", playerCount: 1 }],
+  }
+  fire(EVENTS.MANAGER.CONFIG, updated)
+  await settle()
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(1)
+  expect(useManagerStore.getState().config).toEqual(updated)
+
+  await act(async () => router.navigate({ to: "/manager/config/$tab", params: { tab: "play" } }))
+  await settle()
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(2)
+
+  await act(async () => router.navigate({ to: "/manager/config/$tab", params: { tab: "quiz" } }))
+  await settle()
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(3)
+
+  await act(async () => router.navigate({ to: "/manager/config/$tab", params: { tab: "classes" } }))
+  await settle()
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(3)
+
+  await act(async () => router.navigate({ to: "/manager/config/$tab", params: { tab: "play" } }))
+  await settle()
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(4)
+})
+
+it("does not emit a duplicate config request on cold load of the play tab", async () => {
+  vi.stubGlobal("__APP_VERSION__", "test")
+  useManagerStore.setState({ config: null })
+  emit.mockImplementation(() => {})
+  const config: ManagerConfig = { quizz: [], results: [], submissions: [] }
+  await openRouter("/manager/config/play", () => null)
+
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(1)
+  fire(EVENTS.MANAGER.CONFIG, config)
+  await settle()
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(1)
 })

@@ -1209,6 +1209,31 @@ describe("PlayerAuthPage error messages", () => {
     expect(container?.textContent).not.toContain(DUPLICATE)
   })
 
+  it("shows and updates the class PIN wait without marking the PIN wrong", () => {
+    vi.useFakeTimers()
+    try {
+      beginClassAttempt()
+      act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.classPinLocked", { retryAfterSeconds: 121 }))
+
+      const visibleWait = () => {
+        const alert = alertNode()!
+        return findNode(alert, (node) => node.tagName === "SPAN" && node.getAttribute("aria-hidden") === "true")?.textContent
+      }
+      expect(visibleWait()).toBe("Zu viele Versuche. Warte noch 3\u00a0Minuten oder frag vorne nach.")
+      expectAttemptKept()
+      expect(pinSlots()[0]?.getAttribute("aria-invalid")).toBe("false")
+      expect(toastError).not.toHaveBeenCalled()
+      act(() => vi.advanceTimersByTime(1_000))
+      expect(visibleWait()).toBe("Zu viele Versuche. Warte noch 2\u00a0Minuten oder frag vorne nach.")
+      act(() => vi.advanceTimersByTime(60_000))
+      expect(visibleWait()).toBe("Zu viele Versuche. Warte noch 1\u00a0Minute oder frag vorne nach.")
+      act(() => vi.advanceTimersByTime(60_000))
+      expect(alertNode()).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each([
     ["errors:game.alreadyJoined", errorsDe.game.alreadyJoined],
     ["errors:game.locked", errorsDe.game.locked],

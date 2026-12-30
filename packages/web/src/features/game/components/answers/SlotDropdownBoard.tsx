@@ -1,5 +1,6 @@
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
+import { seededShuffle } from "@razzoozle/common/utils/seededShuffle"
 import { useStickyActions } from "@razzoozle/web/features/game/audience"
 import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
 import {
@@ -15,6 +16,8 @@ export type SlotSelections = Array<number | null>
 export type SlotDropdownBoardProps = AnswerViewProps<SlotSelections> & {
   /** Option lists per slot (play-time; no correctIndex). */
   slotOptions: string[][]
+  /** Stable per player and question. The presenter keeps the authored order. */
+  shuffleSeed?: string
   /** Optional labels above each dropdown (matching left labels). */
   labels?: string[]
   /**
@@ -38,6 +41,7 @@ export function SlotDropdownBoard({
   feedback,
   testIdPrefix = "",
   slotOptions,
+  shuffleSeed,
   labels,
   segments,
   i18nPrefix = "fillBlank",
@@ -59,6 +63,11 @@ export function SlotDropdownBoard({
     while (next.length < slotOptions.length) next.push(null)
     next[slotIdx] = optionIdx
     onChange(next)
+  }
+
+  const optionOrder = (slotIdx: number, count: number) => {
+    const indices = Array.from({ length: count }, (_, index) => index)
+    return shuffleSeed === undefined ? indices : seededShuffle(indices, `${shuffleSeed}:${slotIdx}`)
   }
 
   const renderSelect = (slotIdx: number, options: string[], fillRow = false) => (
@@ -96,9 +105,9 @@ export function SlotDropdownBoard({
           defaultValue: "Select option",
         })}
       </option>
-      {options.map((opt, optIdx) => (
+      {optionOrder(slotIdx, options.length).map((optIdx) => (
         <option key={optIdx} value={optIdx}>
-          {opt}
+          {options[optIdx]}
         </option>
       ))}
     </select>
