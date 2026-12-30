@@ -6,6 +6,7 @@ import Button from "@razzoozle/web/components/Button"
 import LoadingScreen from "@razzoozle/web/components/LoadingScreen"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import { ExperiencePauseNotice } from "@razzoozle/web/features/game/components/display/ExperiencePauseNotice"
+import { TimeBar, useTimeBarClock } from "@razzoozle/web/features/game/components/display/TimeBar"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import {
   useClockSync,
@@ -42,62 +43,15 @@ const AutoAdvanceCountdown = ({ wait, offset }: { wait: HostWait; offset: number
     const deadline = Math.min(wait.latestEnd, Math.round(wait.deadlineAtServerMs + correction))
     return { deadline, ms: deadline - now }
   })
-  const [seconds, setSeconds] = useState(Math.ceil(ms / 1000))
+  const clock = useTimeBarClock(ms / 1000, deadline)
 
-  useEffect(() => {
-    // Anchor to wall-clock so the number stays accurate even if a timer is late.
-    let id = 0
-    const tick = () => {
-      const left = Math.max(0, deadline - Date.now())
-      setSeconds(Math.ceil(left / 1000))
-
-      if (left > 0) {
-        id = window.setTimeout(tick, left % 1000 || 1000)
-      }
-    }
-    tick()
-
-    return () => window.clearTimeout(id)
-  }, [deadline])
-
-  if (seconds <= 0) {
+  if (clock.seconds <= 0) {
     return null
   }
 
-  const fraction = Math.min(1, (seconds * 1000) / ms)
-
   return (
-    <div className="pointer-events-none shrink-0 self-center py-2">
-      <div className="flex min-w-48 flex-col items-center gap-1 rounded-theme border border-hairline bg-surface px-4 py-2 shadow-md">
-        <span className="text-sm font-semibold text-field-ink tabular-nums lg:text-stage-label">
-          {t("manager:auto.nextIn", {
-            seconds,
-            defaultValue: "Weiter in {{seconds}}s",
-          })}
-        </span>
-        <div
-          className="h-1.5 w-full overflow-hidden rounded-full bg-hairline"
-          role="progressbar"
-          aria-label={t("manager:auto.countdownLabel", {
-            defaultValue: "Auto-advance countdown",
-          })}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(fraction * 100)}
-        >
-          {/* One CSS run over the whole time. Without motion the bar steps with
-              the seconds. */}
-          <div
-            key={ms}
-            className="animate-countdown-bar h-full origin-left rounded-full bg-accent motion-reduce:animate-none"
-            style={{
-              animationDuration: `${ms}ms`,
-              transform: `scaleX(${fraction})`,
-            }}
-          />
-        </div>
-      </div>
-    </div>
+    <TimeBar {...clock} testId="presenter-auto-countdown" className="pointer-events-none mb-2 shrink-0 rounded-theme bg-surface px-4 py-2"
+      label={<span className="text-sm lg:text-stage-label">{t("manager:auto.countdownLabel")}</span>} />
   )
 }
 

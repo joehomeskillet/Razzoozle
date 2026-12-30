@@ -4,16 +4,17 @@ import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import clsx from "clsx"
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, type JSX, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { AnswerRing, type AnswerClock } from "./AnswerRing"
+import type { TimeBarClock } from "../components/display/TimeBar"
 import type { PhoneQuestion } from "./answers/types"
 import { Board, type BoardProps } from "./Board"
 import { ConnectionLost } from "./ConnectionNotice"
+import { PhoneTime } from "./PhoneHead"
 
 interface QuestionParts {
   question: PhoneQuestion
   /** null = without a time limit. */
-  clock: AnswerClock | null
-  /** How many have answered. Shown in place of the ring, left out while unknown. */
+  clock: TimeBarClock | null
+  /** How many have answered. Left out while unknown. */
   progress?: { current: number; total: number }
   band?: Team
   /** How the question counts, if not like the others. */
@@ -27,6 +28,22 @@ interface QuestionParts {
 }
 
 const QuestionContext = createContext<QuestionParts | null>(null)
+
+/** What can be tapped has an answer colour, so the empty place of an answer has the accent colour and a broken frame. */
+export const EMPTY_PLACE = "border-3 border-dashed border-current bg-brand-accent text-accent-contrast-text"
+
+/** Where the answer goes: a frame with a «?» until something stands in it. */
+export const AnswerPlace = ({ children, className }: { children?: ReactNode; className?: string }) => (
+  <span data-place={children ? "filled" : "empty"} className={clsx("text-center", children ? "border-3 border-current" : EMPTY_PLACE, className)}>
+    {children || <span aria-hidden="true">?</span>}
+  </span>
+)
+
+/** The one sentence that says what to do, directly above the tiles or the field. Beside a verdict there is nothing left to do. */
+export function AnswerHint({ id, children }: { id?: string; children: ReactNode }) {
+  const outcome = useContext(QuestionContext)?.outcome
+  return outcome ? null : <p id={id} data-hint className="phone-text phone-hint text-balance">{children}</p>
+}
 
 /** The question around an answer field. The field in `children` draws the board (AnswerBoard). */
 export function PhoneQuestionBoard({ question, clock, progress, band, counts, extra, note, outcome, children }: QuestionParts & {
@@ -87,12 +104,14 @@ function usePictureRoom(pictured: boolean, typing?: boolean) {
  * The board of an answer field. The field says what stands on the edge, below it and in the
  * bar; question, picture, clock and band come from PhoneQuestionBoard.
  */
-export function AnswerBoard({ title, above, below, bar, edge, typing }: Pick<
+export function AnswerBoard({ title, above, large, below, bar, edge, typing }: Pick<
   BoardProps, "below" | "bar" | "edge" | "typing"
 > & {
   /** Stands in for the question, such as «Stimmt alles?» before sending. */
   title?: ReactNode
   above?: ReactNode
+  /** Keeps the large question although something stands on the edge. */
+  large?: boolean
 }): JSX.Element {
   const parts = useContext(QuestionContext)
   const lost = useContext(ConnectionLost)
@@ -101,10 +120,10 @@ export function AnswerBoard({ title, above, below, bar, edge, typing }: Pick<
   const media = title || question?.type === "drop-pin" ? undefined : question?.media
   const long = !title && (question?.question.length ?? 0) > LONG_QUESTION
   // A field that takes its hint away with the verdict keeps the size of the question.
-  const small = Boolean(above !== undefined || media || edge || typing || long)
+  const small = Boolean((above !== undefined && !large) || media || edge || typing || long)
   const ask = usePictureRoom(media?.type === "image", typing)
 
-  return (
+  const board = (
     <Board
       tone={outcome?.tone ?? "scene"}
       band={band}
@@ -117,7 +136,6 @@ export function AnswerBoard({ title, above, below, bar, edge, typing }: Pick<
               <h1
                 data-testid={title ? undefined : "question-text"}
                 className={clsx(
-                  // With very large letters the ring moves below, so that no word has to break beside it.
                   "min-w-0 flex-[1_1_60%]",
                   long ? "phone-text" : !small && "phone-question",
                   small && !long && "text-2xl/tight font-semibold [@media(min-height:700px)]:text-[1.75rem]/tight",
@@ -126,7 +144,6 @@ export function AnswerBoard({ title, above, below, bar, edge, typing }: Pick<
                 {/* phone-text brings its own weight. */}
                 {title || <Markdown className={long ? "font-semibold" : undefined}>{question?.question ?? ""}</Markdown>}
               </h1>
-              {small && clock && <AnswerRing clock={clock} small className="phone-ask-clock" />}
               {small && !clock && progress && <Answered {...progress} small />}
               {counts && !title && <p className="w-full text-lg/snug font-medium">{counts}</p>}
             </div>
@@ -139,9 +156,7 @@ export function AnswerBoard({ title, above, below, bar, edge, typing }: Pick<
               </div>
             )
           )}
-          {question && !small && (clock
-            ? <AnswerRing clock={clock} className="mb-4" />
-            : progress && <Answered {...progress} />)}
+          {question && !small && !clock && progress && <Answered {...progress} />}
           <div className="phone-ask-edge" hidden={lost}>{above}{note}{outcome?.text}</div>
         </div>
       }
@@ -154,6 +169,7 @@ export function AnswerBoard({ title, above, below, bar, edge, typing }: Pick<
       )}
     />
   )
+  return <>{clock && <PhoneTime clock={clock} />}{board}</>
 }
 
 function Answered({ current, total, small }: { current: number; total: number; small?: boolean }) {

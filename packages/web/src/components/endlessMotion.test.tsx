@@ -1,9 +1,7 @@
 import AnimatedErrorPage from "@razzoozle/web/components/AnimatedErrorPage"
-import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
 import SoloFooterControls from "@razzoozle/web/features/game/components/solo/SoloFooterControls"
 import {
   cleanup,
-  render,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import type { ReactNode } from "react"
@@ -69,10 +67,4 @@ it("keeps the solo next button still beside the result", () => {
     />,
   )
   expect(moving).toHaveLength(0)
-})
-
-it("moves only the score toast and its trophy", () => {
-  Object.assign(window, { matchMedia: () => ({ matches: false }) })
-  render(<ScoreToast correct points={100} visible />)
-  expect(moving).toHaveLength(2)
 })

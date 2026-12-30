@@ -95,27 +95,27 @@ export const takeFallbacks = (page: Page) => page.evaluate(() => {
   for (const sheet of document.styleSheets) turn(sheet)
 })
 
-/** The ring in full and its track, along the middle of the line, wherever the time stands. */
+/** The full time bar and its empty track, sampled along their centre line. */
 export async function measureRing(page: Page): Promise<Ring | undefined> {
-  const RING = '[role="timer"] svg circle'
+  const TRACK = '[data-testid="time-bar-track"]'
+  const FILL = '[data-testid="time-bar-fill"]'
   const points = await page.evaluate((selector) => {
-    const [track, ring] = document.querySelectorAll<SVGCircleElement>(selector)
-    if (!track || !ring) return []
-    const toScreen = track.getScreenCTM()!
-    return Array.from({ length: 180 }, (_, i) => {
-      const { x, y } = track.getPointAtLength(track.getTotalLength() * i / 180).matrixTransform(toScreen)
-      return { x: Math.floor(x), y: Math.floor(y) }
-    }).filter(({ x, y }) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight)
-  }, RING)
+    const track = document.querySelector(selector)?.getBoundingClientRect()
+    if (!track?.width) return []
+    return Array.from({ length: 100 }, (_, i) => ({
+      x: Math.floor(track.left + track.width * (i + 1) / 101),
+      y: Math.floor(track.top + track.height / 2),
+    })).filter(({ x, y }) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight)
+  }, TRACK)
   if (!points.length) return
   const colours = async (css: string) => {
-    await override(page, `${RING} { transition: none !important } ${css}`)
+    await override(page, `${FILL} { animation: none !important; transform: none !important } ${css}`)
     const png = (await page.screenshot({ scale: "css" })).toString("base64")
     return page.evaluate(readPoints, { points, png })
   }
-  const ground = await colours(`${RING} { stroke: transparent !important }`)
-  const track = await colours(`${RING} + circle { stroke: transparent !important }`)
-  const ring = await colours(`${RING} + circle { stroke-dasharray: none !important }`)
+  const ground = await colours(`${TRACK} { visibility: hidden !important }`)
+  const track = await colours(`${FILL} { visibility: hidden !important }`)
+  const ring = await colours("")
   await override(page, "")
   // By the worst tenth, like the texts.
   const worst = (front: string[], behind: string[]) => front.map((color, i) => ({ ratio: contrastRatio(color, behind[i]!), i }))
@@ -128,7 +128,7 @@ export async function measureRing(page: Page): Promise<Ring | undefined> {
   }
 }
 
-interface SizeException { selector: string, text: string }
+interface SizeException { selector: string, text?: string }
 
 export async function measure(page: Page, stage: boolean, sizeExceptions: SizeException[] = []): Promise<Measurement> {
   await paintGlyphs(page, "")
@@ -203,7 +203,7 @@ function collectTexts({ stage, stageWidth, sizeExceptions }: { stage: boolean, s
     const [r, g, b, a] = rgba(owner instanceof SVGElement ? style.fill : style.webkitTextFillColor)
     const label = text.replace(/\s+/g, " ").trim()
     const checkSize = stage && !owner.closest('[data-testid="presenter-toolbar"]') &&
-      !sizeExceptions.some(({ selector, text }) => text === label && owner.closest(selector))
+      !sizeExceptions.some(({ selector, text }) => (text === undefined || text === label) && owner.closest(selector))
     found.push({
       text: label,
       where: describe(owner),

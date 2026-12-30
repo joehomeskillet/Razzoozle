@@ -1,16 +1,18 @@
 import SubmitPage from "@razzoozle/web/features/submission/SubmitPage"
-import { createFileRoute, redirect, useLocation } from "@tanstack/react-router"
+import { createFileRoute, redirect, useLocation, useRouter } from "@tanstack/react-router"
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
     submitToken?: string
+    submitStep?: number
   }
 }
 
 const SubmitRoute = () => {
+  const { history } = useRouter()
   const { submitToken } = useLocation().state
   // Another link in the same tab starts a new form.
-  return <SubmitPage key={submitToken} token={submitToken} />
+  return <SubmitPage key={submitToken} token={submitToken} history={history} />
 }
 
 export const Route = createFileRoute("/submit/")({

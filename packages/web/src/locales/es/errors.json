@@ -34,7 +34,6 @@
     "submitNetworkMessage": "Tu entrega no llegó. Revisa tu conexión e inténtalo de nuevo.",
     "submitRetry": "Enviar de nuevo",
     "checkAnswerNetwork": "No se ha podido comprobar la respuesta.",
-    "checkAnswerRetry": "Volver a intentar",
     "submitDiscard": "Descartar la entrega",
     "submitDiscardConfirmTitle": "¿Descartar esta entrega?",
     "submitDiscardConfirmMessage": "La entrega guardada en este dispositivo se perderá.",
@@ -217,6 +216,9 @@
     "deleteFailed": "No se pudo eliminar la plantilla de diseño"
   },
   "submission": {
+    "changed": "Esta sugerencia ha cambiado mientras tanto.",
+    "targetChanged": "La pregunta de destino se ha modificado, se ha eliminado o no se puede quitar.",
+    "notDecided": "Esta sugerencia sigue pendiente.",
     "unknownLink": "Este enlace no es válido. Pide el enlace correcto a tu docente.",
     "rateLimited": "Has enviado demasiadas preguntas. Espera un momento.",
     "notFound": "Sugerencia no encontrada.",

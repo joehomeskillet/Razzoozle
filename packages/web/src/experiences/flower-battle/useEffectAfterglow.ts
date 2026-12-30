@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 
-import type { FlowerBattleActiveEffect } from "./FlowerBattlePlayerStatus"
+/** Wire kinds of persistent power-up effects. */
+export type FlowerBattleActiveEffect =
+  "umbrella_shield" | "acid_rain" | "sunbeam" | "locust_swarm"
 
 const AFTERGLOW_MS = 4000
 

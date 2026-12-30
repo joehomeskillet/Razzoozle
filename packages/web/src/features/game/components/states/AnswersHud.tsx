@@ -1,23 +1,19 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
-import { useGameAudience } from "@razzoozle/web/features/game/audience"
-import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
+import { TimeBar, useTimeBarClock } from "../display/TimeBar"
 import { GameHud } from "@razzoozle/web/features/game/components/stage/GameHud"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
   data: CommonStatusDataMap["SELECT_ANSWER"]
-  sending: boolean
-  submitted: boolean
 }
 
 function initialCooldown(time: number, serverNowMs?: number, deadline?: number) {
@@ -38,26 +34,19 @@ function deadlineHere(serverNowMs?: number, deadline?: number) {
 }
 
 /**
- * Timer and answer counter of the answer screen. The values that change while a
- * question is open live here, so a tick or another player's answer renders only
- * the HUD and not the question with its tiles.
+ * Timer of the answer screen. Ticks update the bar independently of the tiles.
  */
-const AnswersHud = ({
+export const AnswersTimeBar = ({
   data: {
     time,
     timeLimit,
-    totalPlayer,
-    answeredCount,
     serverSeq,
     serverNowMs,
     questionStartAtServerMs,
     answerDeadlineAtServerMs,
   },
-  sending,
-  submitted,
 }: Props) => {
   const { t } = useTranslation()
-  const audience = useGameAudience()
   const question = useQuestionStore((s) => s.questionStates)
   const { isConnected } = useSocket()
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
@@ -67,32 +56,25 @@ const AnswersHud = ({
     typeof serverSeq === "number" &&
     typeof answerDeadlineAtServerMs === "number" &&
     clockSynced
-  // The host can extend a running question, so the ring's full circle follows
+  // The host can extend a running question, so the full bar follows
   // the current deadline and not the configured time.
-  const totalTime =
+  const totalTime = useMemo(() =>
     typeof answerDeadlineAtServerMs === "number" &&
     typeof questionStartAtServerMs === "number"
       ? Math.max(0, (answerDeadlineAtServerMs - questionStartAtServerMs) / 1000)
-      : time
+      : initialCooldown(time), [answerDeadlineAtServerMs, questionStartAtServerMs, time])
   const [cooldown, setCooldown] = useState(() =>
     initialCooldown(time, serverNowMs, answerDeadlineAtServerMs),
   )
   // End of the countdown until the clock is synced. Only the number is rounded:
-  // the ring runs on this, so it does not jump on the tick after joining late.
+  // the bar runs on this, so it does not jump on the tick after joining late.
   const [localEnd, setLocalEnd] = useState(() =>
-    deadlineHere(serverNowMs, answerDeadlineAtServerMs),
+    deadlineHere(serverNowMs, answerDeadlineAtServerMs) ?? (time > 100000 ? time * 1000 : undefined),
   )
-  const ringEnd =
+  const endsAt =
     serverCountdown && typeof answerDeadlineAtServerMs === "number"
       ? deadlineHere(monoNow() + clockOffsetMs, answerDeadlineAtServerMs)
       : localEnd
-  const [totalAnswer, setTotalAnswer] = useState(answeredCount ?? 0)
-  // totalPlayer is the roster from the moment the question opened. A join can
-  // arrive before this counter mounts; the page already stored that broadcast.
-  const sessionRoster = useManagerStore((state) => audience === "player" ? null : state.totalPlayers)
-  const playerRoster = usePlayerStore((state) => audience === "player" ? state.totalPlayers : null)
-  const roster = playerRoster ?? sessionRoster ?? totalPlayer
-  const sfxPop = useSfx(useSoundUrl("answersSound"), 0.1)
 
   // Server-authoritative countdown (low-latency mode only). We derive "now" on
   // the server clock from performance.now() + the synced offset, then tick down
@@ -126,7 +108,7 @@ const AnswersHud = ({
   useEffect(() => {
     if (!serverCountdown) {
       setCooldown(initialCooldown(time, serverNowMs, answerDeadlineAtServerMs))
-      setLocalEnd(deadlineHere(serverNowMs, answerDeadlineAtServerMs))
+      setLocalEnd(deadlineHere(serverNowMs, answerDeadlineAtServerMs) ?? (time > 100000 ? time * 1000 : undefined))
     }
   }, [serverCountdown, time, serverNowMs, answerDeadlineAtServerMs])
 
@@ -171,6 +153,30 @@ const AnswersHud = ({
     )
   })
 
+  const label = question && <span>{t("game:hud.questionOf", { current: question.current, total: question.total })}</span>
+  return (
+    <TimeBar
+      seconds={cooldown}
+      total={timeLimit === false ? 0 : Math.max(totalTime, cooldown)}
+      endsAt={endsAt}
+      placement="stage"
+      label={label}
+    />
+  )
+}
+
+export function PreviewTimeBar({ data, progress }: Props & { progress: { current: number; total: number } }) {
+  const { t } = useTranslation()
+  const clock = useTimeBarClock(data.timeLimit === false || data.type === "micro-lesson" ? 0 : data.time)
+  return <TimeBar {...clock} placement="stage" label={<span>{t("game:hud.questionOf", progress)}</span>} />
+}
+
+const AnswersHud = ({ data: { totalPlayer, answeredCount } }: Props) => {
+  const [totalAnswer, setTotalAnswer] = useState(answeredCount ?? 0)
+  // A join can arrive before this counter mounts; the page already stored that broadcast.
+  const roster = useManagerStore((state) => state.totalPlayers) ?? totalPlayer
+  const sfxPop = useSfx(useSoundUrl("answersSound"), 0.1)
+
   // After a reconnect the question stays mounted and brings the current count.
   useEffect(() => {
     if (answeredCount !== undefined) setTotalAnswer(answeredCount)
@@ -181,26 +187,7 @@ const AnswersHud = ({
     sfxPop()
   })
 
-  return (
-    <GameHud
-      // Kahoot-style circular countdown. `cooldown` is the remaining
-      // seconds (driven by the normal-mode broadcast OR the low-latency
-      // server-clock path above); `totalTime` includes any host adjustments.
-      // Without a time limit `time` is only a long default for older clients.
-      timer={timeLimit !== false && (
-        <CircularTimer seconds={cooldown} total={totalTime} endsAt={ringEnd} size={audience === "player" ? 72 : "clamp(6rem, 14vh, 11.25rem)"} />
-      )}
-      // The host has the number in the toolbar, a player in the bar at the top.
-      progress={audience === "display" && question
-        ? t("game:hud.questionOf", { current: question.current, total: question.total })
-        : undefined}
-      answered={totalAnswer}
-      total={roster}
-      sending={sending}
-      submitted={submitted}
-      submittedTestId="answer-submitted"
-    />
-  )
+  return <GameHud answered={totalAnswer} total={roster} />
 }
 
 export default AnswersHud

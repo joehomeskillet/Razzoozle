@@ -39,7 +39,7 @@ static WRITE_REQUESTS: LazyLock<Mutex<HashMap<(i64, String), WriteEntry>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Normalize a title to a safe ID slug and append a random 8-character suffix.
-fn normalize_filename(s: &str) -> String {
+pub(super) fn normalize_filename(s: &str) -> String {
     let slug = db::quiz_slug(&s.replace('_', "-"), 10);
 
     let short_id = Uuid::new_v4()
@@ -49,6 +49,19 @@ fn normalize_filename(s: &str) -> String {
         .collect::<String>();
 
     format!("{}-{}", slug, short_id)
+}
+
+pub(super) fn validate_subject(subject: &str) -> Result<(), &'static str> {
+    if validation::is_blank(subject) {
+        return Err("errors:quizz.subjectEmpty");
+    }
+    if subject.chars().count() > MAX_SUBJECT_LENGTH {
+        return Err("errors:quizz.subjectTooLong");
+    }
+    if subject.contains('\0') {
+        return Err("errors:quizz.invalidPayload");
+    }
+    Ok(())
 }
 
 /// Validate each question before saving new content or copying a stored quiz.
@@ -284,17 +297,12 @@ async fn write_quiz(
         .get("subject")
         .and_then(Value::as_str)
         .ok_or("errors:quizz.invalidPayload")?;
-    if validation::is_blank(subject) {
-        return Err("errors:quizz.subjectEmpty");
-    }
+    validate_subject(subject)?;
     let mut questions = payload
         .get("questions")
         .filter(|questions| questions.is_array())
         .cloned()
         .ok_or("errors:quizz.invalidPayload")?;
-    if subject.chars().count() > MAX_SUBJECT_LENGTH {
-        return Err("errors:quizz.subjectTooLong");
-    }
     let id = if update {
         payload
             .get("id")

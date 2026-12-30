@@ -127,7 +127,7 @@ test.beforeAll(async () => {
             import Leaderboard from "@razzoozle/web/features/game/components/states/Leaderboard"
             import Podium from "@razzoozle/web/features/game/components/states/Podium"
             import RoundRecap from "@razzoozle/web/features/game/components/states/RoundRecap"
-            import Result from "@razzoozle/web/features/game/components/states/Result"
+            import { PhoneResult } from "@razzoozle/web/features/game/phone/states/PhoneResult"
             import ConfigSelectQuizz from "@razzoozle/web/features/manager/components/configurations/ConfigSelectQuizz"
             import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
             import { ActionFooterHostProvider, ActionFooterHostSlot } from "@razzoozle/web/features/manager/contexts/action-footer-host-context"
@@ -136,7 +136,7 @@ test.beforeAll(async () => {
             import ResultModalStats from "@razzoozle/web/features/manager/components/ResultModal/ResultModalStats"
             import { ResultModalProvider } from "@razzoozle/web/features/manager/contexts/result-modal-context"
             import Room from "@razzoozle/web/features/game/components/states/Room"
-            import Wait from "@razzoozle/web/features/game/components/states/Wait"
+            import { PhoneWait } from "@razzoozle/web/features/game/phone/states/PhoneWait"
             import { PhoneSoloFinish } from "@razzoozle/web/features/game/phone/solo/PhoneSoloFinish"
             import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
             import { applyTheme } from "@razzoozle/web/features/theme/apply"
@@ -171,7 +171,7 @@ test.beforeAll(async () => {
               const status = role === "phone" ? phoneStatus : stageStatus
               return h("main", { className: "relative flex h-dvh flex-col px-4", style: { "--game-fg": "var(--color-field-ink)" }, "data-status": status?.name },
                 role === "phone" && status?.name === "SHOW_RESULT"
-                  ? h(Result, { audience: "player", data: status.data })
+                  ? h(PhoneResult, { data: status.data, questionNumber: 1 })
                   : role !== "phone" && CurrentComponent && ["SHOW_ROOM", "SHOW_ROUND_RECAP", "SHOW_LEADERBOARD", "FINISHED"].includes(status?.name)
                     ? h(CurrentComponent, { data: status.data, controls: role === "host", progress: roundRecapProgress })
                     : status?.name)
@@ -226,7 +226,6 @@ test.beforeAll(async () => {
                 "/podium-recap": rankingStage(Podium, { subject, top: players, recap: { superlatives } }, "presenter"),
                 "/round-recap": rankingStage(RoundRecap, { roundRecap: superlatives }, "presenter"),
                 "/display-recap": rankingStage(RoundRecap, { roundRecap: superlatives }, "display", { controls: false }),
-                "/phone-recap": stage(Result, { correct: true, points: 900, myPoints: 900, rank: 1, streak: 1, roundRecap: superlatives }, { audience: "player" }),
                 "/manager/play": liveRole ? h(LiveStage, { role: liveRole, subject }) : options(subject),
                 "/lesson": stage(MicroLessonViewer, undefined, { slides: [{
                   id: "one", title: language === "fr" ? "Compter jusqu’à six" : "Bis sechs zählen", type: "text",
@@ -241,7 +240,7 @@ test.beforeAll(async () => {
                     type: "choice", answers: ["Paris", "Bern"], solutions: [0],
                     playerAnswers: [{ playerName: "Lena", answerId: 0, responseMs: 604 }],
                   }] } }, h(ResultModalStats))),
-                "/wait": stage(Wait, { text: "game:waitingForPlayers" }),
+                "/wait": stage(PhoneWait, { text: "game:waitingForPlayers" }),
                 "/host-wait": stage(Room, { text: "game:waitingForPlayers", inviteCode: "123456" }),
                 "/finished": h(PhoneSoloFinish, {
                   points: 900, playerName: "Lena", onReplay: () => {},
@@ -692,10 +691,9 @@ for (const count of [0, 6, 20, 28]) {
   })
 }
 
-test("round recap and advance controls on host, beamer and phone", async ({ page }) => {
+test("round recap and advance controls on host and beamer", async ({ page }) => {
   for (const [surface, path, width, height] of [
     ["host", "/round-recap", 1366, 768], ["beamer", "/display-recap", 1920, 1080],
-    ["handy", "/phone-recap", 375, 667], ["handy", "/phone-recap", 390, 844], ["handy", "/phone-recap", 440, 956],
   ] as const) {
     await page.setViewportSize({ width, height })
     await open(page, path)
@@ -1314,7 +1312,7 @@ const contrastScreens = [
   ["/r/shared", "results", 4],
   ["/trophies", "trophies", 2],
   ["/finished", "solo-finish", 3],
-  ["/wait", "player-wait", 7],
+  ["/wait", "player-wait", 2],
   ["/host-wait", "host-wait", 2],
   ["/podium", "podium", 3],
 ] as const
@@ -1725,9 +1723,9 @@ for (const [width, height] of [[360, 640], [844, 390]]) {
       await expect(target).toBeEnabled()
       for (let i = 0; i < 6 && !(await target.evaluate(el => el === document.activeElement)); i += 1) await page.keyboard.press("Tab")
       await expect(target).toBeFocused()
-      // The ring can sit on the strip around a text field.
+      // The ring sits on the frame around a text field.
       expect(await target.evaluate(el => {
-        const ringed = [el, el.closest("label")].find(node => node && getComputedStyle(node).outlineStyle !== "none")
+        const ringed = [el, el.closest("[data-field]")].find(node => node && getComputedStyle(node).outlineStyle !== "none")
         if (!ringed) return "no ring"
         const { outlineOffset, outlineWidth } = getComputedStyle(ringed)
         const reach = parseFloat(outlineOffset) + parseFloat(outlineWidth)

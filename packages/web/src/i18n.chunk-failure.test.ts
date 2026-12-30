@@ -1,6 +1,5 @@
 import { createElement } from "react"
 import { createRoot } from "react-dom/client"
-import { renderToStaticMarkup } from "react-dom/server"
 import { useTranslation } from "react-i18next"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createDomDocument, flushAct } from "./experiences/shared/test-utils/dom-shim"
@@ -183,11 +182,6 @@ it("uses preloaded English while German namespaces recover in parallel", async (
     ])).resolves.toBe("opened")
     expect(i18n.t("game:waitingForAnswers")).toBe(enGame.waitingForAnswers)
     await vi.waitFor(() => expect([...waiting.keys()].sort()).toEqual(["game.json", "quizz.json"]))
-    const { PyramidPlayerStatus } = await import("./experiences/pyramid/PyramidPlayerStatus")
-    const hud = renderToStaticMarkup(createElement(PyramidPlayerStatus, {
-      teamState: { teamId: "red", name: "Red", rank: 1, score: 0, step: 4, delta: 0, answeredCount: 0, memberCount: 2 },
-    }))
-    expect(hud).toContain("Step 4/10")
   } finally {
     waiting.get("game.json")?.(Response.json(deGame))
     waiting.get("quizz.json")?.(Response.json(deQuizz))

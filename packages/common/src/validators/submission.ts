@@ -47,6 +47,14 @@ export const submissionRecordValidator = submissionValidator.extend({
   id: z.string().regex(/^[A-Za-z0-9_-]+$/),
   submittedAt: z.string().datetime(),
   status: z.enum(["pending", "approved", "rejected"]),
+  version: z.number().int().nonnegative().nullish().transform((version) => version ?? 0),
+  decidedAt: z.string().datetime().optional(),
+  target: z.object({
+    kind: z.enum(["quiz", "catalog"]),
+    id: z.string().regex(/^[A-Za-z0-9_-]+$/),
+    subject: z.string().optional(),
+  }).optional(),
+  targetDeleted: z.boolean().optional(),
   // Records stored under older, laxer rules must stay readable and unchanged.
   submittedBy: z.string(),
   question: questionReadValidator,

@@ -61,8 +61,9 @@ export const NICHT_DARSTELLBAR: Record<string, string> = {
   80: "Leerer Bildschirm ohne Text, geprüft in A2",
 }
 
-/** Buttons operated by the presenter at arm's length. Their contrast still counts. */
+/** Presenter-only controls and countdown. Their contrast still counts. */
 export const AUSNAHMEN = [
+  { selector: '[data-testid="presenter-auto-countdown"]', grund: "Zeigt der Lehrperson die Wartezeit der Automatik an." },
   { selector: '[data-testid="podium"] button', text: game.recap.sticker.create, grund: "Exportiert den Sticker am Gerät der Lehrperson." },
   { selector: '[data-testid="recap-sequence"] button', text: game.recap.pause, grund: "Hält den Rückblick für die Lehrperson an." },
   { selector: '[data-testid="recap-sequence"] button', text: common.skip, grund: "Überspringt den Rückblick auf dem Gerät der Lehrperson." },
@@ -213,8 +214,8 @@ export const ANSICHTEN: Ansicht[] = [
   // Question
   { id: "15", name: "Lesezeit", audience: presenter, ...state("SHOW_QUESTION", { ...choice, cooldown: 60 }), shows: QUESTION, content: [choice.question], ring: true },
   { id: "16", name: "Mehrfachwahl", audience: presenter, ...stage("choice", choice, "Zürich", "Basel") },
-  { id: "16b", name: "Mehrfachwahl, kurz vor Ablauf", audience: presenter, ...stage("choice", choice, "10"),
-    act: (_page, { receive }) => receive(EVENTS.GAME.COOLDOWN, 10) },
+  { id: "16b", name: "Mehrfachwahl, kurz vor Ablauf", audience: presenter, ...stage("choice", choice, "5 s"),
+    act: (_page, { receive }) => receive(EVENTS.GAME.COOLDOWN, 5) },
   { id: "17", name: "Langer Text", audience: presenter, ...stage("choice", long, long.answers[3]!) },
   { id: "18", name: "Mit Bild", audience: presenter, ...stage("choice", { ...choice, media: image }, "Basel"), shows: 'img[src$="karte.svg"]' },
   { id: "19", name: "Mit Video", audience: presenter, ...stage("choice", { ...choice, media: { type: "video", url: "/sounds/ambient/garden-ambient.mp3" } }, "Basel"), shows: "video" },
@@ -254,7 +255,7 @@ export const ANSICHTEN: Ansicht[] = [
   { id: "46b", name: "Rangliste, ganze Klasse in Teams", audience: presenter, teams: true, ...state("SHOW_LEADERBOARD", { ...board(24), teamStandings: standings }), shows: '[data-testid="team-strip"]', content: [game.teams.red, "Lena", "Finn"] },
   { id: "47a", name: "Pause", audience: presenter, ...state("PAUSED", {}), shows: '[data-testid="resume-game"]', content: [game.pause.paused, game.pause.resumeGame] },
   { id: "47b", name: "Pause, gekoppelt", audience: display, ...state("PAUSED", {}), shows: "h2", content: [game.pause.paused, game.pause.resumeHint] },
-  { id: "48", name: "Automatik", audience: presenter, ...state("SHOW_LEADERBOARD", { ...board(24), autoMode: true } as StatusDataMap["SHOW_LEADERBOARD"]), shows: '[role="progressbar"]', content: ["Lena", manager.auto.nextIn.split(" {{")[0]!],
+  { id: "48", name: "Automatik", audience: presenter, ...state("SHOW_LEADERBOARD", { ...board(24), autoMode: true } as StatusDataMap["SHOW_LEADERBOARD"]), shows: '[data-testid="presenter-auto-countdown"] [role="timer"]', content: ["Lena", manager.auto.countdownLabel],
     act: (_page, { receive }) => receive(EVENTS.MANAGER.AUTO_ADVANCE_STATUS, { gameId: GAME_ID, screen: "SHOW_LEADERBOARD", remainingMs: 20_000, deadlineAtServerMs: Date.now() + 20_000 }) },
   { id: "49", name: "QR-Code während des Spiels", audience: presenter, ...ask("choice", choice), shows: '[role="alertdialog"]', content: [game.rejoin],
     act: (page) => page.getByTestId("presenter-toolbar").locator("button:has(.lucide-qr-code)").click() },

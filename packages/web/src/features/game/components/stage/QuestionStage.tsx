@@ -8,7 +8,7 @@ import Markdown from "@razzoozle/web/components/Markdown"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { STAGE_TITLE, questionFillsStage, stageAnswerSize, stageQuestionSize } from "@razzoozle/web/features/game/utils/answers"
-import { CompactTimerContext, HudBesideContext } from "./GameHud"
+import { HudBesideContext } from "./GameHud"
 
 const ActionRowContext = createContext<HTMLElement | null>(null)
 
@@ -32,6 +32,7 @@ export function StageAction({ children }: { children: ReactNode }): ReactNode {
 export interface QuestionStageProps {
   question: string
   media?: ReactNode
+  timeBar?: ReactNode
   hud?: ReactNode
   actions?: ReactNode
   children?: ReactNode
@@ -70,6 +71,7 @@ function estimatePhoneQuestionLines(question: string): number {
 export function QuestionStage({
   question,
   media,
+  timeBar,
   hud,
   actions,
   children,
@@ -159,6 +161,7 @@ export function QuestionStage({
   const video = resolvedMediaType === MEDIA_TYPES.VIDEO
   const visual = video || resolvedMediaType === MEDIA_TYPES.IMAGE || resolvedMediaType === "img"
   const onStage = fitContent && audience !== "player"
+  const tightStage = onStage && timeBar && (visual || questionFillsStage(question))
   // Between the clock and the count a picture has the whole height down to the tiles.
   const pictureBeside = onStage && Boolean(media) && visual
   const boardBeside = onStage && !media && board === "beside"
@@ -170,11 +173,14 @@ export function QuestionStage({
 
   return (
     <div className={clsx(
-      "flex flex-1 flex-col justify-between gap-(--game-space-4)",
+      "flex flex-1 flex-col justify-between",
+      tightStage ? "gap-(--game-space-1)" : "gap-(--game-space-4)",
+      onStage && timeBar && "[@media(height<40rem)]:gap-(--game-space-1)",
       stageAnswerSize(question, Boolean(media), answers),
       !fitContent ? "min-h-full" : media ? "min-h-min" : "min-h-0 [@media(height<40rem)]:min-h-min",
       compactNoMedia && "max-sm:[@media(height<42rem)]:min-h-min",
     )}>
+      {timeBar && <div className="mx-auto w-full max-w-7xl shrink-0 lg:max-w-[85vw]">{timeBar}</div>}
       {/* No box of its own, except on phones with media: question, media | HUD, answers.
           Low landscape screens have no height for three rows: question | HUD, media | answers. */}
       <div className={clsx(sideways && `phone-sideways:grid phone-sideways:flex-1 phone-sideways:grid-cols-stage-media
@@ -288,11 +294,13 @@ export function QuestionStage({
 
       {/* HUD + interaction + actions */}
       <div className={clsx(
-        fitContent ? "flex flex-col gap-(--game-space-3)" : "space-y-(--game-space-5)",
+        fitContent ? "flex flex-col" : "space-y-(--game-space-5)",
+        fitContent && (tightStage ? "gap-(--game-space-1)" : "gap-(--game-space-3)"),
+        onStage && timeBar && "[@media(height<40rem)]:gap-(--game-space-1)",
         fitContent && (media ? "shrink-0" : "min-h-0"),
         (pictureBeside || boardBeside) && "md:contents",
         boardBelow && "shrink-0 grow",
-        audience === "display" && fitContent && "[@media(height<40rem)]:-mt-(--game-space-2)",
+        audience === "display" && fitContent && !timeBar && "[@media(height<40rem)]:-mt-(--game-space-2)",
         sharedRow && "max-sm:contents",
         lowSharedRow && "[@media(height<40rem)]:contents [@media(height<40rem)]:space-y-0",
         compactNoMedia && "max-sm:[@media(height<42rem)]:contents",
@@ -300,15 +308,13 @@ export function QuestionStage({
         sideways && "phone-sideways:contents",
       )}>
         {hud && (
-          <CompactTimerContext value={fitContent && (audience === "player" ? !sharedRow : questionFillsStage(question))}>
-            <HudBesideContext value={pictureBeside ? "end" : boardBeside && "center"}>
+          <HudBesideContext value={pictureBeside ? "end" : boardBeside && "center"}>
               {compactNoMedia ? (
                 <div className="contents max-sm:[@media(height<42rem)]:block max-sm:[@media(height<42rem)]:shrink-0 max-sm:[@media(height<42rem)]:self-center">
                   {hud}
                 </div>
               ) : hud}
-            </HudBesideContext>
-          </CompactTimerContext>
+          </HudBesideContext>
         )}
 
         {/* No overscroll-contain: a swipe on answers that fit has to scroll the whole stage. */}

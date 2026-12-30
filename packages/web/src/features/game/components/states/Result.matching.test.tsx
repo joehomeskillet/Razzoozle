@@ -1,6 +1,6 @@
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import { renderToStaticMarkup } from "react-dom/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import Result from "./Result"
 
 const answerState: {
@@ -76,10 +76,6 @@ vi.mock("@razzoozle/web/features/game/components/icons/CricleXmark", () => ({
   default: () => null,
 }))
 
-vi.mock("@razzoozle/web/features/game/components/RewardStack", () => ({
-  default: () => null,
-}))
-
 vi.mock("@razzoozle/web/features/game/recap/RoundRecapStrip", () => ({
   default: () => null,
 }))
@@ -110,23 +106,12 @@ const baseResult: ShowResult = {
 
 function renderResult(overrides: Partial<ShowResult> = {}): string {
   return renderToStaticMarkup(
-    <Result audience="player" data={{ ...baseResult, ...overrides }} />,
+    <Result data={{ ...baseResult, ...overrides }} />,
   )
 }
 
 /** How the player's own chip with this text is marked. */
-const gradeOf = (html: string, text: string) =>
-  html.split("bg-state-").slice(1).find((chip) => chip.includes("sr-only") && chip.includes(`>${text}</span>`))?.match(/^\w+/)?.[0]
-
 describe("Result matching reveal", () => {
-  beforeEach(() => {
-    answerState.submittedText = undefined
-    answerState.submittedNumber = undefined
-    answerState.submittedSlotIndices = undefined
-    answerState.submittedChunks = undefined
-    playerStore.updatePoints.mockClear()
-  })
-
   it("shows one card per pair under Richtige Zuordnungen", () => {
     const html = renderResult()
 
@@ -152,18 +137,6 @@ describe("Result matching reveal", () => {
     expect(chip).toContain("wrap-anywhere")
   })
 
-  it("grades the player's targets against correctMatches, not the pair text", () => {
-    answerState.submittedChunks = ["Fohlen", "Welpe", "Küken"]
-
-    const html = renderResult()
-
-    expect(gradeOf(html, "Fohlen")).toBe("wrong")
-    expect(gradeOf(html, "Welpe")).toBe("wrong")
-    expect(gradeOf(html, "Küken")).toBe("correct")
-    expect(html).toContain("Hund → Welpe")
-    expect(html).toContain("Pferd → Fohlen")
-    expect(gradeOf(html, "Hund → Welpe")).toBeUndefined()
-  })
 
   it("shows just the green solution pairs after a fully correct match", () => {
     answerState.submittedChunks = ["Welpe", "Fohlen", "Küken"]
@@ -190,11 +163,9 @@ describe("Result matching reveal", () => {
     expect(html).toContain(">Fohlen<")
     expect(html).not.toContain("Hund → Welpe")
     expect(html).not.toContain("Pferd → Fohlen")
-    expect(gradeOf(html, "Welpe · klein")).toBe("correct")
-    expect(gradeOf(html, "Fohlen")).toBe("correct")
   })
 
-  it("shows structured matches with middle dots and grades the target labels", () => {
+  it("shows structured matches with middle dots", () => {
     answerState.submittedChunks = ["Schweiz", "Italien · Europa"]
     const html = renderResult({
       correctMatches: ["Schweiz", "Italien · Europa"],
@@ -207,7 +178,5 @@ describe("Result matching reveal", () => {
 
     expect(html).toContain("Genf · Schweiz → Schweiz")
     expect(html).toContain("Rom → Italien · Europa")
-    expect(gradeOf(html, "Schweiz")).toBe("correct")
-    expect(gradeOf(html, "Italien · Europa")).toBe("correct")
   })
 })

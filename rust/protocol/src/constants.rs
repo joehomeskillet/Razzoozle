@@ -134,6 +134,9 @@ pub mod manager {
     pub const APPROVE_SUBMISSION: &str = "manager:approveSubmission";
     pub const REJECT_SUBMISSION: &str = "manager:rejectSubmission";
     pub const EDIT_SUBMISSION: &str = "manager:editSubmission";
+    pub const REOPEN_SUBMISSION: &str = "manager:reopenSubmission";
+    pub const DELETE_SUBMISSION: &str = "manager:deleteSubmission";
+    pub const CHECK_SUBMIT_LINK: &str = "manager:checkSubmitLink";
     pub const SUBMISSIONS_DATA: &str = "manager:submissionsData";
     pub const SUBMISSION_ERROR: &str = "manager:submissionError";
     pub const SUBMIT_SUCCESS: &str = "manager:submitSuccess";

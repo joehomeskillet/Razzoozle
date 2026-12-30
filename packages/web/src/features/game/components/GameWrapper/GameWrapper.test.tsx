@@ -136,7 +136,6 @@ import { preloadFirstCorrectSound } from "@razzoozle/web/features/game/utils/fir
 import { usePodiumSoundPreload } from "@razzoozle/web/features/game/utils/sfx"
 
 import GameWrapper from "./GameWrapper"
-import { SequencingBoard } from "../answers/SequencingBoard"
 import { cleanup, find, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 
 beforeEach(() => {
@@ -146,14 +145,7 @@ beforeEach(() => {
   removeToast.mockClear()
 })
 
-it("hides the points footer after the player is cleared", () => {
-  playerState.player = null
-  const html = renderToStaticMarkup(<GameWrapper statusName={undefined}>Game ended</GameWrapper>)
-  expect(html).not.toContain('data-testid="player-footer"')
-})
-
 it.each([
-  { who: "a phone", props: { statusName: STATUS.SELECT_ANSWER } },
   { who: "the host", props: { statusName: STATUS.SELECT_ANSWER, manager: true } },
   { who: "a display of a world", props: { statusName: undefined, contentTransitionKey: "pyramidClimb", manager: true, controls: false } },
 ])("shows one reconnect notice on $who", ({ props }) => {
@@ -225,27 +217,7 @@ it.each([
   }
 })
 
-it("leaves the player's final screen free of the reconnect notice", () => {
-  setupDom()
-  try {
-    const notice = () => find((props) => props.role === "status" && Array.isArray(props.children) &&
-      props.children.includes("common:reconnecting"))
-    // The connection drops and returns, but a closed game never sends its state again.
-    for (const connected of [true, false, true]) {
-      socketState.isConnected = connected
-      render(<GameWrapper statusName={STATUS.FINISHED} />)
-      expect(notice).toThrow("No rendered element matches")
-      expect(() => find((props) => props["data-testid"] === "offline-cover")).toThrow("No rendered element matches")
-    }
-    render(<GameWrapper statusName={STATUS.SELECT_ANSWER} />)
-    expect(notice()).toBeDefined()
-  } finally {
-    cleanup()
-  }
-})
-
 it.each([
-  { audience: "player", lobby: STATUS.WAIT, props: {} },
   { audience: "host", lobby: STATUS.SHOW_ROOM, props: { manager: true } },
   { audience: "display", lobby: STATUS.SHOW_ROOM, props: { manager: true, controls: false } },
   { audience: "overlay", lobby: STATUS.SHOW_ROOM, props: { manager: true, presenterLayout: "experience-immersive" } },
@@ -263,6 +235,7 @@ describe("GameWrapper champions sting", () => {
 
   it("stays out of the lobby download and loads once the players answer", () => {
     const doc = createDomDocument()
+    Object.assign(doc, { createElementNS: (_namespace: string, tag: string) => doc.createElement(tag) })
     vi.stubGlobal("document", doc)
     vi.stubGlobal("window", doc.defaultView)
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
@@ -288,7 +261,6 @@ describe("GameWrapper podium sounds", () => {
     { current: 1, props: { manager: true }, loads: false, who: "host before the last question" },
     { current: 2, props: { manager: true }, loads: true, who: "host on the last question" },
     { current: 2, props: { manager: true, controls: false }, loads: true, who: "display on the last question" },
-    { current: 2, props: {}, loads: false, who: "phone on the last question" },
     { current: 2, props: { manager: true, contentTransitionKey: "flowerBattle" }, loads: false, who: "experience host" },
   ])("$who: loads ahead = $loads", ({ current, props, loads }) => {
     question.current = current
@@ -420,46 +392,6 @@ describe("GameWrapper route-level height chain (WP-958D)", () => {
     expect(sectionClass).toMatch(/(^|\s)h-dvh(\s|$)/)
     expect(sectionClass).toMatch(/(^|\s)overflow-hidden(\s|$)/)
   })
-
-  it("pins the player section to a definite h-dvh box and scrolls the content above the name bar", () => {
-    const html = renderToStaticMarkup(
-      <GameWrapper statusName={STATUS.SHOW_QUESTION}>
-        <div>player content</div>
-      </GameWrapper>,
-    )
-
-    const sectionClass = sectionClassOf(html)
-    expect(sectionClass).toMatch(/(^|\s)h-dvh(\s|$)/)
-    expect(sectionClass).toMatch(/(^|\s)overflow-hidden(\s|$)/)
-    expect(sectionClass).toMatch(/(^|\s)outline-none(\s|$)/)
-    expect(sectionClass).not.toMatch(/(^|\s)min-h-dvh(\s|$)/)
-
-    const contentMatch =
-      /<div aria-disabled="(?:true|false)" class="([^"]*)"/.exec(html)
-    expect(contentMatch).not.toBeNull()
-    const contentClass = contentMatch![1]
-    expect(contentClass).toMatch(/(^|\s)min-h-0(\s|$)/)
-    expect(contentClass).toMatch(/(^|\s)overflow-y-auto(\s|$)/)
-    // justify-center on this scrollport clips the top of a long grid.
-    expect(contentClass).not.toMatch(/(^|\s)justify-center(\s|$)/)
-    // Chromium sticks `bottom-0` to the scrollport's padding edge. pb-4
-    // here would leave a 16px gap above the name bar.
-    expect(contentClass).not.toMatch(/(^|\s)pb-4(\s|$)/)
-
-    const shellTag =
-      /<div\b[^>]*data-content-transition-key="[^"]*"[^>]*>/.exec(html)
-    expect(shellTag).not.toBeNull()
-    const shellClass = /class="([^"]*)"/.exec(shellTag![0])
-    expect(shellClass).not.toBeNull()
-    expect(shellClass![1]).toMatch(/(^|\s)my-auto(\s|$)/)
-    expect(shellClass![1]).toMatch(/(^|\s)pb-4(\s|$)/)
-
-    const scrollAt = html.indexOf('aria-disabled="false"')
-    const footerAt = html.indexOf('data-testid="player-footer"')
-    expect(scrollAt).toBeGreaterThan(-1)
-    expect(footerAt).toBeGreaterThan(scrollAt)
-    expect(html.slice(scrollAt, footerAt)).toContain("player content")
-  })
 })
 
 describe("GameWrapper manager kiosk full-bleed chrome", () => {
@@ -526,9 +458,8 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
     const scene = shell({ manager: true, contentTransitionKey: "pyramidClimb" })
     expect(scene).toContain("overflow-hidden")
     expect(scene).not.toContain("px-4")
-    // The classic stage and a phone with the status of its garden keep their margin.
+    // The classic stage keeps its margin.
     expect(shell({ manager: true })).toContain("px-4")
-    expect(shell({ contentTransitionKey: "flowerBattle" })).toContain("px-4")
     // A kiosk has no toolbar, but its classic views keep the margin as well.
     expect(shell({ manager: true, controls: false, managerKioskFullBleed: true })).toContain("px-4")
     expect(shell({ manager: true, controls: false, managerKioskFullBleed: true, contentTransitionKey: "pyramidClimb" })).not.toContain("px-4")
@@ -958,165 +889,5 @@ describe("GameWrapper content transition key (WP-958F-W)", () => {
     expect(sectionClass).toMatch(/(^|\s)overflow-hidden(\s|$)/)
     expect(sectionClass).not.toMatch(/(^|\s)min-h-dvh(\s|$)/)
     expect(contentKeyOf(html)).toBe("flowerBattle")
-  })
-})
-
-describe("GameWrapper player Flower HUD chrome (WP-946-C3)", () => {
-  const contentKeyOf = (html: string) => {
-    const match = /data-content-transition-key="([^"]*)"/.exec(html)
-    expect(match).not.toBeNull()
-    return match![1]
-  }
-
-  it("keeps the player topbar during Flower Battle gameplay, above its status", () => {
-    const html = renderToStaticMarkup(
-      <GameWrapper
-        statusName={STATUS.SELECT_ANSWER}
-        contentTransitionKey="flowerBattle"
-      >
-        <div data-testid="flower-battle-player-hud-slot">hud</div>
-      </GameWrapper>,
-    )
-
-    const topbar = html.indexOf('data-testid="game-topbar"')
-    expect(topbar).toBeGreaterThan(-1)
-    expect(html.slice(topbar)).toContain("1 / 2")
-    expect(html.indexOf('data-testid="av-toggles-button"')).toBeGreaterThan(topbar)
-    expect(
-      html.indexOf('data-testid="flower-battle-player-hud-slot"'),
-    ).toBeGreaterThan(html.indexOf("overflow-y-auto"))
-    expect(contentKeyOf(html)).toBe("flowerBattle")
-  })
-
-  it("keeps the player topbar on classic / join screens", () => {
-    const html = renderToStaticMarkup(
-      <GameWrapper statusName={STATUS.SHOW_START}>
-        <div data-testid="join-screen">join</div>
-      </GameWrapper>,
-    )
-
-    expect(html).toContain('data-testid="game-topbar"')
-    // Topbar uses mapped semantic surface token (not bare white chrome).
-    const topbarMatch = /data-testid="game-topbar"[^>]*class="([^"]*)"/.exec(
-      html,
-    )
-    expect(topbarMatch).not.toBeNull()
-    expect(topbarMatch![1]).toContain("bg-surface")
-    expect(topbarMatch![1]).not.toContain("bg-white")
-    expect(contentKeyOf(html)).toBe(STATUS.SHOW_START)
-  })
-
-  it("pins a stable player content key across answer/resolution/finish phases", () => {
-    const phases = [
-      STATUS.SELECT_ANSWER,
-      STATUS.SHOW_RESULT,
-      STATUS.FINISHED,
-      STATUS.SELECT_ANSWER,
-    ] as const
-
-    const keys = phases.map((statusName) =>
-      contentKeyOf(
-        renderToStaticMarkup(
-          <GameWrapper
-            statusName={statusName}
-            contentTransitionKey="flowerBattle"
-          >
-            <div data-testid="plant-hud-answers">stable subtree</div>
-          </GameWrapper>,
-        ),
-      ),
-    )
-
-    expect(keys).toEqual([
-      "flowerBattle",
-      "flowerBattle",
-      "flowerBattle",
-      "flowerBattle",
-    ])
-    expect(new Set(keys).size).toBe(1)
-  })
-
-  it("preserves classic player geometry (h-dvh, centered content shell)", () => {
-    const classic = renderToStaticMarkup(
-      <GameWrapper statusName={STATUS.WAIT}>
-        <div data-testid="wait-centered">waiting</div>
-      </GameWrapper>,
-    )
-    const flower = renderToStaticMarkup(
-      <GameWrapper
-        statusName={STATUS.SELECT_ANSWER}
-        contentTransitionKey="flowerBattle"
-      >
-        <div data-testid="flower-battle-player-hud-slot">hud</div>
-      </GameWrapper>,
-    )
-
-    for (const html of [classic, flower]) {
-      const sectionMatch = /<section[^>]*class="([^"]*)"/.exec(html)
-      expect(sectionMatch).not.toBeNull()
-      const sectionClass = sectionMatch![1]
-      // Player route is a definite h-dvh box; the content area scrolls inside.
-      expect(sectionClass).toMatch(/(^|\s)h-dvh(\s|$)/)
-      expect(sectionClass).toMatch(/(^|\s)overflow-hidden(\s|$)/)
-      expect(sectionClass).toMatch(/(^|\s)w-full(\s|$)/)
-      expect(sectionClass).not.toMatch(/(^|\s)min-h-dvh(\s|$)/)
-      expect(html).toContain("min-h-0")
-      expect(html).toContain("overflow-y-auto")
-      expect(html).toContain('data-testid="game-topbar"')
-    }
-    // Short screens stay centered; my-auto does not clip a long grid. The
-    // answer stage fills the scroller instead and centers its question itself.
-    const shellOf = (html: string) =>
-      /<div[^>]*data-content-transition-key="[^"]*"[^>]*class="([^"]*)"/.exec(html)![1].split(" ")
-    expect(shellOf(classic)).toEqual(expect.arrayContaining(["my-auto", "justify-center"]))
-    expect(shellOf(flower)).toContain("grow")
-    expect(shellOf(flower)).not.toContain("my-auto")
-  })
-
-  it("portrait geometry invariants — compact HUD slot does not force full-bleed overflow chrome", () => {
-    // Contract for 375×667 / 390×844 / 440×956: stable key,
-    // shrink-0 HUD slot class lives on the route child (asserted here as
-    // class preservation through the content shell).
-    const html = renderToStaticMarkup(
-      <GameWrapper
-        statusName={STATUS.SELECT_ANSWER}
-        contentTransitionKey="flowerBattle"
-      >
-        <div
-          data-testid="flower-battle-player-hud-slot"
-          className="mx-auto mb-2 w-full max-w-md shrink-0"
-        >
-          compact hud
-        </div>
-      </GameWrapper>,
-    )
-
-    expect(html).toContain("max-w-md")
-    expect(html).toContain("shrink-0")
-    expect(contentKeyOf(html)).toBe("flowerBattle")
-    // Player footer (username/points) remains for score continuity.
-    expect(html).toContain('data-testid="player-footer"')
-  })
-
-  it("flushes the sticky submit bar with the bottom of the player shell", () => {
-    setupDom()
-    const shellClasses = () => find((props) => props["data-content-transition-key"] !== undefined)
-      .className.split(/\s+/)
-    const show = (child: ReactNode) => render(
-      <GameWrapper statusName={STATUS.WAIT}>
-        {child}
-      </GameWrapper>,
-    )
-
-    try {
-      show(<SequencingBoard value={{ bank: [], placed: [] }} onChange={vi.fn()} onSubmit={vi.fn()} disabled={false} />)
-      expect(shellClasses()).toContain("pb-0")
-      expect(shellClasses()).not.toContain("pb-4")
-
-      show(null)
-      expect(shellClasses()).toContain("pb-4")
-    } finally {
-      cleanup()
-    }
   })
 })

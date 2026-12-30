@@ -6,6 +6,7 @@ import { NumberField } from "../../../features/game/phone/answers/NumberField"
 import { SliderBoard } from "../../../features/game/phone/answers/SliderBoard"
 import { TextField } from "../../../features/game/phone/answers/TextField"
 import type { DraftValue, PhoneQuestion } from "../../../features/game/phone/answers/types"
+import { PhoneHead } from "../../../features/game/phone/PhoneHead"
 import { PhoneQuestionBoard } from "../../../features/game/phone/PhoneQuestionBoard"
 import { toPayload } from "../../../features/game/phone/useAnswerDraft"
 import { useScene } from "../../../features/theme/scene"
@@ -31,6 +32,8 @@ const text: PhoneQuestion = {
 const number: PhoneQuestion = {
   type: "mathematik", unit: "km", question: french ? "Quelle est la longueur de l’Aar ?" : "Wie lang ist die Aare?",
 }
+const cloud: PhoneQuestion = { type: "word-cloud", question: french ? "Qu’est-ce que l’été pour toi ?" : "Was gehört für dich zum Sommer?" }
+const idea: PhoneQuestion = { type: "brainstorm", question: french ? "Comment économiser l’électricité ?" : "Wie können wir Strom sparen?" }
 const picturedText: PhoneQuestion = {
   type: "type-answer", question: french ? "De quelle couleur est le masque ?" : "Welche Farbe hat die Maske?",
   media: { type: "image", url: mask },
@@ -48,10 +51,8 @@ function Preview({ question, initial, locked = false }: { question: PhoneQuestio
   return (
     <I18nextProvider i18n={i18n}>
       <div className="flex h-dvh flex-col" data-testid="typing-frame">
-        <header className="flex h-14 shrink-0 items-center px-5 text-base text-scene-fg">
-          {french ? "Question 6 sur 12" : "Frage 6 von 12"}
-        </header>
-        <PhoneQuestionBoard question={question} clock={question.media || question.type === "slider" ? clock : null} band={question.media ? "blue" : undefined}>
+        <PhoneHead current={6} total={12} sound={false} clock={question.media || question.type === "slider" ? clock : null} />
+        <PhoneQuestionBoard question={question} clock={null} band={question.media ? "blue" : undefined}>
           <Field {...{ question, value, onChange, locked }} prefix="" onSubmit={answer => {
             document.documentElement.dataset.answer = JSON.stringify(toPayload(question, answer))
           }} />
@@ -66,6 +67,11 @@ export const boards = {
   sliderSet: () => <Preview question={long ? { ...slider, max: 2_000_000 } : slider} initial={long ? 1_234_567 : 4600} />,
   text: () => <Preview question={longQuestion ? withBackground(text) : text} initial={french ? "Lac des Quatre" : "Vierwaldst"} />,
   number: () => <Preview question={longQuestion ? withBackground(number) : number} initial="290" />,
+  textEmpty: () => <Preview question={text} initial="" />,
+  numberEmpty: () => <Preview question={number} initial="" />,
+  numberSign: () => <Preview question={number} initial="-" />,
+  cloudEmpty: () => <Preview question={cloud} initial="" />,
+  ideaEmpty: () => <Preview question={idea} initial="" />,
   picturedText: () => <Preview question={picturedText} initial={french ? "Bleu" : "Blau"} />,
   lockedText: () => <Preview question={text} initial="Vierwaldst" locked />,
   lockedNumber: () => <Preview question={number} initial="290" locked />,

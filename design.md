@@ -89,7 +89,7 @@ Check these on every change. The three load-bearing ones first.
 
 Then the rest:
 
-- [ ] **4. In-game foreground text uses `var(--game-fg)`.** `--game-fg` defaults to `var(--scene-fg)` on `:root` (so it automatically turns white on night scenes `start`/`lobby` and `#0F2639` ink on daylight scenes). `GameWrapper`, `SoloShell`, and `ThemePreviewPanel` set `--game-fg: var(--scene-fg)` (`study.tsx` binds `var(--color-field-ink)` for its light surfaces). Radix portals render outside the shell: dialog content relies on `.console-shell` (`text-ink`) or sets `text-field-ink` (`gameTheme`) directly.
+- [ ] **4. In-game foreground text uses `var(--game-fg)`.** `--game-fg` defaults to `var(--scene-fg)` on `:root` (so it automatically turns white on night scenes `start`/`lobby` and `#0F2639` ink on daylight scenes). `GameWrapper` and `ThemePreviewPanel` set `--game-fg: var(--scene-fg)` (`study.tsx` binds `var(--color-field-ink)` for its light surfaces). Radix portals render outside the shell: dialog content relies on `.console-shell` (`text-ink`) or sets `text-field-ink` (`gameTheme`) directly.
 - [ ] **5. Pair the themeable primary fill with the contrast token.** Use `bg-brand-primary text-primary-contrast-text` for text and icons on the primary fill. Use `Button` or the shared `button-primary` styles for hover and press. `applyTheme` keeps the same foreground at **4.5:1 or higher** across those states, including browsers without `color-mix()`. On light surfaces, use `text-primary-readable` for themed links, labels and icons. `applyTheme` tests `--color-primary` against `scenePodium.bg` (`#BBD6E4`) and falls back to the darkened accent or field ink if needed. On full state fills use `text-state-correct-text` / `text-state-wrong-text` (computed dynamically by `applyTheme`, `#FFFFFF` on Tagwerk defaults `#007353` / `#9C2632`); on their soft variants use `text-field-ink`. `--answer-text` follows the theme and may be white, so it never goes on a state fill. On tier gold/silver/diamant and gold `#FFD264` accent fills, use ink for labels.
 - [ ] **6. No dark surfaces on light scene grounds.** On light scenes use `bg-surface shadow-flat`; `bg-overlay` (`rgb(15 38 57 / 0.6)`) is allowed only on `position: fixed` full-screen **modal/dialog overlay scrims** (never `bg-black/*` on in-flow cards or surfaces).
 - [ ] **7. Scrim must be 0 in flat** (`--bg-scrim: 0`). Legacy dark scrims over a background murk the scene grounds.
@@ -198,8 +198,8 @@ Derived from each team base in sRGB: `-ring` mixes in 32% black, `-text` mixes i
 |---|---|---|
 | `--rank-up` | `#007353` | Rank-improved indicator. |
 | `--rank-down` | `#9C2632` | Rank-dropped indicator. |
-| `--timer-urgent` | `#A42620` | Timer urgency color. |
-| `--timer-track` | `#8AA4B0` | Timer remaining-track stroke against `--scene-bg`. |
+| `--timer-urgent` | `#8F201A` | Timer urgency color. |
+| `--timer-track` | `#9AB3BE` | Time bar track against `--scene-bg`. |
 | `--streak-color` | `#b45309` | Streak indicator. |
 | `--surface-muted` | `#CEDCDE` | Muted surface. |
 | `--footer-bg` | `#0C3149` | Footer background. |
@@ -252,7 +252,7 @@ A link that looks like a button stays a link and takes its classes from `buttonC
 
 **Team chip** — Use the team fill and its derived ink label from §3 Teams.
 
-**Timer** uses `tabular-nums` and changes to the urgent timer colour when time runs short.
+**Zeitbalken.** `TimeBar` zeigt links die Fragennummer und rechts die verbleibenden Sekunden mit `s` in tabellarischen Ziffern. Der Balken füllt die ruhige Schiene von links nach rechts in der Fokusfarbe. Voll bedeutet Zeitablauf. Auf dem Handy sitzt der 6 px hohe Balken an der Unterkante der Kopfzeile neben «Ton». Auf Beamer und Lehrpersonen-Bühne steht er oben, mit mindestens 1,4 vh Balkenhöhe und rund 7 vh grossen Ziffern. In den Spielwelten liegt er in einer flacheren Karte mit rund 4,5 vh grossen Ziffern (mindestens 26 px) gegenüber den Ständen: im Blüten-Battle oben, in Pyramide und Tiefsee am unteren Rand neben dem Zähler, auf schmalen Bildschirmen darunter. So bewegt sich nichts, wenn die Zeit kommt oder geht. Die Automatik für die Lehrperson verwendet 18 px grosse Ziffern und einen 6 px hohen Balken. In den letzten fünf Sekunden wechseln Füllung und Ziffern zur Warnfarbe, sofern die Gesamtzeit mehr als fünf Sekunden beträgt. Die Ziffern werden zusätzlich fetter. Der Füllstand läuft linear über `scaleX` ab der aktuellen Zeitbasis. Bei reduzierter Bewegung sowie «Aus» und «Ruhig» rückt er in Sekundenschritten vor. Ohne Zeitlimit entfallen Balken und Ziffern. Vor der ersten Frage bleibt der grosse Countdown eine Zahl. Der Timer kündigt einzelne Sekunden nur auf Nachfrage an (`aria-live="off"`).
 
 **Footer** — Use the `--footer-bg` and `--footer-text` pair.
 
@@ -719,6 +719,14 @@ Documented exceptions (D8 toolbar-density, D4 destructive-intent, etc.) require 
 
 ---
 
+### Reviewing proposals (10.3.1)
+
+The proposals tab uses the console's existing header, navigation and footer. From 768 px the list and the review panel scroll independently. On phones a row opens the review panel and Back returns to that row. The list has no column headings. Its second line names the author, type and time, or records the outcome for decided proposals.
+
+The review panel puts the destination and decisions above the full question. Choosing a destination changes the choice for the rest of this visit. The review uses the console's read-only question view until the local phone preview is ready. Decisions advance to the next proposal and leave Undo in the row. Rejection reasons are private and act immediately. Delete stays grey until hover or keyboard focus and asks for confirmation.
+
+Use the shared selection bar. On wider screens pending bulk actions sit in the review panel. On phones they live in the selection bar, as does Delete for decided proposals at any width. The submission link opens a dialog with a QR code and Copy link. Notices appear above the console footer, centred.
+
 **This section consolidates the manager console into the flat design system.** Read it alongside §1–7 (the stage guardrails apply equally). When in doubt, ask: "Is this token-driven? Does focus follow D7? Are ink colors on fills?" — those three gates catch 80% of drift.
 
 ---
@@ -799,33 +807,26 @@ The shell (`GameWrapper.tsx`) binds `--game-fg: var(--scene-fg)` over the active
 
 ## 8·D Game-Client (Player)
 
-Player-facing game views use the same stage tokens and guardrails as the Presenter. Entry uses the field in §1.
+The phone views live in [`features/game/phone/`](packages/web/src/features/game/phone/). Use `Board` for the two fields and their shared edge, `PhoneFrame` for live play, and `PhoneSoloFrame` for solo, practice and assignments. The frame reserves the head and safe areas. The board takes the space left by the frame, and an open keyboard uses the visual viewport.
 
-### Allowed Component Families
+- **Board and edge.** Put the question, verdict or main word above the edge and the answer, explanation or main action below it. The edge sits at 62% of the available board height by default, at 56% for the finish, at 60% for the start and at 50% for avatar choice. The optional team band is outside that measurement.
+- **Fill.** Use the mapped scene, primary, accent, correct or team colour with its paired ink. Fill both fields for a correct answer, the lower field for partial credit and neither for a wrong or missed answer. A landscape board leaves its lower strip clear for the background.
+- **Size.** Use a 20 px side inset. At 700 px viewport height and above, the headline is 40 px, the body 22 px, the score 60 px, the question 34 px, the band 92 px and the footer 72 px high. Below that height, use 32, 19, 46, 27, 76 and 60 px respectively. Use at least 44 px for touch targets. Check 360×640, 375×667, 390×844 and 440×956.
+- **Answer fields: three rules.** They hold for every question type, live, alone, in practice, in assignments and in the editor preview. The parts are `AnswerHint`, `AnswerPlace` and `EMPTY_PLACE` (`PhoneQuestionBoard.tsx`), `answerColor` and `ANSWER_CONTROL` (`utils/answers.ts`).
+  1. **Colour means tap.** Tiles, word chips and the rows of «Stimmt alles?» carry the four answer colours in the order they are shown, starting again after the fourth, with the dark answer text. The colour belongs to the place and tells nothing about the solution. The shapes ▲◆●■ stay with the choice questions, because they point to the projector. Controls such as −, + and ± and the handle of the slider take the first colour. White is never tapped, except to type into a field. What is used up is grey and flat.
+  2. **The answer has a place.** Where it goes there is an empty frame with a broken line. The one that is next has the accent colour and a «?», and the answer fills it. A number tile keeps its frame in its own colour. A text field has a 3 px frame, a small label inside and a placeholder. Its focus outline uses `--field-fg` like every other focus on the board.
+  3. **One sentence says what to do.** It is short, in the imperative, and stands directly above the tiles or the field («Tippe das Wort für die Lücke an.»). It goes with the verdict, and in a low window the keyboard takes its room. Single choice, true or false and polls are the exception and have no sentence: the coloured tiles explain themselves, and one tap is the whole answer.
+- **Waiting button.** Beside a disabled «Abgeben» stands what is missing («Noch 3 Wörter», «Noch keine Antwort»). Once nothing is missing, the count takes its place, so the bar keeps its height.
+- **Verdict on tiles.** What was right keeps its colour and gets a tick, everything else turns white, and a wrong own answer gets a cross.
+- **A third piece of information.** Use an existing status line, band or footer for the extra value. Keep one main action and preserve the question and answer area.
+- **Finish.** Players in the lower half of the ranking see how many answers they got right. Show their place behind «Mein Ergebnis» when the game permits it. Put points on the edge and offer the next action beneath the result. The public share keeps names and points.
+- **Messages.** Use the board for the current status, including waiting, a late answer and the end of a game. Keep a draft mounted during a connection loss. Confirm an answer after acknowledgement or reconnect confirms it. The gallery continues to use `AchievementBadge` for earned trophies.
 
-- Input (PIN, username — §3·B)
-- Button (primary, stage, ghost, danger — stage)
-- AnswerTile (§3·B)
-- Modal / Dialog (§3·B)
-- TierBadge (§3·B)
-- EmptyState (stage)
-
-### Token Set (Stage, Identical to Presenter)
-
-- Inherits all stage tokens from §3 (answer tiles, state, brand, fields)
-- `--game-fg: var(--scene-fg)` bound by the stage shells (`GameWrapper`, `SoloShell`; `study.tsx` binds `var(--color-field-ink)`)
-- Fixed viewport frame: `GameWrapper` (`GameWrapper.tsx:222-224,261-264,686-691,724-736,766`) pins the player section to `h-dvh flex-col overflow-hidden`, scrolls the content area internally (`min-h-0 flex-1 overflow-y-auto` + `my-auto`), and keeps `player-footer` (`shrink-0`) below it so answer actions stay on the name bar and reachable on short viewports (`375×667`). `SoloShell` (`SoloShell.tsx:48,76,94`) uses the same `h-dvh overflow-hidden` + internal scroller + fixed bottom bar layout. The auth layout sizes its internal scroller to the visual viewport (§1).
-- **Top bar in every mode.** Sound and vibration stay visible for players, also in Flower Battle. Hide the question number at game end. In experience finales, show the personal score once. Put it beside the rank for a unique match by name and rank. If the ranking omits the player (e.g. rank 5 in Top 3) or the match is ambiguous, keep the score in the name bar. Hide it there when the separate result card shows it.
-- **Answer stage** (`SELECT_ANSWER`) fills the scroller. Submit buttons go through `StageAction` into `stage-action-row`, an opaque, borderless bar spanning the visible scroller. Only live play cancels the scroller's horizontal padding. In solo, practice and assignments the padding sits outside the scroller. In portrait on phones, longer picture questions show five lines and part of the next line to signal scrolling. Below 22.5rem the check mark of a tile stands under its shape, so that short words keep their width. A slider that is not fully in view is not sent: the first tap on its button scrolls it into view, the next one sends. In a window too low for slider and button on top of each other, that tap moves the button into one row with the value and the slider, so it is never in view alone. The end of the time sends as always.
-- **Answer confirmation.** Show sending or saved beside the live clock, with the counter below the message. Confirm only after acknowledgement or a confirmed reconnect. On the waiting screen the confirmation replaces the spinner. Only a saved answer gets a check in a `size-16 bg-brand-primary text-primary-contrast-text` circle with one reduced-motion-aware `reveal.pop()`. Reserve the correct-answer colour for the verdict. An open team vote takes priority over the waiting hint.
-- **Trophies.** The recap, gallery and reward rows share the `AchievementBadge` disc and `trophyCardClass` frame. Earned trophies use `bg-surface`, a tier-coloured ring and a tier-filled disc with an ink ring. Put the `size-10` glyph on the disc and the name below in `text-field-ink`. Keep locked discs grey and static. On short screens keep three rewards and the rank above the footer.
 - **No `:has()` for layout that must hold on Chrome 100.** The rule is dropped there. Pass a prop instead (`mediaType`).
 - `EmojiPinInput` (`EmojiPinInput.tsx:16-24,64-77,163-167,354-361`): search folds accents (`NFD` + `\p{M}`) and typographic apostrophes (`\u2019` → `'`) in translated names and legacy labels. It lowercases the text before folding `ß` to `ss`, so `Fussball` matches `fußball` and `FUẞBALL`. The picker also matches emoji symbols. It shows them in a grid of five columns, so that every cell is at least 44 px wide at 320 px. The name is the accessible name of the cell; the printed login sheet shows it under each symbol. Up and down move by row, left and right by symbol once one is active. Typing a printable character on a slot opens the picker; PIN errors render in `text-field-ink` on `bg-state-wrong-soft` with `<AlertTriangle>` while `Username.tsx:310-318` suppresses the duplicate outer alert when `EmojiPinInput` is mounted.
 
 - Join form text (`Username`, `PlayerNameSelect`, `EmojiPinInput`): `text-field-ink`, hints and placeholders `text-field-ink/70`, hover and active row `bg-field-cream`. A chosen class name stands in full above the search field; the join button only says «join» (`join:classJoin.submit` in both forms) and points at that line with `aria-describedby`. Choosing a name focuses the first empty PIN field and leaves the emoji picker closed. An empty class list shows one `role="status"` line and no controls; a search without a hit keeps the search field. With two fields both labels are visible. Only errors about the name set `aria-invalid` and sit under the name; every other error sits before the button.
 - **Connection loss while joining.** The form stays with the PIN, the name, the class list and the emoji PIN. Its button is disabled and reads `common:reconnecting`. An attempt without a reply can be sent again once the connection is back. A linked PIN goes out by itself, once per connection, until the server answers or the player types another one. A late answer to a PIN the player has replaced is ignored.
-- **Solo result.** The last row holds «Auto-Weiter» and the button that names what comes next: `game:solo.next`, on the last question `game:solo.finish` («Zum Ergebnis») or `game:solo.finishAssignment`. Practice has «Beenden» in place of the toggle and never shows a number. The end is one board (`PhoneSoloFinish`): the points stand on the edge, «8 von 10 richtig, Platz 3 der Rangliste» below, then play again, trophies, leaderboard and study. Under a quarter right it says «dabei» without points and place. A score that did not arrive takes the main button for «Nochmals senden». A trial run from the editor has only the way back.
-- **Solo verdict.** The verdict comes onto the question board itself (`outcome` of `PhoneQuestionBoard`): ring and send button go, the board fills as in the live game (all for right, half for partly right, none for wrong), and it scrolls into view in a low window. The own entry carries ✓ or ✕, the right tile its ✓ only if one tile alone has the text the server sent, otherwise the solution is a sentence. Steps get marks only where the solution proves them. A slider value inside the tolerance is right, and the board still names the exact one. A missed pin shows the right zones. Tiles that are sent with one tap keep the room of the last row from the start, except below 480 px of height.
 - **Solo messages.** Load errors and the study lock use `SoloMessageCard`: the message, then the primary way on (`common:offlinePage.retry` or `game:study.checkAgain`), then the `stage` button. When an assignment could not be handed in, sending it again is the primary action.
 - **Assignment (`/quizz/:id/assignment/:assignmentId`).** Sign-in, overview and result stand on one `AssignmentCard`; the parts live in `features/game/components/assignment/`. Every page has one primary button, on the overview the way on (start, continue, try again, submit) or the solutions once nothing else is left. The questions run on the solo board (`PhoneSoloQuestion`): a row under the head shows the child's name and «sign out», from ten minutes before the deadline also the time, and no points. The verdict comes without solution, points, trophy or a ✓ on a tile. An answer without a reply stays locked and is sent again as it was, because the first one counts. No leaderboard, no trophies. Solutions show only after the server has released them again at that moment. Each new view hands the focus to its heading or message. The solutions name each verdict in words beside the colour and keep «back» in a bar at the bottom.
 - **Shared result (`/r/:id`).** One phone board (`SharedBoard`): title and date at the top, the best three on the edge at 62 %, everyone else and the actions below. Places are plain numbers, so shared places look alike. The winner sticker (`TrophySticker`) is a 540 × 675 card on the accent colour that names the rank once; it shows no medal and no trophies.
@@ -859,7 +860,7 @@ The client and Presenter share the stage design system; they differ in PURPOSE, 
 |---------|--------|-------------------|-----------|
 | Manager / Console | Console-pinned: `--color-primary` (`#0c3149`), `--surface-*`, `--ink-*` | ListRow, SectionCard, Badge, SelectionBar, NavItem, LabelRow, ToggleField, OverflowMenu | Game tokens, stage components, game-tiles |
 | Presenter (Host / Display) | Stage: `--answer-N`, `--state-correct/wrong`, `--game-fg`, runtime-primary | AnswerButton, LeaderboardRow, TierBadge, Timer, Modal, Button | Console tokens, Manager components |
-| Client (Player) | Stage (identical to Presenter) | Input, Button, AnswerTile, Modal, EmptyState | Console, Manager, Presenter-specific logic |
+| Client (Player) | Scene, primary, accent, correct and team token pairs | Board, PhoneFrame, PhoneSoloFrame, PhoneAnswers, PhoneResult, PhoneFinish | Console, Manager, Presenter-specific logic |
 
 **Golden rule:** A component built for the Manager uses `--surface-*` / `--ink-*` tokens and NEVER appears in a game view. A stage component uses answer-tile tokens or state colors and NEVER imports a console component. The three families are hermetically sealed at the token level.
 

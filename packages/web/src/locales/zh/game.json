@@ -12,7 +12,6 @@
   "joinInstruction": "在此加入游戏",
   "leaderboard": {
     "title": "排行榜",
-    "top3": "前三名",
     "place": "第 {{rank}} 名",
     "andMore_other": "另有 {{count}} 人"
   },
@@ -27,39 +26,24 @@
     "3": "第 3 名",
     "other": "第 {{rank}} 名"
   },
-  "rankSuffix": " 名",
   "resultBehind": "，落后于 ",
   "resultTop": "当前排名：",
   "scoring": {
-    "doublePoints": "双倍积分",
     "practice": "练习，不计分"
   },
   "startGame": "开始游戏",
-  "streak": {
-    "bonus": "奖励 ×2",
-    "firstCorrect": "最快",
-    "streakTitle": "连击",
-    "streakValue": "+{{percent}}%"
-  },
   "waitingForAnswers": "等待其他同学作答",
   "waitingForPlayers": "等待玩家",
-  "waitingRoom": {
-    "joined": "你已加入！",
-    "soon": "游戏马上开始。"
-  },
   "waitingToContinue": "马上继续",
   "wrong": "很遗憾",
   "slider": {
-    "submit": "确认",
-    "submitted": "已发送",
     "correctAnswer": "正确答案",
     "averageGuess": "平均猜测：{{value}}"
   },
   "pollThanks": "感谢你的投票",
   "pollNoVote": "未投票",
   "submittedBy": "由 {{name}} 提交",
-  "typeAnswerPlaceholder": "输入你的答案…",
-  "submitAnswer": "提交",
+  "typeAnswerPlaceholder": "输入答案",
   "controls": {
     "autoMode": "自动模式",
     "autoOn": "开",
@@ -82,19 +66,13 @@
     "upload": "上传图片",
     "uploading": "上传中…",
     "uploaded": "头像已上传",
-    "skip": "跳过",
     "done": "完成",
     "change": "更换头像",
-    "generate": "生成头像",
     "reroll": "换一个头像",
     "styleLabel": "样式",
-    "useThis": "使用此头像",
-    "preview": "预览",
     "tooLarge": "图片太大了",
     "uploadFailed": "无法读取该图片",
-    "previewUse": "使用此头像",
     "previewSelected": "已选头像",
-    "uploadHeading": "上传你自己的图片",
     "uploadHint": "可选。全班同学都能看到你的图片。",
     "style": {
       "bottts": "机器人",
@@ -195,7 +173,6 @@
     "blue": "老鹰队",
     "green": "狼队",
     "yellow": "海狸队",
-    "pick": "选择队伍",
     "assigned": "你在{{team}}",
     "unbalanced": "队伍不均衡",
     "balanceShort": "平衡"
@@ -203,7 +180,6 @@
   "solo": {
     "anonymousName": "匿名",
     "play": "单人游玩",
-    "yourScore": "你的得分",
     "soloLeaderboard": "排行榜",
     "enterName": "你的名字",
     "next": "下一题",
@@ -212,53 +188,11 @@
     "finish": "查看结果",
     "finishAssignment": "完成任务",
     "rank": "第 {{rank}} 名",
-    "replay": "再玩一次",
-    "trophies": "我的奖杯",
-    "noScores": "暂无成绩"
-  },
-  "reward": {
-    "bonusPoints": "奖励",
-    "dismiss": "关闭"
-  },
-  "ended": {
-    "byHost": {
-      "title": "老师已经结束了游戏。",
-      "hint": "你可以把设备收起来了。"
-    },
-    "resumeHere": "在这里继续"
+    "trophies": "我的奖杯"
   },
   "recap": {
-    "title": "你的战绩",
     "myCard": {
-      "accuracy": "正确率",
-      "correct": "答对",
-      "wrong": "答错",
-      "missed": "未作答",
-      "fastest": "最快作答",
-      "peakStreak": "最长连胜",
-      "noFastest": "—",
-      "seconds": "{{value}} 秒",
-      "streakValue": "{{count}}×"
-    },
-    "highlight": {
-      "title": "你的高光时刻",
-      "fastest_finger": "手速最快",
-      "most_correct": "答对最多",
-      "most_wrong": "最勇敢的尝试",
-      "longest_streak": "最长连胜",
-      "biggest_climber": "逆袭最猛",
-      "lucky_guesser": "幸运之星",
-      "comeback_kid": "本局逆转王",
-      "most_achievements": "奖杯收藏家",
-      "hardest_question": "攻克最难题目"
-    },
-    "trophies": {
-      "title": "你的奖杯",
-      "empty": "本局没有奖杯 —— 继续加油。",
-      "hideAll": "收起奖杯",
-      "viewAll": "查看全部奖杯",
-      "badgeAria": "{{name}}，{{count}}×",
-      "badgeAriaNew": "{{name}}，新，{{count}}×"
+      "seconds": "{{value}} 秒"
     },
     "sticker": {
       "attribution": "使用 Razzoozle 进行游戏",
@@ -268,14 +202,7 @@
       "copied": "贴纸已复制到剪贴板。",
       "downloaded": "贴纸已下载。",
       "error": "无法生成贴纸。",
-      "share": "分享贴纸",
-      "rankBadge": "第 {{rank}} 名",
-      "points": "分",
-      "honorific": {
-        "1": "冠军",
-        "2": "亚军",
-        "3": "季军"
-      }
+      "share": "分享贴纸"
     },
     "hardestQuestionNumber": "第 {{number}} 题",
     "hardestQuestionCorrect": "{{percent}}% 的回答正确",
@@ -315,33 +242,16 @@
     "remaining_other": "剩余 {{count}} 秒"
   },
   "mathematik": {
-    "decimalHint": "小数位数：{{count}}",
     "correctAnswer": "正确答案",
-    "inputAria": "数字答案",
+    "inputPlaceholder": "输入数字",
     "toggleSign": "切换正负号"
   },
   "sentenceBuilder": {
-    "wordBank": "单词库",
-    "tapHint": "点击下面的单词来构建你的答案",
-    "submit": "提交",
-    "correctSentence": "正确的句子",
-    "removeChunk": "移除{{chunk}}",
-    "addChunk": "添加{{chunk}}"
-  },
-  "badge": {
-    "solo": "Solo",
-    "assignment": "任务"
+    "correctSentence": "正确的句子"
   },
   "correctAnswer": "正确！",
-  "leave": {
-    "title": "确定要离开游戏吗？",
-    "description": "你将离开当前这一局。在等候室中离开会将你从名单中移除。",
-    "confirm": "离开"
-  },
   "reveal": {
     "correctAnswer": "正确答案",
-    "yourAnswer": "你的答案：{{answer}}",
-    "yourValue": "你选的数值：{{value}}",
     "correctValue": "正确值",
     "noAnswer": "没有提交答案",
     "noAnswers": "没有回答",
@@ -362,33 +272,22 @@
   },
   "sliderAnswerLabel": "答案",
   "sequencing": {
-    "correctOrder": "正确顺序",
-    "yourOrder": "你的顺序",
-    "tapHint": "按正确顺序点击卡片。",
-    "itemBank": "卡片",
-    "removeItem": "移除 {{label}}",
-    "addItem": "添加 {{label}}",
-    "submit": "提交"
+    "correctOrder": "正确顺序"
   },
   "fillBlank": {
     "slotCorrect": "正确",
     "slotWrong": "错误",
     "correctAnswer": "正确答案：{{option}}",
-    "selectOption": "选择选项",
-    "fillAllSlots": "请填写所有空格",
     "correctAnswers": "正确答案"
   },
   "matching": {
     "slotCorrect": "正确",
     "slotWrong": "错误",
     "correctAnswer": "正确答案：{{option}}",
-    "selectOption": "选择选项",
-    "fillAllSlots": "请为每一项选择匹配的选项",
     "correctMatches": "正确匹配"
   },
   "dropPin": {
     "prompt": "点击图片上的正确位置",
-    "clickImage": "放置标记",
     "keyboardHint": "用方向键移动标记，按住 Shift 可加大步幅。",
     "pinPosition": "标记位于图片内距左侧 {{x}}%、距顶部 {{y}}% 处",
     "pinPositionFrame": "标记位于图片外框内距左侧 {{x}}%、距顶部 {{y}}% 处",
@@ -402,18 +301,15 @@
     "reveal": "正确区域",
     "correct": "命中！",
     "incorrect": "未中",
-    "correctLocation": "正确位置在这里",
-    "markedOnScreen": "大屏幕上也标出了目标位置。"
+    "correctLocation": "正确位置在这里"
   },
   "study": {
-    "assignmentOpen": "这个测验是作业的一部分。等作业结束后，你就可以来这里学习了。",
     "gameLive": "有一组人正在玩这个测验。",
     "denied": "现在还不能看答案。你可以先自己玩。",
     "checkAgain": "再次检查",
     "badge": "学习",
     "progress": "第 {{n}} / {{total}} 题",
     "correctAnswer": "正确答案",
-    "noExplanation": "暂无解析",
     "prev": "上一题",
     "next": "下一题",
     "empty": "没有题目"
@@ -429,51 +325,19 @@
   "wordCloud": {
     "thanks": "谢谢你分享的词语！",
     "noAnswer": "没有提交词语",
-    "inputPlaceholder": "输入一个词…",
-    "addWord": "添加词汇",
+    "inputPlaceholder": "你的词",
     "emptyHint": "等待玩家的回答…",
     "wordAria_other": "{{text}}（{{count}} 次提及）"
   },
   "brainstorm": {
     "thanks": "谢谢你分享的想法！",
     "noIdea": "没有提交想法",
-    "inputPlaceholder": "分享你的想法…",
-    "addIdea": "提交想法",
+    "inputPlaceholder": "你的想法",
     "emptyState": "还没有提交想法。成为第一个吧!",
     "upvoteAria": "支持想法“{{text}}”（{{count}} 票）"
   },
   "flowerBattlePlayerStatus": {
-    "ended": " (已结束)",
-    "effect": {
-      "umbrellaShield": "☂ 保护已启动",
-      "acidRain": "☁ 下次成长 −1",
-      "locustSwarm": "⚠ 本轮无成长",
-      "sunbeam": "☀ 下次成长 +1"
-    },
-    "srSummary": "队伍 {{teamName}}。花朵进度 {{growthStage}} / {{maxGrowthStage}}。",
-    "srSummaryNeutral": "花朵进度 {{growthStage}} / {{maxGrowthStage}}。",
-    "srSunSummary": "太阳 {{sunPoints}} / {{maxSunPoints}}。",
-    "growthLabel": "花朵",
-    "season": {
-      "name": {
-        "spring": "春天",
-        "summer": "夏天",
-        "autumn": "秋天",
-        "winter": "冬天",
-        "finale": "春之苏醒"
-      },
-      "weather": {
-        "sunbeam": "阳光",
-        "acidRain": "酸雨",
-        "umbrellaShield": "雨伞",
-        "fertilizer": "肥料",
-        "rain": "雨",
-        "thunderstorm": "雷暴",
-        "snow": "雪"
-      },
-      "ariaLabel": "当前季节：{{season}}，当前天气：{{weather}}。",
-      "ariaLabelNoWeather": "当前季节：{{season}}，当前无天气。"
-    }
+    "growthLabel": "花朵"
   },
   "flowerBattle": {
     "powerupVote": {
@@ -537,47 +401,7 @@
       "flower": "花朵 {{current}}/{{max}}",
       "sun": "阳光 {{current}}/{{max}}"
     },
-    "reveal": {
-      "correct": {
-        "subline": "你的花朵在生长!",
-        "headline": "正确"
-      },
-      "incorrect": {
-        "headline": "可惜",
-        "subline": "下次再接再厉!"
-      },
-      "timeout": {
-        "headline": "时间到",
-        "subline": "本次未计入任何答案。"
-      },
-      "noAnswer": {
-        "headline": "未作答",
-        "subline": "这次没有提交答案。"
-      },
-      "partial": {
-        "headline": "部分正确",
-        "subline": "为你的队伍带来了一点阳光。"
-      },
-      "multipleCorrect": {
-        "headline": "多个正确",
-        "subline": "有不止一个答案被计分。"
-      },
-      "serverCorrected": {
-        "headline": "已修正",
-        "subline": "答案已被后续调整。"
-      },
-      "reconnect": {
-        "headline": "继续游戏",
-        "subline": "你已重新加入游戏。"
-      },
-      "stageLine": "花朵 {{stage}}/{{max}}",
-      "sunLine": "☀ {{sunPoints}}/{{max}}",
-      "growthDelta": "+{{count}} 成长",
-      "correctAnswerLabel": "正确答案"
-    },
     "winner": {
-      "singular": "获胜队伍: {{team}}",
-      "plural": "获胜队伍: {{teams}} ({{count}} 支队伍)",
       "tie": "平局: {{teams}}"
     },
     "eventBubble": {
@@ -596,15 +420,6 @@
       "sunbeam": "阳光",
       "umbrellaShield": "雨伞"
     }
-  },
-  "pyramidPlayerStatus": {
-    "srSummary": "队伍 {{teamName}}。第 {{step}} 层，共 {{maxStep}} 层，排名 {{rank}}。",
-    "srSummaryNeutral": "第 {{step}} 层，共 {{maxStep}} 层，排名 {{rank}}。",
-    "stufenLabel": "层数",
-    "stepDelta_other": "{{delta}} 层",
-    "scoreLabel": "{{score}} 分",
-    "answeredLabel": "{{answered}}/{{member}} 已作答",
-    "answeredAria": "全队 {{member}} 人中已有 {{answered}} 人作答"
   },
   "pyramid": {
     "item": {
@@ -644,20 +459,11 @@
       }
     }
   },
-  "deepsea": {
-    "playerStatus": {
-      "unknownPlayer": "未知的鱼",
-      "srSummary": "{{name}}: {{progressPercent}}% 进度, 排名 {{rank}}, {{score}} 分。"
-    }
-  },
   "finalResults": {
     "pyramidRanking": "排名看全队总分，台阶看每个孩子的平均分。押分和道具也会影响台阶。",
     "flowerRanking": "游戏结束时，花长得最高的队伍获胜。等级相同时比答题分数，分数也相同就并列获胜。",
     "flowerNoWinner": "先比生长等级，再比答题分数。两项都相同就并列获胜。",
-    "yourRank": "你的排名",
     "standings": "排行榜",
-    "showStandings": "显示排行榜",
-    "hideStandings": "隐藏排行榜",
     "overall": "排行榜",
     "newGame": "新游戏",
     "points_one": "{{count}} 分",
@@ -672,11 +478,6 @@
     "low": "随便猜的"
   },
   "microLesson": {
-    "slideCounter": "第 {{current}} 节，共 {{total}} 节",
-    "goToSlide": "转到第 {{index}} 节",
-    "prev": "上一张",
-    "next": "下一张",
-    "complete": "完成学习笔记",
     "done": "已阅读学习笔记",
     "notCompleted": "学习笔记未完成"
   },
@@ -749,10 +550,11 @@
       "ofPoints_other": "共 {{total}} 人，得分 {{points}}"
     },
     "pin": {
-      "hint": "先大致点一下位置，地图随后会放大。",
+      "hint": "点击地图，地图随后会放大。",
       "none": "尚未放置标记",
       "wholeMap": "完整地图",
-      "submit": "提交"
+      "submit": "提交",
+      "move": "点击地图可移动标记。"
     },
     "microLesson": {
       "title": "学习笔记",
@@ -766,7 +568,14 @@
       "moveSlider": "拖动滑块",
       "sliderUntouched": "尚未选定数值",
       "sliderDecrease": "减小",
-      "sliderIncrease": "增大"
+      "sliderIncrease": "增大",
+      "label": "你的答案",
+      "hintText": "输入你的答案。",
+      "hintNumber": "输入数字。",
+      "hintWord": "输入一个词。",
+      "hintIdea": "输入你的想法。",
+      "empty": "还没有答案",
+      "emptyNumber": "还没有数字"
     },
     "notices": {
       "late": {
@@ -833,7 +642,7 @@
       "answeredCount": "{{current}}/{{total}}",
       "answered_one": "人已作答",
       "answered_other": "人已作答",
-      "several": "有多个正确答案。",
+      "several": "点击所有正确的答案。",
       "chosen_zero": "还没有选择",
       "chosen_one": "已选 {{count}} 个",
       "chosen_other": "已选 {{count}} 个",
@@ -842,7 +651,8 @@
         "high": "有把握",
         "medium": "一般",
         "low": "没把握",
-        "unscored": "不计分"
+        "unscored": "不计分",
+        "hint": "点击你的把握程度。"
       },
       "double": "算双倍",
       "practice": "不计分"
@@ -863,8 +673,18 @@
       "submit": "提交",
       "inOrder": "按顺序点击。",
       "restart": "重新开始",
-      "buildSentence": "组成句子",
-      "wordBack": "撤回一个词"
+      "buildSentence": "按顺序点击词语。",
+      "wordBack": "撤回一个词",
+      "match": "点击与“{{term}}”相配的选项。",
+      "matchLong": "点击相配的选项。",
+      "fillBlank": "点击填入空格的词。",
+      "wordClass": "这是什么词类？请点击。",
+      "change": "修改",
+      "sentenceDone": "读一读句子，然后提交。",
+      "wordsLeft_one": "还差 {{count}} 个词",
+      "wordsLeft_other": "还差 {{count}} 个词",
+      "rowsLeft_one": "还差 {{count}} 行",
+      "rowsLeft_other": "还差 {{count}} 行"
     },
     "worlds": {
       "standing": {

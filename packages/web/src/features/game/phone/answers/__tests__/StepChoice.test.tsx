@@ -4,7 +4,7 @@ import { BlankSteps } from "../BlankSteps"
 import { MatchSteps } from "../MatchSteps"
 import type { PhoneQuestion } from "../types"
 import { WordClassSteps } from "../WordClassSteps"
-import { byId, focusedText, mount, tap, text, textOn } from "./stepHarness"
+import { byId, focusedText, hints, mount, tap, text, textOn } from "./stepHarness"
 
 const TOWNS = ["Altdorf", "Delsberg", "Frauenfeld", "Glarus"]
 const pairs: PhoneQuestion = {
@@ -25,6 +25,10 @@ const review = "Stimmt alles?"
 const submits = () => findAll(props => props["data-testid"] === "slot-submit")
 const tiles = (id = "slot-option-") =>
   findAll(props => String(props["data-testid"]).startsWith(id)).map(props => String(props["data-testid"]))
+const className = (id: string): string => byId(id).className
+/** The answer colour of a tile, in the order of the colours of a choice question. */
+const colour = (id: string) => /\bbg-answer-\d\b/.exec(className(id))?.[0]
+const place = () => find(props => "data-place" in props)["data-place"]
 const tile = (label: string) => byId(tiles().find(id => textOn(id) === label)!)
 
 afterEach(() => {
@@ -50,7 +54,7 @@ it("choosing_moves_on_and_ends_at_review", () => {
   tap(tile("Glarus"))
   expect(focusedText()).toBe(review)
   expect(text()).not.toContain("Welcher Hauptort")
-  expect(text()).toContain("Zum Ändern eine Zeile antippen.")
+  expect(text()).toContain("Tippe zum Ändern eine Zeile an.")
   expect(text()).toContain("UriAltdorfJuraDelsbergThurgauFrauenfeldGlarusGlarus4 von 4Abgeben")
   expect(sent).not.toHaveBeenCalled()
 
@@ -138,6 +142,7 @@ it("disabled_tokens_are_skipped", () => {
   expect(text()).toContain("Wort 1 von 3")
   tap("wortarten-pos-0-Artikel")
   expect(focusedText()).toBe("Der kleine Hund bellt laut.Hund")
+  expect(hints()).toEqual(["Welche Wortart ist das? Tippe sie an."])
   tap("wortarten-pos-2-Nomen")
   tap("wortarten-pos-3-Verb")
   expect(draft.value).toEqual([3, null, 0, 1, null])
@@ -159,6 +164,61 @@ it("blanks_show_the_whole_sentence", () => {
   tap(tile("Koblenz"))
   expect(text()).toContain("Die Aare fliesst durch Bern und mündet bei Koblenz in den Rhein.")
   expect(text()).toContain("Lücke 1BernLücke 2Koblenz")
+})
+
+it("tiles_take_the_answer_colours_by_their_place", () => {
+  const options = ["Altdorf", "Delsberg", "Frauenfeld", "Glarus", "Sion", "Zug"]
+  const question: PhoneQuestion = { ...pairs, matchItems: ["Uri", "Jura"].map(label => ({ label, options })) }
+  mount(MatchSteps, question, [null, null])
+  const order = ["bg-answer-1", "bg-answer-2", "bg-answer-3", "bg-answer-4", "bg-answer-1", "bg-answer-2"]
+  expect(tiles().map(colour)).toEqual(order)
+  // Shuffled, so a colour tells nothing about the authored place.
+  expect(tiles().map(textOn)).not.toEqual(options)
+
+  tap(tile("Altdorf"))
+  const used = tiles().findIndex(id => textOn(id) === "Altdorf")
+  expect(tiles().map(colour)).toEqual(order.map((name, index) => index === used ? undefined : name))
+  expect(className(tiles()[used])).toContain("bg-surface-3")
+})
+
+it("one_sentence_says_what_to_do_and_a_place_waits_for_it", () => {
+  mount(MatchSteps, pairs, open)
+  expect(hints()).toEqual(["Tippe an, was zu Uri passt."])
+  expect(place()).toBe("empty")
+  tap(tile("Altdorf"))
+  expect(hints()).toEqual(["Tippe an, was zu Jura passt."])
+  for (const town of ["Delsberg", "Frauenfeld", "Glarus"]) tap(tile(town))
+  expect(hints()).toEqual(["Tippe zum Ändern eine Zeile an."])
+  tap("slot-row-1")
+  expect(place()).toBe("filled")
+  cleanup()
+
+  // A long term stands above in full already.
+  mount(MatchSteps, { ...pairs, matchItems: [{ label: "Vorsitz der Regierungskonferenz", options: TOWNS }] }, [null])
+  expect(hints()).toEqual(["Tippe an, was dazu passt."])
+  cleanup()
+
+  mount(BlankSteps, gaps, [null, null])
+  expect(hints()).toEqual(["Tippe das Wort für die Lücke an."])
+  cleanup()
+  mount(WordClassSteps, words, Array(5).fill(null))
+  expect(place()).toBe("empty")
+})
+
+it("rows_of_the_review_look_like_something_to_tap", () => {
+  mount(MatchSteps, pairs, [0, 1, 2, 3])
+  const rows = [0, 1, 2, 3].map(row => `slot-row-${row}`)
+  expect(rows.map(colour)).toEqual(["bg-answer-1", "bg-answer-2", "bg-answer-3", "bg-answer-4"])
+  expect(findAll(props => props["aria-label"] === "Ändern")).toHaveLength(4)
+})
+
+it("verdict_keeps_the_colour_of_right_rows_only", () => {
+  mount(MatchSteps, pairs, [0, 1, 3, 2], { locked: true, verdict: { correct: false, right: [0, 1] } })
+  const rows = [0, 1, 2, 3].map(row => `slot-row-${row}`)
+  expect(rows.map(row => byId(row)["data-mark"])).toEqual(["right", "right", "wrong", "wrong"])
+  expect(rows.map(colour)).toEqual(["bg-answer-1", "bg-answer-2", undefined, undefined])
+  expect(findAll(props => props["aria-label"] === "Ändern")).toEqual([])
+  expect(hints()).toEqual([])
 })
 
 it("next_question_starts_at_its_first_step", () => {

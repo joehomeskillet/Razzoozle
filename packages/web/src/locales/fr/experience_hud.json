@@ -13,11 +13,6 @@
     "defaultName": "Question",
     "of": "sur"
   },
-  "countdown": {
-    "secondsLabel": "secondes",
-    "ariaLabel_one": "Il reste {{count}} seconde",
-    "ariaLabel_other": "Il reste {{count}} secondes"
-  },
   "statusBanner": {
     "type": {
       "info": "Information",

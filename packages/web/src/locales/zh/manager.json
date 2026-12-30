@@ -54,7 +54,6 @@
     "exported": "测验已导出为 JSON",
     "import": "导入",
     "none": "尚未创建测验",
-    "notFound": "未找到测验",
     "pleaseCreate": "请先创建一个测验",
     "pleaseSelect": "请选择一个测验",
     "startGame": "开始游戏",
@@ -333,7 +332,6 @@
     "empty": "把好题目保存在这里，方便随时插入任何测验。",
     "emptyHeadline": "题库为空",
     "addManual": "创建新题目",
-    "saveToCatalog": "保存到题库",
     "saved": "题目已保存到题库",
     "delete": "从题库移除",
     "deleteConfirm": "确定要从题库中移除题目“{{name}}”吗？",
@@ -354,8 +352,6 @@
       "editor": "编辑器",
       "ai": "AI"
     },
-    "approveToCatalog": "存入题库而非测验",
-    "approveToCatalogHint": "将批准的题目放入题库，而不是直接放入测验。",
     "scope": {
       "own": "我的",
       "global": "面向所有教师",
@@ -523,38 +519,49 @@
     "leaveDescription": "你的设计更改尚未保存，离开后将丢失。"
   },
   "submissions": {
+    "editor": {
+      "title": "编辑建议",
+      "by": "{{name}}的建议",
+      "gameName": "游戏中显示的姓名",
+      "gameNameHint": "游戏中的所有人都能看到这个姓名。留空即可匿名添加题目。",
+      "noCategory": "无类别",
+      "target": "添加到…",
+      "approve": "添加题目",
+      "approving": "正在添加题目…",
+      "catalog": "题库",
+      "newQuiz": "新建测验…",
+      "quizTitle": "测验标题",
+      "select": "选择",
+      "search": "搜索测验…",
+      "recent": "最近选择",
+      "allQuizzes": "所有测验",
+      "noQuizzes": "没有匹配的测验",
+      "viewLatest": "查看最新版本",
+      "saveMine": "保存我的版本",
+      "loadingLatest": "正在加载最新版本…",
+      "deleted": "此建议已被删除。"
+    },
     "emptyHeadline": "暂无建议",
-    "approve": "批准",
     "reject": "拒绝",
     "edit": "编辑",
-    "preview": "预览",
-    "hidePreview": "隐藏预览",
-    "selectQuizz": "选择测验",
-    "submitLinkHint": "公开提交链接",
     "copyLink": "复制链接",
-    "confirmReject": "确定要拒绝此建议吗？",
-    "submittedBy": "由 {{name}} 提交",
-    "submittedAt": "于 {{date}}",
     "cooldownSuffix": "秒",
     "previewLabels": {
       "cooldown": "冷却时间",
       "loading": "正在加载预览 …"
     },
     "statusFilter": {
-      "approved": "已批准",
+      "approved": "已采纳",
       "rejected": "已拒绝",
       "pending": "待处理",
       "label": "按状态筛选"
     },
     "statusEmpty": {
-      "headline": "此视图中没有建议",
-      "hint": "请选择其他状态以查看更多建议。"
+      "headline": "此视图中没有建议"
     },
     "rejectReason": {
-      "label": "原因（可选）",
-      "placeholder": "为什么拒绝这道题目？"
+      "label": "原因"
     },
-    "rejectedBecause": "已拒绝：{{reason}}",
     "category": {
       "label": "分类",
       "general": "综合",
@@ -567,9 +574,41 @@
       "other": "其他"
     },
     "submitLinkUnavailable": "你的个人提交链接不可用。",
-    "approved": "建议已批准",
-    "rejected": "建议已拒绝",
-    "edited": "建议已保存"
+    "edited": "建议已保存",
+    "reasons": {
+      "duplicate": "已存在",
+      "unclear": "题意不清",
+      "wrongSolution": "答案不正确",
+      "doesNotFit": "不适合",
+      "other": "其他原因 …",
+      "none": "不填写原因，直接拒绝"
+    },
+    "submitLink": "提交建议的链接",
+    "selectRow": "选择建议：{{question}}",
+    "rejectMenu": "拒绝 …",
+    "approveCount": "采纳 {{count}} 条",
+    "rejectCount": "拒绝 {{count}} 条 …",
+    "rejectTitle": "拒绝建议",
+    "rejectPrivate": "只有你能看到原因。",
+    "undo": "撤销",
+    "reopen": "重新打开",
+    "delete": "删除 …",
+    "deleteTitle_one": "删除这条建议？",
+    "deleteTitle_other": "删除 {{count}} 条建议？",
+    "reopenChanged": "无法从目标位置移除此题。",
+    "reopenOnly": "仅重新打开建议？",
+    "reopenLegacy": "这道题将保留在原处。",
+    "targetNotRecorded": "未记录目标位置",
+    "targetDeleted": "目标已删除",
+    "decisionFailed": "“{{question}}”：{{error}}",
+    "approved_one": "已采纳建议",
+    "approved_other": "已采纳 {{count}} 条建议",
+    "rejected_one": "已拒绝建议",
+    "rejected_other": "已拒绝 {{count}} 条建议",
+    "deleted_one": "已删除建议",
+    "deleted_other": "已删除 {{count}} 条建议",
+    "reopened_one": "已重新打开建议",
+    "reopened_other": "已重新打开 {{count}} 条建议"
   },
   "selectQuizz": {
     "copySoloLink": "复制练习链接",
@@ -731,7 +770,6 @@
     "playerCount_one": "{{count}} 名学生"
   },
   "auto": {
-    "nextIn": "{{seconds}} 秒后继续",
     "countdownLabel": "自动前进倒计时"
   },
   "classes": {
@@ -1364,7 +1402,7 @@
     "tooManyPixels": "图片尺寸过大。请选择每边不超过 4096 像素的图片。",
     "unreadable": "该文件不是可读取的 PNG、JPG 或 WebP。请选择其他图片。",
     "color": "主色",
-    "colorHint": "用于主按钮，并标记所选项和键盘焦点。风景、答案和计时环保持原有颜色。",
+    "colorHint": "用于主按钮和计时条，并标记所选项和键盘焦点。风景和答案保持原有颜色。",
     "tones": {
       "night": "夜蓝",
       "lake": "深水蓝",

@@ -16,7 +16,7 @@ export interface ExperienceHudProps {
   answerCounter?: AnswerCounterProps
   /** Props forwarded verbatim to PhaseIndicator (rendered top-left). */
   phaseIndicator?: PhaseIndicatorProps
-  /** Props forwarded verbatim to CountdownDisplay (rendered top-right). */
+  /** Props forwarded to the timer at the top. */
   countdown?: CountdownDisplayProps
   /** Props forwarded verbatim to StatusBanner (rendered center). */
   statusBanner?: StatusBannerProps
@@ -61,10 +61,8 @@ export const ExperienceHud = ({
       aria-label={t("hud.regionLabel")}
       className={`flex h-full w-full flex-col justify-between gap-4 p-4 ${className}`.trim()}
     >
-      <div className="flex items-start justify-between gap-4">
-        <div>{phaseIndicator && <PhaseIndicator {...phaseIndicator} />}</div>
-        <div>{countdown && <CountdownDisplay {...countdown} />}</div>
-      </div>
+      {countdown ? <CountdownDisplay {...countdown} label={phaseIndicator ? <PhaseIndicator {...phaseIndicator} bare /> : countdown.label} />
+        : phaseIndicator && <PhaseIndicator {...phaseIndicator} />}
       {statusBanner && (
         <div className="flex justify-center">
           <StatusBanner {...statusBanner} />

@@ -18,19 +18,19 @@ vi.mock("react-i18next", () => ({
 describe("CountdownDisplay (HUD primitive)", () => {
   it.each([10, 5, 1, 0])("%is renders the number as text", (seconds) => {
     const html = renderToStaticMarkup(<CountdownDisplay seconds={seconds} />)
-    expect(html).toContain(`>${seconds}<`)
+    expect(html).toContain(`>${seconds} s<`)
   })
 
   it("0s renders literally as 0 (not empty, not NaN)", () => {
     const html = renderToStaticMarkup(<CountdownDisplay seconds={0} />)
-    expect(html).toContain(">0<")
+    expect(html).toContain(">0 s<")
     expect(html).not.toContain("NaN")
     expect(html).not.toContain("undefined")
   })
 
   it("NaN clamps to 0", () => {
     const html = renderToStaticMarkup(<CountdownDisplay seconds={Number.NaN} />)
-    expect(html).toContain(">0<")
+    expect(html).toContain(">0 s<")
     expect(html).not.toContain("NaN")
   })
 
@@ -38,29 +38,24 @@ describe("CountdownDisplay (HUD primitive)", () => {
     const html = renderToStaticMarkup(
       <CountdownDisplay seconds={undefined as unknown as number} />,
     )
-    expect(html).toContain(">0<")
+    expect(html).toContain(">0 s<")
     expect(html).not.toContain("undefined")
   })
 
   it("negative values clamp to 0", () => {
     const html = renderToStaticMarkup(<CountdownDisplay seconds={-7} />)
-    expect(html).toContain(">0<")
+    expect(html).toContain(">0 s<")
   })
 
   it("fractional seconds floor to whole seconds", () => {
     const html = renderToStaticMarkup(<CountdownDisplay seconds={4.9} />)
-    expect(html).toContain(">4<")
+    expect(html).toContain(">4 s<")
   })
 
   it("exposes role=timer with a localized aria-label", () => {
     const html = renderToStaticMarkup(<CountdownDisplay seconds={10} />)
     expect(html).toContain('role="timer"')
-    expect(html).toContain('aria-label="countdown.ariaLabel"')
-  })
-
-  it("shows the default localized seconds label", () => {
-    const html = renderToStaticMarkup(<CountdownDisplay seconds={10} />)
-    expect(html).toContain("countdown.secondsLabel")
+    expect(html).toContain('aria-label="game:timer.remaining"')
   })
 
   it("prefers an explicit label prop", () => {
@@ -70,14 +65,10 @@ describe("CountdownDisplay (HUD primitive)", () => {
     expect(html).toContain("Sek.")
   })
 
-  it.each([
-    ["default", "text-field-ink"],
-    ["warning", "text-[var(--streak-color)]"],
-    ["critical", "text-[var(--timer-urgent)]"],
-  ] as const)("variant %s uses its token-mapped text class", (variant, cls) => {
-    const html = renderToStaticMarkup(
-      <CountdownDisplay seconds={5} variant={variant} />,
-    )
-    expect(html).toContain(cls)
+  it("uses the shared bar and shows the urgency cue at five seconds", () => {
+    const html = renderToStaticMarkup(<CountdownDisplay seconds={5} total={20} />)
+    expect(html).toContain('data-testid="time-bar-track"')
+    expect(html).toContain("scaleX(0.75)")
+    expect(html).toContain("font-extrabold text-timer-urgent")
   })
 })

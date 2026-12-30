@@ -117,7 +117,6 @@
     "selectType": "Select question type"
   },
   "multipleSelect": {
-    "submitButton": "Submit answers",
     "selectHint": "Select all that apply"
   },
   "typeAnswer": {
@@ -191,7 +190,6 @@
       "Konjunktion": "Conjunction"
     },
     "selectLabel": "Select part of speech",
-    "tapHint": "Tap each word to select its part of speech",
     "disableTokenLabel": "Skip",
     "enableTokenLabel": "Include again",
     "allTokensDisabledError": "At least one word must be active",

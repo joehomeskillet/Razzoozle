@@ -21,7 +21,6 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
@@ -29,8 +28,6 @@ import { MANAGER_SKIP_BTN } from "@razzoozle/web/features/game/utils/constants"
 import {
   AutoModeContext,
   GameAudienceContext,
-  StickyActionsContext,
-  audienceFromWrapperProps,
 } from "../../audience"
 import clsx from "clsx"
 import { LogOut, Maximize } from "lucide-react"
@@ -48,7 +45,6 @@ import {
 } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
-import { gameNumberFormat } from "../../utils/score"
 
 type PresenterLayout = "normal" | "experience-immersive"
 
@@ -57,7 +53,6 @@ const EXIT_BUTTON = "ml-1 shrink-0 border-transparent font-medium sm:ml-2"
 
 type Props = PropsWithChildren & {
   statusName: Status | undefined
-  hidePlayerPoints?: boolean
   // WP-958F-W: when set, pins the animated content subtree key so experience
   // scenes (Flower/Pixi) survive Question → Result → next Question. When omitted,
   // falls back to statusName (classic remount / re-animation behavior).
@@ -97,14 +92,12 @@ type Props = PropsWithChildren & {
 const GameWrapper = ({
   children,
   statusName,
-  hidePlayerPoints,
   contentTransitionKey,
   onNext,
   onBack,
   exitButtonRef,
   toolbarAction,
   countdown,
-  manager,
   controls = true,
   managerKioskFullBleed = false,
   presenterLayout = "normal",
@@ -112,25 +105,18 @@ const GameWrapper = ({
 }: Props) => {
   const { socket, isConnected } = useSocket()
   const { ready, sendCommand } = useHostCommand()
-  const { player, gameId: playerGameId, status: playerStatus } = usePlayerStore()
   const { gameId, inviteCode, status } = useManagerStore()
   const { questionStates, setQuestionStates } = useQuestionStore()
   // Host opt-in for the LowLatencyHealth diagnostic widget. Mirrors the
   // manager's persisted low-latency toggle (server config) via localStorage,
   // since GameWrapper renders outside the manager ConfigProvider. Default off.
   const [lowLatencyEnabled] = useState(getLowLatencyPref)
-  const { t, i18n } = useTranslation()
-  // Players cannot answer again before the server has sent the current state.
-  const [playerSynced, setPlayerSynced] = useState(true)
-  // After the finale there is nothing left to answer, and the server may have closed the game.
-  const reconnecting = statusName === STATUS.FINISHED && !manager
-    ? false
-    : !isConnected || (!manager && !playerSynced)
+  const { t } = useTranslation()
   // A PIN satellite sits outside /display and can be showing only
   // game:experience, so the view counts even without a classic status.
   const presenting = statusName != null || contentTransitionKey != null
-  const showNotice = reconnecting && presenting
-  const covered = showNotice && !isConnected
+  const showNotice = !isConnected && presenting
+  const covered = showNotice
   useLayoutEffect(() => {
     setHideConnectionLoading(showNotice)
     return () => setHideConnectionLoading(false)
@@ -138,17 +124,13 @@ const GameWrapper = ({
   const [isDisabled, setIsDisabled] = useState(false)
   // The first reconnect status can mount this wrapper after the event has fired.
   const [autoOn, setAutoOn] = useState(
-    () => manager === true && (status?.data as { autoMode?: boolean } | undefined)?.autoMode === true,
+    () => (status?.data as { autoMode?: boolean } | undefined)?.autoMode === true,
   )
   useEvent(EVENTS.MANAGER.SUCCESS_RECONNECT, (state) => {
-    if (manager && state.gameId === gameId && typeof state.autoMode === "boolean") {
+    if (state.gameId === gameId && typeof state.autoMode === "boolean") {
       setAutoOn(state.autoMode)
     }
   })
-  const [stickyActionCount, setStickyActionCount] = useState(0)
-  const registerStickyAction = useCallback((active: boolean) => {
-    setStickyActionCount((count) => Math.max(0, count + (active ? 1 : -1)))
-  }, [])
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const unlockNext = useCallback(() => {
     if (timeoutRef.current !== null) clearTimeout(timeoutRef.current)
@@ -161,11 +143,7 @@ const GameWrapper = ({
 
   const screenKey = contentTransitionKey ?? statusName ?? "none"
 
-  // Phone players may sleep once the podium is up. Host and display keep
-  // the scoreboard lit while a view is on screen.
-  const keepScreenAwake =
-    presenting && (manager === true || statusName !== STATUS.FINISHED)
-  useWakeLock(keepScreenAwake)
+  useWakeLock(presenting)
 
   // Only the first answer counts, and only until the host presses the switch.
   const awaitingDisplayMute = useRef(false)
@@ -175,15 +153,15 @@ const GameWrapper = ({
     useSoundStore.getState().setLocalMuted(data.muted)
   })
   useEffect(() => {
-    if (!manager || !controls || !gameId) return
+    if (!controls || !gameId) return
     return () => useSoundStore.getState().restoreLocalMuted()
-  }, [manager, controls, gameId])
+  }, [controls, gameId])
   const pendingDisplayMute = useRef<{ gameId: string; muted: boolean } | null>(null)
   useEffect(() => {
-    if (!manager || !controls || pendingDisplayMute.current?.gameId !== gameId) {
+    if (!controls || pendingDisplayMute.current?.gameId !== gameId) {
       pendingDisplayMute.current = null
     }
-    if (!manager || !controls || !ready || !gameId || !socket.connected) return
+    if (!controls || !ready || !gameId || !socket.connected) return
 
     // Only the server knows if a previous host has already set the volume. It
     // answers with the value that counts.
@@ -194,7 +172,7 @@ const GameWrapper = ({
       initialize: true,
     })
     pendingDisplayMute.current = null
-  }, [manager, controls, ready, gameId, socket])
+  }, [controls, ready, gameId, socket])
 
   const changeDisplayMute = (muted: boolean) => {
     if (!gameId) return
@@ -245,14 +223,6 @@ const GameWrapper = ({
   })
 
   useEffect(() => {
-    if (!isConnected) setPlayerSynced(false)
-  }, [isConnected])
-
-  useEvent(EVENTS.PLAYER.SUCCESS_RECONNECT, (state) => {
-    if (state.gameId === playerGameId) setPlayerSynced(true)
-  })
-
-  useEffect(() => {
     // The view changed or the connection was replaced, so unlock the button.
     unlockNext()
     return () => {
@@ -270,7 +240,6 @@ const GameWrapper = ({
   // The podium follows the last question and may play its fanfare at once. Only
   // host and display show it, and the experience scenes have their own finale.
   usePodiumSoundPreload(
-    manager === true &&
       contentTransitionKey === undefined &&
       questionStates != null &&
       questionStates.current >= questionStates.total,
@@ -291,34 +260,28 @@ const GameWrapper = ({
     })
   }
 
-  const audience = audienceFromWrapperProps(manager, controls)
-  const isManagerKioskFullBleed = manager && managerKioskFullBleed
+  const audience = controls ? "presenter" : "display"
+  const isManagerKioskFullBleed = managerKioskFullBleed
   const isExperienceImmersive =
-    manager && presenterLayout === "experience-immersive"
+    presenterLayout === "experience-immersive"
   // The scene of an experience goes to every edge. A phone shows the classic
   // views during an experience, and the recap of a round is one on the host too.
   const isScene =
-    manager === true &&
     statusName !== STATUS.SHOW_ROUND_RECAP &&
     (contentTransitionKey != null || isExperienceImmersive || fullBleedCanvas)
   // Flow toolbar (classic presenter). Immersive + full-bleed kiosk both
   // skip the flow toolbar so the canvas owns the viewport; fullBleedCanvas
   // alone keeps the flow chrome visible on top of the canvas.
-  const showFlowToolbar = manager && !isManagerKioskFullBleed && !isExperienceImmersive
+  const showFlowToolbar = !isManagerKioskFullBleed && !isExperienceImmersive
   const showOverlayToolbar = isExperienceImmersive && controls
 
-  // A lobby reconnect already carries question 1. Players also WAIT after answering.
-  const inGameWait =
-    !manager &&
-    playerStatus?.name === STATUS.WAIT &&
-    playerStatus.data.text !== "game:waitingForPlayers"
   const questionProgress =
     questionStates &&
     statusName &&
     statusName !== STATUS.SHOW_ROOM &&
     statusName !== STATUS.SHOW_START &&
     statusName !== STATUS.FINISHED &&
-    (statusName !== STATUS.WAIT || inGameWait)
+    statusName !== STATUS.WAIT
       ? `${questionStates.current} / ${questionStates.total}`
       : null
 
@@ -336,7 +299,7 @@ const GameWrapper = ({
       aria-live="polite"
       className={clsx(
         "flex shrink-0 items-center justify-center gap-3 bg-field-ink px-4 py-2 text-center font-bold text-surface",
-        manager ? "absolute inset-x-0 top-0 z-10 text-stage-label" : "text-base",
+        "absolute inset-x-0 top-0 z-10 text-stage-label",
         // Below the toolbar that floats over the scene from xl.
         fullBleedCanvas && controls && "xl:top-15",
       )}
@@ -350,35 +313,7 @@ const GameWrapper = ({
   return (
     <GameAudienceContext.Provider value={audience}>
       <section
-        className={clsx(
-          // WP-958E: w-full — /party/manager wraps this section in a row-flex
-          // `flex h-dvh w-full` box, so as a flex item its main-axis size
-          // shrink-fits to content without an explicit width, shifting
-          // SHOW_START and the Flower Battle presenter HUD off the route
-          // center. On the player route the section is the block-level root
-          // (auto width already fills), so w-full is a no-op safeguard there.
-          "relative flex w-full",
-          // WP-958D: presenter/display surfaces (manager) pin the route-level
-          // height chain to a definite, non-scrolling 100dvh box — the same
-          // contract `.display-kiosk` establishes for the /display routes.
-          // min-h-dvh only set a *minimum*, leaving the box height indefinite,
-          // so every h-full/flex-1 descendant down to ExperienceViewport
-          // collapsed to content height and ExperienceStage's aspect-video
-          // fallback derived height from width (1080px at 1920w), pushing the
-          // toolbar + HUD ~304px past the viewport fold on /party/manager.
-          // With a definite root the whole chain resolves and the scene fills
-          // exactly the space the presenter chrome leaves behind.
-          // GK-09: the player section uses that same definite h-dvh box. The
-          // old min-h-dvh growth let the page scroll, so sticky answer-actions
-          // pinned to the viewport and sat under the name bar. The content
-          // area now scrolls inside the box (long grids stay reachable) and
-          // the name bar stays below that scroller.
-          manager
-            ? "h-dvh overflow-hidden"
-            : "h-dvh flex-col overflow-hidden outline-none",
-        )}
-        // Focus target when a vote dialog closes (player/voteDialog.ts).
-        tabIndex={manager ? undefined : -1}
+        className="relative flex h-dvh w-full overflow-hidden"
         style={
           {
             "--game-fg": "var(--scene-fg)",
@@ -401,10 +336,7 @@ const GameWrapper = ({
         <div
           className={clsx(
             "z-10 flex w-full flex-1 flex-col",
-            // Player needs min-h-0 so this column shrinks to the h-dvh section
-            // and the content scroller takes the overflow. Manager full-bleed
-            // already used min-h-0; classic manager keeps justify-between.
-            isScene || !manager ? "min-h-0" : "justify-between",
+            isScene ? "min-h-0" : "justify-between",
           )}
         >
           {!isConnected && !presenting ? (
@@ -416,31 +348,6 @@ const GameWrapper = ({
             </div>
           ) : (
             <>
-              {/* Without a connection the view stays and the notice says why nothing
-                  moves. For players it stays until the current state is here, which
-                  is also when every answer type unlocks again. */}
-              {!manager && notice}
-
-              {/* Keep the player topbar outside the scrollable, animated content. */}
-              {!manager && (
-                <div
-                  data-testid="game-topbar"
-                  className="border-line bg-surface flex w-full items-center justify-between gap-2 border-b px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]"
-                >
-                  <div className="flex shrink-0 justify-start">
-                    {questionProgress && (
-                      <div className="flex items-center gap-1 text-sm font-semibold tabular-nums text-field-ink">
-                        <span>{t("game:questionPrefix")}</span>
-                        <span>{questionProgress}</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <AvToggles />
-                  </div>
-                </div>
-              )}
-
               {/* Presenter-Toolbar (flow) */}
               {showFlowToolbar && controls && (
                 <div
@@ -797,40 +704,27 @@ const GameWrapper = ({
                 style={isScene ? undefined : { paddingBottom: "var(--landscape-h, 0px)" }}
               >
                 <div
-                  aria-disabled={covered && manager === true}
-                  onClickCapture={covered && manager ? holdBack : undefined}
-                  onKeyDownCapture={covered && manager
+                  aria-disabled={covered}
+                  onClickCapture={covered ? holdBack : undefined}
+                  onKeyDownCapture={covered
                     ? (event) => { if (event.key === "Enter" || event.key === " ") holdBack(event) }
                     : undefined}
                   className={clsx(
                     "flex min-h-0 flex-1 flex-col",
                     isScene
                       ? "relative w-full overflow-hidden"
-                      : manager
-                        ? clsx(
-                            "justify-start px-4 pt-2 pb-4 supports-[justify-content:safe_center]:justify-center-safe",
-                            // Nobody can scroll on a projector.
-                            isManagerKioskFullBleed ? "overflow-hidden" : "overflow-y-auto",
-                          )
-                        // justify-center on the scrollport clips the top of a
-                        // long grid. Short player screens center via my-auto
-                        // on the content shell below.
-                        : "overflow-y-auto px-4 pt-2",
+                      : clsx(
+                          "justify-start px-4 pt-2 pb-4 supports-[justify-content:safe_center]:justify-center-safe",
+                          isManagerKioskFullBleed ? "overflow-hidden" : "overflow-y-auto",
+                        ),
                     // On a short phone the lobby's QR preview yields space to the
                     // toolbar. Its full-size dialog stays available above the fold.
                     showFlowToolbar && controls && statusName === STATUS.SHOW_ROOM &&
                       "[@media(height<42rem)]:max-sm:[&_section>div>button[aria-haspopup=dialog]>div:first-child]:max-w-24!",
-                    // The scene of the flower battle paints behind the floating
-                    // toolbar, so there is no pad for the toolbar's height. The
-                    // player pad sits on the inner shell: Chromium offsets sticky
-                    // bottom-0 by the scrollport's padding-bottom, which left
-                    // answer-actions 16px above the name bar with tappable cards
-                    // in the gap (GK-09).
                     // isolate: nothing inside may rise above the cover.
                     covered && "pointer-events-none isolate select-none",
                   )}
-                  // A phone keeps its focus and what is being typed.
-                  inert={covered && manager === true}
+                  inert={covered}
                 >
                   {/* Each game screen replaces the previous one in the same render
                       and fades in with CSS. The frame loop may stall (throttled
@@ -848,31 +742,11 @@ const GameWrapper = ({
                     key={screenKey}
                     data-content-transition-key={screenKey}
                     className={clsx(
-                      "animate-screen-in flex w-full flex-col",
-                      // my-auto centers a short player screen and collapses
-                      // when the content is taller, so the scroller starts
-                      // at the top. pb-4 is the player bottom pad (see the
-                      // scrollport comment): it must not live on the scroller
-                      // or sticky answer-actions float above the name bar.
-                      // A screen with an action row drops that pad so the row
-                      // also sits on the name bar at the end of the scroll.
-                      // The answer stage fills the scroller and ends with its own
-                      // action row, so it needs neither centering nor a pad.
-                      // Manager keeps the flex-1 height chain and its own pad.
-                      manager
-                        ? "min-h-0 flex-1"
-                        : statusName === STATUS.SELECT_ANSWER
-                          ? "grow"
-                          : clsx("my-auto justify-center", stickyActionCount > 0 ? "pb-0" : "pb-4"),
-                      isScene && "h-full",
-                      manager && !isScene && "justify-start supports-[justify-content:safe_center]:justify-center-safe",
+                      "animate-screen-in flex w-full min-h-0 flex-1 flex-col",
+                      isScene ? "h-full" : "justify-start supports-[justify-content:safe_center]:justify-center-safe",
                     )}
                   >
-                    <StickyActionsContext.Provider value={registerStickyAction}>
-                      <AutoModeContext.Provider value={autoOn}>
-                        {children}
-                      </AutoModeContext.Provider>
-                    </StickyActionsContext.Provider>
+                    <AutoModeContext.Provider value={autoOn}>{children}</AutoModeContext.Provider>
                   </div>
                 </div>
 
@@ -885,24 +759,9 @@ const GameWrapper = ({
                     onMouseDown={(event) => event.preventDefault()}
                   />
                 )}
-                {manager && notice}
+                {notice}
               </div>
 
-              {!manager && player && (
-                <div
-                  data-testid="player-footer"
-                  className="sticky bottom-0 z-50 flex shrink-0 items-center justify-between bg-[var(--footer-bg)] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-lg font-bold text-[var(--footer-text)]"
-                >
-                  <p className="min-w-0 flex-1 truncate text-[var(--footer-text)]" title={player.username}>
-                    {player.username}
-                  </p>
-                  {!hidePlayerPoints && (
-                    <div className="shrink-0 rounded-lg border border-hairline bg-surface px-3 py-1 text-lg text-field-ink tabular-nums">
-                      {player.points != null && gameNumberFormat(i18n?.language)(player.points)}
-                    </div>
-                  )}
-                </div>
-              )}
             </>
           )}
         </div>

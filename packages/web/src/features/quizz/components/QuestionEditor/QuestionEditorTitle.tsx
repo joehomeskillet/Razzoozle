@@ -1,5 +1,4 @@
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import clsx from "clsx"
 import { type KeyboardEvent, useLayoutEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { focusFirstField, QUESTION_TEXT_ID } from "./editorParts"
@@ -71,7 +70,7 @@ export function fitTitleField(field: HTMLTextAreaElement | null) {
   field.style.overflowY = "hidden"
 }
 
-/** `label` stands above the field. On /submit the section says it, and the text is a card. */
+/** `label` stands above the field. On a phone, the step on /submit already says it. */
 const QuestionEditorTitle = ({ label }: { label?: string }) => {
   const { updateQuestion, currentIndex, currentQuestion, suggestionCount } = useQuizzEditor()
   const { t } = useTranslation("quizz")
@@ -116,7 +115,7 @@ const QuestionEditorTitle = ({ label }: { label?: string }) => {
   }
 
   return (
-    <div className={clsx("min-w-0 max-w-full", !label && "z-10 rounded-theme border border-hairline bg-surface shadow-flat")}>
+    <div className="min-w-0 max-w-full">
       <label htmlFor={QUESTION_TEXT_ID} className={label ? "mb-1 block text-sm font-medium text-ink-muted" : "sr-only"}>
         {inputLabel}
       </label>
@@ -129,17 +128,14 @@ const QuestionEditorTitle = ({ label }: { label?: string }) => {
         data-issue-path="question"
         aria-label={inputLabel}
         rows={1}
-        className={clsx(
-          "field-sizing-content min-h-12 resize-none break-words text-xl placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
-          label ? "py-2" : "border-0 bg-transparent p-4 text-center",
-        )}
+        className="field-sizing-content min-h-12 resize-none py-2 text-xl break-words placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
         placeholder={t("quizz:question.placeholder")}
         text={currentQuestion.question}
         onText={(text) => updateQuestion(currentIndex, { question: text.replace(/[\r\n]+/g, " ") })}
         onKeyDown={handleTitleKeyDown}
       />
       {/* What was started for one question must not end up in the next one. */}
-      <div className={label && "pt-1 *:p-0"}>
+      <div className={label ? "pt-1 *:p-0" : "pt-2"}>
         <FormulaHelp key={`${currentQuestion.id}:${currentQuestion.type}:${suggestionCount}`} />
       </div>
     </div>

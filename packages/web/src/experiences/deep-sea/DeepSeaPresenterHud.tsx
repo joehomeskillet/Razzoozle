@@ -325,30 +325,28 @@ export const DeepSeaPresenterHud = ({
           </div>
         ) : null}
 
+        {/* The standings keep the top, so nothing moves when the time comes or goes.
+            The lanes of the fish end above this row (BOTTOM_HUD). */}
         {showBottomHud ? (
           <div
             data-testid="deep-sea-bottom-hud"
-            className="pointer-events-none absolute z-20 grid grid-cols-2 items-end gap-2 sm:grid-cols-3 sm:gap-3"
+            className="pointer-events-none absolute z-20 flex flex-col gap-2 sm:flex-row-reverse sm:items-end sm:gap-3"
             style={{
               right: "var(--experience-safe-right, 0.75rem)",
               bottom: "var(--experience-safe-bottom-pad, 0.75rem)",
               left: "var(--experience-safe-left, 0.75rem)",
             }}
           >
-            <div className="pointer-events-auto col-span-2 flex items-end sm:col-span-1">
-              {phaseIndicator ? <PhaseIndicator {...phaseIndicator} /> : null}
-            </div>
-            <div
-              data-testid="deep-sea-timer-slot"
-              className="pointer-events-auto flex items-end justify-center"
-            >
-              {countdown ? <CountdownDisplay {...countdown} /> : null}
-            </div>
             <div
               data-testid="deep-sea-answer-counter-slot"
-              className="pointer-events-auto flex items-end justify-end"
+              className="pointer-events-auto flex shrink-0 justify-end"
             >
               {answerCounter ? <AnswerCounter {...answerCounter} /> : null}
+            </div>
+            <div data-testid="deep-sea-timer-slot" className="pointer-events-auto flex min-w-0 flex-1 items-end max-sm:min-h-12">
+              {countdown
+                ? <CountdownDisplay {...countdown} label={phaseIndicator ? <PhaseIndicator {...phaseIndicator} bare /> : countdown.label} />
+                : phaseIndicator && <PhaseIndicator {...phaseIndicator} />}
             </div>
           </div>
         ) : null}

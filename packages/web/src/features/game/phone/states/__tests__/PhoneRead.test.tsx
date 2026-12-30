@@ -17,9 +17,6 @@ vi.mock("@razzoozle/web/features/game/utils/useSfx", async () => {
     useSfx: (url: string, volume: number) => useCallback(() => { played.push([url, volume]) }, [url, volume]),
   }
 })
-vi.mock("../../../components/CircularTimer", () => ({
-  default: ({ seconds, total }: { seconds: number; total: number }) => <p>{`Uhr ${seconds}/${total}`}</p>,
-}))
 
 const i18n = createInstance()
 void i18n.init({ lng: "de", initAsync: false, interpolation: { escapeValue: false }, resources: { de: { game: de } } })
@@ -60,15 +57,15 @@ it("names_who_suggested_the_question", () => {
 
 it("countdown_and_reading", () => {
   show(<PhoneRead data={{ question: "Wie heisst die Bundesstadt?", cooldown: 3 }} />)
-  for (const line of ["Lies zuerst", "Gleich kannst du antworten.", "Uhr 3/3", "Wie heisst die Bundesstadt?"]) {
+  for (const line of ["Lies zuerst", "Gleich kannst du antworten.", "3 s", "Wie heisst die Bundesstadt?"]) {
     expect(screen()).toContain(line)
   }
   expect(screen()).not.toContain("zählt")
   // The reading time runs without any answer time limit.
   act(() => { vi.advanceTimersByTime(1000) })
-  expect(screen()).toContain("Uhr 2/3")
+  expect(screen()).toContain("2 s")
   act(() => { vi.advanceTimersByTime(5000) })
-  expect(screen()).toContain("Uhr 0/3")
+  expect(screen()).toContain("0 s")
 })
 
 it.each([
@@ -83,9 +80,9 @@ it("picture_stands_with_the_question", () => {
   const media = { type: "image", url: "/media/tier.webp" } as const
   show(<PhoneRead data={{ question: "Welches Tier ist hier abgebildet?", cooldown: 3, media }} />)
   expect(findAll(p => p.src === media.url).map(p => p.alt)).toEqual(["Welches Tier ist hier abgebildet?"])
-  for (const line of ["Lies zuerst", "Uhr 3/3", "Welches Tier ist hier abgebildet?"]) expect(screen()).toContain(line)
+  for (const line of ["Lies zuerst", "3 s", "Welches Tier ist hier abgebildet?"]) expect(screen()).toContain(line)
   act(() => { vi.advanceTimersByTime(1000) })
-  expect(screen()).toContain("Uhr 2/3")
+  expect(screen()).toContain("2 s")
 })
 
 it("sound_waits_for_the_answers", () => {
@@ -104,5 +101,5 @@ it("question_is_heard_once_when_it_comes", () => {
 it("prepared_has_no_question_yet", () => {
   show(<PhoneRead data={{ totalAnswers: 4, questionNumber: 2 }} />)
   expect(screen()).toContain("Schau nach vorn.")
-  expect(screen()).not.toContain("Uhr")
+  expect(findAll(p => p.role === "timer")).toHaveLength(0)
 })

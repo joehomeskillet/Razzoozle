@@ -117,7 +117,6 @@
     "selectType": "Sélectionner le type de question"
   },
   "multipleSelect": {
-    "submitButton": "Soumettre les réponses",
     "selectHint": "Plusieurs réponses possibles"
   },
   "typeAnswer": {
@@ -191,7 +190,6 @@
       "Konjunktion": "Conjonction"
     },
     "selectLabel": "Sélectionner la partie du discours",
-    "tapHint": "Appuie sur chaque mot pour sélectionner sa partie du discours",
     "disableTokenLabel": "Omettre",
     "enableTokenLabel": "Inclure à nouveau",
     "allTokensDisabledError": "Au moins un mot doit être actif",

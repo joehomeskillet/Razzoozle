@@ -54,10 +54,9 @@ it.each([
   const game = strings(files[`../locales/${lng}/game.json`], "game")
   const hud = strings(files[`../locales/${lng}/experience_hud.json`], "experience_hud")
   const names = [...game, ...hud].filter(([key]) =>
-    /^game\.pyramidPlayerStatus\.(?:srSummary|stufenLabel|stepDelta)/.test(key) ||
     /\.(?:phone\.finish\.step|phone\.result\.pyramid|pyramidPresenter\.teamCard\.ariaLabel|pyramid\.item\.push-down\.description|pyramid\.targetPicker\.description)$/.test(key),
   )
-  expect(names.length).toBeGreaterThanOrEqual(7)
+  expect(names).toHaveLength(5)
   expect(names.filter(([, value]) => !step.test(value))).toEqual([])
   if (lng === "it") expect(names.filter(([, value]) => /\bteam\b/i.test(value.replace(/\{\{[^}]+\}\}/g, "")))).toEqual([])
 })

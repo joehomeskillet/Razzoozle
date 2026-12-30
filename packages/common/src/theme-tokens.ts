@@ -246,7 +246,6 @@ export type CssTokenName =
   | "--rank-up-soft"
   | "--rank-down-soft"
   | "--timer-urgent"
-  | "--timer-ring"
   | "--timer-track"
   | "--streak-color"
   | "--surface-muted"

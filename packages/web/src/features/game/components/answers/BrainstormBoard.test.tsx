@@ -38,27 +38,6 @@ describe("BrainstormBoard Component (Issue #468 / SDD #468)", () => {
     expect(html).not.toContain("<button")
   })
 
-  it("renders submission form when onAddIdea is provided", () => {
-    const html = renderToStaticMarkup(
-      <BrainstormBoard ideas={sampleIdeas} onAddIdea={vi.fn()} />
-    )
-    expect(html).toContain('data-testid="brainstorm-form"')
-    expect(html).toContain('data-testid="brainstorm-input"')
-    expect(html).toContain('data-testid="brainstorm-submit"')
-  })
-
-  it("stacks the form on small screens and submits it from the action row", () => {
-    const html = renderToStaticMarkup(
-      <BrainstormBoard ideas={[]} onAddIdea={vi.fn()} />,
-    )
-
-    expect(html).toMatch(/<form[^>]*class="[^"]*\bflex-col\b[^"]*\bsm:flex-row\b/)
-    expect(html).toMatch(/<input[^>]*class="[^"]*\bw-full\b/)
-    const formId = /<form id="([^"]+)"/.exec(html)?.[1]
-    expect(formId).toBeDefined()
-    expect(html).toContain(`<button type="submit" form="${formId}"`)
-  })
-
   it("supports testIdPrefix prop for custom test isolation", () => {
     const html = renderToStaticMarkup(
       <BrainstormBoard ideas={sampleIdeas} testIdPrefix="kiosk-" />

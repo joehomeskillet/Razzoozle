@@ -118,7 +118,7 @@ describe("FlowerBattlePresenterHud", () => {
     expect(html).toContain("3/10")
   })
 
-  it("puts question, clock and answers in one row at the top, clear of the team cards", () => {
+  it("puts the question and time bar above the answer counter, clear of the team cards", () => {
     const html = renderToStaticMarkup(
       <FlowerBattlePresenterHud
         teams={baseTeams}
@@ -133,14 +133,14 @@ describe("FlowerBattlePresenterHud", () => {
     expect(row).toContain("top-[var(--experience-safe-top")
     expect(row).not.toContain("bottom-")
     expect(html).toContain('data-testid="hud-phase-indicator"')
-    const order = ["hud-phase-indicator", "flower-battle-timer-slot", "flower-battle-answer-counter-slot"]
+    const order = ["flower-battle-timer-slot", "hud-phase-indicator", "time-bar-track", "flower-battle-answer-counter-slot"]
       .map((id) => html.indexOf(`data-testid="${id}"`))
     expect(order).toEqual([...order].sort((a, b) => a - b))
 
     expect(html).toContain('data-testid="flower-battle-timer-slot"')
     expect(html).toContain('data-testid="hud-countdown-display"')
     expect(html).toContain("30")
-    expect(html).toContain("countdown.secondsLabel")
+    expect(html).toContain("30 s")
     expect(html).toContain('data-testid="flower-battle-answer-counter-slot"')
     expect(html).toContain('data-testid="hud-answer-counter"')
     expect(html).toContain("1/4")

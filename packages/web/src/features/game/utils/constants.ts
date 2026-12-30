@@ -1,35 +1,10 @@
-import Answers from "@razzoozle/web/features/game/components/states/Answers"
-import Paused from "@razzoozle/web/features/game/components/states/Paused"
-import PlayerFinished from "@razzoozle/web/features/game/components/states/PlayerFinished"
-import Prepared from "@razzoozle/web/features/game/components/states/Prepared"
-import Question from "@razzoozle/web/features/game/components/states/Question"
-import Result from "@razzoozle/web/features/game/components/states/Result"
-import Start from "@razzoozle/web/features/game/components/states/Start"
-import Wait from "@razzoozle/web/features/game/components/states/Wait"
-
 import { STATUS } from "@razzoozle/common/types/game/status"
 
-// Answer color/label data + helpers live in the leaf module ./answers to avoid
-// an ESM import cycle (components import these AND are imported by the maps
-// below). Re-exported here for backwards-compatible import sites.
+// Keep these re-exports available to the editor without loading game screens.
 export {
   ANSWERS_COLORS,
   ANSWERS_LABELS,
 } from "./answers"
-
-export const GAME_STATE_COMPONENTS = {
-  [STATUS.SELECT_ANSWER]: Answers,
-  [STATUS.SHOW_QUESTION]: Question,
-  [STATUS.WAIT]: Wait,
-  [STATUS.SHOW_START]: Start,
-  [STATUS.SHOW_RESULT]: Result,
-  [STATUS.SHOW_PREPARED]: Prepared,
-  [STATUS.FINISHED]: PlayerFinished,
-  // Host-triggered between-questions hold. Lives in the shared map so BOTH the
-  // player route (gates on `name in GAME_STATE_COMPONENTS`) and the manager
-  // presentation views (which spread this map) render the pause screen.
-  [STATUS.PAUSED]: Paused,
-}
 
 export function isKeyOf<T extends object>(
   obj: T,

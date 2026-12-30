@@ -163,12 +163,12 @@ for (const size of phones) {
 }
 
 for (const [audience, viewport] of [["presenter", { width: 1366, height: 768 }], ["display", { width: 1920, height: 1080 }]] as const) {
-  test(`${audience} shows a readable pin question, with the timer beside the picture`, async ({ page }) => {
+  test(`${audience} shows a readable pin question, with the time above the picture`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await select(page, "drop-pin", { media }, audience)
     const heading = page.getByTestId("question-text")
     const photo = page.locator(`img[src="${image}"]`)
-    const timer = page.getByRole("timer")
+    const timer = page.getByTestId("time-bar-seconds")
     await expect(heading).toBeInViewport({ ratio: 1 })
     await expect(photo).toHaveCount(1)
     await expect(photo).toBeInViewport({ ratio: 1 })
@@ -176,10 +176,8 @@ for (const [audience, viewport] of [["presenter", { width: 1366, height: 768 }],
     expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(0)
     const photoBox = (await photo.boundingBox())!
     const timerBox = (await timer.boundingBox())!
-    expect(timerBox.x + timerBox.width).toBeLessThanOrEqual(photoBox.x)
-    // The picture has the height down to the bottom of the stage, not only what the timer leaves.
+    expect(timerBox.y + timerBox.height).toBeLessThanOrEqual(photoBox.y)
     expect(photoBox.height).toBeGreaterThanOrEqual(viewport.height * 0.4)
-    expect(photoBox.y + photoBox.height).toBeGreaterThanOrEqual(timerBox.y + timerBox.height)
   })
 }
 

@@ -32,7 +32,7 @@ const ed3Laptop = { width: 1366, height: 768 }
 const ed3Slider = { ...slider, step: 1, correct: 60 }
 const ed3Unscored = ["poll", "word-cloud", "brainstorm", "confidence", "micro-lesson"]
 
-test("accepted_range_names_selectable_values_in_SliderInput", async ({ page }) => {
+test("accepted_range_names_selectable_values_on_the_phone_slider", async ({ page }) => {
   for (const { name, slider, accepted, rejected } of sliderCases) {
     const { min, max, correct, step, precision } = slider
     const range = sliderToleranceRange(min, max, correct, step, precision as SliderPrecision | undefined)!

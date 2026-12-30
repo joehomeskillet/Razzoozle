@@ -3,11 +3,12 @@ import { seededShuffle } from "@razzoozle/common/utils/seededShuffle"
 import Button from "@razzoozle/web/components/Button"
 import { RichText } from "@razzoozle/web/components/RichText"
 import clsx from "clsx"
-import { Check, X } from "lucide-react"
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type JSX, type ReactNode } from "react"
+import { Check, Pencil, X } from "lucide-react"
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type JSX, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import { answerColor } from "../../utils/answers"
 import { monoNow } from "../../utils/monoNow"
-import { AnswerBoard } from "../PhoneQuestionBoard"
+import { AnswerBoard, AnswerHint, AnswerPlace } from "../PhoneQuestionBoard"
 import type { DraftValue, PhoneAnswerProps } from "./types"
 
 const DOUBLE_TAP_MS = 300
@@ -47,8 +48,8 @@ export function BigTerm({ text }: { text: string }) {
   const letters = Math.max(plain.length / 2, ...plain.split(/\s+/).map(word => word.length))
   return (
     <span
-      className="block leading-tight font-extrabold tracking-tight"
-      style={{ fontSize: `clamp(1.375rem, min((100vw - 2.5rem) / ${letters * 0.66}, 18vh), 8rem)` }}
+      className="block leading-[1.08] font-extrabold tracking-tight"
+      style={{ fontSize: `clamp(1.375rem, min((100vw - 2.5rem) / ${letters * 0.66}, var(--term-max, 18vh)), 8rem)` }}
     >
       <RichText text={text} />
     </span>
@@ -80,7 +81,24 @@ const longestText = (texts: string[]) => Math.max(0, ...texts.map(text => mathTo
 export const ROWS_EDGE = 33
 export const tileEdge = (texts: string[]) => longestText(texts) > 11 || texts.length > 6 ? ROWS_EDGE : undefined
 
-/** Two columns, or one as soon as a text does not fit on one line of a half. */
+/** Stand in while a question that is still being written has no tiles, instead of the bare ink. */
+const EMPTY_TILES = Array.from({ length: 4 }, (_, index): Tile =>
+  ({ text: "", disabled: true, "aria-hidden": true, "data-testid": `empty-tile-${index}` }))
+
+/** What is still missing, beside the button that waits for it, and below it a way back. */
+export function Missing({ left, done, children }: { left: string | false; done: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col items-start [@media(max-height:479.9px)]:flex-row [@media(max-height:479.9px)]:items-center [@media(max-height:479.9px)]:gap-4">
+      <span aria-live="polite" className="leading-5.5">{left || done}</span>
+      {children}
+    </div>
+  )
+}
+
+/**
+ * Two columns, or one as soon as a text does not fit on one line of a half. The colour
+ * belongs to the place a tile is shown at, so it tells nothing about the answer.
+ */
 export function TileGrid({ tiles }: { tiles: Tile[] }) {
   const longest = longestText(tiles.map(tile => tile.text))
   return (
@@ -88,13 +106,13 @@ export function TileGrid({ tiles }: { tiles: Tile[] }) {
       className={clsx("phone-bleed grid auto-rows-fr gap-0.5 bg-ink pt-0.5", longest > 24 ? "phone-text" : "phone-row")}
       style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, max(50% - 2px, ${longest * 0.85}ch + 2.5rem)), 1fr))` }}
     >
-      {tiles.map(({ text, state, ...button }) => (
+      {(tiles.length ? tiles : EMPTY_TILES).map(({ text, state, ...button }, place) => (
         <button
           key={button["data-testid"]}
           type="button"
           className={clsx(
             "min-h-12 min-w-0 px-5 py-1.5 text-left last:odd:col-[1/-1] focus-visible:-outline-offset-8 enabled:active:brightness-95 disabled:cursor-not-allowed",
-            state === "used" ? "bg-surface-3 font-medium text-ink-muted" : "bg-surface text-ink",
+            state === "used" ? "bg-surface-3 font-medium text-ink-muted" : tiles.length ? answerColor(place) : "bg-surface",
             state === "chosen" && "inset-ring-4 inset-ring-ink",
           )}
           {...button}
@@ -116,8 +134,12 @@ export interface StepChoiceProps {
   labels: { progress(n: number, total: number): string }
   locked: boolean
   verdict?: PhoneAnswerProps["verdict"]
+  /** Says what to do in a step. */
+  hint: (step: number) => string
   /** What stands on the edge. Without it the title of the step. No step means the review. */
   edge?: (step: number | undefined) => ReactNode
+  /** Shows the place of the answer with the title. Gaps in a sentence are such places themselves. */
+  place?: boolean
   /** Greys out what another step already uses. */
   dimUsed?: boolean
   testIds: { option(step: string, option: number): string; row(step: string): string; submit: string }
@@ -125,13 +147,14 @@ export interface StepChoiceProps {
 
 /** One choice after the other, then all of them once more before they are sent. */
 export function StepChoice({
-  steps, value, onChange, onSubmit, seed, labels, locked, verdict, edge, dimUsed, testIds,
+  steps, value, onChange, onSubmit, seed, labels, hint, locked, verdict, edge, place, dimUsed, testIds,
 }: StepChoiceProps): JSX.Element {
   const { t } = useTranslation()
   const [revisited, setRevisited] = useState<number | null>(null)
   const blockedUntil = useRef(0)
   const heading = useRef<HTMLElement | null>(null)
   const setHeading = (node: HTMLElement | null) => { heading.current = node }
+  const hintId = useId()
 
   const firstOpen = steps.findIndex((_, index) => value[index] == null)
   const next = firstOpen === -1 ? steps.length : firstOpen
@@ -164,29 +187,39 @@ export function StepChoice({
         above={(
           <>
             {edge?.(undefined)}
-            {!verdict && <p className="phone-text pb-3">{t("game:phone.steps.reviewHint")}</p>}
+            {!verdict && <AnswerHint>{t("game:phone.steps.reviewHint")}</AnswerHint>}
           </>
         )}
         below={(
           <ul className="phone-bleed phone-row flex flex-col gap-0.5 bg-ink pt-0.5">
-            {steps.map(({ id, title, options }, index) => (
-              <li key={id} className="flex flex-1">
-                <button
-                  type="button"
-                  className="flex min-h-11 w-full min-w-0 flex-wrap items-center justify-between gap-x-4 bg-surface px-5 py-1.5 text-left text-ink focus-visible:-outline-offset-8 enabled:active:brightness-95 disabled:cursor-not-allowed"
-                  data-testid={testIds.row(id)}
-                  data-mark={stepMark(verdict, index)}
-                  disabled={locked}
-                  onClick={once(() => setRevisited(index))}
-                >
-                  <span className="max-w-full font-medium"><RichText text={title} /></span>
-                  <span className="ml-auto max-w-full text-right">
-                    <RichText text={options[value[index] ?? -1] ?? t("game:reveal.noAnswer")} />
-                  </span>
-                  <StepMark mark={stepMark(verdict, index)} />
-                </button>
-              </li>
-            ))}
+            {steps.map(({ id, title, options }, index) => {
+              const mark = stepMark(verdict, index)
+              return (
+                <li key={id} className="flex flex-1">
+                  <button
+                    type="button"
+                    className={clsx(
+                      "flex min-h-11 w-full min-w-0 flex-wrap items-center justify-between gap-x-4 px-5 py-1.5 text-left focus-visible:-outline-offset-8 enabled:active:brightness-95 disabled:cursor-not-allowed",
+                      verdict && mark !== "right" ? "bg-surface text-ink" : answerColor(index),
+                    )}
+                    data-testid={testIds.row(id)}
+                    data-mark={mark}
+                    disabled={locked}
+                    onClick={once(() => setRevisited(index))}
+                  >
+                    <span className="max-w-full font-medium"><RichText text={title} /></span>
+                    <span className="ml-auto flex max-w-full items-center gap-3 text-right">
+                      <span className="min-w-0">
+                        <RichText text={options[value[index] ?? -1] ?? t("game:reveal.noAnswer")} />
+                      </span>
+                      {verdict
+                        ? <StepMark mark={mark} />
+                        : <Pencil role="img" aria-label={t("game:phone.steps.change")} className="size-5 shrink-0 stroke-3" />}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         )}
         bar={!verdict && (
@@ -202,13 +235,22 @@ export function StepChoice({
   const authored = step.options.map((_, option) => option)
   const used = steps.map(({ options }, index) => index === active ? undefined : options[value[index] ?? -1])
   const goBack = active > 0 || next === steps.length
+  const chosen = step.options[value[active] ?? -1]
   return (
     <AnswerBoard
       edge={tileEdge(step.options)}
       above={(
-        <h2 key={active} ref={setHeading} tabIndex={-1}>
-          {edge ? edge(active) : <BigTerm text={step.title} />}
-        </h2>
+        <>
+          <div className="phone-term">
+            <h2 key={active} ref={setHeading} tabIndex={-1} aria-describedby={hintId}>
+              {edge ? edge(active) : <BigTerm text={step.title} />}
+            </h2>
+            {place && (
+              <AnswerPlace className="phone-row px-3 py-1">{chosen !== undefined && <RichText text={chosen} />}</AnswerPlace>
+            )}
+          </div>
+          <AnswerHint id={hintId}>{hint(active)}</AnswerHint>
+        </>
       )}
       below={(
         <TileGrid

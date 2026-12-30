@@ -3,7 +3,7 @@
  * the player's phone.
  *
  * Renders the REAL chain socket event → route → Podium / FinalePresenter /
- * PlayerFinished with payloads recorded from a played game. Regression: the terminal
+ * PhoneFinish with payloads recorded from a played game. Regression: the terminal
  * `game:experience` envelope that classic games also receive replaced the podium
  * with an empty stage, and the "Gesamtrangliste" printed the payload as JSON.
  */
@@ -13,12 +13,11 @@ import type { Player } from "@razzoozle/common/types/game"
 import { STATUS, type Status } from "@razzoozle/common/types/game/status"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import PlayerFinished from "@razzoozle/web/features/game/components/states/PlayerFinished"
 import { mount, resetHarness } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import gameDe from "@razzoozle/web/locales/de/game.json"
 import managerDe from "@razzoozle/web/locales/de/manager.json"
 import { createInstance, type i18n as I18n } from "i18next"
-import { act, type ComponentProps, type ComponentType, type CSSProperties, type ReactNode } from "react"
+import { act, type ComponentType, type CSSProperties, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
 import { beforeAll, describe, expect, it, vi } from "vitest"
@@ -773,36 +772,6 @@ describe("player end screen", () => {
       expect(html).toContain('data-testid="player-finished-new-game"')
     } finally {
       playerStore.reset()
-    }
-  })
-
-  // A phone that was open before the update still runs the old end screen.
-  it("old_phone_survives_private_finale", () => {
-    playerStore.player = { username: "Igel", points: 1861 }
-    const [, { data }] = JSON.parse(PLAYER_WIRE.private[0]!) as [string, { data: ComponentProps<typeof PlayerFinished>["data"] }]
-    const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><PlayerFinished data={data} /></I18nextProvider>)
-    expect(html).toContain("—")
-    expect(html).toContain("1’861 Pkt.")
-    expect(html).not.toContain("Platz")
-  })
-
-  it("old_phone_lists_everyone_or_the_first_three", async () => {
-    playerStore.player = { username: "Reh", points: 0 }
-    const top = [...PLAYERS, player("Reh", 0)]
-    for (const [endScreen, visible] of [["full", 6], ["top3", 3]] as const) {
-      const container = await mount(
-        <I18nextProvider i18n={i18n}>
-          <PlayerFinished data={{ subject: FINISHED.subject, top, endScreen, rank: 6 }} />
-        </I18nextProvider>,
-      )
-      try {
-        await click(findElement(container, (node) => node.getAttribute("aria-expanded") === "false"))
-        for (const [index, { username }] of top.entries()) {
-          expect(!!findElement(container, (node) => Reflect.get(node, "textContent") === username)).toBe(index < visible)
-        }
-      } finally {
-        await resetHarness()
-      }
     }
   })
 })

@@ -117,7 +117,6 @@
     "selectType": "选择题目类型"
   },
   "multipleSelect": {
-    "submitButton": "提交答案",
     "selectHint": "选择所有适用项"
   },
   "typeAnswer": {
@@ -191,7 +190,6 @@
       "Konjunktion": "连词"
     },
     "selectLabel": "选择词性",
-    "tapHint": "点击每个词来选择其词性",
     "disableTokenLabel": "跳过",
     "enableTokenLabel": "重新纳入",
     "allTokensDisabledError": "至少有一个单词必须处于活跃状态",

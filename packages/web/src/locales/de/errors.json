@@ -39,7 +39,6 @@
     "submitNetworkMessage": "Deine Abgabe ist nicht angekommen. Prüfe deine Verbindung und versuche es noch einmal.",
     "submitRetry": "Erneut senden",
     "checkAnswerNetwork": "Die Antwort konnte nicht geprüft werden.",
-    "checkAnswerRetry": "Erneut versuchen",
     "submitDiscard": "Abgabe verwerfen",
     "submitDiscardConfirmTitle": "Abgabe verwerfen?",
     "submitDiscardConfirmMessage": "Die gespeicherte Abgabe auf diesem Gerät geht verloren.",
@@ -222,6 +221,9 @@
     "deleteFailed": "Design-Vorlage konnte nicht gelöscht werden"
   },
   "submission": {
+    "changed": "Dieser Vorschlag wurde inzwischen geändert.",
+    "targetChanged": "Die Frage im Ziel wurde geändert, gelöscht oder kann dort nicht entfernt werden.",
+    "notDecided": "Dieser Vorschlag ist noch offen.",
     "unknownLink": "Dieser Link ist ungültig. Frag deine Lehrperson nach dem richtigen Link.",
     "rateLimited": "Du hast zu viele Fragen eingereicht. Bitte warte einen Moment.",
     "notFound": "Vorschlag nicht gefunden.",

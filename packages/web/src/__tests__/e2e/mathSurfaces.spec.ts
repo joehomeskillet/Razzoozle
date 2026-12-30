@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { ANSICHTEN } from "./fixtures/ansichten"
-import { buildApp, open, serve, SIZES } from "./fixtures/app"
+import { app, buildApp, open, serve, SIZES } from "./fixtures/app"
 import { choice, ensureEditorBundle, hill, laptop, openFixture } from "./editorFixture"
 
 const fraction = String.raw`\(\frac{3}{4}\)`
@@ -205,9 +205,12 @@ test.describe("editor and result math surfaces", () => {
   })
 
   test("manager submission preview: question, answers and spoken image label", async ({ page }) => {
+    test.setTimeout(180_000)
+    if (!app.html) await buildApp()
     await openFixture(page, laptop, "renderSubmissionPreview", { ...quiz, media: hill })
-    await formulas(page.locator("body"), 5)
-    await expect(page.getByAltText("Wie viel ist 3/4?")).toBeVisible()
+    const preview = page.frameLocator("iframe")
+    await formulas(preview.locator("body"), 5)
+    await expect(preview.getByAltText("Wie viel ist 3/4?")).toBeVisible()
   })
 
   for (const [type, fields] of [
@@ -220,14 +223,14 @@ test.describe("editor and result math surfaces", () => {
     })
   }
 
-  test("native matching dropdown keeps plain options and labels", async ({ page }) => {
+  test("stage matching board renders formulas in labels and options", async ({ page }) => {
     await openFixture(page, SIZES.player, "renderMathSlot", {
       labels: [question], slotOptions: [[fraction, "5$"]],
     })
-    const select = page.getByRole("combobox", { name: "Wie viel ist 3/4?" })
-    await expect(select.getByRole("option", { name: "3/4", exact: true })).toHaveAttribute("value", "0")
-    await expect(select.getByRole("option", { name: "5$", exact: true })).toHaveAttribute("value", "1")
-    await formulas(page.locator("body"), 1)
+    const board = page.getByTestId("slot-board")
+    await expect(board.getByText("5$", { exact: true })).toBeVisible()
+    await expect(board.getByRole("combobox")).toHaveCount(0)
+    await formulas(board, 2)
   })
 
   test("result window: choice, multiple-select and typed answers", async ({ page }) => {

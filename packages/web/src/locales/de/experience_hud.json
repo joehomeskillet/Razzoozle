@@ -13,11 +13,6 @@
     "defaultName": "Frage",
     "of": "von"
   },
-  "countdown": {
-    "secondsLabel": "Sekunden",
-    "ariaLabel_one": "Noch {{count}} Sekunde",
-    "ariaLabel_other": "Noch {{count}} Sekunden"
-  },
   "statusBanner": {
     "type": {
       "info": "Hinweis",

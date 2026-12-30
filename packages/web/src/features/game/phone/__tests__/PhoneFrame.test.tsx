@@ -25,7 +25,6 @@ const show = (statusName?: Status, announcement = "") =>
   render(<PhoneFrame statusName={statusName} announcement={announcement}><LostNotice /></PhoneFrame>)
 const html = () => document.documentElement
 const statuses = () => findAll((p) => p.role === "status")
-const hasHead = () => findAll((p) => String(p.children).includes("game:hud.questionOf") || p.children === "game:phone.sound.title").length > 0
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -69,12 +68,10 @@ it("keeps_the_screen_on_until_the_end_and_loads_the_sting_with_the_answers", () 
   expect(wakeLock).toHaveBeenLastCalledWith(false)
 })
 
-it("shows_the_head_with_the_question_only", () => {
+it("stores_question_progress_for_the_active_view", () => {
   show(STATUS.SHOW_RESULT)
-  expect(hasHead()).toBe(false)
   fire(EVENTS.GAME.UPDATE_QUESTION, { current: 6, total: 12 })
   show(STATUS.SELECT_ANSWER)
-  expect(hasHead()).toBe(true)
   expect(useQuestionStore.getState().questionStates).toEqual({ current: 6, total: 12 })
 })
 

@@ -29,8 +29,9 @@ import {
   type FrameRect,
   type PinSpace,
 } from "../../components/answers/imageContain"
+import { ANSWER_CONTROL } from "../../utils/answers"
 import { monoNow } from "../../utils/monoNow"
-import { AnswerBoard } from "../PhoneQuestionBoard"
+import { AnswerBoard, AnswerHint } from "../PhoneQuestionBoard"
 import type { DraftValue, PhoneAnswerProps, PhoneQuestion } from "./types"
 
 export const PIN_ZOOM = 2.5
@@ -555,7 +556,7 @@ export function PinMap(props: PinMapProps): JSX.Element {
   return (
     <AnswerBoard
       edge={50}
-      above={!zoomed && !verdict ? <p className="phone-text pb-3">{t("game:phone.pin.hint")}</p> : undefined}
+      above={!verdict && <AnswerHint>{t(zoomed ? "game:phone.pin.move" : "game:phone.pin.hint")}</AnswerHint>}
       below={
         <div
           ref={wrapperRef}
@@ -700,7 +701,7 @@ export function PinMap(props: PinMapProps): JSX.Element {
                   variant="stage"
                   onClick={reload}
                   data-testid={`${prefix}hotspot-reload`}
-                  className="phone-button max-w-full gap-2"
+                  className={clsx("phone-button max-w-full gap-2", ANSWER_CONTROL)}
                 >
                   <RotateCcw className="size-5" aria-hidden />
                   {t("game:dropPin.reloadImage")}
@@ -719,6 +720,7 @@ export function PinMap(props: PinMapProps): JSX.Element {
                   type="button"
                   variant="stage"
                   size="icon"
+                  className={ANSWER_CONTROL}
                   disabled={locked || !ready}
                   onClick={() => move(direction, fineSteps ? STEP : LARGE_STEP)}
                   aria-label={t(`game:dropPin.${label}`)}
@@ -734,7 +736,7 @@ export function PinMap(props: PinMapProps): JSX.Element {
                 onClick={() => setFineSteps((fine) => !fine)}
                 aria-pressed={fineSteps}
                 data-testid={`${prefix}hotspot-fineSteps`}
-                className={clsx("max-w-full gap-2", fineSteps && "border-2 border-ink bg-surface-3 text-ink")}
+                className={clsx("max-w-full gap-2", ANSWER_CONTROL, fineSteps && "inset-ring-3 inset-ring-ink")}
               >
                 <StepIcon className="size-5" aria-hidden />
                 {t("game:dropPin.fineSteps")}

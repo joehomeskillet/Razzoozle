@@ -39,7 +39,6 @@
     "submitNetworkMessage": "你的提交没有送达。请检查网络连接后再试一次。",
     "submitRetry": "重新发送",
     "checkAnswerNetwork": "无法核对答案。",
-    "checkAnswerRetry": "重试",
     "submitDiscard": "丢弃提交",
     "submitDiscardConfirmTitle": "丢弃这次提交？",
     "submitDiscardConfirmMessage": "保存在此设备上的提交会丢失。",
@@ -222,6 +221,9 @@
     "deleteFailed": "无法删除设计模板"
   },
   "submission": {
+    "changed": "此建议已被修改。",
+    "targetChanged": "目标中的题目已更改、已删除或无法移除。",
+    "notDecided": "此建议仍待处理。",
     "unknownLink": "此链接无效。请向老师索取正确的链接。",
     "rateLimited": "你提交的题目太多了。请稍候片刻。",
     "notFound": "未找到建议。",

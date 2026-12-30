@@ -241,10 +241,9 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
         phaseDurationMs: 20_000,
       }
       await act(() => root.render(<DeepSeaDisplay quality="static" data={data} />))
-      const timer = findByTestId(container, "hud-countdown-display")
-      const number = timer?.children[0] as (DomElement & { textContent: string }) | undefined
-      expect(number?.textContent).toBe("6")
-      expect(number?.getAttribute("class")).not.toContain("text-[var(--timer-urgent)]")
+      const number = findByTestId(container, "time-bar-seconds") as (DomElement & { textContent: string }) | undefined
+      expect(number?.textContent).toBe("6 s")
+      expect(number?.getAttribute("class")).not.toContain("text-timer-urgent")
       if (source === "health timestamp") {
         expect(fetchHealth).toHaveBeenCalledOnce()
         expect(fetchHealth).toHaveBeenCalledWith(
@@ -256,17 +255,17 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
       }
 
       await act(() => { vi.advanceTimersByTime(250) })
-      expect(number?.textContent).toBe("5")
-      expect(number?.getAttribute("class")).toContain("text-[var(--timer-urgent)]")
+      expect(number?.textContent).toBe("5 s")
+      expect(number?.getAttribute("class")).toContain("text-timer-urgent")
 
       await act(() => root.render(
         <DeepSeaDisplay quality="static" data={{ ...data, phaseDurationMs: 30_000 }} />,
       ))
-      expect(number?.textContent).toBe("15")
-      expect(number?.getAttribute("class")).not.toContain("text-[var(--timer-urgent)]")
+      expect(number?.textContent).toBe("15 s")
+      expect(number?.getAttribute("class")).not.toContain("text-timer-urgent")
 
       await act(() => { vi.advanceTimersByTime(16_000) })
-      expect(number?.textContent).toBe("0")
+      expect(number?.textContent).toBe("0 s")
     } finally {
       await act(() => root.unmount())
     }
@@ -322,7 +321,7 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
       expect(findByTestId(container, "hud-answer-counter")?.children[1]).toHaveProperty("textContent", "2/2")
 
       await flushAct(() => root.render(shown({ ...data, answered: 1, phaseStartedAtServerMs: 2000 })))
-      expect(phase?.children[1]).toHaveProperty("textContent", "2 phaseIndicator.of 6")
+      expect(findByTestId(container, "hud-phase-indicator")?.children[1]).toHaveProperty("textContent", "2 phaseIndicator.of 6")
       expect(counter?.children[1]).toHaveProperty("textContent", "1/2")
     } finally {
       await flushAct(() => root.unmount())
@@ -498,6 +497,7 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
 })
 
 function findByTestId(root: DomElement, id: string): DomElement | undefined {
+  if (!root.getAttribute) return undefined
   if (root.getAttribute("data-testid") === id) return root
   for (const child of root.children as DomElement[]) {
     const match = findByTestId(child, id)

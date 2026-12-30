@@ -82,7 +82,6 @@ test.beforeAll(async () => {
             import AlertDialog from "@razzoozle/web/components/AlertDialog"
             import { FlowerGardenScene } from "@razzoozle/web/experiences/flower-battle/FlowerGardenScene"
             import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
-            import Wait from "@razzoozle/web/features/game/components/states/Wait"
             import { useDisplayTypeScale } from "@razzoozle/web/features/game/hooks/useDisplayTypeScale"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
@@ -116,10 +115,6 @@ test.beforeAll(async () => {
             }
             const components = {
               garden: (teams) => createElement(StaticGarden, { teams }),
-              wait: () => createElement(GameWrapper, { statusName: "WAIT" },
-                createElement(Wait, { data: { text: "game:waitingForPlayers" } })),
-              teams: () => createElement(GameWrapper, { statusName: "WAIT" },
-                createElement(Wait, { data: { text: "game:waitingForPlayers", teamMode: true } })),
               leave: () => createElement(AlertDialog, {
                 open: true, gameTheme: true, title: "Spiel verlassen?", description: "Du bist mitten im Spiel.",
                 onConfirm: () => {},
@@ -852,20 +847,6 @@ for (const viewport of [PHONE, PHONES[1]!, LAPTOP]) {
   })
 }
 
-for (const viewport of PHONES) {
-  test(`all four teams are in view before scrolling at ${sizeOf(viewport)}`, async ({ page }) => {
-    await openPage(page, viewport, { component: "teams" })
-    const done = page.getByTestId("answer-actions")
-    await expect(done).toBeInViewport({ ratio: 1 })
-    await shoot(page, `teamwahl-${sizeOf(viewport)}`)
-    const teams = page.getByRole("group", { name: deGame.teams.pick }).getByRole("button")
-    await expect(teams).toHaveCount(4)
-    for (const team of await teams.all()) {
-      await expect(team).toBeInViewport({ ratio: 1 })
-      expect(overlaps(await box(team), await box(done))).toBe(false)
-    }
-  })
-}
 
 test("the paired display looks the same in 4K as in Full HD, only larger", async ({ page }) => {
   await openPage(page, FULL_HD, { path: BEAMER, players: players(6) })
@@ -1183,46 +1164,6 @@ test("a confirmation keeps its distance from the screen edges", async ({ page })
   expect(PHONE.width - rect.right).toBeGreaterThanOrEqual(16)
 })
 
-for (const viewport of PHONES) {
-  test(`avatar choice is one card without the waiting status at ${sizeOf(viewport)}`, async ({ page }) => {
-    await openPage(page, viewport, { component: "wait", avatar: "dicebear:fun:x" })
-    const preview = page.getByRole("button", { name: deGame.avatar.previewSelected })
-    const waiting = page.getByRole("heading", { name: deGame.waitingRoom.joined })
-    await expect(preview).toBeVisible()
-    const selected = preview.getByRole("img", { name: "Lena" })
-    await expect(selected).toBeVisible()
-    const avatar = await selected.getAttribute("src")
-    await shoot(page, `avatar-${sizeOf(viewport)}`)
-    await expect(waiting).toBeHidden()
-
-    // From the preview outwards, exactly one ancestor looks like a card.
-    const cards = await preview.evaluate((el) => {
-      const probe = document.createElement("i")
-      probe.style.borderRadius = "var(--radius-theme)"
-      document.body.append(probe)
-      const radius = getComputedStyle(probe).borderRadius
-      probe.remove()
-      const found: boolean[] = []
-      const room = el.closest("[data-testid=waiting-room]")
-      for (let node = el.parentElement; node && node !== room; node = node.parentElement) {
-        const style = getComputedStyle(node)
-        // Tailwind composes shadows from transparent layers: only a visible one counts.
-        const shadow = /rgba?\((?!0, 0, 0, 0\))/.test(style.boxShadow)
-        if (style.borderTopWidth !== "0px" || shadow) found.push(style.borderRadius === radius)
-      }
-      return found
-    })
-    expect(cards).toEqual([true])
-
-    await page.getByRole("button", { name: deGame.avatar.done }).click()
-    await expect(waiting).toBeVisible()
-    const chosen = page.getByTestId("waiting-room").getByRole("img", { name: "Lena" })
-    await expect(chosen).toHaveAttribute("src", avatar!)
-    expect((await box(chosen)).width).toBe(80)
-    await expect(page.getByRole("button", { name: deGame.avatar.change })).toBeVisible()
-    await shoot(page, `warten-${sizeOf(viewport)}`)
-  })
-}
 
 // Up to 19 of the 20 letters the server accepts.
 const classPlayers = (count: number, withTeams = false, prefix = "Spielerin") =>

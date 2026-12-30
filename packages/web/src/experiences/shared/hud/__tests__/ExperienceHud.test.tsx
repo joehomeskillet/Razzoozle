@@ -45,7 +45,7 @@ describe("ExperienceHud (composition root)", () => {
     expect(html).toContain('aria-valuenow="60"')
     expect(html).toContain("3/5")
     expect(html).toContain("1 phaseIndicator.of 5")
-    expect(html).toContain(">12<")
+    expect(html).toContain(">12 s<")
     expect(html).toContain("Alle Antworten da")
   })
 

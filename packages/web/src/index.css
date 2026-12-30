@@ -86,17 +86,17 @@
   --text-stage-label: clamp(1rem, min(3.4vh, 1.91vw), 2.75rem);
   --text-stage-answer: clamp(1.125rem, min(2.75vw, 4.8vh), 4.75rem);
   --text-stage-answer-long: clamp(1.125rem, min(2.2vw, 3.7vh), 4.75rem);
+  --text-stage-time: max(1.75rem, 7vh);
+  --spacing-stage-time-track: 1.4vh;
 
   /* One-shot UI motion. Keyframes, because Chrome 100 and iOS 16 have no @starting-style. */
   --animate-screen-in: overlay-in 200ms var(--ease-console);
   --animate-sheet-in: sheet-in 240ms cubic-bezier(0.16, 1, 0.3, 1);
-  --animate-timer-tick: timer-tick 200ms cubic-bezier(0.16, 1, 0.3, 1);
   /* The element sets the duration. */
   --animate-countdown-bar: countdown-bar linear forwards;
 
   @keyframes sheet-in { from { transform: translateY(100%); } }
-  @keyframes timer-tick { from { transform: scale(1.15); } }
-  @keyframes countdown-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+  @keyframes countdown-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
   /* Ink/Surface/Line Mapping (Manager-neutral gray consolidation, T-0 contract)
      text-gray-500→text-ink-subtle | text-gray-900→text-ink | text-gray-700→text-ink-muted | text-gray-600→text-ink-medium | text-gray-400→text-ink-faint | text-gray-800→text-ink
@@ -207,6 +207,8 @@
   --color-scene-bg: var(--scene-bg);
   --color-scene-fg: var(--scene-fg);
   --color-scene-fg-muted: var(--scene-fg-muted);
+  --color-timer-urgent: var(--timer-urgent);
+  --color-timer-track: var(--timer-track);
   --color-overlay: var(--overlay);
   --color-board-right: var(--board-right);
   --color-board-right-fg: var(--board-right-fg);
@@ -348,10 +350,9 @@
   --rank-up-soft:   color-mix(in srgb, var(--rank-up),   transparent 75%);
   --rank-down-soft: color-mix(in srgb, var(--rank-down), transparent 75%);
 
-  --timer-urgent: #A42620;
-  /* Fixed: the ring keeps its contrast to the track with any stored colours. */
-  --timer-ring:   #00696C;
-  --timer-track:  #8AA4B0;
+  --timer-urgent: #8F201A;
+  /* The fixed track contrasts with the permitted primary colours and default warning fill. */
+  --timer-track:  #9AB3BE;
 
   /* Misc. */
   --streak-color: #b45309;
@@ -499,12 +500,6 @@
     button.button-ghost:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-surface-3; }
   }
   .button-primary:where(:active:not(:disabled, [aria-disabled="true"])) { @apply bg-primary-pressed; }
-}
-
-.tier-gold-highlight {
-  background: linear-gradient(to bottom right, var(--tier-gold-light), var(--tier-gold-dark));
-  border-color: var(--tier-gold-border);
-  box-shadow: var(--tier-gold-glow);
 }
 
 .leaderboard-row {
@@ -894,12 +889,14 @@ button:not(:disabled, [aria-disabled="true"]),
  * Player slider (quiz range input). `appearance-none` on the input strips the
  * native track + thumb, so we must redraw both for every engine. Without these
  * vendor pseudo-elements the thumb is invisible/undraggable on Safari/iOS and
- * older Android WebViews. Thumb is filled with the runtime theme accent.
+ * older Android WebViews. The thumb has the first answer colour, like − and +.
  */
 .quiz-range {
   -webkit-appearance: none;
   appearance: none;
   --quiz-range-track: var(--border-hairline);
+  /* Not wider with very large letters, so that the track stays usable. */
+  --quiz-range-size: min(2.75rem, 12vw);
 }
 @supports (color: color-mix(in srgb, black, white)) {
   .quiz-range { --quiz-range-track: color-mix(in srgb, var(--color-field-ink) 20%, transparent); }
@@ -913,14 +910,14 @@ button:not(:disabled, [aria-disabled="true"]),
 .quiz-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  height: 2rem;
-  width: 2rem;
+  height: var(--quiz-range-size);
+  width: var(--quiz-range-size);
   border-radius: 9999px;
-  background: var(--quiz-range-thumb, var(--color-primary));
-  border: 2px solid var(--color-secondary);
+  background: var(--quiz-range-thumb, var(--answer-1));
+  border: 3px solid var(--color-field-ink);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
-  /* Vertically centre 2rem thumb on 0.75rem track: (0.75rem - 2rem) / 2 */
-  margin-top: -0.625rem;
+  /* Vertically centre the thumb on the 0.75rem track. */
+  margin-top: calc((0.75rem - var(--quiz-range-size)) / 2);
 }
 /* Firefox / Gecko */
 .quiz-range::-moz-range-track {
@@ -929,11 +926,11 @@ button:not(:disabled, [aria-disabled="true"]),
   background: var(--quiz-range-track);
 }
 .quiz-range::-moz-range-thumb {
-  height: 2rem;
-  width: 2rem;
-  border: 2px solid var(--color-secondary);
+  height: var(--quiz-range-size);
+  width: var(--quiz-range-size);
+  border: 3px solid var(--color-field-ink);
   border-radius: 9999px;
-  background: var(--quiz-range-thumb, var(--color-primary));
+  background: var(--quiz-range-thumb, var(--answer-1));
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
 }
 .quiz-range:disabled {
@@ -1030,15 +1027,6 @@ button:not(:disabled, [aria-disabled="true"]),
     grid-template-columns: auto minmax(0, 1fr);
     gap: var(--game-space-1);
     padding-inline: 0;
-
-    & > :first-child > span {
-      display: none; /* The timer has its own translated accessible label. */
-    }
-
-    & [role="timer"] {
-      max-width: 3rem;
-      max-height: 3rem;
-    }
 
     & > :nth-child(2) {
       padding-inline: var(--game-space-1);
@@ -1166,15 +1154,6 @@ button:not(:disabled, [aria-disabled="true"]),
   }
 }
 
-.circular-timer-label {
-  font-size: max(14px, calc(var(--timer-size, 88px) * 0.34));
-}
-@supports (width: 1cqw) {
-  .circular-timer-label {
-    font-size: max(14px, 34cqw);
-  }
-}
-
 /* On the stage the smallest figure of a formula is as large as a label, however small
    the text around it is. rich-text-katex.ts says how far KaTeX scales it down. */
 [data-audience="presenter"] .katex,
@@ -1208,7 +1187,6 @@ button:not(:disabled, [aria-disabled="true"]),
   }
 
   .min-h-dvh,
-  .min-h-svh,
   body {
     min-height: var(--app-height, 100vh);
   }

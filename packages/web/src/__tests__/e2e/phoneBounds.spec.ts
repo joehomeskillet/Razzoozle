@@ -724,7 +724,7 @@ test.describe("choice", () => {
       const columns = async () => (await boxes(page, ".phone-board-below button")).map(box => Math.round(box.left))
       /** How far each mark lies over the letters of its answer. */
       const overlaps = () => tiles.evaluateAll(buttons => buttons.flatMap(button => {
-        const mark = button.querySelector(":scope > svg")?.getBoundingClientRect()
+        const mark = button.querySelector(":scope > :is(svg, [data-box])")?.getBoundingClientRect()
         if (!mark) return []
         const range = document.createRange()
         range.selectNodeContents(button.children[1])
@@ -734,12 +734,13 @@ test.describe("choice", () => {
 
       await open(page, "marks")
       const before = await columns()
-      expect(await overlaps()).toEqual([0, 0])
+      // Every tile has a box, ticked or not.
+      expect(await overlaps()).toEqual([0, 0, 0, 0])
       await tiles.nth(1).tap()
       await tiles.nth(0).tap()
       await expect(tiles.nth(1)).toHaveAttribute("aria-pressed", "true")
       expect(await columns()).toEqual(before)
-      expect(await overlaps()).toEqual([0, 0])
+      expect(await overlaps()).toEqual([0, 0, 0, 0])
 
       await open(page, "solo")
       const unanswered = await columns()
@@ -1046,7 +1047,7 @@ test.describe("reading", () => {
       await page.evaluate(() => document.fonts.ready)
       const box = async (selector: string) => (await board.locator(selector).boundingBox())!
       const [fields, question, clock, image] = [
-        await box(".phone-board-fields"), await box("h1"), await box("[role=timer]"), await box("img"),
+        await box(".phone-board-fields"), await box("h1"), (await page.getByTestId("time-bar-track").boundingBox())!, await box("img"),
       ]
       close(image.width, width, "picture width")
       expect(image.height).toBeGreaterThanOrEqual(height * 0.22 - 1)
@@ -1087,11 +1088,11 @@ test.describe("sideways", () => {
       await open(page, fixture, name)
       expect(await rowsInView(page)).toBeGreaterThanOrEqual(2)
       const [image, question, clock, above] = [
-        await box(page, "img"), await box(page, "h1"), await box(page, "[role=timer]"), await box(page, ".phone-board-above"),
+        await box(page, "img"), await box(page, "h1"), (await page.getByTestId("time-bar-track").boundingBox())!, await box(page, ".phone-board-above"),
       ]
       expect(image.x).toBeGreaterThanOrEqual(question.x + question.width)
-      expect(clock.x).toBeGreaterThanOrEqual(image.x + image.width)
-      close(clock.x + clock.width, width - 20, "clock in its corner")
+      expect(clock.y + clock.height).toBeLessThanOrEqual(above.y + 1)
+      close(clock.x + clock.width, width - 20, "bar reaches the right margin")
       // As high as the upper field.
       close(image.y, above.y + 16, "top of the picture")
       close(image.y + image.height, above.y + above.height, "picture stands on the edge")
@@ -1111,13 +1112,13 @@ test.describe("sideways", () => {
         return Math.round(bar.y + bar.height)
       }).toBe(visible)
       const [image, question, clock, field] = [
-        await box(page, "img"), await box(page, "h1"), await box(page, "[role=timer]"), await box(page, "label"),
+        await box(page, "img"), await box(page, "h1"), (await page.getByTestId("time-bar-track").boundingBox())!, await box(page, "[data-field]"),
       ]
       expect(image.x).toBeGreaterThanOrEqual(question.x + question.width)
-      expect(clock.x).toBeGreaterThanOrEqual(image.x + image.width)
+      expect(clock.y + clock.height).toBeLessThanOrEqual(question.y + 1)
       expect(Math.max(image.y + image.height, clock.y + clock.height)).toBeLessThanOrEqual(field.y)
       expect(image.height).toBeGreaterThanOrEqual(48)
-      close(field.width, 844, "field")
+      close(field.width, 804, "field")
     }
   })
 
@@ -1151,7 +1152,8 @@ test.describe("steps", () => {
     expect(await list.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(10)
     const last = list.getByRole("button").last()
     await last.scrollIntoViewIfNeeded()
-    await expect(last).toBeInViewport({ ratio: 1 })
+    // The end of the list can lie between two pixels.
+    await expect(last).toBeInViewport({ ratio: 0.98 })
     expect(await list.evaluate(el => el.scrollTop)).toBeGreaterThan(10)
 
     await last.tap()
@@ -1184,6 +1186,95 @@ test.describe("steps", () => {
     await page.clock.runFor(230)
     await tap()
     await expect(page.getByText("Paar 4 von 4")).toBeVisible()
+  })
+
+  /** The colours on the screen, against the tokens they should be. */
+  const seen = (page: Page, selector: string) => page.locator(`[data-phone-board] ${selector}`).evaluateAll(elements => {
+    const probe = document.body.appendChild(document.createElement("i"))
+    const names = ["--answer-1", "--answer-2", "--answer-3", "--answer-4", "--surface", "--surface-3"].map(name => {
+      probe.style.background = `var(${name})`
+      return [getComputedStyle(probe).backgroundColor, name.slice(2)]
+    })
+    probe.remove()
+    return elements.map(element => Object.fromEntries(names)[getComputedStyle(element).backgroundColor])
+  })
+  const tiles = ".phone-board-below button"
+
+  test("what_can_be_tapped_is_coloured_and_never_white", async ({ page }) => {
+    const four = ["answer-1", "answer-2", "answer-3", "answer-4"]
+    for (const [name, colours] of [
+      ["matchFirst", four],
+      ["matchTwelve", [...four, ...four, ...four]],
+      ["matchReview", four],
+      ["blankFirst", four.slice(0, 2)],
+      ["wordClassReview", [...four, "answer-1"]],
+      ["orderEmpty", [...four, "answer-1"]],
+      ["order", [...four, "answer-1"]],
+      ["sentenceEmpty", [...four, "answer-1"]],
+      ["sentenceFull", Array(5).fill("surface-3")],
+      // Only what was right keeps its colour.
+      ["matchMarks", ["answer-1", "surface", "answer-3", "surface"]],
+      ["orderMarks", ["answer-1", "surface", "answer-3", "surface", "surface"]],
+      ["sentenceMarks", Array(5).fill("surface-3")],
+    ] as const) {
+      await open(page, name)
+      const shown = await seen(page, tiles)
+      // Used in another step.
+      if (name === "matchTwelve") shown.splice(shown.indexOf("surface-3"), 1, colours[shown.indexOf("surface-3")])
+      expect(shown, name).toEqual(colours)
+      await expect(page.locator("[data-hint]"), name).toHaveCount(name.endsWith("Marks") ? 0 : 1)
+    }
+  })
+
+  test("places_and_rows_stand_out_from_their_ground", async ({ page }) => {
+    for (const [name, selector] of [
+      ["matchFirst", "[data-place]"], ["wordClassFirst", "[data-place]"], ["sentenceEmpty", "[data-place]"],
+      ["blankFirst", "[data-gap]"], ["orderEmpty", "[data-place]"],
+    ]) {
+      await open(page, name)
+      const frames = await page.locator(`[data-phone-board] ${selector}`).evaluateAll(places => places.map(place => {
+        const css = getComputedStyle(place)
+        const grounds = []
+        for (let box: Element | null = place.parentElement; box; box = box.parentElement) grounds.push(getComputedStyle(box).backgroundColor)
+        const [border, ground] = [css.borderTopColor, grounds.find(color => color !== "rgba(0, 0, 0, 0)")!]
+          .map(color => color.match(/[\d.]+/g)!.map(Number))
+        return { style: css.borderTopStyle, border, ground, wide: place.getBoundingClientRect().width }
+      }))
+      expect(frames.length, name).toBeGreaterThan(0)
+      for (const { style, wide, border, ground } of frames) {
+        expect(style, name).toBe("dashed")
+        expect(wide, name).toBeGreaterThanOrEqual(44)
+        const [light, dark] = [border, ground].map(([r, g, b]) => ({ r, g, b }))
+        expect(contrastOf(light, dark), name).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
+
+  test("four_tiles_stay_in_view_below_term_place_and_sentence", async ({ page }) => {
+    for (const name of ["matchFirst", "match", "matchPicture", "blank", "wordClassFirst", "wordClass"]) {
+      await open(page, name)
+      const end = (await page.locator("[data-phone-bar]").boundingBox())!.y
+      const boxes = await page.locator(tiles).evaluateAll(all => all.map(tile => tile.getBoundingClientRect().bottom))
+      expect(boxes, name).toHaveLength(4)
+      expect(Math.max(...boxes), name).toBeLessThanOrEqual(end + 1)
+    }
+  })
+
+  test("the_reason_stands_beside_a_waiting_button", async ({ page }) => {
+    for (const [name, reason] of [["order", "Noch 3 Zeilen"], ["sentence", "Noch 2 Wörter"]]) {
+      await open(page, name)
+      const submit = page.getByRole("button", { name: "Abgeben" })
+      await expect(submit).toBeDisabled()
+      const [text, button] = [(await page.getByText(reason).boundingBox())!, (await submit.boundingBox())!]
+      expect(text.x + text.width).toBeLessThanOrEqual(button.x)
+      expect(text.y).toBeGreaterThanOrEqual((await page.locator("[data-phone-bar]").boundingBox())!.y)
+      const before = (await page.locator(tiles).first().boundingBox())!
+      // The bar keeps its height when nothing is missing any more, so no tile moves.
+      const left = page.locator(name === "order" ? `${tiles}[aria-pressed=false]` : `${tiles}:not([aria-disabled=true])`)
+      while (await left.count()) await left.first().tap()
+      await expect(submit).toBeEnabled()
+      if (name === "order") expect((await page.locator(tiles).first().boundingBox())!).toEqual(before)
+    }
   })
 
   test("steps_show_five_rows_without_rolling", async ({ page }) => {

@@ -117,7 +117,6 @@
     "scale": "Skala für Lernende"
   },
   "multipleSelect": {
-    "submitButton": "Antworten abschicken",
     "selectHint": "Mehrere Antworten wählbar"
   },
   "typeAnswer": {
@@ -191,7 +190,6 @@
       "Konjunktion": "Konjunktion"
     },
     "selectLabel": "Wortart wählen",
-    "tapHint": "Tippe jedes Wort, um seine Wortart zu wählen",
     "disableTokenLabel": "Auslassen",
     "enableTokenLabel": "Wieder abfragen",
     "allTokensDisabledError": "Mindestens ein Wort muss aktiv sein",

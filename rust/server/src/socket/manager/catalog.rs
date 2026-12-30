@@ -47,7 +47,7 @@ fn ticket_is_stale(filter: &CatalogFilter, ticket: Option<u64>) -> bool {
     }
 }
 
-fn validate_tags(tags: &serde_json::Value) -> Result<(), &'static str> {
+pub(crate) fn validate_tags(tags: &serde_json::Value) -> Result<(), &'static str> {
     match tags {
         serde_json::Value::Array(arr) => {
             if arr.len() > 20 {

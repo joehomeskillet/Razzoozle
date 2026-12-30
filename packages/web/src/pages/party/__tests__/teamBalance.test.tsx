@@ -66,7 +66,7 @@ afterEach(async () => {
   usePlayerStore.getState().reset()
 })
 
-it("announces a rebalanced team in the waiting-room live region", () => {
+it("announces a rebalanced team in the waiting-room live region", async () => {
   setupDom()
   vi.stubGlobal("localStorage", {
     getItem: () => null,
@@ -98,4 +98,7 @@ it("announces a rebalanced team in the waiting-room live region", () => {
   })
   expect(liveRegion()).toContain("You are on Team Eagle")
   expect(liveRegion()).not.toContain("You are on Team Fox")
+
+  // Let the board finish measuring before cleanup removes the DOM shim.
+  await act(async () => { await document.fonts.ready })
 })

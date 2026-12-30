@@ -52,6 +52,8 @@ for (const { audience, viewport } of VIEWS) {
       await expect(answers).toHaveCount(4)
       await expect(answers.locator(".katex")).toHaveCount(4)
       await page.evaluate(() => document.fonts.ready)
+      const track = (await page.getByTestId("time-bar-track").boundingBox())!
+      expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(track.y + track.height)
       const dir = process.env.STAGE_SHOTS_DIR
       if (dir) await page.screenshot({ path: join(dir, `formel-${name}-${audience}-${viewport.width}x${viewport.height}.png`) })
 
@@ -61,10 +63,10 @@ for (const { audience, viewport } of VIEWS) {
         for (const { text, size } of found) expect.soft(size, `«${text}» in ${await part.textContent()}`).toBeGreaterThanOrEqual(px(26) - 0.1)
         // The formula grows, the words around it keep the size of the tile.
         if (part !== heading) expect.soft(Math.abs(plain - px(tiles))).toBeLessThanOrEqual(1)
-        // Every figure lies inside its tile or above the row with the clock.
+        // Every figure lies inside its tile or in the question area below the bar.
         const frame = (await part.boundingBox())!
-        const top = part === heading ? 0 : frame.y
-        const bottom = part === heading ? (await page.getByRole("timer").boundingBox())!.y : frame.y + frame.height
+        const top = part === heading ? track.y + track.height : frame.y
+        const bottom = part === heading ? (await answers.first().boundingBox())!.y : frame.y + frame.height
         for (const { text, box } of found) {
           expect.soft(box.x, text).toBeGreaterThanOrEqual(frame.x)
           expect.soft(box.x + box.width, text).toBeLessThanOrEqual(frame.x + frame.width)

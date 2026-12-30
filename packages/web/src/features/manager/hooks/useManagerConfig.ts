@@ -8,10 +8,13 @@ import { useCallback, useEffect } from "react"
 const CONFIG_REQUEST_TIMEOUT_MS = 5_000
 const REFRESH_ON_ENTER_TABS = new Set(["play", "quiz", "results"])
 
-// Both lists can arrive out of order. Moderation only transitions from pending.
+// Both lists can arrive out of order. Cached responses may omit the version.
 export function mergeSubmissions<T extends Submission | SubmissionMeta>(current: T[], incoming: T[]): T[] {
-  const decided = new Map(current.filter((s) => s.status !== "pending").map((s) => [s.id, s]))
-  return incoming.map((s) => s.status === "pending" ? decided.get(s.id) ?? s : s)
+  const previous = new Map(current.map((s) => [s.id, s]))
+  return incoming.map((s) => {
+    const old = previous.get(s.id)
+    return old && (old.version ?? 0) > (s.version ?? 0) ? old : s
+  })
 }
 
 export function useManagerConfig(activeTab?: string) {
@@ -38,8 +41,8 @@ export function useManagerConfig(activeTab?: string) {
       if (!current) return
       receiveConfig({
         ...current,
-        submissions: submissions.map(({ id, submittedBy, submittedAt, status, question }) => ({
-          id, submittedBy, submittedAt, status, question: question.question,
+        submissions: submissions.map(({ id, submittedBy, submittedAt, status, version, question }) => ({
+          id, submittedBy, submittedAt, status, version: version ?? 0, question: question.question,
         })),
       })
     }, [receiveConfig]),

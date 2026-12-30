@@ -166,7 +166,7 @@ describe("FlowerBattleDisplay", () => {
   it("threads phaseDurationMs into the presenter HUD countdown timer", () => {
     const html = renderToStaticMarkup(<FlowerBattleDisplay data={flowerBattleEnvelope()} />)
 
-    expect(html).toContain(">20<")
+    expect(html).toContain(">20 s<")
   })
 
   it("hides the presenter countdown during flower-battle start/greeting phases", () => {
@@ -272,7 +272,7 @@ describe("FlowerBattleDisplay", () => {
       />,
     )
 
-    expect(html).toContain(">1<")
+    expect(html).toContain(">1 s<")
     expect(html).toContain(">0/3<")
   })
 
@@ -308,7 +308,7 @@ describe("FlowerBattleDisplay", () => {
     expect(html).toContain('data-testid="flower-battle-presenter-hud"')
   })
 
-  it("counts the questions only on the paired screen, the host has them in its toolbar", () => {
+  it("counts the questions in both timed stage headers", () => {
     const shown = (audience: "display" | "presenter", phase: ExperienceTransition["phase"] = "question") =>
       renderToStaticMarkup(
         <GameAudienceContext.Provider value={audience}>
@@ -318,7 +318,7 @@ describe("FlowerBattleDisplay", () => {
     // Three questions are answered, so the fourth runs. Its resolution is counted by the server.
     expect(shown("display")).toContain(">4 phaseIndicator.of 10<")
     expect(shown("display", "resolution")).toContain(">3 phaseIndicator.of 10<")
-    expect(shown("presenter")).not.toContain("hud-phase-indicator")
+    expect(shown("presenter")).toContain(">4 phaseIndicator.of 10<")
   })
 
   it("retains deterministic FlowerGardenScene static fallback contract via host", () => {

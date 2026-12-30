@@ -8,6 +8,7 @@ import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import deManager from "../../locales/de/manager.json" with { type: "json" }
 import deQuizz from "../../locales/de/quizz.json" with { type: "json" }
+import { app } from "./fixtures/app"
 
 export { deManager, deQuizz }
 
@@ -253,14 +254,14 @@ const buildFixtureBundle = async () => {
             import QuestionEditor from "@razzoozle/web/features/quizz/components/QuestionEditor"
             import QuizzEditorShell from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-            import SliderInput from "@razzoozle/web/features/game/components/answers/SliderInput"
+            import { SliderBoard } from "@razzoozle/web/features/game/phone/answers/SliderBoard"
             import { QuizzEditorProvider, useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
             import SubmitPage from "@razzoozle/web/features/submission/SubmitPage/SubmitPage"
             import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
             import { MicroLessonViewer } from "@razzoozle/web/features/game/components/answers/MicroLessonViewer"
             import { SlotDropdownBoard } from "@razzoozle/web/features/game/components/answers/SlotDropdownBoard"
             import ResultModal from "@razzoozle/web/features/manager/components/ResultModal"
-            import { QuestionPreview } from "@razzoozle/web/features/manager/components/configurations/submissions/QuestionPreview"
+            import { SubmissionQuestionView } from "@razzoozle/web/features/manager/components/configurations/submissions/SubmissionQuestionView"
             import { MediaDialog } from "@razzoozle/web/features/quizz/components/MediaDialog"
             import CatalogPickerModal from "@razzoozle/web/features/quizz/components/CatalogPickerModal"
             import { CatalogQuestionModal } from "@razzoozle/web/features/manager/components/configurations/catalog/CatalogQuestionModal"
@@ -344,17 +345,17 @@ const buildFixtureBundle = async () => {
               await document.fonts.ready
             }
 
-            function PlayerSlider({ min, max, step }) {
-              const [value, onChange] = useState(min)
-              return createElement(SliderInput, { min, max, step, value, onChange, onSubmit() {} })
+            function PlayerSlider(question) {
+              const [value, onChange] = useState(null)
+              return createElement(SliderBoard, { question, value, onChange, onSubmit() {}, prefix: "" })
             }
             window.renderPlayerSlider = (slider) => mount(createElement(PlayerSlider, slider))
 
             window.renderMathLesson = (slides) => mount(createElement(MicroLessonViewer, { slides }))
             window.renderMathSlot = (props) => mount(createElement(SlotDropdownBoard, {
-              ...props, i18nPrefix: "matching", value: [], onChange() {}, onSubmit() {},
+              ...props, i18nPrefix: "matching",
             }))
-            window.renderSubmissionPreview = (question) => mount(createElement(QuestionPreview, { question }))
+            window.renderSubmissionPreview = (question) => mount(createElement(SubmissionQuestionView, { question }))
             function MathResultModal({ result }) {
               const [view, onViewChange] = useState("fragen")
               return createElement(ResultModal, { result, view, onViewChange, onClose() {}, onShare() {} })
@@ -464,6 +465,12 @@ export const openFixture = async (
         contentType: "text/html",
         body: '<!doctype html><html lang="de"><head><meta name="viewport" content="width=device-width"></head><body style="margin:0"><div id="root"></div></body></html>',
       })
+    }
+    if (render === "renderSubmissionPreview" && app.html) {
+      const path = new URL(url).pathname
+      if (path === "/party/editor") return route.fulfill({ contentType: "text/html", body: app.html })
+      if (path === "/app.js") return route.fulfill({ contentType: "text/javascript", body: app.js })
+      if (path === "/app.css") return route.fulfill({ contentType: "text/css", body: app.css })
     }
     if (url === audio.url) {
       return route.fulfill({ contentType: "audio/wav", body: silence() })

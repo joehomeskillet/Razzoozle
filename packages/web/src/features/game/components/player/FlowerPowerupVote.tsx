@@ -2,7 +2,7 @@ import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS, TEAMS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
-import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
+import { TimeBar } from "../display/TimeBar"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { VoteBoard } from "@razzoozle/web/features/game/phone/states/VoteBoard"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
@@ -113,12 +113,9 @@ export function FlowerPowerupVoteCards({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <h2 id={TITLE_ID} className="text-lg font-bold text-ink">
-          {t("game:flowerBattle.powerupVote.title")}
-        </h2>
-        <CircularTimer seconds={cooldownSec} total={totalSec || 1} size={48} />
-      </div>
+      <TimeBar seconds={cooldownSec} total={totalSec || 1} label={
+        <h2 id={TITLE_ID} className="text-lg font-bold text-ink">{t("game:flowerBattle.powerupVote.title")}</h2>
+      } />
 
       <p id={DESCRIPTION_ID} className="mt-1 text-sm text-ink-subtle">
         {t("game:flowerBattle.powerupVote.description")}
@@ -334,7 +331,7 @@ export function FlowerPowerupVote({ mode, offer, board = false }: FlowerPowerupV
   // A closed dialog keeps the focus while it fades out: no vote after Escape.
   const cardsDisabled = !isOpen || pending || isOver
 
-  // New offer opened: reset the vote UI and re-anchor the countdown ring.
+  // New offer opened: reset the vote UI and re-anchor the time bar.
   useEffect(() => {
     if (!offer) return
 
@@ -348,7 +345,7 @@ export function FlowerPowerupVote({ mode, offer, board = false }: FlowerPowerupV
     )
     setCooldownSec(initial)
     setTotalSec(initial)
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new offer.id re-anchors; a clock resync mid-vote must not reset the ring.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new offer.id re-anchors; a clock resync mid-vote must not reset the bar.
   }, [offer?.id])
 
   // Server-authoritative countdown to expiresAt (Answers.tsx-Muster), capped at
@@ -483,8 +480,12 @@ export function FlowerPowerupVote({ mode, offer, board = false }: FlowerPowerupV
         title={t(`${phoneCopy}.title`)}
         band={TEAMS.find(team => team === flowerBattlePlayerStatus?.teamId)}
         testId="flb-powerup-vote"
-        seconds={cooldownSec}
-        total={Math.min(totalSec, (POWERUP_VOTE_WINDOW_MS - RESULT_DWELL_MS) / 1000)}
+        clock={{
+          seconds: cooldownSec,
+          total: Math.min(totalSec, (POWERUP_VOTE_WINDOW_MS - RESULT_DWELL_MS) / 1000),
+          endsAt: deadline.current ? Date.now() + deadline.current.end - monoNow() : undefined,
+          paused,
+        }}
         options={options.map(id => ({
           id,
           name: t(`${phoneCopy}.names.${id}`),

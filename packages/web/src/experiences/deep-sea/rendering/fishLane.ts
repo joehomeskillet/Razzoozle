@@ -20,8 +20,11 @@ export const LANE_BAND_MAX = 0.86
  * timer, for half a fish and its sway.
  */
 export const LANE_CLEARANCE = 22
-/** Timer and counters at the bottom, in CSS px at a 16px root font. */
+/** Time bar and counter at the bottom, in CSS px at a 16px root font. The place stays free without them. */
 export const BOTTOM_HUD = 80
+/** On a narrow screen the counter stands above the bar. */
+export const BOTTOM_HUD_NARROW = 122
+export const NARROW_WIDTH = 640
 /** Between two columns of the starting line, in logical px. */
 export const START_COLUMN_WIDTH = 240
 

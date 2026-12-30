@@ -13,11 +13,6 @@
     "defaultName": "Question",
     "of": "of"
   },
-  "countdown": {
-    "secondsLabel": "seconds",
-    "ariaLabel_one": "{{count}} second remaining",
-    "ariaLabel_other": "{{count}} seconds remaining"
-  },
   "statusBanner": {
     "type": {
       "info": "Info",

@@ -56,7 +56,6 @@
     "import": "Importar",
     "invalidJson": "Archivo JSON inválido o incompleto",
     "none": "Aún no se ha creado ningún quiz",
-    "notFound": "No se encontró ningún quiz",
     "pleaseCreate": "Por favor crea un quiz primero",
     "pleaseSelect": "Por favor selecciona un quiz",
     "startGame": "Iniciar juego",
@@ -322,38 +321,49 @@
     "leaveDescription": "Los cambios del diseño no están guardados y se perderán si sales."
   },
   "submissions": {
+    "editor": {
+      "title": "Editar propuesta",
+      "by": "Propuesta de {{name}}",
+      "gameName": "Nombre en el juego",
+      "gameNameHint": "Todo el mundo puede ver este nombre en el juego. Deja el campo vacío para incorporar la pregunta sin nombre.",
+      "noCategory": "Sin categoría",
+      "target": "Incorporar a…",
+      "approve": "Incorporar pregunta",
+      "approving": "Incorporando la pregunta…",
+      "catalog": "Catálogo",
+      "newQuiz": "Nuevo quiz…",
+      "quizTitle": "Título del quiz",
+      "select": "Seleccionar",
+      "search": "Buscar quizzes…",
+      "recent": "Selecciones recientes",
+      "allQuizzes": "Todos los quizzes",
+      "noQuizzes": "No hay quizzes que coincidan",
+      "viewLatest": "Ver la nueva versión",
+      "saveMine": "Guardar mi versión",
+      "loadingLatest": "Cargando la nueva versión…",
+      "deleted": "Se ha eliminado esta propuesta."
+    },
     "emptyHeadline": "No hay sugerencias",
-    "approve": "Aprobar",
     "reject": "Rechazar",
     "edit": "Editar",
-    "preview": "Vista previa",
-    "hidePreview": "Ocultar vista previa",
-    "selectQuizz": "Seleccionar quiz",
-    "submitLinkHint": "Enlace público de envío",
     "copyLink": "Copiar enlace",
-    "confirmReject": "¿Seguro que quieres rechazar esta sugerencia?",
-    "submittedBy": "Enviada por {{name}}",
-    "submittedAt": "el {{date}}",
     "cooldownSuffix": "s",
     "previewLabels": {
       "cooldown": "Pausa",
       "loading": "Cargando vista previa…"
     },
     "statusFilter": {
-      "approved": "Aprobado",
+      "approved": "Aceptadas",
       "rejected": "Rechazado",
       "pending": "Pendiente",
       "label": "Filtrar por estado"
     },
     "statusEmpty": {
-      "headline": "No hay sugerencias en esta vista",
-      "hint": "Elige otro estado para ver más sugerencias."
+      "headline": "No hay sugerencias en esta vista"
     },
     "rejectReason": {
-      "label": "Motivo (opcional)",
-      "placeholder": "¿Por qué se rechaza esta pregunta?"
+      "label": "Motivo"
     },
-    "rejectedBecause": "Rechazada: {{reason}}",
     "category": {
       "label": "Categoría",
       "general": "General",
@@ -366,9 +376,41 @@
       "other": "Otros"
     },
     "submitLinkUnavailable": "Tu enlace personal de envío no está disponible.",
-    "approved": "Propuesta aprobada",
-    "rejected": "Propuesta rechazada",
-    "edited": "Propuesta guardada"
+    "edited": "Propuesta guardada",
+    "reasons": {
+      "duplicate": "Ya existe",
+      "unclear": "Enunciado poco claro",
+      "wrongSolution": "La solución no es correcta",
+      "doesNotFit": "No encaja",
+      "other": "Otro motivo…",
+      "none": "Rechazar sin motivo"
+    },
+    "submitLink": "Enlace para enviar propuestas",
+    "selectRow": "Seleccionar propuesta: {{question}}",
+    "rejectMenu": "Rechazar…",
+    "approveCount": "Aceptar {{count}}",
+    "rejectCount": "Rechazar {{count}}…",
+    "rejectTitle": "Rechazar propuesta",
+    "rejectPrivate": "Solo tú puedes ver el motivo.",
+    "undo": "Deshacer",
+    "reopen": "Volver a abrir",
+    "delete": "Eliminar…",
+    "deleteTitle_one": "¿Eliminar la propuesta?",
+    "deleteTitle_other": "¿Eliminar {{count}} propuestas?",
+    "reopenChanged": "No se puede quitar la pregunta de su destino.",
+    "reopenOnly": "¿Volver a abrir solo la propuesta?",
+    "reopenLegacy": "La pregunta se queda donde está.",
+    "targetNotRecorded": "Destino sin registrar",
+    "targetDeleted": "Destino eliminado",
+    "decisionFailed": "«{{question}}»: {{error}}",
+    "approved_one": "Propuesta aceptada",
+    "approved_other": "{{count}} propuestas aceptadas",
+    "rejected_one": "Propuesta rechazada",
+    "rejected_other": "{{count}} propuestas rechazadas",
+    "deleted_one": "Propuesta eliminada",
+    "deleted_other": "{{count}} propuestas eliminadas",
+    "reopened_one": "Propuesta reabierta",
+    "reopened_other": "{{count}} propuestas reabiertas"
   },
   "media": {
     "title": "Biblioteca de medios",
@@ -436,7 +478,6 @@
     "empty": "Guarda aquí buenas preguntas e insértalas en cualquier quiz.",
     "emptyHeadline": "El catálogo está vacío",
     "addManual": "Crear pregunta nueva",
-    "saveToCatalog": "Guardar en el catálogo",
     "saved": "Pregunta guardada en el catálogo",
     "delete": "Quitar del catálogo",
     "deleteConfirm": "¿Quitar la pregunta «{{name}}» del catálogo?",
@@ -457,8 +498,6 @@
       "editor": "Editor",
       "ai": "IA"
     },
-    "approveToCatalog": "Al catálogo en lugar del quiz",
-    "approveToCatalogHint": "Coloca la pregunta aprobada en el catálogo en vez de directamente en un quiz.",
     "scope": {
       "own": "Propias",
       "global": "Para todos los docentes",
@@ -734,7 +773,6 @@
     "playerCount_one": "{{count}} alumno"
   },
   "auto": {
-    "nextIn": "Siguiente en {{seconds}}s",
     "countdownLabel": "Cuenta atrás automática"
   },
   "classes": {
@@ -1368,7 +1406,7 @@
     "tooManyPixels": "La imagen es demasiado grande. Elige una imagen con un máximo de 4096 píxeles por lado.",
     "unreadable": "El archivo no es un PNG, JPG o WebP legible. Elige otra imagen.",
     "color": "Color principal",
-    "colorHint": "Colorea los botones principales y marca la selección y el foco del teclado. El paisaje, las respuestas y el anillo de tiempo conservan sus colores.",
+    "colorHint": "Colorea los botones principales y la barra de tiempo y marca la selección y el foco del teclado. El paisaje y las respuestas conservan sus colores.",
     "tones": {
       "night": "Azul noche",
       "lake": "Agua profunda",

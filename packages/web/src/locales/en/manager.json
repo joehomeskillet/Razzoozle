@@ -54,7 +54,6 @@
     "exported": "Quiz exported as JSON",
     "import": "Import",
     "none": "No quiz created yet",
-    "notFound": "No quiz found",
     "pleaseCreate": "Please create a quiz first",
     "pleaseSelect": "Please select a quiz",
     "startGame": "Start game",
@@ -333,7 +332,6 @@
     "empty": "Save good questions here and insert them into any quiz.",
     "emptyHeadline": "Catalog is empty",
     "addManual": "Create new question",
-    "saveToCatalog": "Save to catalog",
     "saved": "Question saved to catalog",
     "delete": "Remove from catalog",
     "deleteConfirm": "Remove the question “{{name}}” from the catalog?",
@@ -354,8 +352,6 @@
       "editor": "Editor",
       "ai": "AI"
     },
-    "approveToCatalog": "To catalog instead of quiz",
-    "approveToCatalogHint": "Put the approved question into the catalog rather than directly into a quiz.",
     "scope": {
       "own": "Own",
       "global": "For all teachers",
@@ -523,18 +519,32 @@
     "leaveDescription": "Your design changes are not saved and will be lost if you leave."
   },
   "submissions": {
+    "editor": {
+      "title": "Edit proposal",
+      "by": "Proposal by {{name}}",
+      "gameName": "Name in the game",
+      "gameNameHint": "Everyone in the game can see this name. Leave it blank to add the question without a name.",
+      "noCategory": "No category",
+      "target": "Add to…",
+      "approve": "Add question",
+      "approving": "Adding question…",
+      "catalog": "Catalog",
+      "newQuiz": "New quiz…",
+      "quizTitle": "Quiz title",
+      "select": "Select",
+      "search": "Search quizzes…",
+      "recent": "Recent choices",
+      "allQuizzes": "All quizzes",
+      "noQuizzes": "No matching quizzes",
+      "viewLatest": "View latest version",
+      "saveMine": "Save my version",
+      "loadingLatest": "Loading latest version…",
+      "deleted": "This proposal was deleted."
+    },
     "emptyHeadline": "No suggestions",
-    "approve": "Approve",
     "reject": "Reject",
     "edit": "Edit",
-    "preview": "Preview",
-    "hidePreview": "Hide preview",
-    "selectQuizz": "Select quiz",
-    "submitLinkHint": "Public submission link",
     "copyLink": "Copy link",
-    "confirmReject": "Really reject this suggestion?",
-    "submittedBy": "Submitted by {{name}}",
-    "submittedAt": "on {{date}}",
     "cooldownSuffix": "s",
     "previewLabels": {
       "cooldown": "Cooldown",
@@ -547,14 +557,11 @@
       "label": "Filter by status"
     },
     "statusEmpty": {
-      "headline": "No suggestions in this view",
-      "hint": "Choose a different status to see more suggestions."
+      "headline": "No suggestions in this view"
     },
     "rejectReason": {
-      "label": "Reason (optional)",
-      "placeholder": "Why is this question being rejected?"
+      "label": "Reason"
     },
-    "rejectedBecause": "Rejected: {{reason}}",
     "category": {
       "label": "Category",
       "general": "General",
@@ -567,9 +574,41 @@
       "other": "Other"
     },
     "submitLinkUnavailable": "Your personal submission link is unavailable.",
-    "approved": "Submission approved",
-    "rejected": "Submission rejected",
-    "edited": "Submission saved"
+    "edited": "Submission saved",
+    "reasons": {
+      "duplicate": "Already exists",
+      "unclear": "Unclear wording",
+      "wrongSolution": "Incorrect answer",
+      "doesNotFit": "Doesn’t fit",
+      "other": "Other reason…",
+      "none": "Reject without a reason"
+    },
+    "submitLink": "Submission link",
+    "selectRow": "Select proposal: {{question}}",
+    "rejectMenu": "Reject…",
+    "approveCount": "Approve {{count}}",
+    "rejectCount": "Reject {{count}}…",
+    "rejectTitle": "Reject proposal",
+    "rejectPrivate": "Only you can see the reason.",
+    "undo": "Undo",
+    "reopen": "Reopen",
+    "delete": "Delete…",
+    "deleteTitle_one": "Delete proposal?",
+    "deleteTitle_other": "Delete {{count}} proposals?",
+    "reopenChanged": "The question can’t be removed from the destination.",
+    "reopenOnly": "Reopen the proposal only?",
+    "reopenLegacy": "The question stays where it is.",
+    "targetNotRecorded": "Destination not recorded",
+    "targetDeleted": "Destination deleted",
+    "decisionFailed": "“{{question}}”: {{error}}",
+    "approved_one": "Proposal approved",
+    "approved_other": "{{count}} proposals approved",
+    "rejected_one": "Proposal rejected",
+    "rejected_other": "{{count}} proposals rejected",
+    "deleted_one": "Proposal deleted",
+    "deleted_other": "{{count}} proposals deleted",
+    "reopened_one": "Proposal reopened",
+    "reopened_other": "{{count}} proposals reopened"
   },
   "selectQuizz": {
     "copySoloLink": "Copy practice link",
@@ -731,7 +770,6 @@
     "playerCount_one": "{{count}} student"
   },
   "auto": {
-    "nextIn": "Next in {{seconds}}s",
     "countdownLabel": "Auto-advance countdown"
   },
   "profile": {
@@ -1364,7 +1402,7 @@
     "tooManyPixels": "The image is too large. Choose an image with at most 4096 pixels per side.",
     "unreadable": "The file is not a readable PNG, JPG or WebP. Choose another image.",
     "color": "Main colour",
-    "colorHint": "Colours the main buttons and marks selection and keyboard focus. Landscape, answers and timer ring keep their colours.",
+    "colorHint": "Colours the main buttons and time bar and marks selection and keyboard focus. Landscape and answers keep their colours.",
     "tones": {
       "night": "Night blue",
       "lake": "Deep water",

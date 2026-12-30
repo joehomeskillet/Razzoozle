@@ -4,7 +4,8 @@ import {
   flushAct,
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
-import { cleanup, click, find, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
+import { cleanup, click, find, fire, perform, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { createElement, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -20,7 +21,8 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => ({
+  ...(await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).socketContextMock,
   useSocket: () => ({ socket: { connected: true, emit: emitMock, timeout: () => ({ emit: ackEmit }) } }),
 }))
 
@@ -107,6 +109,36 @@ describe("PyramidConfidenceSelector (WP conf-1)", () => {
       cleanup()
       elements.mockRestore()
       vi.useRealTimers()
+    }
+  })
+
+  it("uses the received deadline and follows a ten-second extension with a synced clock", () => {
+    setupDom()
+    const create = document.createElement.bind(document)
+    const elements = vi.spyOn(document, "createElement").mockImplementation(tag =>
+      Object.assign(create(tag), { contains: () => false }),
+    )
+    vi.useFakeTimers()
+    const receivedAt = Date.now()
+    const serverNow = 1_800_000_000_000
+    useLowLatencyStore.getState().setOffset(serverNow - performance.now() + 500, 1)
+    try {
+      vi.advanceTimersByTime(1500)
+      render(<PyramidConfidenceSelector board clockSource={{ receivedAt, data: {
+        question: "One?", time: 20, totalPlayer: 5, serverSeq: 1, serverNowMs: serverNow,
+        questionStartAtServerMs: serverNow - 12_000, answerDeadlineAtServerMs: serverNow + 8_000,
+      } }} />)
+      const seconds = () => find(p => p.role === "timer").children
+      expect(seconds()).toBe("7 s")
+      fire(EVENTS.GAME.COOLDOWN, 17)
+      expect(seconds()).toBe("17 s")
+      perform(() => vi.advanceTimersByTime(7_000))
+      expect(seconds()).toBe("10 s")
+    } finally {
+      cleanup()
+      elements.mockRestore()
+      vi.useRealTimers()
+      useLowLatencyStore.getState().reset()
     }
   })
 

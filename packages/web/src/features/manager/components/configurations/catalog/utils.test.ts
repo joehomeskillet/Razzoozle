@@ -8,6 +8,17 @@ it("keeps the first occurrence of each trimmed, case-sensitive tag", () => {
 })
 
 describe("prepareCatalogQuestion", () => {
+  it("returns_the_validation_path_for_the_actual_field", () => {
+    expect(prepareCatalogQuestion({
+      id: "abc",
+      question: "Question",
+      answers: ["A", "B"],
+      solutions: [0],
+      cooldown: 5,
+      time: 0,
+    })).toMatchObject({ path: ["time"] })
+  })
+
   it("drops a blank micro-lesson line and fields of other types", () => {
     const { question, error } = prepareCatalogQuestion({
       id: "abc",

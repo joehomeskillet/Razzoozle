@@ -1,5 +1,3 @@
-import { act } from "react"
-import { cleanup, find, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { describe, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import gameDe from "@razzoozle/web/locales/de/game.json"
@@ -31,7 +29,7 @@ describe("MicroLessonViewer Component (Issue #470 / SDD #470)", () => {
 
     expect(html).toContain("Einführung in Antigravity")
     expect(html).toContain("Antigravity ist das neue Agentic Platform System.")
-    expect(html).toContain("Abschnitt 1 von 2")
+    expect(html).not.toContain("<button")
   })
 
   it("formats each line while preserving numbered and bulleted prefixes", () => {
@@ -41,50 +39,6 @@ describe("MicroLessonViewer Component (Issue #470 / SDD #470)", () => {
     expect(html).toContain("<strong>sechs</strong>")
     expect(html).toContain("1. <strong>Eins</strong>")
     expect(html).toContain("- <strong>Zwei</strong>")
-  })
-
-  it("starts every new slide at its top and hands it the focus, so that it is read out", () => {
-    setupDom()
-    const focused: unknown[] = []
-    const scrolled = vi.fn()
-    const create = document.createElement.bind(document)
-    document.createElement = ((tag: string) =>
-      Object.assign(create(tag), {
-        focus(this: HTMLElement) { focused.push(this.getAttribute("data-testid")) },
-        scrollIntoView: scrolled,
-      })) as typeof document.createElement
-    try {
-      render(<MicroLessonViewer slides={sampleSlides} />)
-      expect(focused).toEqual([])
-      expect(scrolled).not.toHaveBeenCalled()
-
-      const press = (id: string) => act(() => find((p) => p["data-testid"] === id).onClick({ timeStamp: 1000 }))
-      press("microlesson-next")
-      expect(focused).toEqual(["microlesson-slide-slide-2"])
-      expect(find((p) => p["data-testid"] === "microlesson-slide-slide-2").tabIndex).toBe(-1)
-      expect(scrolled).toHaveBeenCalledOnce()
-      press("microlesson-prev")
-      expect(focused.at(-1)).toBe("microlesson-slide-slide-1")
-      expect(scrolled).toHaveBeenCalledTimes(2)
-    } finally {
-      cleanup()
-    }
-  })
-
-  it("renders slide counter and dots container", () => {
-    const html = renderToStaticMarkup(
-      <MicroLessonViewer slides={sampleSlides} />
-    )
-
-    expect(html).toContain('data-testid="microlesson-dots"')
-    expect(html).toContain('data-testid="microlesson-slide-slide-1"')
-  })
-
-  it.each([false, true])("sets disabled=%s on every slide button", (disabled) => {
-    const html = renderToStaticMarkup(<MicroLessonViewer slides={sampleSlides} disabled={disabled} />)
-    const dots = html.match(/<button[^>]*aria-label="Zu Abschnitt [12] wechseln"[^>]*>/g) ?? []
-    expect(dots).toHaveLength(sampleSlides.length)
-    for (const dot of dots) expect(dot.includes('disabled=""')).toBe(disabled)
   })
 
   it("drops the counter, dots and back button for a single slide", () => {
@@ -98,23 +52,13 @@ describe("MicroLessonViewer Component (Issue #470 / SDD #470)", () => {
     expect(html).not.toContain("Abschnitt 1 von 1")
   })
 
-  it("disables prev button on first slide", () => {
-    const html = renderToStaticMarkup(
-      <MicroLessonViewer slides={sampleSlides} />
-    )
-
-    expect(html).toContain('data-testid="microlesson-prev"')
-    expect(html).toContain("disabled")
-  })
-
   it("supports testIdPrefix prop for custom test isolation", () => {
     const html = renderToStaticMarkup(
       <MicroLessonViewer slides={sampleSlides} testIdPrefix="kiosk-" />
     )
 
     expect(html).toContain('data-testid="kiosk-microlesson-container"')
-    expect(html).toContain('data-testid="kiosk-microlesson-prev"')
-    expect(html).toContain('data-testid="kiosk-microlesson-next"')
+    expect(html).toContain('data-testid="kiosk-microlesson-slide-slide-1"')
   })
 
   it("renders image media element when type is image", () => {

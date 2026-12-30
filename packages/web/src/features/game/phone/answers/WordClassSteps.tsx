@@ -23,11 +23,13 @@ export function WordClassSteps({ question, value, locked, verdict, prefix, ...an
       onChange={picked => answer.onChange(perToken(picked))}
       onSubmit={picked => answer.onSubmit(perToken(picked))}
       labels={{ progress: (n, total) => t("game:phone.steps.word", { n, total }) }}
+      hint={() => t("game:phone.steps.wordClass")}
+      place
       locked={locked}
       verdict={verdict}
       edge={step => step !== undefined && (
         <>
-          <span className="phone-text mb-3 block">
+          <span className="phone-text mb-1 block">
             <RichText text={tokens.slice(0, asked[step]).join(" ")} />{" "}
             <span className="border-b-3 border-current font-extrabold"><RichText text={tokens[asked[step]]} /></span>{" "}
             <RichText text={tokens.slice(asked[step] + 1).join(" ")} />

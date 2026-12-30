@@ -13,11 +13,6 @@
     "defaultName": "问题",
     "of": "/"
   },
-  "countdown": {
-    "secondsLabel": "秒",
-    "ariaLabel_one": "还剩 {{count}} 秒",
-    "ariaLabel_other": "还剩 {{count}} 秒"
-  },
   "statusBanner": {
     "type": {
       "info": "提示",

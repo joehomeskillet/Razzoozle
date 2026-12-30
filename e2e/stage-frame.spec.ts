@@ -253,8 +253,8 @@ test("Platz für die Landschaft: der Zähler der Automatik steht darüber", asyn
   server.send(EVENTS.MANAGER.AUTO_ADVANCE_STATUS, {
     gameId: GAME_ID, screen: "SHOW_LEADERBOARD", remainingMs: 20_000, deadlineAtServerMs: Date.now() + 20_000,
   })
-  await expect(page.getByRole("progressbar")).toBeVisible()
-  expect(await bottom(page, '[role="progressbar"]')).toBeLessThanOrEqual(768 - 120)
+  await expect(page.getByRole("timer")).toBeVisible()
+  expect(await bottom(page, '[data-testid="time-bar-track"]')).toBeLessThanOrEqual(768 - 120)
 })
 
 for (const mode of [WORLD, "65"]) {

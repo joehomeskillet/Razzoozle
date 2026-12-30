@@ -5,10 +5,22 @@ import Podium from "@razzoozle/web/features/game/components/states/Podium"
 import Responses from "@razzoozle/web/features/game/components/states/Responses"
 import Room from "@razzoozle/web/features/game/components/states/Room"
 import RoundRecap from "@razzoozle/web/features/game/components/states/RoundRecap"
-import { GAME_STATE_COMPONENTS } from "./constants"
+import Answers from "@razzoozle/web/features/game/components/states/Answers"
+import Paused from "@razzoozle/web/features/game/components/states/Paused"
+import Prepared from "@razzoozle/web/features/game/components/states/Prepared"
+import Question from "@razzoozle/web/features/game/components/states/Question"
+import Result from "@razzoozle/web/features/game/components/states/Result"
+import Start from "@razzoozle/web/features/game/components/states/Start"
+import Wait from "@razzoozle/web/features/game/components/states/Wait"
 
 export const GAME_STATE_COMPONENTS_MANAGER = {
-  ...GAME_STATE_COMPONENTS,
+  [STATUS.SELECT_ANSWER]: Answers,
+  [STATUS.SHOW_QUESTION]: Question,
+  [STATUS.WAIT]: Wait,
+  [STATUS.SHOW_START]: Start,
+  [STATUS.SHOW_RESULT]: Result,
+  [STATUS.SHOW_PREPARED]: Prepared,
+  [STATUS.PAUSED]: Paused,
   [STATUS.SHOW_ROOM]: Room,
   [STATUS.SHOW_RESPONSES]: Responses,
   [STATUS.SHOW_ROUND_RECAP]: RoundRecap,

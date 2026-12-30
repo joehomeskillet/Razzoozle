@@ -417,6 +417,7 @@ export const useMediaGeneration = () => {
 
   return {
     setMedia,
+    confirmingReplacement: askingAboutZones,
     replacementDialog: createElement(AlertDialog, {
       key: replacement?.key,
       open: askingAboutZones,

@@ -1,4 +1,4 @@
-// The host's "next in" pill: one CSS run for the bar, one render per second.
+// The host's next-phase timer: one CSS run for the bar, one render per second.
 import { STATUS } from "@razzoozle/common/types/game/status"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import {
@@ -59,9 +59,9 @@ vi.mock(
 import { Route } from "@razzoozle/web/pages/party/manager/$gameId"
 
 const { component: HostPage } = Route as unknown as { component: ComponentType }
-const progress = () => find((p) => p.role === "progressbar")
-const bar = () => find((p) => String(p.className).includes("animate-countdown-bar"))
-const pills = () => findAll((p) => p.role === "progressbar").length
+const timer = () => find((p) => p.role === "timer")
+const bar = () => find((p) => p["data-testid"] === "time-bar-fill")
+const pills = () => findAll((p) => p.role === "timer").length
 const countdown = (remainingMs: number, delay = 0, gameId = "game-1") =>
   fire("manager:autoAdvance", {
     gameId, screen: session.status.name, remainingMs, deadlineAtServerMs: Date.now() + remainingMs - delay,
@@ -84,14 +84,14 @@ it("runs the bar in CSS over the whole time and only counts the seconds", () => 
   session.status = { name: STATUS.SHOW_LEADERBOARD, data: { autoAdvanceMs: 4000 } }
   render(<HostPage />)
   countdown(4000)
-  expect(bar().style).toEqual({ animationDuration: "4000ms", transform: "scaleX(1)" })
+  expect(bar().style).toMatchObject({ animationDuration: "4000ms", transform: "scaleX(0)" })
 
   perform(() => void vi.advanceTimersByTime(900))
-  expect(progress()["aria-valuenow"]).toBe(100)
+  expect(timer().children).toBe("4 s")
   perform(() => void vi.advanceTimersByTime(100))
-  expect(progress()["aria-valuenow"]).toBe(75)
+  expect(timer().children).toBe("3 s")
   // Without motion the bar shows the seconds.
-  expect(bar().style.transform).toBe("scaleX(0.75)")
+  expect(bar().style.transform).toBe("scaleX(0.25)")
 
   perform(() => void vi.advanceTimersByTime(3000))
   expect(pills()).toBe(0)
@@ -103,7 +103,7 @@ it("uses the server deadline even when the new countdown or toggle acknowledgeme
   render(<HostPage />)
   countdown(4000)
   perform(() => void vi.advanceTimersByTime(3000))
-  expect(progress()["aria-valuenow"]).toBe(25)
+  expect(timer().children).toBe("1 s")
 
   countdown(0)
   expect(pills()).toBe(0)

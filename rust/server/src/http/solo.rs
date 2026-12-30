@@ -1827,7 +1827,6 @@ mod tests {
     fn live_question_does_not_carry_study_answers() {
         let mut quiz = test_quiz();
         quiz.questions[0].answers = Some(vec!["Basel".into(), "Bern".into()]);
-        quiz.questions[0].submitted_by = Some("Private submitter".into());
         let engine = razzoozle_engine::state::GameState::new(quiz, vec![]);
         let shown = serde_json::to_value(engine.current_show_question_data()).unwrap();
         assert!(shown.get("submittedBy").is_none(), "{shown}");

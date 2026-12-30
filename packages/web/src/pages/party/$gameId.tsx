@@ -175,6 +175,7 @@ const PlayerGamePage = () => {
   useClockSync()
 
   const lastServerSeqRef = useRef<number | undefined>(undefined)
+  const lastAnswerClock = useRef<{ gameId: string; question: number; data: PhoneSelection; receivedAt: number } | undefined>(undefined)
   const resultQuestionNumber = useRef<number | undefined>(undefined)
   const reconnectSocketsRef = useRef<{ gameId: string; ids: string[] } | undefined>(
     undefined,
@@ -288,6 +289,7 @@ const PlayerGamePage = () => {
   const openAnswers = (data: PhoneSelection) => {
     const question = useQuestionStore.getState().questionStates?.current
     if (question === undefined) return
+    lastAnswerClock.current = { gameId: gameIdParam, question, data, receivedAt: Date.now() }
     const { own, answered } = usePhoneGame.getState()
     // Without an answer the result still needs the question, to show the solution as its tile.
     if (own?.question !== question) usePhoneGame.setState({ own: { question, data, value: null } })
@@ -605,6 +607,8 @@ const PlayerGamePage = () => {
   const waitingForAnswers = status?.name === STATUS.WAIT && status.data.text === "game:waitingForAnswers"
   const showPyramidConfidence = isPyramidClimb && !late &&
     (waitingForAnswers || (status?.name === STATUS.SELECT_ANSWER && alreadyAnswered))
+  const lastClock = lastAnswerClock.current
+  const confidenceClock = lastClock?.gameId === gameIdParam && lastClock.question === questionStates?.current ? lastClock : undefined
   const teamId = player?.teamId ?? flowerBattlePlayerStatus?.teamId ?? pyramidPlayerStatus?.teamId
   const team = TEAMS.find((id) => id === teamId)
 
@@ -713,7 +717,7 @@ const PlayerGamePage = () => {
         <div className="peer flex min-h-0 flex-1 flex-col empty:hidden">
           {showPyramidConfidence && (
             <OptionalVote onMissing={reportMissingVote}>
-              <PyramidConfidenceSelector board key={`confidence-${questionStates?.current}`} gameId={gameIdParam} />
+              <PyramidConfidenceSelector board key={`confidence-${questionStates?.current}`} gameId={gameIdParam} clockSource={confidenceClock} />
             </OptionalVote>
           )}
           {/* FLB-T5: pre-gameplay bleibt vote-frei — gemountet wird bei Gameplay

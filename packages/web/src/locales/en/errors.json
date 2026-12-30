@@ -39,7 +39,6 @@
     "submitNetworkMessage": "Your submission didn’t arrive. Check your connection and try again.",
     "submitRetry": "Send again",
     "checkAnswerNetwork": "The answer could not be checked.",
-    "checkAnswerRetry": "Try again",
     "submitDiscard": "Discard submission",
     "submitDiscardConfirmTitle": "Discard this submission?",
     "submitDiscardConfirmMessage": "The saved submission on this device will be lost.",
@@ -222,6 +221,9 @@
     "deleteFailed": "The design template could not be deleted"
   },
   "submission": {
+    "changed": "This suggestion has changed in the meantime.",
+    "targetChanged": "The question in the destination has changed, was deleted, or cannot be removed.",
+    "notDecided": "This suggestion is still pending.",
     "unknownLink": "This link is invalid. Ask your teacher for the right link.",
     "rateLimited": "You’ve submitted too many questions. Please wait a moment.",
     "notFound": "Suggestion not found.",

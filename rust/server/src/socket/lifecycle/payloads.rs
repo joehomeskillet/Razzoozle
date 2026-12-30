@@ -46,7 +46,7 @@ pub(crate) fn build_select_answer_data(
         server_now_ms: Some(server_now_ms),
         question_start_at_server_ms: Some(question_start_at_server_ms),
         answer_deadline_at_server_ms: Some(deadline_ms),
-        submitted_by: None,
+        submitted_by: question.submitted_by.clone(),
         sentence: question.sentence.clone(),
         tokens: question.tokens.clone(),
         pos_set: question.pos_set.clone(),
@@ -206,6 +206,44 @@ mod tests {
         );
         game.selected_modes.experience_mode = Some(mode);
         game
+    }
+
+    #[test]
+    fn e026_live_attribution_survives_a_snapshot() {
+        for name in [None, Some("Zoe")] {
+            let mut question =
+                serde_json::json!({ "question": "Three?", "cooldown": 5, "time": 20 });
+            if let Some(name) = name {
+                question["submittedBy"] = serde_json::json!(name);
+            }
+            let mut game = game_with_mode(ExperienceMode::Classic);
+            game.engine
+                .quiz
+                .questions
+                .push(serde_json::from_value(question).unwrap());
+            let snapshot = crate::state::snapshot::game_to_snapshot(&game);
+            let restored = crate::state::snapshot::game_from_snapshot(&snapshot).unwrap();
+
+            let shown = restored.engine.current_show_question_data();
+            let answers = build_select_answer_data(
+                restored.engine.current_question(),
+                1,
+                0,
+                0,
+                20_000,
+                None,
+                None,
+                None,
+                None,
+            );
+            let shown = serde_json::to_value(shown).unwrap();
+            let answers = serde_json::to_value(answers).unwrap();
+            let expected = name.map(serde_json::Value::from);
+            assert_eq!(
+                (shown.get("submittedBy"), answers.get("submittedBy")),
+                (expected.as_ref(), expected.as_ref())
+            );
+        }
     }
 
     fn add_scored_player(game: &mut Game, username: &str, team_id: &str, points: i32) {

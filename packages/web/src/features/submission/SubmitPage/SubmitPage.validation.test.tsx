@@ -2,7 +2,6 @@
 // error leaves once the editor changes that question. The type chooser sits
 // once, before the question.
 import { EVENTS } from "@razzoozle/common/constants"
-import type { DialogPanelProps } from "@razzoozle/web/components/manager/DialogPanel"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import {
@@ -20,7 +19,6 @@ import {
 import SubmitPage from "./SubmitPage"
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }))
-let finishPickerClose: DialogPanelProps["onCloseAutoFocus"]
 
 vi.mock(
   "react-i18next",
@@ -37,17 +35,9 @@ vi.mock("@razzoozle/web/features/theme/store", () => ({
   useThemeStore: () => ({ theme: {} }),
 }))
 vi.mock("@razzoozle/web/components/LanguageSwitcher", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
-  default: ({ open, onCloseAutoFocus, children }: DialogPanelProps) => {
-    finishPickerClose = onCloseAutoFocus
-    return open ? children : null
-  },
+vi.mock("@razzoozle/web/features/quizz/preview/PhonePreview", () => ({
+  PhonePreview: (props: object) => <div data-testid="preview" {...props} />,
 }))
-vi.mock("@razzoozle/web/features/submission/QuestionMarksField", () => ({ default: () => null }))
-vi.mock(
-  "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia",
-  () => ({ default: () => null }),
-)
 
 const directText = (children: unknown): string => {
   if (typeof children === "string" || typeof children === "number") return String(children)
@@ -73,27 +63,20 @@ const renderForm = () => render(
 
 const armDom = () => {
   setupDom()
-  const doc: Pick<Document, "getElementById"> & { createElement: (tag: string) => HTMLElement } = document
-  const { createElement } = doc
-  doc.createElement = (tag) => Object.assign(createElement(tag), { focus: () => {} })
-  doc.getElementById = (id) => {
-    const section = formRoot && descendants(formRoot).find((el) => el.getAttribute("id") === id)
-    if (!section) return null
-    return {
-      focus: () => focused.push(id),
-      scrollIntoView: () => scrolled.push(id),
-      querySelector: (selector: string) => {
-        const name = /\[name="(.+)"\]/.exec(selector)?.[1]
-        const match = descendants(section).find((el) => name
-          ? (el as HTMLInputElement).name === name
-          : el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.getAttribute("contenteditable") === "true",
-        )
-        if (!match) return null
-        const field = name ?? `${id}:field`
-        return { focus: () => focused.push(field), scrollIntoView: () => scrolled.push(field) }
-      },
-    } as unknown as HTMLElement
+  const createElement = document.createElement.bind(document)
+  document.createElement = (tag: string) => {
+    const node = createElement(tag)
+    const id = () => node.getAttribute("data-issue-path") ?? ""
+    return Object.assign(node, {
+      querySelectorAll: () => descendants(node).filter(el => el.getAttribute("data-issue-path")),
+      querySelector: () => descendants(node).find(el => el.getAttribute("aria-invalid") === "true"),
+      matches: () => false,
+      getClientRects: () => [1],
+      focus: () => focused.push(id()),
+      scrollIntoView: () => scrolled.push(id()),
+    })
   }
+  Object.assign(window, { getComputedStyle: () => ({ visibility: "visible" }) })
 }
 
 const clickSubmit = () => click(button("submit:form.submitButton"))
@@ -111,7 +94,7 @@ it("shows a missing name once and clears a question error after the question cha
 
   expect(findAll((props) => directText(props.children) === "game:usernameRequired")).toHaveLength(1)
   expect(toast.error).not.toHaveBeenCalled()
-  expect(focused).toContain("submit-submitted-by")
+  expect(focused.at(-1)).toBe("question")
 
   const name = find((props) => props.id === "submit-submitted-by")
   perform(() => name.onChange({ target: { value: "Ada" } }))
@@ -120,21 +103,15 @@ it("shows a missing name once and clears a question error after the question cha
 
   const question = find((props) => props["aria-label"] === "quizz:question.inputLabel")
   perform(() => question.onChange({ target: { value: "Was lebt im Wald?" } }))
-  expect(findAll((props) => props.role === "alert")).toHaveLength(0)
-
-  clickSubmit()
-  expect(focused.at(-1)).toBe("submit-section-answers:field")
-  expect(findAll((props) => props.role === "alert")).toHaveLength(1)
-
-  const answer = find((props) => props["data-testid"] === "answer-input-0")
+  expect(findAll(props => props.id === "error-question")).toHaveLength(0)
+  expect(findAll(props => props.id === "error-answers.0")).toHaveLength(1)
+  const answer = find(props => props["data-testid"] === "answer-input-0")
   perform(() => answer.onChange({ target: { value: "Fuchs" } }))
-  expect(findAll((props) => props.role === "alert")).toHaveLength(0)
+  expect(findAll(props => props.id === "error-answers.0")).toHaveLength(0)
 })
 
 const pickType = (type: string) => {
-  click(find((props) => props["data-testid"] === "question-type-trigger"))
-  click(find((props) => props["data-testid"] === `question-type-option-${type}`))
-  perform(() => finishPickerClose?.(new Event("closeAutoFocus", { cancelable: true })))
+  click(find(props => props["data-testid"] === `question-type-option-${type}`))
 }
 
 it("shows, focuses and scrolls to a slider error at its own field", () => {
@@ -164,6 +141,7 @@ it("shows, focuses and scrolls to a slider error at its own field", () => {
     expect(siblings[siblings.indexOf(label) + 1]?.getAttribute("id")).toBe(messages[0].id)
   }
 
+  type((props) => props.name === "correct", "8")
   type((props) => props.name === "max", "")
   expectErrorAt("max", "errors:quizz.sliderMissing")
   type((props) => props.name === "max", "100")
@@ -173,17 +151,11 @@ it("shows, focuses and scrolls to a slider error at its own field", () => {
   type((props) => props.name === "correct", "8")
   expect(invalidNames()).toEqual([])
 
-  type((props) => props.name === "step", "0")
-  expectErrorAt("step", "errors:quizz.sliderStepPositive")
-  type((props) => props.name === "step", "500")
-  expectErrorAt("step", "errors:quizz.sliderStepRange")
-  type((props) => props.name === "step", "1")
-
   type((props) => props.name === "min", "200")
   expectErrorAt("min", "errors:quizz.sliderRange")
 })
 
-it("submits a typed sentence whose chunks were not generated yet", () => {
+it("generates chunks while typing a sentence and submits only those chunks", () => {
   renderForm()
   const type = (match: (props: Record<string, unknown>) => boolean, value: string) => {
     const field = find(match)
@@ -196,7 +168,7 @@ it("submits a typed sentence whose chunks were not generated yet", () => {
   type((props) => props["data-testid"] === "sentence-builder-sentence", "Hund")
   clickSubmit()
   expect(emitted(EVENTS.MANAGER.SUBMIT_QUESTION)).toEqual([])
-  expect(focused.at(-1)).toBe("submit-section-answers:field")
+  expect(focused.at(-1)).toBe("sentenceDraft")
   expect(findAll((props) => directText(props.children) === "errors:quizz.tooFewChunks")).toHaveLength(1)
 
   type((props) => props["data-testid"] === "sentence-builder-sentence", "Der Hund bellt")
@@ -211,10 +183,63 @@ it("places the question type once, before the question section", () => {
   renderForm()
 
   const marks = findAll(
-    (props) => props["data-testid"] === "question-type-trigger" || props.id === "submit-section-question",
+    (props) => props["data-testid"] === "question-type-option-choice" || props.id === "submit-section-question",
   )
   expect(marks.map((props) => props["data-testid"] ?? props.id)).toEqual([
-    "question-type-trigger",
+    "question-type-option-choice",
     "submit-section-question",
   ])
+})
+
+it("laptop_shows_every_error_at_once", () => {
+  renderForm()
+  clickSubmit()
+  for (const message of ["errors:quizz.questionEmpty", "errors:quizz.tooFewAnswers", "errors:quizz.noSolution", "game:usernameRequired"]) {
+    expect(findAll(props => props.role === "alert" && directText(props.children) === message), message).toHaveLength(1)
+  }
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
+it("answers_are_mixed_once", () => {
+  vi.useFakeTimers()
+  Object.assign(window, { innerWidth: 390, setTimeout, clearTimeout })
+  try {
+    renderForm()
+    const tap = (id: string) => click(find(props => props["data-testid"] === id))
+    const fill = (path: string, value: string) => perform(() =>
+      find(props => props["data-issue-path"] === path).onChange({ target: { value } }),
+    )
+    const preview = () => find(props => props["data-testid"] === "preview").payload
+    tap("question-type-option-choice")
+    fill("question", "Animal?")
+    tap("submit-next")
+    fill("answers.0", "Fox")
+    tap("submit-next")
+    fill("answers.1", "Cat")
+    vi.spyOn(Math, "random").mockReturnValue(0)
+    tap("submit-next")
+    const first = preview()
+    expect(first.playable).toBe(false)
+    expect(first.select.answers).toEqual(["Cat", "Fox"])
+    expect(first.right).toEqual([1])
+    tap("submit-edit")
+    tap("edit-wrong")
+    fill("answers.0", "Dog")
+    tap("submit-next")
+    expect(preview().select.answers).toEqual(["Dog", "Fox"])
+    expect(preview().right).toEqual(first.right)
+    tap("submit-next")
+    fill("submittedBy", "Ada")
+    tap("submit-send")
+    perform(() => vi.advanceTimersByTime(10_000))
+    tap("submit-send")
+    const bodies = emitted(EVENTS.MANAGER.SUBMIT_QUESTION)
+    expect(bodies).toHaveLength(2)
+    expect(bodies[0]).toEqual(bodies[1])
+    expect(bodies[0].id).toBeTruthy()
+    expect(bodies[0].question.answers[bodies[0].question.solutions[0]]).toBe("Fox")
+  } finally {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  }
 })

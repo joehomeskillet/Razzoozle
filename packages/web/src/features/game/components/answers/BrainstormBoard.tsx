@@ -1,11 +1,6 @@
-import Input from "@razzoozle/web/components/Input"
 import clsx from "clsx"
-import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ANSWERS_COLORS, ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
-import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
-import SubmitButton from "./SubmitButton"
-import type { SubmitLockProps, TextAnswerFieldProps } from "./TypeAnswerInput"
 
 export interface BrainstormIdea {
   id: string
@@ -15,45 +10,25 @@ export interface BrainstormIdea {
   hasVoted?: boolean
 }
 
-export interface BrainstormBoardProps extends SubmitLockProps {
+export interface BrainstormBoardProps {
   ideas: BrainstormIdea[]
-  onAddIdea?: (text: string) => void
   examples?: boolean
-  disabled?: boolean
-  textField?: TextAnswerFieldProps
-  maxIdeasPerPlayer?: number
   testIdPrefix?: string
   className?: string
 }
 
 export function BrainstormBoard({
   ideas,
-  onAddIdea,
-  examples = Boolean(onAddIdea),
-  disabled = false,
-  submitLocked = false,
-  textField,
   testIdPrefix = "",
   className,
+  examples = false,
 }: BrainstormBoardProps) {
   const { t } = useTranslation()
-  const formId = useId()
-  const [draft, setDraft] = useState("")
-  const newIdeaText = textField?.value ?? draft
-  const cannotSubmit = disabled || submitLocked || !newIdeaText.trim()
-
-  const handleAddSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (cannotSubmit) return
-    onAddIdea?.(newIdeaText.trim())
-    if (!textField) setDraft("")
-  }
-
   // Sort ideas by upvotes descending
   const sortedIdeas = [...ideas].sort((a, b) => b.upvotes - a.upvotes)
 
   // Without examples and without the input, an empty card would remain.
-  if (examples && (disabled || !onAddIdea) && sortedIdeas.length === 0) return null
+  if (examples && sortedIdeas.length === 0) return null
 
   return (
     <div
@@ -64,41 +39,6 @@ export function BrainstormBoard({
       )}
       data-testid={`${testIdPrefix}brainstorm-board`}
     >
-      {/* Idea submission input form */}
-      {!disabled && onAddIdea && (
-        <form
-          id={formId}
-          onSubmit={handleAddSubmit}
-          className="flex flex-col gap-3 sm:flex-row sm:items-center"
-          data-testid={`${testIdPrefix}brainstorm-form`}
-        >
-          <div className="min-w-0 flex-1">
-            <Input
-              className="w-full text-lg"
-              type="text"
-              value={newIdeaText}
-              onChange={(e) => (textField?.onChange ?? setDraft)(e.target.value)}
-              placeholder={t("game:brainstorm.inputPlaceholder", {
-                defaultValue: "Deine Idee eingeben...",
-              })}
-              disabled={disabled}
-              data-testid={`${testIdPrefix}brainstorm-input`}
-              {...textField?.inputProps}
-            />
-            {textField?.error}
-          </div>
-          <StageAction>
-            <SubmitButton
-              form={formId}
-              disabled={cannotSubmit}
-              testId={`${testIdPrefix}brainstorm-submit`}
-            >
-              {t("game:brainstorm.addIdea", { defaultValue: "Idee abschicken" })}
-            </SubmitButton>
-          </StageAction>
-        </form>
-      )}
-
       {examples && sortedIdeas.length > 0 && (
         <p className="text-sm font-semibold text-field-ink lg:text-stage-label">{t("game:examples")}</p>
       )}

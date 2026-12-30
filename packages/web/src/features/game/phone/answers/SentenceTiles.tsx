@@ -2,8 +2,8 @@ import { RichText } from "@razzoozle/web/components/RichText"
 import clsx from "clsx"
 import type { JSX } from "react"
 import { useTranslation } from "react-i18next"
-import { AnswerBoard } from "../PhoneQuestionBoard"
-import { BarAction, placesOf, SubmitAnswer, tileEdge, TileGrid } from "./StepChoice"
+import { AnswerBoard, AnswerHint, AnswerPlace } from "../PhoneQuestionBoard"
+import { BarAction, Missing, placesOf, SubmitAnswer, tileEdge, TileGrid } from "./StepChoice"
 import type { PhoneAnswerProps } from "./types"
 
 const LONG_SENTENCE = 60
@@ -13,19 +13,21 @@ export function SentenceTiles({ question, value, locked, verdict, prefix, ...ans
   const { t } = useTranslation()
   const chunks = question.shuffledChunks ?? []
   const placed = placesOf(value)
-  const complete = placed.length === chunks.length
+  const left = chunks.length - placed.length
+  const complete = left === 0
 
   return (
     <AnswerBoard
       edge={tileEdge(chunks)}
       above={(
         <>
-          {!placed.length && <p className="phone-text">{t(verdict ? "game:reveal.noAnswer" : "game:phone.steps.buildSentence")}</p>}
-          <p className={clsx("pb-4", chunks.join(" ").length > LONG_SENTENCE ? "phone-text" : "phone-word")}>
+          {verdict && !placed.length && <p className="phone-text">{t("game:reveal.noAnswer")}</p>}
+          <p className={clsx(verdict && "pb-4", chunks.join(" ").length > LONG_SENTENCE ? "phone-text" : "phone-word")}>
             <RichText text={placed.map(index => chunks[index]).join(" ")} />
             {/* The place of the next word. */}
-            {!complete && !verdict && <> <span aria-hidden="true" className="inline-block w-24 border-b-3 border-current">{"\u00a0"}</span></>}
+            {!complete && !verdict && <> <AnswerPlace className="my-1 inline-block min-w-24 [@media(max-height:479.9px)]:my-0" /></>}
           </p>
+          {!verdict && <AnswerHint>{t(complete ? "game:phone.steps.sentenceDone" : "game:phone.steps.buildSentence")}</AnswerHint>}
         </>
       )}
       below={(
@@ -34,7 +36,8 @@ export function SentenceTiles({ question, value, locked, verdict, prefix, ...ans
             const used = placed.includes(index)
             return {
               text,
-              state: used ? "used" : undefined,
+              // With the verdict there is nothing left to tap.
+              state: used || verdict ? "used" : undefined,
               "aria-pressed": used,
               // Stays focusable: the keyboard goes on from here.
               "aria-disabled": used,
@@ -47,9 +50,14 @@ export function SentenceTiles({ question, value, locked, verdict, prefix, ...ans
       )}
       bar={!verdict && (
         <>
-          <BarAction disabled={locked || !placed.length} onClick={() => answer.onChange(placed.slice(0, -1))}>
-            {t("game:phone.steps.wordBack")}
-          </BarAction>
+          <Missing
+            left={!complete && t("game:phone.steps.wordsLeft", { count: left })}
+            done={t("game:phone.steps.done", { n: placed.length, total: chunks.length })}
+          >
+            <BarAction disabled={locked || !placed.length} onClick={() => answer.onChange(placed.slice(0, -1))}>
+              {t("game:phone.steps.wordBack")}
+            </BarAction>
+          </Missing>
           <SubmitAnswer
             testId={prefix ? "solo-sentence-builder-submit" : "sentence-submit"}
             disabled={locked || !chunks.length || !complete}

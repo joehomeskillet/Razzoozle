@@ -167,6 +167,9 @@ const Numerals = ({ children }: { children: string }) =>
     ),
   )
 
+/** The sky on the left of the climbers, on every step. The host has less of it. */
+const HINT_WIDTH = "max(24vw, 14rem)"
+
 interface PyramidTeamRankRowProps {
   teams: ReadonlyArray<PyramidTeamState>
   stepCount: number
@@ -393,7 +396,7 @@ export const PyramidPresenterHud = ({
         aria-label={regionLabel}
         className={`relative h-full w-full bg-transparent ${className}`.trim()}
       >
-        {showRankRow ? (
+        {showRankRow || statusBanner ? (
           <div
             data-testid="pyramid-rank-row-slot"
             className="pointer-events-none absolute z-20"
@@ -404,16 +407,23 @@ export const PyramidPresenterHud = ({
                 "calc(100% - var(--experience-safe-left, 0.75rem) - var(--experience-safe-right, 0.75rem))",
             }}
           >
-            <PyramidTeamRankRow
-              teams={teams}
-              stepCount={stepCount}
-              isFinalStretch={isFinalStretch}
-            />
-            {teams.some((team) => team.step > 0) && (
+            {showRankRow && (
+              <PyramidTeamRankRow
+                teams={teams}
+                stepCount={stepCount}
+                isFinalStretch={isFinalStretch}
+              />
+            )}
+            {/* A message takes the place of the hint, the only one beside the climbers. */}
+            {statusBanner ? (
+              <div data-testid="pyramid-event-banner" className="pointer-events-auto mt-1" style={{ maxWidth: HINT_WIDTH }}>
+                <StatusBanner {...statusBanner} />
+              </div>
+            ) : teams.some((team) => team.step > 0) && (
               <p
-                className="mt-1 w-fit rounded-theme bg-surface px-2.5 py-1 text-stage-label leading-[1.15] font-medium text-field-ink"
-                // The sky on the left of the climbers, on every step. The host has less of it.
-                style={{ maxWidth: "max(24vw, 14rem)" }}
+                // An upright screen has no sky beside the climbers, so there it is only read out.
+                className="mt-1 w-fit rounded-theme bg-surface px-2.5 py-1 text-stage-label leading-[1.15] font-medium text-field-ink portrait:sr-only"
+                style={{ maxWidth: HINT_WIDTH }}
               >
                 {t("game:finalResults.pyramidRanking")}
               </p>
@@ -421,44 +431,28 @@ export const PyramidPresenterHud = ({
           </div>
         ) : null}
 
-        {statusBanner ? (
-          <div
-            data-testid="pyramid-event-banner"
-            className="pointer-events-auto absolute left-1/2 -translate-x-1/2"
-            style={{
-              top: "var(--experience-safe-top, 0.75rem)",
-              zIndex: 25,
-              width: "min(36rem, 90%)",
-            }}
-          >
-            <StatusBanner {...statusBanner} />
-          </div>
-        ) : null}
-
+        {/* The standings keep the top, so nothing moves when the time comes or goes.
+            Down there is only grass. */}
         {showBottomHud ? (
           <div
             data-testid="pyramid-bottom-hud"
-            className="pointer-events-none absolute z-20 grid grid-cols-2 items-end gap-2 sm:grid-cols-3 sm:gap-3"
+            className="pointer-events-none absolute z-20 flex flex-col gap-2 sm:flex-row-reverse sm:items-end sm:gap-3"
             style={{
               right: "var(--experience-safe-right, 0.75rem)",
               bottom: "var(--experience-safe-bottom-pad, 0.75rem)",
               left: "var(--experience-safe-left, 0.75rem)",
             }}
           >
-            <div className="pointer-events-auto col-span-2 flex items-end sm:col-span-1">
-              {phaseIndicator ? <PhaseIndicator {...phaseIndicator} /> : null}
-            </div>
-            <div
-              data-testid="pyramid-timer-slot"
-              className="pointer-events-auto flex items-end justify-center"
-            >
-              {countdown ? <CountdownDisplay {...countdown} /> : null}
-            </div>
             <div
               data-testid="pyramid-answer-counter-slot"
-              className="pointer-events-auto flex items-end justify-end"
+              className="pointer-events-auto flex shrink-0 justify-end"
             >
               {answerCounter ? <AnswerCounter {...answerCounter} /> : null}
+            </div>
+            <div data-testid="pyramid-timer-slot" className="pointer-events-auto flex min-w-0 flex-1 items-end max-sm:min-h-12">
+              {countdown
+                ? <CountdownDisplay {...countdown} label={phaseIndicator ? <PhaseIndicator {...phaseIndicator} bare /> : countdown.label} />
+                : phaseIndicator && <PhaseIndicator {...phaseIndicator} />}
             </div>
           </div>
         ) : null}

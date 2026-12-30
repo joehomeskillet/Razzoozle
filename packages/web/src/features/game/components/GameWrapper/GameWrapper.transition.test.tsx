@@ -7,7 +7,6 @@ import { STATUS, type Status } from "@razzoozle/common/types/game/status"
 import { AutoModeContext } from "@razzoozle/web/features/game/audience"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { act, useContext } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -300,7 +299,6 @@ describe("beamer sound", () => {
   })
 
   it("offers the local mute preference as an initial value once when the host opens the game", async () => {
-    await render({})
     await render({ manager: true, controls: false })
     expect(sent()).toEqual([])
 
@@ -395,38 +393,6 @@ it("restores auto mode on reconnect so the first click switches it off", async (
   useManagerStore.getState().reset()
 })
 
-it("tells a player about the lost connection until the server has sent the current state", async () => {
-  usePlayerStore.getState().setGameId("game-a")
-  const text = (node: DomElement): string =>
-    node.nodeType === 3 ? String(Reflect.get(node, "nodeValue")) : (node.children ?? []).map((child) => text(child as DomElement)).join("")
-  const banner = () => text(container).includes("common:reconnecting")
-  const showPlayer = (isConnected: boolean) => {
-    connection.isConnected = isConnected
-
-    return show(STATUS.SELECT_ANSWER)
-  }
-  const stateReply = (gameId: string) => {
-    const handler = vi
-      .mocked(useEvent)
-      .mock.calls.filter(([event]) => event === EVENTS.PLAYER.SUCCESS_RECONNECT)
-      .at(-1)?.[1] as unknown as (_state: { gameId: string }) => void
-
-    return act(async () => handler({ gameId }))
-  }
-
-  await showPlayer(true)
-  expect(banner()).toBe(false)
-  await showPlayer(false)
-  expect(banner()).toBe(true)
-
-  // Answers stay locked here, whatever the question type.
-  await showPlayer(true)
-  expect(banner()).toBe(true)
-  await stateReply("game-b")
-  expect(banner()).toBe(true)
-  await stateReply("game-a")
-  expect(banner()).toBe(false)
-})
 
 it.each(["normal", "experience-immersive"] as const)(
   "Beenden steht neben der Hauptaktion, ohne Zeitlimit keine ±10 Sekunden: %s toolbar",

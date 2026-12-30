@@ -202,6 +202,23 @@ describe("DeepSeaPresenterHud", () => {
     })
   })
 
+  it("keeps the time in the row at the bottom, clear of the standings of the scene", () => {
+    const html = renderToStaticMarkup(
+      <DeepSeaPresenterHud
+        players={mockPlayers}
+        hideRankPills
+        countdown={{ seconds: 12 }}
+        phaseIndicator={{ current: 4, total: 8 }}
+        answerCounter={{ answered: 1, total: 2 }}
+      />,
+    )
+    const order = ["deep-sea-bottom-hud", "deep-sea-answer-counter-slot", "deep-sea-timer-slot", "hud-phase-indicator", "time-bar-track"]
+      .map((id) => html.indexOf(`data-testid="${id}"`))
+    expect(order).not.toContain(-1)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(/<div data-testid="deep-sea-timer-slot"([^>]*)>/.exec(html)?.[1]).not.toContain("top:")
+  })
+
   // Density staffelung (p1-ds-1). At 30 players the flat list drew 30 detailed
   // pills that wrapped into a full-width three-row band over the canvas.
   describe("density staffelung", () => {

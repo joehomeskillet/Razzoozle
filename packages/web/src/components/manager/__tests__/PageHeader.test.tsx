@@ -63,6 +63,7 @@ const filled: ManagerData = {
     submittedBy: "Mia",
     submittedAt: "2026-12-24T10:00:00Z",
     status: "pending",
+    version: 0,
     question: "1 + 1?",
   }],
 }

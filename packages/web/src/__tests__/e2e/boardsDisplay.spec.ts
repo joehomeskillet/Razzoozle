@@ -63,20 +63,20 @@ for (const { id, type, control, data, texts, size = 26, room } of boards) {
         expect(fontSize * 1366 / width, text).toBeGreaterThanOrEqual(size)
       }
       if (room) {
-        // The board stands in the middle of the room it has: between the clock and the
-        // count of the answers, or below both.
-        const [question, clock, count, frame] = await Promise.all([
-          page.getByTestId("question-text"), page.getByRole("timer"), page.getByText("Geantwortet", { exact: true }).locator(".."),
+        // The clock sits above the question. The board sits beside or below the answer count.
+        const [question, count, frame] = await Promise.all([
+          page.getByTestId("question-text"), page.getByText("Geantwortet", { exact: true }).locator(".."),
           board.locator(":scope > *").last(),
         ].map(async (part) => (await part.boundingBox())!))
-        const top = room === "beside" ? question.y + question.height : Math.max(clock.y + clock.height, count.y + count.height)
+        const track = (await page.getByTestId("time-bar-track").boundingBox())!
+        expect(track.y + track.height).toBeLessThanOrEqual(question.y)
+        const top = room === "beside" ? question.y + question.height : count.y + count.height
         const above = frame.y - top
         const below = height - frame.y - frame.height
         expect(above).toBeGreaterThanOrEqual(0)
         if (room === "beside") {
-          expect(frame.x).toBeGreaterThanOrEqual(clock.x + clock.width)
           expect(frame.x + frame.width).toBeLessThanOrEqual(count.x)
-          expect(Math.abs(frame.y + frame.height / 2 - clock.y - clock.height / 2)).toBeLessThanOrEqual(height * 0.05)
+          expect(Math.abs(frame.y + frame.height / 2 - count.y - count.height / 2)).toBeLessThanOrEqual(height * 0.05)
         }
         expect(Math.abs(above - below), `${above} über, ${below} unter dem Inhalt`).toBeLessThanOrEqual(height * 0.12)
       }

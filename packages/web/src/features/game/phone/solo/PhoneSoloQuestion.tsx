@@ -1,9 +1,10 @@
 import { MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { SoloQuestion } from "@razzoozle/common/types/game"
 import Button from "@razzoozle/web/components/Button"
-import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, type JSX, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { useAnswersMusic } from "../../hooks/useAnswersMusic"
+import { useTimeBarClock } from "../../components/display/TimeBar"
 import { useSoloStore } from "../../stores/solo"
 import { hapticError, hapticSuccess, hapticTap } from "../../utils/haptics"
 import { useSoundUrl } from "../../utils/sfx"
@@ -123,11 +124,7 @@ export function PhoneSoloReading({ question }: { question: SoloQuestion }): JSX.
     media: media?.type === MEDIA_TYPES.IMAGE ? media : undefined,
   }), [question, media])
 
-  const [seconds, setSeconds] = useState(cooldown)
-  useEffect(() => {
-    const id = setInterval(() => setSeconds(left => Math.max(0, left - 1)), 1000)
-    return () => clearInterval(id)
-  }, [])
+  const clock = useTimeBarClock(cooldown)
 
   useEffect(() => { show() }, [show])
   useEffect(() => {
@@ -136,7 +133,7 @@ export function PhoneSoloReading({ question }: { question: SoloQuestion }): JSX.
   }, [type])
 
   return (
-    <PhoneQuestionBoard question={asked} clock={{ seconds, total: cooldown, endsAt: undefined }}>
+    <PhoneQuestionBoard question={asked} clock={clock}>
       <AnswerBoard
         // The same lower field as PhoneRead.
         below={

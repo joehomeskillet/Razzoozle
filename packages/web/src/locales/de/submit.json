@@ -1,25 +1,36 @@
 {
   "form": {
     "title": "Frage vorschlagen",
-    "subtitle": "Stell deine eigene Quizfrage – wir prüfen sie und nehmen die besten ins Quiz auf.",
     "namePlaceholder": "Dein Name",
-    "questionPlaceholder": "Deine Frage …",
-    "answerPlaceholder": "Antwort {{index}}",
-    "correctAnswerLabel": "Richtige Antwort",
     "submitButton": "Frage einreichen",
     "submitting": "Frage wird eingereicht …",
     "unconfirmed": "Die Bestätigung fehlt. Dein Entwurf ist noch da.",
     "retryButton": "Erneut versuchen",
-    "section": {
-      "name": "Dein Name",
-      "question": "Deine Frage",
-      "media": "Medien (optional)",
-      "answers": "Antworten",
-      "settings": "Einstellungen"
-    }
-  },
-  "media": {
-    "enhanceHint": "Die KI verfeinert deine Beschreibung vor dem Generieren."
+    "type": "Fragetyp",
+    "question": "Deine Frage",
+    "right": "Richtige Antwort",
+    "wrong": "Falsche Antworten",
+    "content": "Dein Text",
+    "scale": "Skala",
+    "preview": "Vorschau",
+    "name": "Dein Name",
+    "statement": "Dein Satz",
+    "topic": "Thema",
+    "boolean": "Stimmt das?",
+    "build": "Bau den Satz",
+    "edit": "Ändern",
+    "oneWrong": "Schreib eine bis drei falsche Antworten.",
+    "several": "Schreib zwei bis vier richtige Antworten.",
+    "optional": "Falsche Antworten sind freiwillig.",
+    "case": "Gross- und Kleinschreibung spielt keine Rolle.",
+    "paragraph": "Eine leere Zeile trennt Abschnitte.",
+    "picture": "Bild vom Gerät",
+    "nameHint": "Dein Name erscheint im Spiel.",
+    "started": "Du hast eine Frage angefangen",
+    "fresh": "Neu anfangen",
+    "notSaved": "Dieses Gerät kann den Entwurf nicht speichern.",
+    "offline": "Ohne Netz. Sobald du wieder online bist, schicken wir die Frage ab.",
+    "cancelOffline": "Zurück zur Frage"
   },
   "category": {
     "label": "Kategorie (optional)",
@@ -32,16 +43,9 @@
     "technology": "Technik",
     "other": "Sonstiges"
   },
-  "cta": {
-    "afterGame": "Hat dir das Quiz gefallen? Reich eine eigene Frage ein"
-  },
   "success": {
-    "title": "Danke",
+    "title": "Danke, {{name}}!",
     "body": "Deine Frage wurde eingereicht und wird geprüft.",
     "again": "Weitere Frage einreichen"
-  },
-  "errors": {
-    "rateLimited": "Du hast zu viele Fragen eingereicht. Bitte warte einen Moment.",
-    "serverError": "Ein Fehler ist aufgetreten. Bitte versuche es erneut."
   }
 }

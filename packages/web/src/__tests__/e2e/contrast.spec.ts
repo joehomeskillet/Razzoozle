@@ -1,8 +1,8 @@
 // Contrast and type size of every view in fixtures/ansichten.ts, in the real app
 // without a server: the socket is replaced, the state comes from the list. Each view
 // is measured twice, as built and as Chrome 100 paints it, without color-mix(). A view
-// that does not show its content is «nicht gemessen», which fails the run. The ring of
-// the clock is no text: its two contrasts are reported and have no limit here.
+// that does not show its content is «nicht gemessen», which fails the run. The
+// timed question tests below also set a minimum contrast for the bar fill.
 //
 //   pnpm contrast                          all inventory views, reports only
 //   CONTRAST_VIEWS=44,69 pnpm contrast     some lines of the inventory (69 = 69a to 69c)
@@ -47,7 +47,7 @@ async function measureView(browser: Browser, view: Ansicht, css?: string): Promi
       if (missing.length) throw new Error(`fehlt auf dem Bild: ${missing.join(", ")}`)
       if (!view.ring) continue
       result[pass].ring = await measureRing(page)
-      if (!result[pass].ring) throw new Error("kein Zeitring auf dem Bild")
+      if (!result[pass].ring) throw new Error("kein Zeitbalken auf dem Bild")
     }
     const dir = process.env.STAGE_SHOTS_DIR
     if (dir && !css) {
@@ -325,29 +325,48 @@ for (const { ink, id, text, css } of [
   })
 }
 
-test("the ring of the clock is measured as a line, full or nearly run out", async ({ page }) => {
-  await page.addInitScript(preparePage)
-  await page.goto("about:blank")
-  const measured = async (ground: string, track: string, ring: string) => {
-    await page.setContent(`<body style="background:${ground}"><div role="timer" style="width:120px"><svg viewBox="0 0 100 100">
-      <circle cx="50" cy="50" r="45" fill="none" stroke-width="9" stroke="${track}"/>
-      <circle cx="50" cy="50" r="45" fill="none" stroke-width="9" stroke="${ring}" stroke-dasharray="283" stroke-dashoffset="270"/>
-    </svg></div>`)
+test("the time bar is measured along its track, full or nearly run out", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: SIZES.presenter })
+  const sample = "https://contrast.invalid/time-bar-sample"
+  await page.route(sample, route => route.fulfill({ contentType: "text/html", body: "<!doctype html>" }))
+  await page.goto(sample)
+  const measured = async (ground: string, track: string, fill: string) => {
+    await page.setContent(`<!doctype html><body style="min-height:100vh;background:${ground}">
+      <div data-testid="time-bar-track" style="width:120px;height:8px;background:${track}">
+        <div data-testid="time-bar-fill" style="height:100%;transform-origin:left;transform:scaleX(.05);background:${fill}"></div>
+      </div><p>Time bar sample</p>`)
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
     return (await measureRing(page))!
   }
-  // The two values the plan names for the ground of a question.
-  expect((await measured("#CFE7F0", "#8AA4B0", "#000000")).track).toBeCloseTo(2.04, 1)
+  expect((await measured("#CFE7F0", "#9AB3BE", "#000000")).track).toBeCloseTo(1.71, 1)
   const { track, ring, colors } = await measured("#ffffff", "#767676", "#000000")
   expect([track, ring]).toEqual([expect.closeTo(4.54, 1), expect.closeTo(4.62, 1)])
   expect(colors).toEqual({ ground: "#ffffff", track: "#767676", ring: "#000000" })
   expect((await measured("#ffffff", "#ffffff38", "#000000")).track).toBe(1)
+  await page.close()
 })
 
-test("the ring of the app is measured, also shortly before the end", async ({ browser }) => {
-  const [full, late] = await Promise.all(["16", "16b"].map((id) => measureView(browser, ANSICHTEN.find((view) => view.id === id)!)))
+test("the time bar of the app is measured, also shortly before the end", async ({ browser }) => {
+  const question = ANSICHTEN.find(({ id }) => id === "16")!
+  const [full, late, custom] = await Promise.all([
+    measureView(browser, question),
+    measureView(browser, ANSICHTEN.find(({ id }) => id === "16b")!),
+    measureView(browser, question, ":root { --color-primary: #595959 !important }"),
+  ])
   for (const pass of PASSES) {
-    expect(late![pass].ring!.colors.ring, pass).not.toBe(full![pass].ring!.colors.ring)
-    expect(late![pass].ring!.colors.track, pass).toBe(full![pass].ring!.colors.track)
+    expect(full[pass].ring!.ring, `16 (${pass})`).toBeGreaterThanOrEqual(3)
+    expect(late[pass].ring!.ring, `16b (${pass})`).toBeGreaterThanOrEqual(3)
+    expect(custom[pass].ring!.ring, `custom primary (${pass})`).toBeGreaterThanOrEqual(3)
+    expect(late[pass].ring!.colors.ring, pass).not.toBe(full[pass].ring!.colors.ring)
+    expect(late[pass].ring!.colors.track, pass).toBe(full[pass].ring!.colors.track)
+  }
+})
+
+test("the experience countdown stays readable on its card during a pause", async ({ browser }) => {
+  const pause = ANSICHTEN.find(({ id }) => id === "67")!
+  const result = await measureView(browser, { ...pause, content: [...pause.content, "60 s"] })
+  for (const pass of PASSES) {
+    expect(result[pass].findings.filter(({ kind, text }) => kind === "contrast" && text === "60 s"), pass).toEqual([])
   }
 })
 
@@ -359,14 +378,14 @@ test("a view without its content is not measured, and never counts as good", asy
     { ...reveal, id: "ohne Lösung", data: { ...reveal.data, correctAnswer: undefined } },
     { ...offline, id: "leer", shows: "body", content: [], act: (page) => page.evaluate(() => document.querySelector("main")!.replaceChildren()) },
     { ...offline, id: "abgebrochen", act: () => Promise.reject(new Error("kein Bild")) },
-    { ...offline, id: "ohne Ring", ring: true },
+    { ...offline, id: "ohne Zeitbalken", ring: true },
   ])
   expect(rows.map(({ view, result, failure }) => [view.id, Boolean(result), failure])).toEqual([
     ["81", true, undefined],
     ["ohne Lösung", false, "fehlt auf dem Bild: 42"],
     ["leer", false, "kein Text auf dem Bild"],
     ["abgebrochen", false, "kein Bild"],
-    ["ohne Ring", false, "kein Zeitring auf dem Bild"],
+    ["ohne Zeitbalken", false, "kein Zeitbalken auf dem Bild"],
   ])
   const [, ...lines] = table(rows).split("\n")
   expect(lines.map((line) => line.includes("nicht gemessen"))).toEqual([false, true, true, true, true])
@@ -495,7 +514,7 @@ const details = (row: Row) => {
     return [
       `\n${id} ${name} (${audience}, ${pass}): ${findings.length || "keine"} Verstösse`,
       ...findings.map((finding) => `  ${line(finding)}  ${finding.color} auf ${finding.ground}  ${finding.where}`),
-      ...(ring ? [`  Zeitring: Spur ${ring.track}:1 (${ring.colors.track} auf ${ring.colors.ground}), Ring ${ring.ring}:1 (${ring.colors.ring} auf der Spur)`] : []),
+      ...(ring ? [`  Zeitbalken: Spur ${ring.track}:1 (${ring.colors.track} auf ${ring.colors.ground}), Füllung ${ring.ring}:1 (${ring.colors.ring} auf der Spur)`] : []),
     ]
   }).join("\n")
 }

@@ -145,7 +145,7 @@ describe("PinMap", () => {
 
     // Outside PhoneQuestionBoard context, only PinMap's own controls appear.
     expect(hasText("Wo liegt Bern?")).toBe(false)
-    expect(hasText("Tippe ungefähr hin. Dann wird die Karte grösser.")).toBe(true)
+    expect(hasText("Tippe auf die Karte. Dann wird sie grösser.")).toBe(true)
     expect(hasText("Noch kein Pin")).toBe(true)
     expect(byTestId("hotspot-submit").disabled).toBe(true)
 
@@ -153,7 +153,8 @@ describe("PinMap", () => {
     perform(() => area().onClick({ clientX: 400, clientY: 200 }))
     expect(pin).toEqual({ x: 0.3, y: 0.4 })
     expect(byTestId("hotspot-submit").disabled).toBe(false)
-    expect(hasText("Tippe ungefähr hin. Dann wird die Karte grösser.")).toBe(false)
+    expect(hasText("Tippe auf die Karte. Dann wird sie grösser.")).toBe(false)
+    expect(hasText("Tippe auf die Karte, um den Pin zu verschieben.")).toBe(true)
     expect(hasText("Ganze Karte")).toBe(true)
 
     const stage = byTestId("hotspot-stage")

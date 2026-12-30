@@ -34,7 +34,6 @@
     "submitNetworkMessage": "Ton envoi n’est pas arrivé. Vérifie ta connexion et réessaie.",
     "submitRetry": "Renvoyer",
     "checkAnswerNetwork": "La réponse n’a pas pu être vérifiée.",
-    "checkAnswerRetry": "Réessayer",
     "submitDiscard": "Abandonner l’envoi",
     "submitDiscardConfirmTitle": "Abandonner cet envoi ?",
     "submitDiscardConfirmMessage": "L’envoi enregistré sur cet appareil sera perdu.",
@@ -217,6 +216,9 @@
     "deleteFailed": "Le modèle de design n’a pas pu être supprimé"
   },
   "submission": {
+    "changed": "Cette proposition a été modifiée entre-temps.",
+    "targetChanged": "La question dans la destination a été modifiée, supprimée ou ne peut pas être retirée.",
+    "notDecided": "Cette proposition est encore en attente.",
     "unknownLink": "Ce lien n’est pas valable. Demande le bon lien à ton enseignant.",
     "rateLimited": "Tu as envoyé trop de questions. Attends un instant.",
     "notFound": "Proposition non trouvée.",

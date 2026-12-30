@@ -1,4 +1,4 @@
-import { act, useEffect, useLayoutEffect } from "react"
+import { act, useEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { EVENTS } from "@razzoozle/common/constants"
@@ -9,10 +9,8 @@ import { usePlayerStore } from "../../stores/player"
 import { useQuestionStore } from "../../stores/question"
 import ReactMarkdown from "react-markdown"
 import ChoiceGrid from "../answers/ChoiceGrid"
-import { GameHud } from "../stage/GameHud"
 import { QuestionStage } from "../stage/QuestionStage"
 import Answers from "./Answers"
-import Result from "./Result"
 
 type Handler = (_payload: unknown) => void
 
@@ -150,11 +148,6 @@ type DomWin = {
 
 let activeRoot: Root | null = null
 
-const SEQUENCING_ITEMS = [
-  { id: "item-1", label: "Aufstehen" },
-  { id: "item-2", label: "Mittagessen" },
-  { id: "item-3", label: "Schlafen" },
-]
 
 function captureFlag(opts?: boolean | { capture?: boolean }): boolean {
   return typeof opts === "boolean" ? opts : Boolean(opts?.capture)
@@ -474,43 +467,6 @@ function installAnswerDom(): DomNode {
   return container
 }
 
-function submitSequencing(container: DomNode, placedLabels: string[]) {
-  const player = usePlayerStore.getState()
-  player.setGameId("game-1")
-  player.setPlayer({ username: "Ada" })
-  useAnswerStore.getState().setSubmittedChunks(undefined)
-  socketEmit.mockClear()
-
-  act(() => {
-    activeRoot?.render(
-      <Answers
-        data={{
-          question: "Tagesablauf",
-          answers: [],
-          time: 20,
-          totalPlayer: 2,
-          type: "sequencing",
-          shuffledItems: SEQUENCING_ITEMS,
-        }}
-      />,
-    )
-  })
-
-  for (const label of placedLabels) {
-    const chip = container.querySelectorAll("button").find((button) => button.textContent === label)
-    if (!chip) throw new Error(`missing sequencing chip ${label}`)
-    act(() => {
-      chip.click()
-    })
-  }
-
-  const submit = container.querySelectorAll("[data-testid=\"sequencing-submit\"]")[0]
-  if (!submit || submit.disabled) throw new Error("sequencing submit stayed disabled")
-  act(() => {
-    submit.click()
-  })
-}
-
 afterEach(() => {
   if (activeRoot) {
     act(() => activeRoot?.unmount())
@@ -553,68 +509,11 @@ const receiveAll = (...events: [event: string, payload: unknown][]) =>
   })
 const receive = (event: string, payload: unknown) => receiveAll([event, payload])
 
-// The editor leaves out the type of a plain choice question.
-it.each([undefined, "choice", "confidence", "micro-lesson"] as const)(
-  "sends a %s answer once, also without low latency",
-  (type) => {
-    const container = renderChoice({ type })
-    const buttons = () => container.querySelectorAll("button")
-
-    const clock = vi.spyOn(Date, "now")
-    const start = Date.now()
-    try {
-      for (let tap = 0; tap < 4; tap += 1) {
-        // Leave time to read the next slide before tapping again.
-        if (type === "micro-lesson") clock.mockReturnValue(start + tap * 500)
-        act(() => buttons().at(-1)?.click())
-      }
-    } finally {
-      clock.mockRestore()
-    }
-
-    expect(socketEmit.mock.calls.filter(([event]) => event === EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(1)
-  },
-)
-
-it.each([undefined, []])("lets players complete an old lesson without lines (%s)", (answers) => {
-  const container = renderChoice({ type: "micro-lesson", answers })
-  act(() => byTestId(container, "microlesson-next").click())
-  expect(socketEmit.mock.calls.filter(([event]) => event === EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(1)
-})
-
 const setConnected = (isConnected: boolean, page = <Answers data={choiceQuestion} />) => {
   connection.isConnected = isConnected
   if (isConnected) connection.socket.id = "socket-2"
   act(() => activeRoot?.render(page))
 }
-const stateReply = (
-  alreadyAnswered: boolean,
-  {
-    gameId = "game-1", name = "SELECT_ANSWER", current = 3,
-    skipped = undefined as true | undefined,
-    data = undefined as Parameters<typeof Answers>[0]["data"] | undefined,
-  } = {},
-): [string, unknown] => [
-  EVENTS.PLAYER.SUCCESS_RECONNECT,
-  {
-    gameId,
-    alreadyAnswered,
-    skipped,
-    status: { name, data: data ?? (name === "SELECT_ANSWER" ? choiceQuestion : { text: "game:waitingForAnswers" }) },
-    player: { username: "Ada", points: 0 },
-    currentQuestion: { current, total: 5 },
-  },
-]
-const sentMessages = () =>
-  socketEmit.mock.calls
-    .filter(([event]) => event === EVENTS.PLAYER.SELECTED_ANSWER)
-    .map(([, message]) => (message as { data: { clientMessageId: string } }).data)
-const sentAnswers = () =>
-  sentMessages().map(({ clientMessageId, ...answer }) => {
-    expect(clientMessageId).toEqual(expect.any(String))
-    return answer
-  })
-
 it("starts a replayed question with the answers given so far", () => {
   const container = renderChoice({ totalPlayer: 6, answeredCount: 3 })
   expect(container.textContent).toContain("3/6")
@@ -627,50 +526,27 @@ it("starts a replayed question with the answers given so far", () => {
   expect(container.textContent).toContain("5/6")
 })
 
-it("keeps the answer locked when a state reply from before the answer arrives late", () => {
-  const container = renderChoice()
-  const tile = () => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!
-  receive(...stateReply(false))
-  act(() => tile().click())
-
-  receive(...stateReply(false))
-  expect(tile().disabled).toBe(true)
-  receive(...stateReply(true))
-  receive(...stateReply(false))
-  expect(tile().disabled).toBe(true)
-})
-
-it("sends no answer between a connection loss and the server's current state", () => {
-  useQuestionStore.getState().setQuestionStates({ current: 3, total: 5 })
-  const container = renderChoice()
-  const tap = () =>
-    act(() => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!.click())
-
-  setConnected(false)
-  tap()
-  setConnected(true)
-  tap()
-  expect(sentAnswers()).toEqual([])
-
-  receive(...stateReply(false))
-  tap()
-  expect(sentAnswers()).toEqual([{ answerKey: 1, questionIndex: 2 }])
-})
-
-it("orders the tiles as the question says, for players only", () => {
-  const order = (container: DomNode) =>
-    container.querySelectorAll("button").map((tile) => tile.getAttribute("data-testid"))
+it("keeps authored stage tiles when the payload carries a personal shuffle", () => {
   const container = renderChoice({ displayOrder: [2, 0, 1] })
-  expect(order(container)).toEqual(["answer-btn-2", "answer-btn-0", "answer-btn-1"])
+  const tiles = container.querySelectorAll("button")
+  expect(tiles.map(tile => tile.getAttribute("data-testid"))).toEqual(["answer-btn-0", "answer-btn-1", "answer-btn-2"])
+  expect(socketEmit).not.toHaveBeenCalled()
+})
 
-  act(() =>
-    activeRoot?.render(
-      <GameAudienceContext.Provider value="presenter">
-        <Answers data={{ ...choiceQuestion, displayOrder: [2, 0, 1] }} />
-      </GameAudienceContext.Provider>,
-    ),
-  )
-  expect(order(container)).toEqual(["answer-btn-0", "answer-btn-1", "answer-btn-2"])
+it("shows an unfinished stage preview without a timer or game wrapper", () => {
+  const container = installAnswerDom()
+  const data = { ...choiceQuestion, ...JSON.parse('{"answers":null,"timeLimit":false}') }
+  socketEmit.mockClear()
+  act(() => activeRoot?.render(
+    <GameAudienceContext.Provider value="display">
+      <Answers data={data} />
+    </GameAudienceContext.Provider>,
+  ))
+
+  expect(container.textContent).toContain(choiceQuestion.question)
+  expect(container.querySelectorAll('[role="timer"]')).toHaveLength(0)
+  expect(container.querySelectorAll("button")).toHaveLength(0)
+  expect(socketEmit).not.toHaveBeenCalled()
 })
 
 it("starts a replayed question with the time that is left, before any clock sync", () => {
@@ -697,213 +573,13 @@ it("renders neither question nor tiles again for ten ticks and ten answers", () 
     receive(EVENTS.GAME.PLAYER_ANSWER, step)
   }
 
-  expect(container.querySelectorAll('[role="timer"]')[0]!.textContent).toBe("10")
+  expect(container.querySelectorAll('[role="timer"]')[0]!.textContent).toBe("10 s")
   expect(container.textContent).toContain("10/30")
   expect(renders.map(({ mock }) => mock.calls.length)).toEqual([0, 0, 0])
 })
 
-it("does not parse the question and tile texts again when a tile is tapped", () => {
-  const container = renderChoice({ question: "**Welche Stadt?**", answers: ["Basel", "*Bern*", "Genf"] })
-  expect(ReactMarkdown).toHaveBeenCalled()
-  vi.mocked(ReactMarkdown).mockClear()
-  act(() => byTestId(container, "answer-btn-1").click())
-
-  expect(byTestId(container, "answer-btn-1").disabled).toBe(true)
-  expect(ReactMarkdown).not.toHaveBeenCalled()
-})
-
 const startedAt = 1_700_000_000_000
 
-const byTestId = (container: DomNode, id: string) =>
-  container.querySelectorAll(`[data-testid="${id}"]`)[0]!
-
-it.each(["fill-blank", "matching"] as const)(
-  "shuffles %s for each player and keeps the original selection after reconnect",
-  (type) => {
-    const options = ["Bern", "Basel", "Genf", "Luzern"]
-    const data = {
-      ...choiceQuestion,
-      type,
-      slotOptions: type === "fill-blank" ? [options] : undefined,
-      matchItems: type === "matching" ? [{ label: "Stadt", options }] : undefined,
-      questionStartAtServerMs: startedAt,
-    }
-    useQuestionStore.getState().setQuestionStates({ current: 3, total: 5 })
-    const container = renderChoice(data)
-    const select = () => byTestId(container, "slot-select-0")
-    const visible = () => select().children.slice(1).map((option) => option.textContent)
-    const order = visible()
-
-    const orders = [order]
-    for (const username of ["Ben", "Lea", "Noah", "Mia", "Lina"]) {
-      act(() => usePlayerStore.getState().setPlayer({ username }))
-      orders.push(visible())
-    }
-    expect(new Set(orders.map((order) => order.join(","))).size).toBeGreaterThan(1)
-    expect(orders.some((order) => order.join(",") !== options.join(","))).toBe(true)
-
-    act(() => usePlayerStore.getState().setPlayer({ username: "Ada" }))
-    expect(visible()).toEqual(order)
-    const position = order.findIndex((label, index) => label !== options[index])
-    expect(position).toBeGreaterThanOrEqual(0)
-    expect(select().children.slice(1).map(option => option.value)).toEqual(["0", "1", "2", "3"])
-    const originalIndex = options.indexOf(order[position]!)
-    act(() => {
-      select().value = select().children[position + 1]!.value
-      select().dispatchEvent({ type: "change", bubbles: true })
-    })
-
-    setConnected(false, <Answers data={data} />)
-    setConnected(true, <Answers data={data} />)
-    receive(...stateReply(false, { data: structuredClone(data) }))
-    expect(visible()).toEqual(order)
-    expect(byTestId(container, "slot-submit").disabled).toBe(false)
-    act(() => byTestId(container, "slot-submit").click())
-    expect(sentAnswers()).toEqual([
-      { answerKey: -1, answerText: JSON.stringify([originalIndex]), questionIndex: 2 },
-    ])
-    expect(useAnswerStore.getState().submittedChunks).toEqual([order[position]])
-
-    act(() => activeRoot?.render(
-      <GameAudienceContext.Provider value="display">
-        <Answers data={data} />
-      </GameAudienceContext.Provider>,
-    ))
-    const board = byTestId(container, "slot-board")
-    expect(board.querySelectorAll("select")).toEqual([])
-    const choices = type === "matching"
-      ? board.querySelectorAll("li").slice(1)
-      : board.querySelectorAll("li")[0]!.children.slice(1)
-    expect(choices.map((choice) => choice.textContent)).toEqual(options)
-  },
-)
-
-it("keeps the submitted sentence chunks intact for the reveal", () => {
-  const container = renderChoice({
-    ...choiceQuestion,
-    type: "sentence-builder",
-    shuffledChunks: ["Der Hund", "spielt"],
-  })
-
-  act(() => byTestId(container, "sentence-chunk-0").click())
-  act(() => byTestId(container, "sentence-chunk-1").click())
-  act(() => byTestId(container, "sentence-submit").click())
-
-  expect(useAnswerStore.getState().submittedChunks).toEqual(["Der Hund", "spielt"])
-  expect(socketEmit).toHaveBeenCalledWith(EVENTS.PLAYER.SELECTED_ANSWER, expect.objectContaining({
-    data: expect.objectContaining({ answerText: "Der Hund spielt" }),
-  }))
-})
-
-it.each([
-  {
-    type: "sentence-builder",
-    shuffledChunks: ["Heute"],
-    input: "sentence-chunk-0",
-    submit: "sentence-submit",
-  },
-  {
-    type: "sequencing",
-    shuffledItems: SEQUENCING_ITEMS.slice(0, 1),
-    input: "sequencing-item-0",
-    submit: "sequencing-submit",
-  },
-  {
-    type: "wortarten",
-    tokens: ["Heute"],
-    posSet: ["Adverb"],
-    input: "wortarten-token-0",
-    pick: "wortarten-pos-0-Adverb",
-    submit: "wortarten-submit",
-  },
-  {
-    type: "fill-blank",
-    slotOptions: [["Heute", "Morgen"]],
-    input: "slot-select-0",
-    submit: "slot-submit",
-  },
-] satisfies Array<Partial<Parameters<typeof Answers>[0]["data"]> & {
-  input: string
-  pick?: string
-  submit: string
-}>)("preserves the $type draft on a replay of the same question", (scenario) => {
-  const { input, submit, ...question } = scenario
-  useQuestionStore.getState().setQuestionStates({ current: 1, total: 2 })
-  const data = { ...choiceQuestion, ...question, questionStartAtServerMs: startedAt }
-  const container = renderChoice(data)
-  const submitButton = () => byTestId(container, submit)
-
-  expect(submitButton().disabled).toBe(true)
-  act(() => {
-    const control = byTestId(container, input)
-    if (data.type === "fill-blank") {
-      control.value = "1"
-      control.dispatchEvent({ type: "change", bubbles: true })
-    } else {
-      control.click()
-    }
-  })
-  const pick = "pick" in scenario ? scenario.pick : undefined
-  if (pick) act(() => byTestId(container.ownerDocument!.body, pick).click())
-
-  expect(submitButton().disabled).toBe(false)
-  expect(sentAnswers()).toEqual([])
-  act(() => activeRoot?.render(<Answers data={structuredClone(data)} />))
-  expect(submitButton().disabled).toBe(false)
-
-  act(() => activeRoot?.render(
-    <Answers data={{ ...data, questionStartAtServerMs: startedAt + 30_000 }} />,
-  ))
-  expect(submitButton().disabled).toBe(true)
-})
-
-it.each([
-  ["sentence-builder", { shuffledChunks: ["Heute"] }, "sentence-submit"],
-  ["sequencing", { shuffledItems: SEQUENCING_ITEMS.slice(0, 1) }, "sequencing-submit"],
-  ["wortarten", { tokens: ["Heute"], posSet: ["Adverb"] }, "wortarten-submit"],
-] satisfies Array<[Parameters<typeof Answers>[0]["data"]["type"], Partial<Parameters<typeof Answers>[0]["data"]>, string]>)("uses the themed text color for the %s submit button", (type, fields, submit) => {
-  const container = renderChoice({ ...choiceQuestion, ...fields, type })
-  expect(byTestId(container, submit).className.split(" ")).toContain("text-primary-contrast-text")
-})
-
-it("hides the previous child's text after a locked rejoin on the same device", () => {
-  useQuestionStore.getState().setQuestionStates({ current: 1, total: 2 })
-  const data = { ...choiceQuestion, type: "type-answer" as const, questionStartAtServerMs: startedAt }
-  const container = renderChoice(data)
-  const input = byTestId(container, "type-answer-input")
-  const inputPropsKey = Object.keys(input).find((key) => key.startsWith("__reactProps"))!
-  const inputProps = Reflect.get(input, inputPropsKey)
-  act(() => inputProps.onChange({ target: { value: "Antwort von Ada" } }))
-  act(() => byTestId(container, "type-answer-submit").click())
-  expect(sentAnswers()).toEqual([
-    { answerKey: -1, answerText: "Antwort von Ada", questionIndex: 0 },
-  ])
-  expect(useAnswerStore.getState().submittedText).toBe("Antwort von Ada")
-
-  act(() => {
-    usePlayerStore.getState().setPlayer({ username: "Ben" })
-    useAnswerStore.getState().setAlreadyAnswered("game-1", true)
-    activeRoot?.render(<Answers data={{ ...data }} />)
-  })
-  expect(byTestId(container, "type-answer-submit").disabled).toBe(true)
-
-  act(() => activeRoot?.render(
-    <Result
-      audience="player"
-      data={{
-        correct: true,
-        message: "game:result",
-        points: 100,
-        myPoints: 100,
-        rank: 1,
-        aheadOfMe: null,
-        playerCount: 2,
-      }}
-    />,
-  ))
-  expect(container.textContent).not.toContain("Antwort von Ada")
-  expect(useAnswerStore.getState().submittedText).toBeUndefined()
-})
 
 it("updates the timer on a mounted question replay before COOLDOWN", () => {
   const anchors = {
@@ -914,14 +590,14 @@ it("updates the timer on a mounted question replay before COOLDOWN", () => {
   const container = renderChoice(anchors)
   const timer = () => container.querySelectorAll('[role="timer"]')[0]!.textContent
 
-  expect(timer()).toBe("20")
+  expect(timer()).toBe("20 s")
   act(() => activeRoot?.render(
     <Answers data={{ ...choiceQuestion, ...anchors, serverNowMs: startedAt + 12_500 }} />,
   ))
-  expect(timer()).toBe("8")
+  expect(timer()).toBe("8 s")
 })
 
-it("keeps the normal-mode timer moving offline using the ring deadline", () => {
+it("keeps the normal-mode timer moving offline using the bar deadline", () => {
   vi.useFakeTimers()
   try {
     const question = {
@@ -935,21 +611,21 @@ it("keeps the normal-mode timer moving offline using the ring deadline", () => {
 
     setConnected(false, <Answers data={question} />)
     act(() => vi.advanceTimersByTime(50))
-    expect(timer()).toBe("19")
+    expect(timer()).toBe("19 s")
     act(() => vi.advanceTimersByTime(2000))
-    expect(timer()).toBe("17")
+    expect(timer()).toBe("17 s")
     act(() => vi.advanceTimersByTime(25_000))
-    expect(timer()).toBe("0")
+    expect(timer()).toBe("0 s")
 
     setConnected(true, <Answers data={question} />)
     receive(EVENTS.GAME.COOLDOWN, 12)
-    expect(timer()).toBe("12")
+    expect(timer()).toBe("12 s")
   } finally {
     vi.useRealTimers()
   }
 })
 
-it("uses the extended deadline for both the seconds and the timer ring", () => {
+it("uses the extended deadline for both the seconds and the time bar", () => {
   const anchors = {
     questionStartAtServerMs: startedAt,
     serverNowMs: startedAt,
@@ -967,164 +643,49 @@ it("uses the extended deadline for both the seconds and the timer ring", () => {
   ))
 
   const timer = container.querySelectorAll('[role="timer"]')[0]!
-  const ring = timer.querySelectorAll("[stroke-dashoffset]")[0]!
-  expect(timer.textContent).toBe("30")
-  expect(Number(ring.getAttribute("stroke-dashoffset"))).toBeCloseTo(
-    Number(ring.getAttribute("stroke-dasharray")) / 4,
-  )
+  const fill = container.querySelectorAll('[data-testid="time-bar-fill"]')[0]!
+  expect(timer.textContent).toBe("30 s")
+  expect(fill.style).toMatchObject({ transform: "scaleX(0.25)" })
 })
 
-it.each([
-  ["keeps the given answer for the reveal when the locked question mounts again", true, "game-1", 2, ["item-2"]],
-  ["drops the previous question's answer when a new question mounts", false, "game-1", 1, undefined],
-  ["drops the previous question's answer when a new locked question mounts", true, "game-1", 1, undefined],
-  ["drops the previous game's answer when a locked question mounts", true, "old-game", 2, undefined],
-])("%s", (_title, answered, gameId, questionNumber, kept) => {
-  useQuestionStore.getState().setQuestionStates({ current: 2, total: 2 })
-  useAnswerStore.getState().setAlreadyAnswered("game-1", answered)
-  useAnswerStore.getState().setSubmissionScope(
-    { gameId, username: "Ada", questionNumber },
-    false,
-  )
-  useAnswerStore.getState().setSubmittedChunks(["item-2"])
-  renderChoice({ type: "sequencing", shuffledItems: SEQUENCING_ITEMS })
-
-  expect(useAnswerStore.getState().submittedChunks).toEqual(kept)
-})
-
-it("keeps the HUD live region mounted and announces only the saved answer", () => {
-  const container = installAnswerDom()
-
-  act(() => activeRoot?.render(<GameHud timer={20} answered={1} total={4} />))
-  const [status] = container.querySelectorAll('[role="status"]')
-  expect(status.textContent).toBe("")
-  expect(container.textContent).toContain("1/4")
-
-  act(() => activeRoot?.render(<GameHud timer={19} answered={2} total={4} />))
-  expect(status.textContent).toBe("")
-
-  act(() => activeRoot?.render(<GameHud timer={19} answered={2} total={4} submitted />))
-  expect(container.querySelectorAll('[role="status"]')[0]).toBe(status)
-  expect(status.textContent).toBe("game:hud.answerSaved")
-})
-
-it.each([
-  {
-    title: "shows a single solution when the submitted sequencing order matches",
-    placed: ["Aufstehen", "Mittagessen", "Schlafen"],
-    states: ["correct", "correct", "correct"],
-  },
-  {
-    title: "marks each sequencing card correct or wrong when the order is only partly right",
-    placed: ["Aufstehen", "Schlafen", "Mittagessen"],
-    states: ["correct", "wrong", "wrong"],
-  },
-])("$title", ({ placed, states }) => {
-  const container = installAnswerDom()
-  submitSequencing(container, placed)
-
-  const ids = placed.map((label) => {
-    const item = SEQUENCING_ITEMS.find((entry) => entry.label === label)
-    if (!item) throw new Error(label)
-    return item.id
-  })
-  expect(useAnswerStore.getState().submittedChunks).toEqual(ids)
-
-  const sent = socketEmit.mock.calls.at(-1)?.[1] as { data?: { answerText?: string } } | undefined
-  expect(sent?.data?.answerText).toBe(JSON.stringify(ids))
-
-  const correct = states.every((state) => state === "correct")
-  act(() => activeRoot?.render(
-    <Result
-      audience="player"
-      data={{
-        correct,
-        message: "game:result",
-        points: 100,
-        myPoints: 100,
-        rank: 1,
-        aheadOfMe: null,
-        playerCount: 2,
-        correctOrder: ["item-1", "item-2", "item-3"],
-        items: SEQUENCING_ITEMS,
-      }}
-    />,
-  ))
-  const [order] = container.querySelectorAll('[aria-label="game:sequencing.yourOrder"]')
-  if (correct) {
-    expect(order).toBeUndefined()
-    const chips = container.querySelectorAll("[class]").filter((card) =>
-      card.tagName === "DIV" && card.className.split(" ").includes("bg-state-correct"),
-    )
-    expect(chips.map((card) => card.textContent)).toEqual(placed)
-    return
-  }
-  const cards = order.children[0].children
-  expect(cards.map((card) => card.textContent)).toEqual(placed.map(
-    (label, i) => `${i + 1}. ${label}game:reveal.${states[i] === "correct" ? "partCorrect" : "partWrong"}`,
-  ))
-  for (const [index, card] of cards.entries()) {
-    const opposite = states[index] === "correct" ? "wrong" : "correct"
-    expect(card.className.split(" ")).toContain(`bg-state-${states[index]}`)
-    expect(card.className.split(" ")).not.toContain(`bg-state-${opposite}`)
-  }
-})
-
-describe("countdown ring after joining in the middle of a question", () => {
+describe("time bar after joining in the middle of a question", () => {
   // 4.1 of 20 seconds are left: the number shows 5.
   const midway = {
     questionStartAtServerMs: 1_000_000,
     serverNowMs: 1_015_900,
     answerDeadlineAtServerMs: 1_020_000,
   }
-  const animate = vi.fn((_frames: { strokeDashoffset: number }[], _options: { duration: number }) => ({ cancel: vi.fn(), pause: vi.fn() }))
-  const runs = () => animate.mock.calls.map(([, { duration }]) => Math.round(duration))
-
-  let beforePaint: number[] = []
-  const Joined = ({ data }: { data: object }) => {
-    useLayoutEffect(() => {
-      beforePaint = runs()
-    }, [])
-    return <Answers data={{ ...choiceQuestion, ...midway, ...data }} />
-  }
-
-  const join = (data: object) => {
-    installAnswerDom()
-    const create = document.createElementNS.bind(document) as (ns: string, tag: string) => Element
-    Object.assign(document, {
-      createElementNS: (ns: string, tag: string) => Object.assign(create(ns, tag), { animate }),
-    })
-    act(() => activeRoot?.render(<Joined data={data} />))
-  }
-
   beforeEach(() => {
     vi.useFakeTimers()
-    animate.mockClear()
   })
   afterEach(() => {
     vi.useRealTimers()
   })
 
   it("runs once to the deadline across the server's ticks and follows an extension", () => {
-    join({})
-    expect(beforePaint).toEqual([4100])
-    const [[start, end]] = animate.mock.calls[0]
-    expect(1 - start.strokeDashoffset / end.strokeDashoffset).toBeCloseTo(4.1 / 20)
+    const container = renderChoice(midway)
+    const fill = () => container.querySelectorAll('[data-testid="time-bar-fill"]')[0]!
+    const start = fill()
+    expect(start.style).toMatchObject({ animationDelay: "-15900ms" })
 
     act(() => void vi.advanceTimersByTime(100))
     receive(EVENTS.GAME.COOLDOWN, 4)
     act(() => void vi.advanceTimersByTime(1000))
     receive(EVENTS.GAME.COOLDOWN, 3)
-    expect(runs()).toEqual([4100])
+    expect(fill()).toBe(start)
 
     receive(EVENTS.GAME.COOLDOWN, 13)
-    expect(runs()).toEqual([4100, 13_000])
+    expect(fill()).not.toBe(start)
+    expect(fill().style).toMatchObject({ animationDelay: "-7000ms" })
   })
 
   it("runs once to the deadline on the synced clock", () => {
     useLowLatencyStore.getState().setOffset(midway.serverNowMs - performance.now(), 10)
-    join({ serverSeq: 1 })
+    const container = renderChoice({ ...midway, serverSeq: 1 })
+    const fill = () => container.querySelectorAll('[data-testid="time-bar-fill"]')[0]!
+    const start = fill()
+    expect(start.style).toMatchObject({ animationDelay: "-15900ms" })
     act(() => void vi.advanceTimersByTime(2000))
-    expect(runs()).toEqual([4100])
+    expect(fill()).toBe(start)
   })
 })

@@ -4,7 +4,7 @@ How the database is migrated, and the one place for **backup, update and going b
 
 ## How It Works
 
-- `razzoozle-server migrate` applies the 31 SQL files in `db/migrations/` (`001`–`031`). They are embedded in the binary at compile time ([ADR 006](../adr/006-embedded-migration-architecture.md)). `serve` never migrates.
+- `razzoozle-server migrate` applies the 32 SQL files in `db/migrations/` (`001`–`032`). They are embedded in the binary at compile time ([ADR 006](../adr/006-embedded-migration-architecture.md)). `serve` never migrates.
 - It takes the database from `DATABASE_URL` or `DATABASE_URL_FILE`, like the server. In [docker-compose.yaml](../../docker-compose.yaml) both services read the same secret, `.secrets/database_url`.
 - The ledger `_sqlx_migrations` records every applied version with the SHA-384 checksum of its file. Recorded versions are skipped, a changed checksum stops the run. An advisory lock keeps two runs apart.
 - Each file runs in its own transaction. Migrations only go **forward**.
@@ -213,13 +213,21 @@ The line `COMPOSE_PROJECT_NAME` in `.env` selects the new project from now on. W
 
 ### Undoing Migrations
 
-Two migrations have a script for the way back. For every other one the only way is to [restore the backup](#restore-from-backup).
+The migrations below have rollback scripts. For every other migration, [restore the backup](#restore-from-backup).
 
 | From | To | `undo` | Deletes |
 |------|----|--------|---------|
+| 10.3.1 | 10.3 | `"032"` | Deleted submission records, decision timestamps and catalog destinations |
 | 9.3 | 9.2, 9.1 | `"031"` | The notes that recognise a repeated child import. No children. A list whose import was interrupted before can create children twice when it is imported again |
 | 9.3 | 8.x | `"031 030"` | The notes and **all assignments** with all attempts and child sign-ins. Free solo results, classes, students and quizzes stay |
 | 9.2, 9.1 | 8.x | `"030"` | All assignments, as above |
+
+Before applying 032, finish active games, stop `app` and back up the database
+using [Backup Before Migration](#backup-before-migration). Apply 032 through the
+migration service during the update. Existing submission rows need no backfill.
+Rolling back 032 keeps the quiz destinations and versions, which 10.3 ignores.
+It removes the IDs reserved for deleted submissions, so a late retry of the
+same submission may recreate it after the rollback.
 
 - **Target:** the database shown by this command, with the last migration, the number of assignments and the number of attempts:
 
@@ -324,6 +332,8 @@ A database without `_sqlx_migrations` is `PreSqlx` only when `has_verified_legac
 
 - tables: `games_config`, `quizzes`, `users`, `sessions`, `classes`, `students`, `class_students`, `solo_sessions`, `assignments`, `organizations`, `organization_memberships`, `class_memberships`, `catalog_add_requests`, `assignment_attempts`, `assignment_access`, `student_create_requests`
 - columns from migrations 023–031: `games_config.experience_modes_enabled`, `games_config.flower_battle_target_level`, `games_config.flower_battle_powerups_enabled`, `games_config.flower_battle_acid_rain_enabled`, `games_config.flower_battle_powerup_threshold`, `quizzes.organization_id`, `users.organization_id`, `classes.organization_id`, `quizzes.visibility`, `solo_sessions.id`, `solo_sessions.token_hash`, `solo_sessions.consumed_at`, `assignments.show_solutions`, `student_create_requests.creator_id`, `student_create_requests.request_id`, `student_create_requests.student_id`, `student_create_requests.created_at`
+- columns from migration 032: `submissions.catalog_entry_id`, `submissions.decided_at`, `submissions.deleted_at`
+- trigger `submission_target_loss_version` on `submissions`
 - unique constraint `solo_sessions_token_hash_key` on `solo_sessions`
 
 If every listed object is present, `/readyz` returns HTTP 200 even when some other object is missing. `game_results` is not in the list, so a database without that table still passes this check.

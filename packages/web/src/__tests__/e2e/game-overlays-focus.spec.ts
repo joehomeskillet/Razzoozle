@@ -18,9 +18,6 @@ declare global {
     __firePlayerKicked: (playerId: string) => void
     __fireStartWarning: () => void
     __setManagerStatus: (name: string, data: unknown) => void
-    __setWortartenDisabled: (disabled: boolean) => void
-    __setWortartenDisabledTokens: (tokens: number[]) => void
-    __showScoreToast: () => void
     __socketEmits: [string, unknown][]
   __worldPhase: (phase: string) => void
   __worldDeadline: number
@@ -174,7 +171,6 @@ test.beforeAll(async () => {
             import { createRoot } from "react-dom/client"
             import "@razzoozle/web/index.css"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
-            import WortartenPicker from "@razzoozle/web/features/game/components/answers/WortartenPicker"
             import DisplayControl from "@razzoozle/web/features/manager/components/DisplayControl"
             import SimControl from "@razzoozle/web/features/manager/components/SimControl"
             import DisplayStatusCard from "@razzoozle/web/features/manager/components/DisplayStatusCard"
@@ -188,11 +184,7 @@ test.beforeAll(async () => {
             import PlayerNameSelect from "@razzoozle/web/features/game/components/join/PlayerNameSelect"
             import LanguageSwitcher from "@razzoozle/web/components/LanguageSwitcher"
             import Toaster from "@razzoozle/web/components/Toaster"
-            import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
             import AvatarPicker from "@razzoozle/web/features/game/components/join/AvatarPicker"
-            import FlowerBattlePlayerStatus from "@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus"
-            import PyramidPlayerStatus from "@razzoozle/web/experiences/pyramid/PyramidPlayerStatus"
-            import DeepSeaPlayerStatus from "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
             import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
@@ -208,82 +200,15 @@ test.beforeAll(async () => {
             await i18n.changeLanguage("de")
             await loadRouteTranslations("/party/manager/game-1")
 
-            function WortartenHarness() {
-              const [value, setValue] = useState({ choices: [null, null], openTokenIndex: null })
-              const [disabled, setDisabled] = useState(false)
-              const [disabledTokens, setDisabledTokens] = useState([])
-              window.__setWortartenDisabled = setDisabled
-              window.__setWortartenDisabledTokens = setDisabledTokens
-              return createElement("div", { "data-audience": "player", tabIndex: -1 },
-                createElement(WortartenPicker, {
-                  value,
-                  onChange: setValue,
-                  onSubmit: () => {},
-                  disabled,
-                  disabledTokens,
-                  tokens: ["Heute", "regnet"],
-                  posSet: ["Adverb", "Verb"],
-                }),
-              )
-            }
-
             function RejoinPauseHarness() {
               const statusName = useManagerStore((s) => s.status?.name ?? null)
               return createElement(RejoinQrDialog, { inviteCode: "123456", statusName })
             }
 
             function LiveRegionsHarness() {
-              const [showScore, setShowScore] = useState(false)
-              window.__showScoreToast = () => setShowScore(true)
               return createElement("div", null,
                 createElement(Toaster),
-                createElement(ScoreToast, { correct: true, points: 100, visible: showScore }),
                 createElement(AvatarPicker),
-                createElement(FlowerBattlePlayerStatus, {
-                  status: {
-                    gameId: "game-1",
-                    revision: "1",
-                    questionIndex: 0,
-                    teamId: "red",
-                    growthStage: 4,
-                    maxGrowthStage: 10,
-                    sunPoints: 2,
-                    activeEffects: [],
-                    victoryResolved: false,
-                    winnerTeamIds: [],
-                    isWinner: false,
-                  },
-                  season: {
-                    mode: "balanced",
-                    current: "winter",
-                    activeWeather: { kind: "snow", roundsRemaining: 2 },
-                  },
-                }),
-                createElement(PyramidPlayerStatus, {
-                  teamState: {
-                    teamId: "red",
-                    name: "Rot",
-                    rank: 1,
-                    score: 450,
-                    step: 4,
-                    delta: 25,
-                    answeredCount: 2,
-                    memberCount: 3,
-                  },
-                }),
-                createElement(DeepSeaPlayerStatus, {
-                  playerState: {
-                    playerId: "fish-1",
-                    name: "Finn der Fisch",
-                    avatar: "fish-01",
-                    teamId: undefined,
-                    rank: 3,
-                    score: 150,
-                    streak: 2,
-                    answered: true,
-                    progress: 0.65,
-                  },
-                }),
               )
             }
 
@@ -423,8 +348,6 @@ test.beforeAll(async () => {
 
               if (name === "pin") {
                 root.render(createElement(JoinRoom))
-              } else if (name === "wortarten") {
-                root.render(createElement(WortartenHarness))
               } else if (name === "toolbar") {
                 root.render(createElement(ToolbarHarness))
               } else if (name === "powerup-vote") {
@@ -604,111 +527,6 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
     })
   })
 }
-
-test("WortartenPicker desktop popover: focuses first option after becoming visible, restores focus on Escape, selection, and token switch", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1024, height: 800 })
-  await page.evaluate(() => window.__mountFixture("wortarten"))
-
-  const token0 = page.getByTestId("wortarten-token-0")
-  const token1 = page.getByTestId("wortarten-token-1")
-  await token0.focus()
-  await page.keyboard.press("Enter")
-
-  const popover = page.getByTestId("wortarten-popover")
-  await expect(popover).toBeVisible()
-  await expect(page.getByTestId("wortarten-pos-0-Adverb")).toBeFocused()
-
-  // Escape closes popover and returns focus to token 0.
-  await page.keyboard.press("Escape")
-  await expect(popover).toHaveCount(0)
-  await expect(token0).toBeFocused()
-
-  // Reopen via keyboard and select option with Enter -> closes & returns focus to token 0.
-  await page.keyboard.press("Enter")
-  await expect(page.getByTestId("wortarten-pos-0-Adverb")).toBeFocused()
-  await page.keyboard.press("Enter")
-  await expect(popover).toHaveCount(0)
-  await expect(token0).toBeFocused()
-
-  // Open token 0, then click token 1 directly -> focus moves to token 1's first option.
-  await page.keyboard.press("Enter")
-  await expect(page.getByTestId("wortarten-pos-0-Adverb")).toBeFocused()
-  await token1.click()
-  await expect(page.getByTestId("wortarten-pos-1-Adverb")).toBeFocused()
-})
-
-test("WortartenPicker mobile bottom sheet: focuses first option on open and restores focus on Escape, close button, and selection", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 667 })
-  await page.evaluate(() => window.__mountFixture("wortarten"))
-
-  const token0 = page.getByTestId("wortarten-token-0")
-  await token0.focus()
-  await page.keyboard.press("Enter")
-
-  const sheet = page.getByTestId("wortarten-sheet")
-  await expect(sheet).toBeVisible()
-  await expect(page.getByTestId("wortarten-pos-0-Adverb")).toBeFocused()
-
-  // Escape closes sheet and returns focus to token 0.
-  await page.keyboard.press("Escape")
-  await expect(sheet).toHaveCount(0)
-  await expect(token0).toBeFocused()
-
-  // Reopen and close via X button -> returns focus to token 0.
-  await page.keyboard.press("Enter")
-  await expect(sheet).toBeVisible()
-  await sheet.getByRole("button").first().click()
-  await expect(sheet).toHaveCount(0)
-  await expect(token0).toBeFocused()
-
-  // Reopen and pick an option -> returns focus to token 0.
-  await page.keyboard.press("Enter")
-  await expect(page.getByTestId("wortarten-pos-0-Adverb")).toBeFocused()
-  await page.keyboard.press("Enter")
-  await expect(sheet).toHaveCount(0)
-  await expect(token0).toBeFocused()
-})
-
-test.describe("WortartenPicker bottom sheet on a phone", () => {
-  test.use({ viewport: { width: 375, height: 667 }, hasTouch: true, deviceScaleFactor: 2 })
-
-  test("a tap on the next word opens it while the sheet still fades out", async ({ page }) => {
-    // A slow phone stays in the fade for longer than the 120 ms it is set to.
-    await page.addStyleTag({ content: '[data-state="closed"] { animation-duration: 3s !important }' })
-    await page.evaluate(() => window.__mountFixture("wortarten"))
-    await page.getByTestId("wortarten-token-0").tap()
-    await page.getByTestId("wortarten-pos-0-Adverb").tap()
-    await expect(page.getByTestId("wortarten-sheet")).toHaveAttribute("data-state", "closed")
-    await page.getByTestId("wortarten-token-1").tap()
-    await page.getByTestId("wortarten-pos-1-Verb").tap()
-    await expect(page.getByTestId("wortarten-token-0")).toContainText("Adverb")
-    await expect(page.getByTestId("wortarten-token-1")).toContainText("Verb")
-  })
-
-  test("a tap beside the sheet closes it", async ({ page }) => {
-    await page.evaluate(() => window.__mountFixture("wortarten"))
-    await page.getByTestId("wortarten-token-0").tap()
-    await expect(page.getByTestId("wortarten-sheet")).toBeVisible()
-    await page.touchscreen.tap(187, 40)
-    await expect(page.getByTestId("wortarten-sheet")).toHaveCount(0)
-  })
-
-  test("the last options keep clear of the screen edge without a safe area", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" })
-    await page.evaluate(() => window.__mountFixture("wortarten"))
-    await page.getByTestId("wortarten-token-0").tap()
-    await expect
-      .poll(async () => {
-        const box = await page.getByTestId("wortarten-pos-0-Verb").boundingBox()
-        return box ? 667 - box.y - box.height : 0
-      })
-      .toBeGreaterThanOrEqual(16)
-  })
-})
 
 test("SimControl popover: focuses count input on open and restores focus on Escape and Enter submit", async ({
   page,
@@ -1001,7 +819,7 @@ for (const offerAt of [0, 4_000]) {
       await page.clock.runFor(offerAt)
       await showOffer()
     }
-    await expect(board.getByRole("timer")).toHaveText(offerAt ? "7" : "8")
+    await expect(page.getByRole("timer")).toHaveText(offerAt ? "7 s" : "8 s")
     const option = board.getByTestId("flb-powerup-option-fertilizer")
     await expect(board.getByRole("heading")).toBeFocused()
     await page.keyboard.press("Tab")
@@ -1096,7 +914,7 @@ for (const mode of ["powerup", "target"]) {
     await page.clock.runFor(4_000)
     const board = page.getByTestId(`flb-${mode}-vote`)
     const left = duration - 4_000
-    await expect(board.getByRole("timer")).toHaveText(String(left / 1000))
+    await expect(page.getByRole("timer")).toHaveText(`${left / 1000} s`)
     await page.evaluate(() => window.__worldPhase("PAUSED"))
     await expect(board).toHaveCount(0)
     await page.clock.runFor(60_000)
@@ -1106,9 +924,9 @@ for (const mode of ["powerup", "target"]) {
       window.__worldDeadline = Date.now() + left
       window.__worldPhase("SHOW_RESULT")
     }, left)
-    await expect(board.getByRole("timer")).toHaveText(String(left / 1000))
+    await expect(page.getByRole("timer")).toHaveText(`${left / 1000} s`)
     await page.clock.runFor(left)
-    await expect(board.getByRole("timer")).toHaveText("0")
+    await expect(page.getByRole("timer")).toHaveText("0 s")
   })
 }
 
@@ -1138,10 +956,10 @@ for (const attempted of [false, true]) {
       window.__worldDeadline = Date.now() + 6_000
       window.__worldPhase("SHOW_RESULT")
     })
-    await expect(board.getByRole("timer")).toHaveText("6")
+    await expect(page.getByRole("timer")).toHaveText("6 s")
     await expect(board.getByTestId("flb-powerup-option-fertilizer")).toBeEnabled()
     await page.clock.runFor(6_000)
-    await expect(board.getByRole("timer")).toHaveText("0")
+    await expect(page.getByRole("timer")).toHaveText("0 s")
   })
 }
 
@@ -1185,14 +1003,14 @@ for (const [vote, width, height] of [
     await page.evaluate((name) => window.__mountFixture(name), `${vote}-vote`)
     await page.getByTestId("open-vote-btn").click()
     const dialog = page.getByTestId(`flb-${vote}-vote`)
-    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole("timer")).toBeVisible()
     const { digits, card } = await dialog.evaluate((element) => {
       const context = document.createElement("canvas").getContext("2d")!
       const hex = (color: string) => {
         context.fillStyle = color
         return String(context.fillStyle)
       }
-      const number = element.querySelector("[role=timer] > span")!
+      const number = element.querySelector('[role="timer"]')!
       return {
         digits: hex(getComputedStyle(number).color),
         card: hex(getComputedStyle(element).backgroundColor),
@@ -1359,7 +1177,7 @@ for (const [width, height] of [[1024, 768], [1280, 720], [1366, 768], [1920, 108
     await page.setViewportSize({ width, height })
     await page.evaluate(() => window.__mountFixture("manager-exit"))
     await expect(page.getByTestId("presenter-toolbar")).toBeVisible()
-    const bar = page.getByRole("progressbar", { name: "Automatischer Countdown" })
+    const card = page.getByTestId("presenter-auto-countdown")
     let bottom: number | undefined
     for (const mode of ["classic", "flowerBattle", "deepSeaEscape", "pyramidClimb"]) {
       await page.evaluate((mode) => {
@@ -1382,14 +1200,18 @@ for (const [width, height] of [[1024, 768], [1280, 720], [1366, 768], [1920, 108
           gameId, screen: name, remainingMs: 6000, deadlineAtServerMs: Date.now() + 6000,
         })
       }, mode)
-      await expect(bar).toBeVisible()
-      await expect(bar.locator("..")).toContainClass("bg-surface")
+      await expect(card.getByRole("timer")).toHaveCSS("font-size", "18px")
+      await expect(card.getByTestId("time-bar-track")).toHaveCSS("height", "6px")
+      await expect(card.getByText("Automatischer Countdown")).toBeVisible()
+      await expect(card).toContainClass("bg-surface")
       if (mode !== "classic") {
         await expect(page.locator(`[data-content-transition-key="${mode}"] canvas`).first()).toBeVisible()
       }
-      const rect = await bar.evaluate((el) => {
-        const pill = el.parentElement!.getBoundingClientRect()
-        const covered = [...document.querySelectorAll("canvas, button")].filter((node) => {
+      const rect = await card.evaluate((el) => {
+        const pill = el.getBoundingClientRect()
+        // The scene's scrollport clips its canvas while the renderer resizes.
+        const scene = document.querySelector("[data-content-transition-key]")!.parentElement!
+        const covered = [scene, ...document.querySelectorAll("button")].filter((node) => {
           const r = node.getBoundingClientRect()
           return r.bottom > pill.top && r.top < pill.bottom && r.left < pill.right && r.right > pill.left
         })
@@ -1399,7 +1221,7 @@ for (const [width, height] of [[1024, 768], [1280, 720], [1366, 768], [1920, 108
       expect(rect.bottom).toBeLessThanOrEqual(height)
       bottom ??= rect.bottom
       expect(rect.bottom).toBe(bottom)
-      expect(rect.covered).toBe(0)
+      expect(rect.covered, mode).toBe(0)
     }
   })
 }
@@ -1590,78 +1412,6 @@ test("Escape closes the leave board and keeps the answer begun below it", async 
   await expect(page.getByTestId("wortarten-pos-0-Adverb")).toHaveAttribute("aria-pressed", "true")
 })
 
-test("WortartenPicker DesktopPopover traps Tab and restores focus when disabled", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1024, height: 800 })
-  await page.evaluate(() => window.__mountFixture("wortarten"))
-
-  const token0 = page.getByTestId("wortarten-token-0")
-  const token1 = page.getByTestId("wortarten-token-1")
-  const popover = page.getByTestId("wortarten-popover")
-  const adverb = page.getByTestId("wortarten-pos-0-Adverb")
-  const verb = page.getByTestId("wortarten-pos-0-Verb")
-
-  await token0.click()
-  await expect(popover).toBeVisible()
-  await expect(adverb).toBeFocused()
-
-  // Tab stays trapped inside DesktopPopover instead of leaking to token1 / after button.
-  await page.keyboard.press("Tab")
-  await expect(verb).toBeFocused()
-  await page.keyboard.press("Tab")
-  await expect(adverb).toBeFocused()
-  await page.keyboard.press("Shift+Tab")
-  await expect(verb).toBeFocused()
-
-  await popover.focus()
-  await page.keyboard.press("Shift+Tab")
-  await expect(verb).toBeFocused()
-
-  await token0.evaluate((element) => (element as HTMLButtonElement).click())
-  await expect(popover).toHaveCount(0)
-  await expect(token0).toBeFocused()
-  await token0.click()
-  await expect(adverb).toBeFocused()
-
-  // If the open token becomes disabled, close picker and move focus to next enabled token.
-  await page.evaluate(() => window.__setWortartenDisabledTokens([0]))
-  await expect(popover).toHaveCount(0)
-  await expect(token1).toBeFocused()
-
-  // If the entire picker disables while open, fall back to player game root instead of body.
-  await token1.click()
-  await expect(popover).toBeVisible()
-  await page.evaluate(() => window.__setWortartenDisabled(true))
-  await expect(popover).toHaveCount(0)
-  await expect(page.locator('[data-audience="player"]')).toBeFocused()
-})
-
-test("WortartenPicker MobileBottomSheet restores focus to next meaningful control when trigger disables", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.evaluate(() => window.__mountFixture("wortarten"))
-
-  const token0 = page.getByTestId("wortarten-token-0")
-  const token1 = page.getByTestId("wortarten-token-1")
-  const sheet = page.getByRole("dialog")
-
-  await token0.click()
-  await expect(sheet).toBeVisible()
-  await expect(page.getByTestId("wortarten-pos-0-Adverb")).toBeFocused()
-
-  await page.evaluate(() => window.__setWortartenDisabledTokens([0]))
-  await expect(sheet).toHaveCount(0)
-  await expect(token1).toBeFocused()
-
-  await token1.click()
-  await expect(sheet).toBeVisible()
-  await page.evaluate(() => window.__setWortartenDisabled(true))
-  await expect(sheet).toHaveCount(0)
-  await expect(page.locator('[data-audience="player"]')).toBeFocused()
-})
-
 test("DisplayControl and SimControl close on Escape after internal non-focusable text click and stay mutually exclusive on click", async ({
   page,
 }) => {
@@ -1844,14 +1594,6 @@ test("EmojiPinInput closes picker when Tab or Shift+Tab moves focus outside widg
   await expect(combo).toHaveCount(0)
 })
 
-test("ScoreToast announces the final score once", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.evaluate(() => window.__mountFixture("live-regions"))
-  await expect(page.getByTestId("flower-battle-player-status")).toBeVisible()
-  await page.evaluate(() => window.__showScoreToast())
-  const status = page.getByRole("status").filter({ hasText: "Richtig +100" })
-  await expect(status).toHaveText("Richtig +100")
-})
 
 test.describe("Emoji PIN join button below the open picker", () => {
   test.use({ hasTouch: true })
@@ -1875,26 +1617,6 @@ test.describe("Emoji PIN join button below the open picker", () => {
   }
 })
 
-test("Pyramid player status announces the steps won", async ({ page }) => {
-  await page.evaluate(() => window.__mountFixture("live-regions"))
-  const hud = page.getByTestId("pyramid-player-status")
-  await expect(hud.getByRole("status")).toContainText("+25 Stufen")
-})
-
-for (const [hudId, summary, statusCount] of [
-  ["flower-battle-player-status", /Blütenfortschritt/, 2],
-  ["pyramid-player-status", /Stufe 4 von/, 1],
-  ["deep-sea-player-status", /65[\u00a0 ]% Fortschritt/, 1],
-] as const) {
-  test(`${hudId} announces its summary without nesting status regions or including visible pills`, async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.evaluate(() => window.__mountFixture("live-regions"))
-    const hud = page.getByTestId(hudId)
-    await expect(hud).not.toHaveAttribute("role", "status")
-    await expect(hud.getByRole("status")).toHaveCount(statusCount)
-    await expect(hud.getByRole("status").filter({ hasText: summary })).toHaveClass("sr-only")
-  })
-}
 
 test("AvatarPicker announces an oversize photo once", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })

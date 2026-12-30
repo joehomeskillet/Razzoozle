@@ -64,7 +64,11 @@ for type in "${TYPES[@]}"; do
     missing=$((missing+1))
   fi
 
-  check "$type" packages/web/src/features/game/components/states/Answers.tsx
+  # Answering happens on the phone. The keys of its field map are quoted only where they need it.
+  if ! grep -qE "^  (\"$type\"|$type)[:,]" packages/web/src/features/game/phone/answers/PhoneAnswers.tsx; then
+    echo "MISSING $type packages/web/src/features/game/phone/answers/PhoneAnswers.tsx"
+    missing=$((missing+1))
+  fi
 
   # NOTE: Result.tsx discriminates via the 'poll' flag in the SHOW_RESULT payload,
   # not via type slugs. It cannot be checked via text search for type names.

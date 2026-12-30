@@ -30,6 +30,25 @@ function mount(question: PhoneQuestion, locked = false) {
   return send
 }
 
+it.each([
+  { kind: "type-answer", hint: "hintText", placeholder: "game:typeAnswerPlaceholder", empty: "empty" },
+  { kind: "word-cloud", hint: "hintWord", placeholder: "game:wordCloud.inputPlaceholder", empty: "empty" },
+  { kind: "brainstorm", hint: "hintIdea", placeholder: "game:brainstorm.inputPlaceholder", empty: "empty" },
+  { kind: "mathematik", hint: "hintNumber", placeholder: "game:mathematik.inputPlaceholder", empty: "emptyNumber" },
+] as const)("empty_field_says_what_belongs_in_it ($kind)", ({ kind, hint, placeholder, empty }) => {
+  mount({ question: "Dein Beitrag?", type: kind })
+  const field = find(props => props.type === "text")
+  const shown = (key: string) => findAll(props => props.children === `game:phone.typing.${key}`)
+  expect(field.placeholder).toBe(placeholder)
+  expect(shown("label").map(props => props.id)).toEqual([field["aria-labelledby"]])
+  expect(findAll(props => "data-hint" in props).map(props => props.children)).toEqual([`game:phone.typing.${hint}`])
+  // A grey button never stands alone.
+  expect(shown(empty)).toHaveLength(1)
+  perform(() => field.onChange({ target: { value: "7" } }))
+  expect(shown(empty)).toHaveLength(0)
+  expect(findAll(props => "data-hint" in props)).toHaveLength(1)
+})
+
 it("number_accepts_comma_and_sign", () => {
   const send = mount({ question: "Wie lang ist die Aare?", type: "mathematik", unit: "km" })
   expect(findAll(props => props["data-testid"] === "question-text")).toHaveLength(1)

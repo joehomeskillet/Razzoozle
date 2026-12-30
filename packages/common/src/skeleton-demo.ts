@@ -56,6 +56,7 @@ function rootVars(theme: Theme): string {
     `--team-green: ${theme.teamColors.green};`,
     `--team-yellow: ${theme.teamColors.yellow};`,
     `--timer-urgent: ${theme.timerUrgent};`,
+    `--timer-track: #9AB3BE;`,
     `--streak-color: ${theme.streakColor};`,
     `--surface-muted: ${theme.surfaceMuted};`,
     `--footer-bg: ${theme.footerColors.bg};`,
@@ -100,7 +101,7 @@ function animationsCss(): string {
  *   scale-in ................. scaleIn(0.92) variant
  *   pop ...................... popIn() overshoot variant
  *   emphasis ................. rank-change / climber pulse
- *   countdown ................ round timer ring/bar shrink
+ *   countdown ................ time bar fills from left to right
  */
 
 :root {
@@ -175,23 +176,13 @@ function animationsCss(): string {
   }
 }
 
-/* round timer — width 100% -> 0 over the round */
+/* Time bar fill over the round. */
 @keyframes countdown {
   from {
-    width: 100%;
+    transform: scaleX(0);
   }
   to {
-    width: 0%;
-  }
-}
-
-/* SVG ring variant of the countdown (stroke-dashoffset 0 -> full) */
-@keyframes countdown-ring {
-  from {
-    stroke-dashoffset: 0;
-  }
-  to {
-    stroke-dashoffset: var(--ring-circumference, 314);
+    transform: scaleX(1);
   }
 }
 
@@ -234,8 +225,7 @@ function animationsCss(): string {
   .anim-emphasis {
     animation: none;
   }
-  .countdown-bar,
-  .countdown-ring-track {
+  .countdown-bar {
     animation: none !important;
   }
   * {
@@ -359,21 +349,15 @@ function phoneGameHtml(theme: Theme): string {
     font-weight: 600;
   }
 
-  /* circular countdown ring */
-  .timer-ring { width: 56px; height: 56px; flex: none; }
-  .timer-ring .track { stroke: color-mix(in srgb, var(--color-text) 22%, transparent); }
-  .timer-ring .progress {
-    stroke: var(--color-accent);
-    stroke-linecap: round;
-    transform: rotate(-90deg);
-    transform-origin: 50% 50%;
-    animation: countdown-ring 18s linear forwards;
-  }
-  .timer-ring.urgent .progress { stroke: var(--timer-urgent); }
-  .timer-ring .label {
-    font-size: 18px;
-    font-weight: 800;
-    fill: var(--color-text);
+  .timer-seconds { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .timer-track { height: 6px; overflow: hidden; border-radius: 999px; background: var(--timer-track); }
+  .countdown-bar {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-primary);
+    transform: scaleX(0.3333);
+    transform-origin: left;
+    animation: countdown 18s linear -6s forwards;
   }
 
   .question {
@@ -428,14 +412,10 @@ function phoneGameHtml(theme: Theme): string {
   const body = `  <div class="phone">
     <div class="hud panel anim-reveal-in">
       <span class="counter">Frage 3/10</span>
-      <svg class="timer-ring" viewBox="0 0 100 100" aria-label="Countdown 12 Sekunden">
-        <circle class="track" cx="50" cy="50" r="44" fill="none" stroke-width="8" />
-        <circle class="progress" cx="50" cy="50" r="44" fill="none" stroke-width="8"
-          stroke-dasharray="276" style="--ring-circumference: 276" />
-        <text class="label" x="50" y="50" text-anchor="middle" dominant-baseline="central">12</text>
-      </svg>
       <span class="answered">12 geantwortet</span>
+      <span class="timer-seconds" role="timer" aria-live="off" aria-label="Noch 12 Sekunden">12 s</span>
     </div>
+    <div class="timer-track" aria-hidden="true"><div class="countdown-bar"></div></div>
 
     <div class="question anim-reveal-up" style="animation-delay: calc(var(--anim-stagger) * 1)">
       Was ist die Hauptstadt der Schweiz?

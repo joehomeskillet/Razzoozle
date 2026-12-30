@@ -11,26 +11,10 @@ import itGame from "@razzoozle/web/locales/it/game.json"
 import zhGame from "@razzoozle/web/locales/zh/game.json"
 import Result from "./Result"
 
-const playerStore = {
-  flowerBattlePlayerStatus: null,
-  updatePoints: vi.fn(),
-}
-
-vi.mock("@razzoozle/web/features/game/stores/player", () => ({
-  usePlayerStore: () => playerStore,
-}))
-
-const answerStore: { submittedChunks?: string[]; submittedNumber?: number; submittedText?: string } = {}
+const answerStore: { submittedText?: string } = {}
 
 vi.mock("@razzoozle/web/features/game/stores/answer", () => ({
-  useAnswerStore: (
-    selector: (state: {
-      submittedText?: string
-      submittedNumber?: number
-      submittedSlotIndices?: number[]
-      submittedChunks?: string[]
-    }) => unknown,
-  ) => selector(answerStore),
+  useAnswerStore: (selector: (state: typeof answerStore) => unknown) => selector(answerStore),
 }))
 
 vi.mock("@razzoozle/web/features/game/stores/sound", () => ({
@@ -53,35 +37,12 @@ vi.mock("@razzoozle/web/features/game/utils/sfx", () => ({
   useSoundUrl: () => "/sounds/mock.mp3",
 }))
 
-vi.mock("@razzoozle/web/features/game/utils/firstCorrectSound", () => ({
-  playFirstCorrectSound: vi.fn(),
-}))
-
-vi.mock("@razzoozle/web/features/game/utils/haptics", () => ({
-  hapticAchievement: vi.fn(),
-  hapticError: vi.fn(),
-  hapticSuccess: vi.fn(),
-  hapticWin: vi.fn(),
-}))
-
-vi.mock("@razzoozle/web/features/game/utils/achievementsStore", () => ({
-  persistAchievements: vi.fn(),
-}))
-
-vi.mock("@razzoozle/web/features/game/utils/confetti", () => ({
-  fireTierConfetti: vi.fn(),
-}))
-
 vi.mock("@razzoozle/web/features/game/components/icons/CricleCheck", () => ({
   default: () => null,
 }))
 
 vi.mock("@razzoozle/web/features/game/components/icons/CricleXmark", () => ({
   default: () => <span>wrong-icon</span>,
-}))
-
-vi.mock("@razzoozle/web/features/game/components/RewardStack", () => ({
-  default: () => null,
 }))
 
 vi.mock("@razzoozle/web/features/game/recap/RoundRecapStrip", () => ({
@@ -118,18 +79,24 @@ async function renderResult(lng: keyof typeof catalogs, data: CommonStatusDataMa
   i18n.addResourceBundle(lng, "quizz", (await import(`../../../../locales/${lng}/quizz.json`)).default)
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
-      <Result audience="player" data={data} />
+      <Result data={data} />
     </I18nextProvider>,
   )
 }
 
 describe("Result localized messages", () => {
   beforeEach(() => {
-    playerStore.flowerBattlePlayerStatus = null
-    playerStore.updatePoints.mockClear()
-    answerStore.submittedChunks = undefined
-    answerStore.submittedNumber = undefined
     answerStore.submittedText = undefined
+  })
+
+  it("keeps a local phone answer off the stage reveal", async () => {
+    answerStore.submittedText = "Private phone draft"
+    const html = await renderResult("de", {
+      correct: false, message: "game:wrong", points: 0, myPoints: 0, rank: 1,
+      aheadOfMe: null, correctAnswer: "Public solution",
+    })
+    expect(html).toContain("Public solution")
+    expect(html).not.toContain("Private phone draft")
   })
 
   it("gives partial credit on older live payloads and keeps missed answers neutral", async () => {
@@ -144,6 +111,15 @@ describe("Result localized messages", () => {
     expect(await renderResult("de", { ...data, points: 0, practice: true })).toContain("wrong-icon")
   })
 
+  it("groups points while keeping the legacy solution text", async () => {
+    const html = await renderResult("de", {
+      correct: false, message: "game:wrong", points: 1536, myPoints: 1536, rank: 1,
+      aheadOfMe: null, correctAnswer: "007",
+    })
+    expect(html).toContain("+1’536")
+    expect(html).toContain(">007<")
+  })
+
   it("names a partly right practice answer without points", async () => {
     const html = await renderResult("de", {
       correct: false, message: "game:wrong", points: 0, myPoints: 0, rank: 1, aheadOfMe: null,
@@ -154,59 +130,7 @@ describe("Result localized messages", () => {
     expect(html).not.toContain("+0")
   })
 
-  it.each([
-    ["blanks", ["Rom", "Bern"], { correctOptions: ["Rom", "Paris"] }],
-    ["sentence", ["Rom", "Bern"], { correctChunks: ["Rom", "Paris"] }],
-    ["order", ["a", "c"], {
-      correctOrder: ["a", "b"],
-      items: [{ id: "a", label: "Rom" }, { id: "b", label: "Paris" }, { id: "c", label: "Bern" }],
-    }],
-  ])("marks right and wrong parts without relying on colour (%s)", async (_type, chunks, solution) => {
-    answerStore.submittedChunks = chunks
-    const html = await renderResult("de", {
-      correct: false, message: "game:wrong", points: 500, myPoints: 500, rank: 1, aheadOfMe: null, partial: true,
-      ...solution,
-    })
-    const chip = (text: string) =>
-      new RegExp(`<svg[^>]*lucide-(check|x)[^>]*aria-hidden="true"(?:(?!<svg).)*[> ]${text}</span><span class="sr-only">(.*?)</span>`).exec(html)?.slice(1)
-    expect(chip("Rom")).toEqual(["check", deGame.reveal.partCorrect])
-    expect(chip("Bern")).toEqual(["x", deGame.reveal.partWrong])
-  })
-
-  it("includes the full unit with the submitted value", async () => {
-    answerStore.submittedNumber = 24000
-    const html = await renderResult("de", {
-      correct: false, message: "game:wrong", points: 0, myPoints: 0,
-      rank: 1, aheadOfMe: null, correctAnswer: "30000 km pro Stunde",
-    })
-    expect(html).toContain("Dein Wert: 24’000 km pro Stunde")
-    expect(html).toContain("30’000 km pro Stunde")
-  })
-
-  it("shows the exact slider target next to a correct but approximate answer", async () => {
-    answerStore.submittedNumber = 28
-    const data = {
-      correct: true, message: "game:correct", points: 100, myPoints: 100,
-      rank: 1, aheadOfMe: null, correctAnswer: "31",
-    }
-    const html = await renderResult("de", data)
-    expect(html).toContain("Dein Wert: 28")
-    expect(html).toContain(">31<")
-
-    answerStore.submittedNumber = 31
-    expect(await renderResult("de", data)).not.toContain(">31<")
-  })
-
-  it("labels the submitted text with punctuation", async () => {
-    answerStore.submittedText = "Pariss"
-    expect(await renderResult("de", {
-      correct: false, message: "game:wrong", points: 0, myPoints: 0,
-      rank: 1, aheadOfMe: null, correctAnswer: "Paris",
-    })).toContain("Deine Antwort: Pariss")
-  })
-
   it("shows the correctly assembled sentence only once", async () => {
-    answerStore.submittedChunks = ["Der Hund", "spielt"]
     const html = await renderResult("de", {
       correct: true, message: "game:correct", points: 100, myPoints: 100,
       rank: 1, aheadOfMe: null, correctChunks: ["Der Hund", "spielt"],
@@ -214,16 +138,14 @@ describe("Result localized messages", () => {
     expect(html.match(/>Der Hund</g)).toHaveLength(1)
   })
 
-  it("names the parts of speech in the player's language, as the picker did", async () => {
-    answerStore.submittedChunks = ["Nomen", "", "Adjektiv"]
+  it("names the parts of speech in the stage language", async () => {
     const html = await renderResult("en", {
       correct: false, message: "game:wrong", points: 0, myPoints: 0, rank: 1, aheadOfMe: null,
       correctChunks: ["Verb", "", "Adjektiv"],
       correctTokenPos: [{ token: "run", pos: "Verb" }, { token: "fast", pos: "Adjektiv" }, { token: "x", pos: "Eigenes" }],
     })
-    expect(html).toContain("Noun")
     expect(html).not.toContain("bg-surface-3")
-    expect(html.match(/>Adjective</g)).toHaveLength(2)
+    expect(html.match(/>Adjective</g)).toHaveLength(1)
     expect(html).not.toMatch(/Nomen|Adjektiv|wortarten/)
     // A label of the author's own set has no translation.
     expect(html).toContain("Eigenes")
@@ -273,7 +195,7 @@ describe("Result localized messages", () => {
           hotspots: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.4 }], playerPin: { x: 0.15, y: 0.3 },
         },
       })
-      expect(current).toContain(catalogs[lng].dropPin.markedOnScreen)
+      expect(current).toContain("/pin.png")
       for (const html of [legacy, current]) {
         expect(html).not.toContain("zone(s)")
         expect(html).not.toContain("preview.zoneCount")

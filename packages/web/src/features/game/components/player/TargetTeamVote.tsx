@@ -1,6 +1,6 @@
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import Button from "@razzoozle/web/components/Button"
-import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
+import { TimeBar } from "../display/TimeBar"
 import { VoteBoard } from "@razzoozle/web/features/game/phone/states/VoteBoard"
 import { teamDot } from "@razzoozle/web/features/game/utils/teams"
 import clsx from "clsx"
@@ -97,14 +97,11 @@ export function TargetTeamChips({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
+      <TimeBar seconds={cooldownSec} total={onSubmit ? totalSec || 1 : 0} label={
         <h2 id={TARGET_TEAM_TITLE_ID} className="text-lg font-bold text-ink">
           {t("game:flowerBattle.targetVote.title")}
         </h2>
-        {onSubmit && (
-          <CircularTimer seconds={cooldownSec} total={totalSec || 1} size={48} />
-        )}
-      </div>
+      } />
 
       <p id={TARGET_TEAM_DESCRIPTION_ID} className="mt-1 text-sm text-ink-subtle">
         {description ?? t("game:flowerBattle.targetVote.description")}
@@ -240,6 +237,8 @@ export function TargetTeamVote({ board = false, ...props }: TargetTeamVoteProps 
     errorMessage,
     cooldownSec,
     totalSec,
+    endsAt,
+    paused,
     selectTeam,
     submit,
     pickTeam,
@@ -258,8 +257,7 @@ export function TargetTeamVote({ board = false, ...props }: TargetTeamVoteProps 
       <VoteBoard
         title={t(`${copy}.title`)}
         note={t(`${copy}.${props.selection?.optionId === "locust_swarm" ? "locust" : "rain"}`)}
-        seconds={cooldownSec}
-        total={totalSec}
+        clock={{ seconds: cooldownSec, total: totalSec, endsAt, paused }}
         testId="flb-target-vote"
         options={candidates.map(({ teamId, shielded, selectable }) => ({
           id: teamId,

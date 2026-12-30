@@ -1,9 +1,11 @@
 import { EVENTS, TEAMS } from "@razzoozle/common/constants"
 import type { PyramidConfidenceLevel } from "@razzoozle/common/types/game/experience"
 import Button from "@razzoozle/web/components/Button"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
-import type { AnswerClock } from "@razzoozle/web/features/game/phone/AnswerRing"
+import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { TimeBar, type TimeBarClock } from "../display/TimeBar"
 import { VoteBoard } from "@razzoozle/web/features/game/phone/states/VoteBoard"
+import { useAnswerClock } from "@razzoozle/web/features/game/phone/useAnswerClock"
+import type { PhoneSelection } from "@razzoozle/web/features/game/phone/answers/types"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
@@ -22,8 +24,11 @@ export interface PyramidConfidenceSelectorProps {
   /** Optional override; defaults to player-store gameId. */
   gameId?: string | null
   board?: boolean
-  clock?: AnswerClock
+  clock?: TimeBarClock | null
+  clockSource?: { data: PhoneSelection; receivedAt: number }
 }
+
+const NO_CLOCK = { timeLimit: false } as const
 
 /**
  * PyramidClimb confidence wager UI (WP conf-1).
@@ -39,12 +44,23 @@ export function PyramidConfidenceSelector({
   gameId: gameIdProp,
   board = false,
   clock,
+  clockSource,
 }: PyramidConfidenceSelectorProps) {
   const { t } = useTranslation()
   const { socket } = useSocket()
   const storeGameId = usePlayerStore((s) => s.gameId)
   const teamId = usePlayerStore((s) => s.pyramidPlayerStatus?.teamId)
   const gameId = gameIdProp ?? storeGameId
+  // shortcut: Use the first positive tick for old WAIT replays until they carry a time anchor.
+  const [replayed, setReplayed] = useState<{ time: number; receivedAt: number }>()
+  useEvent(EVENTS.GAME.COOLDOWN, (time) => {
+    if (board && !clock && !clockSource && time > 0) {
+      setReplayed((previous) => previous ?? { time, receivedAt: Date.now() })
+    }
+  })
+  // After answering we receive WAIT and cooldown ticks, without a fresh synced deadline.
+  const receivedClock = clockSource ? { ...clockSource.data, serverSeq: undefined } : replayed ?? NO_CLOCK
+  const liveClock = useAnswerClock(receivedClock, clockSource?.receivedAt ?? replayed?.receivedAt, false)
 
   const [selected, setSelected] = useState<PyramidConfidenceLevel | null>(null)
   const [status, setStatus] = useState<"idle" | "sending" | "confirmed" | "rejected" | "unconfirmed" | "missingToken">("idle")
@@ -111,8 +127,7 @@ export function PyramidConfidenceSelector({
       <VoteBoard
         title={t(`${copy}.title`)}
         band={TEAMS.find(team => team === teamId)}
-        seconds={clock?.seconds}
-        total={clock?.total}
+        clock={clock ?? liveClock}
         testId="pyramid-confidence-selector"
         options={(["high", "medium", "low"] as const).map(id => ({
           id,
@@ -136,6 +151,7 @@ export function PyramidConfidenceSelector({
       data-testid="pyramid-confidence-selector"
       className={`mx-auto mt-4 w-full max-w-md p-4 ${ANSWER_TILE_SURFACE}`}
     >
+      {clock && <TimeBar {...clock} />}
       <h3
         id={TITLE_ID}
         className="text-center text-lg font-bold text-ink"

@@ -215,3 +215,25 @@ async fn check_answer(
 
 #[cfg(test)]
 mod tests;
+
+#[tokio::test]
+async fn local_preview_matches_the_server() {
+    use serde_json::Value;
+
+    let cases: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../../packages/common/src/validators/__fixtures__/preview-cases.json"
+    ))
+    .unwrap();
+    assert_eq!(cases.len(), 11);
+    for case in cases {
+        let input = serde_json::from_value(case.clone()).unwrap();
+        let mut actual = serde_json::to_value(select(Json(input)).await.unwrap().0).unwrap();
+        let mut expected = case["select"].clone();
+        for data in [&mut actual["select"], &mut expected] {
+            if let Some(chunks) = data.get_mut("shuffledChunks").and_then(Value::as_array_mut) {
+                chunks.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
+            }
+        }
+        assert_eq!(actual["select"], expected);
+    }
+}

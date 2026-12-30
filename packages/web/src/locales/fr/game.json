@@ -12,7 +12,6 @@
   "joinInstruction": "Rejoins la partie sur",
   "leaderboard": {
     "title": "Classement",
-    "top3": "Top 3",
     "place": "Place {{rank}}",
     "andMore_one": "et {{count}} autre",
     "andMore_other": "et {{count}} autres"
@@ -27,39 +26,24 @@
     "3": "3ème place",
     "other": "{{rank}}ème place"
   },
-  "rankSuffix": "e place",
   "resultBehind": ", derrière ",
   "resultTop": "Tu es à la ",
   "scoring": {
-    "doublePoints": "Points doublés",
     "practice": "Exercice sans points"
   },
   "startGame": "Démarrer la partie",
   "waitingForAnswers": "On attend les autres",
   "waitingForPlayers": "En attente des joueurs",
-  "waitingRoom": {
-    "joined": "C’est bon, tu joues !",
-    "soon": "La partie commence bientôt."
-  },
   "waitingToContinue": "La suite arrive bientôt",
   "wrong": "Dommage",
   "slider": {
-    "submit": "Confirmer",
-    "submitted": "Envoyé",
     "correctAnswer": "Bonne réponse",
     "averageGuess": "Moyenne des estimations : {{value}}"
-  },
-  "streak": {
-    "bonus": "Bonus ×2",
-    "firstCorrect": "Le plus rapide",
-    "streakTitle": "Série",
-    "streakValue": "+{{percent}}%"
   },
   "pollThanks": "Merci pour ton vote",
   "pollNoVote": "Aucun vote envoyé",
   "submittedBy": "proposée par {{name}}",
-  "typeAnswerPlaceholder": "Saisis ta réponse…",
-  "submitAnswer": "Envoyer",
+  "typeAnswerPlaceholder": "Saisir la réponse",
   "controls": {
     "autoMode": "Mode auto",
     "autoOn": "activé",
@@ -83,19 +67,13 @@
     "upload": "Importer une image",
     "uploading": "Envoi…",
     "uploaded": "Avatar importé",
-    "skip": "Passer",
     "done": "Terminé",
     "change": "Changer l’avatar",
-    "generate": "Générer un avatar",
     "reroll": "Autre avatar",
     "styleLabel": "Style",
-    "useThis": "Utiliser celui-ci",
-    "preview": "Aperçu",
     "tooLarge": "L’image est trop volumineuse",
     "uploadFailed": "Impossible de lire cette image",
-    "previewUse": "Utiliser cet avatar",
     "previewSelected": "Avatar sélectionné",
-    "uploadHeading": "Importe ta propre image",
     "uploadHint": "Facultatif. Toute la classe verra ton image.",
     "style": {
       "bottts": "Robots",
@@ -197,7 +175,6 @@
     "blue": "Aigle",
     "green": "Loup",
     "yellow": "Castor",
-    "pick": "Choisis une équipe",
     "assigned": "Tu es dans l’équipe {{team}}",
     "unbalanced": "Équipes déséquilibrées",
     "balanceShort": "Équilibrer"
@@ -205,7 +182,6 @@
   "solo": {
     "anonymousName": "Anonyme",
     "play": "Jouer en solo",
-    "yourScore": "Ton score",
     "soloLeaderboard": "Classement",
     "enterName": "Ton nom",
     "next": "Suivant",
@@ -214,53 +190,11 @@
     "finish": "Voir le résultat",
     "finishAssignment": "Terminer le devoir",
     "rank": "Place {{rank}}",
-    "replay": "Rejouer",
-    "trophies": "Mes trophées",
-    "noScores": "Aucun résultat pour le moment"
-  },
-  "reward": {
-    "bonusPoints": "Bonus",
-    "dismiss": "Fermer"
-  },
-  "ended": {
-    "byHost": {
-      "title": "Ton enseignant a mis fin à la partie.",
-      "hint": "Tu peux ranger ton appareil."
-    },
-    "resumeHere": "Continuer ici"
+    "trophies": "Mes trophées"
   },
   "recap": {
-    "title": "Ton bilan",
     "myCard": {
-      "accuracy": "Précision",
-      "correct": "Bonnes",
-      "wrong": "Mauvaises",
-      "missed": "Sans réponse",
-      "fastest": "Réponse la plus rapide",
-      "peakStreak": "Meilleure série",
-      "noFastest": "—",
-      "seconds": "{{value}} s",
-      "streakValue": "{{count}}×"
-    },
-    "highlight": {
-      "title": "Ton moment fort",
-      "fastest_finger": "Doigt le plus rapide",
-      "most_correct": "Plus de bonnes réponses",
-      "most_wrong": "Tentatives les plus courageuses",
-      "longest_streak": "Meilleure série",
-      "biggest_climber": "Plus grande remontée",
-      "lucky_guesser": "Coup de chance",
-      "comeback_kid": "Remontada de la partie",
-      "most_achievements": "Collectionneur de trophées",
-      "hardest_question": "A résolu la question la plus dure"
-    },
-    "trophies": {
-      "title": "Tes trophées",
-      "empty": "Aucun trophée cette manche — mais continue à jouer.",
-      "hideAll": "Masquer les trophées",
-      "viewAll": "Voir tous les trophées",
-      "badgeAria": "{{name}}, {{count}}×",
-      "badgeAriaNew": "{{name}}, nouveau, {{count}}×"
+      "seconds": "{{value}} s"
     },
     "sticker": {
       "attribution": "Joué avec Razzoozle",
@@ -270,14 +204,7 @@
       "copied": "Sticker copié dans le presse-papiers.",
       "downloaded": "Sticker téléchargé.",
       "error": "Impossible de créer le sticker.",
-      "share": "Partager le sticker",
-      "rankBadge": "Rang {{rank}}",
-      "points": "pts",
-      "honorific": {
-        "1": "Première place",
-        "2": "Deuxième place",
-        "3": "Troisième place"
-      }
+      "share": "Partager le sticker"
     },
     "hardestQuestionNumber": "Question {{number}}",
     "hardestQuestionCorrect": "{{percent}} % des réponses étaient correctes",
@@ -317,33 +244,16 @@
     "remaining_other": "{{count}} secondes restantes"
   },
   "mathematik": {
-    "decimalHint": "Décimales : {{count}}",
     "correctAnswer": "Bonne réponse",
-    "inputAria": "Réponse numérique",
+    "inputPlaceholder": "Saisir le nombre",
     "toggleSign": "Changer le signe"
   },
   "sentenceBuilder": {
-    "wordBank": "Banque de mots",
-    "tapHint": "Appuie sur les mots ci-dessous pour construire ta réponse",
-    "submit": "Envoyer",
-    "correctSentence": "Phrase correcte",
-    "removeChunk": "Retirer {{chunk}}",
-    "addChunk": "Ajouter {{chunk}}"
-  },
-  "badge": {
-    "solo": "Solo",
-    "assignment": "Devoir"
+    "correctSentence": "Phrase correcte"
   },
   "correctAnswer": "Correct !",
-  "leave": {
-    "title": "Vraiment quitter la partie ?",
-    "description": "Tu vas quitter la manche en cours. Dans la salle d’attente, tu seras retiré de la liste.",
-    "confirm": "Quitter"
-  },
   "reveal": {
     "correctAnswer": "Bonne réponse",
-    "yourAnswer": "Ta réponse : {{answer}}",
-    "yourValue": "Ta valeur : {{value}}",
     "correctValue": "Bonne valeur",
     "noAnswer": "Aucune réponse envoyée",
     "noAnswers": "Aucune réponse",
@@ -366,33 +276,22 @@
   },
   "sliderAnswerLabel": "Réponse",
   "sequencing": {
-    "correctOrder": "Ordre correct",
-    "yourOrder": "Ton ordre",
-    "tapHint": "Appuie sur les cartes dans le bon ordre.",
-    "itemBank": "Cartes",
-    "removeItem": "Retirer {{label}}",
-    "addItem": "Ajouter {{label}}",
-    "submit": "Envoyer"
+    "correctOrder": "Ordre correct"
   },
   "fillBlank": {
     "slotCorrect": "Correct",
     "slotWrong": "Faux",
     "correctAnswer": "Bonne réponse : {{option}}",
-    "selectOption": "Choisir une option",
-    "fillAllSlots": "Remplis tous les trous",
     "correctAnswers": "Bonnes solutions"
   },
   "matching": {
     "slotCorrect": "Correct",
     "slotWrong": "Faux",
     "correctAnswer": "Bonne réponse : {{option}}",
-    "selectOption": "Choisir une option",
-    "fillAllSlots": "Associe chaque élément à une option",
     "correctMatches": "Correspondances correctes"
   },
   "dropPin": {
     "prompt": "Clique sur le bon endroit",
-    "clickImage": "Place l’épingle",
     "keyboardHint": "Les flèches déplacent l’épingle, avec Maj par plus grands pas.",
     "pinPosition": "Épingle dans l’image à {{x}} % de la gauche et {{y}} % du haut",
     "pinPositionFrame": "Épingle dans le cadre autour de l’image à {{x}} % de la gauche et {{y}} % du haut",
@@ -406,18 +305,15 @@
     "reveal": "Zone correcte",
     "correct": "Touché !",
     "incorrect": "Raté",
-    "correctLocation": "Voici le bon endroit",
-    "markedOnScreen": "Les cibles sont aussi indiquées sur le grand écran."
+    "correctLocation": "Voici le bon endroit"
   },
   "study": {
-    "assignmentOpen": "Ce quiz fait partie d’un devoir. Tu pourras réviser ici quand le devoir sera terminé.",
     "gameLive": "Un groupe joue à ce quiz en ce moment.",
     "denied": "Tu ne peux pas voir les réponses pour le moment. Tu peux jouer en solo.",
     "checkAgain": "Vérifier à nouveau",
     "badge": "Étude",
     "progress": "Question {{n}} sur {{total}}",
     "correctAnswer": "Bonne réponse",
-    "noExplanation": "Pas d’explication",
     "prev": "Précédent",
     "next": "Suivant",
     "empty": "Aucune question"
@@ -433,8 +329,7 @@
   "wordCloud": {
     "thanks": "Merci pour ton mot !",
     "noAnswer": "Aucun mot envoyé",
-    "inputPlaceholder": "Saisis un terme…",
-    "addWord": "Ajouter un mot",
+    "inputPlaceholder": "Ton mot",
     "emptyHint": "En attente des réponses des joueurs…",
     "wordAria_one": "{{text}} ({{count}} mention)",
     "wordAria_other": "{{text}} ({{count}} mentions)"
@@ -442,43 +337,12 @@
   "brainstorm": {
     "thanks": "Merci pour ton idée !",
     "noIdea": "Aucune idée envoyée",
-    "inputPlaceholder": "Partage ton idée…",
-    "addIdea": "Envoyer l’idée",
+    "inputPlaceholder": "Ton idée",
     "emptyState": "Aucune idée soumise pour le moment. Sois le premier !",
     "upvoteAria": "Soutenir l’idée « {{text}} » ({{count}} votes)"
   },
   "flowerBattlePlayerStatus": {
-    "ended": " (terminé)",
-    "effect": {
-      "umbrellaShield": "☂ Bouclier actif",
-      "acidRain": "☁ Prochaine croissance −1",
-      "locustSwarm": "⚠ Pas de croissance ce tour",
-      "sunbeam": "☀ Prochaine croissance +1"
-    },
-    "srSummary": "Équipe {{teamName}}. Progression de la fleur {{growthStage}} sur {{maxGrowthStage}}.",
-    "srSummaryNeutral": "Progression de la fleur {{growthStage}} sur {{maxGrowthStage}}.",
-    "srSunSummary": "Soleils {{sunPoints}} sur {{maxSunPoints}}.",
-    "growthLabel": "Fleur",
-    "season": {
-      "name": {
-        "spring": "Printemps",
-        "summer": "Été",
-        "autumn": "Automne",
-        "winter": "Hiver",
-        "finale": "Réveil du printemps"
-      },
-      "weather": {
-        "sunbeam": "Rayon de soleil",
-        "acidRain": "Pluie acide",
-        "umbrellaShield": "Parapluie",
-        "fertilizer": "Engrais",
-        "rain": "Pluie",
-        "thunderstorm": "Orage",
-        "snow": "Neige"
-      },
-      "ariaLabel": "Saison {{season}}, météo actuelle : {{weather}}.",
-      "ariaLabelNoWeather": "Saison {{season}}, aucune météo active."
-    }
+    "growthLabel": "Fleur"
   },
   "flowerBattle": {
     "powerupVote": {
@@ -542,47 +406,7 @@
       "flower": "Fleur {{current}}/{{max}}",
       "sun": "Soleil {{current}}/{{max}}"
     },
-    "reveal": {
-      "correct": {
-        "subline": "Ta fleur grandit !",
-        "headline": "Correct"
-      },
-      "incorrect": {
-        "headline": "Dommage",
-        "subline": "Retente ta chance la prochaine fois !"
-      },
-      "timeout": {
-        "headline": "Temps écoulé",
-        "subline": "Aucune réponse comptabilisée."
-      },
-      "noAnswer": {
-        "headline": "Aucune réponse",
-        "subline": "Rien envoyé cette fois-ci."
-      },
-      "partial": {
-        "headline": "Partiellement correct",
-        "subline": "Un peu de soleil pour ton équipe."
-      },
-      "multipleCorrect": {
-        "headline": "Plusieurs correctes",
-        "subline": "Plusieurs réponses ont compté."
-      },
-      "serverCorrected": {
-        "headline": "Corrigé",
-        "subline": "Ta réponse a été ajustée après coup."
-      },
-      "reconnect": {
-        "headline": "Reprise",
-        "subline": "Tu es de retour dans la partie."
-      },
-      "stageLine": "Fleur {{stage}}/{{max}}",
-      "sunLine": "☀ {{sunPoints}}/{{max}}",
-      "growthDelta": "+{{count}} de croissance",
-      "correctAnswerLabel": "Bonne réponse"
-    },
     "winner": {
-      "singular": "Vainqueur : {{team}}",
-      "plural": "Vainqueurs : {{teams}} ({{count}} équipes)",
       "tie": "Égalité : {{teams}}"
     },
     "eventBubble": {
@@ -601,16 +425,6 @@
       "sunbeam": "Rayon de soleil",
       "umbrellaShield": "Parapluie"
     }
-  },
-  "pyramidPlayerStatus": {
-    "srSummary": "Équipe {{teamName}}. Marche {{step}} sur {{maxStep}}, rang {{rank}}.",
-    "srSummaryNeutral": "Marche {{step}} sur {{maxStep}}, rang {{rank}}.",
-    "stufenLabel": "Marche",
-    "stepDelta_one": "{{delta}} marche",
-    "stepDelta_other": "{{delta}} marches",
-    "scoreLabel": "{{score}} pts",
-    "answeredLabel": "{{answered}}/{{member}} ont répondu",
-    "answeredAria": "{{answered}} sur {{member}} dans l’équipe ont répondu"
   },
   "pyramid": {
     "item": {
@@ -650,20 +464,11 @@
       }
     }
   },
-  "deepsea": {
-    "playerStatus": {
-      "unknownPlayer": "Poisson Inconnu",
-      "srSummary": "{{name}} : {{progressPercent}}% progrès, rang {{rank}}, {{score}} points."
-    }
-  },
   "finalResults": {
     "pyramidRanking": "Le rang dépend du total des points de l’équipe. La marche dépend de la moyenne par enfant. Les paris et les objets peuvent la changer.",
     "flowerRanking": "À la fin, la fleur la plus haute gagne. À niveau égal, les points du quiz départagent les équipes. Si elles restent à égalité, elles gagnent ensemble.",
     "flowerNoWinner": "Le niveau de croissance prime, puis les points du quiz. En cas d’égalité, les équipes gagnent ensemble.",
-    "yourRank": "Ton rang",
     "standings": "Classement",
-    "showStandings": "Afficher le classement",
-    "hideStandings": "Masquer le classement",
     "overall": "Classement",
     "newGame": "Nouvelle partie",
     "points_one": "{{count}} point",
@@ -678,11 +483,6 @@
     "low": "Au hasard"
   },
   "microLesson": {
-    "slideCounter": "Section {{current}} sur {{total}}",
-    "goToSlide": "Aller à la section {{index}}",
-    "prev": "Retour",
-    "next": "Suivant",
-    "complete": "Terminer la fiche mémo",
     "done": "Fiche mémo lue",
     "notCompleted": "Fiche mémo non terminée"
   },
@@ -755,10 +555,11 @@
       "ofPoints_other": "sur {{total}}, avec {{points}} points"
     },
     "pin": {
-      "hint": "Touche à peu près l’endroit. La carte s’agrandira ensuite.",
+      "hint": "Touche la carte. Elle s’agrandira ensuite.",
       "none": "Aucune épingle",
       "wholeMap": "Carte entière",
-      "submit": "Envoyer"
+      "submit": "Envoyer",
+      "move": "Touche la carte pour déplacer l’épingle."
     },
     "microLesson": {
       "title": "Fiche mémo",
@@ -772,7 +573,14 @@
       "moveSlider": "Déplace le curseur",
       "sliderUntouched": "Aucune valeur choisie",
       "sliderDecrease": "Diminuer",
-      "sliderIncrease": "Augmenter"
+      "sliderIncrease": "Augmenter",
+      "label": "Ta réponse",
+      "hintText": "Écris ta réponse.",
+      "hintNumber": "Écris le nombre.",
+      "hintWord": "Écris un mot.",
+      "hintIdea": "Écris ton idée.",
+      "empty": "Pas encore de réponse",
+      "emptyNumber": "Pas encore de nombre"
     },
     "notices": {
       "late": {
@@ -839,7 +647,7 @@
       "answeredCount": "{{current}} sur {{total}}",
       "answered_one": "a répondu",
       "answered_other": "ont répondu",
-      "several": "Plusieurs réponses sont justes.",
+      "several": "Appuie sur toutes les bonnes réponses.",
       "chosen_zero": "Rien de choisi",
       "chosen_one": "{{count}} choisie",
       "chosen_other": "{{count}} choisies",
@@ -848,7 +656,8 @@
         "high": "Sans hésiter",
         "medium": "Plus ou moins",
         "low": "J’hésite",
-        "unscored": "Non noté"
+        "unscored": "Non noté",
+        "hint": "Appuie sur ce qui te correspond."
       },
       "double": "Compte double",
       "practice": "Ne compte pas"
@@ -869,8 +678,18 @@
       "submit": "Envoyer",
       "inOrder": "Appuie dans l’ordre.",
       "restart": "Recommencer",
-      "buildSentence": "Forme la phrase",
-      "wordBack": "Retirer un mot"
+      "buildSentence": "Appuie sur les mots dans l’ordre.",
+      "wordBack": "Retirer un mot",
+      "match": "Appuie sur ce qui va avec {{term}}.",
+      "matchLong": "Appuie sur ce qui va avec.",
+      "fillBlank": "Appuie sur le mot qui va dans le trou.",
+      "wordClass": "Quelle est la nature du mot ? Appuie dessus.",
+      "change": "Changer",
+      "sentenceDone": "Lis la phrase et envoie-la.",
+      "wordsLeft_one": "Encore {{count}} mot",
+      "wordsLeft_other": "Encore {{count}} mots",
+      "rowsLeft_one": "Encore {{count}} ligne",
+      "rowsLeft_other": "Encore {{count}} lignes"
     },
     "worlds": {
       "standing": {

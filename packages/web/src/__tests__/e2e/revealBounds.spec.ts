@@ -53,17 +53,12 @@ test.beforeAll(async () => {
             import { createElement as h } from "react"
             import { createRoot } from "react-dom/client"
             import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
-            import Result from "@razzoozle/web/features/game/components/states/Result"
             import Responses from "@razzoozle/web/features/game/components/states/Responses"
             import RoundRecap from "@razzoozle/web/features/game/components/states/RoundRecap"
             import Answers from "@razzoozle/web/features/game/components/states/Answers"
-            import { PhoneSoloFinish } from "@razzoozle/web/features/game/phone/solo/PhoneSoloFinish"
-            import SubmitPage from "@razzoozle/web/features/submission/SubmitPage/SubmitPage"
             import QuestionPreview from "@razzoozle/web/features/quizz/components/QuestionPreview"
             import { useDisplayTypeScale } from "@razzoozle/web/features/game/hooks/useDisplayTypeScale"
-            import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-            import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
             import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
             import i18n from "@razzoozle/web/i18n"
 
@@ -75,21 +70,14 @@ test.beforeAll(async () => {
 
             const root = createRoot(document.getElementById("root"))
             useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", players: [] })
-            usePlayerStore.setState({ gameId: "game-1", player: { username: "Lena", points: 0 } })
             useQuestionStore.setState({ questionStates: { current: 1, total: 6 } })
             window.showReveal = async ({ status, data, beamer, lang, presenter }) => {
               await i18n.changeLanguage(lang)
               await i18n.loadNamespaces(["errors", "game", "quizz", "manager", "display"])
               if (status === "preview") return root.render(h(QuestionPreview, { question: data }))
-              if (status === "submit") return root.render(h(SubmitPage))
-              if (status === "solo") return root.render(h(PhoneSoloFinish, {
-                leaderboard: [], playerName: "Lena", points: 100, onReplay: () => {},
-                answers: [{ questionIndex: 0, correct: true, points: 100, achievements: [] }],
-              }))
               const manager = status === "SHOW_RESPONSES" || presenter
-              useAnswerStore.getState().setSubmittedChunks(data.submittedChunks)
-              const view = { SHOW_RESPONSES: Responses, SHOW_ROUND_RECAP: RoundRecap, SELECT_ANSWER: Answers }[status] ?? Result
-              const content = h(view, { data, audience: "player", controls: !beamer })
+              const view = { SHOW_RESPONSES: Responses, SHOW_ROUND_RECAP: RoundRecap, SELECT_ANSWER: Answers }[status]
+              const content = h(view, { data, controls: !beamer })
               const stage = h(GameWrapper, {
                 key: status + data.type, statusName: status,
                 manager, controls: !beamer, managerKioskFullBleed: beamer, onNext: () => {},
@@ -139,7 +127,6 @@ async function shot(page: Page, name: string) {
 }
 
 const responses = { answers: [], solutions: [], responses: {} }
-const result = { correct: true, message: "game:correct", points: 100, myPoints: 100, rank: 2, aheadOfMe: "Anna", playerCount: 3 }
 const dropPin = {
   imageUrl: "data:image/svg+xml," + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="400"><rect width="200" height="400" opacity=".05"/><text x="32" y="122" font-size="40">A</text><text x="133" y="313" font-size="36">B</text></svg>',
@@ -213,25 +200,15 @@ test.describe("stage answer phase", () => {
   }
 })
 
-for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080], [3840, 2160], [390, 844]]) {
+for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080], [3840, 2160]]) {
   test.describe(`${width}x${height} polish`, () => {
     test.use({ viewport: { width, height } })
 
     for (const lang of ["de", "fr"]) {
       test(`reveal screenshots in ${lang}`, async ({ page }) => {
-        const player = width === 390
         const name = `pb2-${lang}`
         const strings = lang === "fr" ? fr : de
         const chunks = lang === "fr" ? ["Le petit chien", "aboie devant la maison."] : ["Der kleine Hund", "bellt vor dem Haus."]
-        if (player) {
-          await show(page, "SHOW_RESULT", { ...result, type: "sentence-builder", correctChunks: chunks }, false, lang)
-          await expect(page.getByText(chunks[1], { exact: true })).toBeInViewport()
-          const title = page.getByText(strings.sentenceBuilder.correctSentence, { exact: true })
-          await expect(title.locator("../../..")).toHaveCSS("opacity", "1")
-          await shot(page, `${name}-chips`)
-          return
-        }
-
         const choice = {
           ...responses, solutions: [1], responses: { 0: 2, 1: 21, 2: 1, 3: 1 }, type: "choice",
           question: lang === "fr" ? "Quelle planète est entourée d’anneaux très visibles ?" : "Welcher Planet hat auffällige Ringe?",
@@ -511,7 +488,7 @@ test.describe("richtig ist ohne Farbe erkennbar", () => {
   })
 })
 
-async function checkMap(page: Page, player: boolean) {
+async function checkMap(page: Page) {
   const map = page.getByTestId("drop-pin-reveal")
   const first = page.getByTestId("drop-pin-reveal-zone-0")
   await expect(page.getByTestId("drop-pin-reveal-zone-1")).toBeInViewport()
@@ -533,12 +510,7 @@ async function checkMap(page: Page, player: boolean) {
   expect(Math.abs(zone.width - width * 0.3)).toBeLessThanOrEqual(2)
   expect(Math.abs(zone.height - image.height * 0.4)).toBeLessThanOrEqual(2)
   const pin = page.getByTestId("drop-pin-reveal-pin")
-  if (player) {
-    const point = await pin.boundingBox()
-    if (!point) throw new Error("Missing player pin")
-    expect(Math.abs(point.x + point.width / 2 - left - width * 0.25)).toBeLessThanOrEqual(2)
-    expect(Math.abs(point.y + point.height / 2 - image.y - image.height * 0.45)).toBeLessThanOrEqual(2)
-  } else await expect(pin).toHaveCount(0)
+  await expect(pin).toHaveCount(0)
   await expect(page.locator("body")).not.toContainText("zone(s)")
   expect.soft(await map.textContent()).toContain("2 Trefferbereiche")
 }
@@ -549,22 +521,6 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
     test.use({ viewport: { width, height }, deviceScaleFactor: dpr })
 
     if (width === 375) {
-      test("a place that needs two lines stays centred", async ({ page }) => {
-        await show(page, "SHOW_RESULT", { ...result, aheadOfMe: "Alexandra Magdalena" })
-        const lines = await page.getByText("Alexandra Magdalena").evaluate((place) => {
-          const range = document.createRange()
-          range.selectNodeContents(place)
-          const rows = new Map<number, { left: number; right: number }>()
-          for (const { top, left, right } of range.getClientRects()) {
-            const row = rows.get(Math.round(top))
-            rows.set(Math.round(top), { left: Math.min(left, row?.left ?? left), right: Math.max(right, row?.right ?? right) })
-          }
-          return [...rows.values()].map(({ left, right }) => (left + right) / 2)
-        })
-        expect(lines).toHaveLength(2)
-        for (const centre of lines) expect(Math.abs(centre - width / 2)).toBeLessThanOrEqual(4)
-      })
-
       for (const hotspotSpace of ["image", "frame"]) {
         test(`drop-pin preview recovers from a broken ${hotspotSpace}-space image`, async ({ page }) => {
           const question = { type: "drop-pin", hotspotSpace }
@@ -581,7 +537,7 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
     test("presenter reveals zones, word pairs and confidence", async ({ page }) => {
       const beamer = width >= 1366 || width === 375
       await show(page, "SHOW_RESPONSES", { ...responses, question: "Wo ist A oder B?", type: "drop-pin", dropPin }, beamer)
-      await checkMap(page, false)
+      await checkMap(page)
       await shot(page, "zones")
 
       await show(page, "SHOW_RESPONSES", {
@@ -702,132 +658,5 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
         }
       }
     }
-
-    if (width > 820) return
-
-    if (width < 820) {
-      test("player sees rank and three rewards above the footer without scrolling", async ({ page }) => {
-        const chunks = ["Der Hund", "spielt", "im tiefen", "Schnee."]
-        await show(page, "SHOW_RESULT", {
-          ...result, type: "sentence-builder", correctChunks: chunks, submittedChunks: chunks,
-          achievements: ["first_correct", "speed_demon", "sharpshooter"],
-        })
-        await expect(page.getByText("Der Hund", { exact: true })).toHaveCount(1)
-        await expect(page.getByText("Du bist auf dem 2. Platz, hinter Anna")).toBeInViewport({ ratio: 1 })
-        const rewards = page.getByTestId("answer-result").getByRole("listitem")
-        await expect(rewards).toHaveCount(3)
-        const footer = (await page.getByTestId("player-footer").boundingBox())!
-        for (const reward of await rewards.all()) {
-          await expect(reward).toBeInViewport({ ratio: 1 })
-          const box = (await reward.boundingBox())!
-          expect(box.y + box.height).toBeLessThanOrEqual(footer.y)
-        }
-      })
-    }
-
-    test("player sees the pin and centered solution chips", async ({ page }) => {
-      await show(page, "SHOW_RESULT", { ...result, type: "drop-pin", dropPin: { ...dropPin, playerPin: { x: 0.25, y: 0.45 } } })
-      await checkMap(page, true)
-      await expect(page.getByText("Du bist auf dem 2. Platz, hinter Anna")).toBeInViewport({ ratio: 1 })
-      await shot(page, "pin")
-      await show(page, "SHOW_RESULT", { ...result, type: "sentence-builder", correctChunks: ["Der", "Hund", "bellt."] })
-      const chip = page.getByText("Hund", { exact: true })
-      await expect(chip).toBeInViewport()
-      await shot(page, "chips")
-      const { offset, fill, expected } = await chip.evaluate(el => {
-        const range = document.createRange()
-        range.selectNodeContents(el)
-        const text = range.getBoundingClientRect()
-        const box = el.getBoundingClientRect()
-        const probe = document.createElement("div")
-        probe.style.backgroundColor = "var(--state-correct)"
-        el.append(probe)
-        const expected = getComputedStyle(probe).backgroundColor
-        probe.remove()
-        return { offset: (text.top + text.bottom - box.top - box.bottom) / 2, fill: getComputedStyle(el).backgroundColor, expected }
-      })
-      expect.soft(Math.abs(offset)).toBeLessThanOrEqual(2)
-      expect(fill).toBe(expected)
-    })
-
-    test("matching, empty leaderboard and missing name", async ({ page }) => {
-      await show(page, "SELECT_ANSWER", {
-        question: "Ordne die Hauptstädte zu.", type: "matching", time: 30, cooldown: 30,
-        matchItems: ["Schweiz", "Frankreich"].map(label => ({ label, options: ["Bern", "Paris"] })),
-      })
-      await expect(page.getByText(de.matching.fillAllSlots)).toBeInViewport()
-      await shot(page, "matching")
-      await show(page, "solo", {})
-      await expect(page.getByTestId("solo-finished-score")).toContainText("100")
-      await expect(page.getByTestId("solo-finished-restart")).toBeInViewport({ ratio: 1 })
-      await expect(page.getByRole("button", { name: de.solo.soloLeaderboard })).toHaveCount(0)
-      await shot(page, "empty")
-      const lang = width === 390 ? "fr" : "de"
-      await show(page, "submit", {}, false, lang)
-      await page.getByRole("button", { name: lang === "fr" ? "Envoyer la question" : "Frage einreichen" }).click()
-      await expect(page.getByRole("alert")).toBeInViewport()
-      await shot(page, "name")
-    })
   })
 }
-
-test.describe("360x640 phone", () => {
-  test.use({ viewport: { width: 360, height: 640 } })
-
-  test("marks each part of the answer with an icon, on one line and inside the screen", async ({ page }) => {
-    const partial = { ...result, correct: false, partial: true, message: "game:wrong", points: 500 }
-    const long = "Donaudampfschifffahrtsgesellschaftskapitänsmütze"
-    for (const { name, chunks, solution, rows } of [
-      { name: "blanks", chunks: ["Frankreich und Italien", "im Winterschlaf", "Eichhörnchen"], solution: { correctOptions: ["Frankreich und Italien", "im Sommer", "Eichhörnchen"] }, rows: 1 },
-      { name: "sentence", chunks: ["Der kleine Hund", "bellt laut", "vor dem Haus."], solution: { correctChunks: ["Der kleine Hund", "vor dem Haus.", "bellt laut"] }, rows: 1 },
-      { name: "order", chunks: ["b", "a"], solution: { correctOrder: ["a", "b"], items: [{ id: "a", label: "Der Samen keimt in der Erde" }, { id: "b", label: "Die Blume blüht" }] }, rows: 1 },
-      { name: "long", chunks: [long, "kurz"], solution: { correctOptions: [long, "lang"] }, rows: 2 },
-    ]) {
-      await show(page, "SHOW_RESULT", { ...partial, type: name, ...solution, submittedChunks: chunks })
-      const chips = page.locator("[data-testid=answer-result] span:has(> .sr-only)")
-      await expect(chips).toHaveCount(chunks.length)
-      for (const chip of await chips.all()) {
-        await expect(chip.locator(".lucide-check, .lucide-x")).toBeVisible()
-        const box = await chip.evaluate((el) => {
-          const text = el.querySelector("span:not(.sr-only)")!
-          return {
-            left: el.getBoundingClientRect().left,
-            right: el.getBoundingClientRect().right,
-            clipped: text.scrollWidth > text.clientWidth + 1,
-            lines: Math.round(text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight)),
-          }
-        })
-        expect(box.left, name).toBeGreaterThanOrEqual(0)
-        expect(box.right, name).toBeLessThanOrEqual(360)
-        expect(box.clipped, name).toBe(false)
-        expect(box.lines, name).toBeLessThanOrEqual(rows)
-      }
-      await shot(page, `rga-${name}`)
-    }
-  })
-
-  test("number field keeps room for the sign button", async ({ page }) => {
-    await show(page, "SELECT_ANSWER", { question: "3 − 7 = ?", type: "mathematik", time: 30, cooldown: 30 })
-    const field = page.getByTestId("mathematik-input")
-    const sign = page.getByRole("button", { name: de.mathematik.toggleSign })
-    const { width, height } = (await sign.boundingBox())!
-    expect(Math.min(width, height)).toBeGreaterThanOrEqual(44)
-    await field.fill("4")
-    await sign.click()
-    await expect(field).toHaveValue("-4")
-    await expect(field).toBeFocused()
-    await shot(page, "rga-sign")
-  })
-
-  test("the next lesson slide starts at its top with the focus on it", async ({ page }) => {
-    const slide = "Ein langer Satz über Tiere im Winter. ".repeat(30)
-    await show(page, "SELECT_ANSWER", { question: "Winter", type: "micro-lesson", time: 60, cooldown: 60, answers: [`Eins. ${slide}`, `Zwei. ${slide}`] })
-    await page.getByTestId("microlesson-slide-s1").evaluate((el) => el.scrollIntoView({ block: "end" }))
-    const counter = page.getByText("Abschnitt", { exact: false }).first()
-    await expect(counter).not.toBeInViewport()
-    await page.getByTestId("microlesson-next").click()
-    await expect(page.getByTestId("microlesson-slide-s2")).toBeFocused()
-    await expect(page.getByText("Abschnitt 2 von 2")).toBeInViewport({ ratio: 1 })
-    await shot(page, "rga-lesson")
-  })
-})

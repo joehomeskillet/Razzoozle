@@ -18,7 +18,7 @@ import fertilizerSvg from "@razzoozle/web/assets/experiences/flower-battle/optim
 import sunbeamSvg from "@razzoozle/web/assets/experiences/flower-battle/optimized/fixed/sunbeam.svg?raw"
 import umbrellaSvg from "@razzoozle/web/assets/experiences/flower-battle/optimized/fixed/umbrella.svg?raw"
 
-import type { FlowerBattleActiveEffect } from "./FlowerBattlePlayerStatus"
+import type { FlowerBattleActiveEffect } from "./useEffectAfterglow"
 import {
   AcidCloudTiming,
   getMotionTiming,

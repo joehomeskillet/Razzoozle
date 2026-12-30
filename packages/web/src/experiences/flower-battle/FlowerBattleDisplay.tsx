@@ -93,8 +93,7 @@ export function FlowerBattleDisplay({ data, onSceneReady, onFinaleShown }: Flowe
           variant="overlay"
           teams={teams}
           sunPoints={{}}
-          // The host has the question number in its toolbar.
-          phaseIndicator={audience === "display" ? phaseIndicator : undefined}
+          phaseIndicator={audience === "display" || (showProgress && countdown) ? phaseIndicator : undefined}
           countdown={showProgress ? countdown : undefined}
           answerCounter={showProgress ? answerCounter : undefined}
           season={

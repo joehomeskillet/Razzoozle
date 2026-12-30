@@ -139,6 +139,9 @@ export const EVENTS = {
     APPROVE_SUBMISSION: "manager:approveSubmission",
     REJECT_SUBMISSION: "manager:rejectSubmission",
     EDIT_SUBMISSION: "manager:editSubmission",
+    REOPEN_SUBMISSION: "manager:reopenSubmission",
+    DELETE_SUBMISSION: "manager:deleteSubmission",
+    CHECK_SUBMIT_LINK: "manager:checkSubmitLink",
     // Server -> client
     SUBMISSIONS_DATA: "manager:submissionsData",
     SUBMISSION_ERROR: "manager:submissionError",

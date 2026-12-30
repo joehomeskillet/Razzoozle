@@ -113,7 +113,7 @@ export function SelectionBar({
         <>
           <div ref={actionsRef} className="flex min-w-0 items-center gap-1">
             {roomy || actions.length <= 1 ? (
-              actions.map(({ key, label: word, onClick, disabled, title, destructive, testId }) => (
+              actions.map(({ key, label: word, onClick, disabled, title, destructive, testId, className }) => (
                 <Button
                   key={key}
                   type="button"
@@ -127,6 +127,7 @@ export function SelectionBar({
                   className={clsx(
                     "min-w-0 px-2 sm:px-3",
                     destructive && "text-status-offline-text hover:bg-status-offline-bg active:bg-danger-pressed",
+                    className,
                   )}
                   classNameContent="truncate"
                 >

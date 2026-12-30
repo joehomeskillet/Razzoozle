@@ -4,7 +4,6 @@ import { GameAudienceContext } from "@razzoozle/web/features/game/audience"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import {
   cleanup,
@@ -17,7 +16,7 @@ import {
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { afterEach, expect, it, vi } from "vitest"
 
-import AnswersHud from "./AnswersHud"
+import AnswersHud, { AnswersTimeBar } from "./AnswersHud"
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () =>
   (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).socketContextMock,
@@ -55,7 +54,6 @@ afterEach(() => {
   cleanup()
   useLowLatencyStore.getState().reset()
   useManagerStore.getState().reset()
-  usePlayerStore.getState().reset()
   useQuestionStore.setState({ questionStates: null })
 })
 
@@ -64,9 +62,7 @@ it.each([20, 26])("caps the stalled countdown at the current %d s question lengt
   useLowLatencyStore.getState().setActive(true)
   useLowLatencyStore.getState().setOffset(-8_000, 1)
   render(
-    <AnswersHud
-      submitted={false}
-      sending={false}
+    <AnswersTimeBar
       data={{
         question: "One?",
         time: 20,
@@ -87,15 +83,13 @@ it("counts a child who joins while the question is still open", () => {
   setupDom()
   render(
     <AnswersHud
-      submitted={false}
-      sending={false}
       data={{ question: "One?", time: 20, totalPlayer: 4, answeredCount: 4 }}
     />,
   )
   expect(hasText("4/4")).toBe(true)
 
-  // The player page stores the broadcast, see Answers.test.tsx.
-  perform(() => usePlayerStore.setState({ totalPlayers: 5 }))
+  // The presenter session stores the broadcast.
+  perform(() => useManagerStore.setState({ totalPlayers: 5 }))
 
   expect(hasText("4/5")).toBe(true)
   expect(hasText("4/4")).toBe(false)
@@ -109,7 +103,7 @@ it.each(["join", "reconnect"])("keeps the host total from a %s before the HUD mo
     useManagerGameSession("game-a")
     return show && (
       <GameAudienceContext.Provider value="presenter">
-        <AnswersHud data={data} submitted={false} sending={false} />
+        <AnswersHud data={data} />
       </GameAudienceContext.Provider>
     )
   }
@@ -131,26 +125,25 @@ it.each(["join", "reconnect"])("keeps the host total from a %s before the HUD mo
   expect(hasText("4/6")).toBe(true)
 })
 
-it.each([["display", true], ["presenter", false], ["player", false]] as const)("counts the questions on the %s: %s", (audience, shown) => {
+it.each(["display", "presenter"] as const)("counts the questions in the %s time bar", (audience) => {
   setupDom()
   useQuestionStore.setState({ questionStates: { current: 3, total: 8 } })
   render(
     <GameAudienceContext.Provider value={audience}>
-      <AnswersHud data={{ question: "One?", time: 20, totalPlayer: 4 }} submitted={false} sending={false} />
+      <AnswersTimeBar data={{ question: "One?", time: 20, totalPlayer: 4 }} />
     </GameAudienceContext.Provider>,
   )
 
-  expect(hasText("0/4")).toBe(true)
-  // The host reads it in the toolbar, a player in the bar at the top.
-  expect(hasText("Frage 3 von 8")).toBe(shown)
+  expect(hasText("Frage 3 von 8")).toBe(true)
 })
 
-it.each(["display", "presenter", "player"] as const)("shows no clock on the %s without a time limit", (audience) => {
+it.each(["display", "presenter"] as const)("shows no clock on the %s without a time limit", (audience) => {
   setupDom()
   const data = { question: "One?", time: 3600, totalPlayer: 4, answeredCount: 1 }
   const show = (timeLimit?: false) => render(
     <GameAudienceContext.Provider value={audience}>
-      <AnswersHud data={{ ...data, timeLimit }} submitted={false} sending={false} />
+      <AnswersTimeBar data={{ ...data, timeLimit }} />
+      <AnswersHud data={{ ...data, timeLimit }} />
     </GameAudienceContext.Provider>,
   )
   const clocks = () => findAll((props) => props.role === "timer")

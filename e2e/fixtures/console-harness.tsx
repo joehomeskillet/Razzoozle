@@ -96,6 +96,10 @@ Object.assign(window, { serverEvent, setManagerConfig, replyMediaList })
 Object.assign(socketClient, {
   connected: true,
   emit: (event: string, ...args: unknown[]) => {
+    const { onSocketEmit } = window as Window & {
+      onSocketEmit?: (_event: string, ..._args: unknown[]) => void
+    }
+    onSocketEmit?.(event, ...args)
     if (event === EVENTS.MEDIA.LIST) {
       const acknowledge = args.at(-1)
       if (typeof acknowledge === "function") {

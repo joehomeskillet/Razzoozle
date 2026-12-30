@@ -51,7 +51,7 @@ describe("PyramidDisplay — Content-Free Display (static fallback, SSR)", () =>
         } },
       }} />,
     )
-    expect(html).toContain(">17<")
+    expect(html).toContain(">17 s<")
     expect(html).toContain(">3/9<")
   })
 

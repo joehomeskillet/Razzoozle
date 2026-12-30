@@ -265,8 +265,7 @@ export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: P
           teams={teamSteps}
           stepCount={stepCount}
           isFinalStretch={isFinalStretch}
-          // The host has the question number in its toolbar.
-          phaseIndicator={audience === "display" ? phaseIndicator : undefined}
+          phaseIndicator={audience === "display" || (data.phase === "question" && countdown) ? phaseIndicator : undefined}
           countdown={data.phase === "question" ? countdown : undefined}
           answerCounter={answerCounter}
         />

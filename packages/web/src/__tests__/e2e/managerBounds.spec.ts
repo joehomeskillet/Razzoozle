@@ -30,7 +30,7 @@ const config: ManagerConfig = {
   })),
   results: NAMES.map((subject, index) => ({ id: `result-${index}`, subject, date: day(index), playerCount: 20 + index })),
   submissions: NAMES.slice(0, 3).map((name, index) => ({
-    id: `submission-${index}`, submittedBy: "Lena", submittedAt: day(index), status: "pending", question: name,
+    id: `submission-${index}`, submittedBy: "Lena", submittedAt: day(index), status: "pending", version: 0, question: name,
   })),
   achievements: mergeAchievementsConfig(undefined),
   klassenEnabled: false, teamMode: true, endScreenModes: "full,top3,private",

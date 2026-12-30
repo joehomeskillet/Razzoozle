@@ -1,25 +1,36 @@
 {
   "form": {
     "title": "Proponi una domanda",
-    "subtitle": "Proponi la tua domanda per il quiz: le verifichiamo e aggiungiamo le migliori al quiz.",
     "namePlaceholder": "Il tuo nome",
-    "questionPlaceholder": "La tua domanda…",
-    "answerPlaceholder": "Risposta {{index}}",
-    "correctAnswerLabel": "Risposta corretta",
     "submitButton": "Invia domanda",
     "submitting": "Invio della domanda…",
     "unconfirmed": "La conferma non è arrivata. La tua bozza è ancora qui.",
     "retryButton": "Riprova",
-    "section": {
-      "name": "Il tuo nome",
-      "question": "La tua domanda",
-      "media": "Media (opzionale)",
-      "answers": "Risposte",
-      "settings": "Impostazioni"
-    }
-  },
-  "media": {
-    "enhanceHint": "L’IA perfeziona la tua descrizione prima di generare."
+    "type": "Tipo di domanda",
+    "question": "La tua domanda",
+    "right": "Risposta corretta",
+    "wrong": "Risposte sbagliate",
+    "content": "Il tuo testo",
+    "scale": "Scala",
+    "preview": "Anteprima",
+    "name": "Il tuo nome",
+    "statement": "La tua frase",
+    "topic": "Argomento",
+    "boolean": "È vero?",
+    "build": "Componi la frase",
+    "edit": "Modifica",
+    "oneWrong": "Scrivi da una a tre risposte sbagliate.",
+    "several": "Scrivi da due a quattro risposte corrette.",
+    "optional": "Le risposte sbagliate sono facoltative.",
+    "case": "Maiuscole e minuscole sono equivalenti.",
+    "paragraph": "Separa i paragrafi con una riga vuota.",
+    "picture": "Immagine dal dispositivo",
+    "nameHint": "Il tuo nome apparirà nel gioco.",
+    "started": "Hai iniziato una domanda",
+    "fresh": "Ricomincia",
+    "notSaved": "Questo dispositivo non può salvare la bozza.",
+    "offline": "Sei offline. Invieremo la domanda appena tornerai online.",
+    "cancelOffline": "Torna alla domanda"
   },
   "category": {
     "label": "Categoria (opzionale)",
@@ -32,16 +43,9 @@
     "technology": "Tecnologia",
     "other": "Altro"
   },
-  "cta": {
-    "afterGame": "Ti è piaciuto il quiz? Proponi la tua domanda"
-  },
   "success": {
-    "title": "Grazie",
+    "title": "Grazie, {{name}}!",
     "body": "La tua domanda è stata inviata e sarà verificata.",
     "again": "Invia un’altra domanda"
-  },
-  "errors": {
-    "rateLimited": "Hai inviato troppe domande. Aspetta un attimo.",
-    "serverError": "Si è verificato un errore. Riprova."
   }
 }

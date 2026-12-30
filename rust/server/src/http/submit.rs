@@ -495,6 +495,7 @@ mod tests {
         let (left, twin) = tokio::join!(first_request(), first_request());
         let first_count = db::get_submissions_full(&db_pool, Some(owner_a))
             .await
+            .unwrap()
             .len();
         let right = submit_for(
             &token_b,
@@ -523,8 +524,12 @@ mod tests {
         )
         .await;
 
-        let list_a = db::get_submissions_full(&db_pool, Some(owner_a)).await;
-        let list_b = db::get_submissions_full(&db_pool, Some(owner_b)).await;
+        let list_a = db::get_submissions_full(&db_pool, Some(owner_a))
+            .await
+            .unwrap();
+        let list_b = db::get_submissions_full(&db_pool, Some(owner_b))
+            .await
+            .unwrap();
         let texts = |rows: &[serde_json::Value]| -> Vec<String> {
             rows.iter()
                 .filter_map(|row| {
@@ -609,13 +614,13 @@ mod tests {
         sqlx::query(
             "INSERT INTO submissions (id, status, submitted_by, submitted_at, question, source) \
              SELECT $1 || g::text, 'pending', 'Fill', now(), '{\"question\":\"filler\"}'::jsonb, 'submission' \
-             FROM generate_series(1, $2::bigint - (SELECT count(*) FROM submissions WHERE status = 'pending')) AS g",
+             FROM generate_series(1, 599 - (SELECT count(*) FROM submissions WHERE status = 'pending')) AS g",
         )
         .bind(&prefix)
-        .bind(db::PENDING_SUBMISSION_CAP)
         .execute(&pool)
         .await
         .unwrap();
+        let last = submit_for(&token, &db_pool, "Last global place", None, None).await;
         let retry = submit_for(&token, &db_pool, "", Some("slot-id".into()), None).await;
         let fresh = submit_for(&token, &db_pool, "One more", Some("fresh-id".into()), None).await;
 
@@ -632,6 +637,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(stored.unwrap(), StatusCode::CREATED);
+        assert_eq!(last.unwrap(), StatusCode::CREATED);
         assert_eq!(retry.unwrap(), StatusCode::CREATED);
         assert_eq!(
             fresh.unwrap_err(),
@@ -659,11 +665,10 @@ mod tests {
         sqlx::query(
             "INSERT INTO submissions (id, status, submitted_by, submitted_at, question, source, owner_id) \
              SELECT $1 || g::text, 'pending', 'Fill', now(), '{\"question\":\"filler\"}'::jsonb, 'submission', $2 \
-             FROM generate_series(1, $3::bigint - 1) AS g",
+             FROM generate_series(1, 199) AS g",
         )
         .bind(format!("fill{run}"))
         .bind(owners[0])
-        .bind(db::PENDING_SUBMISSION_CAP_PER_OWNER)
         .execute(&pool)
         .await
         .unwrap();
@@ -698,7 +703,7 @@ mod tests {
         assert_eq!(accepted, [Ok(StatusCode::CREATED)]);
         let full = Err((StatusCode::TOO_MANY_REQUESTS, "Queue full".to_string()));
         assert_eq!(refused, [full.clone(), full.clone(), full]);
-        assert_eq!(stored, db::PENDING_SUBMISSION_CAP_PER_OWNER);
+        assert_eq!(stored, 200);
         assert_eq!(other, Ok(StatusCode::CREATED));
     }
 

@@ -10,6 +10,7 @@ import { useSfx } from "../../utils/useSfx"
 import { PhoneAnswers } from "../answers/PhoneAnswers"
 import type { PhoneQuestion as Question, PhoneSelection } from "../answers/types"
 import { usePhoneGame } from "../phoneGame"
+import { PhoneHead } from "../PhoneHead"
 import { PhoneQuestionBoard } from "../PhoneQuestionBoard"
 import { useAnswerClock } from "../useAnswerClock"
 import { useAnswerDraft } from "../useAnswerDraft"
@@ -28,7 +29,8 @@ export function PhoneQuestion({ data, band, withItems }: PhoneQuestionProps): JS
   const gameId = usePlayerStore((s) => s.gameId)
   const username = usePlayerStore((s) => s.player?.username)
   const totalPlayers = usePlayerStore((s) => s.totalPlayers)
-  const number = useQuestionStore((s) => s.questionStates?.current)
+  const progress = useQuestionStore((s) => s.questionStates)
+  const number = progress?.current
   // The same for every repeat of this question, and different for every neighbour.
   const questionKey = JSON.stringify([gameId, username, number])
   const question = useMemo<Question>(() => ({ ...data, slotSeed: questionKey }), [data, questionKey])
@@ -72,17 +74,20 @@ export function PhoneQuestion({ data, band, withItems }: PhoneQuestionProps): JS
   // A text to read has neither a clock nor a count.
   const reading = type === "micro-lesson"
   const board = (items?: ReactNode) => (
-    <PhoneQuestionBoard
-      question={question}
-      clock={reading ? null : clock}
-      progress={reading || !answered ? undefined : { current: answered.count, total: totalPlayers ?? data.totalPlayer }}
-      band={band}
-      counts={practice ? t("game:phone.question.practice")
-        : bonus && !isUnscoredQuestionType(type) ? t("game:phone.question.double") : undefined}
-      extra={items}
-    >
-      {field}
-    </PhoneQuestionBoard>
+    <>
+      <PhoneHead current={number} total={progress?.total} clock={reading ? null : clock} />
+      <PhoneQuestionBoard
+        question={question}
+        clock={null}
+        progress={reading || clock || !answered ? undefined : { current: answered.count, total: totalPlayers ?? data.totalPlayer }}
+        band={band}
+        counts={practice ? t("game:phone.question.practice")
+          : bonus && !isUnscoredQuestionType(type) ? t("game:phone.question.double") : undefined}
+        extra={items}
+      >
+        {field}
+      </PhoneQuestionBoard>
+    </>
   )
   return <>{withItems ? withItems(board) : board()}</>
 }

@@ -1,0 +1,46 @@
+[
+  {
+    "question":  {"question": "Test", "time": 20, "cooldown": 5, "type": "choice", "answers": ["A", "B"], "solutions": [1], "media": {"type": "image", "url": "/media/sample.png"}, "submittedBy": "Alex", "bonus": true},
+    "select":  {"question": "Test", "time": 20, "totalPlayer": 1, "type": "choice", "answers": ["A", "B"], "media": {"type": "image", "url": "/media/sample.png"}, "submittedBy": "Alex", "bonus": true}
+  },
+  {
+    "question":  {"question": "Test", "time": 20, "cooldown": 5, "type": "multiple-select", "answers": ["A", "B", "C"], "solutions": [0,2]},
+    "select":  {"question": "Test", "time": 20, "totalPlayer": 1, "type": "multiple-select", "answers": ["A", "B", "C"]}
+  },
+  {
+    "question":  {"question": "Test", "time": 20, "cooldown": 5, "type": "boolean", "answers": ["Yes", "No"], "solutions": [0]},
+    "select":  {"question": "Test", "time": 20, "totalPlayer": 1, "type": "boolean", "answers": ["Yes", "No"]}
+  },
+  {
+    "question":  {"question": "Test", "time": 20, "cooldown": 5, "type": "slider", "min": 0.0, "max": 50.0, "correct": 26, "step": 1.0, "unit": "m"},
+    "select":  {"question": "Test", "time": 20, "totalPlayer": 1, "type": "slider", "min": 0.0, "max": 50.0, "step": 1.0, "unit": "m"}
+  },
+  {
+    "question":  {"question": "Test", "time": 20, "cooldown": 5, "type": "sentence-builder", "chunks": ["We", "like", "tea"]},
+    "select":  {"question": "Test", "time": 20, "totalPlayer": 1, "type": "sentence-builder", "shuffledChunks": ["We", "like", "tea"]}
+  },
+  {
+    "question":  {"question": "Test", "time": 20, "cooldown": 5, "type": "type-answer", "acceptedAnswers": ["Bern"], "matchMode": "normalized", "practice": true},
+    "select":  {"question": "Test", "time": 20, "totalPlayer": 1, "type": "type-answer", "practice": true}
+  },
+  {
+    "question":  {"question": "Test", "time": 20, "cooldown": 5, "type": "poll", "answers": ["Tea", "Coffee"]},
+    "select":  {"question": "Test", "time": 20, "totalPlayer": 1, "type": "poll", "answers": ["Tea", "Coffee"]}
+  },
+  {
+    "question":  {"question": "Test", "time": 20, "cooldown": 5, "type": "micro-lesson", "answers": ["Read", "More"]},
+    "select":  {"question": "Test", "time": 20, "totalPlayer": 1, "type": "micro-lesson", "answers": ["Read", "More"]}
+  },
+  {
+    "question":  {"question": "Test", "time": 20, "cooldown": 5, "type": "word-cloud"},
+    "select":  {"question": "Test", "time": 20, "totalPlayer": 1, "type": "word-cloud"}
+  },
+  {
+    "question":  {"question": "Test", "time": 20, "cooldown": 5, "type": "brainstorm"},
+    "select":  {"question": "Test", "time": 20, "totalPlayer": 1, "type": "brainstorm"}
+  },
+  {
+    "question":  {"question": "Test", "time": 20, "cooldown": 5, "type": "confidence"},
+    "select":  {"question": "Test", "time": 20, "totalPlayer": 1, "type": "confidence"}
+  }
+]

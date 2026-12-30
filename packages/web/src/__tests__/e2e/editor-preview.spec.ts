@@ -122,10 +122,12 @@ test("look_and_back_is_two_clicks", async ({ page }) => {
   await expect(phone.getByRole("button")).toHaveCount(2)
   await expect(stage.getByText("Frage 4 von 4")).toBeVisible()
   await expect(phone.getByText("Frage 4 von 4")).toBeVisible()
-  await expect(stage.getByRole("timer")).toHaveCount(0)
+  await expect(stage.getByRole("timer")).toHaveCount(1)
+  await expect(phone.getByRole("timer")).toHaveCount(1)
   await shoot(page, "ansehen-1366x768")
   await tile(phone, 1).click()
   await expect(phone.getByTestId("solo-note")).toHaveText(result.right, { useInnerText: true })
+  await expect(phone.getByRole("timer")).toHaveCount(0)
   await shoot(page, "richtig-1366x768")
 
   await button(page, preview.back).click()

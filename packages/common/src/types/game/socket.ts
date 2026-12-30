@@ -38,7 +38,7 @@ import type { PlayerItemResult } from "../../../../../rust/protocol/bindings/Pla
 import type { PlayerSelectConfidence } from "../../../../../rust/protocol/bindings/PlayerSelectConfidence"
 import type { PlayerUpdateLeaderboard } from "../../../../../rust/protocol/bindings/PlayerUpdateLeaderboard"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
-import type { Submission } from "@razzoozle/common/types/submission"
+import type { Submission, SubmissionDecisionAck } from "@razzoozle/common/types/submission"
 import type {
   Theme,
   ThemeRevision,
@@ -938,20 +938,40 @@ export interface ClientToServerEvents {
     _payload: { gameId: string },
     _ack: (_resultId: string | null) => void,
   ) => void
-  [EVENTS.MANAGER.EDIT_SUBMISSION]: (_payload: unknown) => void
-  // Approve a submission either into a quiz (quizzId) OR into the catalog
-  // (toCatalog). Exactly one path is taken server-side.
+  [EVENTS.MANAGER.EDIT_SUBMISSION]: (_payload: {
+    id: string
+    version?: number
+    question?: Question
+    category?: SubmissionCategory | null
+    submittedBy?: string | null
+  }, _ack?: (_result: SubmissionDecisionAck) => void) => void
   [EVENTS.MANAGER.APPROVE_SUBMISSION]: (_payload: {
     id: string
+    version?: number
     quizzId?: string
     toCatalog?: boolean
-  }) => void
-  // WP-17 — widen REJECT_SUBMISSION (was { id: string })
+    newQuizTitle?: string
+    tags?: string[]
+  }, _ack?: (_result: SubmissionDecisionAck) => void) => void
   [EVENTS.MANAGER.REJECT_SUBMISSION]: (_payload: {
     id: string
+    version?: number
     reason?: string
-    category?: SubmissionCategory
-  }) => void
+    category?: SubmissionCategory | null
+  }, _ack?: (_result: SubmissionDecisionAck) => void) => void
+  [EVENTS.MANAGER.REOPEN_SUBMISSION]: (_payload: {
+    id: string
+    version?: number
+    keepInTarget?: boolean
+  }, _ack?: (_result: SubmissionDecisionAck) => void) => void
+  [EVENTS.MANAGER.DELETE_SUBMISSION]: (_payload: {
+    id: string
+    version?: number
+  }, _ack?: (_result: SubmissionDecisionAck) => void) => void
+  [EVENTS.MANAGER.CHECK_SUBMIT_LINK]: (
+    _payload: { token: string },
+    _ack: (_result: { ok: boolean } | { error: string }) => void,
+  ) => void
 
   // Display (satellite) actions
   // WP-15 — let the display supply a label up-front (was () => void)

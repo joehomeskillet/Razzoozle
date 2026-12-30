@@ -117,7 +117,6 @@
     "scale": "Scala per gli alunni"
   },
   "multipleSelect": {
-    "submitButton": "Invia le risposte",
     "selectHint": "Più risposte possibili"
   },
   "typeAnswer": {
@@ -191,7 +190,6 @@
       "Konjunktion": "Congiunzione"
     },
     "selectLabel": "Seleziona parte del discorso",
-    "tapHint": "Tocca ogni parola per selezionare la sua parte del discorso",
     "disableTokenLabel": "Ometti",
     "enableTokenLabel": "Includi di nuovo",
     "allTokensDisabledError": "Almeno una parola deve essere attiva",

@@ -244,18 +244,17 @@ describe("PyramidPresenterHud — overlay variant (default)", () => {
     expect(html).toContain('data-testid="pyramid-event-banner"')
     expect(html).toContain('data-testid="hud-status-banner"')
     expect(html).toContain("Runde gestartet")
-    // Banner slot is centred-top, pointer-events enabled so it stays clickable
-    // even though the root is transparent + pointer-events-none.
+    // It takes the place of the hint below the standings, pointer-events enabled so it stays
+    // clickable even though the root is transparent + pointer-events-none.
     const match =
       /<div data-testid="pyramid-event-banner"([^>]*)>/.exec(html)
     expect(match).not.toBeNull()
     const attrs = match![1]
     const cls = /class="([^"]+)"/.exec(attrs)?.[1] ?? ""
     expect(cls).toContain("pointer-events-auto")
-    expect(cls).toContain("left-1/2")
-    // z-25 is an arbitrary value (Tailwind v4 only ships 0,10,20,30,40,50),
-    // so it lives in the inline style now (Design Governance §2).
-    expect(attrs).toContain("z-index:25")
+    expect(cls).not.toContain("absolute")
+    expect(html.indexOf('data-testid="pyramid-rank-row"')).toBeLessThan(html.indexOf('data-testid="pyramid-event-banner"'))
+    expect(html).not.toContain("game:finalResults.pyramidRanking")
   })
 
   it("status banner omitted when prop omitted", () => {
@@ -265,7 +264,7 @@ describe("PyramidPresenterHud — overlay variant (default)", () => {
     expect(html).not.toContain('data-testid="pyramid-event-banner"')
   })
 
-  it("bottom HUD pins timer + answer counter slots to safe-zone bottom", () => {
+  it("keeps the timer and the answer counter in one row at the safe bottom, clear of the standings", () => {
     const html = renderToStaticMarkup(
       <PyramidPresenterHud
         teams={baseTeams}
@@ -279,7 +278,7 @@ describe("PyramidPresenterHud — overlay variant (default)", () => {
     expect(html).toContain('data-testid="pyramid-answer-counter-slot"')
     expect(html).toContain('data-testid="hud-countdown-display"')
     expect(html).toContain('data-testid="hud-answer-counter"')
-    expect(html).toContain(">12<")
+    expect(html).toContain(">12 s<")
     expect(html).toContain("3/9")
 
     const bottomMatch =
@@ -297,6 +296,11 @@ describe("PyramidPresenterHud — overlay variant (default)", () => {
     )
     expect(bottomAttrs).toContain('left:var(--experience-safe-left, 0.75rem)')
     expect(bottomCls).toContain("z-20")
+    const order = ["pyramid-rank-row-slot", "pyramid-bottom-hud", "pyramid-answer-counter-slot", "pyramid-timer-slot", "time-bar-track"]
+      .map((id) => html.indexOf(`data-testid="${id}"`))
+    expect(order).not.toContain(-1)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(/<div data-testid="pyramid-timer-slot"([^>]*)>/.exec(html)?.[1]).not.toContain("top:")
   })
 
   it("bottom HUD absent when neither countdown nor answerCounter provided", () => {

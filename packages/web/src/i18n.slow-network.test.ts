@@ -93,17 +93,40 @@ it("waits for a slow import that has no JSON to fall back on", async () => {
   expect(i18n.t("manager:logout")).toBe(deManager.logout)
 }, 10_000)
 
-it("gives the own language a head start over English that was not there before", async () => {
-  delayChunk("./locales/de/game.json", 250)
+it.each([
+  { scenario: "in German when it arrives during the head start", ownLanguageArrives: true, expected: deGame.waitingForAnswers },
+  { scenario: "in English when German stays away", ownLanguageArrives: false, expected: enGame.waitingForAnswers },
+])("opens the game $scenario", async ({ ownLanguageArrives, expected }) => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => { release = resolve })
+  vi.doMock("./locales/de/game.json", async () => {
+    await held
+    return { default: deGame }
+  })
   const { default: i18n, loadRouteTranslations } = await import("./i18n")
-  await loadRouteTranslations("/party/fixture-id")
-  expect(i18n.t("game:waitingForAnswers")).toBe(deGame.waitingForAnswers)
-})
+  vi.useFakeTimers()
+  const opened = vi.fn()
+  const navigation = loadRouteTranslations("/party/fixture-id")
+    .then(() => opened(i18n.t("game:waitingForAnswers")))
 
-it("opens the game in English when the own language stays away", async () => {
-  delayChunk("./locales/de/game.json", 2_500)
-  vi.stubGlobal("fetch", slowFetch())
-  const { default: i18n, loadRouteTranslations } = await import("./i18n")
-  await expect(within(loadRouteTranslations("/party/fixture-id"), 1_400)).resolves.toBe("opened")
-  expect(i18n.t("game:waitingForAnswers")).toBe(enGame.waitingForAnswers)
+  try {
+    // Let the actual English import finish before advancing the head start clock.
+    await i18n.reloadResources(["en"], ["game"])
+    expect(i18n.hasResourceBundle("en", "game")).toBe(true)
+    await vi.advanceTimersByTimeAsync(250)
+    expect(opened).not.toHaveBeenCalled()
+
+    if (ownLanguageArrives) {
+      release()
+      await i18n.reloadResources(["de"], ["game"])
+    } else {
+      await vi.advanceTimersByTimeAsync(250)
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(opened).toHaveBeenCalledExactlyOnceWith(expected)
+  } finally {
+    release()
+    vi.useRealTimers()
+    await navigation
+  }
 })

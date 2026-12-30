@@ -67,6 +67,8 @@ interface AnswerTilesProps extends Pick<PhoneAnswerProps, "question" | "locked" 
 export function AnswerTiles({
   grid, stacked, question: { answers = [], displayOrder }, picked, multi, marked = multi, locked, verdict, testId, onTap,
 }: AnswerTilesProps): JSX.Element {
+  // A question that is still being written has none: four quiet fields instead of the bare ink.
+  const empty = !answers.length
   return (
     <div
       ref={grid}
@@ -77,13 +79,13 @@ export function AnswerTiles({
         "data-stacked:text-lg/tight [@media(min-height:700px)]:data-stacked:text-xl/tight",
       )}
     >
-      {answerOrder(answers.length, displayOrder).map((key) => {
+      {answerOrder(answers.length || 4, displayOrder).map((key) => {
         const own = picked.includes(key)
         const right = verdict && (verdict.right?.includes(key) ?? (verdict.correct && own))
         // Without the solution a wrong choice of several can still hold a right one.
         const wrong = verdict && !verdict.correct && own && !right && (!multi || verdict.right !== null)
-        const Mark = wrong ? X : right || (multi && own && !verdict) ? Check : null
-        const quiet = verdict ? !right && !(verdict.correct && own) : locked && picked.length > 0 && !own
+        const Mark = wrong ? X : right ? Check : null
+        const quiet = empty || (verdict ? !right && !(verdict.correct && own) : locked && picked.length > 0 && !own)
         return (
           <button
             key={key}
@@ -91,7 +93,8 @@ export function AnswerTiles({
             data-testid={`${testId}${key}`}
             data-mark={verdict && (wrong ? "wrong" : right ? "right" : undefined)}
             aria-pressed={own}
-            disabled={locked}
+            aria-hidden={empty || undefined}
+            disabled={locked || empty}
             onClick={() => onTap(key)}
             className={clsx(
               "relative flex min-h-12 min-w-0 items-center gap-2.5 px-3 py-2 text-left last:odd:col-span-2",
@@ -111,7 +114,17 @@ export function AnswerTiles({
                 <Markdown>{answers[key] ?? ""}</Markdown>
               </span>
             )}
-            {Mark && (
+            {multi && !verdict && !empty ? (
+              <span
+                data-box={own ? "checked" : "empty"}
+                className={clsx(
+                  "absolute inset-y-0 right-2 my-auto grid size-5 place-items-center border-2 border-current group-data-stacked/tiles:right-5 group-data-stacked/tiles:size-6.5",
+                  own && "bg-ink",
+                )}
+              >
+                {own && <Check aria-hidden className="size-full stroke-4 text-surface" />}
+              </span>
+            ) : Mark && (
               <Mark
                 aria-hidden
                 className={clsx(

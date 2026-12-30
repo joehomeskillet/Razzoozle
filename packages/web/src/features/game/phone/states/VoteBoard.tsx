@@ -4,9 +4,11 @@ import { teamColor } from "@razzoozle/web/features/game/utils/teams"
 import clsx from "clsx"
 import { useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react"
 import { monoNow } from "../../utils/monoNow"
-import { AnswerRing } from "../AnswerRing"
+import type { TimeBarClock } from "../../components/display/TimeBar"
+import { useQuestionStore } from "../../stores/question"
 import { Board } from "../Board"
 import { FitText } from "../FitText"
+import { PhoneHead } from "../PhoneHead"
 
 interface VoteOption<Id extends string> {
   id: Id
@@ -20,8 +22,7 @@ interface VoteOption<Id extends string> {
 export interface VoteBoardProps<Id extends string> {
   title: string
   note?: string
-  seconds?: number
-  total?: number
+  clock?: TimeBarClock | null
   band?: Team
   options: readonly VoteOption<Id>[]
   onPick: (_id: Id) => void
@@ -37,12 +38,13 @@ export interface VoteBoardProps<Id extends string> {
  * Scaffolded via `pnpm g:player VoteBoard`.
  */
 export function VoteBoard<Id extends string>({
-  title, note, seconds, total, band, options, onPick, status, testId, bar, onDismiss, returnFocusTo,
+  title, note, clock, band, options, onPick, status, testId, bar, onDismiss, returnFocusTo,
 }: VoteBoardProps<Id>) {
   const titleId = useId()
   const region = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const picksStartAt = useRef(0)
+  const progress = useQuestionStore((state) => state.questionStates)
 
   useLayoutEffect(() => {
     picksStartAt.current = monoNow() + 300
@@ -76,6 +78,7 @@ export function VoteBoard<Id extends string>({
         }
       }}
     >
+      <PhoneHead current={progress?.current} total={progress?.total} clock={clock} />
       <Board
         tone="empty"
         band={band}
@@ -86,9 +89,6 @@ export function VoteBoard<Id extends string>({
             <h2 id={titleId} ref={heading} tabIndex={-1} className="min-w-0 flex-1 font-bold leading-tight">
               <FitText text={title} min={24} max={40} />
             </h2>
-            {seconds !== undefined && total !== undefined && (
-              <AnswerRing clock={{ seconds, total, endsAt: Date.now() + seconds * 1000 }} small />
-            )}
             {note && <p className="phone-text w-full">{note}</p>}
           </div>
         }

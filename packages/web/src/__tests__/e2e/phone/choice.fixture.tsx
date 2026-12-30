@@ -96,6 +96,8 @@ export const boards: Record<string, () => JSX.Element> = {
   picture: board(ChoiceTiles, lake(1600, 900)),
   rows: board(ChoiceTiles, ask(words.balloon, words.reasons)),
   several: board(MultiTiles, ask(words.rivers, words.names, { type: "multiple-select" }), { value: [1, 3] }),
+  severalEmpty: board(MultiTiles, ask(words.rivers, words.names, { type: "multiple-select" })),
+  sureSent: board(ConfidenceRows, ask(words.sure, [], { type: "confidence" }), { value: 1, locked: true }),
   sure: board(ConfidenceRows, ask(words.sure, [], { type: "confidence" })),
   item: board(ChoiceTiles, city, {
     band: "yellow", value: 1, locked: true,

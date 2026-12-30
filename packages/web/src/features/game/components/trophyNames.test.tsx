@@ -5,13 +5,10 @@ import {
   render,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
-import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import ConfigAchievements from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/ConfigAchievements"
 import { act, createElement, type ReactNode } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import RewardStack from "./RewardStack"
 import Leaderboard from "./states/Leaderboard"
-import PlayerFinished from "./states/PlayerFinished"
 
 const served = vi.hoisted(() => [
   { id: "streak_3", tier: "silver", enabled: true, name: null, description: null, threshold: 4, bonus: 0 },
@@ -82,17 +79,8 @@ const shown = () =>
   ).join("\n")
 
 const player = { id: "a", clientId: "a", username: "Ada", connected: true, points: 100, streak: 4, achievements: ["streak_3"] }
-const finished = {
-  subject: "Quiz",
-  rank: 1,
-  top: [],
-  recap: { myRecap: { accuracyPct: 100, achievements: ["streak_3"], correct: 4, fastestMs: null, peakStreak: 4, rank: 1, wrong: 0 } },
-} as unknown as CommonStatusDataMap["FINISHED"]
-
 it.each([
-  ["reward row", createElement(RewardStack, { achievementIds: ["streak_3"], visible: true })],
   ["leaderboard", createElement(Leaderboard, { data: { oldLeaderboard: [player], leaderboard: [player] } })],
-  ["final summary", createElement(PlayerFinished, { data: finished })],
   ["manager", createElement(ConfigAchievements)],
 ])("%s names the trophy after the set threshold", async (_screen, ui) => {
   render(ui)

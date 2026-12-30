@@ -23,6 +23,14 @@ it("mints a distinct safe id for a fresh submission", () => {
 })
 
 describe("prepareSubmission", () => {
+  it("returns every invalid field", () => {
+    const result = prepareSubmission({ submittedBy: "", question: { ...question, question: "", answers: [], solutions: [] } })
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.issues.map(issue => issue.path.join("."))).toEqual(expect.arrayContaining([
+      "question.question", "question.answers", "question.solutions", "submittedBy",
+    ]))
+  })
+
   it("keeps the chosen category and produces a valid submission body", () => {
     const prepared = prepareSubmission({
       submittedBy: "Anna",

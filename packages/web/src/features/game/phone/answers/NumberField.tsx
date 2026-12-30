@@ -1,5 +1,7 @@
 import Button from "@razzoozle/web/components/Button"
+import clsx from "clsx"
 import { useTranslation } from "react-i18next"
+import { ANSWER_CONTROL } from "../../utils/answers"
 import { TypingBoard } from "./TextField"
 import type { PhoneAnswerProps } from "./types"
 
@@ -8,8 +10,8 @@ export function NumberField(props: PhoneAnswerProps) {
   const { locked, question, value } = props
   const draft = typeof value === "string" ? value.trim() : ""
 
-  return <TypingBoard {...props} testId="mathematik" label={t("game:mathematik.inputAria")} inputMode="decimal" unit={question.unit}
-    side={<Button type="button" variant="stage" className="phone-button min-w-11 shrink-0 self-stretch disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100"
+  return <TypingBoard {...props} testId="mathematik" hint={t("game:phone.typing.hintNumber")} placeholder={t("game:mathematik.inputPlaceholder")} empty={t("game:phone.typing.emptyNumber")} inputMode="decimal" unit={question.unit}
+    side={<Button type="button" variant="stage" className={clsx(ANSWER_CONTROL, "min-w-11 shrink-0 px-3 self-stretch rounded-l-none border-0 border-l-3 text-3xl")}
       aria-label={t("game:mathematik.toggleSign")} disabled={locked} data-testid="mathematik-sign"
       onMouseDown={event => event.preventDefault()}
       onClick={() => props.onChange(draft.startsWith("-") ? draft.slice(1) : `-${draft.replace(/^\+/, "")}`)}>

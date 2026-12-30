@@ -2,6 +2,7 @@ import { RichText } from "@razzoozle/web/components/RichText"
 import clsx from "clsx"
 import { Fragment, type JSX } from "react"
 import { useTranslation } from "react-i18next"
+import { EMPTY_PLACE } from "../PhoneQuestionBoard"
 import { choicesOf, StepChoice } from "./StepChoice"
 import type { PhoneAnswerProps } from "./types"
 
@@ -15,7 +16,7 @@ export function BlankSteps({ question, value, locked, verdict, prefix, ...answer
 
   const sentence = (active: number | undefined) => (
     <span className={segments.join("").length > LONG_SENTENCE ? "phone-text" : "phone-question"}>
-      <span className="block pb-4 leading-snug whitespace-pre-wrap">
+      <span className={clsx("block leading-snug whitespace-pre-wrap", verdict && "pb-4")}>
         {slotOptions.map((options, index) => {
           const chosen = options[choices[index] ?? -1]
           const state = index === active ? "active" : chosen === undefined ? "open" : "filled"
@@ -26,8 +27,9 @@ export function BlankSteps({ question, value, locked, verdict, prefix, ...answer
                 data-gap={index}
                 data-state={state}
                 className={clsx(
-                  "inline-block max-w-full min-w-12 border-current text-center",
-                  state === "active" ? "border-3 bg-brand-accent px-1.5 text-accent-contrast-text" : "border-b-3",
+                  "inline-block max-w-full min-w-12 text-center",
+                  state === "active" ? `px-1.5 ${EMPTY_PLACE}`
+                    : state === "open" ? "border-3 border-dashed border-current" : "border-b-3 border-current",
                 )}
               >
                 {chosen === undefined
@@ -50,6 +52,7 @@ export function BlankSteps({ question, value, locked, verdict, prefix, ...answer
       onSubmit={picked => answer.onSubmit(picked)}
       seed={question.slotSeed}
       labels={{ progress: (n, total) => t("game:phone.steps.blank", { n, total }) }}
+      hint={() => t("game:phone.steps.fillBlank")}
       locked={locked}
       verdict={verdict}
       edge={sentence}

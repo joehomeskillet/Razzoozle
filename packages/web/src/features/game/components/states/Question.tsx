@@ -2,11 +2,12 @@ import { MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
-import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
+import { TimeBar, useTimeBarClock } from "../display/TimeBar"
+import { useQuestionStore } from "../../stores/question"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import { motion } from "motion/react"
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
 import { QuestionStage } from "../stage/QuestionStage"
 
@@ -21,19 +22,8 @@ const Question = ({
   const { t } = useTranslation()
   const reveal = useReveal()
 
-  // UI-only local countdown to drive the circular timer (this presenter view
-  // gets no per-second COOLDOWN broadcast, only the initial `cooldown` total).
-  // Purely cosmetic — scoring is server-authoritative and untouched.
-  const [remaining, setRemaining] = useState(cooldown)
-
-  useEffect(() => {
-    setRemaining(cooldown)
-    const id = setInterval(() => {
-      setRemaining((prev) => (prev > 0 ? prev - 1 : 0))
-    }, 1000)
-
-    return () => clearInterval(id)
-  }, [cooldown])
+  const clock = useTimeBarClock(cooldown)
+  const progress = useQuestionStore((s) => s.questionStates)
 
   useEffect(() => {
     sfxShow()
@@ -60,16 +50,7 @@ const Question = ({
       question={question}
       media={mediaNode}
       animateQuestion
-      hud={
-        <div className="flex justify-center">
-          <CircularTimer
-            seconds={remaining}
-            total={cooldown}
-            size={140}
-            className="lg:size-[clamp(8.75rem,18vh,13.75rem)]!"
-          />
-        </div>
-      }
+      timeBar={<TimeBar {...clock} placement="stage" label={progress && <span>{t("game:hud.questionOf", { current: progress.current, total: progress.total })}</span>} />}
     >
       {submittedBy && (
         <motion.p

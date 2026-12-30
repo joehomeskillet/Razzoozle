@@ -56,6 +56,20 @@ it("choice_keeps_the_tapped_tile", () => {
   expect(tiles().every(p => p.disabled && p.className.includes("bg-answer-"))).toBe(true)
 })
 
+it.each([ChoiceTiles, MultiTiles])("without_answers_four_quiet_fields_stand_in (%o)", (Field) => {
+  render(inGerman(<Field {...field({ question: { ...question, answers: [], displayOrder: undefined } })} />))
+  expect(tiles()).toHaveLength(4)
+  for (const { className, disabled, "aria-hidden": hidden } of tiles()) {
+    expect(disabled).toBe(true)
+    expect(hidden).toBe(true)
+    expect(className).toMatch(/\bbg-surface\b/)
+    expect(className).not.toContain("bg-answer")
+  }
+  // In a game the shapes keep their names.
+  render(inGerman(<Field {...field()} />))
+  expect(tiles().map(p => p["aria-hidden"])).toEqual([undefined, undefined, undefined])
+})
+
 /** Letters are 10 px wide and a tile has 110 px for its text. */
 const measureText = () => {
   type Node = { children?: unknown[]; textContent?: string; style: { whiteSpace?: string } }
@@ -105,7 +119,7 @@ it("choice_shows_the_verdict", () => {
 
 it("multi_shows_count", () => {
   const several = { ...question, type: "multiple-select" } as PhoneQuestion
-  expect(textOf(<MultiTiles {...field({ question: several, value: [2, 1] })} />)).toMatch(/Mehrere sind richtig\..*2 gewählt.*Abgeben$/)
+  expect(textOf(<MultiTiles {...field({ question: several, value: [2, 1] })} />)).toMatch(/Tippe alle richtigen an\..*2 gewählt.*Abgeben$/)
 
   render(inGerman(<MultiTiles {...field({ question: several, value: [] })} />))
   expect(tile("multi-select-submit").disabled).toBe(true)
@@ -134,9 +148,31 @@ it("multi_does_not_guess_which_choice_was_right", () => {
   expect(findAll(p => p["data-testid"] === "solo-multiple-select-submit")).toEqual([])
 })
 
+it("multi_has_a_box_on_every_tile", () => {
+  const several = { ...question, type: "multiple-select" } as PhoneQuestion
+  const boxes = () => findAll(p => "data-box" in p).map(p => p["data-box"])
+  render(inGerman(<MultiTiles {...field({ question: several, value: [0] })} />))
+  // In the order shown: 2, 0, 1.
+  expect(boxes()).toEqual(["empty", "checked", "empty"])
+  // The verdict has marks of its own.
+  render(inGerman(<MultiTiles {...field({ question: several, value: [0], locked: true, verdict: { correct: false, right: [1] } })} />))
+  expect(boxes()).toEqual([])
+  render(inGerman(<ChoiceTiles {...field()} />))
+  expect(boxes()).toEqual([])
+})
+
+it("confidence_rows_are_coloured_and_the_others_step_back", () => {
+  const sure: PhoneQuestion = { question: "Wie sicher bist du?", type: "confidence" }
+  const colours = () => tiles(/^confidence-option-/).map(p => /\bbg-(answer-\d|surface)\b/.exec(p.className)?.[0])
+  render(inGerman(<ConfidenceRows {...field({ question: sure })} />))
+  expect(colours()).toEqual(["bg-answer-1", "bg-answer-2", "bg-answer-3"])
+  render(inGerman(<ConfidenceRows {...field({ question: sure, value: 1, locked: true })} />))
+  expect(colours()).toEqual(["bg-surface", "bg-answer-2", "bg-surface"])
+})
+
 it("confidence_sends_on_first_tap", () => {
   const sure: PhoneQuestion = { question: "Wie sicher bist du?", type: "confidence" }
-  expect(textOf(<ConfidenceRows {...field({ question: sure })} />)).toBe("Sicher Geht so Unsicher Wird nicht bewertet")
+  expect(textOf(<ConfidenceRows {...field({ question: sure })} />)).toBe("Tippe an, wie sicher du bist. Sicher Geht so Unsicher Wird nicht bewertet")
   render(inGerman(<ConfidenceRows {...field({ question: sure })} />))
   click(tile("confidence-option-low"))
   click(tile("confidence-option-high"))

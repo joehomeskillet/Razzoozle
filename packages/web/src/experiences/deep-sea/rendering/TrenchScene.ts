@@ -37,10 +37,12 @@ import {
 } from "./trenchLayers"
 import {
   BOTTOM_HUD,
+  BOTTOM_HUD_NARROW,
   fishLanes,
   LANE_BAND_MAX,
   LANE_BAND_MIN,
   LANE_CLEARANCE,
+  NARROW_WIDTH,
   START_COLUMN_WIDTH,
   worldXForProgress,
 } from "./fishLane"
@@ -477,7 +479,8 @@ export function createTrenchScene(
       1 - 2 * cutX / TRENCH_LOGICAL_WIDTH,
       1 - 2 * cutY / TRENCH_LOGICAL_HEIGHT,
     ))
-    const floor = TRENCH_LOGICAL_HEIGHT - cutY - BOTTOM_HUD * rem / scale
+    const narrow = (TRENCH_LOGICAL_WIDTH - 2 * cutX) * scale < NARROW_WIDTH
+    const floor = TRENCH_LOGICAL_HEIGHT - cutY - (narrow ? BOTTOM_HUD_NARROW : BOTTOM_HUD) * rem / scale
     const clearance = Math.max(LANE_CLEARANCE, nameHeight(nameSize) / 2)
     const bandMin = (hud.bottom() + clearance) / TRENCH_LOGICAL_HEIGHT
     const bandMax = Math.min(LANE_BAND_MAX, (floor - clearance) / TRENCH_LOGICAL_HEIGHT)

@@ -265,17 +265,17 @@ export const FlowerBattlePresenterHud = ({
         {showTopRow ? (
           <div
             data-testid="flower-battle-top-row"
-            className="pointer-events-none absolute top-[var(--experience-safe-top,4.75rem)] right-[var(--experience-safe-right,0.75rem)] left-[var(--experience-safe-left,0.75rem)] z-20 grid grid-cols-2 items-start gap-2 sm:grid-cols-[1fr_auto_1fr] sm:gap-3"
+            className="pointer-events-none absolute top-[var(--experience-safe-top,4.75rem)] right-[var(--experience-safe-right,0.75rem)] left-[var(--experience-safe-left,0.75rem)] z-20 grid grid-cols-2 items-start gap-2 sm:gap-3"
           >
-            <div className="pointer-events-auto col-span-2 flex flex-col items-start gap-2 sm:col-span-1">
-              {phaseIndicator ? <PhaseIndicator {...phaseIndicator} /> : null}
-              {seasonRow}
-            </div>
             <div
               data-testid="flower-battle-timer-slot"
-              className="pointer-events-auto flex justify-center"
+              className="pointer-events-auto col-span-2 empty:hidden"
             >
-              {countdown ? <CountdownDisplay {...countdown} /> : null}
+              {countdown ? <CountdownDisplay {...countdown} label={phaseIndicator ? <PhaseIndicator {...phaseIndicator} bare /> : countdown.label} /> : null}
+            </div>
+            <div className="pointer-events-auto flex flex-col items-start gap-2">
+              {phaseIndicator && !countdown ? <PhaseIndicator {...phaseIndicator} /> : null}
+              {seasonRow}
             </div>
             <div
               data-testid="flower-battle-answer-counter-slot"

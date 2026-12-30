@@ -1174,9 +1174,7 @@ async function expectViewReadable(page: Page, name: string, expected: string[]) 
   const { texts, findings } = await measure(page, false)
   for (const text of expected) expect.soft(texts.join("\n"), `${name}: measured`).toContain(text)
   // The class login button is disabled until the PIN is complete: no contrast rule (WCAG 1.4.3).
-  expect.soft(findings.filter(({ kind, text, where }) => kind === "contrast" && !where.startsWith("class-join-submit div") &&
-    // The drifting question marks of the suggestion page are pure decoration (QuestionMarksField).
-    !(text === "?" && where.startsWith("span.absolute"))), `${name}: contrast`).toEqual([])
+  expect.soft(findings.filter(({ kind, where }) => kind === "contrast" && !where.startsWith("class-join-submit div")), `${name}: contrast`).toEqual([])
 }
 
 /** The landscape shows and no text or control lies on it. */

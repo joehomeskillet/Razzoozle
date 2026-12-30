@@ -1,117 +1,110 @@
-use sqlx::PgPool;
+use chrono::{DateTime, SecondsFormat, Utc};
+use serde_json::{json, Value};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
-/// Load submissions with the FULL question OBJECT (not the preview string) for the
-/// Suggestions moderation panel (manager:submissionsData). Includes rejectionReason and category.
-/// Shape mirrors Node's Submission: {id, submittedBy, submittedAt, status, question, rejectionReason?, category?}.
-/// `me`: None = unfiltered (admin); Some(id) = only that owner's rows.
-pub async fn get_submissions_full(
-    pool: &Option<PgPool>,
-    me: Option<i64>,
-) -> Vec<serde_json::Value> {
-    let pool = match pool {
-        Some(p) => p,
-        None => return Vec::new(),
-    };
-
-    let rows: Vec<(
-        String,
-        Option<String>,
-        String,
-        serde_json::Value,
-        chrono::DateTime<chrono::Utc>,
-        Option<String>,
-        Option<String>,
-    )> = match sqlx::query_as(
-        "SELECT id, submitted_by, status, question, submitted_at, rejection_reason, category \
-             FROM submissions WHERE ($1::bigint IS NULL OR owner_id = $1) \
-             ORDER BY submitted_at DESC",
-    )
-    .bind(me)
-    .fetch_all(pool)
-    .await
-    {
-        Ok(rows) => rows,
-        Err(e) => {
-            eprintln!("Failed to fetch submissions (full): {}", e);
-            return Vec::new();
-        }
-    };
-
-    rows.into_iter()
-        .map(|(id, submitted_by, status, question, submitted_at, rejection_reason, category)| {
-            let mut obj = serde_json::json!({
-                "id": id,
-                "submittedBy": submitted_by,
-                "submittedAt": submitted_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-                "status": status,
-                "question": question,
-            });
-            if let Some(rr) = rejection_reason {
-                obj["rejectionReason"] = serde_json::json!(rr);
-            }
-            if let Some(cat) = category {
-                obj["category"] = serde_json::json!(cat);
-            }
-            obj
-        })
-        .collect()
+#[derive(sqlx::FromRow)]
+struct SubmissionRow {
+    id: String,
+    submitted_by: Option<String>,
+    status: String,
+    question: Value,
+    submitted_at: DateTime<Utc>,
+    rejection_reason: Option<String>,
+    category: Option<String>,
+    version: i32,
+    decided_at: Option<DateTime<Utc>>,
+    display_decided_at: Option<DateTime<Utc>>,
+    quiz_id: Option<String>,
+    subject: Option<String>,
+    catalog_entry_id: Option<String>,
 }
 
-/// Load submissions from the database.
-/// Returns a vector of serde_json objects with SubmissionMeta shape (or array of submission objects).
-/// Without a database there are no submissions. A failed query preserves the last config.
-/// `me`: None = unfiltered (admin); Some(id) = only that owner's rows.
-pub async fn get_submissions(
-    pool: &Option<PgPool>,
+impl SubmissionRow {
+    fn into_wire(self, full: bool) -> Value {
+        let mut row = json!({
+            "id": self.id,
+            "submittedBy": self.submitted_by.unwrap_or_default(),
+            "submittedAt": self.submitted_at.to_rfc3339_opts(SecondsFormat::Millis, true),
+            "status": self.status,
+            "question": self.question,
+            "version": self.version,
+        });
+        if full {
+            if let Some(reason) = self.rejection_reason {
+                row["rejectionReason"] = json!(reason);
+            }
+            if let Some(category) = self.category {
+                row["category"] = json!(category);
+            }
+            if let Some(date) = self.display_decided_at {
+                row["decidedAt"] = json!(date.to_rfc3339_opts(SecondsFormat::Millis, true));
+            }
+            if self.status == "approved" && self.decided_at.is_some() {
+                if let Some(id) = self.quiz_id {
+                    row["target"] = json!({ "kind": "quiz", "id": id });
+                    if let Some(subject) = self.subject {
+                        row["target"]["subject"] = json!(subject);
+                    }
+                } else if let Some(id) = self.catalog_entry_id {
+                    row["target"] = json!({ "kind": "catalog", "id": id });
+                } else {
+                    // A legacy approval never had a recorded destination.
+                    row["targetDeleted"] = json!(true);
+                }
+            }
+        }
+        row
+    }
+}
+
+async fn read_submissions(
+    pool: &PgPool,
     me: Option<i64>,
-) -> Option<Vec<serde_json::Value>> {
+    full: bool,
+    id: Option<&str>,
+) -> Result<Vec<Value>, sqlx::Error> {
+    let rows = sqlx::query_as::<_, SubmissionRow>(
+        "SELECT s.id, s.submitted_by, COALESCE(s.status, 'pending') AS status, \
+                COALESCE(s.submitted_at, s.created_at, s.updated_at, 'epoch') AS submitted_at, \
+                s.rejection_reason, s.category, \
+                CASE WHEN $2 THEN s.question ELSE to_jsonb(COALESCE(s.question->>'question', '')) END AS question, \
+                COALESCE(s.version, 0) AS version, s.decided_at, \
+                COALESCE(s.decided_at, s.updated_at) AS display_decided_at, \
+                s.quiz_id, q.subject, s.catalog_entry_id \
+         FROM submissions s \
+         LEFT JOIN quizzes q ON $2 AND s.quiz_id = q.id AND ($1::bigint IS NULL OR q.owner_id = $1) \
+         WHERE s.deleted_at IS NULL AND ($1::bigint IS NULL OR s.owner_id = $1) \
+           AND ($3::safe_id IS NULL OR s.id = $3) \
+         ORDER BY s.submitted_at DESC",
+    )
+    .bind(me)
+    .bind(full)
+    .bind(id)
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows.into_iter().map(|row| row.into_wire(full)).collect())
+}
+
+/// Full moderation list. An error preserves the last list on the client.
+/// `me`: None = admin; Some(id) = only that owner's rows.
+pub async fn get_submissions_full(pool: &Option<PgPool>, me: Option<i64>) -> Option<Vec<Value>> {
+    let pool = pool.as_ref()?;
+    read_submissions(pool, me, true, None)
+        .await
+        .map_err(save_failed)
+        .ok()
+}
+
+/// Short config list. A failed query preserves the last config.
+pub async fn get_submissions(pool: &Option<PgPool>, me: Option<i64>) -> Option<Vec<Value>> {
     let Some(pool) = pool else {
         return Some(Vec::new());
     };
-
-    let rows: Vec<(
-        String,
-        Option<String>,
-        String,
-        serde_json::Value,
-        chrono::DateTime<chrono::Utc>,
-    )> = match sqlx::query_as(
-        "SELECT id, submitted_by, status, question, submitted_at \
-             FROM submissions WHERE ($1::bigint IS NULL OR owner_id = $1) \
-             ORDER BY submitted_at DESC",
-    )
-    .bind(me)
-    .fetch_all(pool)
-    .await
-    {
-        Ok(rows) => rows,
-        Err(e) => {
-            eprintln!("Failed to fetch submissions from database: {}", e);
-            return None;
-        }
-    };
-
-    let mut result = Vec::new();
-    for (id, submitted_by, status, question, submitted_at) in rows {
-        // SubmissionMeta.question is a STRING (the question text preview), not the full
-        // Question object — the manager Suggestions list renders it directly, so sending
-        // the object triggers React #31 ("objects are not valid as a child").
-        let question_text = question
-            .get("question")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        let submission_obj = serde_json::json!({
-            "id": id,
-            "submittedBy": submitted_by,
-            "submittedAt": submitted_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-            "status": status,
-            "question": question_text,
-        });
-        result.push(submission_obj);
-    }
-
-    Some(result)
+    read_submissions(pool, me, false, None)
+        .await
+        .map_err(save_failed)
+        .ok()
 }
 
 /// Client id for one form submission. Blank means an old client: the server
@@ -136,10 +129,10 @@ fn is_safe_submission_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
-pub const PENDING_SUBMISSION_CAP: i64 = 200;
+pub const PENDING_SUBMISSION_CAP: i64 = 600;
 /// One link must not fill the queue of all teachers. Submissions without a
 /// recipient share one such budget.
-pub const PENDING_SUBMISSION_CAP_PER_OWNER: i64 = 50;
+pub const PENDING_SUBMISSION_CAP_PER_OWNER: i64 = 200;
 
 /// Primary key for one recipient and client submission id, scoped to its submit route.
 pub fn storage_submission_id(owner_id: Option<i64>, client_id: &str) -> String {
@@ -236,7 +229,7 @@ pub async fn accept_public_submission(
         .map_err(AcceptSubmissionError::Store)?;
     let (pending, pending_of_owner): (i64, i64) = sqlx::query_as(
         "SELECT count(*), count(*) FILTER (WHERE owner_id IS NOT DISTINCT FROM $1::bigint) \
-         FROM submissions WHERE status = 'pending'",
+         FROM submissions WHERE status = 'pending' AND deleted_at IS NULL",
     )
     .bind(owner_id)
     .fetch_one(&mut *tx)
@@ -275,239 +268,285 @@ async fn submission_exists(
         .map_err(|error| AcceptSubmissionError::Store(error.to_string()))
 }
 
-/// Approve a pending submission and insert its catalog entry in one transaction.
-///
-/// The question is read under a row lock, then validated and normalized here.
-/// A correction committed by another session is the copy that is checked and stored.
-pub async fn approve_submission_to_catalog(
-    pool: &Option<PgPool>,
-    id: &str,
-    user_id: i64,
-    me: Option<i64>,
-) -> Result<(), String> {
-    let pool = pool.as_ref().ok_or("errors:catalog.saveFailed")?;
-    let mut tx = pool
-        .begin()
-        .await
-        .map_err(|_| "errors:catalog.saveFailed")?;
-    let locked: Option<(serde_json::Value,)> = sqlx::query_as(
-        "SELECT question FROM submissions \
-         WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) AND status = 'pending' \
-         FOR UPDATE",
-    )
-    .bind(id)
-    .bind(me)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(|_| "errors:submission.saveFailed")?;
-    let Some((mut question,)) = locked else {
-        return Err("errors:submission.notFound".into());
-    };
-    crate::socket::validation::validate_and_normalize_question(&mut question)
-        .map_err(str::to_string)?;
-    let approval = sqlx::query(
-        "UPDATE submissions SET status = 'approved', updated_at = now() \
-         WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) AND status = 'pending'",
-    )
-    .bind(id)
-    .bind(me)
-    .execute(&mut *tx)
-    .await
-    .map_err(|_| "errors:submission.saveFailed")?;
-
-    if approval.rows_affected() == 0 {
-        return Err("errors:submission.notFound".into());
-    }
-
-    super::catalog::insert_catalog_entry_on(
-        &mut tx,
-        &question,
-        "submission",
-        &serde_json::json!([]),
-        chrono::Utc::now(),
-        Some(user_id),
-    )
-    .await?;
-    tx.commit()
-        .await
-        .map_err(|_| "errors:catalog.saveFailed".into())
+/// The scope and optional revision sent by the manager. A missing version
+/// preserves the behaviour of cached clients.
+pub(crate) struct Moderation<'a> {
+    pub pool: &'a Option<PgPool>,
+    pub id: &'a str,
+    pub owner: Option<i64>,
+    pub version: Option<i32>,
 }
 
-/// Update submission with a partial patch. Only updates fields present in the patch.
-/// Supports: status, rejectionReason, category, question.
-/// Returns Ok(rows_affected): 0 = not found / not owned (or empty patch).
-/// `me`: None = admin/unguarded; Some(id) = only that owner's rows.
-pub async fn update_submission(
-    pool: &Option<PgPool>,
-    id: &str,
-    patch: &serde_json::Value,
-    me: Option<i64>,
-) -> Result<u64, String> {
-    let pool = match pool {
-        Some(p) => p,
-        None => return Err("errors:submission.saveFailed".to_string()),
-    };
+#[derive(sqlx::FromRow)]
+pub(super) struct LockedSubmission {
+    status: String,
+    version: i32,
+    pub question: Value,
+    submitted_by: Option<String>,
+    category: Option<String>,
+    decided_at: Option<DateTime<Utc>>,
+    quiz_id: Option<String>,
+    catalog_entry_id: Option<String>,
+}
 
-    let patch_obj = patch.as_object().ok_or("patch must be an object")?;
+impl LockedSubmission {
+    pub(super) fn approved_question(&self, for_quiz: bool) -> Result<Value, String> {
+        let mut question = self.question.clone();
+        if let Some(fields) = question.as_object_mut() {
+            // Only the moderator's separate name field supplies the in-game credit.
+            fields.remove("submittedBy");
+            if let Some(name) = self
+                .submitted_by
+                .as_ref()
+                .filter(|name| for_quiz && !name.is_empty())
+            {
+                fields.insert("submittedBy".into(), json!(name));
+            }
+        }
+        crate::socket::validation::validate_and_normalize_question(&mut question)?;
+        Ok(question)
+    }
+}
 
-    if patch_obj.is_empty() {
-        return Ok(0); // Nothing to update
+impl Moderation<'_> {
+    pub(super) async fn begin(&self) -> Result<Transaction<'_, Postgres>, String> {
+        self.pool
+            .as_ref()
+            .ok_or("errors:submission.saveFailed")?
+            .begin()
+            .await
+            .map_err(save_failed)
     }
 
-    // Edits stay on a still-pending row. An approval that landed first matches nothing.
-    let owner_clause = " AND ($3::bigint IS NULL OR owner_id = $3) AND status = 'pending'";
-    let mut max_affected: u64 = 0;
-
-    // A status change, including rejection, may only move a still-pending row.
-    if let Some(status) = patch_obj.get("status").and_then(|v| v.as_str()) {
-        let reason = patch_obj.get("rejectionReason").and_then(|v| v.as_str());
-        let category = patch_obj.get("category").and_then(|v| v.as_str());
-        let question = patch_obj.get("question").cloned();
-        let result = sqlx::query(
-            "UPDATE submissions SET status = $1, \
-                rejection_reason = COALESCE($4, rejection_reason), \
-                category = COALESCE($5, category), \
-                question = COALESCE($6, question), \
-                updated_at = now() \
-             WHERE id = $2 AND ($3::bigint IS NULL OR owner_id = $3) AND status = 'pending'",
+    pub(super) async fn lock(
+        &self,
+        connection: &mut PgConnection,
+        pending: bool,
+    ) -> Result<LockedSubmission, String> {
+        let row = sqlx::query_as::<_, LockedSubmission>(
+            "SELECT COALESCE(status, 'pending') AS status, COALESCE(version, 0) AS version,
+                    question, submitted_by, category, decided_at, quiz_id, catalog_entry_id
+             FROM submissions
+             WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) AND deleted_at IS NULL
+             FOR UPDATE",
         )
-        .bind(status)
-        .bind(id)
-        .bind(me)
-        .bind(reason)
-        .bind(category)
+        .bind(self.id)
+        .bind(self.owner)
+        .fetch_optional(connection)
+        .await
+        .map_err(save_failed)?
+        .ok_or("errors:submission.notFound")?;
+        match (pending, row.status.as_str()) {
+            (true, "pending") | (false, "approved" | "rejected") => (),
+            (true, _) => return Err("errors:submission.notPending".into()),
+            (false, _) => return Err("errors:submission.notDecided".into()),
+        }
+        if self.version.is_some_and(|version| version != row.version) {
+            return Err("errors:submission.changed".into());
+        }
+        Ok(row)
+    }
+
+    pub(crate) async fn change_pending(&self, patch: &Value, reject: bool) -> Result<i32, String> {
+        let mut tx = self.begin().await?;
+        let row = self.lock(&mut tx, true).await?;
+        if !reject && patch == &json!({}) {
+            return Ok(row.version);
+        }
+        let version = sqlx::query_scalar(
+            "UPDATE submissions
+             SET question = COALESCE($2::jsonb->'question', question),
+                 submitted_by = CASE WHEN $2::jsonb ? 'submittedBy' THEN $2::jsonb->>'submittedBy' ELSE submitted_by END,
+                 category = CASE WHEN $2::jsonb ? 'category' THEN $2::jsonb->>'category' ELSE category END,
+                 status = CASE WHEN $3 THEN 'rejected' ELSE status END,
+                 rejection_reason = CASE WHEN $3 THEN $2::jsonb->>'reason' ELSE rejection_reason END,
+                 decided_at = CASE WHEN $3 THEN now() ELSE decided_at END,
+                 quiz_id = CASE WHEN $3 THEN NULL ELSE quiz_id END,
+                 catalog_entry_id = CASE WHEN $3 THEN NULL ELSE catalog_entry_id END,
+                 updated_at = now(), version = COALESCE(version, 0) + 1
+             WHERE id = $1 RETURNING version",
+        )
+        .bind(self.id)
+        .bind(patch)
+        .bind(reject)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(save_failed)?;
+        tx.commit().await.map_err(save_failed)?;
+        Ok(version)
+    }
+
+    pub(super) async fn mark_approved(
+        &self,
+        connection: &mut PgConnection,
+        question: &Value,
+        quiz_id: Option<&str>,
+        catalog_id: Option<&str>,
+    ) -> Result<i32, String> {
+        sqlx::query_scalar(
+            "UPDATE submissions
+             SET status = 'approved', decided_at = now(), updated_at = now(),
+                 question = $2, quiz_id = $3, catalog_entry_id = $4,
+                 rejection_reason = NULL, version = COALESCE(version, 0) + 1
+             WHERE id = $1 RETURNING version",
+        )
+        .bind(self.id)
         .bind(question)
-        .execute(pool)
+        .bind(quiz_id)
+        .bind(catalog_id)
+        .fetch_one(connection)
         .await
-        .map_err(save_failed)?;
-        if result.rows_affected() == 0 {
-            return Err("errors:submission.notFound".into());
-        }
-        return Ok(result.rows_affected());
+        .map_err(save_failed)
     }
 
-    if let Some(reason) = patch_obj.get("rejectionReason").and_then(|v| v.as_str()) {
-        let result = sqlx::query(&format!(
-            "UPDATE submissions SET rejection_reason = $1, updated_at = now() WHERE id = $2{owner_clause}"
-        ))
-        .bind(reason)
-        .bind(id)
-        .bind(me)
-        .execute(pool)
-        .await
-        .map_err(save_failed)?;
-        if result.rows_affected() == 0 {
-            return Err(submission_not_updated(pool, id, me).await);
+    pub(crate) async fn approve_to_catalog(
+        &self,
+        user_id: i64,
+        mut tags: Value,
+    ) -> Result<i32, String> {
+        let mut tx = self.begin().await?;
+        let row = self.lock(&mut tx, true).await?;
+        let question = row.approved_question(false)?;
+        if tags.is_null() {
+            tags = json!([]);
         }
-        max_affected = max_affected.max(result.rows_affected());
+        let items = tags.as_array_mut().ok_or("errors:catalog.invalid")?;
+        // Older REST submissions allowed categories longer than a catalog tag.
+        if let Some(category) = row
+            .category
+            .filter(|category| (1..=40).contains(&category.chars().count()))
+        {
+            let tag = json!(category);
+            if !items.contains(&tag) {
+                items.push(tag);
+            }
+        }
+        crate::socket::manager::catalog::validate_tags(&tags)?;
+        let catalog_id = super::catalog::insert_catalog_entry_on(
+            &mut tx,
+            &question,
+            "submission",
+            &tags,
+            Utc::now(),
+            Some(user_id),
+        )
+        .await?;
+        let version = self
+            .mark_approved(&mut tx, &question, None, Some(&catalog_id))
+            .await?;
+        tx.commit().await.map_err(save_failed)?;
+        Ok(version)
     }
 
-    if let Some(category) = patch_obj.get("category").and_then(|v| v.as_str()) {
-        let result = sqlx::query(&format!(
-            "UPDATE submissions SET category = $1, updated_at = now() WHERE id = $2{owner_clause}"
-        ))
-        .bind(category)
-        .bind(id)
-        .bind(me)
-        .execute(pool)
+    pub(crate) async fn reopen(
+        &self,
+        keep_in_target: bool,
+    ) -> Result<(i32, Option<String>), String> {
+        let mut tx = self.begin().await?;
+        // Destination deletion clears its foreign key here. Use the same
+        // destination-before-submission lock order as deletion and quiz approval.
+        let (quiz, catalog) = if keep_in_target {
+            (None, None)
+        } else {
+            let quiz = super::quizz::lock_submission_quiz(&mut tx, self).await?;
+            let catalog = sqlx::query_as::<_, (String, Value)>(
+                "SELECT c.id, c.question FROM catalog_entries c
+                 JOIN submissions s ON s.catalog_entry_id = c.id
+                 WHERE s.id = $1 AND s.deleted_at IS NULL AND s.decided_at IS NOT NULL
+                   AND s.status = 'approved' AND ($2::bigint IS NULL OR (s.owner_id = $2 AND c.owner_id = $2))
+                 FOR UPDATE OF c",
+            )
+            .bind(self.id)
+            .bind(self.owner)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(save_failed)?;
+            (quiz, catalog)
+        };
+        let row = self.lock(&mut tx, false).await?;
+        let mut refreshed_quiz = None;
+        let mut catalog_to_delete = None;
+        if !keep_in_target && row.status == "approved" && row.decided_at.is_some() {
+            const TARGET_CHANGED: &str = "errors:submission.targetChanged";
+            match (quiz, catalog) {
+                (Some((id, questions)), _) if row.quiz_id.as_ref() == Some(&id) => {
+                    super::quizz::remove_submission_question(
+                        &mut tx,
+                        &id,
+                        questions,
+                        &row.question,
+                    )
+                    .await?;
+                    refreshed_quiz = Some(id);
+                }
+                (_, Some((id, question)))
+                    if row.catalog_entry_id.as_ref() == Some(&id) && question == row.question =>
+                {
+                    catalog_to_delete = Some(id);
+                }
+                _ => return Err(TARGET_CHANGED.into()),
+            }
+        }
+        let version = sqlx::query_scalar(
+            "UPDATE submissions
+             SET status = 'pending', rejection_reason = NULL, decided_at = NULL,
+                 question = CASE WHEN status = 'approved' AND decided_at IS NOT NULL
+                                 THEN question - 'submittedBy' ELSE question END,
+                 quiz_id = NULL, catalog_entry_id = NULL, updated_at = now(),
+                 version = COALESCE(version, 0) + 1
+             WHERE id = $1 RETURNING version",
+        )
+        .bind(self.id)
+        .fetch_one(&mut *tx)
         .await
         .map_err(save_failed)?;
-        if result.rows_affected() == 0 {
-            return Err(submission_not_updated(pool, id, me).await);
+        if let Some(id) = catalog_to_delete {
+            // Unlink first so the FK does not bump the version of this same decision.
+            sqlx::query("DELETE FROM catalog_entries WHERE id = $1")
+                .bind(id)
+                .execute(&mut *tx)
+                .await
+                .map_err(save_failed)?;
         }
-        max_affected = max_affected.max(result.rows_affected());
+        tx.commit().await.map_err(save_failed)?;
+        Ok((version, refreshed_quiz))
     }
 
-    if let Some(question) = patch_obj.get("question") {
-        let result = sqlx::query(&format!(
-            "UPDATE submissions SET question = $1, updated_at = now() WHERE id = $2{owner_clause}"
-        ))
-        .bind(question)
-        .bind(id)
-        .bind(me)
-        .execute(pool)
+    pub(crate) async fn delete(&self) -> Result<i32, String> {
+        let mut tx = self.begin().await?;
+        self.lock(&mut tx, false).await?;
+        let version = sqlx::query_scalar(
+            "UPDATE submissions
+             SET question = '{}'::jsonb, submitted_by = NULL, category = NULL,
+                 rejection_reason = NULL, quiz_id = NULL, catalog_entry_id = NULL,
+                 deleted_at = now(), updated_at = now(), version = COALESCE(version, 0) + 1
+             WHERE id = $1 RETURNING version",
+        )
+        .bind(self.id)
+        .fetch_one(&mut *tx)
         .await
         .map_err(save_failed)?;
-        if result.rows_affected() == 0 {
-            return Err(submission_not_updated(pool, id, me).await);
-        }
-        max_affected = max_affected.max(result.rows_affected());
+        tx.commit().await.map_err(save_failed)?;
+        Ok(version)
     }
-
-    Ok(max_affected)
 }
 
-/// The moderation tabs show the returned error, so it is an i18n key. The cause goes to the log.
+/// Log the storage cause and return an i18n key to the moderation tab.
 pub(super) fn save_failed(error: sqlx::Error) -> String {
-    tracing::warn!("Failed to save submission: {}", error);
+    tracing::warn!("Failed to access submission: {}", error);
     "errors:submission.saveFailed".to_string()
 }
 
-async fn submission_not_updated(pool: &sqlx::PgPool, id: &str, me: Option<i64>) -> String {
-    let status: Result<Option<(String,)>, sqlx::Error> = sqlx::query_as(
-        "SELECT status FROM submissions WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2)",
-    )
-    .bind(id)
-    .bind(me)
-    .fetch_optional(pool)
-    .await;
-    match status {
-        Err(_) => "errors:submission.saveFailed".to_string(),
-        Ok(Some((status,))) if status != "pending" => "errors:submission.notPending".to_string(),
-        _ => "errors:submission.notFound".to_string(),
-    }
-}
-
-/// Fetch a submission by id. Returns the full submission including question, rejectionReason, and category.
-/// `me`: None = unfiltered (admin); Some(id) = only that owner's rows.
 #[cfg(test)]
-pub async fn get_submission_by_id(
+pub(crate) async fn get_submission_by_id(
     pool: &Option<PgPool>,
     id: &str,
     me: Option<i64>,
-) -> Option<serde_json::Value> {
-    let pool = match pool {
-        Some(p) => p,
-        None => return None,
-    };
-
-    let row: Option<(
-        String,
-        Option<String>,
-        String,
-        serde_json::Value,
-        chrono::DateTime<chrono::Utc>,
-        Option<String>,
-        Option<String>,
-    )> = sqlx::query_as(
-        "SELECT id, submitted_by, status, question, submitted_at, rejection_reason, category \
-             FROM submissions WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2)",
-    )
-    .bind(id)
-    .bind(me)
-    .fetch_optional(pool)
-    .await
-    .ok()
-    .flatten();
-
-    row.map(
-        |(id, submitted_by, status, question, submitted_at, rejection_reason, category)| {
-            let mut obj = serde_json::json!({
-                "id": id,
-                "submittedBy": submitted_by,
-                "submittedAt": submitted_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-                "status": status,
-                "question": question,
-            });
-            if let Some(rr) = rejection_reason {
-                obj["rejectionReason"] = serde_json::json!(rr);
-            }
-            if let Some(cat) = category {
-                obj["category"] = serde_json::json!(cat);
-            }
-            obj
-        },
-    )
+) -> Option<Value> {
+    read_submissions(pool.as_ref()?, me, true, Some(id))
+        .await
+        .ok()?
+        .pop()
 }
 
 #[cfg(test)]
@@ -559,10 +598,13 @@ mod tests {
 
     #[tokio::test]
     async fn update_without_pool_returns_err() {
-        let patch = serde_json::json!({ "status": "approved" });
-        assert!(super::update_submission(&None, "id", &patch, Some(1))
-            .await
-            .is_err());
+        let moderation = Moderation {
+            pool: &None,
+            id: "id",
+            owner: Some(1),
+            version: None,
+        };
+        assert!(moderation.change_pending(&json!({}), true).await.is_err());
     }
 
     #[tokio::test]
@@ -580,7 +622,9 @@ mod tests {
         insert_submission(&pool, &id, "Author", &original, None, Some(owner))
             .await
             .unwrap();
-        update_submission(&pool, &id, &json!({ "status": "approved" }), Some(owner))
+        sqlx::query("UPDATE submissions SET status = 'approved' WHERE id = $1")
+            .bind(&id)
+            .execute(&connection)
             .await
             .unwrap();
         let before = get_submission_by_id(&pool, &id, Some(owner)).await.unwrap();
@@ -771,21 +815,21 @@ mod tests {
         insert_submission(&scoped, &id, "Author", &question, None, Some(owner))
             .await
             .unwrap();
-        update_submission(&scoped, &id, &json!({ "status": "approved" }), Some(owner))
+        sqlx::query("UPDATE submissions SET status = 'approved' WHERE id = $1")
+            .bind(&id)
+            .execute(&pool)
             .await
             .unwrap();
 
-        let rejected = update_submission(
-            &scoped,
-            &id,
-            &json!({
-                "status": "rejected",
-                "rejectionReason": "too late",
-                "category": "other"
-            }),
-            Some(owner),
-        )
-        .await;
+        let moderation = Moderation {
+            pool: &scoped,
+            id: &id,
+            owner: Some(owner),
+            version: None,
+        };
+        let rejected = moderation
+            .change_pending(&json!({ "reason": "too late", "category": "other" }), true)
+            .await;
         let after_reject = get_submission_by_id(&scoped, &id, Some(owner)).await;
 
         let pending_id = format!("{id}-pending");
@@ -800,13 +844,13 @@ mod tests {
         )
         .await
         .unwrap();
-        let pending_reject = update_submission(
-            &scoped,
-            &pending_id,
-            &json!({ "status": "rejected", "rejectionReason": "duplicate" }),
-            Some(owner),
-        )
-        .await;
+        let pending = Moderation {
+            id: &pending_id,
+            ..moderation
+        };
+        let pending_reject = pending
+            .change_pending(&json!({ "reason": "duplicate" }), true)
+            .await;
         let pending_row = get_submission_by_id(&scoped, &pending_id, Some(owner)).await;
 
         sqlx::query("DELETE FROM submissions WHERE id IN ($1, $2)")
@@ -821,7 +865,7 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(rejected, Err("errors:submission.notFound".into()));
+        assert_eq!(rejected, Err("errors:submission.notPending".into()));
         let after_reject = after_reject.unwrap();
         assert_eq!(after_reject["status"], "approved");
         assert!(after_reject.get("rejectionReason").is_none());

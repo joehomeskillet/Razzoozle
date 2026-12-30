@@ -1,454 +1,361 @@
-import { EVENTS, SUBMISSION_CATEGORIES } from "@razzoozle/common/constants"
-import type { SubmissionCategory } from "@razzoozle/common/constants"
-import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
+import { EVENTS } from "@razzoozle/common/constants"
+import type { Question } from "@razzoozle/common/types/game"
 import Button from "@razzoozle/web/components/Button"
-import Card from "@razzoozle/web/components/Card"
-import Input from "@razzoozle/web/components/Input"
-import LanguageSwitcher from "@razzoozle/web/components/LanguageSwitcher"
 import Loader from "@razzoozle/web/components/Loader"
-import Select from "@razzoozle/web/components/Select"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
-import QuestionEditorAcceptedAnswers from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorAcceptedAnswers"
-import QuestionEditorAnswers from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorAnswers"
-import QuestionEditorConfig from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig"
-import QuestionEditorMedia from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia"
-import QuestionEditorSentence from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorSentence"
-import QuestionEditorSlider from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorSlider"
-import QuestionEditorTitle from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorTitle"
-import {
-  QuizzEditorProvider,
-  useQuizzEditor,
-} from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import { adoptPendingEntry } from "@razzoozle/web/features/quizz/pendingEntry"
-import { TYPE_META, type QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
-import QuestionMarksField from "@razzoozle/web/features/submission/QuestionMarksField"
-import { useThemeStore } from "@razzoozle/web/features/theme/store"
-import { Brand } from "@razzoozle/web/components/Background"
-import { motion, useReducedMotion } from "motion/react"
-import { type SyntheticEvent, useCallback, useEffect, useRef, useState } from "react"
+import { RichText } from "@razzoozle/web/components/RichText"
+import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { Board } from "@razzoozle/web/features/game/phone/Board"
+import { issueTarget } from "@razzoozle/web/features/quizz/components/issueTarget"
+import { useMediaGeneration } from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia/useMediaGeneration"
+import { QuizzEditorProvider, useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { isBlankQuestion } from "@razzoozle/web/features/quizz/questionTypeTransition"
+import useScreenSize from "@razzoozle/web/hooks/useScreenSize"
+import type { RouterHistory } from "@tanstack/react-router"
+import { type SyntheticEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
-
-import {
-  newSubmissionId,
-  prepareSubmission,
-  SUBMISSION_ACK_MS,
-} from "./submitAttempt"
-import RevealSection from "./RevealSection"
+import { newSubmissionId, prepareSubmission, SUBMISSION_ACK_MS } from "./submitAttempt"
+import { clearSubmitDraft, readSubmitDraft, writeSubmitDraft } from "./submitDraft"
+import { SubmitForm } from "./SubmitForm"
+import { stepOfIssue, submitSteps, type SubmitType } from "./submitSteps"
+import { SubmitSteps } from "./SubmitSteps"
 import SubmitSuccessCard from "./SubmitSuccessCard"
-import {
-  ANSWERS_SECTION_ID,
-  type InvalidTarget,
-  NAME_ERROR_ID,
-  NAME_INPUT_ID,
-  QUESTION_SECTION_ID,
-  resolveInvalidTarget,
-  SETTINGS_SECTION_ID,
-} from "./submitValidation"
+import { fieldIssues, filledQuestion, mixAnswers } from "./submitValidation"
 
-// Types this page has inputs for. Everything else is hidden from the selector,
-// including types added later.
-const SUBMITTABLE_TYPES: readonly QuestionTypeKey[] = [
-  "choice",
-  "boolean",
-  "multiple-select",
-  "poll",
-  "word-cloud",
-  "brainstorm",
-  "confidence",
-  "micro-lesson",
-  "slider",
-  "type-answer",
-  "sentence-builder",
-]
-
-const EXCLUDED_TYPES = TYPE_META.map((meta) => meta.id).filter(
-  (id) => !SUBMITTABLE_TYPES.includes(id),
-)
-
-interface SubmitInnerProps {
-  onReset: () => void
-  /** Names the teacher who receives the question. Without it only admins see it. */
+interface Props {
   token?: string
+  history?: RouterHistory
 }
 
-const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
-  const { currentQuestion } = useQuizzEditor()
-  const { theme } = useThemeStore()
+type Status = "idle" | "offline" | "awaiting" | "retry" | "acknowledged" | "success"
+interface Attempt {
+  content?: string
+  id: string
+}
+
+function SubmitInner({ token, history }: Props) {
+  const [name, setName] = useState("")
+  const { currentQuestion: q, updateQuestion, currentIndex, restoreQuestions } = useQuizzEditor()
+  const [initial] = useState(q)
   const { socket, isConnected } = useSocket()
-  const { t } = useTranslation()
-  const reducedMotion = useReducedMotion()
-  const [submittedBy, setSubmittedBy] = useState("")
-  // WP-17 — optional public topic category; sibling of the question (not nested
-  // in it). "" means "no category" and is simply omitted from the payload.
-  const [category, setCategory] = useState<SubmissionCategory | "">("")
-  const [status, setStatus] = useState<"idle" | "awaiting" | "retry" | "acknowledged" | "success">("idle")
-  const [fieldError, setFieldError] = useState<{
-    message: string
-    target: InvalidTarget
-    field: string
-  } | null>(null)
-  const attempt = useRef<{ id: string; content: string } | null>(null)
+  const { t } = useTranslation(["submit", "quizz", "errors", "game"])
+  const phone = useScreenSize().width < 768
+  const steps = submitSteps(q.type ?? "choice")
+  const [index, setIndex] = useState(0)
+  const menu = index === -1
+  const step = phone ? menu ? "preview" : steps[index] ?? "type" : undefined
+  const [editing, setEditing] = useState(false)
+  const mixed = useRef(false)
+  const [category, setCategory] = useState("")
+  const [draft, setDraft] = useState(readSubmitDraft)
+  const [notSaved, setNotSaved] = useState(false)
+  const [invalidLink, setInvalidLink] = useState(false)
+  const [status, setStatus] = useState<Status>("idle")
+  const attempt = useRef<Attempt | null>(null)
+  const resumedId = useRef<string | undefined>(undefined)
   const awaiting = status === "awaiting" || status === "acknowledged"
+  const locked = awaiting || status === "offline"
+  // An upload can finish after changing steps or rotating the device.
+  const mediaTools = useMediaGeneration()
+  const frame = useRef<HTMLFieldSetElement>(null)
+  const [validationAttempt, setValidationAttempt] = useState(0)
+  const validate = validationAttempt > 0
 
-  const prepareDraft = useCallback(() => {
-    const { id: _id, ...edited } = currentQuestion
-    const { question: rest, issue } = adoptPendingEntry(edited)
-    if (issue) return { ok: false as const, message: issue.message, path: ["question", ...issue.path] }
-    // Trim unfilled answer slots (the editor defaults to four) so a 2–3 answer
-    // question doesn't fail validation on the empty trailing slots.
-    const question = dropEmptyAnswers(rest)
-    return prepareSubmission({ submittedBy, question, category })
-  }, [submittedBy, category, currentQuestion])
-
-  const isSlider = currentQuestion.type === "slider"
-  const isTypeAnswer = currentQuestion.type === "type-answer"
-  const isSentenceBuilder = currentQuestion.type === "sentence-builder"
+  const prepared = useMemo(() => prepareSubmission({
+    submittedBy: name, question: filledQuestion(q), category,
+  }), [q, category, name])
+  const issues = useMemo(() => fieldIssues(prepared.ok ? [] : prepared.issues, q, phone), [prepared, q, phone])
+  const visible = useMemo(() => new Map(
+    [...issues].filter(([, issue]) => validate && (!step || stepOfIssue(issue, q) === step)),
+  ), [issues, validate, q, step])
 
   useEffect(() => {
-    setFieldError((error) => (error?.target === "name" ? error : null))
-  }, [currentQuestion])
+    if (token === undefined || !isConnected || !socket.connected) return
+    let active = true
+    socket.timeout(SUBMISSION_ACK_MS).emit(EVENTS.MANAGER.CHECK_SUBMIT_LINK, { token }, (err, result) => {
+      if (active && !err && result && "ok" in result) setInvalidLink(!result.ok)
+    })
+    return () => { active = false }
+  }, [token, isConnected, socket])
 
-  // Clear the missing-confirmation notice when the draft is edited.
+  function saveDraft(id?: string) {
+    setNotSaved(!writeSubmitDraft({ question: q, category, id, mixed: mixed.current }))
+  }
+
   useEffect(() => {
-    setStatus((current) => current === "retry" ? "idle" : current)
-  }, [submittedBy, category, currentQuestion])
-
-  useEvent(EVENTS.MANAGER.SUBMIT_SUCCESS, (reply) => {
-    if (status === "awaiting" && attempt.current && reply?.id === attempt.current.id) {
-      setStatus("acknowledged")
+    if (draft || status === "success") return
+    // Restoring the editor changes q once. Subsequent edits retire the submitted id.
+    if (resumedId.current) {
+      attempt.current = { id: resumedId.current }
+      resumedId.current = undefined
+      return
     }
+    attempt.current = null
+    const question = q.type === "sentence-builder" && q.question === t("submit:form.build") ? "" : q.question
+    if (isBlankQuestion({ ...q, question, solutions: undefined }, {
+      booleanAnswers: [t("quizz:boolean.true"), t("quizz:boolean.false")],
+    })) {
+      clearSubmitDraft()
+      setNotSaved(false)
+      return
+    }
+    saveDraft()
+  }, [q, category, draft, status === "success"])
+
+  useEffect(() => {
+    setStatus(current => current === "retry" ? "idle" : current)
+  }, [name, category, q])
+
+  useEvent(EVENTS.MANAGER.SUBMIT_SUCCESS, reply => {
+    if (status === "awaiting" && attempt.current && reply?.id === attempt.current.id) setStatus("acknowledged")
   })
+
+  function resetStep() {
+    setIndex(0)
+    history?.replace("/submit", { submitToken: token, submitStep: 0 })
+  }
 
   // A pending upload can update the draft in the same render as the reply.
   useEffect(() => {
     if (status !== "acknowledged") return
-    const prepared = prepareDraft()
-    const matches = prepared.ok && JSON.stringify(prepared.body) === attempt.current?.content
-    setStatus(matches ? "success" : "idle")
-  }, [status, prepareDraft])
+    if (!prepared.ok || JSON.stringify(prepared.body) !== attempt.current?.content) {
+      setStatus("idle")
+      return
+    }
+    clearSubmitDraft()
+    attempt.current = null
+    setNotSaved(false)
+    mixed.current = false
+    resetStep()
+    setEditing(false)
+    setValidationAttempt(0)
+    setCategory("")
+    restoreQuestions([initial])
+    setStatus("success")
+  }, [status, prepared])
 
   useEvent(EVENTS.MANAGER.SUBMISSION_ERROR, (message: string, id?: string) => {
     if (status !== "awaiting" || !id || id !== attempt.current?.id) return
     setStatus("idle")
-    toast.error(t(message))
+    if (message === "errors:submission.unknownLink") setInvalidLink(true)
+    else toast.error(t(message))
   })
 
   // A dropped socket reply must not leave the form disabled.
   useEffect(() => {
-    if (!awaiting) return
-    const unconfirmed = () => setStatus((current) => current === "awaiting" ? "retry" : current)
+    if (status !== "awaiting") return
+    const unconfirmed = () => setStatus(current => current === "awaiting" ? "retry" : current)
     if (!isConnected) return unconfirmed()
     const timer = window.setTimeout(unconfirmed, SUBMISSION_ACK_MS)
     return () => window.clearTimeout(timer)
-  }, [awaiting, isConnected])
+  }, [status, isConnected])
 
-  const handleSubmit = () => {
-    if (awaiting) return
-    const prepared = prepareDraft()
-
-    if (!prepared.ok) {
-      const target = resolveInvalidTarget(prepared.path, prepared.message)
-
-      const field = String(prepared.path[1] ?? "")
-
-      setFieldError({ message: prepared.message, target, field })
-      const scrollOptions: ScrollIntoViewOptions = {
-        behavior: reducedMotion ? "auto" : "smooth",
-        block: "center",
-      }
-
-      // Scroll+focus the first invalid field so the user lands on it. The name
-      // input can take focus directly; the editor sub-fields live in child
-      // components we don't own, so we scroll their section into view and let
-      // focus-within highlight the control inside.
-      if (target === "name") {
-        const nameInput = document.getElementById(NAME_INPUT_ID)
-        nameInput?.scrollIntoView(scrollOptions)
-        nameInput?.focus()
-      } else if (target === "settings" || (target === "answers" && isSlider)) {
-        const input = document
-          .getElementById(target === "settings" ? SETTINGS_SECTION_ID : ANSWERS_SECTION_ID)
-          ?.querySelector<HTMLElement>(`[name="${field}"]`)
-        // Focus first and without its own scrolling, which would cut the smooth one short.
-        input?.focus({ preventScroll: true })
-        input?.scrollIntoView(scrollOptions)
-      } else {
-        const sectionId =
-          target === "answers" ? ANSWERS_SECTION_ID : QUESTION_SECTION_ID
-        const section = document.getElementById(sectionId)
-        section?.scrollIntoView(scrollOptions)
-        // Move focus to the first focusable control inside the section so
-        // keyboard users land on the offending field, not just see it.
-        section
-          ?.querySelector<HTMLElement>(
-            "input, textarea, [contenteditable='true']",
-          )
-          ?.focus()
-      }
-
-      return
-    }
-
-    setFieldError(null)
-    if (!socket.connected) {
-      setStatus("retry")
-      return
-    }
+  function send() {
+    if (!prepared.ok || invalidLink || mediaTools.uploading) return
     const content = JSON.stringify(prepared.body)
-    if (attempt.current?.content !== content) {
-      attempt.current = { id: newSubmissionId(), content }
+    const previous = attempt.current
+    const id = previous && (!previous.content || previous.content === content) ? previous.id : newSubmissionId()
+    attempt.current = { id, content }
+    saveDraft(id)
+    if (!socket.connected) {
+      setStatus("offline")
+      return
     }
     setStatus("awaiting")
     socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, {
-      ...prepared.body,
-      id: attempt.current.id,
-      ...(token === undefined ? {} : { token }),
+      ...prepared.body, id, ...(token === undefined ? {} : { token }),
     })
   }
 
-  const handleReset = () => {
-    setSubmittedBy("")
-    setCategory("")
-    setStatus("idle")
-    setFieldError(null)
-    onReset()
+  useEffect(() => {
+    if (status === "offline" && isConnected && socket.connected && !invalidLink) send()
+  }, [status, isConnected, socket, invalidLink])
+
+  useEffect(() => history?.subscribe(({ action, location }) => {
+    if (action.type === "PUSH" || action.type === "REPLACE" || location.state.submitToken !== token) return
+    setStatus(current => current === "offline" ? "idle" : current)
+    setValidationAttempt(0)
+    setEditing(false)
+    setIndex(q.question.trim() ? location.state.submitStep ?? 0 : 0)
+  }), [history, token, q.question])
+
+  const go = (to: number, edit = false) => {
+    setIndex(to)
+    setEditing(edit)
+    setValidationAttempt(0)
+    history?.push("/submit", { submitToken: token, submitStep: to })
   }
 
-  // Clear a standing name error as soon as the user edits the field, mirroring
-  // the subject-field pattern in QuizzEditorHeader.
-  const handleNameChange = (value: string) => {
-    setSubmittedBy(value)
-
-    if (fieldError?.target === "name") {
-      setFieldError(null)
-    }
+  const focus = () => {
+    const root = frame.current
+    if (!root) return
+    const input = root.querySelector<HTMLElement>("textarea, input:not([type=file]), [data-issue-path]")
+    const target = input ?? root.querySelector<HTMLElement>("h1[tabindex]")
+    target?.focus()
   }
 
-  const nameInvalid = fieldError?.target === "name"
-  const editorError = fieldError && !nameInvalid && (
-    <p
-      role="alert"
-      className="rounded-lg bg-state-wrong-soft px-3 py-2 text-sm font-semibold text-field-ink"
-    >
-      {t(fieldError.message)}
-    </p>
-  )
-  const blockInput = awaiting ? (event: SyntheticEvent) => event.stopPropagation() : undefined
-
-  if (status === "success") {
-    return (
-      <SubmitSuccessCard
-        reducedMotion={reducedMotion}
-        t={t}
-        handleReset={handleReset}
-      />
-    )
-  }
-
-  return (
-    <motion.section
-      initial={reducedMotion ? false : { opacity: 0, y: 16 }}
-      animate={reducedMotion ? undefined : { opacity: 1, y: 0 }}
-      transition={
-        reducedMotion ? undefined : { duration: 0.32, ease: "easeOut" }
+  function choose(type: SubmitType, patch: Partial<Question>) {
+    flushSync(() => {
+      setStatus("idle")
+      if (type !== (q.type ?? "choice")) {
+        updateQuestion(currentIndex, { ...patch, sentenceDraft: undefined })
+        mixed.current = false
       }
-      className="relative z-10 flex max-h-[92vh] min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-theme border border-hairline bg-surface-2 shadow-flat supports-[height:100svh]:max-h-[92svh]"
-    >
-      {/* Branded header band — same treatment as the /manager/config console. */}
-      <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex min-w-0 items-center gap-2 font-bold text-ink">
-            <Brand theme={theme} compact />
-          </div>
-          <span aria-hidden className="hidden h-5 w-px bg-surface-5 sm:block" />
-          <h1 className="hidden truncate text-lg font-semibold text-ink-muted sm:block">
-            {t("submit:form.title")}
-          </h1>
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <LanguageSwitcher />
-        </div>
-        <h1 className="w-full truncate text-base font-semibold text-ink-muted sm:hidden">
-          {t("submit:form.title")}
-        </h1>
-      </header>
+      if (phone) go(editing && type === (q.type ?? "choice") ? steps.indexOf("preview") : 1)
+      else {
+        setIndex(0)
+        setValidationAttempt(0)
+      }
+    })
+    focus()
+  }
 
-      {/* Body wrapper — owns the flex sizing for the single scroll owner. */}
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        {/* Sunken gray surface so the white form cards read clearly. This is
-            the single scroll owner. Extra pb keeps the last block clear of the
-            sticky submit bar. */}
-        <div className="nav-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-4 pb-10 sm:p-6 sm:pb-12">
-          <p className="mb-4 text-sm leading-6 text-ink-medium">
-            {t("submit:form.subtitle")}
-          </p>
+  function next(booleanIndex?: number) {
+    if (!step || locked) return
+    const hasError = [...issues.values()].some(issue => stepOfIssue(issue, q) === step)
+    if (hasError && booleanIndex === undefined) {
+      showErrors()
+      return
+    }
+    const allRight = step === "right" && q.type === "multiple-select" && q.solutions?.length === 4
+    const to = editing || allRight ? steps.indexOf("preview") : index + 1
+    if (steps[to] === "preview") {
+      const invalid = steps.find(part => part !== "name" && [...issues.values()].some(issue => stepOfIssue(issue, q) === part))
+      if (invalid && booleanIndex === undefined) {
+        go(steps.indexOf(invalid), editing)
+        showErrors()
+        return
+      }
+    }
+    // Focus while the tap is still active. Safari will not open a keyboard later.
+    flushSync(() => {
+      if (booleanIndex !== undefined && q.solutions?.[0] !== booleanIndex) {
+        updateQuestion(currentIndex, { solutions: [booleanIndex] })
+      }
+      // A retry must also keep the order of answers first submitted on a laptop.
+      if (steps[to] === "preview" && !attempt.current && !mixed.current && (!q.type || q.type === "choice" || q.type === "multiple-select")) {
+        updateQuestion(currentIndex, mixAnswers(q))
+        mixed.current = true
+      }
+      go(to)
+    })
+    focus()
+  }
 
-        {/*
-          Two INDEPENDENT columns at xl (not a row-aligned grid): the old
-          grid tied each row's height to the tallest cell, stranding the short
-          "Name" card with a huge gap before "Media" and reflowing that shared
-          row on every question-type switch. Independent flex columns size on
-          their own content, so there is no cross-column gap and the secondary
-          column never jumps when the answers reflow. Mobile stacks them in
-          logical order: name, question type, question, answers, media, settings.
-        */}
-        <fieldset
-          disabled={awaiting}
-          inert={awaiting}
-          onPointerDownCapture={blockInput}
-          onKeyDownCapture={blockInput}
-          className="flex min-w-0 shrink-0 flex-col gap-4 disabled:pointer-events-none disabled:opacity-50 xl:flex-row xl:items-start xl:gap-6"
-        >
-          {/* Primary column — the question itself. */}
-          <div className="flex min-w-0 flex-1 flex-col gap-4">
-            <RevealSection index={0} label={t("submit:form.section.name")}>
-              <label htmlFor={NAME_INPUT_ID} className="sr-only">
-                {t("submit:form.namePlaceholder")}
-              </label>
-              <Input
-                id={NAME_INPUT_ID}
-                data-issue-path="submittedBy"
-                value={submittedBy}
-                onChange={(e) => handleNameChange(e.target.value)}
-                placeholder={t("submit:form.namePlaceholder")}
-                className="w-full"
-                autoComplete="name"
-                aria-invalid={nameInvalid ? true : undefined}
-                aria-describedby={nameInvalid ? NAME_ERROR_ID : undefined}
-              />
-              {nameInvalid && fieldError && (
-                <p
-                  id={NAME_ERROR_ID}
-                  role="alert"
-                  className="rounded-lg bg-state-wrong-soft px-3 py-2 text-sm font-semibold text-field-ink"
-                >
-                  {t(fieldError.message)}
-                </p>
-              )}
-            </RevealSection>
+  function showErrors() {
+    setValidationAttempt(count => count + 1)
+  }
 
-            <RevealSection index={1} label={t("quizz:question.config.questionType")}>
-              <Card>
-                <QuestionEditorConfig section="type" excludeTypes={EXCLUDED_TYPES} />
-              </Card>
-            </RevealSection>
+  useLayoutEffect(() => {
+    const root = frame.current
+    if (!root || !validate) return
+    const pending = new Map<HTMLElement, string | null>()
+    for (const [key] of visible) {
+      const control = issueTarget(root, key.split("."))
+      if (!control || control.getAttribute("aria-invalid") === "true") continue
+      pending.set(control, control.getAttribute("aria-describedby"))
+      control.setAttribute("aria-invalid", "true")
+      const message = key === "solutions" && q.type !== "boolean" && !phone
+        ? control.getAttribute("data-field-message") : "error-" + key
+      if (message) control.setAttribute("aria-describedby", message)
+    }
+    return () => {
+      for (const [control, description] of pending) {
+        control.removeAttribute("aria-invalid")
+        if (description) control.setAttribute("aria-describedby", description)
+        else control.removeAttribute("aria-describedby")
+      }
+    }
+  }, [visible, phone, validate, q.type])
 
-            <RevealSection
-              id={QUESTION_SECTION_ID}
-              index={2}
-              label={t("submit:form.section.question")}
-            >
-              {fieldError?.target === "question" && editorError}
-              <QuestionEditorTitle />
-            </RevealSection>
+  useLayoutEffect(() => {
+    if (!validationAttempt) return
+    const first = frame.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
+    first?.focus()
+    first?.scrollIntoView({ block: "nearest" })
+  }, [validationAttempt, step])
 
-            <RevealSection id={ANSWERS_SECTION_ID} index={3} label={t("submit:form.section.answers")}>
-              {!isSlider && fieldError?.target === "answers" && editorError}
-              {isSlider ? <QuestionEditorSlider issue={fieldError?.target === "answers" ? fieldError : undefined} />
-                : isTypeAnswer ? <QuestionEditorAcceptedAnswers />
-                : isSentenceBuilder ? <QuestionEditorSentence />
-                : <QuestionEditorAnswers />}
-            </RevealSection>
-          </div>
+  const success = status === "success"
+  const thanks = <SubmitSuccessCard name={name} onReset={() => setStatus("idle")} phone={phone} />
+  if (success && phone) return thanks
 
-          {/* Secondary column — media + settings (stable across type switches). */}
-          <div className="flex min-w-0 flex-1 flex-col gap-4">
-            <RevealSection index={4} label={t("submit:form.section.media")}>
-              <Card className="overflow-hidden p-0 [&_audio]:max-w-full [&_img]:max-w-full [&_video]:max-w-full [&>div]:min-h-0">
-                <QuestionEditorMedia />
-              </Card>
-            </RevealSection>
+  const notice = <>
+    {invalidLink && <p role="alert" className="font-semibold text-status-offline-text">{t("errors:submission.unknownLink")}</p>}
+    {notSaved && <p role="alert">{t("submit:form.notSaved")}</p>}
+  </>
+  if (draft) {
+    const resume = () => {
+      resetStep()
+      resumedId.current = draft.id
+      mixed.current = draft.mixed ?? false
+      restoreQuestions([draft.question])
+      setCategory(draft.category)
+      setDraft(null)
+      if (phone && draft.question.question.trim()) {
+        // TanStack batches replace and push in the same tick.
+        history?.flush()
+        go(1)
+      }
+    }
+    const content = <div className="mx-auto flex w-full max-w-md flex-col gap-4 p-4 text-ink">
+      {notice}
+      <h1 className="text-2xl font-semibold">{t("submit:form.started")}</h1>
+      <p className="wrap-anywhere"><RichText text={draft.question.question} /></p>
+      <Button onClick={resume}>{t("quizz:draft.resume")}</Button>
+      <Button variant="secondary" onClick={() => { resetStep(); clearSubmitDraft(); setDraft(null) }}>{t("submit:form.fresh")}</Button>
+    </div>
+    return phone ? <div className="flex h-dvh flex-col"><Board tone="scene" above={content} /></div> : content
+  }
 
-            <RevealSection
-              id={SETTINGS_SECTION_ID}
-              index={5}
-              label={t("submit:form.section.settings")}
-            >
-              <Card>
-                <QuestionEditorConfig
-                  section="details"
-                  issue={fieldError?.target === "settings" ? fieldError : undefined}
-                />
-              </Card>
-            </RevealSection>
-
-            {/* WP-17 — optional public topic category. A sibling of the
-                question, rides the submission payload (not the question). */}
-            <RevealSection
-              index={6}
-              label={t("submit:category.label", {
-                defaultValue: "Kategorie (optional)",
-              })}
-            >
-              <label htmlFor="submit-category" className="sr-only">
-                {t("submit:category.label", {
-                  defaultValue: "Kategorie (optional)",
-                })}
-              </label>
-              <Select
-                id="submit-category"
-                value={category}
-                onChange={(e) =>
-                  setCategory(e.target.value as SubmissionCategory | "")
-                }
-                className="sm:w-full"
-              >
-                <option value="">—</option>
-                {SUBMISSION_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {t(`submit:category.${cat}`, { defaultValue: cat })}
-                  </option>
-                ))}
-              </Select>
-            </RevealSection>
-          </div>
-        </fieldset>
-        </div>
-
-      </div>
-
-      {/* Footer submit bar — pinned to the panel bottom. */}
-      <div className="shrink-0 border-t border-line bg-surface px-4 py-3 sm:px-6">
-        {status === "retry" && (
-          <p role="alert" className="mb-2 text-center text-sm font-semibold text-ink">
-            {t("submit:form.unconfirmed")}
-          </p>
-        )}
-        <Button
-          onClick={handleSubmit}
-          disabled={awaiting}
-          aria-busy={awaiting}
-          className="w-full xl:mx-auto xl:block xl:max-w-lg"
-        >
-          {awaiting && <Loader className="size-5" />}
-          <span>
-            {awaiting
-              ? t("submit:form.submitting")
-              : status === "retry" ? t("submit:form.retryButton") : t("submit:form.submitButton")}
-          </span>
-        </Button>
-      </div>
-    </motion.section>
-  )
-}
-
-const SubmitPage = ({ token }: { token?: string }) => {
-  const [formKey, setFormKey] = useState(0)
+  const blockInput = locked ? (event: SyntheticEvent) => event.stopPropagation() : undefined
+  const sendButton = <>
+    {status === "retry" && <p role="alert">{t("submit:form.unconfirmed")}</p>}
+    <Button data-testid="submit-send" disabled={locked || invalidLink || mediaTools.uploading} aria-busy={awaiting}
+      className="w-full md:w-auto" onClick={() => {
+        if (locked) return
+        if (!prepared.ok) {
+          if (phone) {
+            const part = steps.find(part => [...issues.values()].some(issue => stepOfIssue(issue, q) === part))
+            if (part && part !== step) go(steps.indexOf(part))
+          }
+          showErrors()
+        } else send()
+      }}>
+      {awaiting && <Loader className="size-5" />}
+      <span>{t(awaiting ? "submit:form.submitting" : status === "retry" ? "submit:form.retryButton" : "submit:form.submitButton")}</span>
+    </Button>
+  </>
 
   return (
-    <div className="relative flex min-h-svh flex-col items-center justify-center overflow-hidden p-3 sm:p-5">
-      {/* Playful field of popping "?" glyphs — sits behind the form surface. */}
-      <QuestionMarksField />
-
-      <QuizzEditorProvider key={formKey} isManager={false}>
-        <SubmitInner token={token} onReset={() => setFormKey((k) => k + 1)} />
-      </QuizzEditorProvider>
+    <div className="relative flex min-h-0 flex-col overflow-hidden text-ink h-dvh">
+      <fieldset ref={frame} disabled={locked} inert={locked}
+        onPointerDownCapture={blockInput} onKeyDownCapture={blockInput}
+        className="flex min-h-0 min-w-0 flex-1 flex-col disabled:pointer-events-none disabled:opacity-50">
+        <SubmitSteps step={step} success={success} editing={editing} menu={menu} notice={notice} send={sendButton}
+          onChoose={choose} onNext={() => next()}
+          onBack={() => history ? history.back() : setIndex(menu ? steps.indexOf("preview") : index - 1)}
+          onEdit={part => {
+            flushSync(() => go(part ? steps.indexOf(part) : -1, !!part))
+            if (part && part !== "type") focus()
+          }}>
+          {success ? thanks : <SubmitForm step={step} issues={visible} name={name} onName={setName} mediaTools={mediaTools}
+            category={category} onCategory={setCategory}
+            onBoolean={i => phone ? next(i) : updateQuestion(currentIndex, { solutions: [i] })} />}
+        </SubmitSteps>
+      </fieldset>
+      {status === "offline" && <div className="flex flex-wrap items-center justify-center gap-3 bg-surface p-3">
+        <p role="alert">{t("submit:form.offline")}</p>
+        <Button onClick={() => setStatus("idle")}>{t("submit:form.cancelOffline")}</Button>
+      </div>}
     </div>
   )
 }
 
-export default SubmitPage
+export default function SubmitPage(props: Props) {
+  return (
+    <QuizzEditorProvider isManager={false}>
+      <SubmitInner {...props} />
+    </QuizzEditorProvider>
+  )
+}

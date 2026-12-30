@@ -28,6 +28,9 @@ interface QuestionEditorProps {
   lead?: ReactNode
   /** Extra fields of the host form, scrolled together with the question. */
   children?: ReactNode
+  /** Extra fields in the question settings column. */
+  settings?: ReactNode
+  onMediaBusyChange?: (_busy: boolean) => void
 }
 
 /**
@@ -43,12 +46,16 @@ interface QuestionEditorProps {
  * delegates it to QuestionTypeSelector to filter unavailable question types
  * from selection (e.g., hide vokabelliste in catalog context).
  */
-const QuestionEditor = ({ excludeTypes, lead, children }: QuestionEditorProps) => {
+const QuestionEditor = ({ excludeTypes, lead, children, settings, onMediaBusyChange }: QuestionEditorProps) => {
   const { currentQuestion, suggestionCount } = useQuizzEditor()
   const { t } = useTranslation("quizz")
   // A vocabulary list hides the media card; a running request has to survive that.
   const mediaGeneration = useMediaGeneration()
   const { dragActive, fileHandlers } = useCanvasFiles(mediaGeneration)
+  const mediaBusy = mediaGeneration.busy || mediaGeneration.confirmingReplacement
+  useLayoutEffect(() => {
+    onMediaBusyChange?.(mediaBusy)
+  }, [mediaBusy, onMediaBusyChange])
 
   const slide = `${currentQuestion.id}:${currentQuestion.type}:${suggestionCount}`
   const [opening, setOpening] = useState<string | null>(slide)
@@ -165,7 +172,7 @@ const QuestionEditor = ({ excludeTypes, lead, children }: QuestionEditorProps) =
         {children}
       </div>
 
-      <QuestionEditorConfig excludeTypes={excludeTypes} />
+      <QuestionEditorConfig excludeTypes={excludeTypes}>{settings}</QuestionEditorConfig>
     </div>
   )
 }

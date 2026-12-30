@@ -168,9 +168,8 @@
 | `misc.rank-up` | `--misc-rank-up` | `#007353` | `color` | Rank-improved indicator. |
 | `misc.streak-color` | `--misc-streak-color` | `#b45309` | `color` | Streak indicator. |
 | `misc.surface-muted` | `--misc-surface-muted` | `#CEDCDE` | `color` | Muted surface. |
-| `misc.timer-ring` | `--misc-timer-ring` | `#00696C` | `color` | Time left on the timer ring. STATIC. |
-| `misc.timer-track` | `--misc-timer-track` | `#8AA4B0` | `color` | Track of the timer ring. STATIC. |
-| `misc.timer-urgent` | `--misc-timer-urgent` | `#A42620` | `color` | Timer urgency color. |
+| `misc.timer-track` | `--misc-timer-track` | `#9AB3BE` | `color` | Time bar track. STATIC. |
+| `misc.timer-urgent` | `--misc-timer-urgent` | `#8F201A` | `color` | Timer urgency color. |
 
 ### Group: `labels`
 

@@ -182,6 +182,18 @@ describe("quiz and submission write validation", () => {
     expect(submissionRecordValidator.parse({ ...storedRecord, submittedBy }).submittedBy).toBe(submittedBy)
   })
 
+  it("reads legacy and versioned submission records", () => {
+    expect(submissionRecordValidator.parse(storedRecord).version).toBe(0)
+    expect(submissionRecordValidator.parse({ ...storedRecord, version: null }).version).toBe(0)
+    const decision = {
+      version: 2,
+      decidedAt: "2026-01-02T00:00:00.000Z",
+      target: { kind: "quiz", id: "quizz-1", subject: "Quiz" },
+    }
+    expect(submissionRecordValidator.parse({ ...storedRecord, ...decision })).toMatchObject(decision)
+    expect(submissionRecordValidator.safeParse({ ...storedRecord, version: -1 }).success).toBe(false)
+  })
+
   // http/submit.rs runs the same fixture.
   it.each(categoryCases)("checks the category like the server: $name", ({ category, valid }) => {
     const parsed = submissionValidator.safeParse({ submittedBy: "Anna", question: choice, category })
@@ -788,21 +800,20 @@ describe("questionValidator & quizzValidator - field paths", () => {
       cooldown: 5,
       time: 20,
     }
+    const submission = {
+      id: "legacy",
+      submittedBy: "Anna",
+      submittedAt: "2026-01-01T00:00:00.000Z",
+      status: "pending",
+      question,
+    }
     const tempConfig = mkdtempSync(join(tmpdir(), "rzz-mcp-records-"))
+    const submissionFile = join(tempConfig, "submissions", "legacy.json")
     const prevEnv = process.env.RAHOOT_CONFIG
     try {
       mkdirSync(join(tempConfig, "submissions"))
       mkdirSync(join(tempConfig, "catalog"))
-      writeFileSync(
-        join(tempConfig, "submissions", "legacy.json"),
-        JSON.stringify({
-          id: "legacy",
-          submittedBy: "Anna",
-          submittedAt: "2026-01-01T00:00:00.000Z",
-          status: "pending",
-          question,
-        }),
-      )
+      writeFileSync(submissionFile, JSON.stringify(submission))
       writeFileSync(
         join(tempConfig, "catalog", "legacy.json"),
         JSON.stringify({ question }),
@@ -814,6 +825,7 @@ describe("questionValidator & quizzValidator - field paths", () => {
         /* @vite-ignore */ join(repoRoot, "packages/mcp/src/config-store.ts")
       )) as {
         getSubmissions: () => Array<{ id: string }>
+        getSubmissionsMeta: () => Array<{ id: string; version: number }>
         getSubmissionById: (id: string) => { id: string } | null
         getCatalog: () => Array<{ id: string }>
         getCatalogById: (id: string) => { id: string } | null
@@ -821,6 +833,9 @@ describe("questionValidator & quizzValidator - field paths", () => {
       }
 
       expect(configStore.getSubmissions().map((s) => s.id)).toEqual(["legacy"])
+      expect(configStore.getSubmissionsMeta()).toMatchObject([{ id: "legacy", version: 0 }])
+      writeFileSync(submissionFile, JSON.stringify({ ...submission, version: 3 }))
+      expect(configStore.getSubmissionsMeta()).toMatchObject([{ id: "legacy", version: 3 }])
       expect(configStore.getSubmissionById("legacy")?.id).toBe("legacy")
       expect(configStore.getCatalog().map((c) => c.id)).toEqual(["legacy"])
       expect(configStore.getCatalogById("legacy")?.id).toBe("legacy")

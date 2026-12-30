@@ -72,7 +72,7 @@ export function usePresenterProgress(
     if (
       phaseDurationMs == null ||
       !Number.isFinite(phaseDurationMs) ||
-      phaseDurationMs < 0 ||
+      phaseDurationMs <= 0 ||
       phaseStartedAtServerMs == null ||
       !Number.isFinite(phaseStartedAtServerMs)
     ) {
@@ -87,15 +87,15 @@ export function usePresenterProgress(
       const endTime = phaseStartedAtServerMs + phaseDurationMs
       const remainingMs = Math.min(phaseDurationMs, Math.max(0, endTime - now))
       const seconds = Math.ceil(remainingMs / 1000)
-      const variant = remainingMs <= phaseDurationMs / 4 ? "critical" : "default"
+      const endsAt = Date.now() + endTime - now
       setTickingCountdown((previous) =>
-        previous?.seconds === seconds && previous.variant === variant
+        previous?.seconds === seconds && previous.total === phaseDurationMs / 1000 &&
+          previous.endsAt !== undefined && Math.abs(previous.endsAt - endsAt) < 32
           ? previous
-          : { seconds, variant },
+          : { seconds, total: phaseDurationMs / 1000, endsAt },
       )
       if (remainingMs > 0 && !document.hidden) {
-        const next = Math.max((seconds - 1) * 1000, variant === "default" ? phaseDurationMs / 4 : 0)
-        timer = setTimeout(updateCountdown, Math.max(1, Math.ceil(endTime - now - next)))
+        timer = setTimeout(updateCountdown, Math.max(1, Math.ceil(endTime - now - (seconds - 1) * 1000)))
       }
     }
     updateCountdown()
@@ -113,7 +113,7 @@ export function usePresenterProgress(
   const countdown =
     tickingCountdown ??
     (phaseDurationMs != null && Number.isFinite(phaseDurationMs) && phaseDurationMs > 0
-      ? { seconds: Math.ceil(phaseDurationMs / 1000) }
+      ? { seconds: Math.ceil(phaseDurationMs / 1000), total: phaseDurationMs / 1000 }
       : undefined)
 
   const isQuestion = data.phase === "question"

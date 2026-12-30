@@ -75,7 +75,7 @@ fn is_undefined_table_error(err: &sqlx::Error) -> bool {
         .is_some_and(|code| code == "42P01")
 }
 
-/// Verify the core tables and schema changes from migrations 023–031.
+/// Verify the core tables and schema changes from migrations 023–032.
 async fn has_verified_legacy_baseline(pool: &PgPool) -> Result<bool, String> {
     sqlx::query_scalar(
         "SELECT (SELECT COUNT(*) FROM information_schema.tables
@@ -99,7 +99,10 @@ async fn has_verified_legacy_baseline(pool: &PgPool) -> Result<bool, String> {
                       ('student_create_requests', 'creator_id'),
                       ('student_create_requests', 'request_id'),
                       ('student_create_requests', 'student_id'),
-                      ('student_create_requests', 'created_at')
+                      ('student_create_requests', 'created_at'),
+                      ('submissions', 'catalog_entry_id'),
+                      ('submissions', 'decided_at'),
+                      ('submissions', 'deleted_at')
                EXCEPT
                SELECT table_name, column_name FROM information_schema.columns
                WHERE table_schema = current_schema()
@@ -110,6 +113,12 @@ async fn has_verified_legacy_baseline(pool: &PgPool) -> Result<bool, String> {
                  AND table_name = 'solo_sessions'
                  AND constraint_name = 'solo_sessions_token_hash_key'
                  AND constraint_type = 'UNIQUE'
+           )
+           AND EXISTS (
+               SELECT 1 FROM information_schema.triggers
+               WHERE event_object_schema = current_schema()
+                 AND event_object_table = 'submissions'
+                 AND trigger_name = 'submission_target_loss_version'
            )",
     )
     .bind(LEGACY_BASELINE_TABLES)
@@ -498,8 +507,8 @@ pub(crate) mod tests {
             tx.commit().await.unwrap();
 
             let expected = match migration.version {
-                24 | 26 | 27 | 29 | 30 => StatusCode::SERVICE_UNAVAILABLE,
-                31 => StatusCode::OK,
+                24 | 26 | 27 | 29 | 30 | 31 => StatusCode::SERVICE_UNAVAILABLE,
+                32 => StatusCode::OK,
                 _ => continue,
             };
             let response = app
@@ -526,6 +535,130 @@ pub(crate) mod tests {
 
         schema_pool.close().await;
         teardown_isolated_schema(&admin_pool, schema).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn old_rows_keep_working_and_032_rolls_back() {
+        use crate::db;
+        use serde_json::{json, Value};
+
+        let schema = format!("e026_migrate_{}", uuid::Uuid::new_v4().simple());
+        let (admin_pool, pool) = setup_isolated_schema_with_search_path(&schema, true).await;
+        let mut old = MIGRATOR;
+        old.migrations
+            .to_mut()
+            .retain(|migration| migration.version < 32);
+        old.run(&pool).await.unwrap();
+
+        let question = json!({ "question": "Old question", "time": 20, "cooldown": 5 });
+        let questions = json!([question]);
+        sqlx::query(
+            "INSERT INTO quizzes (id, subject, questions) VALUES ('old-quiz', 'Old quiz', $1)",
+        )
+        .bind(&questions)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO catalog_entries (id, question) VALUES ('old-entry', $1)")
+            .bind(&question)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO submissions (id, status, submitted_by, question, submitted_at, updated_at, version, quiz_id)
+             SELECT id, status, 'Original author', $1, '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z', NULL,
+                    CASE WHEN id = 'legacy-approved' THEN 'old-quiz' END
+             FROM (VALUES ('legacy-pending', 'pending'), ('legacy-approved', 'approved'), ('legacy-rejected', 'rejected')) AS old(id, status)",
+        ).bind(&question).execute(&pool).await.unwrap();
+        assert!(check_migrations_applied(&pool).await.is_err());
+
+        let mut conn = pool.acquire().await.unwrap();
+        run_migrations(&mut conn).await.unwrap();
+        drop(conn);
+        assert_eq!(
+            get_migration_status(&pool).await.unwrap(),
+            MigrationStatus::Complete
+        );
+        let scoped = Some(pool.clone());
+        let full = db::get_submissions_full(&scoped, None).await.unwrap();
+        let meta = db::get_submissions(&scoped, None).await.unwrap();
+        assert_eq!(full.len(), 3);
+        assert_eq!(meta.len(), 3);
+        for row in &full {
+            assert_eq!(row["question"], question);
+            assert_eq!(row["version"], 0);
+            assert!(row.get("target").is_none());
+            assert!(row.get("targetDeleted").is_none());
+            assert_eq!(row["decidedAt"], "2026-01-02T00:00:00.000Z");
+        }
+        assert!(meta.iter().all(|row| row["version"] == 0));
+
+        let approval = db::Moderation {
+            pool: &scoped,
+            id: "legacy-approved",
+            owner: None,
+            version: Some(0),
+        };
+        assert_eq!(approval.reopen(false).await, Ok((1, None)));
+        let visible = db::get_submissions_full(&scoped, None).await.unwrap();
+        assert!(visible
+            .iter()
+            .any(|row| row["id"] == "legacy-approved" && row["status"] == "pending"));
+        let remaining_quiz: Value =
+            sqlx::query_scalar("SELECT questions FROM quizzes WHERE id = 'old-quiz'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let remaining_catalog: Value =
+            sqlx::query_scalar("SELECT question FROM catalog_entries WHERE id = 'old-entry'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(remaining_quiz, questions);
+        assert_eq!(remaining_catalog, question);
+
+        let rejected = db::Moderation {
+            id: "legacy-rejected",
+            ..approval
+        };
+        assert_eq!(rejected.delete().await, Ok(1));
+        assert_eq!(
+            db::get_submissions_full(&scoped, None).await.unwrap().len(),
+            2
+        );
+        sqlx::raw_sql(include_str!("../../../db/rollback/032_down.sql"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        let versions: Vec<i64> =
+            sqlx::query_scalar("SELECT version FROM _sqlx_migrations ORDER BY version")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(versions, (1..=31).collect::<Vec<_>>());
+        old.run(&pool).await.unwrap();
+        let visible_before_032: Vec<(String, Value)> =
+            sqlx::query_as("SELECT id, question FROM submissions ORDER BY id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            visible_before_032,
+            vec![
+                ("legacy-approved".into(), question.clone()),
+                ("legacy-pending".into(), question),
+            ]
+        );
+        assert_eq!(
+            get_migration_status(&pool).await.unwrap(),
+            MigrationStatus::Incomplete {
+                applied: 31,
+                expected: 32
+            }
+        );
+        pool.close().await;
+        teardown_isolated_schema(&admin_pool, &schema).await;
     }
 
     #[tokio::test]

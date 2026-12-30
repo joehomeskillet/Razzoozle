@@ -7,6 +7,8 @@ export interface PhaseIndicatorProps {
   total: number
   /** Phase noun (e.g. "Runde"/"Round"); falls back to the localized default ("Frage"/"Question"). */
   label?: string
+  /** Without a surface of its own, on the card of the time bar. */
+  bare?: boolean
   /**
    * Structural content guard (WP-KIT-05): question/answer/player payloads
    * are `never` here, so TypeScript rejects them at compile time. Declared
@@ -34,6 +36,7 @@ export const PhaseIndicator = ({
   current,
   total,
   label,
+  bare,
 }: PhaseIndicatorProps) => {
   const { t } = useTranslation("experience_hud")
   const safeCurrent = Number.isFinite(current)
@@ -45,7 +48,7 @@ export const PhaseIndicator = ({
   return (
     <div
       data-testid="hud-phase-indicator"
-      className="inline-flex items-center gap-2 rounded-theme border border-hairline bg-surface px-4 py-2 text-field-ink shadow-flat"
+      className={`inline-flex items-center gap-2 text-field-ink ${bare ? "" : "rounded-theme border border-hairline bg-surface px-4 py-2 shadow-flat"}`.trim()}
     >
       <span className="text-sm font-medium lg:text-stage-label lg:leading-tight">{nameText}</span>
       <span className="text-lg font-bold tabular-nums lg:text-stage-value lg:leading-tight">

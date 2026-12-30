@@ -123,7 +123,7 @@ export const themeValidator = z.object({
       down: hexColor.default("#9C2632"),
     })
     .default({ up: "#007353", down: "#9C2632" }),
-  timerUrgent: hexColor.default("#A42620"),
+  timerUrgent: hexColor.default("#8F201A"),
   streakColor: hexColor.default("#b45309"),
   surfaceMuted: hexColor.default("#CEDCDE"),
   footerColors: z

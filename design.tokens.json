@@ -428,19 +428,14 @@
       "$description": "Rank-dropped indicator."
     },
     "timer-urgent": {
-      "$value": "#A42620",
+      "$value": "#8F201A",
       "$type": "color",
       "$description": "Timer urgency color."
     },
-    "timer-ring": {
-      "$value": "#00696C",
-      "$type": "color",
-      "$description": "Time left on the timer ring. STATIC."
-    },
     "timer-track": {
-      "$value": "#8AA4B0",
+      "$value": "#9AB3BE",
       "$type": "color",
-      "$description": "Track of the timer ring. STATIC."
+      "$description": "Time bar track. STATIC."
     },
     "streak-color": {
       "$value": "#b45309",

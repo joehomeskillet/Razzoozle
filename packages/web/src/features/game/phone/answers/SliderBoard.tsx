@@ -4,9 +4,10 @@ import { sliderDefaultStep, sliderMidpoint } from "@razzoozle/web/features/game/
 import clsx from "clsx"
 import { useSyncExternalStore, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
+import { ANSWER_CONTROL } from "../../utils/answers"
 import { gameValueFormat } from "../../utils/score"
 import { FitText } from "../FitText"
-import { AnswerBoard } from "../PhoneQuestionBoard"
+import { AnswerBoard, AnswerHint, AnswerPlace } from "../PhoneQuestionBoard"
 import type { PhoneAnswerProps } from "./types"
 
 const adjustmentKeys = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"])
@@ -26,7 +27,7 @@ export function SliderBoard(props: PhoneAnswerProps) {
   const format = gameValueFormat(i18n.language)
   const withUnit = (n: number) => `${format(n)}${unit ? ` ${unit}` : ""}`
   const percent = max > min ? 100 * (position - min) / (max - min) : 0
-  const track = draft === null ? { "--quiz-range-thumb": "var(--surface)" } : {
+  const track = draft === null ? undefined : {
     "--quiz-range-track": `linear-gradient(to right, var(--color-secondary) ${percent}%, var(--border-hairline) ${percent}%)`,
   }
 
@@ -42,14 +43,17 @@ export function SliderBoard(props: PhoneAnswerProps) {
   }
 
   return <AnswerBoard
-    above={draft === null
-      ? !verdict && <p className="phone-word">{t("game:phone.typing.moveSlider")}</p>
-      : <div data-testid="slider-value-display">
-        <FitText as="p" className="phone-score px-1 tabular-nums" text={withUnit(draft)} max={scoreSize} min={32} />
-      </div>}
+    above={<>
+      {draft === null
+        ? !verdict && <AnswerPlace className="phone-score min-w-32 self-start" />
+        : <div data-testid="slider-value-display">
+          <FitText as="p" className="phone-score px-1 tabular-nums" text={withUnit(draft)} max={scoreSize} min={32} />
+        </div>}
+      {!verdict && <AnswerHint>{t("game:phone.typing.moveSlider")}</AnswerHint>}
+    </>}
     below={<>
       <div className="flex items-center gap-2">
-        <Button type="button" size="icon" variant="stage" className="shrink-0 text-xl disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100" aria-label={t("game:phone.typing.sliderDecrease")}
+        <Button type="button" size="icon" variant="stage" className={clsx("shrink-0 text-2xl", ANSWER_CONTROL)} aria-label={t("game:phone.typing.sliderDecrease")}
           disabled={locked} onClick={() => move(-1)}>−</Button>
         <input type="range" className="quiz-range h-11 min-w-0 flex-1 bg-transparent" style={locked ? undefined : track as CSSProperties}
           data-testid={`${prefix}slider-input`} min={min} max={max} step={step} value={position} disabled={locked}
@@ -63,7 +67,7 @@ export function SliderBoard(props: PhoneAnswerProps) {
             // At a stop, the native control emits no change event.
             if (draft === null && adjustmentKeys.has(event.key)) changePosition(event.currentTarget)
           }} />
-        <Button type="button" size="icon" variant="stage" className="shrink-0 text-xl disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100" aria-label={t("game:phone.typing.sliderIncrease")}
+        <Button type="button" size="icon" variant="stage" className={clsx("shrink-0 text-2xl", ANSWER_CONTROL)} aria-label={t("game:phone.typing.sliderIncrease")}
           disabled={locked} onClick={() => move(1)}>+</Button>
       </div>
       <div className={clsx("flex justify-between gap-2 text-base tabular-nums", !verdict && "text-scene-fg-muted")}>

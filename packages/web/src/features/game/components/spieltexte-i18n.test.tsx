@@ -12,11 +12,7 @@ import itGame from "../../../locales/it/game.json"
 import zhGame from "../../../locales/zh/game.json"
 import TeamLeaderboard from "./TeamLeaderboard"
 import { ConfidenceSelector } from "./answers/ConfidenceSelector"
-import MathematikInput from "./answers/MathematikInput"
-import { MicroLessonViewer } from "./answers/MicroLessonViewer"
-import SentenceBuilderBoard from "./answers/SentenceBuilderBoard"
 import { WordCloudDisplay } from "./answers/WordCloudDisplay"
-import { PyramidPlayerStatus } from "@razzoozle/web/experiences/pyramid/PyramidPlayerStatus"
 
 const catalogs = {
   de: deGame,
@@ -89,99 +85,19 @@ describe("Spieltexte aus den Locale-Dateien", () => {
     }
   })
 
-  it("zeigt Confidence, MicroLesson, Satzbau und Mathematik in der gewählten Sprache", async () => {
+  it("zeigt die Einschätzung auf der Bühne in sechs Sprachen", async () => {
     for (const lng of ["de", "en", "es", "fr", "it", "zh"] as const) {
       const confidence = await renderGame(
         lng,
-        <ConfidenceSelector onChange={() => undefined} />,
+        <ConfidenceSelector />,
       )
-      expect(confidence).toContain(catalogs[lng].confidence.prompt)
       expect(confidence).toContain(catalogs[lng].confidence.high)
       expect(confidence).toContain(catalogs[lng].confidence.low)
     }
-
-    const lesson = await renderGame(
-      "en",
-      <MicroLessonViewer
-        slides={[
-          { id: "s1", title: "Start", content: "Text", type: "text" },
-          { id: "s2", title: "Ende", content: "Mehr", type: "text" },
-        ]}
-      />,
-    )
-    expect(lesson).toContain(
-      fill(enGame.microLesson.slideCounter, { current: "1", total: "2" }),
-    )
-    expect(lesson).toContain(enGame.microLesson.next)
-    expect(lesson).toContain(
-      fill(enGame.microLesson.goToSlide, { index: "1" }),
-    )
-
-    const sentence = await renderGame(
-      "de",
-      <SentenceBuilderBoard
-        value={{
-          bank: [{ text: "Welt", originalIndex: 1, id: "b" }],
-          placed: [{ text: "Hallo", originalIndex: 0, id: "a" }],
-        }}
-        onChange={() => undefined}
-        onSubmit={() => undefined}
-        disabled={false}
-      />,
-    )
-    expect(sentence).toContain(
-      fill(deGame.sentenceBuilder.removeChunk, { chunk: "Hallo" }),
-    )
-    expect(sentence).toContain(
-      fill(deGame.sentenceBuilder.addChunk, { chunk: "Welt" }),
-    )
-
-    const math = await renderGame(
-      "es",
-      <MathematikInput
-        value=""
-        onChange={() => undefined}
-        onSubmit={() => undefined}
-        disabled={false}
-      />,
-    )
-    expect(math).toContain(`aria-label="${esGame.mathematik.inputAria}"`)
   })
 
-  it("zeigt kindgerechte Pyramiden-, Ergebnis-, Umfrage- und Lektionstexte in allen sechs Sprachen", async () => {
+  it("zeigt kindgerechte Ergebnis-, Umfrage- und Lektionstexte in allen sechs Sprachen", async () => {
     for (const lng of ["de", "en", "es", "fr", "it", "zh"] as const) {
-      const pyramidHtml = await renderGame(
-        lng,
-        <PyramidPlayerStatus
-          teamState={{
-            teamId: "red",
-            name: catalogs[lng].teams.red,
-            rank: 1,
-            score: 0,
-            step: 0,
-            delta: 0,
-            answeredCount: 0,
-            memberCount: 1,
-          }}
-        />,
-      )
-      expect(pyramidHtml).toContain(
-        fill(catalogs[lng].pyramidPlayerStatus.scoreLabel, { score: "0" }),
-      )
-      expect(pyramidHtml).toContain(
-        fill(catalogs[lng].pyramidPlayerStatus.answeredLabel, {
-          answered: "0",
-          member: "1",
-        }),
-      )
-      expect(pyramidHtml.replaceAll("&#x27;", "'")).toContain(
-        fill(catalogs[lng].pyramidPlayerStatus.answeredAria, {
-          answered: "0",
-          member: "1",
-        }),
-      )
-      expect(pyramidHtml).not.toContain("Fragen beantwortet")
-
       expect(catalogs[lng].pollNoVote).toBeTruthy()
       expect(catalogs[lng].microLesson.done).toBeTruthy()
       expect(catalogs[lng].microLesson.notCompleted).toBeTruthy()
@@ -189,33 +105,6 @@ describe("Spieltexte aus den Locale-Dateien", () => {
     }
 
     expect(`${deGame.resultTop}${deGame.rank["1"]}`).toBe("Du bist auf dem 1. Platz")
-    expect(deGame.pyramid.confidence.submit).not.toContain("sperren")
-    expect(deGame.pyramid.confidence.submitted).not.toContain("gesperrt")
-  })
-
-  it("nennt gewonnene und verlorene Pyramidenstufen Stufen, nicht Punkte", async () => {
-    for (const lng of ["de", "en", "es", "fr", "it", "zh"] as const) {
-      const catalog = catalogs[lng].pyramidPlayerStatus
-      const one = "stepDelta_one" in catalog ? catalog.stepDelta_one : catalog.stepDelta_other
-      for (const [delta, signed, template] of [[-1, "-1", one], [2, "+2", catalog.stepDelta_other]] as const) {
-        const html = await renderGame(
-          lng,
-          <PyramidPlayerStatus
-            teamState={{
-              teamId: "red", name: "Rot", rank: 1, score: 1400, step: 4, delta,
-              answeredCount: 0, memberCount: 1,
-            }}
-          />,
-        )
-        const text = fill(template, { delta: signed })
-        expect(/role="status"[^>]*>([^<]*)</.exec(html)?.[1]).toContain(text)
-        expect(html).not.toContain(fill(catalog.scoreLabel, { score: signed }))
-        // Beside the step, before rank and points.
-        const pill = html.indexOf(`>${text}</span>`)
-        expect(pill).toBeGreaterThan(html.indexOf("pyramid-player-status-step-pill"))
-        expect(pill).toBeLessThan(html.indexOf("pyramid-player-status-rank-pill"))
-      }
-    }
   })
 
   it("beugt wordCloud.wordAria nach Anzahl in allen sechs Sprachen", async () => {

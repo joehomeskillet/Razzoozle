@@ -56,7 +56,6 @@
     "import": "Importer",
     "invalidJson": "Fichier JSON invalide ou incomplet",
     "none": "Aucun quiz créé",
-    "notFound": "Aucun quiz trouvé",
     "pleaseCreate": "Crée d’abord un quiz",
     "pleaseSelect": "Sélectionne un quiz",
     "startGame": "Démarrer la partie",
@@ -322,38 +321,49 @@
     "leaveDescription": "Tes modifications du design ne sont pas enregistrées et seront perdues si tu quittes."
   },
   "submissions": {
+    "editor": {
+      "title": "Modifier la proposition",
+      "by": "Proposition de {{name}}",
+      "gameName": "Nom dans le jeu",
+      "gameNameHint": "Tout le monde peut voir ce nom dans le jeu. Laisse le champ vide pour ajouter la question sans nom.",
+      "noCategory": "Sans catégorie",
+      "target": "Ajouter à…",
+      "approve": "Ajouter la question",
+      "approving": "Ajout de la question…",
+      "catalog": "Catalogue",
+      "newQuiz": "Nouveau quiz…",
+      "quizTitle": "Titre du quiz",
+      "select": "Sélectionner",
+      "search": "Rechercher des quiz…",
+      "recent": "Choix récents",
+      "allQuizzes": "Tous les quiz",
+      "noQuizzes": "Aucun quiz ne correspond",
+      "viewLatest": "Voir la nouvelle version",
+      "saveMine": "Enregistrer ma version",
+      "loadingLatest": "Chargement de la nouvelle version…",
+      "deleted": "Cette proposition a été supprimée."
+    },
     "emptyHeadline": "Aucune proposition",
-    "approve": "Approuver",
     "reject": "Rejeter",
     "edit": "Modifier",
-    "preview": "Aperçu",
-    "hidePreview": "Masquer l’aperçu",
-    "selectQuizz": "Choisir le quiz",
-    "submitLinkHint": "Lien public de proposition",
     "copyLink": "Copier le lien",
-    "confirmReject": "Vraiment rejeter cette proposition ?",
-    "submittedBy": "Proposée par {{name}}",
-    "submittedAt": "le {{date}}",
     "cooldownSuffix": "s",
     "previewLabels": {
       "cooldown": "Pause",
       "loading": "Chargement de l’aperçu…"
     },
     "statusFilter": {
-      "approved": "Acceptée",
+      "approved": "Acceptées",
       "rejected": "Refusée",
       "pending": "En attente",
       "label": "Filtrer par statut"
     },
     "statusEmpty": {
-      "headline": "Aucune proposition dans cette vue",
-      "hint": "Choisis un autre statut pour voir d’autres propositions."
+      "headline": "Aucune proposition dans cette vue"
     },
     "rejectReason": {
-      "label": "Motif (facultatif)",
-      "placeholder": "Pourquoi cette question est-elle rejetée ?"
+      "label": "Motif"
     },
-    "rejectedBecause": "Rejetée : {{reason}}",
     "category": {
       "label": "Catégorie",
       "general": "Général",
@@ -366,9 +376,41 @@
       "other": "Autre"
     },
     "submitLinkUnavailable": "Ton lien personnel de soumission est indisponible.",
-    "approved": "Proposition approuvée",
-    "rejected": "Proposition refusée",
-    "edited": "Proposition enregistrée"
+    "edited": "Proposition enregistrée",
+    "reasons": {
+      "duplicate": "Existe déjà",
+      "unclear": "Question peu claire",
+      "wrongSolution": "Solution incorrecte",
+      "doesNotFit": "Ne convient pas",
+      "other": "Autre motif…",
+      "none": "Refuser sans motif"
+    },
+    "submitLink": "Lien pour proposer une question",
+    "selectRow": "Sélectionner la proposition : {{question}}",
+    "rejectMenu": "Refuser…",
+    "approveCount": "Accepter {{count}}",
+    "rejectCount": "Refuser {{count}}…",
+    "rejectTitle": "Refuser la proposition",
+    "rejectPrivate": "Toi seul peux voir le motif.",
+    "undo": "Annuler la décision",
+    "reopen": "Rouvrir",
+    "delete": "Supprimer…",
+    "deleteTitle_one": "Supprimer la proposition ?",
+    "deleteTitle_other": "Supprimer {{count}} propositions ?",
+    "reopenChanged": "La question ne peut pas être retirée de sa destination.",
+    "reopenOnly": "Rouvrir uniquement la proposition ?",
+    "reopenLegacy": "La question reste là où elle est.",
+    "targetNotRecorded": "Destination non enregistrée",
+    "targetDeleted": "Destination supprimée",
+    "decisionFailed": "« {{question}} » : {{error}}",
+    "approved_one": "Proposition acceptée",
+    "approved_other": "{{count}} propositions acceptées",
+    "rejected_one": "Proposition refusée",
+    "rejected_other": "{{count}} propositions refusées",
+    "deleted_one": "Proposition supprimée",
+    "deleted_other": "{{count}} propositions supprimées",
+    "reopened_one": "Proposition rouverte",
+    "reopened_other": "{{count}} propositions rouvertes"
   },
   "media": {
     "title": "Bibliothèque de médias",
@@ -436,7 +478,6 @@
     "empty": "Enregistre ici tes meilleures questions et ajoute-les à n’importe quel quiz.",
     "emptyHeadline": "Le catalogue est vide",
     "addManual": "Créer une question",
-    "saveToCatalog": "Enregistrer dans le catalogue",
     "saved": "Question enregistrée dans le catalogue",
     "delete": "Retirer du catalogue",
     "deleteConfirm": "Retirer la question « {{name}} » du catalogue ?",
@@ -457,8 +498,6 @@
       "editor": "Éditeur",
       "ai": "IA"
     },
-    "approveToCatalog": "Vers le catalogue plutôt que le quiz",
-    "approveToCatalogHint": "Place la question approuvée dans le catalogue plutôt que directement dans un quiz.",
     "scope": {
       "own": "Personnelles",
       "global": "Pour tous les enseignants",
@@ -734,7 +773,6 @@
     "playerCount_one": "{{count}} élève"
   },
   "auto": {
-    "nextIn": "Suite dans {{seconds}}s",
     "countdownLabel": "Compte à rebours automatique"
   },
   "classes": {
@@ -1368,7 +1406,7 @@
     "tooManyPixels": "L’image est trop grande. Choisis une image de 4096 pixels maximum par côté.",
     "unreadable": "Le fichier n’est pas un PNG, JPG ou WebP lisible. Choisis une autre image.",
     "color": "Couleur principale",
-    "colorHint": "Colore les boutons principaux et signale la sélection et le focus clavier. Le paysage, les réponses et l’anneau du temps gardent leurs couleurs.",
+    "colorHint": "Colore les boutons principaux et la barre de temps et signale la sélection et le focus clavier. Le paysage et les réponses gardent leurs couleurs.",
     "tones": {
       "night": "Bleu nuit",
       "lake": "Eau profonde",

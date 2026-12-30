@@ -20,8 +20,8 @@ const reveal = (message = "game:reveal.noAnswer") => fire(EVENTS.GAME.STATUS, {
 })
 let clock: ReturnType<typeof useAnswerClock>
 
-function Probe(props: Parameters<typeof useAnswerClock>[0]) {
-  clock = useAnswerClock(props)
+function Probe({ receivedAt, ...props }: Parameters<typeof useAnswerClock>[0] & { receivedAt?: number }) {
+  clock = useAnswerClock(props, receivedAt)
   return null
 }
 
@@ -58,6 +58,14 @@ it("clock_sets_ran_out_at_zero", () => {
   expect(usePhoneGame.getState().ranOut).toBe(3)
   render(<Probe {...anchored} />)
   expect(usePhoneGame.getState().ranOut).toBeNull()
+})
+
+it("retains the original deadline when a legacy timestamp is reused for confidence", () => {
+  const receivedAt = 1_800_000_000_000
+  vi.setSystemTime(receivedAt + 8_000)
+  const deadline = receivedAt + 20_000
+  render(<Probe {...data} time={deadline / 1000} receivedAt={receivedAt} />)
+  expect(clock).toEqual({ seconds: 12, total: 20, endsAt: deadline })
 })
 
 it("marks a missed answer when the result beats the local zero", () => {

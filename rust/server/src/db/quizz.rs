@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use razzoozle_protocol::quizz::{Question, Quizz};
 use serde_json::Value;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgExecutor, PgPool};
 use tokio::sync::{Mutex, RwLock};
 
 use crate::state::GameRegistry;
@@ -276,6 +276,17 @@ pub async fn create_quiz(
         None => return Err("errors:quizz.failedToSave".to_string()),
     };
 
+    create_quiz_on(pool, id, subject, questions, theme_id, owner_id).await
+}
+
+async fn create_quiz_on(
+    executor: impl PgExecutor<'_>,
+    id: &str,
+    subject: &str,
+    questions: Value,
+    theme_id: Option<String>,
+    owner_id: Option<i64>,
+) -> Result<DateTime<Utc>, String> {
     sqlx::query_scalar(
         "INSERT INTO quizzes (id, subject, questions, archived, theme_id, owner_id) \
          VALUES ($1, $2, $3, false, $4, $5) RETURNING updated_at",
@@ -285,7 +296,7 @@ pub async fn create_quiz(
     .bind(questions)
     .bind(theme_id)
     .bind(owner_id)
-    .fetch_one(pool)
+    .fetch_one(executor)
     .await
     .map_err(|e| e.to_string())
 }
@@ -483,87 +494,140 @@ pub async fn update_quiz_archived(
     Ok(result.rows_affected())
 }
 
-/// Approve a pending submission and append its question in one transaction.
-///
-/// The question is read under a row lock, as catalog approval does, so a
-/// correction committed while this transaction waits is the copy that is
-/// checked and stored. `me`: None = admin; Some(id) = only that owner's rows.
-pub async fn append_question_to_quiz(
+pub(crate) enum SubmissionQuiz<'a> {
+    Existing(&'a str),
+    New {
+        id: &'a str,
+        subject: &'a str,
+        owner: i64,
+    },
+}
+
+/// Approve and write the destination in one transaction. Lock an existing
+/// quiz first because deleting it can update the submissions referencing it.
+pub(crate) async fn approve_submission_to_quiz(
+    moderation: &super::submissions::Moderation<'_>,
+    destination: SubmissionQuiz<'_>,
+) -> Result<i32, String> {
+    use super::submissions::save_failed;
+    let mut tx = moderation.begin().await?;
+    if let SubmissionQuiz::Existing(id) = &destination {
+        let locked = sqlx::query_scalar::<_, String>(
+            "SELECT id FROM quizzes
+             WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2)
+               AND jsonb_typeof(questions) = 'array' FOR UPDATE",
+        )
+        .bind(id)
+        .bind(moderation.owner)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(save_failed)?;
+        if locked.is_none() {
+            return Err("errors:submission.quizzNotFound".into());
+        }
+    }
+
+    let row = moderation.lock(&mut tx, true).await?;
+    let question = row.approved_question(true)?;
+    let questions = serde_json::json!([question]);
+    let quiz_id = match destination {
+        SubmissionQuiz::Existing(id) => {
+            sqlx::query(
+                "UPDATE quizzes SET questions = questions || $2::jsonb,
+                 updated_at = GREATEST(clock_timestamp(), COALESCE(updated_at, created_at, 'epoch') + interval '1 microsecond')
+                 WHERE id = $1",
+            )
+            .bind(id)
+            .bind(questions)
+            .execute(&mut *tx)
+            .await
+            .map_err(save_failed)?;
+            id
+        }
+        SubmissionQuiz::New { id, subject, owner } => {
+            create_quiz_on(&mut *tx, id, subject, questions, None, Some(owner))
+                .await
+                .map_err(|error| {
+                    tracing::warn!(%error, "Could not create quiz for submission");
+                    "errors:submission.saveFailed"
+                })?;
+            id
+        }
+    };
+    let version = moderation
+        .mark_approved(&mut tx, &question, Some(quiz_id), None)
+        .await?;
+    tx.commit().await.map_err(save_failed)?;
+    Ok(version)
+}
+
+pub(super) async fn lock_submission_quiz(
+    connection: &mut PgConnection,
+    moderation: &super::submissions::Moderation<'_>,
+) -> Result<Option<(String, Value)>, String> {
+    sqlx::query_as(
+        "SELECT q.id, q.questions FROM quizzes q
+         JOIN submissions s ON s.quiz_id = q.id
+         WHERE s.id = $1 AND s.deleted_at IS NULL AND s.decided_at IS NOT NULL
+           AND s.status = 'approved' AND ($2::bigint IS NULL OR (s.owner_id = $2 AND q.owner_id = $2))
+         FOR UPDATE OF q",
+    )
+    .bind(moderation.id)
+    .bind(moderation.owner)
+    .fetch_optional(connection)
+    .await
+    .map_err(super::submissions::save_failed)
+}
+
+pub(super) async fn remove_submission_question(
+    connection: &mut PgConnection,
+    quiz_id: &str,
+    mut questions: Value,
+    approved: &Value,
+) -> Result<(), String> {
+    const TARGET_CHANGED: &str = "errors:submission.targetChanged";
+    let items = questions
+        .as_array_mut()
+        .filter(|items| items.len() > 1)
+        .ok_or(TARGET_CHANGED)?;
+    let mut matches = items
+        .iter()
+        .enumerate()
+        .filter(|(_, question)| *question == approved);
+    let index = matches.next().ok_or(TARGET_CHANGED)?.0;
+    // Identical copies are ambiguous. Leave them for the moderator to handle.
+    if matches.next().is_some() {
+        return Err(TARGET_CHANGED.into());
+    }
+    items.remove(index);
+    sqlx::query(
+        "UPDATE quizzes SET questions = $2,
+         updated_at = GREATEST(clock_timestamp(), COALESCE(updated_at, created_at, 'epoch') + interval '1 microsecond')
+         WHERE id = $1",
+    )
+    .bind(quiz_id)
+    .bind(questions)
+    .execute(connection)
+    .await
+    .map_err(super::submissions::save_failed)?;
+    Ok(())
+}
+
+#[cfg(test)]
+pub(crate) async fn append_question_to_quiz(
     pool: &Option<PgPool>,
     quiz_id: &str,
     submission_id: &str,
     me: Option<i64>,
 ) -> Result<(), String> {
-    let pool = pool.as_ref().ok_or("errors:submission.saveFailed")?;
-    let mut tx = pool
-        .begin()
-        .await
-        .map_err(super::submissions::save_failed)?;
-    // Lock the quiz first, as deletion can also update its linked submissions.
-    let quiz_locked: Option<(String,)> = sqlx::query_as(
-        "SELECT id FROM quizzes \
-         WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) \
-           AND jsonb_typeof(questions) = 'array' \
-         FOR UPDATE",
-    )
-    .bind(quiz_id)
-    .bind(me)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(super::submissions::save_failed)?;
-    if quiz_locked.is_none() {
-        return Err("errors:submission.quizzNotFound".into());
-    }
-
-    let locked: Option<(serde_json::Value, Option<String>)> = sqlx::query_as(
-        "SELECT question, submitted_by FROM submissions \
-         WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) AND status = 'pending' \
-         FOR UPDATE",
-    )
-    .bind(submission_id)
-    .bind(me)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(super::submissions::save_failed)?;
-    let Some((mut question, submitted_by)) = locked else {
-        return Err("errors:submission.notFound".into());
+    let moderation = super::submissions::Moderation {
+        pool,
+        id: submission_id,
+        owner: me,
+        version: None,
     };
-    if let Some(name) = submitted_by {
-        question["submittedBy"] = serde_json::json!(name);
-    }
-    crate::socket::validation::validate_and_normalize_question(&mut question)
-        .map_err(str::to_string)?;
-
-    let result = sqlx::query(
-        "UPDATE quizzes SET questions = questions || $1::jsonb, \
-         updated_at = GREATEST(clock_timestamp(), COALESCE(updated_at, created_at, 'epoch') + interval '1 microsecond') \
-         WHERE id = $2 AND ($3::bigint IS NULL OR owner_id = $3) AND jsonb_typeof(questions) = 'array'",
-    )
-    .bind(serde_json::json!([question]))
-    .bind(quiz_id)
-    .bind(me)
-    .execute(&mut *tx)
-    .await
-    .map_err(super::submissions::save_failed)?;
-
-    if result.rows_affected() == 0 {
-        return Err("errors:submission.quizzNotFound".into());
-    }
-
-    let approval = sqlx::query(
-        "UPDATE submissions SET status = 'approved', updated_at = now() \
-         WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) AND status = 'pending'",
-    )
-    .bind(submission_id)
-    .bind(me)
-    .execute(&mut *tx)
-    .await
-    .map_err(super::submissions::save_failed)?;
-
-    if approval.rows_affected() == 0 {
-        return Err("errors:submission.notFound".into());
-    }
-    tx.commit().await.map_err(super::submissions::save_failed)
+    approve_submission_to_quiz(&moderation, SubmissionQuiz::Existing(quiz_id)).await?;
+    Ok(())
 }
 
 #[cfg(test)]

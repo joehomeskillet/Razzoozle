@@ -10,6 +10,10 @@ export const ANSWERS_COLORS = [
   "bg-answer-4 text-answer-text",
 ]
 
+/** A control of an answer field that is no answer itself, such as − and + beside the slider. */
+export const ANSWER_CONTROL =
+  "border-2 border-ink bg-answer-1 text-answer-text disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100"
+
 export const ANSWERS_LABELS = ["A", "B", "C", "D"]
 
 export function answerColor(i: number): string {

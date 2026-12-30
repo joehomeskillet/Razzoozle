@@ -284,7 +284,7 @@ it.each([
   for (const label of labels) expect(text).toContain(label)
   if (labels.length === 2) expect(text.indexOf(labels[0])).toBeLessThan(text.indexOf(labels[1]))
   if (question.type === "wortarten") expect(text).not.toContain("Der")
-  expect(readText(container)).not.toContain(game.study.noExplanation)
+  expect(readText(container)).not.toContain("Keine Erklärung")
 })
 
 const visibleText = () => readText(container).replace(/\s+/g, " ")
@@ -349,7 +349,7 @@ it.each([
 ])("omits missing or unscored solutions for $type", async (question) => {
   expect(!!(await study(question))).toBe(false)
   expect(readText(container)).not.toContain(game.study.correctAnswer)
-  expect(readText(container)).not.toContain(game.study.noExplanation)
+  expect(readText(container)).not.toContain("Keine Erklärung")
 })
 
 it("study_board_per_type shows the question, its coloured solution and an optional formatted explanation", async () => {

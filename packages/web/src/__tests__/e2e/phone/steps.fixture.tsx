@@ -23,7 +23,7 @@ const french = lang === "fr"
 
 const i18n = createInstance()
 void i18n.init({
-  lng: lang, initAsync: false,
+  lng: lang, initAsync: false, interpolation: { escapeValue: false },
   resources: {
     de: { common: deCommon, game: deGame, quizz: deQuizz },
     fr: { common: frCommon, game: frGame, quizz: frQuizz },
@@ -74,6 +74,7 @@ const blank: PhoneQuestion = {
     : ["Die Aare fliesst durch ", " und mündet bei ", " in den Rhein."],
   slotOptions: [[french ? "Berne" : "Bern", "Zug"], long ? towns : ["Olten", "Koblenz", "Thun", french ? "Bâle" : "Basel"]],
 }
+const wrongPart = { correct: false, right: [0, 2] }
 const word: PhoneQuestion = {
   type: "wortarten", question: french ? "Quelle est la nature du mot ?" : "Welche Wortart ist das?",
   tokens: long
@@ -94,19 +95,31 @@ const sentence: PhoneQuestion = {
 }
 
 export const boards: Record<string, () => JSX.Element> = {
+  matchFirst: () => <Preview field={MatchSteps} question={match(towns)} initial={[null, null, null, null]} />,
+  matchTwelve: () => <Preview field={MatchSteps} question={match(manyTowns.slice(0, 12))} initial={[0, null, null, null]} />,
   match: () => <Preview field={MatchSteps} question={match(towns)} initial={[0, null, null, null]} />,
   matchMany: () => <Preview field={MatchSteps} question={match(manyTowns)} initial={[0, 1, null, null]} />,
   matchReview: () => <Preview field={MatchSteps} question={match(towns)} initial={[0, 1, 2, 3]} />,
   matchPicture: () => <Preview field={MatchSteps} question={{ ...match(towns), media: picture }} initial={[0, null, null, null]} />,
   matchPictureReview: () => <Preview field={MatchSteps} question={{ ...match(towns), media: picture }} initial={[0, 1, 2, 3]} />,
   matchVerdict: () => <Preview field={MatchSteps} question={match(towns)} initial={[0, 1, null, null]} verdict={{ correct: false, right: null }} />,
+  matchMarks: () => <Preview field={MatchSteps} question={match(towns)} initial={[0, 2, 1, 3]} verdict={wrongPart} />,
+  blankFirst: () => <Preview field={BlankSteps} question={blank} initial={[null, null]} />,
   blank: () => <Preview field={BlankSteps} question={blank} initial={[0, null]} />,
   blankReview: () => <Preview field={BlankSteps} question={blank} initial={[0, 1]} />,
+  blankMarks: () => <Preview field={BlankSteps} question={blank} initial={[0, 0]} verdict={{ correct: false, right: [0] }} />,
+  wordClassFirst: () => <Preview field={WordClassSteps} question={word} initial={Array(5).fill(null)} />,
+  wordClassReview: () => <Preview field={WordClassSteps} question={word} initial={[3, 2, 0, 1, 2]} />,
+  wordClassMarks: () => <Preview field={WordClassSteps} question={word} initial={[3, 1, 0, 1, 0]} verdict={wrongPart} />,
   wordClass: () => <Preview field={WordClassSteps} question={word} initial={[3, 2, null, null, null]} />,
   orderEmpty: () => <Preview field={OrderTiles} question={order} initial={[]} />,
   order: () => <Preview field={OrderTiles} question={order} initial={[1, 3]} />,
+  orderFull: () => <Preview field={OrderTiles} question={order} initial={[1, 4, 3, 2, 0]} />,
+  orderMarks: () => <Preview field={OrderTiles} question={order} initial={[1, 4, 3, 2, 0]} verdict={wrongPart} />,
+  orderMissed: () => <Preview field={OrderTiles} question={order} initial={[]} verdict={{ correct: false, right: null }} />,
   sentenceEmpty: () => <Preview field={SentenceTiles} question={sentence} initial={[]} />,
   sentence: () => <Preview field={SentenceTiles} question={sentence} initial={[3, 4, 1]} />,
   sentencePicture: () => <Preview field={SentenceTiles} question={{ ...sentence, media: picture }} initial={[]} />,
   sentenceFull: () => <Preview field={SentenceTiles} question={sentence} initial={[3, 4, 1, 2, 0]} />,
+  sentenceMarks: () => <Preview field={SentenceTiles} question={sentence} initial={[3, 4, 1, 0, 2]} verdict={{ correct: false, right: null }} />,
 }

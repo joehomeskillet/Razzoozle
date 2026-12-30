@@ -1,7 +1,7 @@
 import Button from "@razzoozle/web/components/Button"
 import type { JSX } from "react"
 import { useTranslation } from "react-i18next"
-import { AnswerBoard } from "../PhoneQuestionBoard"
+import { AnswerBoard, AnswerHint } from "../PhoneQuestionBoard"
 import { AnswerTiles, useStacked } from "./ChoiceTiles"
 import type { PhoneAnswerProps } from "./types"
 
@@ -14,7 +14,7 @@ export function MultiTiles(props: PhoneAnswerProps): JSX.Element {
   return (
     <AnswerBoard
       edge={tiles.stacked ? 33 : undefined}
-      above={!verdict && <p className="phone-text mb-4">{t("game:phone.question.several")}</p>}
+      above={!verdict && <AnswerHint>{t("game:phone.question.several")}</AnswerHint>}
       below={
         <AnswerTiles
           {...tiles}

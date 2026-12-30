@@ -8,9 +8,9 @@ import { monoNow } from "../utils/monoNow"
 import type { PhoneSelection } from "./answers/types"
 import { usePhoneGame } from "./phoneGame"
 
-function remaining(time: number) {
+function remaining(time: number, now = Date.now()) {
   // Older games can send an absolute Unix timestamp instead of seconds left.
-  return Math.max(0, time > 100_000 ? Math.ceil(time - Date.now() / 1000) : time)
+  return Math.max(0, time > 100_000 ? Math.ceil(time - now / 1000) : time)
 }
 
 function secondsLeft(ms: number, total: number) {
@@ -18,9 +18,9 @@ function secondsLeft(ms: number, total: number) {
 }
 
 export function useAnswerClock({
-  time, timeLimit, serverSeq, serverNowMs,
+  time = 0, timeLimit, serverSeq, serverNowMs,
   questionStartAtServerMs: start, answerDeadlineAtServerMs: deadline,
-}: PhoneSelection) {
+}: Partial<Pick<PhoneSelection, "time" | "timeLimit" | "serverSeq" | "serverNowMs" | "questionStartAtServerMs" | "answerDeadlineAtServerMs">>, receivedAt?: number, trackTimeout = true) {
   const question = useQuestionStore((s) => s.questionStates?.current)
   const offset = useLowLatencyStore((s) =>
     serverSeq !== undefined && deadline !== undefined && s.synced ? s.offsetMs : undefined)
@@ -28,30 +28,40 @@ export function useAnswerClock({
   const anchor = useMemo(() => {
     if (timeLimit === false) return null
     const now = offset === undefined ? serverNowMs : monoNow() + offset
+    const nowHere = Date.now()
+    const receivedHere = offset === undefined ? receivedAt ?? nowHere : nowHere
+    const configuredTotal = remaining(time, receivedHere)
     const total = deadline !== undefined && start !== undefined
       ? Math.max(0, (deadline - start) / 1000)
-      : remaining(time)
-    const ms = deadline !== undefined && now !== undefined ? deadline - now : remaining(time) * 1000
-    return { question, total, endsAt: Date.now() + ms, seconds: secondsLeft(ms, total) }
-  }, [timeLimit, time, start, deadline, serverNowMs, offset, question])
+      : configuredTotal
+    const endsAt = deadline !== undefined && now !== undefined
+      ? receivedHere + deadline - now
+      : time > 100_000 ? time * 1000 : receivedHere + configuredTotal * 1000
+    return { question, total, endsAt, seconds: secondsLeft(endsAt - nowHere, total) }
+  }, [timeLimit, time, start, deadline, serverNowMs, offset, question, receivedAt])
 
   // Discard ticks from an earlier question or deadline immediately on replay.
-  const [tick, setTick] = useState<{ anchor: typeof anchor; endsAt: number; seconds: number }>()
+  const [tick, setTick] = useState<{ anchor: typeof anchor; endsAt: number; seconds: number; total: number }>()
   const current = tick?.anchor === anchor ? tick : anchor
   const seconds = current?.seconds
   const endsAt = current?.endsAt
+  const total = current?.total
 
   useEvent(EVENTS.GAME.COOLDOWN, (timeLeft) => {
-    if (!anchor || offset !== undefined || endsAt === undefined) return
+    if (!anchor || offset !== undefined || endsAt === undefined || total === undefined) return
     const left = remaining(timeLeft)
     const now = Date.now()
     // Keep the precise deadline through rounded broadcasts unless the host changed it.
     const changed = Math.abs((endsAt - now) / 1000 - (left - 0.5)) > 1
-    setTick({ anchor, seconds: left, endsAt: changed ? now + left * 1000 : endsAt })
+    const nextEnd = changed ? now + left * 1000 : endsAt
+    // Older packets have no start time. Preserve the elapsed portion of an adjusted question.
+    const delta = Math.round((nextEnd - endsAt) / 1000)
+    const nextTotal = changed && Math.abs(delta) === 10 ? Math.max(1, left, total + delta) : Math.max(left, total)
+    setTick({ anchor, seconds: left, endsAt: nextEnd, total: nextTotal })
   })
 
   useEvent(EVENTS.GAME.STATUS, ({ name, data }) => {
-    if (name !== STATUS.SHOW_RESULT || !question || endsAt === undefined) return
+    if (!trackTimeout || name !== STATUS.SHOW_RESULT || !question || endsAt === undefined) return
     const result = data as CommonStatusDataMap["SHOW_RESULT"]
     const { own } = usePhoneGame.getState()
     // The page keeps every open question, with a value only once it was answered.
@@ -67,25 +77,25 @@ export function useAnswerClock({
 
   const running = seconds !== undefined && seconds > 0
   useEffect(() => {
-    if (!anchor || endsAt === undefined || !running) return
+    if (!anchor || endsAt === undefined || total === undefined || !running) return
     const next = () => {
       const ms = offset !== undefined && deadline !== undefined
         ? deadline - (monoNow() + offset)
         : endsAt - Date.now()
-      const left = secondsLeft(ms, anchor.total)
-      setTick({ anchor, seconds: left, endsAt })
+      const left = secondsLeft(ms, total)
+      setTick({ anchor, seconds: left, endsAt, total })
       if (left > 0) timer = setTimeout(next, ms % 1000 || 1000)
     }
     let timer = setTimeout(next, Math.max(0, endsAt - Date.now()) % 1000 || 1000)
     return () => clearTimeout(timer)
-  }, [anchor, endsAt, running, deadline, offset])
+  }, [anchor, endsAt, running, deadline, offset, total])
 
   useEffect(() => {
-    if (!question) return
+    if (!trackTimeout || !question) return
     if (seconds === 0) usePhoneGame.setState({ ranOut: question })
     else if (usePhoneGame.getState().ranOut === question) usePhoneGame.setState({ ranOut: null })
-  }, [question, seconds])
+  }, [question, seconds, trackTimeout])
 
-  if (!anchor || seconds === undefined) return null
-  return { seconds, total: anchor.total, endsAt }
+  if (!anchor || seconds === undefined || total === undefined) return null
+  return { seconds, total, endsAt }
 }

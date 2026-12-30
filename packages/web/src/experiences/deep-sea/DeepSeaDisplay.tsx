@@ -204,8 +204,7 @@ export function DeepSeaDisplay({
       <div data-testid="deep-sea-display-hud" className="pointer-events-none absolute inset-0 z-20">
         <DeepSeaPresenterHud
           players={players}
-          // The host has the question number in its toolbar.
-          phaseIndicator={audience === "display" ? phaseIndicator : undefined}
+          phaseIndicator={audience === "display" || (data.phase === "question" && countdown) ? phaseIndicator : undefined}
           countdown={data.phase === "question" ? countdown : undefined}
           answerCounter={answerCounter}
           hideRankPills={true}

@@ -1,25 +1,36 @@
 {
   "form": {
     "title": "建议一道题目",
-    "subtitle": "提交你自己的测验题目 —— 我们会进行审核，并将最好的题目加入测验。",
     "namePlaceholder": "你的名字",
-    "questionPlaceholder": "你的题目…",
-    "answerPlaceholder": "答案 {{index}}",
-    "correctAnswerLabel": "正确答案",
     "submitButton": "提交题目",
     "submitting": "正在提交问题…",
     "unconfirmed": "尚未收到确认。你的草稿仍在此处。",
     "retryButton": "重试",
-    "section": {
-      "name": "你的名字",
-      "question": "你的题目",
-      "media": "媒体（可选）",
-      "answers": "答案",
-      "settings": "设置"
-    }
-  },
-  "media": {
-    "enhanceHint": "AI 会在生成前优化你的描述。"
+    "type": "题型",
+    "question": "你的问题",
+    "right": "正确答案",
+    "wrong": "错误答案",
+    "content": "你的文本",
+    "scale": "刻度范围",
+    "preview": "预览",
+    "name": "你的名字",
+    "statement": "你的陈述",
+    "topic": "主题",
+    "boolean": "说得对吗？",
+    "build": "连词成句",
+    "edit": "修改",
+    "oneWrong": "请填写一到三个错误答案。",
+    "several": "请填写两到四个正确答案。",
+    "optional": "错误答案可不填。",
+    "case": "不区分大小写。",
+    "paragraph": "段落之间空一行。",
+    "picture": "从设备中选择图片",
+    "nameHint": "你的名字会出现在游戏中。",
+    "started": "你有一道未完成的问题",
+    "fresh": "重新开始",
+    "notSaved": "此设备无法保存草稿。",
+    "offline": "当前离线。网络恢复后会自动提交问题。",
+    "cancelOffline": "返回问题"
   },
   "category": {
     "label": "分类（可选）",
@@ -32,16 +43,9 @@
     "technology": "科技",
     "other": "其他"
   },
-  "cta": {
-    "afterGame": "喜欢这场测验吗？来建议你自己的题目吧"
-  },
   "success": {
-    "title": "谢谢你",
+    "title": "谢谢你，{{name}}！",
     "body": "你的题目已提交，正在审核中。",
     "again": "再提交一道题目"
-  },
-  "errors": {
-    "rateLimited": "你提交的题目太多了。请稍候片刻。",
-    "serverError": "出了点问题。请重试。"
   }
 }

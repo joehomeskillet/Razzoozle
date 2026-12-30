@@ -1,4 +1,4 @@
-import { click, find, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { click, find, findAll, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { createInstance } from "i18next"
 import { useState, type JSX } from "react"
 import { I18nextProvider } from "react-i18next"
@@ -28,6 +28,9 @@ export const focusedText = () => focus && text(focus)
 const nodes = (node: Node): Node[] => [node, ...(node.children ?? []).flatMap(nodes)]
 /** What stands on one tile. */
 export const textOn = (id: string) => nodes(screen).filter(node => node.getAttribute?.("data-testid") === id).map(text).join()
+
+/** The sentences that say what to do. */
+export const hints = () => findAll(props => "data-hint" in props).map(props => props.children)
 
 export const byId = (id: string) => find(props => props["data-testid"] === id)
 

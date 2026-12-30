@@ -58,7 +58,7 @@ describe("HUD content guard (no question content / no player data)", () => {
       // @ts-expect-error — Player-Daten sind auf HUD-Primitiven strukturell verboten
       <CountdownDisplay seconds={5} playerData={{ id: "p1", score: 900 }} />
     )
-    expect(renderToStaticMarkup(jsx)).toContain(">5<")
+    expect(renderToStaticMarkup(jsx)).toContain(">5 s<")
   })
 
   it("StatusBanner rejects question content structurally", () => {

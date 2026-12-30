@@ -287,7 +287,7 @@ async function expectGarden(page: Page) {
 /** Cards, chips and messages are HTML, large enough for the last row and never on top of each other. */
 async function expectGardenPanels(page: Page) {
   const { width, height } = page.viewportSize()!
-  const panels = await page.locator('[data-testid="plant-team-card"], [data-testid="flower-battle-top-row"] [data-testid^="hud-"], [data-testid="flower-battle-season-row"], [data-testid="flower-event-bubble-card"]')
+  const panels = await page.locator('[data-testid="plant-team-card"], [data-testid="flower-battle-top-row"] [data-testid^="hud-"]:not([data-testid="hud-countdown-display"]), [data-testid="flower-battle-top-row"] [role="timer"], [data-testid="time-bar-track"], [data-testid="flower-battle-season-row"], [data-testid="flower-event-bubble-card"]')
     .evaluateAll(elements => elements.map(element => {
       const texts = [...element.querySelectorAll("*"), element].filter(({ classList, childNodes }) =>
         !classList.contains("sr-only") && [...childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent!.trim()))
@@ -715,8 +715,7 @@ for (const size of [sizes[1], sizes[2], ratios[1]]) {
       const text = (label: string) => panels.find(panel => panel.label === label)?.text.replace(/\s/g, " ")
       expect(text("flower-event-bubble-card")).toBe(lang === "de" ? "Team Wolf: Saurer Regen" : "Équipe Loup : Pluie acide")
       expect(text("plant-team-card")).toContain(lang === "de" ? "Kein Wachstum diese Runde" : "Pas de croissance ce tour")
-      // The host has the question in its toolbar.
-      if (lang === "de") expect(text("hud-phase-indicator")).toBe(beamer ? "Frage5 von 12" : undefined)
+      if (lang === "de") expect(text("hud-phase-indicator")).toBe("Frage5 von 12")
       // The meadow stays green in winter, so only weather names the season.
       expect(Boolean(text("flower-battle-season-row"))).toBe("activeWeather" in state.season)
       // «Castor» is the beaver in French, its colour is the one of the id.

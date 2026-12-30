@@ -1,25 +1,36 @@
 {
   "form": {
     "title": "Proposer une question",
-    "subtitle": "Propose ta propre question de quiz – nous les vérifions et ajoutons les meilleures au quiz.",
     "namePlaceholder": "Ton nom",
-    "questionPlaceholder": "Ta question…",
-    "answerPlaceholder": "Réponse {{index}}",
-    "correctAnswerLabel": "Bonne réponse",
     "submitButton": "Envoyer la question",
     "submitting": "Envoi de la question…",
     "unconfirmed": "La confirmation n’est pas arrivée. Ton brouillon est toujours là.",
     "retryButton": "Réessayer",
-    "section": {
-      "name": "Ton nom",
-      "question": "Ta question",
-      "media": "Média (optionnel)",
-      "answers": "Réponses",
-      "settings": "Réglages"
-    }
-  },
-  "media": {
-    "enhanceHint": "L’IA affine ta description avant la génération."
+    "type": "Type de question",
+    "question": "Ta question",
+    "right": "Bonne réponse",
+    "wrong": "Mauvaises réponses",
+    "content": "Ton texte",
+    "scale": "Échelle",
+    "preview": "Aperçu",
+    "name": "Ton nom",
+    "statement": "Ta phrase",
+    "topic": "Sujet",
+    "boolean": "Est-ce vrai ?",
+    "build": "Construis la phrase",
+    "edit": "Modifier",
+    "oneWrong": "Écris une à trois mauvaises réponses.",
+    "several": "Écris deux à quatre bonnes réponses.",
+    "optional": "Les mauvaises réponses sont facultatives.",
+    "case": "Les majuscules et les minuscules sont acceptées.",
+    "paragraph": "Laisse une ligne vide entre les paragraphes.",
+    "picture": "Image de cet appareil",
+    "nameHint": "Ton nom apparaîtra dans le jeu.",
+    "started": "Tu as commencé une question",
+    "fresh": "Recommencer",
+    "notSaved": "Cet appareil ne peut pas enregistrer le brouillon.",
+    "offline": "Hors ligne. Ta question sera envoyée dès le retour de la connexion.",
+    "cancelOffline": "Retour à la question"
   },
   "category": {
     "label": "Catégorie (optionnel)",
@@ -32,16 +43,9 @@
     "technology": "Technologie",
     "other": "Autre"
   },
-  "cta": {
-    "afterGame": "Le quiz t’a plu ? Propose ta propre question"
-  },
   "success": {
-    "title": "Merci",
+    "title": "Merci, {{name}} !",
     "body": "Ta question a été envoyée et est en cours de vérification.",
     "again": "Proposer une autre question"
-  },
-  "errors": {
-    "rateLimited": "Tu as envoyé trop de questions. Attends un instant.",
-    "serverError": "Une erreur est survenue. Réessaie."
   }
 }

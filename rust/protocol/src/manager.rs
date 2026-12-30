@@ -515,11 +515,34 @@ pub struct GameSummary {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub enum SubmissionTargetKind {
+    Quiz,
+    Catalog,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SubmissionTarget {
+    pub kind: SubmissionTargetKind,
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Submission {
     pub id: String,
     pub submitted_by: String,
     pub submitted_at: String,
     pub status: SubmissionStatus,
+    #[serde(default)]
+    pub version: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decided_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<SubmissionTarget>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_deleted: Option<bool>,
     pub question: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub category: Option<SubmissionCategory>,
@@ -535,12 +558,43 @@ pub struct SubmissionMeta {
     pub submitted_by: String,
     pub submitted_at: String,
     pub status: SubmissionStatus,
+    #[serde(default)]
+    pub version: i32,
     pub question: String,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn e026_submission_protocol_preserves_decision_metadata() {
+        let mut legacy = serde_json::json!({
+            "id": "suggestion", "submittedBy": "Zoe", "submittedAt": "2026-12-30T05:45:00Z",
+            "status": "approved", "question": "Three?"
+        });
+        let meta: SubmissionMeta = serde_json::from_value(legacy.clone()).unwrap();
+        assert_eq!(serde_json::to_value(meta).unwrap()["version"], 0);
+        legacy["question"] = serde_json::json!({ "question": "Three?" });
+        let full: Submission = serde_json::from_value(legacy.clone()).unwrap();
+        legacy["version"] = serde_json::json!(0);
+        assert_eq!(serde_json::to_value(full).unwrap(), legacy);
+
+        legacy["version"] = serde_json::json!(2);
+        legacy["decidedAt"] = serde_json::json!("2026-12-30T06:00:00Z");
+        for target in [
+            serde_json::json!({ "kind": "quiz", "id": "q", "subject": "Maths" }),
+            serde_json::json!({ "kind": "catalog", "id": "c" }),
+        ] {
+            let mut wire = legacy.clone();
+            wire["target"] = target;
+            let full: Submission = serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(serde_json::to_value(full).unwrap(), wire);
+        }
+        legacy["targetDeleted"] = serde_json::json!(true);
+        let full: Submission = serde_json::from_value(legacy.clone()).unwrap();
+        assert_eq!(serde_json::to_value(full).unwrap(), legacy);
+    }
 
     #[test]
     fn test_manager_kick_player_roundtrip() {

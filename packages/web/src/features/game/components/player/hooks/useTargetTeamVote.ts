@@ -51,6 +51,8 @@ export interface UseTargetTeamVoteResult {
   chipsDisabled: boolean
   cooldownSec: number
   totalSec: number
+  endsAt?: number
+  paused: boolean
   statusMessage: string
   /** Visible error text, empty when there is none. */
   errorMessage: string
@@ -272,6 +274,8 @@ export function useTargetTeamVote({
     chipsDisabled,
     cooldownSec,
     totalSec: TARGET_VOTE_WINDOW_SEC,
+    endsAt: deadline.current === null ? undefined : Date.now() + deadline.current - monoNow(),
+    paused,
     statusMessage,
     errorMessage,
     selectTeam,

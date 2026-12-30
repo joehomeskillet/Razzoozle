@@ -1,369 +1,438 @@
-import { rowListClass } from "../../console/rowStyles"
 import { EVENTS } from "@razzoozle/common/constants"
-import type { SubmissionCategory } from "@razzoozle/common/constants"
-import type {
-  Submission,
-  SubmissionStatus,
-} from "@razzoozle/common/types/submission"
+import type { Submission, SubmissionDecisionAck, SubmissionStatus } from "@razzoozle/common/types/submission"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
+import Button from "@razzoozle/web/components/Button"
+import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import FilterGroup from "@razzoozle/web/components/manager/FilterGroup"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
-import { EmptyState } from "@razzoozle/web/features/manager/components/console"
-import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
+import { SelectionBar } from "@razzoozle/web/components/manager/SelectionBar"
+import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { EmptyState, type ListRowAction } from "@razzoozle/web/features/manager/components/console"
+import { rowDestructiveAction } from "@razzoozle/web/features/manager/components/console/rowStyles"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
+import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { mergeSubmissions } from "@razzoozle/web/features/manager/hooks/useManagerConfig"
-import { CheckCircle2, Inbox, XCircle } from "lucide-react"
+import clsx from "clsx"
+import { Check, Inbox, Trash2, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
-import { type AckRequest, useAckQueue } from "../useAckQueue"
-import { SubmissionCard } from "./SubmissionCard"
-import { SubmitLinkCard } from "./SubmitLinkCard"
+import { ApproveTarget, getApprovalTarget, getTargetName } from "./ApproveTarget"
+import { RejectMenu } from "./RejectMenu"
+import { SubmissionDetail } from "./SubmissionDetail"
+import { SubmissionEditDialog } from "./SubmissionEditDialog"
+import { reviewTitle, SubmissionList, type ReviewRow } from "./SubmissionList"
+import { SubmitLinkDialog } from "./SubmitLinkDialog"
+import { useSubmissionActions } from "./useSubmissionActions"
 
-interface ModerationResult {
-  id: string
-  status: SubmissionStatus
-  /** Set for an edit: the text the refreshed list must show. */
-  question?: string
-}
+const statuses = ["pending", "approved", "rejected"] as const
+const desktopQuery = "(min-width: 48rem)"
+const versionOf = (row: { version: number }) => row.version ?? 0
+type Receipt = { status: SubmissionStatus | "deleted"; version: number }
+type Confirmation = { remove: ReviewRow[] } | { reopen: ReviewRow; legacy?: boolean }
+type DecisionDialog = { kind: "approve" | "reject" | "custom"; rows: ReviewRow[] }
 
 const ConfigSubmissions = () => {
   const { socket, isConnected } = useSocket()
-  const { submissions, quizz: quizzList } = useConfig()
-  const [statusFilter, setStatusFilter] = useState<SubmissionStatus>("pending")
-  const activeFilter = useRef<HTMLButtonElement>(null)
-  const focusAfterReject = useRef(false)
-  const [approvingId, setApprovingId] = useState<string | null>(null)
-  const [approveToCatalog, setApproveToCatalog] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [editValue, setEditValue] = useState("")
-  const [previewId, setPreviewId] = useState<string | null>(null)
-  // WP-17 — moderator reject form: which card's reject panel is open + the
-  // optional reason note and optional category override captured before confirm.
-  const [rejectingId, setRejectingId] = useState<string | null>(null)
-  const [rejectReason, setRejectReason] = useState("")
-  const [rejectCategory, setRejectCategory] = useState<SubmissionCategory | "">(
-    "",
-  )
-  // Full submissions (with the complete question object) fetched over the
-  // existing socket contract; the config-context list is meta-only (text).
-  const [full, setFull] = useState<Submission[]>([])
+  const { submissions, quizz, submitToken } = useConfig()
   const { t } = useTranslation()
-  const { busy, enqueue } = useAckQueue(
-    EVENTS.MANAGER.SUBMISSION_ERROR,
-    (message) => toast.error(t(message)),
-  )
-
-  // Request the full submissions on mount and after a reconnect; refresh after any moderation action
-  // so a just-approved/rejected/edited question drops out of the preview cache.
+  const actions = useSubmissionActions()
+  const [filter, setFilter] = useState<SubmissionStatus>("pending")
+  const [activeId, setActiveId] = useState<string>()
+  const [mobileDetail, setMobileDetail] = useState(false)
+  const [desktop, setDesktop] = useState(() => globalThis.matchMedia?.(desktopQuery).matches ?? true)
+  const [full, setFull] = useState<Submission[]>([])
+  const [receipts, setReceipts] = useState<Record<string, Receipt>>({})
+  const [target, setTarget] = useState("")
+  const [createdQuiz, setCreatedQuiz] = useState<{ id: string; subject: string }>()
+  const [edit, setEdit] = useState<{ submission: Submission; opener: HTMLElement }>()
+  const [confirm, setConfirm] = useState<Confirmation>()
+  const [decisionDialog, setDecisionDialog] = useState<DecisionDialog>()
+  const [busy, setBusy] = useState(false)
+  const running = useRef(false)
+  const rejectRows = useRef<ReviewRow[]>([])
+  const activeFilter = useRef<HTMLButtonElement>(null)
+  const detailHeading = useRef<HTMLHeadingElement>(null)
+  const dialogOpener = useRef<HTMLElement | null>(null)
+  const focusAfterChange = useRef<"detail" | "filter" | { row: string } | null>(null)
   const requestFull = useCallback(() => {
     socket.emit(EVENTS.MANAGER.LIST_SUBMISSIONS)
   }, [socket])
 
   useEffect(() => {
-    if (isConnected) requestFull()
+    const media = globalThis.matchMedia?.(desktopQuery)
+    if (!media) return
+    const update = () => setDesktop(media.matches)
+    media.addEventListener("change", update)
+    return () => media.removeEventListener("change", update)
+  }, [])
+
+  useEffect(() => {
+    if (!isConnected) return
+    const refresh = () => { if (!running.current) requestFull() }
+    refresh()
+    window.addEventListener("focus", refresh)
+    return () => window.removeEventListener("focus", refresh)
   }, [isConnected, requestFull])
 
-  useEvent(
-    EVENTS.MANAGER.SUBMISSIONS_DATA,
-    useCallback((subs: Submission[]) => {
-      setFull((current) => mergeSubmissions(current, subs))
-    }, []),
-  )
+  useEvent(EVENTS.MANAGER.SUBMISSIONS_DATA, useCallback((incoming: Submission[]) => {
+    setFull((current) => mergeSubmissions(current, incoming))
+  }, []))
 
-  // Moderation has no reply of its own; the refreshed config shows the result.
-  // Panels stay open until the server confirms, so a failure loses no input.
-  const moderate = (
-    expected: ModerationResult,
-    send: () => void,
-    onSuccess: () => void,
-  ) => {
-    if (busy) return
-    const request: AckRequest = {
-      send,
-      replies: {
-        [EVENTS.MANAGER.CONFIG]: (config) =>
-          config.submissions.some(
-            (s) =>
-              s.id === expected.id &&
-              s.status === expected.status &&
-              (expected.question === undefined ||
-                s.question === expected.question),
-          ),
-      },
-    }
-    enqueue([request], ({ error }) => {
-      if (error) {
-        toast.error(t(error))
-        return
-      }
-      onSuccess()
-      requestFull()
-    })
+  // Decisions publish the short config to the writing socket. Fetch the complete
+  // record when a newer short record arrives, without resetting the open editor.
+  const fullById = new Map(full.map((record) => [record.id, record]))
+  const loadedVersion = (id: string) => {
+    const record = fullById.get(id)
+    return record ? versionOf(record) : -1
   }
+  const needsFull = submissions.some((entry) => versionOf(entry) > loadedVersion(entry.id))
+  useEvent(EVENTS.MANAGER.CONFIG, (config) => {
+    // A late config may describe a decision whose full reload was already requested.
+    if (!running.current && config.submissions?.some((entry) =>
+      versionOf(entry) > Math.max(loadedVersion(entry.id), receipts[entry.id]?.version ?? -1))) requestFull()
+  })
+  useEvent(EVENTS.MANAGER.SUBMISSION_ERROR, (message) => {
+    // LIST_SUBMISSIONS has no acknowledgement. Decision failures have their own ack and error keys.
+    if (message === "errors:generic.description") toast.error(t(message))
+  })
 
-  const fullById = (id: string) => full.find((s) => s.id === id)?.question
-  // WP-17 — the meta list (config-context) omits category/rejectionReason; read
-  // them from the full SUBMISSIONS_DATA record for the rejected-card display.
-  const recordById = (id: string) => full.find((s) => s.id === id)
-
-  const pending = submissions.filter((s) => s.status === "pending")
-  const approved = submissions.filter((s) => s.status === "approved")
-  const rejected = submissions.filter((s) => s.status === "rejected")
-
-  // Filter chips. Nav-badge stays = pending count (computed elsewhere); these
-  // counts are purely the per-section totals shown next to each chip.
-  const statusFilters: { key: SubmissionStatus; label: string; count: number }[] =
-    [
-      {
-        key: "pending",
-        label: t("manager:submissions.statusFilter.pending"),
-        count: pending.length,
-      },
-      {
-        key: "approved",
-        label: t("manager:submissions.statusFilter.approved"),
-        count: approved.length,
-      },
-      {
-        key: "rejected",
-        label: t("manager:submissions.statusFilter.rejected"),
-        count: rejected.length,
-      },
-    ]
-
-  const visible = submissions.filter((s) => s.status === statusFilter)
-  // A draft whose card is gone (moderated elsewhere) must not keep blocking
-  // the other cards' Edit buttons.
-  const openDraftId = pending.some((s) => s.id === editingId) ? editingId : null
-  // Same filter as the play list: an archived quiz never shows up there.
-  const approvalTargets = quizzList.filter((quizz) => !quizz.archived)
-
-  // Approve and reject leave a draft alone: only its own card could lose it,
-  // and that card offers neither while the draft is open.
-  const handleOpenApprove = (id: string) => () => {
-    setApproveToCatalog(false)
-    setApprovingId((current) => (current === id ? null : id))
-  }
-
-  const approve = (id: string, target: { quizzId: string } | { toCatalog: true }) =>
-    moderate(
-      { id, status: "approved" },
-      () => socket.emit(EVENTS.MANAGER.APPROVE_SUBMISSION, { id, ...target }),
-      () => {
-        setApprovingId(null)
-        setApproveToCatalog(false)
-        setPreviewId(null)
-        toast.success(t("manager:submissions.approved"))
-      },
-    )
-
-  const handleApprove = (id: string, quizzId: string) => () =>
-    approve(id, { quizzId })
-
-  const handleApproveToCatalog = (id: string) => () =>
-    approve(id, { toCatalog: true })
-
-  const handleOpenEdit = (id: string, question: string) => () => {
-    setApprovingId(null)
-    setApproveToCatalog(false)
-    if (rejectingId === id) handleCancelReject()
-    setEditingId(id)
-    setEditValue(question)
-  }
-
-  const handleSaveEdit = (id: string) => () => {
-    const trimmed = editValue.trim()
-
-    if (!trimmed) {
-      return
-    }
-
-    // The server validates the FULL questionValidator object, not a bare
-    // string. The inline editor only changes the question TEXT, so merge the
-    // edited text back into the complete question object (from SUBMISSIONS_DATA)
-    // and emit that — otherwise inline edits fail server-side validation.
-    const fullQuestion = fullById(id)
-
-    if (!fullQuestion) {
-      toast.error(t("errors:submission.notFound"))
-      return
-    }
-
-    moderate(
-      { id, status: "pending", question: trimmed },
-      () =>
-        socket.emit(EVENTS.MANAGER.EDIT_SUBMISSION, {
-          id,
-          question: { ...fullQuestion, question: trimmed },
-        }),
-      () => {
-        setEditingId(null)
-        toast.success(t("manager:submissions.edited"))
-      },
-    )
-  }
-
-  const handleCancelEdit = () => {
-    setEditingId(null)
-  }
-
-  const handleOpenReject = (id: string) => () => {
-    setApprovingId(null)
-    setApproveToCatalog(false)
-    setRejectReason("")
-    setRejectCategory("")
-    setRejectingId((current) => (current === id ? null : id))
-  }
-
-  const handleCancelReject = () => {
-    setRejectingId(null)
-    setRejectReason("")
-    setRejectCategory("")
+  const rows: ReviewRow[] = submissions.flatMap((meta) => {
+    const record = fullById.get(meta.id)
+    const newest = record && versionOf(record) >= versionOf(meta)
+      ? {
+        id: record.id, submittedBy: record.submittedBy, submittedAt: record.submittedAt,
+        status: record.status, version: record.version, question: record.question.question,
+      } : meta
+    const receipt = receipts[meta.id]
+    const current = receipt && receipt.version >= versionOf(newest) ? receipt : undefined
+    const status = current?.status ?? newest.status
+    if (status === "deleted") return []
+    return [{
+      entry: { ...newest, status, version: current?.version ?? versionOf(newest) },
+      record: record?.status === status && (!current || versionOf(record) >= current.version) ? record : undefined,
+      undo: !!current && status !== "pending",
+    }]
+  })
+  const visible = filter === "pending"
+    ? rows.filter(({ entry, undo }) => entry.status === filter || undo)
+    : rows.filter(({ entry }) => entry.status === filter).map((row) => ({ ...row, undo: false }))
+  const regular = visible.filter(({ entry }) => entry.status === filter)
+  const active = regular.find(({ entry }) => entry.id === activeId) ?? regular[0]
+  if (active && active.entry.id !== activeId) setActiveId(active.entry.id)
+  const ids = regular.map(({ entry }) => entry.id)
+  const selection = useEntitySelection(ids, ids)
+  const selected = regular.filter(({ entry }) => selection.selected.has(entry.id))
+  const destination = getApprovalTarget(target, quizz)
+    ?? (target === createdQuiz?.id && !quizz.some(({ id }) => id === target) ? { quizzId: target } : undefined)
+  const locked = busy || actions.busy || !isConnected
+  const pending = filter === "pending"
+  const forDecision = selected.length ? selected : active ? [active] : []
+  const ready = forDecision.length > 0 && forDecision.every(({ record }) => !!record)
+  /** The title goes with the ID of a quiz just created, until the config lists it. */
+  const chooseTarget = (value: string, createdTitle?: string) => {
+    setTarget(value)
+    setCreatedQuiz((created) => createdTitle ? { id: value, subject: createdTitle } : created?.id === value ? created : undefined)
   }
 
   useEffect(() => {
-    if (!focusAfterReject.current) return
-    focusAfterReject.current = false
-    if (!document.activeElement || document.activeElement === document.body) {
-      activeFilter.current?.focus()
+    const next = focusAfterChange.current
+    if (!next) return
+    focusAfterChange.current = null
+    if (next === "detail") detailHeading.current?.focus()
+    else if (next === "filter") activeFilter.current?.focus()
+    else (document.getElementById("submission-open-" + next.row) ?? activeFilter.current)?.focus()
+  })
+
+  const reportFailure = (row: ReviewRow, error: string) =>
+    toast.error(t("manager:submissions.decisionFailed", { question: reviewTitle(row), error: t(error) }))
+
+  const recordDecision = (id: string, status: Receipt["status"], version: number) => {
+    setReceipts((current) => ({ ...current, [id]: { status, version } }))
+  }
+
+  const advance = (done: string[]) => {
+    selection.deselect(done)
+    if (!active || !done.includes(active.entry.id)) return
+    const index = regular.indexOf(active)
+    const next = [...regular.slice(index + 1), ...regular.slice(0, index)]
+      .find(({ entry }) => !done.includes(entry.id))
+    setActiveId(next?.entry.id)
+    if (!next) {
+      setMobileDetail(false)
+      focusAfterChange.current = "filter"
+    } else if (mobileDetail && !desktop) {
+      focusAfterChange.current = "detail"
     }
-  }, [rejectingId, submissions])
+  }
 
-  const handleReject = (id: string) => () => {
-    const trimmed = rejectReason.trim()
-    // WP-17 — only attach optional fields when set so an empty form never
-    // overwrites a previously-recorded reason/category with a blank value.
-    moderate(
-      { id, status: "rejected" },
-      () =>
-        socket.emit(EVENTS.MANAGER.REJECT_SUBMISSION, {
-          id,
-          ...(trimmed ? { reason: trimmed } : {}),
-          ...(rejectCategory ? { category: rejectCategory } : {}),
-        }),
-      () => {
-        focusAfterReject.current = true
-        handleCancelReject()
-        setPreviewId(null)
-        toast.success(t("manager:submissions.rejected"))
+  const run = async (
+    entries: ReviewRow[],
+    status: Receipt["status"],
+    send: (_row: ReviewRow) => Promise<SubmissionDecisionAck>,
+  ) => {
+    if (running.current || locked) return
+    running.current = true
+    setBusy(true)
+    const done: string[] = []
+    const failed: ReviewRow[] = []
+    try {
+      for (const row of entries) {
+        const result = await send(row)
+        if ("error" in result) {
+          reportFailure(row, result.error)
+          failed.push(row)
+          continue
+        }
+        recordDecision(row.entry.id, status, result.version)
+        done.push(row.entry.id)
+      }
+      if (done.length) {
+        advance(done)
+        toast.success(t("manager:submissions." + {
+          approved: "approved", rejected: "rejected", deleted: "deleted", pending: "reopened",
+        }[status], { count: done.length }))
+      }
+      return failed
+    } finally {
+      requestFull()
+      running.current = false
+      setBusy(false)
+    }
+  }
+
+  const approve = (entries: ReviewRow[]) => {
+    if (!destination) return
+    let nextTarget = destination
+    setDecisionDialog(undefined)
+    void run(entries, "approved", async ({ entry, record }) => {
+      if (!record) return { error: "errors:submission.notFound" }
+      const result = await actions.approve({ id: entry.id, version: versionOf(record), ...nextTarget })
+      if ("ok" in result && result.quizId && "newQuizTitle" in nextTarget) {
+        chooseTarget(result.quizId, nextTarget.newQuizTitle)
+        nextTarget = { quizzId: result.quizId }
+      }
+      return result
+    })
+  }
+
+  const reject = (entries: ReviewRow[], reason?: string, dialog?: DecisionDialog) => {
+    void run(entries, "rejected", ({ entry, record }) => record
+      ? actions.reject({ id: entry.id, version: versionOf(record), ...(reason && { reason }) })
+      : Promise.resolve({ error: "errors:submission.notFound" })).then((failed) => {
+        if (!dialog || !failed) return
+        setDecisionDialog((current) => current === dialog
+          ? failed.length ? { ...dialog, rows: failed } : undefined
+          : current)
+      })
+  }
+
+  const reopen = (row: ReviewRow, opener: HTMLElement | null, keepInTarget = false) => {
+    if (running.current || locked) return
+    running.current = true
+    setBusy(true)
+    void actions.reopen({ id: row.entry.id, version: row.entry.version, ...(keepInTarget && { keepInTarget }) })
+      .then((result) => {
+        if ("ok" in result) {
+          recordDecision(row.entry.id, "pending", result.version)
+          advance([row.entry.id])
+          toast.success(t("manager:submissions.reopened", { count: 1 }))
+          if (filter === "pending" && (!document.activeElement || !opener?.isConnected || document.activeElement === opener)) {
+            focusAfterChange.current = { row: row.entry.id }
+          }
+        } else if (result.error === "errors:submission.targetChanged" && !keepInTarget) {
+          dialogOpener.current = opener
+          setConfirm({ reopen: row })
+        } else {
+          reportFailure(row, result.error)
+        }
+      }).finally(() => {
+        requestFull()
+        running.current = false
+        setBusy(false)
+      })
+  }
+
+  const askDelete = (remove: ReviewRow[], opener: EventTarget | null = null) => {
+    dialogOpener.current = opener instanceof HTMLElement ? opener : null
+    setConfirm({ remove })
+  }
+
+  const askReopen = (row: ReviewRow, opener: HTMLElement) => {
+    if (row.record && row.entry.status === "approved" && !row.record.target && !row.record.targetDeleted) {
+      dialogOpener.current = opener
+      setConfirm({ reopen: row, legacy: true })
+    } else reopen(row, opener)
+  }
+
+  const restoreDialogFocus = (event: Event) => {
+    event.preventDefault()
+    const opener = dialogOpener.current
+    if (opener?.isConnected && opener.getClientRects().length) opener.focus()
+    else activeFilter.current?.focus()
+  }
+
+  const targetName = getTargetName(target, quizz, t("manager:submissions.editor.catalog"))
+    ?? (target === createdQuiz?.id ? createdQuiz.subject : undefined)
+  const approveLabel = (count: number) => count
+    ? t("manager:submissions.approveCount", { count }) : t("manager:submissions.editor.approve")
+  const pendingActions = (count: number) => (
+    <div className="grid w-full grid-cols-2 gap-2 md:flex md:flex-wrap">
+      {/* If the target rows disappear on pointer-down, their button cannot confirm new rows on pointer-up. */}
+      {destination && <Button key={JSON.stringify(forDecision.map(({ entry }) => entry.id))} type="button" data-testid="submission-approve"
+        className="min-w-0 max-md:px-2 md:max-w-56 md:flex-1 md:basis-32" aria-label={[approveLabel(count), targetName].filter(Boolean).join(" ")}
+        disabled={locked || !ready} onClick={() => approve(forDecision)}>
+        <span className="min-w-0 leading-tight">
+          <span className="block">{approveLabel(count)}</span>
+          {targetName && <span className="block truncate text-xs">{targetName}</span>}
+        </span>
+      </Button>}
+      <fieldset className="contents" disabled={locked}>
+        <ApproveTarget value={target} onChange={chooseTarget} variant={destination ? "secondary" : "primary"} />
+      </fieldset>
+      {!count && (
+        <Button type="button" data-testid="submission-edit" variant="secondary" disabled={locked || !active?.record}
+          onClick={(event) => {
+            if (active?.record) setEdit({ submission: active.record, opener: event.currentTarget })
+          }}>{t("manager:submissions.edit")}</Button>
+      )}
+      <RejectMenu label={count ? t("manager:submissions.rejectCount", { count }) : t("manager:submissions.rejectMenu")}
+        disabled={locked || !ready} onOpen={(opener) => {
+          rejectRows.current = forDecision
+          dialogOpener.current = opener
+        }} onReject={(reason) => reject(rejectRows.current, reason)}
+        onOther={() => setDecisionDialog({ kind: "custom", rows: rejectRows.current })} />
+    </div>
+  )
+
+  const bulkActions: ListRowAction[] = pending ? (desktop ? [] : [
+    {
+      key: "approve", icon: Check, label: t("manager:submissions.editor.approve"), disabled: locked || !ready,
+      onClick: (event) => {
+        dialogOpener.current = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null
+        setDecisionDialog({ kind: "approve", rows: selected })
       },
-    )
+    },
+    {
+      key: "reject", icon: X, label: t("manager:submissions.reject"), disabled: locked || !ready,
+      onClick: (event) => {
+        dialogOpener.current = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null
+        setDecisionDialog({ kind: "reject", rows: selected })
+      },
+    },
+  ]) : [{
+    key: "delete", icon: Trash2, label: t("common:delete"), disabled: locked,
+    className: "text-ink-muted " + rowDestructiveAction,
+    onClick: (event) => askDelete(selected, event?.currentTarget),
+  }]
+
+  const deletion = confirm && "remove" in confirm ? confirm.remove : undefined
+  const replacement = confirm && "reopen" in confirm ? confirm.reopen : undefined
+  const legacy = confirm && "reopen" in confirm && confirm.legacy
+  const approval = decisionDialog?.kind === "approve" ? decisionDialog : undefined
+  const rejection = decisionDialog?.kind === "reject" || decisionDialog?.kind === "custom" ? decisionDialog : undefined
+  const describeRows = (entries: ReviewRow[]) => entries.slice(0, 5).map(reviewTitle)
+    .concat(entries.length > 5 ? t("manager:bulk.andNMore", { count: entries.length - 5 }) : [])
+  const isMobileDetail = mobileDetail && !!active
+  const switchFilter = (status: SubmissionStatus) => {
+    setFilter(status)
+    setActiveId(undefined)
+    setMobileDetail(false)
+    selection.clear()
   }
-
-  const handleTogglePreview = (id: string) => () => {
-    setPreviewId((current) => (current === id ? null : id))
+  const selectRow = (id: string) => {
+    setActiveId(id)
+    if (!desktop) {
+      setMobileDetail(true)
+      focusAfterChange.current = "detail"
+    }
   }
-
-  // Nothing has ever been submitted — keep the original full-screen empty state.
-  if (submissions.length === 0) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <PageHeader title={t("manager:tabs.submissions")} />
-        <div className="flex min-h-0 flex-1 flex-col justify-center gap-4">
-          <EmptyState
-            icon={Inbox}
-            headline={t("manager:submissions.emptyHeadline")}
-          />
-
-          <SubmitLinkCard />
-        </div>
-      </div>
-    )
+  const back = () => {
+    setMobileDetail(false)
+    focusAfterChange.current = active ? { row: active.entry.id } : "filter"
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="mb-4">
-        <PageHeader title={t("manager:tabs.submissions")} />
-      </div>
-
-      {/* Status filter chips — switch the visible section between
-          Offen / Angenommen / Abgelehnt. */}
-      <div className="mb-3">
-        <FilterGroup label={t("manager:submissions.statusFilter.label")}>
-          {statusFilters.map((entry) => (
-            <FilterPill
-              key={entry.key}
-              ref={statusFilter === entry.key ? activeFilter : undefined}
-              active={statusFilter === entry.key}
-              count={entry.count}
-              onClick={() => {
-                setStatusFilter(entry.key)
-                setApprovingId(null)
-                setEditingId(null)
-                setPreviewId(null)
-                setRejectingId(null)
-              }}
-            >
-              {entry.label}
-            </FilterPill>
-          ))}
-        </FilterGroup>
-      </div>
-
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4" data-testid="submissions-review">
+      <PageHeader id="submissions-title" title={t("manager:tabs.submissions")}
+        action={<SubmitLinkDialog token={submitToken} />} />
+      <FilterGroup label={t("manager:submissions.statusFilter.label")}>
+        {statuses.map((status) => (
+          <FilterPill key={status} ref={status === filter ? activeFilter : undefined} active={status === filter}
+            count={rows.filter(({ entry }) => entry.status === status).length}
+            onClick={() => { if (!locked && status !== filter) switchFilter(status) }}>
+            {t("manager:submissions.statusFilter." + status)}
+          </FilterPill>
+        ))}
+      </FilterGroup>
       {visible.length === 0 ? (
-        <div className="flex min-h-0 flex-1 flex-col justify-center gap-4">
-          <EmptyState
-            icon={
-              statusFilter === "approved"
-                ? CheckCircle2
-                : statusFilter === "rejected"
-                  ? XCircle
-                  : Inbox
-            }
-            headline={t("manager:submissions.statusEmpty.headline")}
-            hint={t("manager:submissions.statusEmpty.hint")}
-          />
-
-          {statusFilter === "pending" && <SubmitLinkCard />}
-        </div>
+        <EmptyState icon={Inbox} headline={t(rows.length ? "manager:submissions.statusEmpty.headline" : "manager:submissions.emptyHeadline")} />
       ) : (
-        <div
-          className={`min-h-0 flex-1 ${rowListClass}`}
-          ref={listMotion("submissions", visible.length)}
-        >
-          {visible.map((s) => (
-            <SubmissionCard
-              key={s.id}
-              s={s}
-              busy={busy}
-              previewId={previewId}
-              editingId={openDraftId}
-              editValue={editValue}
-              setEditValue={setEditValue}
-              approvingId={approvingId}
-              approveToCatalog={approveToCatalog}
-              setApproveToCatalog={setApproveToCatalog}
-              rejectingId={rejectingId}
-              rejectReason={rejectReason}
-              setRejectReason={setRejectReason}
-              rejectCategory={rejectCategory}
-              setRejectCategory={setRejectCategory}
-              quizzList={approvalTargets}
-              fullById={fullById}
-              recordById={recordById}
-              handleOpenApprove={handleOpenApprove}
-              handleApprove={handleApprove}
-              handleApproveToCatalog={handleApproveToCatalog}
-              handleOpenEdit={handleOpenEdit}
-              handleSaveEdit={handleSaveEdit}
-              handleCancelEdit={handleCancelEdit}
-              handleOpenReject={handleOpenReject}
-              handleCancelReject={handleCancelReject}
-              handleReject={handleReject}
-              handleTogglePreview={handleTogglePreview}
-            />
-          ))}
-
-          {statusFilter === "pending" && <SubmitLinkCard />}
+        <div className="relative min-h-0 min-w-0 flex-1">
+          <div className="md:absolute md:inset-0 md:grid md:grid-cols-2 md:gap-4 lg:gap-6">
+            <div className={clsx("console-scroll min-w-0 md:overflow-y-auto", isMobileDetail && "max-md:hidden")}
+              data-testid="submission-list">
+              <SelectionBar id="submissions-select-all" label={t("manager:tabs.submissions")} emptyFocusId="submissions-title"
+                selectedCount={selected.length} totalCount={regular.length} allSelected={selection.allSelected}
+                someSelected={selection.someSelected}
+                onToggleAll={() => { if (!locked) selection.toggleAll() }}
+                onClear={() => { if (!locked) selection.clear() }} actions={bulkActions} />
+              <SubmissionList rows={visible} activeId={active?.entry.id} checked={selection.selected} busy={locked}
+                onSelect={selectRow} onToggle={selection.toggle} onUndo={reopen}
+                onDelete={(row, opener) => askDelete([row], opener)} />
+            </div>
+            <div className={clsx("console-scroll min-w-0 md:overflow-y-auto", !isMobileDetail && "max-md:hidden")}>
+              {(active || selected.length > 0) && (
+                <SubmissionDetail row={active} count={pending && desktop ? selected.length : 0} heading={detailHeading} onBack={back}
+                  actions={pending ? (desktop || !selected.length) && pendingActions(selected.length) : active && !selected.length && (
+                    <Button variant="secondary" type="button" disabled={locked || needsFull && !active.record}
+                      onClick={(event) => askReopen(active, event.currentTarget)}>{t("manager:submissions.reopen")}</Button>
+                  )} />
+              )}
+            </div>
+          </div>
         </div>
       )}
+      {edit && (
+        <SubmissionEditDialog {...edit} target={target} onTarget={chooseTarget} onClose={() => setEdit(undefined)}
+          onApproved={(version) => {
+            recordDecision(edit.submission.id, "approved", version)
+            advance([edit.submission.id])
+            toast.success(t("manager:submissions.approved", { count: 1 }))
+            requestFull()
+          }} />
+      )}
+      <DialogPanel open={!!approval} onOpenChange={(open) => { if (!open) setDecisionDialog(undefined) }}
+        titleId="submissions-bulk-title" size="s"
+        title={t("manager:submissions.approveCount", { count: approval?.rows.length ?? 0 })}
+        onCloseAutoFocus={restoreDialogFocus}
+        footer={<>
+            <Button type="button" variant="secondary" onClick={() => setDecisionDialog(undefined)}>{t("common:cancel")}</Button>
+            <Button type="button" disabled={locked || !destination || !approval} onClick={() => approval && approve(approval.rows)}>
+              {t("manager:submissions.approveCount", { count: approval?.rows.length ?? 0 })}
+            </Button>
+        </>}>
+        <ApproveTarget inline value={target} onChange={chooseTarget} />
+      </DialogPanel>
+      {rejection && (
+        <RejectMenu custom={rejection.kind === "custom"} subtitle={describeRows(rejection.rows).join(" · ")}
+          disabled={locked} onReject={(reason) => reject(rejection.rows, reason, rejection)}
+          onDismiss={restoreDialogFocus} onClose={() => setDecisionDialog(undefined)} />
+      )}
+      <AlertDialog open={!!confirm} onOpenChange={(open) => { if (!open) setConfirm(undefined) }}
+        onCloseAutoFocus={restoreDialogFocus}
+        title={replacement ? t(legacy ? "manager:submissions.reopenOnly" : "manager:submissions.reopenChanged")
+          : t("manager:submissions.deleteTitle", { count: deletion?.length ?? 1 })}
+        description={replacement ? t(legacy ? "manager:submissions.reopenLegacy" : "manager:submissions.reopenOnly")
+          : deletion && describeRows(deletion).join("\n")}
+        confirmLabel={replacement ? t("manager:submissions.reopen") : t("common:delete")}
+        confirmVariant={replacement ? "primary" : "danger"} confirmDisabled={locked}
+        onConfirm={() => {
+          if (replacement) reopen(replacement, dialogOpener.current, true)
+          if (deletion) void run(deletion, "deleted", ({ entry }) => actions.remove({ id: entry.id, version: entry.version }))
+        }} />
     </div>
   )
 }

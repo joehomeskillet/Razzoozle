@@ -4,9 +4,9 @@ import Markdown from "@razzoozle/web/components/Markdown"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
-import { useEffect, useState, type JSX } from "react"
+import { useEffect, type JSX } from "react"
 import { useTranslation } from "react-i18next"
-import { AnswerRing } from "../AnswerRing"
+import { useTimeBarClock } from "../../components/display/TimeBar"
 import { Board } from "../Board"
 import { FitText } from "../FitText"
 import { PhoneHead } from "../PhoneHead"
@@ -27,21 +27,13 @@ export function PhoneRead({ data }: { data: ReadData }): JSX.Element {
   const { t } = useTranslation()
   const question = isQuestion(data) ? data : null
   const cooldown = question?.cooldown
-  const [seconds, setSeconds] = useState(cooldown ?? 0)
   const progress = useQuestionStore((s) => s.questionStates)
   const current = progress?.current
   const total = progress?.total
   const numbered = current !== undefined && total !== undefined
   // Sound and video wait for the answers, as in Question.
   const picture = question?.media?.type === MEDIA_TYPES.IMAGE ? question.media : undefined
-  const clock = { seconds, total: cooldown ?? 0, endsAt: undefined }
-
-  useEffect(() => {
-    if (cooldown === undefined) return
-    setSeconds(cooldown)
-    const id = setInterval(() => setSeconds((left) => (left > 0 ? left - 1 : 0)), 1000)
-    return () => clearInterval(id)
-  }, [cooldown])
+  const clock = useTimeBarClock(cooldown ?? 0)
 
   const reading = question !== null
   const show = useSfx(useSoundUrl("show"), 0.5)
@@ -61,22 +53,19 @@ export function PhoneRead({ data }: { data: ReadData }): JSX.Element {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PhoneHead current={numbered ? current : undefined} total={numbered ? total : undefined} />
+      <PhoneHead current={numbered ? current : undefined} total={numbered ? total : undefined} clock={clock} />
       {question && picture ? (
         // The same place as beside the answers, so nothing jumps when they come.
-        <PhoneQuestionBoard question={{ question: question.question, media: picture }} clock={clock}>
+        <PhoneQuestionBoard question={{ question: question.question, media: picture }} clock={null}>
           <AnswerBoard below={below} />
         </PhoneQuestionBoard>
       ) : <Board
         tone="scene"
         landscape={false}
         above={question ? (
-          <>
-            <h1 data-testid="question-text" className="phone-question mb-auto min-w-0">
-              <Markdown>{question.question}</Markdown>
-            </h1>
-            <AnswerRing clock={clock} />
-          </>
+          <h1 data-testid="question-text" className="phone-question mb-auto min-w-0">
+            <Markdown>{question.question}</Markdown>
+          </h1>
         ) : (
           <FitText as="h1" text={t("game:phone.read.look")} max={104} min={32} className="font-extrabold leading-none" />
         )}

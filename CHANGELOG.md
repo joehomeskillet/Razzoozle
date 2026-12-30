@@ -10,9 +10,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [Release 10.3.1] — 2026-12-31
+
+### Added
+
+- **Phones:** Answer fields are plain at first sight. What you can tap is coloured, the place that is still empty carries a question mark, and one sentence says what to do.
+- **Phones:** The button that waits names what is missing, for example "3 rows to go".
+- **Proposals:** A question can be proposed step by step on a phone, for eleven question types, with a preview before sending.
+- **Proposals:** Teachers can edit a proposal in the question editor before taking it over.
+
+### Changed
+
+- The remaining time is one bar that fills from left to right, on phones, on the projector and for the teacher. The timer rings are gone.
+- The last five seconds stand out only when a question lasts longer than five seconds.
+- Proposal review shows the list and the full question side by side. Teachers can keep one destination, approve or reject several proposals, and undo a decision. The submission link and QR code are in the page header.
+- The [design manifesto](docs/design/MANIFEST.md) describes what Razzoozle looks like and why.
+
+### Fixed
+
+- The vote on how sure a team is follows time added or removed by the teacher.
+- A short "0 s" no longer appears when the reading time starts.
+- A proposal that was sent twice, for example after a lost connection, is stored once.
+
+### Removed
+
+- The former phone views, about 17,000 lines that nothing used any more.
+
 ### Migration
 
-- No new migrations since 10.3.
+- Migration 032 keeps deleted proposals from coming back, and stores the time and the destination of a decision. Back up the database and finish running games first, as described in [migrations](docs/operations/migrations.md).
 
 ## [Release 10.3] — 2026-12-30
 

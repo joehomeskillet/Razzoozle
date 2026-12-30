@@ -34,7 +34,6 @@
     "submitNetworkMessage": "Il tuo invio non è arrivato. Controlla la connessione e riprova.",
     "submitRetry": "Invia di nuovo",
     "checkAnswerNetwork": "Non è stato possibile controllare la risposta.",
-    "checkAnswerRetry": "Riprova",
     "submitDiscard": "Scarta l’invio",
     "submitDiscardConfirmTitle": "Scartare questo invio?",
     "submitDiscardConfirmMessage": "L’invio salvato su questo dispositivo andrà perso.",
@@ -217,6 +216,9 @@
     "deleteFailed": "Impossibile eliminare il modello di design"
   },
   "submission": {
+    "changed": "Questa proposta è stata modificata nel frattempo.",
+    "targetChanged": "La domanda nella destinazione è stata modificata, eliminata o non può essere rimossa.",
+    "notDecided": "Questa proposta è ancora in attesa.",
     "unknownLink": "Questo link non è valido. Chiedi il link giusto al tuo insegnante.",
     "rateLimited": "Hai inviato troppe domande. Aspetta un attimo.",
     "notFound": "Proposta non trovata.",

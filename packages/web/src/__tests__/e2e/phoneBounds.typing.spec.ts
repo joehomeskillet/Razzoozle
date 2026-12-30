@@ -155,12 +155,16 @@ for (const [width, height, visible] of viewports) {
       const bandBox = (await band.boundingBox())!
       const fieldBox = (await field.boundingBox())!
       const barBox = (await bar.boundingBox())!
-      for (const [name, content] of [["question", question], ["image", image], ["timer", page.getByRole("timer")]] as const) {
+      for (const [name, content] of [["question", question], ["image", image]] as const) {
         const rect = (await content.boundingBox())!
         expect(rect.y, `${name} below team band at viewport height ${bottom}`).toBeGreaterThanOrEqual(bandBox.y + bandBox.height - 1)
         expect(rect.y + rect.height, `${name} above field at viewport height ${bottom}`).toBeLessThanOrEqual(fieldBox.y + 1)
         await expect(content).toBeInViewport({ ratio: 1 })
       }
+      const track = page.getByTestId("time-bar-track")
+      await expect(track).toBeInViewport({ ratio: 1 })
+      const timeBar = (await track.boundingBox())!
+      expect(timeBar.y + timeBar.height).toBeLessThanOrEqual(bandBox.y + 1)
       expect(fieldBox.height).toBeGreaterThanOrEqual(44)
       expect(fieldBox.y + fieldBox.height).toBeLessThanOrEqual(barBox.y + 1)
       await expect(submit).toBeInViewport({ ratio: 1 })
@@ -221,7 +225,7 @@ test("locked_typing_fields_use_opaque_muted_tokens", async ({ page }) => {
     await expect(field).toBeDisabled()
     await expect(field).toHaveCSS("opacity", "1", { timeout: 3000 })
     expect(await field.evaluate(element => {
-      const label = element.closest("label")!
+      const label = element.closest("[data-field]")!
       const probe = document.createElement("span")
       probe.style.backgroundColor = "var(--surface-3)"
       probe.style.color = "var(--ink-muted)"
@@ -242,6 +246,7 @@ test("slider_arrow_right_marks_the_draft_as_touched", async ({ page }) => {
   const slider = page.getByTestId("slider-input")
   const submit = page.getByTestId("slider-submit")
   await expect(page.getByText("Schieb den Regler")).toBeVisible()
+  await expect(page.locator("[data-place=empty]")).toBeVisible()
   await expect(page.getByText("Noch nichts gewählt")).toBeVisible()
   await expect(submit).toBeDisabled()
   await slider.press("ArrowRight")
@@ -254,27 +259,94 @@ test("slider_arrow_right_marks_the_draft_as_touched", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-answer", '{"answerKey":4600}')
 })
 
-test("typing_focus_uses_sun_and_ink_tokens", async ({ page }) => {
+test("typing_focus_uses_the_focus_colour_of_the_board", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, "de")
   await show(page, "text")
-  await page.addStyleTag({ content: ":root { --color-accent: var(--ink); }" })
   await page.getByRole("textbox").focus()
-  const label = page.locator("label").filter({ has: page.getByRole("textbox") })
-  await expect(label).toHaveCSS("outline-width", "3px")
-  await expect(label).toHaveCSS("border-top-width", "2px")
-  await expect(label).toHaveCSS("border-bottom-width", "2px")
-  expect(await label.evaluate(element => {
+  const field = page.locator("[data-field]")
+  await expect(field).toHaveCSS("outline-width", "3px")
+  await expect(field).toHaveCSS("outline-offset", "2px")
+  for (const side of ["top", "right", "bottom", "left"]) await expect(field).toHaveCSS(`border-${side}-width`, "3px")
+  expect(await field.evaluate(element => {
     const probe = document.createElement("span")
-    probe.style.color = "var(--sonne)"
+    probe.style.color = "var(--field-fg)"
     element.append(probe)
     const css = getComputedStyle(element)
-    const matches = css.outlineColor === getComputedStyle(probe).color &&
-      css.borderTopColor === css.color && css.borderBottomColor === css.color
+    const matches = css.outlineColor === getComputedStyle(probe).color && css.borderTopColor === css.color
     probe.remove()
     return matches
   })).toBe(true)
 })
+
+/** How far the focus outline reaches beyond the frame. */
+const outlineOf = (page: Page) => page.locator("[data-field]").evaluate(element => {
+  const css = getComputedStyle(element)
+  return parseFloat(css.outlineWidth) + parseFloat(css.outlineOffset)
+})
+
+for (const [width, height, visible] of viewports) {
+  test(`field_keeps_its_frame_label_and_sign_inside_the_board ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    for (const lang of ["de", "fr"] as const) {
+      await open(page, lang)
+      for (const name of ["textEmpty", "numberEmpty", "numberSign", "cloudEmpty", "ideaEmpty"]) {
+        await show(page, name)
+        const input = page.getByRole("textbox", { name: lang === "de" ? "Deine Antwort" : "Ta réponse" })
+        const submit = page.locator("[data-phone-bar] button")
+        await expect(submit).toBeDisabled()
+        // The reason stands beside the button.
+        const reason = (await page.locator("[data-phone-bar] > span").boundingBox())!
+        const button = (await submit.boundingBox())!
+        expect(reason.x + reason.width, `${lang} ${name}`).toBeLessThanOrEqual(button.x)
+        expect(Math.abs(reason.y + reason.height / 2 - button.y - button.height / 2)).toBeLessThan(2)
+
+        for (const bottom of [height, visible]) {
+          if (bottom === visible) await input.evaluate(element => element.focus({ preventScroll: true }))
+          await keyboard(page, bottom)
+          await expect.poll(() => page.locator("[data-phone-bar]").evaluate(bar => bar.getBoundingClientRect().bottom)).toBeCloseTo(bottom, 0)
+          const frame = (await page.locator("[data-field]").boundingBox())!
+          expect(frame.x).toBeCloseTo(20, 0)
+          expect(frame.x + frame.width).toBeCloseTo(width - 20, 0)
+          // With its outline the frame ends above the bar.
+          const outline = bottom === visible ? await outlineOf(page) : 0
+          expect(frame.y + frame.height + outline).toBeLessThanOrEqual((await page.locator("[data-phone-bar]").boundingBox())!.y)
+          for (const part of await page.locator("[data-field] :is(input, button, span:not(button span))").all()) {
+            const box = await part.boundingBox()
+            if (!box) continue
+            expect(box.x).toBeGreaterThanOrEqual(frame.x)
+            expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width)
+            expect(box.y).toBeGreaterThanOrEqual(frame.y)
+            expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height)
+          }
+          // The placeholder is not cut.
+          expect(await input.evaluate((element: HTMLInputElement) => {
+            const text = document.createElement("canvas").getContext("2d")!
+            const css = getComputedStyle(element, "::placeholder")
+            text.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`
+            return element.value ? 0 : text.measureText(element.placeholder).width - element.clientWidth
+          })).toBeLessThanOrEqual(0)
+        }
+        await input.blur()
+        await keyboard(page, height)
+      }
+    }
+  })
+}
+
+for (const [width, height, visible] of viewports) {
+  test(`pictured_field_keeps_its_outline_beside_the_keyboard ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await open(page, "de")
+    await show(page, "picturedText")
+    await page.getByRole("textbox").focus()
+    await keyboard(page, visible)
+    await expect.poll(async () => {
+      const frame = (await page.locator("[data-field]").boundingBox())!
+      return (await page.locator("[data-phone-bar]").boundingBox())!.y - frame.y - frame.height - await outlineOf(page)
+    }).toBeGreaterThanOrEqual(0)
+  })
+}
 
 test("slider_buttons_and_midpoint_mark_the_draft_as_touched", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })

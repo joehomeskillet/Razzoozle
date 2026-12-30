@@ -7,7 +7,8 @@ use crate::http::RATE_LIMITER;
 use lazy_static::lazy_static;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::manager::SubmissionCategory;
-use socketioxide::extract::{Data, SocketRef};
+use serde_json::{json, Value};
+use socketioxide::extract::{AckSender, Data, SocketRef, TryData};
 
 // Default theme constant (mirrors Node's DEFAULT_THEME from packages/common/src/types/theme.ts)
 lazy_static! {
@@ -74,7 +75,7 @@ lazy_static! {
             "up": "#007353",
             "down": "#9C2632"
         },
-        "timerUrgent": "#A42620",
+        "timerUrgent": "#8F201A",
         "streakColor": "#b45309",
         "surfaceMuted": "#CEDCDE",
         "footerColors": {
@@ -134,6 +135,26 @@ fn with_default_keys(stored: &serde_json::Value) -> serde_json::Value {
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     register_get_theme(socket, ctx.clone());
+    socket.on(constants::manager::CHECK_SUBMIT_LINK, {
+        let pool = ctx.db_pool.clone();
+        move |ack: AckSender, TryData(payload): TryData<Value>| {
+            let pool = pool.clone();
+            tokio::spawn(async move {
+                let payload = payload.unwrap_or(Value::Null);
+                let result = match payload["token"]
+                    .as_str()
+                    .filter(|token| !token.is_empty() && !token.contains('\0'))
+                {
+                    Some(token) => match db::users::owner_by_submit_token(&pool, token).await {
+                        Ok(owner) => json!({ "ok": owner.is_some() }),
+                        Err(_) => json!({ "error": "errors:generic.description" }),
+                    },
+                    None => json!({ "ok": false }),
+                };
+                ack.send(&result).ok();
+            });
+        }
+    });
     register_submit_question(socket, ctx);
 }
 
@@ -317,6 +338,75 @@ mod tests {
         payload
     }
 
+    #[tokio::test]
+    async fn unknown_link_is_refused_early() {
+        let (client, socket, mut ctx, server) =
+            connect_with_role(1, "user", "link-check", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        ctx.session_token = None;
+        super::register(&socket, ctx);
+        for token in [json!("missing"), json!(""), json!(null), json!(42)] {
+            client
+                .emit_with_ack("manager:checkSubmitLink", Some(json!({ "token": token })))
+                .await;
+            assert_eq!(client.poll_packets().await, r#"431[{"ok":false}]"#);
+        }
+    }
+
+    #[tokio::test]
+    async fn e026_link_check_distinguishes_database_failure() {
+        let (client, socket, mut ctx, server) =
+            connect_with_role(1, "user", "unavailable-link-check", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        ctx.session_token = None;
+        ctx.db_pool = crate::socket::test_support::closed_pool().await;
+        super::register(&socket, ctx);
+        client
+            .emit_with_ack(
+                events::CHECK_SUBMIT_LINK,
+                Some(json!({ "token": "example" })),
+            )
+            .await;
+        assert_eq!(
+            client.poll_packets().await,
+            r#"431[{"error":"errors:generic.description"}]"#
+        );
+    }
+
+    #[tokio::test]
+    async fn third_image_does_not_block_sending() {
+        let key = "submission-image-budget";
+        let (client, socket, mut ctx, server) =
+            connect_with_role(1, "user", key, empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        ctx.session_token = None;
+        crate::media_ai::register(&socket, ctx.registry.clone(), key.into(), None);
+        super::register(&socket, ctx);
+        for attempt in 0..4 {
+            // Stop after rate limiting, before writing any image.
+            client.emit(events::SUBMIT_UPLOAD_IMAGE, json!({})).await;
+            let error = if attempt == 3 {
+                "errors:submission.rateLimited"
+            } else {
+                "errors:media.invalidDataUrl"
+            };
+            assert_eq!(
+                client.poll_events().await,
+                vec![(events::IMAGE_ERROR.into(), json!(error))]
+            );
+        }
+        client
+            .emit(events::SUBMIT_QUESTION, submission("after-images", None))
+            .await;
+        assert_eq!(
+            client.poll_events().await,
+            vec![(
+                events::SUBMISSION_ERROR.into(),
+                json!("errors:submission.saveFailed")
+            )]
+        );
+    }
+
     // theme.test.ts in packages/common compares DEFAULT_THEME with the same file.
     #[test]
     fn default_theme_matches_common_fixture() {
@@ -421,8 +511,12 @@ mod tests {
                     .map(|(event, _)| event),
             );
         }
-        let first = db::get_submissions_full(&db_pool, Some(teachers[0])).await;
-        let second = db::get_submissions_full(&db_pool, Some(teachers[1])).await;
+        let first = db::get_submissions_full(&db_pool, Some(teachers[0]))
+            .await
+            .unwrap();
+        let second = db::get_submissions_full(&db_pool, Some(teachers[1]))
+            .await
+            .unwrap();
         let stored: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM submissions WHERE id LIKE $1")
             .bind(format!("%{run}"))
             .fetch_one(&pool)

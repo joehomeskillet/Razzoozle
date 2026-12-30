@@ -6,12 +6,17 @@ export interface PrepareSubmissionInput {
   category?: string
 }
 
+export interface SubmitIssue {
+  message: string
+  path: PropertyKey[]
+}
+
 export type PreparedSubmission =
   | {
       ok: true
       body: PrepareSubmissionInput
     }
-  | { ok: false; message: string; path: PropertyKey[] }
+  | ({ ok: false; issues: SubmitIssue[] } & SubmitIssue)
 
 // Chrome 100 and iOS 16 have randomUUID. The fallback stays inside safe_id
 // (the submissions primary key) when an older engine does not.
@@ -42,6 +47,7 @@ export const prepareSubmission = (
     const issue = parsed.error.issues[0]
     return {
       ok: false,
+      issues: parsed.error.issues,
       message: issue?.message ?? "errors:submission.invalid",
       path: issue?.path ?? [],
     }

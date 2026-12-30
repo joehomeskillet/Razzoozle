@@ -5,8 +5,8 @@ import type { QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quiz
 import { projectQuestionForSave } from "@razzoozle/web/features/quizz/questionTypeTransition"
 
 type PreparedQuestion =
-  | { question: Question; error?: undefined }
-  | { question?: undefined; error: string }
+  | { question: Question; error?: undefined; path?: undefined }
+  | { question?: undefined; error: string; path: PropertyKey[] }
 
 /**
  * Turn an editor question into the catalog payload, with the same cleanup and
@@ -24,11 +24,12 @@ export const prepareCatalogQuestion = ({
     return { question }
   }
 
-  const { message } = result.error.issues[0]
+  const { message, path } = result.error.issues[0]
 
   // Structural issues carry zod's own English text, which has no translation.
   return {
     error: message.startsWith("errors:") ? message : "errors:catalog.invalid",
+    path,
   }
 }
 

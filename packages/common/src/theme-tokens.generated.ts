@@ -83,7 +83,6 @@ export type CssTokenName =
   | "--misc-rank-up"
   | "--misc-rank-down"
   | "--misc-timer-urgent"
-  | "--misc-timer-ring"
   | "--misc-timer-track"
   | "--misc-streak-color"
   | "--misc-surface-muted"

@@ -1,25 +1,36 @@
 {
   "form": {
     "title": "Sugerir una pregunta",
-    "subtitle": "Sugiere tu propia pregunta de quiz: las revisamos y añadimos las mejores al quiz.",
     "namePlaceholder": "Tu nombre",
-    "questionPlaceholder": "Tu pregunta…",
-    "answerPlaceholder": "Respuesta {{index}}",
-    "correctAnswerLabel": "Respuesta correcta",
     "submitButton": "Enviar pregunta",
     "submitting": "Enviando la pregunta…",
     "unconfirmed": "No se ha recibido la confirmación. Tu borrador sigue aquí.",
     "retryButton": "Volver a intentar",
-    "section": {
-      "name": "Tu nombre",
-      "question": "Tu pregunta",
-      "media": "Multimedia (opcional)",
-      "answers": "Respuestas",
-      "settings": "Ajustes"
-    }
-  },
-  "media": {
-    "enhanceHint": "La IA refina tu descripción antes de generar."
+    "type": "Tipo de pregunta",
+    "question": "Tu pregunta",
+    "right": "Respuesta correcta",
+    "wrong": "Respuestas incorrectas",
+    "content": "Tu texto",
+    "scale": "Escala",
+    "preview": "Vista previa",
+    "name": "Tu nombre",
+    "statement": "Tu frase",
+    "topic": "Tema",
+    "boolean": "¿Es verdad?",
+    "build": "Forma la frase",
+    "edit": "Editar",
+    "oneWrong": "Escribe de una a tres respuestas incorrectas.",
+    "several": "Escribe de dos a cuatro respuestas correctas.",
+    "optional": "Las respuestas incorrectas son opcionales.",
+    "case": "No se distingue entre mayúsculas y minúsculas.",
+    "paragraph": "Deja una línea en blanco entre párrafos.",
+    "picture": "Imagen del dispositivo",
+    "nameHint": "Tu nombre aparecerá en el juego.",
+    "started": "Has empezado una pregunta",
+    "fresh": "Empezar de nuevo",
+    "notSaved": "Este dispositivo no puede guardar el borrador.",
+    "offline": "Sin conexión. Enviaremos la pregunta en cuanto vuelvas a tener conexión.",
+    "cancelOffline": "Volver a la pregunta"
   },
   "category": {
     "label": "Categoría (opcional)",
@@ -32,16 +43,9 @@
     "technology": "Tecnología",
     "other": "Otros"
   },
-  "cta": {
-    "afterGame": "¿Te gustó el quiz? Sugiere tu propia pregunta"
-  },
   "success": {
-    "title": "Gracias",
+    "title": "¡Gracias, {{name}}!",
     "body": "Tu pregunta se ha enviado y está siendo revisada.",
     "again": "Enviar otra pregunta"
-  },
-  "errors": {
-    "rateLimited": "Has enviado demasiadas preguntas. Espera un momento.",
-    "serverError": "Ocurrió un error. Inténtalo de nuevo."
   }
 }

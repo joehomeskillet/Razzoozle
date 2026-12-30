@@ -11,7 +11,6 @@ import { usePlayerStore } from "../stores/player"
 import { useQuestionStore } from "../stores/question"
 import { preloadFirstCorrectSound } from "../utils/firstCorrectSound"
 import { ConnectionNotice } from "./ConnectionNotice"
-import { PhoneHead } from "./PhoneHead"
 import { usePhoneGame } from "./phoneGame"
 import { phoneScene } from "./phoneStates"
 import { liveAnswerState } from "./useLiveAnswer"
@@ -61,7 +60,6 @@ export function PhoneFrame({ statusName, announcement, children }: PhoneFramePro
       className="flex h-dvh w-full touch-pan-y touch-pinch-zoom flex-col overflow-hidden pb-[env(safe-area-inset-bottom)] outline-none"
     >
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
-      {answering && <PhoneHead current={questionStates?.current} total={questionStates?.total} />}
       {playing ? (
         <ConnectionNotice connected={isConnected} synced={synced} canAnswer={answering && open}>
           {children}

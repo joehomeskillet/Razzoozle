@@ -304,8 +304,8 @@ pub(super) fn register_submit_upload_image(
                     return;
                 }
 
-                // 2. per-client submission throttle (shared with ENHANCE_PROMPT)
-                if !RATE_LIMITER.check_submission_rate(&format!("client:{client_id}")) {
+                // 2. Three images per minute, separate from the question budget.
+                if !RATE_LIMITER.check_submission_rate(&format!("image:client:{client_id}")) {
                     socket
                         .emit(
                             constants::manager::IMAGE_ERROR,

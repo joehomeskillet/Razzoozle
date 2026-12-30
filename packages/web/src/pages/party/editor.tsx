@@ -1,8 +1,10 @@
 import type { SoloCheckAnswerResponse } from "@razzoozle/common/types/game"
 import type { AnswerSubmitPayload } from "@razzoozle/web/features/game/components/answers/types"
+import { useTimeBarClock } from "@razzoozle/web/features/game/components/display/TimeBar"
 import { PhoneAnswers } from "@razzoozle/web/features/game/phone/answers/PhoneAnswers"
 import type { DraftValue } from "@razzoozle/web/features/game/phone/answers/types"
 import { PhoneQuestionBoard } from "@razzoozle/web/features/game/phone/PhoneQuestionBoard"
+import { PhoneHead } from "@razzoozle/web/features/game/phone/PhoneHead"
 import { PhoneSoloFrame } from "@razzoozle/web/features/game/phone/solo/PhoneSoloFrame"
 import { useSoloVerdict } from "@razzoozle/web/features/game/phone/solo/useSoloVerdict"
 import { emptyDraft, toPayload } from "@razzoozle/web/features/game/phone/useAnswerDraft"
@@ -19,11 +21,11 @@ interface RunProps {
 }
 
 /**
- * One go at the question. No clock, no solo run and no way on: nothing happens here unless
- * someone taps, and the answer goes to the editor.
+ * One go at the question. The preview clock is visual; interaction sends an answer to the editor.
  */
 const Run = ({ payload: { select, index, total, run, playable, right }, verdict: result, onAnswer }: RunProps) => {
   const { t } = useTranslation()
+  const clock = useTimeBarClock(select.timeLimit === false || select.type === "micro-lesson" ? 0 : select.time)
   // Mixes the options of pairs and gaps, as in the game.
   const asked = useMemo(() => ({ ...select, slotSeed: String(run) }), [select, run])
   const [value, setValue] = useState<DraftValue>(() => emptyDraft(asked))
@@ -37,10 +39,7 @@ const Run = ({ payload: { select, index, total, run, playable, right }, verdict:
 
   return (
     <PhoneSoloFrame>
-      {/* PhoneHead without its switches, which would change the settings of this browser. */}
-      <header className="flex min-h-14 shrink-0 items-center bg-scene-bg px-5 text-lg/tight font-medium text-scene-fg">
-        {t("game:hud.questionOf", { current: index + 1, total })}
-      </header>
+      <PhoneHead current={index + 1} total={total} clock={sent ? null : clock} sound={false} />
       <PhoneQuestionBoard
         question={asked}
         clock={null}

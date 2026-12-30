@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { createDomDocument } from "../shared/test-utils/dom-shim"
 import { detectDisappearedEffects, useEffectAfterglow } from "./useEffectAfterglow"
-import type { FlowerBattleActiveEffect } from "./FlowerBattlePlayerStatus"
+import type { FlowerBattleActiveEffect } from "./useEffectAfterglow"
 
 describe("useEffectAfterglow", () => {
   let current: ReturnType<typeof useEffectAfterglow>

@@ -32,10 +32,19 @@ it("untouched_slider_cannot_be_sent", () => {
   expect(hasText("game:phone.typing.sliderUntouched")).toBe(true)
   expect(byId("slider-submit").disabled).toBe(true)
   expect(submit).not.toHaveBeenCalled()
+  // The value has an empty place, and what can be moved has a colour.
+  const places = () => findAll(props => "data-place" in props).map(props => props["data-place"])
+  expect(places()).toEqual(["empty"])
+  expect(byId("slider-input").style).toBeUndefined()
+  for (const label of ["sliderDecrease", "sliderIncrease"]) {
+    expect(find(props => props["aria-label"] === `game:phone.typing.${label}`).className).toContain("bg-answer-1")
+  }
 
   perform(() => byId("slider-input").onChange({ target: { value: "4600" } }))
   expect(hasText("4600 m")).toBe(true)
   expect(hasText("5000 m")).toBe(true)
+  expect(places()).toEqual([])
+  expect(findAll(props => "data-hint" in props).map(props => props.children)).toEqual(["game:phone.typing.moveSlider"])
   expect(byId("slider-input")).toMatchObject({ value: 4600, "aria-valuetext": "4600 m" })
   expect(byId("slider-submit").disabled).toBe(false)
   click(byId("slider-submit"))

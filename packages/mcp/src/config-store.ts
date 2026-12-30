@@ -343,11 +343,12 @@ export const getSubmissions = (): Submission[] => {
 
 export const getSubmissionsMeta = (): SubmissionMeta[] =>
   getSubmissions().map(
-    ({ id, submittedBy, submittedAt, status, question }) => ({
+    ({ id, submittedBy, submittedAt, status, version, question }) => ({
       id,
       submittedBy,
       submittedAt,
       status,
+      version,
       question: question.question,
     }),
   )

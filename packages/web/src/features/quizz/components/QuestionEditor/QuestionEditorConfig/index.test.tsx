@@ -142,14 +142,10 @@ describe("QuestionEditorConfig", () => {
     expect(html).toContain("question.config.unscored")
   })
 
-  it("renders the type chooser and the detail fields as separate sections", () => {
+  it("keeps the type chooser and timings together", () => {
     mockQuestion = { ...mockQuestion, type: "choice" }
-    const typeHtml = renderToStaticMarkup(<QuestionEditorConfig section="type" />)
-    const detailsHtml = renderToStaticMarkup(<QuestionEditorConfig section="details" />)
-
-    expect(typeHtml).toContain('data-testid="question-type-trigger"')
-    expect(typeHtml).not.toContain("question.config.timings")
-    expect(detailsHtml).not.toContain('data-testid="question-type-trigger"')
-    expect(detailsHtml).toContain("question.config.timings")
+    const html = renderToStaticMarkup(<QuestionEditorConfig />)
+    expect(html).toContain('data-testid="question-type-trigger"')
+    expect(html).toContain("question.config.timings")
   })
 })

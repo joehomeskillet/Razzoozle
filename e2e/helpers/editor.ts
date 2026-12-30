@@ -88,6 +88,8 @@ export async function chooseType(page: Page, type: string) {
     name: "Typ wechseln",
     exact: true,
   })
+  // The question about lost answers can come a moment later.
+  await confirm.or(typeTrigger(page).filter({ hasText: type })).first().waitFor()
   if (await confirm.isVisible()) await confirm.click()
   await expect(typeTrigger(page)).toHaveText(type)
 }

@@ -1,7 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import {
-  FakeFileReader, mount, reply, resetHarness, sent, setConnected, toast,
+  acknowledge, FakeFileReader, mount, reply, resetHarness, sent, setConnected, toast,
 } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import { act, type ReactNode } from "react"
 import { afterEach, expect, it, vi } from "vitest"
@@ -53,7 +53,6 @@ vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
   default: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? <div>{children}</div> : null),
 }))
 vi.mock("@razzoozle/web/components/Loader", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/features/submission/QuestionMarksField", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/quizz/contexts/quizz-editor-context", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@razzoozle/web/features/quizz/contexts/quizz-editor-context")>()
   return {
@@ -70,10 +69,6 @@ vi.mock("@razzoozle/web/features/quizz/contexts/quizz-editor-context", async (im
     ),
   }
 })
-vi.mock("./RevealSection", () => ({
-  default: ({ index, children }: { index: number; children: ReactNode }) =>
-    [0, 2, 3, 4].includes(index) ? children : null,
-}))
 
 function* elements(root: DomElement): Generator<DomElement> {
   yield root
@@ -106,20 +101,19 @@ async function openForm(token?: string) {
   const sentBodies = () => sent(EVENTS.MANAGER.SUBMIT_QUESTION) as { id: string }[]
   const expire = () => act(async () => { vi.advanceTimersByTime(10_000) })
   const field = (tag: string) => [...elements(root)].find((node) => node.tagName === tag)
-  const type = (tag: string, value: string) => act(async () =>
-    props(field(tag)!).onChange({ target: { value } }),
+  const type = (value: string) => act(async () =>
+    props([...elements(root)].find(node => props(node)?.id === "submit-submitted-by")!).onChange({ target: { value } }),
   )
 
-  await type("INPUT", "Anna")
+  await type("Anna")
   const input = (placeholder: string) => [...elements(root)].find((node) =>
     node.tagName === "INPUT" && props(node).placeholder === placeholder,
   )
   const chooseFile = async (file: File) => {
-    await act(async () => button("quizz:media.add").onClick())
     const picker = [...elements(root)].find((node) => node.tagName === "INPUT" && props(node).type === "file")!
     await act(async () => props(picker).onChange({ target: { files: [file], value: file.name } }))
   }
-  return { button, submit, sentBodies, expire, field, chooseFile, input, type, unconfirmed }
+  return { root, button, submit, sentBodies, expire, field, chooseFile, input, type, unconfirmed }
 }
 
 it("locks the real sentence field and custom controls until the matching reply", async () => {
@@ -146,7 +140,7 @@ it("locks the real sentence field and custom controls until the matching reply",
   expect(submit().disabled).toBe(true)
   await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
   expect(field("INPUT")).toBeUndefined()
-  const heading = field("H2")!
+  const heading = [...elements(lock)].find(node => node.tagName === "H2" && props(node).tabIndex === -1)!
   expect(props(heading)).toMatchObject({ tabIndex: -1, children: "submit:success.title" })
   expect(document.activeElement).toBe(heading)
   await act(async () => { vi.advanceTimersByTime(1) })
@@ -182,16 +176,40 @@ it("sends the token of the teacher's link and none without a link", async () => 
   expect(plain.sentBodies()[0]).not.toHaveProperty("token")
 })
 
-it("does not queue an offline submission for automatic delivery on reconnect", async () => {
-  const { submit, sentBodies, unconfirmed } = await openForm()
+it("offline_send_goes_out_once", async () => {
+  const { submit, sentBodies, expire } = await openForm()
+  await act(async () => submit().onClick())
+  await expire()
+  const [original] = sentBodies()
   await setConnected(false)
   await act(async () => submit().onClick())
-  expect(unconfirmed()).toBe(true)
-  expect(submit().disabled).toBe(false)
+  expect(sentBodies()).toHaveLength(1)
+  await setConnected(true)
+  expect(sentBodies()).toEqual([original, original])
+  await setConnected(false)
+  await setConnected(true)
+  expect(sentBodies()).toHaveLength(2)
+})
+
+it("back_to_question_cancels_automatic_delivery", async () => {
+  const { submit, sentBodies, button } = await openForm()
+  await setConnected(false)
+  await act(async () => submit().onClick())
+  await act(async () => button("submit:form.cancelOffline").onClick())
   await setConnected(true)
   expect(sentBodies()).toHaveLength(0)
-  await act(async () => submit().onClick())
-  expect(sentBodies()).toHaveLength(1)
+})
+
+it("invalid_link_stays_visible_without_losing_the_question", async () => {
+  const { submit, sentBodies, input, root } = await openForm("invalid")
+  expect(sent(EVENTS.MANAGER.CHECK_SUBMIT_LINK)).toEqual([{ token: "invalid" }])
+  await acknowledge(EVENTS.MANAGER.CHECK_SUBMIT_LINK, { ok: false })
+  const sentence = () => input("quizz:sentenceBuilder.sentencePlaceholder")!
+  await act(async () => props(sentence()).onChange({ target: { value: "The dog barks." } }))
+  expect(props(sentence()).value).toBe("The dog barks.")
+  expect([...elements(root)].some(node => props(node)?.children === "errors:submission.unknownLink")).toBe(true)
+  expect(submit().disabled).toBe(true)
+  expect(sentBodies()).toHaveLength(0)
 })
 
 it("retries with the same id and ignores old replies after a change", async () => {
@@ -202,7 +220,7 @@ it("retries with the same id and ignores old replies after a change", async () =
   const [first, retry] = sentBodies()
   expect(retry).toEqual(first)
   await expire()
-  await type("INPUT", "Anna B.")
+  await type("Anna B.")
   await act(async () => submit().onClick())
   const fresh = sentBodies()[2]
   expect(fresh.id).not.toBe(first.id)
@@ -233,53 +251,32 @@ it("reuses the same id when an unchanged retry was rate limited", async () => {
   expect(sentBodies()[2]).toEqual(first)
 })
 
-it.each(["timeout", "success"])("sends an image uploaded during submission under a new id after %s", async (result) => {
-  const { submit, sentBodies, expire, field, chooseFile } = await openForm()
+it("blocks submission during an upload and sends the question once with the image", async () => {
+  const { submit, sentBodies, chooseFile } = await openForm()
   vi.stubGlobal("FileReader", FakeFileReader)
   const file = new File(["AA=="], "quiz.png", { type: "image/png" })
   await chooseFile(file)
   expect(sent(EVENTS.MANAGER.SUBMIT_UPLOAD_IMAGE)).toHaveLength(1)
 
-  await act(async () => submit().onClick())
-  const [first] = sentBodies()
-  expect(first).not.toHaveProperty("question.media")
   expect(submit().disabled).toBe(true)
+  await act(async () => submit().onClick())
+  expect(sentBodies()).toHaveLength(0)
 
   const url = "/media/quiz.webp"
-  await act(async () => {
-    await reply(EVENTS.MANAGER.UPLOAD_IMAGE_SUCCESS, { url })
-    if (result === "success") await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
-  })
-  if (result === "timeout") await expire()
-
-  expect(field("TEXTAREA")).toBeDefined()
+  await reply(EVENTS.MANAGER.UPLOAD_IMAGE_SUCCESS, { url })
   expect(submit().disabled).toBe(false)
   await act(async () => submit().onClick())
-  const second = sentBodies()[1]
-  expect(second).toMatchObject({ question: { media: { type: "image", url } } })
-  expect(second.id).not.toBe(first.id)
+  expect(sentBodies()).toMatchObject([{ question: { media: { type: "image", url } } }])
 })
 
-it("keeps the URL being edited in the media field when a submission is confirmed", async () => {
-  const { button, submit, sentBodies, expire, input } = await openForm()
+it("only offers a device image and keeps the name until the page closes", async () => {
+  const { root, submit, sentBodies, button, input } = await openForm()
+  expect(input("quizz:question.mediaUrlPlaceholder")).toBeUndefined()
+  expect([...elements(root)].some(node => props(node)?.type === "file")).toBe(true)
   await act(async () => submit().onClick())
-  const [first] = sentBodies()
-  await expire()
-
-  const url = "https://example.com/quiz.png"
-  const urlInput = () => input("quizz:question.mediaUrlPlaceholder")
-  await act(async () => button("quizz:media.add").onClick())
-  await act(async () => button("quizz:media.link").onClick())
-  await act(async () => props(urlInput()!).onChange({ target: { value: url } }))
-  await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
-  expect(urlInput()).toBeDefined()
-  expect(props(urlInput()!).value).toBe(url)
-  expect(toast.success).not.toHaveBeenCalled()
-
-  await act(async () => button("quizz:question.media.image").onClick())
-  await act(async () => submit().onClick())
-  expect(sentBodies()[1]).toMatchObject({ question: { media: { type: "image", url } } })
-  expect(sentBodies()[1].id).not.toBe(first.id)
+  await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: sentBodies()[0].id })
+  await act(async () => button("submit:success.again").onClick())
+  expect([...elements(root)].some(node => props(node)?.id === "submit-submitted-by" && props(node).value === "Anna")).toBe(true)
 })
 
 it("keeps the media upload alive when an earlier submission is confirmed", async () => {

@@ -1,115 +1,27 @@
 import Markdown from "@razzoozle/web/components/Markdown"
 import AnswerButton from "@razzoozle/web/features/game/components/AnswerButton"
-import {
-  tilePopped,
-  useReveal,
-} from "@razzoozle/web/features/game/animation/presets"
-import { ANSWERS_LABELS, PRESS_FEEDBACK, answerOrder } from "@razzoozle/web/features/game/utils/answers"
+import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
-import { motion } from "motion/react"
-import type { AnswerViewProps } from "./types"
 
-/**
- * ChoiceGrid — the choice-answer tile grid (single-select, A/B/C/D shapes),
- * shared leaf for the MP and Solo answer screens.
- *
- * MP (`testIdPrefix` unset) renders NO motion elements — press feedback is
- * CSS-only, since a ~200-player room's per-tap firehose must stay cheap.
- * Solo (`testIdPrefix: "solo-"`) wraps each tile in a `motion.div` for the
- * lock-in pop + result-feedback overlay, mirroring the pre-extraction
- * SoloAnswers.tsx behaviour byte-for-byte (including its testids).
- */
-
-interface Props extends AnswerViewProps<number | null> {
-  /** Answer option texts, canonical-index aligned. */
-  answers?: string[]
-  /** MP-only display permutation; canonical order when absent (Solo never sets it). */
-  displayOrder?: number[]
-}
-
-export default function ChoiceGrid({
-  value,
-  onChange,
-  onSubmit,
-  disabled,
-  feedback,
-  testIdPrefix = "",
-  answers,
-  displayOrder,
-}: Props) {
-  const isSolo = testIdPrefix === "solo-"
-  const reveal = useReveal()
-  const renderOrder = answerOrder(answers?.length ?? 0, displayOrder)
-  const isBoolean = renderOrder.length === 2
-
-  const handleTap = (key: number) => () => {
-    onChange(key)
-    onSubmit()
-  }
+export default function ChoiceGrid({ answers = [] }: { answers?: (string | null)[] }) {
+  const isBoolean = answers.length === 2
 
   return (
     <div className="mx-auto mb-3 grid w-full max-w-7xl grid-cols-2 gap-2 px-2 pt-1 font-bold md:gap-3 lg:max-w-[85vw]">
-      {renderOrder.map((key, index) => {
-        const answer = answers?.[key]
-        const isPicked = value === key
-        const tileLayout = clsx(
-          isBoolean ? "min-h-20" : "min-h-14 md:min-h-16",
-          renderOrder.length === 3 && index === 2 && "col-span-2",
-        )
-
-        if (isSolo) {
-          return (
-            <motion.div
-              key={key}
-              data-testid={`solo-choice-tile-${key}`}
-              variants={{
-                ...reveal.item(50),
-                popped: reveal.reduced ? { opacity: 1, y: 0 } : tilePopped,
-              }}
-              initial="hidden"
-              animate={feedback && isPicked ? "popped" : "visible"}
-              transition={{ ...reveal.spring, delay: reveal.reduced ? 0 : index * 0.04 }}
-              className={clsx("relative flex", tileLayout)}
-            >
-              <AnswerButton
-                colorIndex={key}
-                correct={feedback && isPicked ? feedback.correct : undefined}
-                muted={disabled}
-                aria-pressed={isPicked}
-                reserveFeedback
-                className={clsx(
-                  "w-full break-words hyphens-auto",
-                  !disabled && PRESS_FEEDBACK,
-                  "enabled:hover:border-field-ink disabled:cursor-not-allowed",
-                  disabled && isPicked && "ring-4 ring-ink",
-                )}
-                label={ANSWERS_LABELS[key]}
-                disabled={disabled}
-                onClick={handleTap(key)}
-              >
-                <Markdown>{answer || ""}</Markdown>
-              </AnswerButton>
-            </motion.div>
-          )
-        }
-
+      {answers.map((answer, key) => {
         return (
           <AnswerButton
             data-testid={`answer-btn-${key}`}
             key={key}
             colorIndex={key}
-            muted={disabled}
-            aria-pressed={isPicked}
+            aria-pressed={false}
+            onClick={() => {}}
             className={clsx(
-              tileLayout,
+              isBoolean ? "min-h-20" : "min-h-14 md:min-h-16",
+              answers.length === 3 && key === 2 && "col-span-2",
               "break-words hyphens-auto",
-              "enabled:hover:border-field-ink disabled:cursor-not-allowed",
-              !disabled && PRESS_FEEDBACK,
-              disabled && isPicked && "ring-4 ring-ink",
             )}
             label={ANSWERS_LABELS[key]}
-            disabled={disabled}
-            onClick={handleTap(key)}
           >
             <Markdown>{answer || ""}</Markdown>
           </AnswerButton>

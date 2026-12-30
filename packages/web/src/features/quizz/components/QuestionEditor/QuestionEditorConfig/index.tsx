@@ -77,16 +77,14 @@ const SettingsColumn = ({ children }: PropsWithChildren) => {
 
 interface QuestionEditorConfigProps {
   excludeTypes?: QuestionTypeKey[]
-  section?: "type" | "details"
-  /** Validation error of one field here, shown at that field. */
-  issue?: { field: string; message: string }
 }
 
-const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorConfigProps) => {
+const QuestionEditorConfig = ({
+  excludeTypes, children,
+}: PropsWithChildren<QuestionEditorConfigProps>) => {
   const { currentQuestion, currentIndex, updateQuestion, questions, isManager, applyToQuestions } = useQuizzEditor()
   const { t } = useTranslation("quizz")
-  const issueId = useId()
-  const timingHelpId = `${issueId}-timing`
+  const timingHelpId = useId()
   const pointsId = useId()
 
   const [pendingChange, setPendingChange] = useState<{
@@ -188,18 +186,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
     return t("quizz:typechange.fieldLossWarning", { fields: labels })
   }
 
-  const issueProps = (field: string) => ({
-    name: field,
-    "aria-invalid": issue?.field === field || undefined,
-    "aria-describedby": issue?.field === field ? issueId : undefined,
-  })
-  const issueText = (...fields: string[]) => issue && fields.includes(issue.field) && (
-    <p id={issueId} role="alert" className="text-xs font-medium text-status-offline-text">
-      {t(issue.message)}
-    </p>
-  )
-
-  const typePicker = section !== "details" && (
+  const typePicker = (
     <>
       {/* Type Change Confirmation Dialog */}
       <AlertDialog
@@ -222,15 +209,11 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
     </>
   )
 
-  if (section === "type") return typePicker
-
   const sections = (
     <>
-      {typePicker && (
-        <ConfigSection title={t("quizz:question.config.questionType")}>
-          {typePicker}
-        </ConfigSection>
-      )}
+      <ConfigSection title={t("quizz:question.config.questionType")}>
+        {typePicker}
+      </ConfigSection>
 
       <ConfigSection title={t("quizz:question.config.timings")}>
         <div className={clsx("grid gap-x-2 gap-y-1", !isMemo && "grid-cols-2")}>
@@ -249,10 +232,9 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                   min={COOLDOWN_MIN}
                   max={COOLDOWN_MAX}
                   onChange={handleUpdateQuestion("cooldown")}
-                  {...issueProps("cooldown")}
-                  aria-describedby={clsx(timingHelpId, issueProps("cooldown")["aria-describedby"])}
+                  name="cooldown"
+                  aria-describedby={timingHelpId}
                 />
-                {issueText("cooldown")}
               </ConfigField.Control>
             </ConfigField>
           )}
@@ -269,9 +251,8 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                 min={TIME_MIN}
                 max={TIME_MAX}
                 onChange={handleUpdateQuestion("time")}
-                {...issueProps("time")}
+                name="time"
               />
-              {issueText("time")}
             </ConfigField.Control>
           </ConfigField>
         </div>
@@ -311,9 +292,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
     </>
   )
 
-  return section
-    ? <aside className="flex flex-col gap-3">{sections}</aside>
-    : <SettingsColumn>{sections}</SettingsColumn>
+  return <SettingsColumn>{children}{sections}</SettingsColumn>
 }
 
 export default QuestionEditorConfig

@@ -26,18 +26,6 @@ describe("WordCloudDisplay Component (Issue #467 / SDD #467)", () => {
     expect(html).toContain('data-testid="word-cloud-empty"')
   })
 
-  it("stacks the form on small screens and submits it from the action row", () => {
-    const html = renderToStaticMarkup(
-      <WordCloudDisplay words={[]} onSubmitWord={vi.fn()} />,
-    )
-
-    expect(html).toMatch(/<form[^>]*class="[^"]*\bflex-col\b[^"]*\bsm:flex-row\b/)
-    expect(html).toMatch(/<input[^>]*class="[^"]*\bw-full\b/)
-    const formId = /<form id="([^"]+)"/.exec(html)?.[1]
-    expect(formId).toBeDefined()
-    expect(html).toContain(`<button type="submit" form="${formId}"`)
-  })
-
   it("renders all word items with counts", () => {
     const html = renderToStaticMarkup(<WordCloudDisplay words={sampleWords} />)
     expect(html).toContain("Antigravity")
@@ -50,9 +38,9 @@ describe("WordCloudDisplay Component (Issue #467 / SDD #467)", () => {
 
   it("applies dynamic font sizes scaling with count ratio", () => {
     const html = renderToStaticMarkup(<WordCloudDisplay words={sampleWords} />)
-    // Max count is 12 (ratio 1.0), capped at 2.50rem on large screens.
-    expect(html).toContain(", 2.50rem)")
-    expect(html).toContain(", 2.00rem)")
+    // Max count is 12 (ratio 1.0), uses 1.75 times the stage label size.
+    expect(html).toContain("var(--text-stage-label) * 1.75")
+    expect(html).toContain("var(--text-stage-label) * 1.50")
   })
 
   it("supports testIdPrefix prop for solo/display contexts", () => {
@@ -89,9 +77,9 @@ describe("WordCloudDisplay Component (Issue #467 / SDD #467)", () => {
       `<span[^>]*data-testid="word-cloud-item-${longWord}"[^>]*>`,
     ).exec(html)?.[0]
     expect(longWordItem).toBeDefined()
-    const sizeMatch = /font-size:clamp\([^;]+, ([\d.]+)rem\)/.exec(longWordItem!)
+    const sizeMatch = /calc\(var\(--text-stage-label\) \* ([\d.]+)\)/.exec(longWordItem!)
     expect(sizeMatch).toBeTruthy()
-    expect(Number(sizeMatch![1])).toBeLessThanOrEqual(1.25)
+    expect(Number(sizeMatch![1])).toBeLessThan(1.75)
     expect(longWordItem).toContain("max-w-full")
     expect(longWordItem).toContain("rounded-theme")
     expect(longWordItem).not.toContain("rounded-full")

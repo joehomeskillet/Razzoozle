@@ -1,7 +1,7 @@
 import type { SoloQuestion } from "@razzoozle/common/types/game"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
-import Answers from "./Answers"
+import { PhoneQuestion } from "../../phone/states/PhoneQuestion"
 import { loadAnswerField } from "../../phone/answers/PhoneAnswers"
 import { PhoneSoloQuestion } from "../../phone/solo/PhoneSoloQuestion"
 
@@ -50,7 +50,7 @@ describe("slider without a step", () => {
   })
 
   it.each([
-    ["live", () => <Answers data={{ ...slider, totalPlayer: 1 }} />],
+    ["live", () => <PhoneQuestion data={{ ...slider, totalPlayer: 1 }} />],
     [
       "solo",
       () => (

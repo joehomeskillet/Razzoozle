@@ -562,7 +562,7 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
     try {
       expect(VoteBoard).not.toHaveBeenCalled()
       act(() => void vi.advanceTimersByTime(3_000))
-      expect(vi.mocked(VoteBoard).mock.lastCall?.[0]).toMatchObject({ seconds: 8 })
+      expect(vi.mocked(VoteBoard).mock.lastCall?.[0]).toMatchObject({ clock: { seconds: 8 } })
     } finally {
       mounted.unmount()
     }

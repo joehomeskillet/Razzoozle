@@ -103,7 +103,7 @@ export const DEFAULT_THEME: Theme = {
     up: "#007353",
     down: "#9C2632",
   },
-  timerUrgent: "#A42620",
+  timerUrgent: "#8F201A",
   streakColor: "#b45309",
   surfaceMuted: "#CEDCDE",
   footerColors: {
