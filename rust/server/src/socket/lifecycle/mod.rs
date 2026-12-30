@@ -793,8 +793,8 @@ async fn show_round_leaderboard(
     }
 
     // Emit SHOW_LEADERBOARD to manager socket only
-    // Augment payload with auto_advance_ms and round_recap from Game state
-    let (auto_advance_ms, round_recap_opt, team_standings) = {
+    // Augment payload with auto_advance_ms, round_recap and view from Game state
+    let (auto_advance_ms, round_recap_opt, team_standings, view) = {
         let game = game_ref.lock().unwrap();
         let auto_ms = if classic && game.auto_mode {
             Some(LEADERBOARD_DWELL_SECS * 1000)
@@ -802,12 +802,18 @@ async fn show_round_leaderboard(
             None
         };
         let recap = game.temp_round_recap.clone();
-        (auto_ms, recap, payloads::team_standings(&game))
+        (
+            auto_ms,
+            recap,
+            payloads::team_standings(&game),
+            game.selected_modes.leaderboard_mode(),
+        )
     };
 
     let augmented_leaderboard_data = razzoozle_protocol::status::ShowLeaderboardData {
         old_leaderboard: leaderboard_data.old_leaderboard,
         leaderboard: leaderboard_data.leaderboard,
+        view: Some(view),
         team_standings,
         auto_advance_ms,
         round_recap: round_recap_opt,
@@ -1032,7 +1038,7 @@ async fn finish_with(
     registry: Option<&RwLock<GameRegistry>>,
     before_broadcast: impl FnOnce(),
 ) {
-    {
+    let (study, quiz_id) = {
         let mut game = game_ref.lock().unwrap();
         if game.finish_broadcast_done {
             return;
@@ -1044,10 +1050,14 @@ async fn finish_with(
             flower_battle_tick::resolve_winners(&mut game, &standings);
         }
         game.engine.phase = GamePhase::Finished;
-    }
+        (game.finale_study.clone(), game.quiz_id.clone())
+    };
     // Saved while the broadcast is still pending, so a restart repeats it. The
     // snapshot worker moves the saved result to the database.
     if let Some(registry) = registry {
+        study
+            .get_or_init(|| crate::http::solo::FinaleStudy::load(registry, &quiz_id))
+            .await;
         save_finished_result(registry, game_id).await;
         // Removal and RESET hold the registry write guard. Keep the read guard
         // through the synchronous emit so RESET cannot overtake the finale.

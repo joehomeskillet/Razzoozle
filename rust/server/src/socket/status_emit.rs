@@ -32,7 +32,9 @@ use razzoozle_protocol::experience::{
     GameResultPlayerProjection, TerminalViewKind,
 };
 use razzoozle_protocol::game::{EndScreen, ExperienceMode};
-use razzoozle_protocol::status::{FinishedData, GameStatus, RoundRecapAward, Status};
+use razzoozle_protocol::status::{
+    FinishedData, GameStatus, PlayerTeamStanding, RoundRecapAward, Status, TeamStanding,
+};
 use socketioxide::{extract::SocketRef, SocketIo};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -305,7 +307,14 @@ pub(crate) fn build_player_finale_replay(
         "subject": finished.subject,
         "top": top,
         "rank": rank,
+        "playerCount": finished.top.iter().filter(|p| p.is_bot != Some(true)).count(),
     });
+    if let Some(Some(study)) = game.finale_study.get() {
+        data["studyAllowed"] = study.allowed.into();
+        if study.allowed {
+            data["quizId"] = game.quiz_id.clone().into();
+        }
+    }
     if let Some(recap) = game
         .engine
         .build_player_recap(client_id)
@@ -388,6 +397,7 @@ fn build_experience_transition(
         payload: default_payload_for_mode(mode, game),
         terminal_view,
         results_projection,
+        subject: (phase == ExperiencePhase::Intro).then(|| game.engine.quiz.subject.clone()),
     }
 }
 
@@ -616,13 +626,16 @@ fn project_classic_round_status(
                     })
                     .collect()
             };
-            let projection = serde_json::json!({
+            let mut projection = serde_json::json!({
                 "oldLeaderboard": rows(&data.old_leaderboard),
                 "leaderboard": rows(&data.leaderboard),
                 "teamStandings": data.team_standings,
                 "autoAdvanceMs": data.auto_advance_ms,
                 "roundRecap": projector_round_recap(data.round_recap.as_deref()),
             });
+            if let Some(view) = data.view {
+                projection["view"] = serde_json::json!(view);
+            }
             Some((Status::ShowLeaderboard, projection))
         }
         GameStatus::ShowRoundRecap(data) if data.round.is_some() => Some((
@@ -836,7 +849,14 @@ pub(super) fn reconnect_experience_transitions(
     };
     phases
         .into_iter()
-        .map(|phase| build_experience_transition(game, mode, phase, false))
+        .map(|phase| {
+            let mut transition = build_experience_transition(game, mode, phase, false);
+            // The screen loads its scene again, unless it opens the results.
+            if transition.terminal_view.is_none() {
+                transition.subject = Some(game.engine.quiz.subject.clone());
+            }
+            transition
+        })
         .collect()
 }
 
@@ -1107,6 +1127,38 @@ pub fn send_status_to_manager(
     send_locked_status_to_manager(io, &mut game_ref.lock().unwrap(), game_id, status);
 }
 
+pub(crate) fn emit_player_team_standing(
+    socket: &SocketRef,
+    game: &Game,
+    player: &razzoozle_protocol::player::Player,
+    standings: &[TeamStanding],
+) {
+    if game.engine.phase != GamePhase::ShowLeaderboard
+        || game.paused
+        || active_experience_mode(game).is_some()
+        || game.selected_modes.team_mode != Some(true)
+        || !player.connected
+        || player.is_bot == Some(true)
+        || player.id != socket.id.to_string()
+    {
+        return;
+    }
+    let Some(own) = standings
+        .iter()
+        .find(|row| Some(&row.team_id) == player.team_id.as_ref())
+    else {
+        return;
+    };
+    // The manager's list is sorted descending. Equal scores share one place.
+    let ahead = standings.partition_point(|row| row.points > own.points);
+    let standing = PlayerTeamStanding {
+        rank: ahead as i32 + 1,
+        points: own.points,
+        team_ahead: standings[..ahead].last().map(|row| row.team_id.clone()),
+    };
+    socket.emit(constants::game::TEAM_STANDING, &standing).ok();
+}
+
 /// [`send_status_to_manager`] for a caller that already holds the game lock.
 pub(crate) fn send_locked_status_to_manager(
     io: &SocketIo,
@@ -1139,6 +1191,19 @@ pub(crate) fn send_locked_status_to_manager(
 
     if let Some(transition) = transition {
         emit_experience_to_display_room(io, game_id, &transition);
+    }
+
+    // On resume, send_player_state delivers the standing after the player's WAIT.
+    let standings = match status {
+        GameStatus::ShowLeaderboard(board) => board.team_standings.as_deref(),
+        _ => None,
+    };
+    if let Some(standings) = standings {
+        for player in &game.players {
+            if let Some(socket) = player.id.parse().ok().and_then(|id| io.get_socket(id)) {
+                emit_player_team_standing(&socket, game, player, standings);
+            }
+        }
     }
 }
 
@@ -1542,6 +1607,7 @@ pub(crate) mod tests {
                 },
             ],
             leaderboard: vec![player, other],
+            view: None,
             team_standings: None,
             auto_advance_ms: Some(5000),
             round_recap: None,
@@ -1592,6 +1658,7 @@ pub(crate) mod tests {
                     assert_eq!(statuses[1], statuses[2]);
                     assert_eq!(statuses[1]["name"], "SHOW_LEADERBOARD");
                     let data = &statuses[1]["data"];
+                    assert!(data.get("view").is_none());
                     let old = &data["oldLeaderboard"][1];
                     let current = &data["leaderboard"][0];
                     assert_eq!(data["autoAdvanceMs"], 5000);
@@ -1699,6 +1766,7 @@ pub(crate) mod tests {
         let status = GameStatus::ShowLeaderboard(ShowLeaderboardData {
             old_leaderboard: rows.clone(),
             leaderboard: rows,
+            view: None,
             team_standings: None,
             auto_advance_ms: None,
             round_recap: Some(awards),
@@ -1752,6 +1820,62 @@ pub(crate) mod tests {
         assert!(!wire.contains("data:image"), "{wire}");
         assert!(!wire.contains("https://"), "{wire}");
         assert!(manager.to_string().contains(data_url));
+    }
+
+    #[tokio::test]
+    async fn w0_private_finale_live_and_reconnect() {
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let mut game = flower_game(GamePhase::Finished);
+        game.selected_modes.experience_mode = Some(ExperienceMode::Classic);
+        game.selected_modes.end_screen = Some(EndScreen::Private);
+        game.quiz_id = "wintertiere".into();
+        game.manager_socket_id = sockets[0].id.to_string();
+        game.players = (0..7)
+            .map(|i| final_result_player(&format!("p{i}"), 100 - i, None))
+            .collect();
+        game.players[4].id = sockets[1].id.to_string();
+        game.players[6].is_bot = Some(true);
+        game.engine.players = game.players.clone();
+        game.finale_study
+            .set(Some(crate::http::solo::FinaleStudy {
+                quiz_visible: true,
+                allowed: false,
+            }))
+            .unwrap();
+        let id = game.game_id.clone();
+        let game = Arc::new(Mutex::new(game));
+        crate::socket::lifecycle::finish_and_broadcast(&io, &game, &id, None).await;
+        for (i, client) in clients.iter().enumerate() {
+            let events = client.poll_events().await;
+            let (_, status) = events
+                .iter()
+                .find(|(k, _)| k == constants::game::STATUS)
+                .unwrap();
+            assert_eq!(status["name"], "FINISHED");
+            let data = &status["data"];
+            if i == 0 {
+                assert!(data.get("studyAllowed").is_none());
+                assert_eq!(data["quizId"], "wintertiere");
+                assert!(data.get("playerCount").is_none());
+            } else {
+                assert_eq!(data["studyAllowed"], false);
+                assert!(data.get("quizId").is_none());
+                assert_eq!(data["playerCount"], 6);
+                assert_eq!(data["rank"], 5);
+                assert_eq!(data["top"].as_array().unwrap().len(), 1);
+                assert_eq!(data["top"][0]["username"], "p4");
+                assert_eq!(
+                    *status,
+                    build_player_finale_replay(&game.lock().unwrap(), "client-p4")
+                        .unwrap()
+                        .0
+                );
+            }
+        }
+        let game = game.lock().unwrap();
+        assert_eq!(game.manager_reconnect_status().1["quizId"], "wintertiere");
+        assert!(game.display_join_status().1.get("quizId").is_none());
+        server.abort();
     }
 
     #[tokio::test]
@@ -1927,6 +2051,9 @@ pub(crate) mod tests {
             let mut winner = final_result_player("Alice", 500, has_teams.then_some("red"));
             winner.identifier_hash = Some("internal-student-id".into());
             let finished = GameStatus::Finished(FinishedData {
+                player_count: None,
+                quiz_id: None,
+                study_allowed: None,
                 subject: "secret subject".into(),
                 top: vec![
                     winner,
@@ -2027,6 +2154,9 @@ pub(crate) mod tests {
         game.game_id = game_id.into();
         let game_ref = Arc::new(Mutex::new(game));
         let finished = GameStatus::Finished(FinishedData {
+            player_count: None,
+            quiz_id: None,
+            study_allowed: None,
             subject: "private finished data".into(),
             top: vec![final_result_player("Alice", 500, Some("red"))],
             rank: None,
@@ -2103,6 +2233,9 @@ pub(crate) mod tests {
             game.finish_broadcast_done = true;
             game.selected_modes.experience_mode = Some(mode);
             game.record_last_manager_status(&GameStatus::Finished(FinishedData {
+                player_count: None,
+                quiz_id: None,
+                study_allowed: None,
                 subject: "private".into(),
                 top: vec![final_result_player("Alice", 500, None)],
                 rank: None,
@@ -2130,6 +2263,8 @@ pub(crate) mod tests {
                 transitions[0].results_projection, game.final_results_projection,
                 "mode={mode:?}"
             );
+            // The results need no scene, so nothing loads.
+            assert_eq!(transitions[0].subject, None, "mode={mode:?}");
             assert_eq!(transitions[0].revision, 37, "mode={mode:?}");
         }
     }
@@ -2168,11 +2303,14 @@ pub(crate) mod tests {
                 text: "x".into(),
                 invite_code: None,
                 team_mode: None,
+                team_count: None,
             }),
             GameStatus::Wait(WaitData {
                 text: "x".into(),
                 team_mode: None,
                 team_assignment: None,
+                team_count: None,
+                team_id: None,
             }),
             GameStatus::Paused(PausedData { reason: None }),
         ];
@@ -2182,6 +2320,7 @@ pub(crate) mod tests {
 
         assert_eq!(
             status_to_experience_phase(&GameStatus::ShowStart(ShowStartData {
+                question_count: None,
                 time: 3,
                 subject: "x".into(),
             })),
@@ -2197,6 +2336,8 @@ pub(crate) mod tests {
         );
         assert_eq!(
             status_to_experience_phase(&GameStatus::ShowQuestion(ShowQuestionData {
+                bonus: None,
+                practice: None,
                 question: "x".into(),
                 answers: None,
                 display_order: None,
@@ -2209,6 +2350,7 @@ pub(crate) mod tests {
         assert_eq!(
             status_to_experience_phase(&GameStatus::SelectAnswer(SelectAnswerData {
                 question: "x".into(),
+                time_limit: None,
                 bonus: None,
                 practice: None,
                 answers: None,
@@ -2275,6 +2417,8 @@ pub(crate) mod tests {
         );
         assert_eq!(
             status_to_experience_phase(&GameStatus::ShowResult(ShowResultData {
+                correct_indices: None,
+                responses: None,
                 correct: true,
                 message: "x".into(),
                 points: 0,
@@ -2320,6 +2464,7 @@ pub(crate) mod tests {
             status_to_experience_phase(&GameStatus::ShowLeaderboard(ShowLeaderboardData {
                 old_leaderboard: vec![],
                 leaderboard: vec![],
+                view: None,
                 team_standings: None,
                 auto_advance_ms: None,
                 round_recap: None,
@@ -2328,6 +2473,9 @@ pub(crate) mod tests {
         );
         assert_eq!(
             status_to_experience_phase(&GameStatus::Finished(FinishedData {
+                player_count: None,
+                quiz_id: None,
+                study_allowed: None,
                 subject: "x".into(),
                 top: vec![],
                 rank: None,
@@ -2529,6 +2677,8 @@ pub(crate) mod tests {
         // Resolution is post-tick owned — never from manager STATUS path.
         assert_eq!(
             manager_status_experience_phase(&GameStatus::ShowResult(ShowResultData {
+                correct_indices: None,
+                responses: None,
                 correct: true,
                 message: "x".into(),
                 points: 0,
@@ -2599,6 +2749,62 @@ pub(crate) mod tests {
             transition.phase_duration_ms,
             Some(i64::from(game.engine.current_question().time) * 1000)
         );
+    }
+
+    #[test]
+    fn only_the_intro_envelope_names_the_quiz() {
+        let mut game = flower_game(GamePhase::ShowStart);
+        game.engine.quiz.subject = "Schweizer Geografie".into();
+        let subject = |phase| {
+            let mode = ExperienceMode::FlowerBattle;
+            let transition = build_experience_transition(&game, mode, phase, false);
+            serde_json::to_value(&transition)
+                .unwrap()
+                .get("subject")
+                .cloned()
+        };
+        assert_eq!(
+            subject(ExperiencePhase::Intro),
+            Some(serde_json::json!("Schweizer Geografie"))
+        );
+        for phase in [
+            ExperiencePhase::Question,
+            ExperiencePhase::AnswersLocked,
+            ExperiencePhase::Resolution,
+            ExperiencePhase::WorldTransition,
+            ExperiencePhase::GameComplete,
+        ] {
+            assert_eq!(subject(phase), None, "{phase:?}");
+        }
+    }
+
+    #[test]
+    fn a_reconnecting_screen_gets_the_title_while_its_scene_loads() {
+        for phase in [
+            GamePhase::ShowStart,
+            GamePhase::ShowQuestion,
+            GamePhase::SelectAnswer,
+            GamePhase::ShowResult,
+            GamePhase::ShowLeaderboard,
+        ] {
+            let mut game = flower_game(phase);
+            game.engine.quiz.subject = "Schweizer Geografie".into();
+            let snapshot = crate::state::snapshot::game_to_snapshot(&game);
+            let restored =
+                crate::state::snapshot::game_from_snapshot(&snapshot).expect("restart restore");
+            for game in [&game, &restored] {
+                let transitions = reconnect_experience_transitions(game, false);
+                assert!(!transitions.is_empty());
+                for transition in transitions {
+                    let wire = serde_json::to_value(&transition).unwrap();
+                    assert_eq!(
+                        wire["subject"], "Schweizer Geografie",
+                        "{:?}",
+                        transition.phase
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -3030,6 +3236,9 @@ pub(crate) mod tests {
         game.game_id = game_id.into();
         game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
         game.record_last_manager_status(&GameStatus::Finished(FinishedData {
+            player_count: None,
+            quiz_id: None,
+            study_allowed: None,
             subject: "FORBIDDEN_SUBJECT".into(),
             top: vec![final_result_player("Alice", 700, Some("red"))],
             rank: None,
@@ -3156,6 +3365,9 @@ pub(crate) mod tests {
         game.finish_broadcast_done = true;
         game.game_id = game_id.into();
         game.record_last_manager_status(&GameStatus::Finished(FinishedData {
+            player_count: None,
+            quiz_id: None,
+            study_allowed: None,
             subject: "Host subject".into(),
             top: vec![final_result_player("Alice", 700, Some("red"))],
             rank: None,

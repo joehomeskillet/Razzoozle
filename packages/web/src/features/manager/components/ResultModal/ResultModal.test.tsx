@@ -10,13 +10,20 @@ import { buildQuestionsCsv, buildResultCsv } from "@razzoozle/web/features/manag
 import { byLabel, cleanup, click, render as renderDom, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import type { TFunction } from "i18next"
 import german from "@razzoozle/web/locales/de/manager.json"
+import frenchGame from "@razzoozle/web/locales/fr/game.json"
+import frenchManager from "@razzoozle/web/locales/fr/manager.json"
+import { createInstance } from "i18next"
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+// Tests that need real texts set `translate`; all others see the keys.
+const i18n = vi.hoisted(() => ({ translate: null as null | ((_key: string) => string) }))
+
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, options?: { value: string; index: number }) => {
+      if (i18n.translate) return i18n.translate(key)
       if (key === "manager:result.stats.median") return german.result.stats.median.replace("{{value}}", options!.value)
       if (key === "manager:result.anonymizedPlayer") return german.result.anonymizedPlayer.replace("{{index}}", String(options?.index))
       if (key === "manager:result.table.answer") {
@@ -75,8 +82,53 @@ it("exports the scored children and the separate Flower Battle team ranking", ()
   expect(csv).toContain('"Masked"')
   expect(csv).toContain('"Rank","Team","Points","Growth"\r\n"1","blue","80","8"\r\n"2","red","900","4"')
   const markup = render(result, <ResultModalStats />)
-  expect(markup).toContain("1. game:flowerBattle.teams.blue")
-  expect(markup.indexOf("game:flowerBattle.teams.blue")).toBeLessThan(markup.indexOf("game:flowerBattle.teams.red"))
+  expect(markup).toContain("1. game:teams.blue")
+  expect(markup.indexOf("game:teams.blue")).toBeLessThan(markup.indexOf("game:teams.red"))
+})
+
+it("altes Ergebnis nennt die Tiere", async () => {
+  const french = createInstance()
+  await french.init({ lng: "fr", fallbackLng: false, resources: { fr: { game: frenchGame, manager: frenchManager } } })
+  i18n.translate = (key) => french.t(key)
+
+  const result = {
+    ...makeResult(2, 2),
+    recap: {
+      superlatives: [],
+      flowerBattleStandings: [
+        { teamId: "blue", points: 80, playerCount: 1, growthStage: 8, rank: 1 },
+        { teamId: "red", points: 900, playerCount: 1, growthStage: 4, rank: 2 },
+      ],
+    },
+  }
+  const createUrl = vi.spyOn(URL, "createObjectURL")
+  setupDom()
+  const createElement = document.createElement.bind(document)
+  vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
+    const node = createElement(tag)
+    if (tag === "a") node.click = vi.fn()
+    return node
+  }) as typeof document.createElement)
+  try {
+    const markup = render(result, <ResultModalStats />)
+    await renderDom(<RadixDialog.Root open>
+      <ResultModalProvider result={result} onClose={() => {}}>
+        <ResultModalHeader />
+      </ResultModalProvider>
+    </RadixDialog.Root>)
+    await click(byLabel(french.t("manager:result.export.csv")))
+    const csv = await (createUrl.mock.calls[0][0] as Blob).text()
+
+    expect(markup).toContain("1. Aigle")
+    expect(markup).toContain("2. Renard")
+    expect(csv).toContain('"1","Aigle","80","8"')
+    expect(csv).toContain('"2","Renard","900","4"')
+    for (const shown of [markup, csv]) expect(shown).not.toMatch(/\b(blue|red)\b|flowerBattle|game:/)
+  } finally {
+    i18n.translate = null
+    vi.restoreAllMocks()
+    cleanup()
+  }
 })
 
 const makeFreeTextResult = (): GameResult => {

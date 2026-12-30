@@ -166,7 +166,7 @@ export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: P
   const stepCount = climb?.stepCount ?? 0
   const isFinalStretch = climb?.isFinalStretch ?? false
   const background = climb?.background ?? DEFAULT_PYRAMID_BACKGROUND
-  const { countdown, answerCounter } = usePresenterProgress(
+  const { countdown, answerCounter, phaseIndicator } = usePresenterProgress(
     data,
     teamSteps.reduce((total, team) => total + team.memberCount, 0),
     teamSteps.reduce((total, team) => total + team.answeredCount, 0),
@@ -215,7 +215,7 @@ export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: P
         // A paired display inherits the immersive layout but has no toolbar.
         "--experience-safe-top": audience === "display" ? "0.75rem" : undefined,
         "--experience-safe-bottom-pad":
-          "var(--experience-safe-bottom, 0.75rem)",
+          audience === "display" ? undefined : "var(--experience-safe-bottom, 0.75rem)",
       } as CSSProperties}
     >
       {/* z=0 full-bleed game canvas — never a flow sibling under HUD */}
@@ -264,6 +264,8 @@ export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: P
           teams={teamSteps}
           stepCount={stepCount}
           isFinalStretch={isFinalStretch}
+          // The host has the question number in its toolbar.
+          phaseIndicator={audience === "display" ? phaseIndicator : undefined}
           countdown={data.phase === "question" ? countdown : undefined}
           answerCounter={answerCounter}
         />

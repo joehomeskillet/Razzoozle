@@ -32,6 +32,10 @@ const mockTeamTints: Record<string, number> = {
   "--team-blue": 0x2563eb,
   "--team-green": 0x16a34a,
   "--team-yellow": 0xeab308,
+  "--team-red-contrast": 0xffffff,
+  "--team-blue-contrast": 0xfefefe,
+  "--team-green-contrast": 0xfdfdfd,
+  "--team-yellow-contrast": 0x0b0b12,
 }
 
 const fakeResolver: ThemeColorResolver = (token: string) => {
@@ -62,6 +66,8 @@ describe("climberSlots", () => {
       for (const id of order) {
         const base = manager.get(id)!.container.getChildByLabel("climber-team-base") as Graphics
         expect(base.fillStyle.color).toBe(mockTeamTints[`--team-${id}`])
+        const label = manager.get(id)!.container.getChildByLabel("climber-label") as Text
+        expect(label.style._fill.color).toBe(mockTeamTints[`--team-${id}-contrast`])
       }
       expect(manager.get("blue")!.view).toMatchObject({ teamIndex: 1, symbolGlyph: "◆" })
     }

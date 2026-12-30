@@ -13,6 +13,7 @@ import { DropPinDisplay } from "./DropPinDisplay"
 import { FillBlankDisplay } from "./FillBlankDisplay"
 import { MatchingDisplay } from "./MatchingDisplay"
 import { MathematikWortartenDisplay } from "./MathematikWortartenDisplay"
+import { MicroLessonDisplay } from "./MicroLessonDisplay"
 import { SliderValueDisplay } from "./SliderValueDisplay"
 import TextAnswersDisplay from "./TextAnswersDisplay"
 import { WordCloudResponsesDisplay } from "./WordCloudResponsesDisplay"
@@ -59,7 +60,7 @@ export type QuestionTypeDisplay = (
  */
 function ResultShell({
   children,
-  maxWidthClass = "max-w-3xl",
+  maxWidthClass = "max-w-3xl lg:max-w-[max(48rem,56vw)]",
 }: {
   children: ReactNode
   maxWidthClass?: string
@@ -176,6 +177,7 @@ export const QUESTION_TYPE_DISPLAYS: Partial<
   "word-cloud": (props) => (
     <WordCloudResponsesDisplay textResponses={props.textResponses} />
   ),
+  "micro-lesson": (props) => <MicroLessonDisplay answers={props.answers} />,
   // Classic answer-array + bar-chart types (today's ternary catch-all).
   choice: answerDistribution,
   boolean: answerDistribution,

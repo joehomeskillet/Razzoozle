@@ -317,7 +317,7 @@ for (const panel of ["alert", "form"]) {
     const dialog = page.getByRole(panel === "alert" ? "alertdialog" : "dialog")
     await expect(dialog).toBeVisible()
     await expect(dialog).toHaveCSS("overflow-y", "auto")
-    await expect(dialog).not.toHaveCSS("box-shadow", "none")
+    await expect(dialog).toHaveCSS("border-top-width", "1px")
     expect(await dialog.evaluate((node) => {
       const box = node.getBoundingClientRect()
       return box.left >= 16 && box.right <= innerWidth - 16 && box.top >= 0 &&

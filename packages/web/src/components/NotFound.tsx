@@ -9,8 +9,8 @@ const NotFound = () => {
   return (
     <AnimatedErrorPage
       variant="notFound"
-      title={t("errors:notFound.title")}
-      description={t("errors:notFound.description")}
+      title={t(["errors:notFound.title", "common:networkError"])}
+      description={t(["errors:notFound.description", "common:bootFailure"])}
       onBack={() => navigate({ to: "/" })}
     />
   )

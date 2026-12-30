@@ -9,6 +9,7 @@ import type {
   SequencingItem,
   TeamStanding,
 } from "@razzoozle/common/types/game"
+import type { LeaderboardMode, TeamCount } from "@razzoozle/common/types/game/socket"
 import type { DisplayLobbyPlayer } from "../../../../../rust/protocol/bindings/DisplayLobbyPlayer"
 
 export type { DisplayLobbyPlayer }
@@ -43,10 +44,12 @@ export interface DropPinRevealData {
 }
 
 export interface CommonStatusDataMap {
-  SHOW_START: { time: number; subject: string }
+  SHOW_START: { time: number; subject: string; questionCount?: number }
   SHOW_PREPARED: { totalAnswers: number; questionNumber: number; type?: QuestionType }
   SHOW_QUESTION: {
     question: string
+    bonus?: boolean
+    practice?: boolean
     // Answer TEXTS only (no solutions/correct — anti-cheat). Display-only for the
     // presenter big-screen tiles; absent for slider questions (no discrete answers).
     answers?: string[]
@@ -68,6 +71,7 @@ export interface CommonStatusDataMap {
     displayOrder?: number[]
     media?: QuestionMedia
     time: number
+    timeLimit?: false
     totalPlayer: number
     // Answers given so far. Only in the state a reconnecting player gets.
     answeredCount?: number
@@ -106,6 +110,8 @@ export interface CommonStatusDataMap {
   }
   SHOW_RESULT: {
     correct: boolean
+    correctIndices?: number[]
+    responses?: number[]
     message: string
     points: number
     myPoints: number
@@ -165,13 +171,19 @@ export interface CommonStatusDataMap {
   WAIT: {
     text: string
     teamMode?: boolean
+    teamCount?: TeamCount
     // Present only when the server assigns the team. Omitted for self-select
     // and for snapshots from before the field existed, so old phones keep the picker.
     teamAssignment?: "self" | "auto"
+    // This player's team while assignment is automatic. Omitted otherwise.
+    teamId?: string
   }
   PAUSED: { reason?: string }
   FINISHED: {
     subject: string
+    playerCount?: number
+    quizId?: string
+    studyAllowed?: boolean
     top: Player[]
     rank?: number
     teamStandings?: TeamStanding[]
@@ -194,7 +206,7 @@ export interface CommonStatusDataMap {
 }
 
 interface ManagerExtraStatus {
-  SHOW_ROOM: { text: string; inviteCode?: string; totalPlayers?: number; lobbyPlayers?: DisplayLobbyPlayer[] }
+  SHOW_ROOM: { text: string; inviteCode?: string; totalPlayers?: number; lobbyPlayers?: DisplayLobbyPlayer[]; teamCount?: TeamCount }
   SHOW_RESPONSES: {
     question: string
     responses: Record<number, number>
@@ -239,6 +251,7 @@ interface ManagerExtraStatus {
   SHOW_LEADERBOARD: {
     oldLeaderboard: Player[]
     leaderboard: Player[]
+    view?: LeaderboardMode
     teamStandings?: TeamStanding[]
     // Auto-mode: ms until the leaderboard auto-advances to the next question, so
     // the client can render a local countdown. OPTIONAL — present only while

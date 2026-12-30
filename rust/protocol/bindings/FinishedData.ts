@@ -3,4 +3,4 @@ import type { EndScreen } from "./EndScreen";
 import type { Player } from "./Player";
 import type { TeamStanding } from "./TeamStanding";
 
-export type FinishedData = { subject: string, top: Array<Player>, rank?: number, teamStandings?: Array<TeamStanding>, recap?: any, autoMode?: boolean, endScreen?: EndScreen, };
+export type FinishedData = { playerCount?: number, quizId?: string, studyAllowed?: boolean, subject: string, top: Array<Player>, rank?: number, teamStandings?: Array<TeamStanding>, recap?: any, autoMode?: boolean, endScreen?: EndScreen, };

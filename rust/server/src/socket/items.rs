@@ -269,6 +269,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                     text: "game:waitingForAnswers".to_string(),
                                     team_mode: None,
                                     team_assignment: None,
+                                    team_count: game.selected_modes.team_count,
+                                    team_id: None,
                                 }),
                             )
                             .ok();

@@ -10,6 +10,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 
+import { DEFAULT_THEME } from "../../../../common/src/types/theme"
+import { disableColorMix } from "./disableColorMix"
+
 const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const FIXTURE_URL = "https://editor-hover-fixture.invalid/"
 const ENTRY = "editor-hover-fixture"
@@ -133,24 +136,6 @@ const open = async (
   )
   await expect(page.locator("main")).toBeVisible()
 }
-
-/** Exercise the shipped @supports fallbacks in Chromium. */
-const disableColorMix = (page: Page) =>
-  page.evaluate(() => {
-    function changeSupport(rules: CSSStyleSheet | CSSGroupingRule) {
-      for (const [index, rule] of Array.from(rules.cssRules).entries()) {
-        if (rule instanceof CSSSupportsRule && rule.conditionText.includes("color-mix(")) {
-          const condition = rule.conditionText.startsWith("not ") ? "(color: black)" : "(color: invalid)"
-          const body = Array.from(rule.cssRules, (child) => child.cssText).join("\n")
-          rules.deleteRule(index)
-          rules.insertRule(`@supports ${condition} { ${body} }`, index)
-        } else if (rule instanceof CSSGroupingRule) {
-          changeSupport(rule)
-        }
-      }
-    }
-    for (const sheet of document.styleSheets) changeSupport(sheet)
-  })
 
 const shoot = async (target: Locator, name: string) => {
   const dir = process.env.HOVER_SHOTS_DIR
@@ -355,7 +340,7 @@ test("primary editor actions hover only while they can run", async ({ page }) =>
 
 for (const [colorPrimary, colorMix] of [
   ["#ffffff", true],
-  ["#7c3aed", true],
+  [DEFAULT_THEME.colorPrimary, true],
   ["#777777", true],
   ["#777777", false],
 ] as const) {
@@ -363,7 +348,7 @@ for (const [colorPrimary, colorMix] of [
     const expectReadable = async (target: Locator) => {
       if (!colorMix) await disableColorMix(page)
       await expectNeutral(page, target)
-      expect((await look(target)).backgroundColor).toBe("rgb(249, 250, 251)")
+      expect((await look(target)).backgroundColor).toBe("rgb(245, 248, 248)")
       expect(await contrast(target)).toBeGreaterThanOrEqual(4.5)
       await page.mouse.move(0, 0)
       expect(await contrast(target)).toBeGreaterThanOrEqual(4.5)
@@ -412,7 +397,7 @@ test("a slide reacts on its own surface, not under its action buttons", async ({
     expect((await look(slide.locator(".."))).backgroundColor).toBe("rgb(255, 255, 255)")
     expect(await contrast(number)).toBeGreaterThanOrEqual(4.5)
     const { rest, over } = await hover(page, slide)
-    expect(over).toEqual({ ...rest, backgroundColor: "rgb(249, 250, 251)" })
+    expect(over).toEqual({ ...rest, backgroundColor: "rgb(245, 248, 248)" })
     expect(over.cursor).toBe("pointer")
     expect(await contrast(number)).toBeGreaterThanOrEqual(4.5)
     await shoot(slide.locator(".."), "slide")
@@ -437,7 +422,7 @@ test("a checked slide keeps its accent surface on hover", async ({ page }) => {
   expect(over).toEqual(rest)
   await checkbox.click()
   await expect(checkbox).not.toBeChecked()
-  expect((await hover(page, slide)).over.backgroundColor).toBe("rgb(249, 250, 251)")
+  expect((await hover(page, slide)).over.backgroundColor).toBe("rgb(245, 248, 248)")
 })
 
 test("selects show the pointer unless locked", async ({ page }) => {

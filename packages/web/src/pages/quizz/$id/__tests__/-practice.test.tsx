@@ -61,7 +61,9 @@ function buttonProps(element: DomElement) {
 
 function setup() {
   const doc = createDomDocument()
+  const html = doc.createElement("html")
   Object.assign(doc, {
+    documentElement: html,
     createTextNode: (text: string) => ({ nodeType: 3, nodeValue: text, parentNode: null, ownerDocument: doc }),
     createElementNS: (_namespace: string, tag: string) => doc.createElement(tag),
   })
@@ -77,7 +79,7 @@ function setup() {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   const container = doc.createElement("div")
   doc.body.appendChild(container)
-  return { storage, container, root: createRoot(container as unknown as HTMLElement) }
+  return { storage, container, html, root: createRoot(container as unknown as HTMLElement) }
 }
 
 it.each([
@@ -142,8 +144,8 @@ it("continues the run after leaving the practice page", async () => {
   }
 })
 
-it("finishes practice once per run, saves progress, and can replay", async () => {
-  const { storage, root, container } = setup()
+it("labels practice scenes, finishes once per run, saves progress, and can replay", async () => {
+  const { storage, root, container, html } = setup()
   const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
     switch (url) {
       case `${quizPath}/solo`:
@@ -185,10 +187,14 @@ it("finishes practice once per run, saves progress, and can replay", async () =>
 
   try {
     await flushAct(() => root.render(<PracticePage />))
+    expect(html.getAttribute("data-surface")).toBe("phone")
+    expect(html.getAttribute("data-scene")).toBe("start")
     expect(!!findElement(container, el => el.tagName === "SECTION")).toBe(false)
     expect(findElement(container, el => el.tagName === "P")).toHaveProperty("textContent", "game:practice.banner")
     await click("Start")
+    expect(html.getAttribute("data-scene")).toBe("question")
     await click("Answer")
+    expect(html.getAttribute("data-scene")).toBe("reveal")
     const footer = findElement(container, el => el.tagName === "FOOTER")
     expect(footer && findElement(footer, el => buttonProps(el)?.children === "game:solo.finish")).toBeDefined()
     expect(JSON.parse(storage.get(progressKey) ?? "null")).toMatchObject({
@@ -196,11 +202,13 @@ it("finishes practice once per run, saves progress, and can replay", async () =>
     })
 
     await click("game:solo.finish")
+    expect(html.getAttribute("data-scene")).toBe("podium")
     expect(scorePosts()).toEqual([practicePost])
     expect(finishedScreen()).toBeDefined()
     expect(storage.has(progressKey)).toBe(false)
 
     await click("game:solo.replay")
+    expect(html.getAttribute("data-scene")).toBe("start")
     expect(finishedScreen()).toBeUndefined()
     expect(useSoloStore.getState()).toMatchObject({ phase: "name", currentIndex: 0, totalPoints: 0 })
     await click("Start")

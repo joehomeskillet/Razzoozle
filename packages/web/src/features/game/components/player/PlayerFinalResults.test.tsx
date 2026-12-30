@@ -58,7 +58,7 @@ describe("PlayerFinalResults", () => {
       winnerTeamIds: ["blue", "red"],
     }
     const html = await renderPlayer(projection)
-    expect(html).toContain("Sieger: Blau, Rot (2 Teams)")
+    expect(html).toContain("Sieger: Adler, Fuchs (2 Teams)")
     expect(html).toContain("Alice")
     expect(await renderPlayer(projection, "private")).not.toContain("Sieger:")
   })
@@ -114,7 +114,7 @@ describe("PlayerFinalResults", () => {
         { username: "Frank", points: 250, rank: 6 },
       ],
     })
-    expect(html).toContain("Endergebnisse")
+    expect(html).toContain("Rangliste")
     expect(html).toContain(">6.<")
     expect(html).not.toContain(">#")
     for (const name of ["Alice", "Bob", "Charlie", "David", "Eve", "Frank"]) {
@@ -173,7 +173,7 @@ describe("PlayerFinalResults", () => {
     const own = await renderPlayer(projection, "private")
     expect(own).toContain("Deine Platzierung")
     expect(own).not.toContain("Alice")
-    expect(own).not.toContain("Endergebnisse")
+    expect(own).not.toContain("Rangliste")
   })
 
   it("pluralisiert Punkte über echte i18n", async () => {

@@ -229,6 +229,11 @@ pub struct SoundsConfig {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct Theme {
+    /// Design generation that saved this theme (2 since 10.0). Absent in older
+    /// ones: clients replace the old bundled colors those still carry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub design_version: Option<u32>,
     /// Primary brand color (hex)
     pub color_primary: String,
     /// Secondary brand color (hex)
@@ -239,7 +244,7 @@ pub struct Theme {
     pub answer_colors: [String; 4],
     /// Text color for answer buttons (hex, default "#0B0B12")
     pub answer_text_color: String,
-    /// Accent color for highlights/borders (hex, default "#ff9900")
+    /// Accent color for highlights/borders (hex, default "#FFD264")
     pub accent_color: String,
     /// Border radius for cards/buttons (pixels, 0–40, default 16)
     pub radius: u32,
@@ -436,6 +441,7 @@ mod tests {
     #[test]
     fn test_theme_roundtrip() {
         let theme = Theme {
+            design_version: Some(2),
             color_primary: "#7c3aed".to_string(),
             color_secondary: "#2e1065".to_string(),
             color_text: "#ffffff".to_string(),
@@ -547,6 +553,7 @@ mod tests {
             id: "classic-blue".to_string(),
             name: "Classic Blue".to_string(),
             theme: Theme {
+                design_version: None,
                 color_primary: "#7c3aed".to_string(),
                 color_secondary: "#2e1065".to_string(),
                 color_text: "#ffffff".to_string(),
@@ -659,6 +666,7 @@ mod tests {
             id: "rev-1719946800000".to_string(),
             created_at: "2024-07-05T10:00:00Z".to_string(),
             theme: Theme {
+                design_version: None,
                 color_primary: "#7c3aed".to_string(),
                 color_secondary: "#2e1065".to_string(),
                 color_text: "#ffffff".to_string(),

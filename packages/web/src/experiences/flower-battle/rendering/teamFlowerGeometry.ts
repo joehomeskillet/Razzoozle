@@ -33,7 +33,6 @@ import type {
  * brand color. If a future rev wants them themed we pipe through the
  * token resolver from the factory side.
  */
-const FACE_INK = 0x111111
 const FACE_PAPER = 0xffffff
 /** Low-alpha shadow tint that reads as ground contact, never as a fill. */
 const SOIL_SHADOW = 0x000000
@@ -143,17 +142,16 @@ function drawEyes(
   eyeOffsetX: number,
   eyeY: number,
   eyeRadius: number,
-  withPupils: boolean,
+  inkTint: number,
 ): void {
   g.circle(-eyeOffsetX, eyeY, eyeRadius)
   g.fill({ color: FACE_PAPER })
   g.circle(eyeOffsetX, eyeY, eyeRadius)
   g.fill({ color: FACE_PAPER })
-  if (!withPupils) return
   g.circle(-eyeOffsetX, eyeY, eyeRadius * 0.55)
-  g.fill({ color: FACE_INK })
+  g.fill({ color: inkTint })
   g.circle(eyeOffsetX, eyeY, eyeRadius * 0.55)
-  g.fill({ color: FACE_INK })
+  g.fill({ color: inkTint })
 }
 
 /** Draw an X-shape over a single eye to indicate injury. */
@@ -163,6 +161,7 @@ function drawXEye(
   eyeY: number,
   eyeRadius: number,
   width: number,
+  inkTint: number,
 ): void {
   g.moveTo(-eyeOffsetX - eyeRadius, eyeY - eyeRadius)
   g.lineTo(-eyeOffsetX + eyeRadius, eyeY + eyeRadius)
@@ -172,11 +171,11 @@ function drawXEye(
   g.lineTo(eyeOffsetX + eyeRadius, eyeY + eyeRadius)
   g.moveTo(eyeOffsetX - eyeRadius, eyeY + eyeRadius)
   g.lineTo(eyeOffsetX + eyeRadius, eyeY - eyeRadius)
-  g.stroke({ color: FACE_INK, width })
+  g.stroke({ color: inkTint, width })
 }
 
 /** Redraw the face layer — face is a separate sub-Container (no remount). */
-export function drawFace(
+function drawFace(
   faceLayer: Container,
   face: PlantFace,
   headTopY: number,
@@ -184,6 +183,7 @@ export function drawFace(
   tint: number,
   /** Theme-token tint for the winner crown / boost sparkle. */
   accentTint: number,
+  inkTint: number,
 ): void {
   emptyContainer(faceLayer)
   if (radius <= 0) return
@@ -197,25 +197,25 @@ export function drawFace(
   const mouthW = radius * 0.28
   switch (face) {
     case "happy":
-      drawEyes(g, eyeOffsetX, eyeY, eyeRadius, true)
+      drawEyes(g, eyeOffsetX, eyeY, eyeRadius, inkTint)
       g.moveTo(-mouthW, mouthY)
       g.quadraticCurveTo(0, mouthY + mouthW * 0.55, mouthW, mouthY)
-      g.stroke({ color: FACE_INK, width: strokeW })
+      g.stroke({ color: inkTint, width: strokeW })
       break
     case "winner":
-      drawEyes(g, eyeOffsetX, eyeY, eyeRadius, true)
+      drawEyes(g, eyeOffsetX, eyeY, eyeRadius, inkTint)
       g.moveTo(-mouthW, mouthY)
       g.quadraticCurveTo(0, mouthY + mouthW * 0.55, mouthW, mouthY)
-      g.stroke({ color: FACE_INK, width: strokeW })
+      g.stroke({ color: inkTint, width: strokeW })
       g.ellipse(0, headTopY - radius, radius * 0.9, radius * 0.18)
       g.stroke({ color: accentTint, width: strokeW })
       break
     case "hurt":
-      drawEyes(g, eyeOffsetX, eyeY, eyeRadius, true)
-      drawXEye(g, eyeOffsetX, eyeY, eyeRadius, strokeW * 0.8)
+      drawEyes(g, eyeOffsetX, eyeY, eyeRadius, inkTint)
+      drawXEye(g, eyeOffsetX, eyeY, eyeRadius, strokeW * 0.8, inkTint)
       g.moveTo(-mouthW, mouthY + mouthW * 0.3)
       g.quadraticCurveTo(0, mouthY - mouthW * 0.2, mouthW, mouthY + mouthW * 0.3)
-      g.stroke({ color: FACE_INK, width: strokeW })
+      g.stroke({ color: inkTint, width: strokeW })
       break
     case "protected":
       // Shield glyph centered on face — no eyes drawn so the shield is dominant.
@@ -295,6 +295,7 @@ export function redrawTeamFlower(
     petalTint: number
     accentTint: number
     creamTint: number
+    inkTint: number
   },
 ): void {
   drawSoilShadow(instance.soilShadow, args.baseWidth)
@@ -321,6 +322,7 @@ export function redrawTeamFlower(
     args.headRadius,
     args.teamTint,
     args.accentTint,
+    args.inkTint,
   )
   drawHalo(
     instance.haloLayer,

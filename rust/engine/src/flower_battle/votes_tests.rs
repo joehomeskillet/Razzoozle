@@ -277,7 +277,7 @@ fn upsert_idempotency() {
 
 #[test]
 fn timeout_constants() {
-    assert_eq!(POWERUP_VOTE_TIMEOUT_MS, 8_000);
+    assert_eq!(POWERUP_VOTE_TIMEOUT_MS, 11_000);
     assert_eq!(TARGET_VOTE_TIMEOUT_MS, 12_000);
 }
 

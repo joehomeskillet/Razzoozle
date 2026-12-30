@@ -7,10 +7,12 @@ import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socke
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import { useEffect, useState } from "react"
+import { useTranslation } from "react-i18next"
 
 interface Props {
   data: CommonStatusDataMap["SELECT_ANSWER"]
@@ -43,6 +45,7 @@ function deadlineHere(serverNowMs?: number, deadline?: number) {
 const AnswersHud = ({
   data: {
     time,
+    timeLimit,
     totalPlayer,
     answeredCount,
     serverSeq,
@@ -53,7 +56,9 @@ const AnswersHud = ({
   sending,
   submitted,
 }: Props) => {
+  const { t } = useTranslation()
   const audience = useGameAudience()
+  const question = useQuestionStore((s) => s.questionStates)
   const { isConnected } = useSocket()
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
   const clockSynced = useLowLatencyStore((s) => s.synced)
@@ -181,7 +186,14 @@ const AnswersHud = ({
       // Kahoot-style circular countdown. `cooldown` is the remaining
       // seconds (driven by the normal-mode broadcast OR the low-latency
       // server-clock path above); `totalTime` includes any host adjustments.
-      timer={<CircularTimer seconds={cooldown} total={totalTime} endsAt={ringEnd} size={audience === "player" ? 72 : "clamp(6rem, 14vh, 11.25rem)"} />}
+      // Without a time limit `time` is only a long default for older clients.
+      timer={timeLimit !== false && (
+        <CircularTimer seconds={cooldown} total={totalTime} endsAt={ringEnd} size={audience === "player" ? 72 : "clamp(6rem, 14vh, 11.25rem)"} />
+      )}
+      // The host has the number in the toolbar, a player in the bar at the top.
+      progress={audience === "display" && question
+        ? t("game:hud.questionOf", { current: question.current, total: question.total })
+        : undefined}
       answered={totalAnswer}
       total={roster}
       sending={sending}

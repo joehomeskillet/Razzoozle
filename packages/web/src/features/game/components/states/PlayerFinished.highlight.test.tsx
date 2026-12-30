@@ -22,6 +22,20 @@ const keys = Array.from(
   ([, key]) => key,
 )
 
+it("shows the phone finale without a solutions action when the quiz ID is absent", async () => {
+  const i18n = createInstance()
+  await i18n.init({ lng: "de", fallbackLng: false, ns: ["game"], resources: { de: { game: de } } })
+  const html = renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <PlayerFinished data={{ subject: "Wintertiere", rank: 2, top: [], studyAllowed: false }} />
+    </I18nextProvider>,
+  )
+  expect(html).toContain("Wintertiere")
+  expect(html).toContain("player-finished-new-game")
+  expect(html).not.toContain(de.assignments.showReview)
+  expect(html).not.toContain("/study")
+})
+
 it.each([undefined, 0, 2])("shows the partial-answer tile only for a positive count (%s)", (partial) => {
   const data: CommonStatusDataMap["FINISHED"] = {
     subject: "Quiz",

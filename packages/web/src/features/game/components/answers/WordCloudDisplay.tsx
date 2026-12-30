@@ -6,14 +6,14 @@ import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { ANSWERS_COLORS, ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import SubmitButton from "./SubmitButton"
-import type { TextAnswerFieldProps } from "./TypeAnswerInput"
+import type { SubmitLockProps, TextAnswerFieldProps } from "./TypeAnswerInput"
 
 export interface WordCloudItem {
   text: string
   count: number
 }
 
-export interface WordCloudDisplayProps {
+export interface WordCloudDisplayProps extends SubmitLockProps {
   words: WordCloudItem[]
   onSubmitWord?: (text: string) => void
   examples?: boolean
@@ -29,6 +29,7 @@ export function WordCloudDisplay({
   onSubmitWord,
   examples = Boolean(onSubmitWord),
   disabled = false,
+  submitLocked = false,
   textField,
   maxWords = 50,
   testIdPrefix = "",
@@ -36,15 +37,16 @@ export function WordCloudDisplay({
 }: WordCloudDisplayProps) {
   const { t } = useTranslation()
   const player = useGameAudience() === "player"
-  // The last row has to read a rare or long word too.
-  const smallest = player ? "0.875rem" : "max(1rem, 2.2vh)"
+  // The last row has to read a rare or long word too, so sizes on the stage start there.
+  const smallest = player ? "0.875rem" : "var(--text-stage-label)"
   const formId = useId()
   const [draft, setDraft] = useState("")
   const newWord = textField?.value ?? draft
+  const cannotSubmit = disabled || submitLocked || !newWord.trim()
 
   const handleWordSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newWord.trim() || disabled) return
+    if (cannotSubmit) return
     onSubmitWord?.(newWord.trim())
     if (!textField) setDraft("")
   }
@@ -90,7 +92,7 @@ export function WordCloudDisplay({
           <StageAction>
             <SubmitButton
               form={formId}
-              disabled={disabled || !newWord.trim()}
+              disabled={cannotSubmit}
               testId={`${testIdPrefix}word-cloud-submit`}
             >
               {t("game:wordCloud.addWord", { defaultValue: "Wort hinzufügen" })}
@@ -107,7 +109,7 @@ export function WordCloudDisplay({
 
       {displayedWords.length === 0 ? !examples && (
         <p
-          className="text-center text-sm font-medium text-game-fg/70 lg:text-stage-label"
+          className="text-center text-sm font-medium text-scene-fg-muted lg:text-stage-label"
           data-testid={`${testIdPrefix}word-cloud-empty`}
         >
           {t("game:wordCloud.emptyHint", {
@@ -121,7 +123,9 @@ export function WordCloudDisplay({
           const weightRatio = hasCount ? item.count / maxCount : 0
           const baseRem = 1 + weightRatio * 1.5
           const lengthScale = item.text.length > 18 ? 18 / item.text.length : 1
-          const fontSizeRem = Math.max(0.875, baseRem * lengthScale).toFixed(2)
+          const largest = player
+            ? `${Math.max(0.875, baseRem * lengthScale).toFixed(2)}rem`
+            : `calc(var(--text-stage-label) * ${(1 + weightRatio * 0.75 * lengthScale).toFixed(2)})`
           const longest = Math.max(1, ...item.text.split(/\s+/).map((word) => word.length))
           const colorClass = examples
             ? "border border-hairline bg-field-cream text-field-ink"
@@ -130,10 +134,11 @@ export function WordCloudDisplay({
           return (
             <span
               key={item.text}
-              style={{ fontSize: `clamp(${smallest}, calc((100vw - 10rem) / ${0.63 * longest}), ${fontSizeRem}rem)` }}
+              style={player || !examples ? { fontSize: `clamp(${smallest}, calc((100vw - 10rem) / ${0.63 * longest}), ${largest})` } : undefined}
               className={clsx(
                 "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-theme px-4 py-2 text-center leading-snug font-bold",
                 colorClass,
+                !player && examples && "text-stage-label",
               )}
               data-testid={`${testIdPrefix}word-cloud-item-${item.text}`}
               role={hasCount ? "img" : undefined}
@@ -143,7 +148,7 @@ export function WordCloudDisplay({
               }) : undefined}
             >
               <span className="min-w-0 wrap-anywhere">{item.text}</span>
-              {hasCount && <span className={player ? "shrink-0 text-xs opacity-75" : "shrink-0 text-stage-label opacity-75"}>({item.count})</span>}
+              {hasCount && <span className={player ? "shrink-0 text-xs" : "shrink-0 text-stage-label"}>({item.count})</span>}
             </span>
           )
         })

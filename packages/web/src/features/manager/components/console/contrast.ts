@@ -54,13 +54,19 @@ const BLACK_WHITE_CROSSOVER = Math.sqrt(0.05 * 1.05) - 0.05
 export const contrastingText = (background: Rgb): "black" | "white" =>
   relativeLuminance(background) > BLACK_WHITE_CROSSOVER ? "black" : "white"
 
+const toRgb = (color: string | Rgb): Rgb | null =>
+  typeof color === "string" ? hexToRgb(color) : color
+
 /**
- * Contrast ratio between two hex colours per WCAG 2.x (range 1..21).
- * Unparseable input yields the worst-case ratio of 1.
+ * Contrast ratio between two colours (hex strings or 0..255 RGB channels) per
+ * WCAG 2.x (range 1..21). Unparseable input yields the worst-case ratio of 1.
  */
-export const contrastRatio = (fgHex: string, bgHex: string): number => {
-  const fg = hexToRgb(fgHex)
-  const bg = hexToRgb(bgHex)
+export const contrastRatio = (
+  fgColor: string | Rgb,
+  bgColor: string | Rgb,
+): number => {
+  const fg = toRgb(fgColor)
+  const bg = toRgb(bgColor)
   if (!fg || !bg) return 1
 
   const l1 = relativeLuminance(fg)

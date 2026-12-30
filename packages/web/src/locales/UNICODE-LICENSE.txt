@@ -1,4 +1,4 @@
-Unicode CLDR release 48 short names in */game.json (emojiPin.names)
+Unicode CLDR release 48 short names in */join.json (emojiPin.names)
 https://raw.githubusercontent.com/unicode-org/cldr/release-48/common/annotations/
 
 UNICODE LICENSE V3

@@ -82,7 +82,7 @@ export function FlowerBattleFinalResults({
     <section
       data-testid="finale-container"
       aria-labelledby={headingId}
-      className={`display-stage bg-secondary text-text flex h-full w-full flex-col p-4 sm:p-8 ${className ?? ""}`}
+      className={`display-stage flex h-full w-full flex-col text-game-fg ${className ?? ""}`}
     >
       <header className="shrink-0 text-center">
         <h2
@@ -92,7 +92,7 @@ export function FlowerBattleFinalResults({
           {heading}
         </h2>
         {teams.length > 0 && (
-          <p className="mt-2 text-lg font-semibold text-balance sm:text-xl lg:text-stage-value">
+          <p className="mt-2 text-lg font-semibold text-balance sm:text-xl lg:text-stage-value lg:leading-tight">
             {t(belowGoal ? "game:finalResults.flowerNoWinner" : "game:finalResults.flowerRanking")}
           </p>
         )}
@@ -100,25 +100,25 @@ export function FlowerBattleFinalResults({
 
       <ol
         aria-live="polite"
-        className="mx-auto mt-8 flex min-h-0 w-full max-w-5xl flex-1 flex-col justify-start supports-[justify-content:safe_center]:justify-center-safe gap-3 overflow-y-auto"
+        className="mx-auto mt-4 flex min-h-0 w-full max-w-5xl flex-1 flex-col justify-start supports-[justify-content:safe_center]:justify-center-safe gap-3 overflow-y-auto lg:max-w-[75vw]"
       >
         {rows.map((row) => {
           const dot = teams.length > 0 && teamDot(row.key)
           return (
             <li
               key={row.key}
-              className="relative flex shrink-0 items-center gap-2 overflow-hidden rounded-theme border border-hairline bg-surface px-3 py-3 text-start text-field-ink sm:gap-4 sm:px-5"
+              className="relative flex shrink-0 items-center gap-2 overflow-hidden rounded-theme border border-hairline bg-surface px-3 py-3 text-start text-field-ink sm:gap-4 sm:px-5 lg:py-2 lg:text-[min(5vh,2.9vw)]"
             >
-              <span className="bg-brand-primary text-primary-contrast-text flex size-9 shrink-0 items-center justify-center rounded-full text-lg font-extrabold tabular-nums sm:size-12 sm:text-2xl lg:size-16 lg:text-4xl">
+              <span className="bg-brand-primary text-primary-contrast-text flex size-9 shrink-0 items-center justify-center rounded-full text-lg font-extrabold tabular-nums sm:size-12 sm:text-2xl lg:size-[1.6em] lg:text-[1em]">
                 <span className="sr-only">
                   {t("game:leaderboard.place", { rank: row.rank })}
                 </span>
                 <span aria-hidden="true">{row.rank}</span>
               </span>
-              {dot && <span aria-hidden="true" className={`size-3 shrink-0 rounded-full lg:size-5 ${dot}`} />}
+              {dot && <span aria-hidden="true" className={`size-3 shrink-0 rounded-full lg:size-[0.5em] ${dot}`} />}
               <span
                 title={row.name}
-                className="min-w-0 flex-1 truncate text-lg font-semibold sm:text-2xl lg:text-4xl"
+                className="min-w-0 flex-1 truncate text-lg font-semibold sm:text-2xl lg:text-[1em] lg:leading-tight"
               >
                 {row.name}
               </span>
@@ -127,7 +127,7 @@ export function FlowerBattleFinalResults({
                   {t("game:flowerBattlePlayerStatus.growthLabel")} {row.growthStage}
                 </span>
               )}
-              <span className="shrink-0 text-lg font-bold tabular-nums sm:text-xl lg:text-4xl">
+              <span className="shrink-0 text-lg font-bold tabular-nums sm:text-xl lg:text-[1em] lg:leading-tight">
                 <span className="sr-only">
                   {t("game:podium.points")}: {row.points}
                 </span>

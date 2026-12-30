@@ -31,8 +31,6 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS
 // Below this remaining fraction the timer enters its "urgent" state: the ring +
 // number shift to a warning red and (motion permitting) the number ticks.
 const URGENT_FRACTION = 0.25
-// Theme-agnostic urgency colour. Reads on the flat cream theme; not tied to
-// `--color-accent` so the shift is unmistakable.
 const URGENT_STROKE = "var(--timer-urgent)"
 // Ticks arrive once a second and never on the dot. Below this difference (s) the
 // running sweep goes on; above it the host changed the time or the line stalled.
@@ -41,7 +39,7 @@ const RESYNC_SECONDS = 0.5
 /**
  * Kahoot-style circular countdown ring.
  *
- * A subtle background track plus a foreground accent ring that depletes from
+ * A track for the time gone plus a ring for the time left that depletes from
  * full to empty as `seconds` runs down toward 0. One Web Animation sweeps the
  * `stroke-dashoffset` over the whole remaining time, so the ring neither jerks
  * per tick nor stops short of empty (the server never sends 0). The remaining
@@ -49,15 +47,12 @@ const RESYNC_SECONDS = 0.5
  * colour alone (it always carries a readable number + aria-label).
  *
  * Urgency: in the final ~25% of the question's time the ring + number shift from
- * the accent colour to a warning red and the number lands with a small scale
+ * their own colour to a warning red and the number lands with a small scale
  * tick each second (CSS, always at full opacity).
  *
  * Under `prefers-reduced-motion` there is no sweep (the ring snaps to each
  * second) and no tick — but the colour shift remains, so the warning is never
  * lost.
- *
- * Theme-agnostic: the foreground uses `var(--color-accent)` over a translucent
- * white track, so it reads correctly on the flat cream theme.
  */
 const CircularTimer = ({ seconds, total, paused = false, endsAt, size = 88, className }: Props) => {
   const { t } = useTranslation()
@@ -74,7 +69,7 @@ const CircularTimer = ({ seconds, total, paused = false, endsAt, size = 88, clas
   // Urgent once we drop into the final quarter of the run, but only while time
   // actually remains (fraction === 0 is "done", not "urgent").
   const isUrgent = fraction > 0 && fraction <= URGENT_FRACTION
-  const ringStroke = isUrgent ? URGENT_STROKE : "var(--color-accent)"
+  const ringStroke = isUrgent ? URGENT_STROKE : "var(--timer-ring)"
 
   const reduced = useReducedMotion() ?? false
   const ringRef = useRef<SVGCircleElement>(null)

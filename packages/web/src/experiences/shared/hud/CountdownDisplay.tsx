@@ -29,7 +29,7 @@ export interface CountdownDisplayProps {
  * - critical -> --timer-urgent (canonical timer urgency token, §3·B Timer)
  */
 const TEXT_BY_VARIANT: Record<CountdownVariant, string> = {
-  default: "text-game-fg",
+  default: "text-field-ink",
   warning: "text-[var(--streak-color)]",
   critical: "text-[var(--timer-urgent)]",
 }
@@ -65,7 +65,7 @@ export const CountdownDisplay = ({
       >
         {safeSeconds}
       </span>
-      <span className="text-xs font-medium text-game-fg lg:text-stage-label lg:leading-none">
+      <span className="text-xs font-medium text-field-ink lg:text-stage-label lg:leading-none">
         {labelText}
       </span>
     </div>

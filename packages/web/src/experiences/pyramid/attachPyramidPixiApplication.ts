@@ -17,9 +17,10 @@
 
 import type { Container } from "pixi.js"
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
+import { isMotionReduced } from "@razzoozle/web/features/theme/preferences"
 
 import { resolveThemeTokenColor } from "../_core/color/resolveThemeColor"
-import { isDisplayStage } from "../_core/display-text"
+import { sceneNameSize } from "../_core/display-text"
 import { fitLogicalViewport } from "../_core/viewport"
 import {
   createPyramidScene,
@@ -86,6 +87,7 @@ function createHostedPyramidScene(
       )
       scene.root.scale.set(letterbox.scale)
       scene.root.position.set(letterbox.offsetX, letterbox.offsetY)
+      scene.setNameSize(sceneNameSize(width, height, letterbox.scale))
     },
   })
 }
@@ -111,7 +113,6 @@ export interface PyramidPixiDocument {
 /** Injectable browser surface — production uses defaults; tests supply fakes. */
 export interface PyramidPixiEnvironment {
   devicePixelRatio: number
-  matchMedia: (query: string) => { matches: boolean }
   ResizeObserver: new (
     callback: ResizeObserverCallback,
   ) => PyramidPixiResizeObserver
@@ -204,7 +205,6 @@ export interface AttachPyramidPixiResult {
 function createDefaultEnvironment(): PyramidPixiEnvironment {
   return {
     devicePixelRatio: window.devicePixelRatio,
-    matchMedia: (query) => window.matchMedia(query),
     ResizeObserver: window.ResizeObserver,
     document,
   }
@@ -274,9 +274,7 @@ export async function attachPyramidPixiApplication(
       : resolveThemeTokenColor(PYRAMID_CANVAS_BACKGROUND)
   const antialias = options.antialias ?? true
 
-  const prefersReducedMotion = environment.matchMedia(
-    "(prefers-reduced-motion: reduce)",
-  ).matches
+  const prefersReducedMotion = isMotionReduced()
 
   const resolution = Math.min(
     environment.devicePixelRatio || 1,
@@ -366,7 +364,6 @@ export async function attachPyramidPixiApplication(
         reducedMotion: prefersReducedMotion,
         quality: toAtmosphereQuality(options.quality),
         figureMode: options.figureMode,
-        display: isDisplayStage(canvas),
       })
     }
     scene.updateLayout(width, height)

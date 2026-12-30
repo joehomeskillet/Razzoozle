@@ -255,7 +255,7 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
       }}
     >
       <RadixAlertDialog.Portal>
-        <RadixAlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
+        <RadixAlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-overlay" />
 
         <RadixAlertDialog.Content
           data-testid="flb-target-vote"
@@ -265,7 +265,7 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
           onCloseAutoFocus={returnFocusToGame}
           // The portal is outside the game shell, which sets the ink otherwise.
           style={{ "--game-fg": "var(--color-field-ink)" } as CSSProperties}
-          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 outline-none w-[min(92vw,26rem)] rounded-theme border border-hairline bg-surface p-5 shadow-flat"
+          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 max-h-dvh w-[min(92vw,26rem)] overflow-y-auto rounded-theme border border-hairline bg-surface p-5 shadow-flat outline-none"
         >
           <TargetTeamChips
             candidates={candidates}

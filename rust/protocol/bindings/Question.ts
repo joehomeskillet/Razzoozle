@@ -4,12 +4,13 @@ import type { MatchingItem } from "./MatchingItem";
 import type { QuestionMedia } from "./QuestionMedia";
 import type { QuestionType } from "./QuestionType";
 import type { SequencingItem } from "./SequencingItem";
+import type { SliderPrecision } from "./SliderPrecision";
 import type { Slot } from "./Slot";
 
 /**
  * A single question in a quiz
  */
-export type Question = { question: string, type?: QuestionType, media?: QuestionMedia, answers?: Array<string>, solutions?: Array<number>, min?: number, max?: number, correct?: number, step?: number, unit?: string, chunks?: Array<string>, cooldown: number, time: number, practice?: boolean, bonus?: boolean, submittedBy?: string, acceptedAnswers?: Array<string>, matchMode?: string, tolerance?: number, decimals?: number, sentence?: string, tokens?: Array<string>, posSet?: Array<string>, disabledTokens?: Array<number>, items?: Array<SequencingItem>, correctOrder?: Array<string>, 
+export type Question = { question: string, type?: QuestionType, media?: QuestionMedia, answers?: Array<string>, solutions?: Array<number>, min?: number, max?: number, correct?: number, step?: number, precision?: SliderPrecision, unit?: string, chunks?: Array<string>, cooldown: number, time: number, practice?: boolean, bonus?: boolean, submittedBy?: string, acceptedAnswers?: Array<string>, matchMode?: string, tolerance?: number, decimals?: number, sentence?: string, tokens?: Array<string>, posSet?: Array<string>, disabledTokens?: Array<number>, items?: Array<SequencingItem>, correctOrder?: Array<string>, 
 /**
  * Fill-blank: text segments around slots (len == slots.len() + 1).
  */

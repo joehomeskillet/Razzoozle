@@ -178,6 +178,24 @@ pub(crate) fn plan_fill_teamless(
     changes
 }
 
+/// Two connected players need two teams. Moves the last one who joined when
+/// all of them share one, and nobody otherwise.
+pub(crate) fn plan_opponent(
+    players: &[(String, bool, Option<String>)],
+) -> Option<(String, String)> {
+    let view: Vec<(bool, Option<&str>)> = players
+        .iter()
+        .map(|(_, connected, team)| (*connected, team.as_deref()))
+        .collect();
+    let counts = team_counts(&view);
+    let alone = counts.iter().filter(|&&n| n > 0).count() == 1;
+    if !alone || counts.iter().sum::<usize>() < 2 {
+        return None;
+    }
+    let (id, _, _) = players.iter().rev().find(|(_, connected, _)| *connected)?;
+    Some((id.clone(), smallest_team(&view).to_string()))
+}
+
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     register_with_leaderboard(socket, ctx, crate::socket::player::emit_leaderboard);
 }
@@ -263,7 +281,9 @@ fn register_with_leaderboard(
                         );
                         return Err(Refusal::Outdated);
                     }
-                    if !game.selected_modes.team_mode.unwrap_or(false) {
+                    if !game.selected_modes.team_mode.unwrap_or(false)
+                        && !game.assigns_team_without_a_picker()
+                    {
                         warn!(
                             "manager control denied: event=balanceTeams gameId={} check=team_mode_off",
                             game_id
@@ -309,6 +329,92 @@ fn register_with_leaderboard(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn balance_without_team_picker_is_limited_to_automatic_team_modes() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::state::{GameRegistry, QuizFixture};
+        use razzoozle_protocol::game::ExperienceMode;
+        use serde_json::json;
+        use std::sync::Arc;
+        use tokio::sync::RwLock;
+
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let _server = crate::socket::test_support::AbortOnDrop(server);
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes(std::collections::HashMap::from([("quiz".into(), quiz)]));
+        let (game_id, ..) = registry
+            .create_game(
+                socket.id.to_string(),
+                Some("quiz".into()),
+                "host".into(),
+                Some(1),
+                false,
+                json!({}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.selected_modes.team_mode = Some(false);
+            for id in ["Ada", "Ben", "Cleo", "Dina"] {
+                game.add_player(id.into(), id.into(), id.into(), None)
+                    .unwrap();
+            }
+        }
+        register(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io,
+                client_id: "host".into(),
+                db_pool: None,
+                session_token: Some(crate::socket::p1_test_session(1, "user")),
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+
+        let balanced = [Some("red"), Some("red"), Some("blue"), Some("blue")];
+        for (mode, expected_ack, expected_teams) in [
+            (ExperienceMode::Classic, "431[false]", [None; 4]),
+            (ExperienceMode::FlowerBattle, "431[true]", balanced),
+            (ExperienceMode::PyramidClimb, "431[true]", balanced),
+        ] {
+            {
+                let mut game = game_ref.lock().unwrap();
+                game.selected_modes.experience_mode = Some(mode);
+                if mode != ExperienceMode::Classic {
+                    for (player, team) in game.players.iter_mut().zip(["red", "red", "red", "blue"])
+                    {
+                        player.team_id = Some(team.into());
+                    }
+                    game.engine.players = game.players.clone();
+                }
+            }
+            client
+                .emit_with_ack(
+                    constants::manager::BALANCE_TEAMS,
+                    Some(json!({ "gameId": game_id })),
+                )
+                .await;
+            let mut packets = client.poll_packets().await;
+            while !packets.contains("431[") {
+                packets = client.poll_packets().await;
+            }
+            assert!(
+                packets.split('\u{1e}').any(|packet| packet == expected_ack),
+                "{mode:?}: {packets}"
+            );
+            let game = game_ref.lock().unwrap();
+            for players in [&game.players, &game.engine.players] {
+                let teams: Vec<_> = players.iter().map(|p| p.team_id.as_deref()).collect();
+                assert_eq!(teams, expected_teams, "{mode:?}");
+            }
+        }
+    }
 
     #[tokio::test]
     async fn balance_publishes_before_a_new_team_selection_can_change_the_roster() {

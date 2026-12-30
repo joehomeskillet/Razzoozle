@@ -15,6 +15,7 @@
  */
 
 import { Container, Graphics } from "pixi.js"
+import { GARDEN_FALLBACK, lightenColor } from "./gardenPalette"
 
 import type { ThemeColorResolver } from "../../_core/color/resolveThemeColor"
 import {
@@ -60,25 +61,22 @@ export type ActivePlantEffect =
   | "fertilizer"
 
 /**
- * Team → project CSS design-token mapping. The presentation palette uses
- * violet/blue/orange/green naming; the project's frozen design tokens
- * expose red/blue/green/yellow base colors only. The closest hue pair is
- * mapped below so we stay strictly on the theme-token pipeline (no new
- * tokens, no hex literals).
+ * Team → petal colour. The presentation palette uses violet/blue/orange/green
+ * naming; the tokens are named after the team ids red/blue/green/yellow.
  */
 export const TEAM_COLOR_TOKENS: Record<TeamId, TeamColorToken> = {
-  violet: "--team-red",
-  blue: "--team-blue",
-  orange: "--team-yellow",
-  green: "--team-green",
+  violet: "--flower-battle-petal-red",
+  blue: "--flower-battle-petal-blue",
+  orange: "--flower-battle-petal-yellow",
+  green: "--flower-battle-petal-green",
 }
 
-/** Subset of `CssTokenName` containing every team-color leaf we touch. */
+/** Subset of `CssTokenName` containing every petal colour we touch. */
 export type TeamColorToken =
-  | "--team-red"
-  | "--team-blue"
-  | "--team-yellow"
-  | "--team-green"
+  | "--flower-battle-petal-red"
+  | "--flower-battle-petal-blue"
+  | "--flower-battle-petal-yellow"
+  | "--flower-battle-petal-green"
 
 /** Logical viewport in CSS pixels. Must be finite and positive. */
 export interface TeamFlowerViewport {
@@ -154,7 +152,7 @@ function safeResolve(
   }
 }
 
-/** Resolve all layer tints in one call so each `redraw` is fast. */
+/** Resolve all layer tints in one call so each `redraw` is fast. Garden tokens only: a changed design keeps the flowers. */
 function resolveLayerTints(
   options: CreateTeamFlowerOptions,
 ): {
@@ -163,18 +161,20 @@ function resolveLayerTints(
   petalTint: number
   accentTint: number
   creamTint: number
+  inkTint: number
 } {
   const resolveColor = options.resolveColor ?? resolveThemeTokenColor
   const teamTint = safeResolve(
     TEAM_COLOR_TOKENS[options.teamId],
     resolveColor,
-    0x808080,
+    GARDEN_FALLBACK.neutralTeam,
   )
-  const leafTint = safeResolve("--team-green-ring", resolveColor, 0x3d7a3d)
-  const petalTint = safeResolve("--state-correct-soft", resolveColor, 0xffffff)
-  const accentTint = safeResolve("--color-accent", resolveColor, 0xffd54a)
-  const creamTint = safeResolve("--color-field-cream", resolveColor, 0xfaf6e8)
-  return { teamTint, leafTint, petalTint, accentTint, creamTint }
+  const leafTint = safeResolve("--flower-battle-bush", resolveColor, GARDEN_FALLBACK.leaf)
+  const petalTint = lightenColor(teamTint, 0.5)
+  const accentTint = safeResolve("--flower-battle-sun", resolveColor, GARDEN_FALLBACK.sun)
+  const creamTint = safeResolve("--flower-battle-cream", resolveColor, GARDEN_FALLBACK.cloud)
+  const inkTint = safeResolve("--flower-battle-ink", resolveColor, GARDEN_FALLBACK.ink)
+  return { teamTint, leafTint, petalTint, accentTint, creamTint, inkTint }
 }
 
 /** Resolve the face implied by the active effects when the caller omits one. */
@@ -208,6 +208,7 @@ function computeRenderArgs(
     petalTint: number
     accentTint: number
     creamTint: number
+    inkTint: number
   },
 ): {
   baseWidth: number
@@ -222,6 +223,7 @@ function computeRenderArgs(
   petalTint: number
   accentTint: number
   creamTint: number
+  inkTint: number
 } {
   const baseWidth = resolveBaseWidth(options.viewport, options.stage)
   const heightFactor = STAGE_HEIGHT_FACTOR[options.stage]
@@ -243,6 +245,7 @@ function computeRenderArgs(
     petalTint: tints.petalTint,
     accentTint: tints.accentTint,
     creamTint: tints.creamTint,
+    inkTint: tints.inkTint,
   }
 }
 

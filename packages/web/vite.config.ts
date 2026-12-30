@@ -7,7 +7,7 @@ import { resolve } from "node:path"
 import { fileURLToPath } from "url"
 import { defineConfig, type Manifest } from "vite"
 import { VitePWA } from "vite-plugin-pwa"
-import { brand, fields } from "../../design.tokens.json"
+import { brandAssets } from "../../design.tokens.json"
 import { version } from "../../package.json"
 import { contrastingText, hexToRgb } from "./src/features/manager/components/console/contrast"
 import de from "./src/locales/de/common.json"
@@ -31,26 +31,33 @@ const CORE_ROUTES = new Set([
 const noGfmAutolink = fileURLToPath(
   new URL("./src/utils/noGfmAutolink.ts", import.meta.url),
 )
-const PLAY_LOCALE = /^src\/locales\/[^/]+\/(?:common|errors|experience_hud|game|quizz|submit)\.json$/u
+// The service worker fetches the deferred game and error locales on demand.
+const PRECACHE_LOCALE = /^src\/locales\/[^/]+\/(?:common|experience_hud|join|quizz|submit)\.json$/u
 const QR_RENDERER = /\/qr-code-styling\//u
 const SHELL_FONT = /^assets\/rubik-latin-wght-[^/]+\.woff2$/u
-const offlineCopy = {
-  de: de.offlinePage,
-  en: en.offlinePage,
-  es: es.offlinePage,
-  fr: fr.offlinePage,
-  it: it.offlinePage,
-  zh: zh.offlinePage,
+const commonLocales = { de, en, es, fr, it, zh }
+const offlineCopy = Object.fromEntries(
+  Object.entries(commonLocales).map(([locale, copy]) => [locale, copy.offlinePage]),
+)
+const bootCopy = { es: es.bootFailure, fr: fr.bootFailure, it: it.bootFailure, zh: zh.bootFailure }
+const htmlShellOptions = {
+  cacheName: "html-shell",
+  precacheFallback: { fallbackURL: "/offline.html" },
+  networkTimeoutSeconds: 3,
+  expiration: { maxEntries: 16 },
+  cacheableResponse: { statuses: [0, 200] },
 }
-const entryField = "#f2efff"
+const inlineJson = (value: object) => JSON.stringify(value).replaceAll("<", "\\u003c")
+const htmlText = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+const brandTheme = brandAssets.theme.$value
 const offlineHtml = readFileSync(new URL("./public/offline.html", import.meta.url), "utf8")
   .replace("<!-- OFFLINE_LOGO -->", readFileSync(new URL("./src/assets/logo.svg", import.meta.url), "utf8"))
   .replace("/* OFFLINE_TOKENS */", `
-    --color-field-cream: ${entryField};
-    --color-field-ink: ${fields.ink.$value};
-    --color-primary: ${brand.primary.$value};
-    --primary-contrast-text: ${contrastingText(hexToRgb(brand.primary.$value)!)};`)
-  .replace("/* OFFLINE_COPY */ {}", () => JSON.stringify(offlineCopy).replaceAll("<", "\\u003c"))
+    --offline-field: ${brandAssets.offline.$value};
+    --color-field-ink: ${brandAssets.ink.$value};
+    --color-primary: ${brandTheme};
+    --primary-contrast-text: ${contrastingText(hexToRgb(brandTheme)!)};`)
+  .replace("/* OFFLINE_COPY */ {}", () => inlineJson(offlineCopy))
 let manifestPath: string
 
 function coreAssets(manifest: Manifest) {
@@ -65,7 +72,7 @@ function coreAssets(manifest: Manifest) {
 
   addStaticImports("index.html")
   for (const key of Object.keys(manifest)) {
-    if (CORE_ROUTES.has(key.split("?")[0]) || PLAY_LOCALE.test(key) || QR_RENDERER.test(key)) {
+    if (CORE_ROUTES.has(key.split("?")[0]) || PRECACHE_LOCALE.test(key) || QR_RENDERER.test(key)) {
       addStaticImports(key)
     }
   }
@@ -77,6 +84,9 @@ function coreAssets(manifest: Manifest) {
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(version),
+    __JOIN_RETRY_COPY__: JSON.stringify(Object.fromEntries(
+      Object.entries(commonLocales).map(([lang, copy]) => [lang, copy.offlinePage.retry]),
+    )),
   },
   plugins: [
     tanstackRouter({
@@ -89,6 +99,25 @@ export default defineConfig({
     react(),
     tailwindcss(),
     {
+      name: "brand-shell",
+      transformIndexHtml(html) {
+        return html
+          .replace("__BRAND_THEME__", () => brandTheme)
+          .replace("<!-- BOOT_DE -->", () => htmlText(de.bootFailure))
+          .replace("<!-- BOOT_EN -->", () => htmlText(en.bootFailure))
+          .replace("/* BOOT_COPY */ {}", () => inlineJson(bootCopy))
+      },
+    },
+    {
+      name: "katex-woff2-only",
+      apply: "build",
+      enforce: "pre",
+      transform(code, id) {
+        if (!id.endsWith("/katex/dist/katex.css")) return
+        return code.replace(/(format\("woff2"\))[^;]+/gu, "$1")
+      },
+    },
+    {
       name: "prepare-precache-assets",
       apply: "build",
       configResolved({ root, build }) {
@@ -99,13 +128,20 @@ export default defineConfig({
       generateBundle() {
         this.emitFile({ type: "asset", fileName: "offline.html", source: offlineHtml })
       },
+      writeBundle(_, bundle) {
+        const html = bundle["index.html"]
+        if (html?.type !== "asset") throw new Error("Missing HTML shell for the service worker")
+        // A new worker must never serve HTML referencing the previous build's scripts.
+        htmlShellOptions.cacheName = `html-shell-${createHash("sha256").update(html.source).digest("hex")}`
+      },
     },
     {
       name: "list-game-files",
       apply: "build",
       transformIndexHtml: {
         order: "post",
-        handler(_html, { bundle = {} }) {
+        handler(_html, { bundle = {}, path }) {
+          if (path === "/rich-text-probe.html") return
           const staticFiles = (...modules: string[]) => {
             const files = new Set<string>()
             const add = (file: string) => {
@@ -157,18 +193,18 @@ export default defineConfig({
         name: "Razzoozle Quiz",
         short_name: "Razzoozle",
         description: "Live quiz",
-        theme_color: brand.primary.$value,
-        background_color: entryField,
+        theme_color: brandTheme,
+        background_color: brandAssets.splash.$value,
         display: "standalone",
         orientation: "portrait",
         start_url: "/",
         scope: "/",
         // Existing installs cache unversioned icons first for up to seven days.
         icons: [
-          { src: "/pwa-192.png?v=doppelblick", sizes: "192x192", type: "image/png" },
-          { src: "/pwa-512.png?v=doppelblick", sizes: "512x512", type: "image/png" },
+          { src: "/pwa-192.png?v=zurpin", sizes: "192x192", type: "image/png" },
+          { src: "/pwa-512.png?v=zurpin", sizes: "512x512", type: "image/png" },
           {
-            src: "/pwa-maskable-512.png?v=doppelblick",
+            src: "/pwa-maskable-512.png?v=zurpin",
             sizes: "512x512",
             type: "image/png",
             purpose: "maskable",
@@ -209,13 +245,7 @@ export default defineConfig({
             // never matches /ws (websocket), socket.io XHR, /theme, or asset fetches.
             urlPattern: ({ request }) => request.mode === "navigate",
             handler: "NetworkFirst",
-            options: {
-              cacheName: "html-shell",
-              precacheFallback: { fallbackURL: "/offline.html" },
-              networkTimeoutSeconds: 3,
-              expiration: { maxEntries: 16 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
+            options: htmlShellOptions,
           },
           {
             urlPattern: /\/sounds\/.*\.mp3$/,
@@ -273,7 +303,7 @@ export default defineConfig({
       generateBundle(_options, bundle) {
         // The file name alone cannot tell whether Rolldown absorbed a vendor
         // module into a shared chunk. Record packages from the rendered modules.
-        const packagePattern = /\/node_modules\/(pixi\.js|zod|@hello-pangea\/dnd)\//u
+        const packagePattern = /\/node_modules\/(pixi\.js|zod|katex|@hello-pangea\/dnd)\//u
         const presenterPattern = /\/components\/states\/(?:Leaderboard|Podium|Responses|Room|RoundRecap)\.tsx$/u
         const packages: Record<string, string[]> = {}
         const presenterFiles = new Set<string>()
@@ -361,8 +391,14 @@ export default defineConfig({
     // class static blocks through, a syntax error on iOS 16.0-16.3.
     target: ["chrome100", "ios16.0"],
     manifest: true,
+    assetsInlineLimit(file) {
+      if (/\/KaTeX_[^/]+\.woff2$/u.test(file)) return false
+    },
     chunkSizeWarningLimit: 700,
     rollupOptions: {
+      input: process.env.RAZZOOZLE_RICH_TEXT_PROBE === "1"
+        ? ["index.html", "rich-text-probe.html"]
+        : undefined,
       output: {
         chunkFileNames(chunk) {
           const style = /\/@dicebear\/([^/]+)\/lib\/index\.js$/u.exec(

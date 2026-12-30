@@ -8,7 +8,7 @@
 
 import { GARDEN_LOGICAL_HEIGHT, GARDEN_LOGICAL_WIDTH } from "../gardenViewport"
 import type { GardenRenderQuality } from "../../garden-pixi.types"
-import type { GardenPalette } from "../gardenPalette"
+import { GARDEN_FALLBACK, type GardenPalette } from "../gardenPalette"
 
 /**
  * Quality-tier pool counts. Static is defensive — the host should
@@ -149,8 +149,8 @@ export const WIND_FIELD_FLIP_INTERVAL_RANGE: readonly [number, number] = [
  * stays palette-free at import time, and tests can resolve the array
  * against a stub palette for deterministic assertions.
  */
-export const GUST_LEAF_PEACH = 0xf4a261
-export const GUST_LEAF_CORAL = 0xe76f51
+export const GUST_LEAF_PEACH = GARDEN_FALLBACK.leafPeach
+export const GUST_LEAF_CORAL = GARDEN_FALLBACK.leafCoral
 
 export function resolveGustLeafColors(
   palette: GardenPalette,
@@ -488,7 +488,7 @@ export const WIND_LINE_COUNTS: Record<GardenRenderQuality, number> = {
 }
 
 /** Cream-yellow color (AGY: matches the speed-line palette). */
-export const WIND_LINE_COLOR = 0xfff5d1
+export const WIND_LINE_COLOR = GARDEN_FALLBACK.windLine
 
 /** Base alpha when `windSample === 0` (lines are subtle, not invisible). */
 export const WIND_LINE_BASE_ALPHA = 0.3

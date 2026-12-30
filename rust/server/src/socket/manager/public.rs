@@ -13,12 +13,13 @@ use socketioxide::extract::{Data, SocketRef};
 lazy_static! {
     static ref DEFAULT_THEME: serde_json::Value = serde_json::json!({
         "style": "flat",
-        "colorPrimary": "#7c3aed",
-        "colorSecondary": "#2e1065",
+        "designVersion": 2,
+        "colorPrimary": "#0C3149",
+        "colorSecondary": "#00696C",
         "colorText": "#ffffff",
-        "answerColors": ["#E69F00", "#56B4E9", "#3DBFA0", "#CC79A7"],
+        "answerColors": ["#E69F00", "#56B4E9", "#22B189", "#CC79A7"],
         "answerTextColor": "#0B0B12",
-        "accentColor": "#ff9900",
+        "accentColor": "#FFD264",
         "radius": 16,
         "scrim": 0,
         "appTitle": null,
@@ -54,10 +55,10 @@ lazy_static! {
             "animatedCss": ""
         },
         "teamColors": {
-            "red": "#ef4444",
-            "blue": "#3b82f6",
-            "green": "#22c55e",
-            "yellow": "#facc15"
+            "red": "#A32E2E",
+            "blue": "#2858A7",
+            "green": "#46545F",
+            "yellow": "#855510"
         },
         "tierColors": {
             "bronze": "#b45309",
@@ -66,19 +67,19 @@ lazy_static! {
             "diamant": "#38bdf8"
         },
         "stateColors": {
-            "correct": "#22c55e",
-            "wrong": "#ef4444"
+            "correct": "#007353",
+            "wrong": "#9C2632"
         },
         "rankColors": {
-            "up": "#10b981",
-            "down": "#f43f5e"
+            "up": "#007353",
+            "down": "#9C2632"
         },
-        "timerUrgent": "#ff3b30",
+        "timerUrgent": "#A42620",
         "streakColor": "#b45309",
-        "surfaceMuted": "#374151",
+        "surfaceMuted": "#CEDCDE",
         "footerColors": {
-            "bg": "#ffffff",
-            "text": "#1f2937"
+            "bg": "#0C3149",
+            "text": "#CBE0E9"
         },
         "animation": {
             "springStiffness": 300,
@@ -99,7 +100,10 @@ lazy_static! {
             "tierBronze": null,
             "tierSilver": null,
             "tierGold": null,
-            "tierDiamant": null
+            "tierDiamant": null,
+            "flowerFertilizer": null,
+            "flowerSunbeam": null,
+            "flowerAcidRain": null
         },
         "customCssEnabled": false,
         "customJsEnabled": false,
@@ -110,6 +114,21 @@ lazy_static! {
 pub fn get_default_theme() -> serde_json::Value {
     DEFAULT_THEME.clone()
 }
+
+/// Fill the top-level keys a stored theme leaves out. Without `designVersion` it
+/// predates today's defaults: clients replace its old ones (theme-legacy.ts), so
+/// the merge must not mark it as current.
+fn with_default_keys(stored: &serde_json::Value) -> serde_json::Value {
+    let mut merged = DEFAULT_THEME.clone();
+    if let (Some(merged), Some(stored)) = (merged.as_object_mut(), stored.as_object()) {
+        merged.remove("designVersion");
+        for (key, val) in stored {
+            merged.insert(key.clone(), val.clone());
+        }
+    }
+    merged
+}
+
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     register_get_theme(socket, ctx.clone());
     register_submit_question(socket, ctx);
@@ -122,26 +141,9 @@ fn register_get_theme(socket: &SocketRef, _ctx: HandlerCtx) {
                 let theme_path = "config/theme/theme.json";
 
                 let theme = match tokio::fs::read_to_string(theme_path).await {
-                    Ok(contents) => {
-                        match serde_json::from_str::<serde_json::Value>(&contents) {
-                            Ok(parsed) => {
-                                // Merge with DEFAULT_THEME for any missing top-level keys
-                                if let Some(obj) = parsed.as_object() {
-                                    let mut merged = DEFAULT_THEME.clone();
-                                    if let Some(merged_obj) = merged.as_object_mut() {
-                                        for (key, val) in obj {
-                                            merged_obj.insert(key.clone(), val.clone());
-                                        }
-                                    }
-                                    merged
-                                } else {
-                                    DEFAULT_THEME.clone()
-                                }
-                            }
-                            Err(_) => DEFAULT_THEME.clone(),
-                        }
-                    }
-                    Err(_) => DEFAULT_THEME.clone(),
+                    Ok(contents) => serde_json::from_str(&contents)
+                        .map_or_else(|_| get_default_theme(), |stored| with_default_keys(&stored)),
+                    Err(_) => get_default_theme(),
                 };
 
                 socket.emit(constants::manager::THEME, &theme).ok();
@@ -284,7 +286,10 @@ fn validate_submission(payload: &serde_json::Value) -> Result<db::PublicSubmissi
 
 #[cfg(test)]
 mod tests {
-    use super::{register_submit_question, submit_question_input_rejected};
+    use super::{
+        get_default_theme, register_submit_question, submit_question_input_rejected,
+        with_default_keys,
+    };
     use crate::db;
     use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
     use razzoozle_protocol::constants::manager as events;
@@ -307,6 +312,31 @@ mod tests {
             payload["token"] = token;
         }
         payload
+    }
+
+    // theme.test.ts in packages/common compares DEFAULT_THEME with the same file.
+    #[test]
+    fn default_theme_matches_common_fixture() {
+        let shared: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../../packages/common/src/validators/__fixtures__/theme-default.json"
+        ))
+        .unwrap();
+        let mut theme = get_default_theme();
+        // Only old clients read the style.
+        theme.as_object_mut().unwrap().remove("style");
+        assert_eq!(theme, shared);
+    }
+
+    #[test]
+    fn only_a_current_design_keeps_the_version_of_the_default() {
+        let old = with_default_keys(&json!({ "colorPrimary": "#7c3aed" }));
+        assert_eq!(old["colorPrimary"], "#7c3aed");
+        assert_eq!(old["accentColor"], get_default_theme()["accentColor"]);
+        assert_eq!(old.get("designVersion"), None);
+
+        let current = json!({ "colorPrimary": "#7c3aed", "designVersion": 2 });
+        assert_eq!(with_default_keys(&current)["designVersion"], 2);
+        assert_eq!(with_default_keys(&json!([]))["designVersion"], 2);
     }
 
     /// A link that names no teacher must never fall back to a submission without an owner.

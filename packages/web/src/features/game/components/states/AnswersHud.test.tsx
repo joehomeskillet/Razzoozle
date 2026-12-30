@@ -5,6 +5,7 @@ import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useMan
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import {
   cleanup,
   findAll,
@@ -24,9 +25,19 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () =>
 
 vi.mock("motion/react", () => ({ useReducedMotion: () => true }))
 
-vi.mock("react-i18next", async () =>
-  (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).i18nMock,
-)
+// The counter is checked as the class reads it.
+vi.mock("react-i18next", async () => {
+  const { i18nMock } = await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
+  const { hud } = (await import("@razzoozle/web/locales/de/game.json")).default
+  const { t } = i18nMock.useTranslation()
+  return {
+    useTranslation: () => ({
+      t: (key: string, options?: Record<string, number>) => key === "game:hud.questionOf"
+        ? hud.questionOf.replace(/{{(\w+)}}/g, (_, name: string) => String(options?.[name]))
+        : t(key, options),
+    }),
+  }
+})
 
 vi.mock("@razzoozle/web/features/game/utils/monoNow", () => ({
   monoNow: () => 0,
@@ -45,6 +56,7 @@ afterEach(() => {
   useLowLatencyStore.getState().reset()
   useManagerStore.getState().reset()
   usePlayerStore.getState().reset()
+  useQuestionStore.setState({ questionStates: null })
 })
 
 it.each([20, 26])("caps the stalled countdown at the current %d s question length", (seconds) => {
@@ -117,4 +129,40 @@ it.each(["join", "reconnect"])("keeps the host total from a %s before the HUD mo
 
   fire(EVENTS.GAME.TOTAL_PLAYERS, 6)
   expect(hasText("4/6")).toBe(true)
+})
+
+it.each([["display", true], ["presenter", false], ["player", false]] as const)("counts the questions on the %s: %s", (audience, shown) => {
+  setupDom()
+  useQuestionStore.setState({ questionStates: { current: 3, total: 8 } })
+  render(
+    <GameAudienceContext.Provider value={audience}>
+      <AnswersHud data={{ question: "One?", time: 20, totalPlayer: 4 }} submitted={false} sending={false} />
+    </GameAudienceContext.Provider>,
+  )
+
+  expect(hasText("0/4")).toBe(true)
+  // The host reads it in the toolbar, a player in the bar at the top.
+  expect(hasText("Frage 3 von 8")).toBe(shown)
+})
+
+it.each(["display", "presenter", "player"] as const)("shows no clock on the %s without a time limit", (audience) => {
+  setupDom()
+  const data = { question: "One?", time: 3600, totalPlayer: 4, answeredCount: 1 }
+  const show = (timeLimit?: false) => render(
+    <GameAudienceContext.Provider value={audience}>
+      <AnswersHud data={{ ...data, timeLimit }} submitted={false} sending={false} />
+    </GameAudienceContext.Provider>,
+  )
+  const clocks = () => findAll((props) => props.role === "timer")
+
+  show(false)
+  expect(clocks()).toHaveLength(0)
+  expect(hasText("game:hud.time")).toBe(false)
+  expect(hasText("game:hud.answers")).toBe(true)
+  expect(hasText("1/4")).toBe(true)
+
+  // Servers before 10.2 do not send the field.
+  show()
+  expect(clocks()).toHaveLength(1)
+  expect(hasText("1/4")).toBe(true)
 })

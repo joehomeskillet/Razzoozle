@@ -2,6 +2,7 @@ import { EVENTS, TEAMS } from "@razzoozle/common/constants"
 import type { LeaderboardPlayer } from "@razzoozle/common/types/game/socket"
 import type { PlayerStatusDataMap } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
+import { useLandscapeFit } from "@razzoozle/web/components/landscapeFit"
 import Avatar from "@razzoozle/web/components/Avatar"
 import Loader from "@razzoozle/web/components/Loader"
 import AvatarPicker from "@razzoozle/web/features/game/components/join/AvatarPicker"
@@ -81,6 +82,8 @@ const Wait = ({ data: { text, teamMode, teamAssignment }, waitAnswer }: Props) =
   // state is reused between questions where the picker would be out of place.
   const isLobby = text === "game:waitingForPlayers"
   useStickyActions(isLobby && showPicker)
+  // The open avatar choice needs the whole screen.
+  useLandscapeFit(isLobby && showPicker ? "none" : "full")
   const autoAssigned = teamAssignment === "auto"
   const assignedTeam = TEAMS.find((team) => team === selectedTeam)
   const teamsUnbalanced =
@@ -107,7 +110,7 @@ const Wait = ({ data: { text, teamMode, teamAssignment }, waitAnswer }: Props) =
           drops a pick. Outside team mode the picker would be a dead control.
           It comes first: on a small phone the open avatar choice fills the
           screen down to the sticky "done" row. */}
-      {isLobby && teamMode && autoAssigned && assignedTeam && (
+      {isLobby && autoAssigned && assignedTeam && (
         <motion.div
           data-testid="assigned-team"
           variants={reveal.item()}
@@ -154,10 +157,10 @@ const Wait = ({ data: { text, teamMode, teamAssignment }, waitAnswer }: Props) =
                     defaultValue:
                       team.charAt(0).toUpperCase() + team.slice(1),
                   })}
-                  className={`flex flex-1 flex-col items-center gap-1 rounded-lg p-2 transition-shadow ${
+                  className={`flex flex-1 flex-col items-center gap-1 rounded-lg p-2 ${
                     isSelected
                       ? `ring-2 ring-offset-1 ${swatch.ring}`
-                      : "hover:shadow-flat"
+                      : "hover:outline hover:outline-field-ink"
                   }`}
                 >
                   <span
@@ -240,7 +243,7 @@ const Wait = ({ data: { text, teamMode, teamAssignment }, waitAnswer }: Props) =
               animate="visible"
               exit="hidden"
               transition={reveal.spring}
-              className="mt-6 flex w-full flex-col items-center gap-4 text-center text-field-ink"
+              className="mt-6 flex w-full flex-col items-center gap-4 text-center text-scene-fg"
             >
               <Avatar src={player?.avatar} name={player?.username ?? ""} size={80} />
               <h2 className="text-3xl font-bold">{t("game:waitingRoom.joined")}</h2>
@@ -259,7 +262,7 @@ const Wait = ({ data: { text, teamMode, teamAssignment }, waitAnswer }: Props) =
 
       {/* Not behind the open avatar choice: "done" leads to it. */}
       {!isLobby && (
-        <div className="flex flex-col items-center gap-2 text-center text-field-ink">
+        <div className="flex flex-col items-center gap-2 text-center text-scene-fg">
           {saved && (
             <motion.span
               className="mb-2 flex size-16 items-center justify-center rounded-full bg-brand-primary text-primary-contrast-text"
@@ -292,7 +295,7 @@ const Wait = ({ data: { text, teamMode, teamAssignment }, waitAnswer }: Props) =
       {isLobby && showPicker && (
         <div
           data-testid="answer-actions"
-          className="sticky bottom-0 z-10 -mx-4 mt-4 flex justify-center self-stretch bg-field-cream px-4 py-2"
+          className="sticky bottom-0 z-10 -mx-4 mt-4 flex justify-center self-stretch bg-scene-bg px-4 py-2"
         >
           <Button
             onClick={() => toggleAvatarPicker(false)}

@@ -46,6 +46,14 @@ it("prints the same ungrouped score as the player screen", () => {
   expect(sticker).toContain(">9081 ")
 })
 
+it("Aufkleber trägt die Grundwerte", () => {
+  theme = { ...DEFAULT_THEME, accentColor: "invalid" }
+  const sticker = renderToStaticMarkup(<TrophySticker rank={1} name="Leo" points={9081} subject="Quiz" />)
+  expect(sticker).toContain(DEFAULT_THEME.colorPrimary)
+  expect(sticker).toContain(DEFAULT_THEME.accentColor)
+  expect(sticker).not.toContain("#7c3aed")
+})
+
 it("loads the exporter on the first tap and starts sharing synchronously on the second", async () => {
   const get = await mountHook(useStickerExport)
   const share = vi.fn(async (_data: ShareData) => undefined)

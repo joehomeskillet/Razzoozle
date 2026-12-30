@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, CheckCircle } from "lucide-react"
 import { Fragment, useEffect, useRef, useState, type MouseEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
-import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
+import { ANSWER_TILE_SURFACE, stageReadingSize } from "@razzoozle/web/features/game/utils/answers"
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 
 export interface MicroLessonSlide {
@@ -76,7 +76,8 @@ export function MicroLessonViewer({
     <div
       className={clsx(
         ANSWER_TILE_SURFACE,
-        "mx-auto flex w-full max-w-4xl flex-col gap-6 p-6",
+        "mx-auto flex w-full flex-col gap-6 p-6",
+        player ? "max-w-4xl" : "max-w-6xl",
         className,
       )}
       data-testid={`${testIdPrefix}microlesson-container`}
@@ -84,7 +85,7 @@ export function MicroLessonViewer({
       {/* Header & Progress Indicator */}
       {player && slides.length > 1 && (
         <div ref={headerRef} className="flex scroll-mt-6 items-center justify-between border-b border-hairline pb-4">
-          <span className="text-sm font-semibold tabular-nums text-game-fg/70">
+          <span className="text-sm font-semibold tabular-nums text-scene-fg-muted">
             {t("game:microLesson.slideCounter", {
               current: currentIndex + 1,
               total: slides.length,
@@ -124,7 +125,7 @@ export function MicroLessonViewer({
         data-testid={`${testIdPrefix}microlesson-slide-${currentSlide.id}`}
       >
         {currentSlide.title && (
-          <h3 className="text-xl font-bold text-field-ink">
+          <h3 className={clsx("font-bold text-field-ink", player ? "text-xl" : "text-stage-value")}>
             {currentSlide.title}
           </h3>
         )}
@@ -141,7 +142,7 @@ export function MicroLessonViewer({
           </div>
         )}
 
-        <p className={clsx("whitespace-pre-line text-field-ink", player ? "text-base" : "text-3xl")}>
+        <p className={clsx("whitespace-pre-line text-field-ink", player ? "text-base" : ["wrap-anywhere", stageReadingSize(currentSlide.content)])}>
           {currentSlide.content.split(/\r?\n/).map((line, index) => (
             <Fragment key={index}>
               {index > 0 && <br />}

@@ -76,14 +76,14 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
       </AlertDialog.Trigger>
 
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
+        <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-overlay" />
         <AlertDialog.Content
           ref={qrContentRef}
           aria-describedby={undefined}
           className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex max-h-dvh w-[min(92vw,28rem)] flex-col items-center gap-4 overflow-y-auto rounded-theme border border-hairline bg-surface p-6 text-field-ink shadow-flat"
         >
           <div className="flex w-full items-start justify-between gap-2">
-            <AlertDialog.Title className="text-lg font-semibold text-balance">
+            <AlertDialog.Title className="text-lg font-semibold text-balance lg:text-stage-label">
               {t("game:rejoin")}
             </AlertDialog.Title>
             {/* Cancel (not a bare button) so Radix moves focus here on open. */}

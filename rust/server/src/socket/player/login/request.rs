@@ -113,20 +113,13 @@ pub(crate) fn student_id_from_player(p: &razzoozle_protocol::player::Player) -> 
         .and_then(|s| s.parse::<i64>().ok())
 }
 
-/// #952 SelfAssign late-join gap: should this teamless login be auto-assigned
-/// to the smallest team instead of joining without one?
+/// Should this teamless login get the smallest team instead of joining without one?
 ///
-/// `team_mode && team_assignment_auto` is the pre-existing Auto path
-/// (unchanged). The gap this closes is `team_assignment: self` (the
-/// default) — once an Experience team-mode game (PyramidClimb/FlowerBattle)
-/// has left ShowRoom there is no team-picker UI left for the player to reach
-/// (PlayerSelectTeam only renders pre-start), so a SelfAssign late joiner
-/// would otherwise stay teamless for the rest of the game. That fallback
-/// fires regardless of the `team_mode` toggle: both experience modes score
-/// per-team in the engine, so a connected player without one breaks the
-/// round either way. Pre-start SelfAssign joiners are unaffected — they can
-/// still pick their own team in the lobby (or get swept up by the
-/// `game_flow::mod::register_start_game` fill at start).
+/// `team_mode && team_assignment_auto` is the classic automatic path. Flower
+/// Battle and Pyramid score per team even when the host turned the global
+/// toggle off, so those joiners are assigned in the lobby too. Self-select
+/// (`team_mode` on and assignment `self`) still waits for a pick until the
+/// game has started and the picker is gone.
 pub(crate) fn should_auto_assign_team(
     team_mode: bool,
     already_has_team: bool,
@@ -137,7 +130,11 @@ pub(crate) fn should_auto_assign_team(
     if already_has_team {
         return false;
     }
-    (team_mode && team_assignment_auto) || (is_experience_team_mode && game_already_started)
+    let picks_in_the_lobby = team_mode && !team_assignment_auto;
+    if picks_in_the_lobby {
+        return is_experience_team_mode && game_already_started;
+    }
+    (team_mode && team_assignment_auto) || is_experience_team_mode
 }
 
 #[cfg(test)]
@@ -330,6 +327,13 @@ mod tests {
         // already started (no picker reachable) → auto-assign instead of
         // leaving the late joiner teamless.
         assert!(should_auto_assign_team(true, false, false, true, true));
+    }
+
+    #[test]
+    fn auto_assign_team_experience_lobby_join_when_choice_is_off() {
+        // Flower/Pyramid with the toggle off store self-select, and the
+        // player is still in the lobby. They still need a team before start.
+        assert!(should_auto_assign_team(false, false, false, true, false));
     }
 
     #[test]

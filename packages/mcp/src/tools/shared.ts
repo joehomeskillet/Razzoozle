@@ -1,6 +1,7 @@
 // Package-internal shared helpers for the MCP tool modules.
 // Not a public surface — imported only by ./tools/*.
 import { QUESTION_TYPES } from "@razzoozle/common/constants"
+import { SLIDER_PRECISIONS } from "@razzoozle/common/utils/slider"
 import { z } from "zod"
 import type { BuildQuestionInput } from "../question-builder.js"
 
@@ -53,6 +54,7 @@ export const questionInputShape = {
   max: z.number().optional().describe("slider: maximum value."),
   correct: z.number().optional().describe("slider: the correct value."),
   step: z.number().positive().optional().describe("slider: step granularity."),
+  precision: z.enum(SLIDER_PRECISIONS).optional().describe("slider: exact or rough scoring. Omit for the standard tolerance."),
   unit: z.string().optional().describe("slider: display unit (e.g. '%','km')."),
   acceptedAnswers: z
     .array(z.string().min(1).max(200))

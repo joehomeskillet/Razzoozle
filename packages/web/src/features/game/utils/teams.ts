@@ -13,32 +13,6 @@ import type { Team } from "@razzoozle/common/constants"
 
 const isTeam = (t: string): t is Team => (TEAMS as readonly string[]).includes(t)
 
-const NAME_TO_TEAM_KEYWORD: Record<string, Team> = {
-  red: "red",
-  blue: "blue",
-  green: "green",
-  yellow: "yellow",
-  rot: "red",
-  blau: "blue",
-  grün: "green",
-  gelb: "yellow",
-}
-
-export const teamKeyFromName = (name: string): Team => {
-  if (name.length === 0) return TEAMS[0]
-
-  const lower = name.toLowerCase()
-  for (const [keyword, team] of Object.entries(NAME_TO_TEAM_KEYWORD)) {
-    if (lower.includes(keyword)) return team
-  }
-
-  let hash = 0
-  for (let index = 0; index < name.length; index += 1) {
-    hash = (hash * 31 + name.charCodeAt(index)) | 0
-  }
-  return TEAMS[Math.abs(hash) % TEAMS.length]!
-}
-
 // Picker swatch (Wait.tsx): solid fill + ring + dark label text.
 const SWATCH: Record<Team, { bg: string; ring: string; label: string }> = {
   red: {
@@ -82,34 +56,34 @@ const COLOR: Record<
     bg: "bg-team-red-soft",
     text: "text-[var(--team-red-text)]",
     bar: "bg-team-red",
-    badgeText: "text-white",
+    badgeText: "text-team-red-contrast",
   },
   blue: {
     bg: "bg-team-blue-soft",
     text: "text-[var(--team-blue-text)]",
     bar: "bg-team-blue",
-    badgeText: "text-white",
+    badgeText: "text-team-blue-contrast",
   },
   green: {
     bg: "bg-team-green-soft",
     text: "text-[var(--team-green-text)]",
     bar: "bg-team-green",
-    badgeText: "text-field-ink",
+    badgeText: "text-team-green-contrast",
   },
   yellow: {
     bg: "bg-team-yellow-soft",
     text: "text-[var(--team-yellow-text)]",
     bar: "bg-team-yellow",
-    badgeText: "text-field-ink",
+    badgeText: "text-team-yellow-contrast",
   },
 }
 
 // Neutral fallback for an unknown / missing team id (mirrors the old gray map).
 const COLOR_FALLBACK = {
-  bg: "bg-gray-100",
-  text: "text-gray-800",
-  bar: "bg-gray-400",
-  badgeText: "text-field-ink",
+  bg: "bg-surface-3",
+  text: "text-ink-muted",
+  bar: "bg-ink-subtle",
+  badgeText: "text-surface",
 }
 
 export const teamSwatch = (team: Team) => SWATCH[team]

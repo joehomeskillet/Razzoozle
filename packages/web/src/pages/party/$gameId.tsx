@@ -38,6 +38,7 @@ import {
 } from "@razzoozle/web/features/game/utils/constants"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { isReconnectForActiveRoute } from "@razzoozle/web/features/game/utils/reconnectRouteGuard"
+import { sceneFromStatus, useScene } from "@razzoozle/web/features/theme/scene"
 import { posLabel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import Result from "@razzoozle/web/features/game/components/states/Result"
 import {
@@ -528,6 +529,8 @@ const PlayerGamePage = () => {
     setExperienceTransition(data)
   })
 
+  useEvent(EVENTS.GAME.TEAM_STANDING, (payload) => usePlayerStore.getState().receiveTeamStanding(payload))
+
   useEvent(EVENTS.GAME.STATUS, ({ name, data }) => {
     if (name in GAME_STATE_COMPONENTS) {
       if (name === STATUS.SHOW_QUESTION) {
@@ -540,11 +543,13 @@ const PlayerGamePage = () => {
 
       // The answer lock lasts until the next question: SELECT_ANSWER also comes
       // again for the same one when the host changes the time.
-      if (
-        name === STATUS.WAIT &&
-        (data as CommonStatusDataMap["WAIT"]).text === "game:waitingForAnswers"
-      ) {
-        setAlreadyAnswered(gameIdParam, true)
+      if (name === STATUS.WAIT) {
+        const wait = data as CommonStatusDataMap["WAIT"]
+        if (wait.text === "game:waitingForAnswers") {
+          setAlreadyAnswered(gameIdParam, true)
+        }
+        // The lobby names this player's team. A later balance arrives on the roster.
+        if (wait.teamId) setPlayer({ teamId: wait.teamId })
       }
 
       syncAnswerClock(name, data)
@@ -595,6 +600,12 @@ const PlayerGamePage = () => {
     if (showsResult && hudMissing) return reloadWhenReachable()
   }, [showsResult, hudMissing])
 
+  const waitingForAnswers = status?.name === STATUS.WAIT && status.data.text === "game:waitingForAnswers"
+  useScene(
+    endedMessage || !gameIdParam ? "work" : waitingForAnswers ? "question" : sceneFromStatus(status?.name),
+    "phone",
+  )
+
   if (!gameIdParam) {
     return null
   }
@@ -605,15 +616,18 @@ const PlayerGamePage = () => {
       : null
 
   const isPyramidClimb = pyramidPlayerStatus?.gameId === gameIdParam || Boolean(pyramidTeamSteps?.length)
-  const votingWhileWaiting = isPyramidClimb && status?.name === STATUS.WAIT &&
-    status.data.text === "game:waitingForAnswers"
+  const votingWhileWaiting = isPyramidClimb && waitingForAnswers
   const showPyramidConfidence = votingWhileWaiting ||
     (isPyramidClimb && status?.name === STATUS.SELECT_ANSWER && alreadyAnswered)
 
   let announcement = ""
   if (!endedMessage && status?.name === STATUS.WAIT) {
     if (status.data.text === "game:waitingForPlayers") {
-      announcement = `${t("game:waitingRoom.joined")} ${t("game:waitingRoom.soon")}`
+      const teamId = status.data.teamAssignment === "auto" ? player?.teamId : undefined
+      const assigned = teamId
+        ? ` ${t("game:teams.assigned", { team: t(`game:teams.${teamId}`) })}`
+        : ""
+      announcement = `${t("game:waitingRoom.joined")} ${t("game:waitingRoom.soon")}${assigned}`
     } else if (votingWhileWaiting) {
       announcement = waitAnswer ? t(waitAnswer) : ""
     } else {

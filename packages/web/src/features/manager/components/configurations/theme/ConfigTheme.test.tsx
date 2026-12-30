@@ -65,6 +65,7 @@ vi.mock("react-dom", async () => {
 // upload refs. The shell still pulls draft + the two handlers.
 const mockedHandleReset = vi.fn()
 const mockedHandleSave = vi.fn()
+const mockedPreview = vi.fn()
 let uploading = false
 const noopRef = { current: null } as React.RefObject<HTMLInputElement | null>
 const noop = () => undefined
@@ -83,7 +84,7 @@ vi.mock("./useConfigTheme", () => ({
     templateFileInputRef: noopRef,
     pendingDeleteId: null,
     setPendingDeleteId: noop,
-    preview: noop,
+    preview: mockedPreview,
     setSoundSlot: noop,
     setColorValue: noop,
     setAnswerValue: noop,
@@ -311,13 +312,22 @@ describe("ConfigTheme — ActionFooterCompact (WP-b-6)", () => {
     expect(html).not.toContain("manager:theme.backgrounds")
   })
 
-  it("does not pass wallpaper upload controls to AnimatedBackgroundControls", () => {
+  it("passes only the landscape draft controls and retains the other background fields", () => {
     animatedBgPropsSpy.mockClear()
+    mockedPreview.mockClear()
     renderTheme()
 
     expect(animatedBgPropsSpy).toHaveBeenCalledTimes(1)
-    const props = animatedBgPropsSpy.mock.calls[0]?.[0]
-    expect(props).toBeDefined()
-    expect(props?.renderWallpaperUpload).toBeUndefined()
+    const props = animatedBgPropsSpy.mock.calls[0]![0]
+    expect(Object.keys(props).sort()).toEqual(["onChange", "value"])
+    const animated = { ...DEFAULT_THEME.backgrounds.animated, managerGame: {
+      ...DEFAULT_THEME.backgrounds.animated.managerGame, type: "none" as const,
+    } }
+    const onChange = props.onChange as (value: typeof animated) => void
+    onChange(animated)
+    expect(mockedPreview).toHaveBeenCalledExactlyOnceWith({
+      ...DEFAULT_THEME,
+      backgrounds: { ...DEFAULT_THEME.backgrounds, animated },
+    })
   })
 })

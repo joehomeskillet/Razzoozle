@@ -33,6 +33,8 @@ export type DomElement = {
   getAttribute: (name: string) => string | null
   removeAttribute: (name: string) => void
   hasAttribute: (name: string) => boolean
+  /** Knows class selectors only. */
+  querySelector: (selector: string) => DomElement | null
   remove: () => void
   scrollIntoView: (options?: ScrollIntoViewOptions) => void
 }
@@ -139,6 +141,16 @@ export function createDomElement(tag: string, ownerDocument: DomDocument): DomEl
     },
     hasAttribute(name: string) {
       return attributes.has(name)
+    },
+    querySelector(selector: string) {
+      const names = selector.split(".").slice(1)
+      for (const child of children as DomElement[]) {
+        if (child.nodeType !== 1) continue
+        const classes = child.className.split(" ")
+        const match = names.every((name) => classes.includes(name)) ? child : child.querySelector(selector)
+        if (match) return match
+      }
+      return null
     },
     remove() {
       const parent = element.parentNode as DomElement | null

@@ -145,7 +145,11 @@ mod tests {
                 state.record_answer("Ada", Some(1), None, None).unwrap();
             }
             state.reveal(ScoringMode::Speed).unwrap();
-            let first = state.leaderboard_view().unwrap();
+            let mut first = state.leaderboard_view().unwrap();
+            // Only the new ranking names the trophies of the round.
+            for row in &mut first.leaderboard {
+                row.achievements = None;
+            }
             assert_eq!(first.old_leaderboard, first.leaderboard);
 
             state.next_or_finish().unwrap();
@@ -161,6 +165,50 @@ mod tests {
             );
             assert_eq!(state.ranks_by_client()["Bo"], 1);
             assert_eq!(second.old_leaderboard, first.leaderboard);
+        }
+    }
+
+    #[test]
+    fn leaderboard_rows_carry_only_the_trophies_of_this_round() {
+        let mut quiz = fixture_quizz();
+        let scored = quiz.questions[0].clone();
+        let mut practice = scored.clone();
+        practice.practice = Some(true);
+        let mut poll = scored.clone();
+        poll.r#type = Some(QuestionType::Poll);
+        quiz.questions = vec![scored.clone(), scored.clone(), practice, poll, scored];
+
+        let mut bot = make_player("bot", "Bot");
+        bot.is_bot = Some(true);
+        let mut state = GameState::new(
+            quiz,
+            vec![make_player("ada", "Ada"), make_player("bo", "Bo"), bot],
+        );
+        let none = |players: &[Player]| players.iter().all(|p| p.achievements.is_none());
+        state.start().unwrap();
+        state.show_question(0).unwrap();
+        for index in 0..4 {
+            let opened_ms = index * 10_000;
+            state.set_clock_ms(opened_ms);
+            state.open_answers().unwrap();
+            // The bot is first, so Ada's second right answer earns her nothing new.
+            state.set_clock_ms(opened_ms + 2_000);
+            state.record_answer("bot", Some(1), None, None).unwrap();
+            state.set_clock_ms(opened_ms + 3_000);
+            state.record_answer("ada", Some(1), None, None).unwrap();
+            state.record_answer("bo", Some(0), None, None).unwrap();
+            state.reveal(ScoringMode::Speed).unwrap();
+            let view = state.leaderboard_view().unwrap();
+
+            for row in &view.leaderboard {
+                let expected = (index == 0 && row.client_id == "ada")
+                    .then(|| vec!["first_correct".to_string()]);
+                assert_eq!(row.achievements, expected, "{} in {index}", row.username);
+            }
+            assert!(none(&view.old_leaderboard));
+            // The finale and the next ranking are built from these.
+            assert!(none(&state.players) && none(&state.old_leaderboard));
+            state.next_or_finish().unwrap();
         }
     }
 

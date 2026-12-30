@@ -40,7 +40,8 @@
     "effect": {
       "sunbeam": "Rayo de sol activo",
       "umbrellaShield": "Escudo activo",
-      "acidRain": "Próximo crecimiento −1"
+      "acidRain": "Próximo crecimiento −1",
+      "locustSwarm": "Sin crecimiento esta ronda"
     },
     "plantCard": {
       "effectsSummary": "Efectos activos: {{effects}}",
@@ -66,8 +67,7 @@
         "thunderstorm": "Tormenta",
         "snow": "Nieve"
       },
-      "ariaLabel": "Temporada {{season}}, clima actual: {{weather}}.",
-      "ariaLabelNoWeather": "Temporada {{season}}, sin clima activo."
+      "ariaLabel": "Temporada {{season}}, clima actual: {{weather}}."
     }
   },
   "flowerPlant": {

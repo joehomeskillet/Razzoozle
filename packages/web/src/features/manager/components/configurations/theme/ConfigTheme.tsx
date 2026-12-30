@@ -63,19 +63,14 @@ const ConfigTheme = () => {
         />
 
         <div className="flex flex-col gap-4">
-          {/*
-            Top live preview. Static thumbnail by default (pointer-events-none +
-            click affordance); clicking switches it to an interactive preview.
-            A real focusable button toggles the state for keyboard a11y; once
-            interactive, an inset corner button toggles back to the thumbnail.
-          */}
-          <div className="relative">
+          {/* The preview opens in a separate window. Keep the button label below the artwork. */}
+          <div className="relative mx-auto w-full max-w-4xl">
             <ThemePreviewPanel theme={draft} className="pointer-events-none" />
             <button
               type="button"
               onClick={openPreviewWindow}
               aria-label={t("manager:theme.preview.openWindow")}
-              className="group absolute inset-0 z-20 flex items-end justify-center rounded-theme p-4"
+              className="group flex min-h-11 w-full items-center justify-center rounded-theme before:absolute before:inset-0"
             >
               <span className="rounded-lg bg-surface px-3 py-2 text-sm font-semibold text-ink-muted outline-1 -outline-offset-1 outline-line transition-colors duration-150 group-hover:bg-surface-2">
                 {t("manager:theme.preview.openWindow")}
@@ -218,13 +213,8 @@ const ConfigTheme = () => {
                 onChange={(animation) => preview({ ...draft, animation })}
               />
 
-              {/* ── Animierter Hintergrund (per-slot type + speed/intensity/iconCount) ──
-                Edits draft.backgrounds.animated; the live preview reflects the
-                auth-slot config. Saving rides the unchanged MANAGER.SET_THEME flow.
-                The CSS editor sub-block is hidden here (hideCssEditor) — it lives
-                under the Dev tab. */}
+              {/* The CSS editor lives in the Dev tab. */}
               <AnimatedBackgroundControls
-                hideCssEditor
                 value={
                   draft.backgrounds.animated ??
                   DEFAULT_THEME.backgrounds.animated
@@ -233,13 +223,6 @@ const ConfigTheme = () => {
                   preview({
                     ...draft,
                     backgrounds: { ...draft.backgrounds, animated },
-                  })
-                }
-                cssValue={draft.backgrounds.animatedCss ?? ""}
-                onCssChange={(animatedCss) =>
-                  preview({
-                    ...draft,
-                    backgrounds: { ...draft.backgrounds, animatedCss },
                   })
                 }
               />

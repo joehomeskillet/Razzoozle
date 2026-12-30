@@ -1,3 +1,4 @@
+import { getThemeTokenCssVar } from "@razzoozle/common/theme-tokens"
 interface Props {
   className?: string
 }
@@ -15,7 +16,7 @@ const Fire = ({ className }: Props) => (
   >
     <path
       d="M57 26.2s-3 2.8-8.1 6.1C47.5 24.2 43.6 14.2 36 2c0 0-2.5 13.1-10.8 25.4c-3.6-5.6-5.2-10-5.2-10C-6 43.5 15.6 62 29.2 62c17.4 0 32.7-8.4 27.8-35.8"
-      fill="#ff9d33"
+      fill={getThemeTokenCssVar("--streak-color")}
     ></path>
 
     <path
@@ -28,7 +29,7 @@ const Fire = ({ className }: Props) => (
       fill="#ffdf85"
     ></path>
 
-    <g fill="#ff9d33">
+    <g fill={getThemeTokenCssVar("--streak-color")}>
       <path d="M49.8 18.1c2.1-3 3.5-6.2 3.5-6.2c3.5 5.8 1.4 9.3-.1 10.4c-2.1 1.6-5.8-.7-3.4-4.2"></path>
 
       <path d="M11.6 17.1c-2.1-3.5-2.3-7.9-2.3-7.9c-5 7.5-3.1 11.7-1.4 12.9c2.2 1.7 6-.9 3.7-5"></path>

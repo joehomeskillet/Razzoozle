@@ -298,7 +298,6 @@ export function GardenBattleCanvasHost({
     return {
       teams: renderedTeams.map((team: FlowerBattleTeamState) => ({
         name: team.name,
-        displayName: t(`game:teams.${team.name}`, { defaultValue: team.name }),
         growthStage: team.growthStage,
         effects: team.effects,
       })),
@@ -307,7 +306,7 @@ export function GardenBattleCanvasHost({
       season: seasonSnapshot,
       winnerTeamIds,
     }
-  }, [renderedTeams, phase, seed, season, winnerTeamIds, t])
+  }, [renderedTeams, phase, seed, season, winnerTeamIds])
 
   const resolveFallback = makeGardenFallback({
     teams: renderedTeams,
@@ -344,8 +343,8 @@ export function GardenBattleCanvasHost({
               already covers the cards via FlowerGardenScene. */}
           <GardenTeamOverlay teams={renderedTeams} viewport={overlayViewport} />
           {/* WP-D-2: transient comic speech bubble for power-up events
-              (SDD §20.5). Sits in the top safe area so it never covers a
-              plant or the presenter HUD shell. */}
+              (SDD §20.5). Sits in the sky under the presenter HUD row, so it
+              never covers a plant, a card or the clock. */}
           <FlowerEventBubble event={currentEvent} onDismiss={dismissBubble} />
         </>
       }

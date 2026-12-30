@@ -36,8 +36,8 @@ const ErrorPage = ({ error }: { error: Error }) => {
   return (
     <AnimatedErrorPage
       variant={variantFromError(error)}
-      title={t("errors:route.title")}
-      description={t("errors:route.description")}
+      title={t(["errors:route.title", "common:networkError"])}
+      description={t(["errors:route.description", "common:bootFailure"])}
       detail={error.message || undefined}
       onBack={() => navigate({ to: "/" })}
     />

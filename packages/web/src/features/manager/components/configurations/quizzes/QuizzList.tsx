@@ -38,7 +38,9 @@ import type { ListRowAction } from "@razzoozle/web/features/manager/components/c
 // sm is 40rem (640px) and covers the D13 cutoff of 600px. One menu follows
 // that query. Two CSS-hidden menus drop the focused instance when zoom
 // crosses sm, and the hidden one can stay open.
-const NARROW_LIST_QUERY = "(width < 40rem)"
+// Not "(width < 40rem)": the build rewrites that in CSS only, and Chrome 100
+// and iOS 16.0 read it as "never" here.
+const NARROW_LIST_QUERY = "not all and (min-width: 40rem)"
 
 const narrowListMatches = () =>
   typeof globalThis.matchMedia === "function" &&

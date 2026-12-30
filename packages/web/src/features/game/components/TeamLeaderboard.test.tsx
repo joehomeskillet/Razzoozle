@@ -23,7 +23,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
-import TeamLeaderboard from "./TeamLeaderboard"
+import TeamLeaderboard, { TeamStrip } from "./TeamLeaderboard"
 
 const render = () =>
   renderToStaticMarkup(
@@ -49,6 +49,10 @@ it("lets every team row start its own entrance", () => {
   }
 })
 
+it("shows no line of teams without a team", () => {
+  expect(renderToStaticMarkup(<TeamStrip standings={[]} />)).toBe("")
+})
+
 it("pushes the team bars in instead of animating their width", () => {
   const bars = render().match(/<div class="h-3 [^>]*>/g)
   expect(bars).toHaveLength(2)
@@ -61,7 +65,19 @@ it("pushes the team bars in instead of animating their width", () => {
   expect(targets).toEqual([{ x: "0%" }, { x: "-50%" }])
 })
 
-it("uses dark ink on green/yellow rank circles and formats points without locale commas", () => {
+it("shows no bar for a team without points", () => {
+  const targets = (...points: number[]) => {
+    animated.length = 0
+    renderToStaticMarkup(
+      <TeamLeaderboard standings={points.map((value, i) => ({ teamId: ["red", "blue"][i], points: value, playerCount: 2 }))} />,
+    )
+    return animated.filter((props) => !props.exit).map((props) => props.animate)
+  }
+  expect(targets(200, 0)).toEqual([{ x: "0%" }, { x: "-100%" }])
+  expect(targets(0, 0)).toEqual([{ x: "-100%" }, { x: "-100%" }])
+})
+
+it("uses each team's contrast token on its rank circle and formats points without locale commas", () => {
   const html = renderToStaticMarkup(
     <TeamLeaderboard
       standings={[
@@ -75,8 +91,8 @@ it("uses dark ink on green/yellow rank circles and formats points without locale
 
   expect(html).toContain(">25000<")
   expect(html).not.toContain("25,000")
-  expect(html).toContain("bg-team-red text-white")
-  expect(html).toContain("bg-team-blue text-white")
-  expect(html).toContain("bg-team-green text-field-ink")
-  expect(html).toContain("bg-team-yellow text-field-ink")
+  expect(html).toContain("bg-team-red text-team-red-contrast")
+  expect(html).toContain("bg-team-blue text-team-blue-contrast")
+  expect(html).toContain("bg-team-green text-team-green-contrast")
+  expect(html).toContain("bg-team-yellow text-team-yellow-contrast")
 })

@@ -77,7 +77,8 @@ const toPercent = (value: number): number =>
 const clampPercent = (value: number, min: number, max: number): number =>
   Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : min
 
-const OVERLAY_CARD_WIDTH_PERCENT = 16
+/** «Points de soleil» and «100 %» at `text-stage-label` fit one line; four cards still leave gaps. */
+const OVERLAY_CARD_WIDTH_PERCENT = 22
 const OVERLAY_CARD_MIN_HEIGHT_PERCENT = 10
 const OVERLAY_CARD_BOTTOM_INSET_PERCENT = 1
 const FALLBACK_VIEWPORT: TeamSlotViewport = { width: 1024, height: 768 }
@@ -229,7 +230,7 @@ export const GardenTeamOverlay = ({
               height: `calc(${100 - cardTopPercent - OVERLAY_CARD_BOTTOM_INSET_PERCENT}% )`,
             }}
           >
-            <div className="pointer-events-auto w-full max-w-[clamp(10.5rem,16vw,16.8rem)] pb-2">
+            <div className="pointer-events-auto w-full max-w-[30rem] pb-2">
               <PlantTeamCard {...cardProps} />
             </div>
           </div>

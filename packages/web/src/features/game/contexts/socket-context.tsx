@@ -389,7 +389,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
       // A persistent loading toast (spinner, no auto-dismiss) — non-blocking:
       // the UI underneath stays interactive and the socket keeps retrying.
       toast.loading(
-        tRef.current("errors:connection.lost", {
+        tRef.current("join:connection.lost", {
           defaultValue: "Verbindung verloren — versuche neu zu verbinden",
         }),
         { id: CONNECTION_TOAST_ID },
@@ -403,7 +403,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
       // first connect should be silent.
       if (noticeShownRef.current) {
         toast.success(
-          tRef.current("errors:connection.restored", {
+          tRef.current("join:connection.restored", {
             defaultValue: "Verbindung wiederhergestellt",
           }),
           { id: CONNECTION_TOAST_ID, duration: 3000 },

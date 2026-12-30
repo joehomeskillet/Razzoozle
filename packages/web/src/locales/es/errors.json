@@ -4,21 +4,14 @@
     "quizMismatch": "El enlace de esta tarea apunta al cuestionario equivocado."
   },
   "auth": {
-    "invalidInviteCode": "Código de invitación inválido",
-    "usernameTooLong": "El nombre de usuario no puede superar los 20 caracteres",
-    "usernameTooShort": "El nombre de usuario no puede tener menos de 2 caracteres",
     "nameTooLong": "El nombre no puede superar los 100 caracteres",
     "nameInvalidCharacter": "El nombre contiene un carácter no válido",
     "roleConflict": "Esta cuenta ya está conectada con otro rol."
   },
   "avatar": {
-    "tooLarge": "Tu avatar es demasiado grande.",
     "invalid": "Este avatar no es compatible."
   },
   "game": {
-    "expired": "Partida expirada",
-    "gameEnded": "La partida ha terminado",
-    "gameFull": "Esta partida está llena",
     "invalidAnswer": "Respuesta inválida",
     "answerTextTooLong": "Tu respuesta es demasiado larga. Acórtala un poco.",
     "answerTooLate": "La pregunta ya había terminado. Tu respuesta no se confirmó.",
@@ -27,19 +20,10 @@
     "managerAlreadyConnected": "El administrador ya está conectado",
     "managerDisconnected": "El administrador se ha desconectado",
     "noPlayersConnected": "No hay jugadores conectados",
-    "notFound": "Partida no encontrada",
-    "playerAlreadyConnected": "Este dispositivo ya está en la partida. Escribe el mismo nombre que antes.",
-    "serverBusy": "Servidor ocupado, inténtalo más tarde",
     "commandOutdated": "No se ha ejecutado: la partida ya está en otro punto.",
     "createLimit": "Has abierto muchas partidas en poco tiempo. Podrás abrir la siguiente en {{minutes}} min.",
-    "locked": "Esta partida está bloqueada — no pueden unirse nuevos jugadores.",
     "playerNotFound": "Partida o jugador no encontrado — por favor, únete de nuevo",
-    "invalidCredentials": "El nombre o el PIN no coinciden con la clase.",
-    "classPinLocked": "Demasiados intentos. Espera {{minutes}} minutos más o pregúntale a tu profe.",
-    "classPinLocked_one": "Demasiados intentos. Espera {{minutes}} minuto más o pregúntale a tu profe.",
-    "alreadyJoined": "Este nombre ya se ha unido.",
     "classInactive": "Esta clase está desactivada.",
-    "duplicateName": "Este nombre ya está en uso.",
     "statusError": "Error al cargar el cuestionario.",
     "networkError": "Error de red al cargar el cuestionario.",
     "submitRejectedTitle": "Entrega no aceptada",
@@ -54,7 +38,6 @@
     "submitDiscard": "Descartar la entrega",
     "submitDiscardConfirmTitle": "¿Descartar esta entrega?",
     "submitDiscardConfirmMessage": "La entrega guardada en este dispositivo se perderá.",
-    "invalidPayload": "Los datos de la partida no son válidos.",
     "noScoredQuestions": "Este cuestionario no tiene preguntas puntuables."
   },
   "manager": {
@@ -340,12 +323,7 @@
     "invalidUserKey": "Introduce una clave de API de 1 a 400 caracteres."
   },
   "back": "Volver al inicio",
-  "detail": {
-    "toggle": "Detalles técnicos"
-  },
   "connection": {
-    "lost": "Conexión perdida — intentando reconectar",
-    "restored": "Conexión restablecida",
     "timeout": "El servidor no ha respondido. Comprueba el estado actual.",
     "interrupted": "Conexión interrumpida. Comprueba el estado actual al volver a conectarte.",
     "offline": "Sin conexión. Inténtalo de nuevo cuando vuelvas a conectarte."

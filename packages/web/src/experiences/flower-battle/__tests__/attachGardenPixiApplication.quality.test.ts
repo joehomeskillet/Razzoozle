@@ -132,7 +132,6 @@ function createEnvironment(): GardenPixiEnvironment {
   } satisfies GardenPixiDocument
   return {
     devicePixelRatio: 1,
-    matchMedia: () => ({ matches: false }),
     ResizeObserver:
       ResizeObserverFake as unknown as GardenPixiEnvironment["ResizeObserver"],
     document,

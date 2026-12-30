@@ -9,6 +9,7 @@
   "back": "Retour",
   "skipToContent": "Aller au contenu",
   "networkError": "Erreur réseau",
+  "bootFailure": "Razzoozle ne se charge pas. Recharge la page.",
   "offlinePage": {
     "title": "Connexion interrompue",
     "description": "La page se rechargera dès que la connexion sera rétablie.",

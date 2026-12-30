@@ -1,5 +1,6 @@
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
+import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { ANSWERS_COLORS, ANSWER_CHIP, ANSWER_TILE_SURFACE, PRESS_FEEDBACK } from "@razzoozle/web/features/game/utils/answers"
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import SubmitButton from "./SubmitButton"
@@ -28,6 +29,18 @@ export default function SentenceBuilderBoard({
 }: Props) {
   const { t } = useTranslation()
   const isSolo = testIdPrefix === "solo-"
+
+  if (useGameAudience() !== "player") {
+    return (
+      <ul role="list" className="mx-auto flex w-full max-w-6xl flex-wrap justify-center gap-3 px-4 pb-8">
+        {value.bank.map((chip) => (
+          <li key={chip.id} className={clsx(ANSWER_CHIP, "max-w-full text-center wrap-anywhere", ANSWERS_COLORS[chip.originalIndex % ANSWERS_COLORS.length])}>
+            {chip.text}
+          </li>
+        ))}
+      </ul>
+    )
+  }
 
   const handleBankChipClick = (chip: Chip) => {
     if (disabled) return

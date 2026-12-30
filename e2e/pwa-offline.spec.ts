@@ -135,11 +135,16 @@ test("keeps the game open offline and retries a navigation without a cached shel
     .toEqual([true, true])
   for (const response of await Promise.all(responses)) expect(response.fromServiceWorker()).toBe(true)
 
-  // Simulate an evicted HTML shell while the precache remains installed.
-  await page.evaluate(async () => {
+  // Keep a previous worker's shell while the current build has no cached HTML for this URL.
+  await page.evaluate(async (url) => {
     localStorage.setItem("i18nextLng", "de-CH")
-    await caches.delete("html-shell")
-  })
+    const current = (await caches.keys()).find((name) => name.startsWith("html-shell-"))
+    if (current) await caches.delete(current)
+    const legacy = await caches.open("html-shell")
+    await legacy.put(url, new Response('<script type="module" src="/assets/removed-build.js"></script>', {
+      headers: { "Content-Type": "text/html" },
+    }))
+  }, game)
   await page.reload()
   await expect(page.getByRole("heading", { name: "Verbindung unterbrochen" })).toBeVisible()
   await expect(page).toHaveURL(game)
@@ -186,6 +191,19 @@ test.describe("a short outage while a chunk loads", () => {
       if (request.isNavigationRequest()) documents += 1
     })
     return () => documents
+  }
+  async function pauseLocale(page: Page, namespace: "errors" | "game" | "join") {
+    const manifest = JSON.parse(await readFile(new URL(".vite/manifest.json", dist), "utf8")) as Record<string, { file: string }>
+    const chunks = ["fr", "en"].map((lang) => `/${manifest[`src/locales/${lang}/${namespace}.json`].file}`)
+    let requests = 0
+    let restored = false
+    await page.route(({ pathname }) => chunks.includes(pathname) ||
+      (pathname.startsWith(`/assets/${namespace}-`) && pathname.endsWith(".json")), (route) => {
+      if (restored) return route.continue()
+      requests += 1
+      return route.abort()
+    })
+    return { requests: () => requests, restore: () => { restored = true } }
   }
   const playRoute = /^src\/pages\/party\/\$gameId\.tsx\?/u
 
@@ -244,6 +262,57 @@ test.describe("a short outage while a chunk loads", () => {
     expect(outage.requests()).toBeGreaterThan(0)
     expect(documents()).toBe(0)
   })
+
+  test("shows the first question while both error locales are unreachable", async ({ page }) => {
+    await serveGame(page, "error-copy")
+    const outage = await pauseLocale(page, "errors")
+    await page.goto(`${origin()}/?pin=123456`)
+    const name = page.getByTestId("username-input")
+    await name.fill("Player")
+    await name.press("Enter")
+    await expect(page.getByText(questionText, { exact: true })).toBeVisible()
+    expect(outage.requests()).toBeGreaterThanOrEqual(2)
+  })
+
+  test("continues waiting for required game copy in the same document", async ({ page }) => {
+    await serveGame(page, "game-copy")
+    const outage = await pauseLocale(page, "game")
+    await page.goto(`${origin()}/?pin=123456`)
+    const name = page.getByTestId("username-input")
+    await name.fill("Player")
+    const documents = countDocuments(page)
+    await name.press("Enter")
+    await expect.poll(outage.requests).toBeGreaterThanOrEqual(6)
+    const question = page.getByText(questionText, { exact: true })
+    await expect(question).toHaveCount(0)
+    outage.restore()
+    await expect(question).toBeVisible()
+    expect(documents()).toBe(0)
+  })
+
+  for (const recovery of ["button", "timer"] as const) {
+    test(`recovers the PIN translations via ${recovery} without an online event`, async ({ page }) => {
+      await serveGame(page, "join-copy")
+      const outage = await pauseLocale(page, "join")
+      await page.goto(origin())
+      const retry = page.getByRole("button", { name: "Réessayer" })
+      await expect(retry).toBeVisible()
+      expect(outage.requests()).toBeGreaterThan(0)
+      const pin = page.getByTestId("pin-input")
+      await expect(pin).toHaveCount(0)
+      if (recovery === "button") {
+        for (const [width, height] of [[375, 667], [390, 844], [440, 956]]) {
+          await page.setViewportSize({ width, height })
+          await expect(retry).toBeInViewport()
+        }
+        outage.restore()
+        await retry.click()
+      } else {
+        outage.restore()
+      }
+      await expect(pin).toBeVisible()
+    })
+  }
 
   for (const [part, source, substitute] of [
     ["renderer", /\/pixi\.js\/lib\/index\.mjs$/u, "[data-testid='deep-sea-static-fallback']"],

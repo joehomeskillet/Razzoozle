@@ -35,6 +35,7 @@ import { createGardenScene } from "./rendering/GardenScene"
 import type { LayerAssets } from "./rendering/gardenLayers"
 import { resolveGardenPalette } from "./rendering/gardenPalette"
 import { resolveThemeTokenColor } from "../_core/color/resolveThemeColor"
+import { isMotionReduced } from "@razzoozle/web/features/theme/preferences"
 
 /**
  * Production default scene factory (WP-PIX-05B).
@@ -66,7 +67,6 @@ export interface GardenPixiDocument {
 /** Injectable browser surface — production uses defaults; tests supply fakes. */
 export interface GardenPixiEnvironment {
   devicePixelRatio: number
-  matchMedia: (query: string) => { matches: boolean }
   ResizeObserver: new (
     callback: ResizeObserverCallback,
   ) => GardenPixiResizeObserver
@@ -110,7 +110,6 @@ export interface AttachGardenPixiResult {
 function createDefaultEnvironment(): GardenPixiEnvironment {
   return {
     devicePixelRatio: window.devicePixelRatio,
-    matchMedia: (query) => window.matchMedia(query),
     ResizeObserver: window.ResizeObserver,
     document,
   }
@@ -181,9 +180,7 @@ export async function attachGardenPixiApplication(
       : resolveThemeTokenColor(GARDEN_CANVAS_BACKGROUND)
   const antialias = options.antialias ?? true
 
-  const prefersReducedMotion = environment.matchMedia(
-    "(prefers-reduced-motion: reduce)",
-  ).matches
+  const prefersReducedMotion = isMotionReduced()
 
   // WP3 (FB-HUD-WP3) removed the old `Math.min(dpr, 2)` cap: it clamped
   // high-DPR beamers / phones (DPR 3+) to a 2× backing store, so the browser

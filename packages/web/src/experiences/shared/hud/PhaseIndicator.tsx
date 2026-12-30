@@ -45,7 +45,7 @@ export const PhaseIndicator = ({
   return (
     <div
       data-testid="hud-phase-indicator"
-      className="inline-flex items-center gap-2 rounded-theme border border-hairline bg-surface px-4 py-2 text-game-fg shadow-flat"
+      className="inline-flex items-center gap-2 rounded-theme border border-hairline bg-surface px-4 py-2 text-field-ink shadow-flat"
     >
       <span className="text-sm font-medium lg:text-stage-label lg:leading-tight">{nameText}</span>
       <span className="text-lg font-bold tabular-nums lg:text-stage-value lg:leading-tight">

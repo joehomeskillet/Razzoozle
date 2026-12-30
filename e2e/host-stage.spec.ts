@@ -330,7 +330,7 @@ async function checkWrapperToolbars(page: Page) {
           import { createElement } from "react"
           import { createRoot } from "react-dom/client"
           import "@fontsource-variable/rubik/wght.css"
-          import i18n from "@razzoozle/web/i18n"
+          import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
           import "@razzoozle/web/index.css"
           import Button from "@razzoozle/web/components/Button"
           import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
@@ -364,7 +364,7 @@ async function checkWrapperToolbars(page: Page) {
             } }),
           }[phase]
           const noop = () => {}
-          void i18n.changeLanguage(language).then(() =>
+          void i18n.changeLanguage(language).then(() => loadRouteTranslations("/party/manager/toolbar-fixture")).then(() =>
             createRoot(document.getElementById("root")).render(
               createElement(SocketContext.Provider, {
                 value: { socket: socketClient, isConnected: true, clientId: "fixture", connect: noop, disconnect: noop, reconnect: noop },

@@ -8,7 +8,13 @@ import type { TerminalViewKind } from "./TerminalViewKind";
 /**
  * S2C envelope for `game:experience` transitions.
  *
- * Seven structural fields + mode-tagged `payload`. No free-text / media / solution
- * fields — anti-cheat and separation from `game:status`.
+ * Seven structural fields + mode-tagged `payload`. No question / media / solution
+ * fields — anti-cheat and separation from `game:status`. The only free text is
+ * the title of the quiz, and only in the intro.
  */
-export type ExperienceTransition = { mode: ExperienceMode, phase: ExperiencePhase, phaseStartedAtServerMs: bigint, phaseDurationMs?: bigint, revision: number, answered?: number, total?: number, terminalView?: TerminalViewKind, resultsProjection?: FinalResultsProjection, payload: ExperiencePayload, };
+export type ExperienceTransition = { mode: ExperienceMode, phase: ExperiencePhase, phaseStartedAtServerMs: bigint, phaseDurationMs?: bigint, revision: number, answered?: number, total?: number, terminalView?: TerminalViewKind, resultsProjection?: FinalResultsProjection, 
+/**
+ * Title of the quiz while the scene loads: in the intro and for a screen that
+ * reconnects. Paired screens get no `SHOW_START`.
+ */
+subject?: string, payload: ExperiencePayload, };

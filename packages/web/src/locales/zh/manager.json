@@ -609,10 +609,10 @@
       },
       "fields": {
         "teamColors": {
-          "red": "红队",
-          "blue": "蓝队",
-          "green": "绿队",
-          "yellow": "黄队"
+          "red": "狐狸队",
+          "blue": "老鹰队",
+          "green": "狼队",
+          "yellow": "海狸队"
         },
         "tierColors": {
           "bronze": "铜级",
@@ -664,26 +664,10 @@
     },
     "animatedBg": {
       "uploadDisabled": "动态背景已启用",
-      "color": "背景颜色",
-      "mode": {
-        "animated": "动画",
-        "none": "无背景"
-      },
-      "title": "动画背景",
-      "toggle": "切换动画",
-      "wallpaper": "壁纸图片",
       "css": {
         "description": "动画背景的自定义 CSS。保存会应用当前设计。",
         "placeholder": "/* 在此输入 CSS */",
         "title": "动画 CSS"
-      },
-      "iconCount": "图标",
-      "intensity": "强度",
-      "speed": "速度",
-      "slot": {
-        "auth": "奖杯、单人游戏和结果",
-        "managerGame": "主持人屏幕",
-        "playerGame": "玩家手机"
       }
     },
     "animation": {
@@ -697,7 +681,12 @@
       "saved": "设计已保存"
     },
     "upload": "上传",
-    "leaveDescription": "你的设计更改尚未保存，离开后将丢失。"
+    "leaveDescription": "你的设计更改尚未保存，离开后将丢失。",
+    "landscape": {
+      "title": "风景",
+      "stage": "投影仪",
+      "phone": "手机"
+    }
   },
   "submissions": {
     "empty": "没有待处理的建议。",
@@ -890,7 +879,12 @@
       },
       "powerupThresholdSaved": "门槛：{{threshold}} 点阳光"
     },
-    "intro": "设定对局如何进行以及如何计分。"
+    "intro": "设定对局如何进行以及如何计分。",
+    "leaderboardTitle": "阶段排行榜",
+    "leaderboard": {
+      "top5": "前五名",
+      "all": "全部"
+    }
   },
   "achievementsConfig": {
     "title": "奖杯",
@@ -925,7 +919,6 @@
     "resetAsset": "重置"
   },
   "themePreview": {
-    "join": "加入",
     "playerName": "玩家 {{rank}}"
   },
   "runningGames": {
@@ -1370,7 +1363,7 @@
     "unlimited": "无限制",
     "custom": "自定义"
   },
-  "showLeaderboard": "总排行榜",
+  "showLeaderboard": "排行榜",
   "backToFinale": "返回",
   "actionFooter": {
     "options": "选项"

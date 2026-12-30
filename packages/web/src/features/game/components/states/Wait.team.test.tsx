@@ -7,6 +7,7 @@ import {
   cleanup,
   click,
   emitted,
+  find,
   findAll,
   fire,
   hasText,
@@ -100,6 +101,29 @@ it("names the assigned team and accepts no other choice when assignment is autom
   expect(hasText("game:teams.pick")).toBe(false)
   expect(hasText("game:teams.assigned game:teams.red")).toBe(true)
   expect(emitted(EVENTS.PLAYER.SELECT_TEAM)).toEqual([])
+  const label = find((node) => node.children === "game:teams.assigned game:teams.red")
+  expect(label.className).toContain("text-field-ink")
+})
+
+it("names the team when flower or pyramid assigns it and team choice is off", () => {
+  usePlayerStore.getState().setPlayer({ username: "Mia", teamId: "red" })
+  setupDom()
+  const create = document.createElement.bind(document)
+  document.createElement = ((tag: string) =>
+    Object.assign(create(tag), { querySelector: () => null })) as typeof create
+  render(
+    <Wait
+      data={{
+        text: "game:waitingForPlayers",
+        teamMode: false,
+        teamAssignment: "auto",
+      }}
+    />,
+  )
+
+  expect(marked()).toEqual([])
+  expect(hasText("game:teams.pick")).toBe(false)
+  expect(hasText("game:teams.assigned game:teams.red")).toBe(true)
 })
 
 it("offers the teams before the avatar, which fills a small phone", () => {

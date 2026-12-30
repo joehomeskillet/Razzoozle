@@ -11,6 +11,7 @@ export const EVENTS = {
     COOLDOWN: "game:cooldown",
     RESET: "game:reset",
     UPDATE_QUESTION: "game:updateQuestion",
+    TEAM_STANDING: "game:teamStanding",
     PLAYER_ANSWER: "game:playerAnswer",
     CREATE: "game:create",
   },
@@ -708,8 +709,6 @@ export const FIRST_CORRECT_BONUS = 100
 export const STREAK_STEP = 0.04
 
 export const STREAK_CAP = 5
-
-export const SLIDER_TOLERANCE_FRACTION = 0.05
 
 // ---- Sim-mode bot tuning (server-side scripted opponents) ------------------
 // Read by the BotManager (delay scheduling, correctness) and the addBots

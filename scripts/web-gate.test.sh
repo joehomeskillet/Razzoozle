@@ -10,8 +10,7 @@
 #      points at a file that actually exists on disk
 #   4. the extraction logic correctly identifies missing scripts (test integrity)
 #
-# This test is STRUCTURAL ONLY — it does NOT run web-gate.sh itself. Speed is
-# critical: this runs in the approval pipeline and must complete in seconds.
+# External checks are stubbed for the gate verdict test so it completes in seconds.
 #
 # Usage: bash scripts/web-gate.test.sh   (from repo root or scripts/)
 set -uo pipefail
@@ -99,6 +98,34 @@ else
 fi
 
 rm "$TEMP_GATE"
+
+say "--- CONTRAST GATE VERDICT ---"
+stub_dir=$(mktemp -d)
+trap 'rm -rf "$stub_dir"' EXIT
+cat > "$stub_dir/pnpm" <<'EOF'
+#!/bin/bash
+case "$*" in
+  '-r --if-present run test') : > "$GATE_TEST_MARKER" ;;
+  'run contrast --grep (every line of the inventory has a view or a reason|contrast run over every view)$')
+    [[ ${CONTRAST_STRICT:-} == 1 && ! ${CONTRAST_VIEWS+x} && -f $GATE_TEST_MARKER ]] || exit 2
+    exit "$CONTRAST_EXIT"
+    ;;
+esac
+EOF
+printf '#!/bin/bash\nexit 0\n' > "$stub_dir/bash"
+chmod +x "$stub_dir/pnpm" "$stub_dir/bash"
+for contrast_exit in 0 1; do
+  output=$(PATH="$stub_dir:$PATH" GATE_TEST_MARKER="$stub_dir/tests-$contrast_exit" \
+    CONTRAST_VIEWS=1 CONTRAST_EXIT="$contrast_exit" /bin/bash "$GATE")
+  status=$?
+  if [[ $status == "$contrast_exit" ]]; then
+    say "ok: web gate exits $status with contrast exit $contrast_exit"
+  else
+    say "FAIL: contrast exit $contrast_exit produced gate exit $status"
+    say "$output"
+    fail=1
+  fi
+done
 
 say ""
 

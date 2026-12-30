@@ -102,10 +102,10 @@ const isLegacyProps = (
 
 /** Human labels for known team colour keys — never display raw teamId. */
 const TEAM_LABEL_DEFAULTS: Record<TeamColorKey, string> = {
-  red: "Rot",
-  blue: "Blau",
-  green: "Grün",
-  yellow: "Gelb",
+  red: "Fuchs",
+  blue: "Adler",
+  green: "Wolf",
+  yellow: "Biber",
 }
 
 const clampSunPoints = (value: number, target: number): number => {
@@ -344,7 +344,7 @@ const shouldRenderSeasonPillOnTypedArm = (
  * pulse animation (no pulse if prefers-reduced-motion is set).
  */
 export function FlowerBattlePlayerStatus(props: FlowerBattlePlayerStatusProps) {
-  const { t } = useTranslation("game")
+  const { t } = useTranslation("game", { useSuspense: false })
 
   if (isLegacyProps(props) && props.mode !== "flowerBattle") {
     return null

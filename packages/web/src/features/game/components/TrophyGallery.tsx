@@ -171,12 +171,12 @@ const TrophyGallery = () => {
 
   return (
     <section
-      aria-label={t("game:achievements.gallery.title", "Trophäen")}
+      aria-label={t("join:achievements.gallery.title", "Trophäen")}
       className="mx-auto w-full max-w-3xl space-y-8 py-6"
     >
       <header className="flex flex-wrap items-baseline gap-3">
         <h2 className="text-2xl font-bold text-field-ink">
-          {t("game:achievements.gallery.title", "Trophäen")}
+          {t("join:achievements.gallery.title", "Trophäen")}
         </h2>
         <span className={COUNT_PILL}>
           {totalUnlocked} / {enabledIds.size}

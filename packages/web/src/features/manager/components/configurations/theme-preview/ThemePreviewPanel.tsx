@@ -1,15 +1,16 @@
-import { DEFAULT_THEME, type AnimatedBackgroundConfig, type Theme } from "@razzoozle/common/types/theme"
+import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
 import Avatar from "@razzoozle/web/components/Avatar"
 import { Brand } from "@razzoozle/web/components/Background"
-import CreamBackdrop from "@razzoozle/web/components/CreamBackdrop"
+import { Landscape } from "@razzoozle/web/components/Landscape"
 import AnswerButton from "@razzoozle/web/features/game/components/AnswerButton"
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
 import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/answers"
 import { primaryContrast } from "@razzoozle/web/features/theme/apply"
 import { sanitizeAnimatedCss } from "@razzoozle/web/features/theme/sanitizeAnimatedCss"
+import type { Scene } from "@razzoozle/web/features/theme/scene"
 import clsx from "clsx"
 import { Eye } from "lucide-react"
-import { type CSSProperties, type ReactNode, useEffect, useRef } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 export interface ThemePreviewPanelProps {
@@ -26,54 +27,36 @@ const MOCK_PODIUM: Array<{ rank: number; score: number }> = [
   { rank: 3, score: 610 },
 ]
 
-// As in ThemedBackdrop, disabling decoration leaves the plain game field.
 const MockCard = ({
   label,
-  density,
-  animated,
+  scene,
+  landscape,
   children,
 }: {
   label: string
-  density?: "phone" | "stage"
-  animated?: AnimatedBackgroundConfig
+  scene: Scene
+  landscape?: "phone" | "stage"
   children: ReactNode
-}) => {
-  const card = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const node = card.current
-    if (!node || density !== "stage" || typeof IntersectionObserver === "undefined") return
-    const observer = new IntersectionObserver(([entry]) => {
-      node.toggleAttribute("data-paused", !entry.isIntersecting)
-    })
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [density])
-
-  return (
-    <div ref={card} className="backdrop-preview overflow-hidden rounded-theme outline-2 -outline-offset-2 outline-line">
-      <p className="bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink-subtle">
-        {label}
-      </p>
-      <div className={clsx(
-        "game-field relative isolate flex min-h-36 flex-col items-center justify-center gap-2 overflow-hidden px-10 text-field-ink sm:px-16",
-        density === "stage" ? "pt-8 pb-10" : "pt-3 pb-6",
-      )}>
-        {animated?.type === "creamBackdrop" && (
-          <CreamBackdrop
-            motif="brand"
-            brandDensity={density}
-            speed={animated.speed}
-            intensity={animated.intensity}
-          />
-        )}
+}) => (
+  <div className="overflow-hidden rounded-theme outline-2 -outline-offset-2 outline-line">
+    <p className="bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink-subtle">
+      {label}
+    </p>
+    <div className="scene-preview game-field flex flex-col text-scene-fg" data-scene={scene}>
+      <div className="flex min-h-28 flex-col items-center justify-center gap-2 px-4 py-3 sm:px-16">
         {children}
       </div>
+      {landscape && (
+        <div className={landscape === "phone" ? "h-16 sm:h-18" : "h-10 sm:h-14"}>
+          <Landscape surface={landscape} />
+        </div>
+      )}
     </div>
-  )
-}
+  </div>
+)
 
 /**
- * A sticky right-column preview of the draft theme. Renders three small mock
+ * A preview of the draft theme. Renders three small mock
  * screens (join / question / leaderboard) using ONLY the theme cosmetics.
  *
  * Isolation: every theme CSS var is scoped to this component's own wrapper via
@@ -103,7 +86,7 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
     ...primaryContrast(theme.colorPrimary),
     "--color-secondary": theme.colorSecondary,
     "--color-accent": theme.accentColor,
-    "--game-fg": "var(--color-field-ink)",
+    "--game-fg": "var(--scene-fg)",
     "--answer-1": a1,
     "--answer-2": a2,
     "--answer-3": a3,
@@ -120,8 +103,7 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
       {/* Reflect the editor's custom backdrop CSS inside the preview. Manager-
           trusted CSS, same trust model as the skeleton custom CSS. */}
       {customCss && <style>{customCss}</style>}
-      <div className="relative isolate overflow-hidden rounded-theme bg-surface p-4 shadow-sm outline-2 -outline-offset-2 outline-line">
-        <div className="relative z-10">
+      <div className="overflow-hidden rounded-theme bg-surface p-4 shadow-sm outline-2 -outline-offset-2 outline-line">
         <div className="mb-3 flex items-center gap-2">
           <Eye className="size-4 text-ink-subtle" aria-hidden />
           <h2 className="text-base font-semibold text-ink">
@@ -131,16 +113,20 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
 
         <div className="flex flex-col gap-3">
           {/* ── (1) Beitritt / Join ──────────────────────────────── */}
-          <MockCard label={t("manager:theme.preview.join")}>
-            <div className="entry-preview absolute inset-0 flex flex-col items-center justify-center gap-2">
+          <MockCard
+            label={t("manager:theme.preview.join")}
+            scene="start"
+            landscape={animPlayer.type === "creamBackdrop" ? "phone" : undefined}
+          >
+            <div className="entry-preview flex flex-col items-center justify-center gap-2">
               <div className="flex h-7 w-36 items-center justify-center font-bold">
                 <Brand theme={theme} />
               </div>
-              <div className="rounded-md bg-surface px-3 py-1 text-sm font-bold tracking-widest">
+              <div className="rounded-md bg-surface px-3 py-1 text-sm font-bold tracking-widest text-ink">
                 123 456
               </div>
               <span className="rounded-full bg-brand-primary px-4 py-1.5 text-sm font-semibold text-primary-contrast-text">
-                {t("game:join.play")}
+                {t("join:join.play")}
               </span>
             </div>
           </MockCard>
@@ -148,8 +134,7 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
           {/* ── (2) Frage / Question ─────────────────────────────── */}
           <MockCard
             label={t("manager:theme.preview.question")}
-            density="phone"
-            animated={animPlayer}
+            scene="question"
           >
             <div className="flex items-center gap-2 text-center text-sm font-bold">
               <p>{t("manager:theme.preview.sampleQuestion")}</p>
@@ -167,8 +152,8 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
           {/* ── (3) Rangliste / Leaderboard ──────────────────────── */}
           <MockCard
             label={t("manager:theme.preview.leaderboard")}
-            density="stage"
-            animated={animManager}
+            scene="ranking"
+            landscape={animManager.type === "creamBackdrop" ? "stage" : undefined}
           >
             <div className="flex w-full max-w-7xl flex-col gap-1">
               {MOCK_PODIUM.map(({ rank, score }) => {
@@ -184,7 +169,6 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
               })}
             </div>
           </MockCard>
-        </div>
         </div>
       </div>
     </div>

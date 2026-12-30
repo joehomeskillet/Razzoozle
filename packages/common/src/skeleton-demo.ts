@@ -12,7 +12,7 @@
  *
  * Pure: no I/O, no side effects. Returns the file list; the caller writes the ZIP.
  */
-import type { Theme } from "@razzoozle/common/types/theme"
+import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
 
 // HTML-escape for any value interpolated into text/attribute positions. Theme
 // values are colors/numbers (no markup), but we escape demo strings defensively.
@@ -823,7 +823,7 @@ function adminHtml(): string {
 <title>Razzoozle — Admin (Konsole)</title>
 <style>
   :root {
-    --brand: #7c3aed; --brand-tint: #ece7fb; --brand-deep: #4c1d95;
+    --brand: ${DEFAULT_THEME.colorPrimary}; --brand-tint: ${DEFAULT_THEME.surfaceMuted}; --brand-deep: ${DEFAULT_THEME.colorSecondary};
     --ink: #111827; --text: #374151; --muted: #6b7280;
     --panel: #ffffff; --app: #f9fafb; --line: #e5e7eb;
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -908,8 +908,8 @@ function adminHtml(): string {
         <div class="card">
           <h3>Theme-Farben</h3>
           <div class="swatches">
-            <div class="swatch"><span class="chip" style="background:#7c3aed"></span> Primär <span class="hex">#7C3AED</span></div>
-            <div class="swatch"><span class="chip" style="background:#ff9900"></span> Akzent <span class="hex">#FF9900</span></div>
+            <div class="swatch"><span class="chip" style="background:${DEFAULT_THEME.colorPrimary}"></span> Primär <span class="hex">${DEFAULT_THEME.colorPrimary}</span></div>
+            <div class="swatch"><span class="chip" style="background:${DEFAULT_THEME.accentColor}"></span> Akzent <span class="hex">${DEFAULT_THEME.accentColor}</span></div>
             <div class="swatch"><span class="chip" style="background:#ef4444"></span> Team Rot <span class="hex">#EF4444</span></div>
             <div class="swatch"><span class="chip" style="background:#3b82f6"></span> Team Blau <span class="hex">#3B82F6</span></div>
             <div class="swatch"><span class="chip" style="background:#22c55e"></span> Team Grün <span class="hex">#22C55E</span></div>

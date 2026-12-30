@@ -1,8 +1,31 @@
 import { describe, it, expect } from "vitest"
 import { themeValidator } from "./theme"
 import { DEFAULT_THEME } from "../types/theme"
+import themeDefault from "./__fixtures__/theme-default.json"
+
+// public.rs compares the default of the server with the same file.
+it("DEFAULT_THEME = fixture = validator defaults", () => {
+  expect(DEFAULT_THEME).toEqual(themeDefault)
+
+  const { colorPrimary, colorSecondary, answerColors, backgrounds } = DEFAULT_THEME
+  const { auth, managerGame, playerGame } = backgrounds
+  const parsed = themeValidator.parse({
+    colorPrimary, colorSecondary, answerColors, backgrounds: { auth, managerGame, playerGame },
+  })
+  // A design without the version is an old one: the validator must not add it.
+  expect(parsed).not.toHaveProperty("designVersion")
+  expect({ ...parsed, designVersion: 2 }).toEqual(themeDefault)
+})
 
 describe("themeValidator", () => {
+  // validate.rs has the same cases: what the server stores, every client must read.
+  it("takes a whole number as designVersion, or none", () => {
+    const accepts = (version: string) =>
+      themeValidator.safeParse({ ...DEFAULT_THEME, designVersion: JSON.parse(version) }).success
+    expect(["2", "3", "2.0"].filter(accepts)).toEqual(["2", "3", "2.0"])
+    expect(["null", '"2"', "2.5", "true", "[2]", "1e300"].filter(accepts)).toEqual([])
+  })
+
   it("validates a complete valid theme", () => {
     const result = themeValidator.safeParse(DEFAULT_THEME)
     expect(result.success).toBe(true)

@@ -95,16 +95,15 @@ describe("RecapSequence", () => {
     expect(html).toContain('data-testid="recap-sequence"')
   })
 
-  it("twinkles the stars in CSS, each one already inside its loop", () => {
+  it("zeigt je Karte ein einziges ruhiges Symbol und den Stand als Zahl", () => {
     const html = renderToStaticMarkup(
       <RecapSequence superlatives={mockSuperlatives} onComplete={() => {}} />
     )
-    const stars = html.match(/<svg[^>]*animate-twinkle[^>]*>/g)
-    expect(stars).toHaveLength(6)
-    for (const star of stars!) {
-      expect(star).toMatch(/animation-delay:-/)
-      expect(star).not.toContain("drop-shadow")
-    }
+    expect(html.match(/<svg/g)).toHaveLength(1)
+    expect(html).not.toMatch(/animate-|perspective|rotate|\p{Extended_Pictographic}/u)
+    expect(html).toContain("1 / 2")
+    // The number stands alone, without a dot for each card.
+    expect(html).not.toContain("rounded-full border-2")
   })
 
   it("fireFeedback is mocked for call verification (progress-small, phase-complete)", () => {

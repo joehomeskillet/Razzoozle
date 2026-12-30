@@ -383,7 +383,7 @@ function createTestDom(): { doc: DomDoc; container: DomNode } {
 
   function matchesSelector(element: DomNode, selector: string): boolean {
     if (element.nodeType !== 1) return false
-    if (selector === "button" || selector === "p") return element.tagName === selector.toUpperCase()
+    if (/^[a-z]+$/i.test(selector)) return element.tagName === selector.toUpperCase()
     if (selector.startsWith("[") && selector.endsWith("]")) {
       const inner = selector.slice(1, -1)
       const eq = inner.indexOf("=")
@@ -1227,7 +1227,12 @@ it.each(["fill-blank", "matching"] as const)(
         <Answers data={data} />
       </GameAudienceContext.Provider>,
     ))
-    expect(visible()).toEqual(options)
+    const board = byTestId(container, "slot-board")
+    expect(board.querySelectorAll("select")).toEqual([])
+    const choices = type === "matching"
+      ? board.querySelectorAll("li").slice(1)
+      : board.querySelectorAll("li")[0]!.children.slice(1)
+    expect(choices.map((choice) => choice.textContent)).toEqual(options)
   },
 )
 

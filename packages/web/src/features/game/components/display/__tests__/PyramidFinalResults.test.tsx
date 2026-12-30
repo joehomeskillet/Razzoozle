@@ -42,9 +42,9 @@ describe("PyramidFinalResults", () => {
       ],
     })
 
-    expect(markup).toContain("Rot")
-    expect(markup.indexOf("Rot")).toBeLessThan(markup.indexOf("Grün"))
-    expect(markup.indexOf("Grün")).toBeLessThan(markup.indexOf("Gelb"))
+    expect(markup).toContain("Fuchs")
+    expect(markup.indexOf("Fuchs")).toBeLessThan(markup.indexOf("Wolf"))
+    expect(markup.indexOf("Wolf")).toBeLessThan(markup.indexOf("Biber"))
     const rows = markup.split("<li ").slice(1)
     expect(rows[0]).toContain("bg-team-red")
     expect(rows[0]).toContain("sm:w-9/12")

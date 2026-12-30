@@ -1,5 +1,5 @@
 import AnimatedErrorPage from "@razzoozle/web/components/AnimatedErrorPage"
-import { type ErrorVariant } from "@razzoozle/web/components/errorQuotes"
+import type { ErrorVariant } from "@razzoozle/web/components/errorQuotes"
 import {
   isChunkFailure,
   reloadWhenReachable,
@@ -12,6 +12,9 @@ type Props = {
   // Which animated variant to show when something blows up. Defaults to the
   // calm "generic" bug; pass "server" for paths where a 5xx feel is apt.
   variant?: ErrorVariant
+  // A new value ends the error and draws the children again. Unlike a React key
+  // it leaves children that work mounted.
+  resetKey?: unknown
 }
 
 type State = {
@@ -26,8 +29,8 @@ type State = {
 //
 // Must be a class — getDerivedStateFromError / componentDidCatch have no hooks
 // equivalent. Text is resolved via the i18next singleton (not the useTranslation
-// hook, which is unavailable in a class) with inline defaultValues so the page
-// reads correctly even before a namespace loads.
+// hook, which is unavailable in a class) with `common` fallbacks so the page
+// reads in the active language even before `errors` loads.
 class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null }
   private stopReload?: () => void
@@ -50,6 +53,13 @@ class ErrorBoundary extends Component<Props, State> {
     }
   }
 
+  componentDidUpdate(prevProps: Props, prevState: State): void {
+    // An error of this very update stays, else a state that never works would loop.
+    if (prevState.error && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ error: null })
+    }
+  }
+
   componentWillUnmount(): void {
     this.stopReload?.()
   }
@@ -68,13 +78,8 @@ class ErrorBoundary extends Component<Props, State> {
       return (
         <AnimatedErrorPage
           variant={this.props.variant ?? "generic"}
-          title={t("errors:route.title", {
-            defaultValue: "Etwas ist schiefgelaufen",
-          })}
-          description={t("errors:route.description", {
-            defaultValue:
-              "Ein unerwarteter Fehler ist aufgetreten. Bitte versuche es erneut.",
-          })}
+          title={t(["errors:route.title", "common:networkError"])}
+          description={t(["errors:route.description", "common:bootFailure"])}
           detail={error.message || undefined}
           onBack={this.handleReset}
         />

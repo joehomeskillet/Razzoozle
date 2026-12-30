@@ -5,10 +5,11 @@ import type { AnswerViewProps } from "@razzoozle/web/features/game/components/an
 import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
 import { isComposingKey } from "@razzoozle/web/features/game/utils/isComposingKey"
 import SubmitButton from "@razzoozle/web/features/game/components/answers/SubmitButton"
+import type { SubmitLockProps } from "@razzoozle/web/features/game/components/answers/TypeAnswerInput"
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
 
-interface MathematikInputProps extends AnswerViewProps<string> {
+interface MathematikInputProps extends AnswerViewProps<string>, SubmitLockProps {
   /** Decimals hint (Solo mode only) */
   decimalsHint?: string
 }
@@ -18,6 +19,7 @@ export default function MathematikInput({
   onChange,
   onSubmit,
   disabled,
+  submitLocked,
   feedback,
   testIdPrefix: _testIdPrefix,
   decimalsHint,
@@ -26,6 +28,7 @@ export default function MathematikInput({
   const player = useGameAudience() === "player"
   // A lone minus is not an answer yet.
   const empty = value.replace("-", "").trim().length === 0
+  const cannotSubmit = disabled || submitLocked || empty
 
   return (
     <div className="mx-auto mb-3 flex w-full max-w-xl flex-col gap-4 px-4 pt-1">
@@ -42,7 +45,7 @@ export default function MathematikInput({
             onChange(val)
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !isComposingKey(e) && !empty) {
+            if (e.key === "Enter" && !isComposingKey(e) && !cannotSubmit) {
               onSubmit()
             }
           }}
@@ -80,7 +83,7 @@ export default function MathematikInput({
       <StageAction>
         <SubmitButton
           onClick={onSubmit}
-          disabled={disabled || empty}
+          disabled={cannotSubmit}
           testId="mathematik-submit"
         >
           {t("game:submitAnswer")}

@@ -22,6 +22,7 @@ import {
 } from "react"
 import type { Ticker } from "pixi.js"
 
+import { isMotionReduced } from "@razzoozle/web/features/theme/preferences"
 import {
   isChunkFailure,
   reloadWhenReachable,
@@ -76,16 +77,6 @@ export function resolveExperienceRenderQuality(
   const initial = detectInitialExperienceRenderQuality(hardwareHints)
   if (prefersReducedMotion && initial !== "static") return "low"
   return initial
-}
-
-function readPrefersReducedMotion(): boolean {
-  if (
-    typeof window === "undefined" ||
-    typeof window.matchMedia !== "function"
-  ) {
-    return false
-  }
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches
 }
 
 /**
@@ -160,11 +151,12 @@ export function ExperienceCanvasHost<
   const [scene, setScene] = useState<TScene | null>(null)
   const [isReady, setIsReady] = useState(false)
   const [error, setError] = useState<Error | null>(null)
+  const [contextLost, setContextLost] = useState(false)
 
-  const [prefersReducedMotion, setReducedMotion] = useState(readPrefersReducedMotion)
+  const [prefersReducedMotion, setReducedMotion] = useState(isMotionReduced)
   useEffect(() => {
     const media = window.matchMedia?.("(prefers-reduced-motion: reduce)")
-    const sync = () => setReducedMotion(Boolean(media?.matches))
+    const sync = () => setReducedMotion(isMotionReduced())
     media?.addEventListener?.("change", sync)
     sync()
     return () => media?.removeEventListener?.("change", sync)
@@ -172,7 +164,7 @@ export function ExperienceCanvasHost<
   const [initialHardwareHints] = useState(readExperienceHardwareHints)
 
   const effectiveQuality = resolveExperienceRenderQuality(
-    quality,
+    contextLost ? "static" : quality,
     prefersReducedMotion,
     initialHardwareHints,
   )
@@ -242,6 +234,12 @@ export function ExperienceCanvasHost<
     let cancelled = false
     let stopReload: (() => void) | undefined
 
+    const handleContextLoss = () => {
+      cancelled = true
+      setContextLost(true)
+    }
+    canvas.addEventListener("webglcontextlost", handleContextLoss)
+
     void (async () => {
       try {
         const result = await attachRef.current(canvas, {
@@ -294,6 +292,7 @@ export function ExperienceCanvasHost<
 
     return () => {
       cancelled = true
+      canvas.removeEventListener("webglcontextlost", handleContextLoss)
       stopReload?.()
       disposeCurrent(canvas)
       // Avoid setState-after-unmount; next mount starts from idle defaults.
@@ -312,7 +311,7 @@ export function ExperienceCanvasHost<
   }, [scene, effectiveSnapshot, app, prefersReducedMotion])
 
   useEffect(() => {
-    if (!isReady || useStatic || !onSceneReady) return
+    if (!(isReady || useStatic) || !onSceneReady) return
     onSceneReady(true)
     return () => onSceneReady(false)
   }, [isReady, useStatic, onSceneReady])

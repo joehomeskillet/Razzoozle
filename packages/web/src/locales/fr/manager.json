@@ -392,10 +392,10 @@
       },
       "fields": {
         "teamColors": {
-          "red": "Équipe rouge",
-          "blue": "Équipe bleue",
-          "green": "Équipe verte",
-          "yellow": "Équipe jaune"
+          "red": "Équipe Renard",
+          "blue": "Équipe Aigle",
+          "green": "Équipe Loup",
+          "yellow": "Équipe Castor"
         },
         "tierColors": {
           "bronze": "Bronze",
@@ -447,26 +447,10 @@
     },
     "animatedBg": {
       "uploadDisabled": "Arrière-plan animé actif",
-      "color": "Couleur d’arrière-plan",
-      "mode": {
-        "animated": "Animé",
-        "none": "Aucun arrière-plan"
-      },
-      "title": "Arrière-plan animé",
-      "toggle": "Activer ou désactiver l’animation",
-      "wallpaper": "Image de fond",
       "css": {
         "description": "CSS personnalisé pour l’arrière-plan animé. Enregistrer applique l’apparence actuelle.",
         "placeholder": "/* CSS ici */",
         "title": "CSS d’animation"
-      },
-      "iconCount": "Icônes",
-      "intensity": "Intensité",
-      "speed": "Vitesse",
-      "slot": {
-        "auth": "Trophées, jeu solo et résultats",
-        "managerGame": "Écran de l’hôte",
-        "playerGame": "Téléphone du joueur"
       }
     },
     "animation": {
@@ -480,7 +464,12 @@
       "saved": "Apparence enregistrée"
     },
     "upload": "Importer",
-    "leaveDescription": "Tes modifications du design ne sont pas enregistrées et seront perdues si tu quittes."
+    "leaveDescription": "Tes modifications du design ne sont pas enregistrées et seront perdues si tu quittes.",
+    "landscape": {
+      "title": "Paysage",
+      "stage": "Projecteur",
+      "phone": "Téléphones"
+    }
   },
   "submissions": {
     "empty": "Aucune proposition en attente.",
@@ -890,7 +879,12 @@
       },
       "powerupThresholdSaved": "Seuil : {{threshold}} points de soleil"
     },
-    "intro": "Définis comment les parties se déroulent et comment elles sont notées."
+    "intro": "Définis comment les parties se déroulent et comment elles sont notées.",
+    "leaderboardTitle": "Classement intermédiaire",
+    "leaderboard": {
+      "top5": "Les cinq premiers",
+      "all": "Tous"
+    }
   },
   "achievementsConfig": {
     "title": "Trophées",
@@ -925,7 +919,6 @@
     "resetAsset": "Réinitialiser"
   },
   "themePreview": {
-    "join": "Rejoindre",
     "playerName": "Joueur {{rank}}"
   },
   "runningGames": {
@@ -1370,7 +1363,7 @@
     "unlimited": "Illimité",
     "custom": "Personnalisé"
   },
-  "showLeaderboard": "Classement général",
+  "showLeaderboard": "Classement",
   "backToFinale": "Retour",
   "actionFooter": {
     "options": "Options"

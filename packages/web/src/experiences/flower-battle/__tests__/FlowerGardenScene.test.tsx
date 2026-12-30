@@ -116,6 +116,20 @@ describe("FlowerGardenScene", () => {
     }
   })
 
+  it("Farbe folgt der Kennung: the plant of a team has the petals of its id, not of its slot", () => {
+    // The server sorts the teams by id.
+    const ids = ["blue", "green", "red", "yellow"]
+    const html = renderToStaticMarkup(
+      <FlowerGardenScene seed={42} recipeVersion="1" teams={ids.map((id) => makeTeam(id, 10))} />,
+    )
+    const slots = html.split(/(?=data-testid="garden-team-slot-)/).slice(1)
+    expect(slots.map((slot) => [
+      /data-team-id="(\w+)"/.exec(slot)![1],
+      [...new Set(slot.match(/--flower-battle-petal-\w+/g))].join(),
+      /data-team-key="(\w+)"/.exec(slot)![1],
+    ])).toEqual(ids.map((id) => [id, `--flower-battle-petal-${id}`, id]))
+  })
+
   it("renders no global FlowerBattlePresenterHud inside the scene tree", () => {
     const html = renderScene(3)
     expect(html).not.toContain('data-testid="flower-battle-team-meters"')

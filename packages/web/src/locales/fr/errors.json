@@ -4,21 +4,14 @@
     "quizMismatch": "Le lien de ce devoir renvoie au mauvais quiz."
   },
   "auth": {
-    "invalidInviteCode": "Code d’invitation invalide",
-    "usernameTooLong": "Le pseudo ne peut pas dépasser 20 caractères",
-    "usernameTooShort": "Le pseudo doit faire au moins 2 caractères",
     "nameTooLong": "Le nom ne peut pas dépasser 100 caractères",
     "nameInvalidCharacter": "Le nom contient un caractère non valide",
     "roleConflict": "Ce compte est déjà connecté avec un autre rôle."
   },
   "avatar": {
-    "tooLarge": "Ton avatar est trop volumineux.",
     "invalid": "Cet avatar n’est pas pris en charge."
   },
   "game": {
-    "expired": "La partie a expiré",
-    "gameEnded": "La partie est terminée",
-    "gameFull": "Cette partie est pleine",
     "invalidAnswer": "Réponse invalide",
     "answerTextTooLong": "Ta réponse est trop longue. Raccourcis-la un peu.",
     "answerTooLate": "La question était déjà terminée. Ta réponse n’a pas été confirmée.",
@@ -27,19 +20,10 @@
     "managerAlreadyConnected": "Un manager est déjà connecté",
     "managerDisconnected": "Le manager s’est déconnecté",
     "noPlayersConnected": "Aucun joueur connecté",
-    "notFound": "Partie introuvable",
-    "playerAlreadyConnected": "Cet appareil est déjà dans la partie. Saisis le même nom qu’avant.",
-    "serverBusy": "Le serveur est occupé. Réessaie plus tard.",
     "commandOutdated": "Action non exécutée : le jeu est déjà passé à autre chose.",
     "createLimit": "Tu as ouvert beaucoup de parties en peu de temps. Tu pourras ouvrir la prochaine dans {{minutes}} min.",
-    "locked": "Cette partie est verrouillée — aucun nouveau joueur ne peut rejoindre.",
     "playerNotFound": "Partie ou joueur introuvable. Essaie de rejoindre à nouveau.",
-    "invalidCredentials": "Le nom ou le PIN ne correspond pas à la classe.",
-    "classPinLocked": "Trop de tentatives. Attends encore {{minutes}} minutes ou demande à ton enseignant.",
-    "classPinLocked_one": "Trop de tentatives. Attends encore {{minutes}} minute ou demande à ton enseignant.",
-    "alreadyJoined": "Ce nom a déjà rejoint.",
     "classInactive": "Cette classe est désactivée.",
-    "duplicateName": "Ce nom est déjà pris.",
     "statusError": "Échec du chargement du quiz.",
     "networkError": "Erreur réseau lors du chargement du quiz.",
     "submitRejectedTitle": "Envoi non accepté",
@@ -54,7 +38,6 @@
     "submitDiscard": "Abandonner l’envoi",
     "submitDiscardConfirmTitle": "Abandonner cet envoi ?",
     "submitDiscardConfirmMessage": "L’envoi enregistré sur cet appareil sera perdu.",
-    "invalidPayload": "Les données de la partie sont invalides.",
     "noScoredQuestions": "Ce quiz ne contient aucune question comptant pour le score."
   },
   "manager": {
@@ -340,12 +323,7 @@
     "invalidUserKey": "Saisis une clé API de 1 à 400 caractères."
   },
   "back": "Retour à l’accueil",
-  "detail": {
-    "toggle": "Détails techniques"
-  },
   "connection": {
-    "lost": "Connexion perdue — tentative de reconnexion",
-    "restored": "Connexion rétablie",
     "timeout": "Le serveur n’a pas répondu. Vérifie l’état actuel.",
     "interrupted": "Connexion interrompue. Vérifie l’état actuel après la reconnexion.",
     "offline": "Pas de connexion. Réessaie après la reconnexion."

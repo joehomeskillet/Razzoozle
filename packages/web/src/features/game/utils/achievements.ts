@@ -157,7 +157,7 @@ export const trophyCardClass = (tier?: AchievementTier) =>
 
 /** Keep ink on the light tiers even when a theme uses white answer text. */
 export const TIER_TEXT: Record<AchievementTier, string> = {
-  bronze: "text-white",
+  bronze: "text-primary-contrast-text",
   silver: "text-field-ink",
   gold: "text-field-ink",
   diamant: "text-field-ink",

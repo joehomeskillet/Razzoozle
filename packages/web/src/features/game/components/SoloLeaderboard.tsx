@@ -36,7 +36,7 @@ const formatDate = (iso: string, language: string): string => {
 const MEDAL_COLORS = [
   "bg-tier-gold text-field-ink", // 1st
   "bg-tier-silver text-field-ink", // 2nd
-  "bg-tier-bronze text-white", // 3rd
+  "bg-tier-bronze text-primary-contrast-text", // 3rd
 ]
 
 const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false }: Props) => {
@@ -61,7 +61,7 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false
       </div>
 
       {sorted.length === 0 ? (
-        <p role={loading ? "status" : undefined} className="text-center text-game-fg/70">
+        <p role={loading ? "status" : undefined} className="text-center text-scene-fg-muted">
           {loading ? t("common:loading") : t("game:solo.noScores", "—")}
         </p>
       ) : (

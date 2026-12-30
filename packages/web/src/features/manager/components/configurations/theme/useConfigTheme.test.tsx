@@ -1,4 +1,5 @@
 import { EVENTS, MEDIA_UPLOAD_MAX_BYTES } from "@razzoozle/common/constants"
+import live from "@razzoozle/common/fixtures/theme-live-2026-12-30.json"
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
@@ -27,7 +28,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("../testHarness")).socketContext)
 vi.mock("react-i18next", async () => (await import("../testHarness")).i18n)
 vi.mock("react-hot-toast", async () => ({ default: (await import("../testHarness")).toast }))
-vi.mock("@razzoozle/web/features/theme/apply", () => ({ applyTheme: mocks.applyTheme }))
+vi.mock("@razzoozle/web/features/theme/apply", async (original) => ({
+  ...(await original<typeof import("@razzoozle/web/features/theme/apply")>()),
+  applyTheme: mocks.applyTheme,
+}))
 vi.mock("@razzoozle/web/features/theme/preview-channel", () => ({
   openThemePreviewChannel: () => null,
   postThemeDraft: () => undefined,
@@ -57,6 +61,43 @@ it("brings the saved theme back when the tab is left with an unsaved preview", a
   expect(mocks.applyTheme).toHaveBeenLastCalledWith(expect.objectContaining({ appTitle: null }))
   await unmount()
   expect(mocks.applyTheme).toHaveBeenLastCalledWith(saved)
+})
+
+const replyTemplates = async (themes: Record<string, unknown>) => {
+  await reply(EVENTS.THEME_TEMPLATE.DATA, Object.entries(themes).map(([id, theme]) => ({ id, name: id, theme })))
+  await act(async () => vi.dynamicImportSettled())
+}
+
+it("offers a template of the old design in the bundled one and keeps later choices", async () => {
+  const theme = await mountHook(useConfigTheme)
+  const own = { ...DEFAULT_THEME, colorPrimary: live.colorPrimary }
+  await replyTemplates({ alt: { ...live, accentColor: "#ff2d6e" }, neu: own })
+  const [old, recent] = theme().templates
+
+  await act(async () => theme().handleApplyTemplate(old))
+  expect(theme().draft).toEqual({ ...DEFAULT_THEME, accentColor: "#ff2d6e" })
+  await act(async () => theme().handleEditTemplate(recent))
+  expect(theme().draft).toEqual(own)
+})
+
+it("fills the gaps of a stored template and leaves out a broken one", async () => {
+  const theme = await mountHook(useConfigTheme)
+  const { colorPrimary, colorSecondary, answerColors } = live
+  const required = { colorPrimary, colorSecondary, answerColors }
+  await replyTemplates({
+    half: { ...required, footerColors: { bg: "#ff2d6e" } },
+    empty: { ...required, footerColors: null, teamColors: null },
+    broken: { ...required, timerUrgent: "red" },
+    last: required,
+  })
+
+  expect(theme().templates.map(({ id }) => id)).toEqual(["half", "empty", "last"])
+  const [half, empty] = theme().templates
+  await act(async () => theme().handleApplyTemplate(half))
+  // The old text belongs to this ground, not the light one of today.
+  expect(theme().draft).toEqual({ ...DEFAULT_THEME, footerColors: { bg: "#ff2d6e", text: live.footerColors.text } })
+  await act(async () => theme().handleApplyTemplate(empty))
+  expect(theme().draft).toEqual(DEFAULT_THEME)
 })
 
 it("asks before leaving only while the draft is unsaved", async () => {

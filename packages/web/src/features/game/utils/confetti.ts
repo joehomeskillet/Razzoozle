@@ -13,6 +13,7 @@ import {
   ACHIEVEMENT_META,
   highestTier,
 } from "@razzoozle/web/features/game/utils/achievements"
+import { isMotionReduced } from "@razzoozle/web/features/theme/preferences"
 
 // canvas-confetti is dynamic-imported (instead of statically) so it lands in its
 // own lazy chunk rather than the eager bundle — it is only needed during a
@@ -43,7 +44,7 @@ let stopBurst: (() => void) | undefined
  * explicit value of 2 GB or less takes the reduced-motion path.
  */
 function shouldSkipBurst(reduced: boolean): boolean {
-  if (reduced || globalThis.document?.hidden || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+  if (reduced || globalThis.document?.hidden || isMotionReduced()) {
     return true
   }
   const memory = (globalThis.navigator as (Navigator & { deviceMemory?: number }) | undefined)?.deviceMemory

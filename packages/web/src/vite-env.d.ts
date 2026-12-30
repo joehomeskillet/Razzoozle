@@ -2,6 +2,7 @@
 /// <reference types="vite-plugin-pwa/client" />
 
 declare const __APP_VERSION__: string
+declare const __JOIN_RETRY_COPY__: Record<string, string>
 
 // canvas-confetti ships without bundled types; provide a minimal declaration.
 declare module "canvas-confetti" {

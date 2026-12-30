@@ -393,6 +393,9 @@ describe("assignment page", () => {
 
   beforeEach(() => {
     replies = {}
+    const html = document.createElement("html")
+    html.setAttribute("data-scene", "work")
+    Object.assign(document, { documentElement: html })
     storageAccess.mockClear()
     const storage = { getItem: storageAccess, setItem: storageAccess, removeItem: storageAccess }
     Object.assign(window, { sessionStorage: storage, localStorage: storage })
@@ -466,30 +469,43 @@ describe("assignment page", () => {
   })
 
   it("leads from the login over the questions to the result, and then forgets the child", async () => {
-    await open(fresh)
+    const html = document.documentElement
+    const scene = () => html.getAttribute("data-scene")
+    await open()
+    expect(scene()).toBe("start")
+    expect(html.getAttribute("data-surface")).toBe("phone")
+    on("login", fresh)
+    await flushAct(() => store().loginAssignment(assignment.id, "quiz-a", 7, "🐱🐶🐭🐹"))
     expect(visibleText()).toContain("Hi Mia Keller")
     expect(holdReload).toHaveBeenLastCalledWith(false)
+    expect(scene()).toBe("work")
 
     on("attempt", examples.attempt.success[0].body)
     await click(text.start)
     expect(visibleText()).toContain("Was ist ½ + ¼?")
     expect(visibleText()).toContain("Mia Keller")
     expect(holdReload).toHaveBeenLastCalledWith(true)
+    expect(scene()).toBe("question")
+    await flushAct(() => store().beginAnswering())
+    expect(scene()).toBe("question")
 
     on("answer", examples.answer.success[0].body, examples.answer.success[2].body)
     await answer(0)
+    expect(scene()).toBe("reveal")
     await flushAct(() => store().nextQuestion())
     expect(visibleText()).toContain("Wie sicher fühlst du dich?")
     await answer(1)
     on("submit", examples.submit.success[0].body)
     await flushAct(() => store().nextQuestion())
     expect(visibleText()).toContain("Submitted 1 of 1 correct · 100% 1 attempt left")
+    expect(scene()).toBe("podium")
     // The result would be lost with a reload.
     expect(holdReload).toHaveBeenLastCalledWith(true)
     for (const absent of [game.solo.trophies, game.solo.soloLeaderboard]) expect(visibleText()).not.toContain(absent)
 
     await click(text.done)
     expect(visibleText()).toContain(text.loggedOut)
+    expect(scene()).toBe("work")
     expect(holdReload).toHaveBeenLastCalledWith(false)
     expect(requests()).toEqual(["/", "/login", "/attempt", "/answer", "/answer", "/submit", "/logout"])
 
@@ -607,8 +623,10 @@ describe("assignment page", () => {
     on("session", ended)
     await click(text.showReview)
     expect(visibleText()).toContain("Your answer: ¾")
+    expect(document.documentElement.getAttribute("data-scene")).toBe("reveal")
     await click(text.back)
     expect(visibleText()).toContain("Hi Mia Keller")
+    expect(document.documentElement.getAttribute("data-scene")).toBe("work")
     expect(requests()).not.toContain("/submit")
   })
 
@@ -698,10 +716,12 @@ describe("assignment page", () => {
     on("submit", new Error("offline"))
     await flushAct(() => store().nextQuestion())
     expect(visibleText()).toContain(`${errors.assignments.notSubmitted} ${errors.assignments.submitConnection}`)
+    expect(document.documentElement.getAttribute("data-scene")).toBe("work")
 
     on("submit", examples.submit.success[0].body)
     await click(text.retrySending)
     expect(visibleText()).toContain("1 of 1 correct · 100%")
+    expect(document.documentElement.getAttribute("data-scene")).toBe("podium")
   })
 
   it("names the time from ten minutes before the deadline", async () => {

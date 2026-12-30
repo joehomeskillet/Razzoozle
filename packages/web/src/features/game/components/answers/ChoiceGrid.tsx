@@ -80,7 +80,7 @@ export default function ChoiceGrid({
                 className={clsx(
                   "w-full break-words hyphens-auto",
                   !disabled && PRESS_FEEDBACK,
-                  "enabled:hover:shadow-flat disabled:cursor-not-allowed",
+                  "enabled:hover:border-field-ink disabled:cursor-not-allowed",
                   disabled && isPicked && "ring-4 ring-ink",
                 )}
                 label={ANSWERS_LABELS[key]}
@@ -103,7 +103,7 @@ export default function ChoiceGrid({
             className={clsx(
               tileLayout,
               "break-words hyphens-auto",
-              "enabled:hover:shadow-flat disabled:cursor-not-allowed",
+              "enabled:hover:border-field-ink disabled:cursor-not-allowed",
               !disabled && PRESS_FEEDBACK,
               disabled && isPicked && "ring-4 ring-ink",
             )}

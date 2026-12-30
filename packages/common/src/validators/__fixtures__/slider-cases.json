@@ -1,0 +1,65 @@
+[
+  {
+    "name": "legacy with step",
+    "slider": { "min": 0, "max": 100, "correct": 26, "step": 1 },
+    "tolerance": 5,
+    "accepted": [21, 31],
+    "rejected": [20, 32]
+  },
+  {
+    "name": "legacy without step",
+    "slider": { "min": 0, "max": 100, "correct": 26 },
+    "tolerance": 5,
+    "accepted": [21, 31],
+    "rejected": [20, 32]
+  },
+  {
+    "name": "exact on the grid",
+    "slider": { "min": 0, "max": 100, "correct": 26, "step": 1, "precision": "exact" },
+    "tolerance": 0.5,
+    "accepted": [26],
+    "rejected": [25, 27]
+  },
+  {
+    "name": "rough on the grid",
+    "slider": { "min": 0, "max": 100, "correct": 26, "step": 1, "precision": "rough" },
+    "tolerance": 10,
+    "accepted": [16, 36],
+    "rejected": [15, 37]
+  },
+  {
+    "name": "exact at an unreachable maximum",
+    "slider": { "min": 0, "max": 10, "correct": 10, "step": 3, "precision": "exact" },
+    "tolerance": 1.5,
+    "accepted": [9],
+    "rejected": [6]
+  },
+  {
+    "name": "exact between two implicit steps",
+    "slider": { "min": 0, "max": 100, "correct": 26.5, "precision": "exact" },
+    "tolerance": 0.5,
+    "accepted": [26, 27],
+    "rejected": [25]
+  },
+  {
+    "name": "exact beyond half a step from the last selectable value",
+    "slider": { "min": 0, "max": 13, "correct": 13, "step": 7, "precision": "exact" },
+    "tolerance": 6,
+    "accepted": [7],
+    "rejected": [0]
+  },
+  {
+    "name": "exact with an implicit decimal step",
+    "slider": { "min": -0.2, "max": 0.2, "correct": 0.015, "precision": "exact" },
+    "tolerance": 0.005,
+    "accepted": [0.01, 0.02],
+    "rejected": [0, 0.03]
+  },
+  {
+    "name": "rough with a step larger than ten percent",
+    "slider": { "min": 0, "max": 20, "correct": 5, "step": 5, "precision": "rough" },
+    "tolerance": 5,
+    "accepted": [0, 10],
+    "rejected": [15]
+  }
+]

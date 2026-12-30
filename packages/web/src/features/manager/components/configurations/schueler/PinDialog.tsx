@@ -42,7 +42,7 @@ const PinDialog = ({ data, onClose, onRequestRegen }: PinDialogProps) => {
 
       <div className="mt-6 grid grid-cols-4 gap-3">
         {emojis.map((emoji, i) => {
-          const label = t(`game:emojiPin.names.${emoji}`, { defaultValue: data.labels[i] || emoji })
+          const label = t(`join:emojiPin.names.${emoji}`, { defaultValue: data.labels[i] || emoji })
           return (
             <div key={i} className="flex flex-col items-center gap-1.5">
               <div

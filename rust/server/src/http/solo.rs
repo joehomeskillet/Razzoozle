@@ -740,6 +740,10 @@ struct SoloAccess {
 }
 
 impl SoloAccess {
+    fn study_visible(&self) -> bool {
+        matches!(self.visibility.as_deref(), Some("public" | "link" | "org"))
+    }
+
     fn solutions(
         &self,
         registry: &crate::state::GameRegistry,
@@ -748,7 +752,7 @@ impl SoloAccess {
         if self.privileged {
             return Ok(());
         }
-        if !matches!(self.visibility.as_deref(), Some("public" | "link" | "org")) {
+        if !self.study_visible() {
             return Err("study_denied");
         }
         for game in registry.get_all_games() {
@@ -760,6 +764,50 @@ impl SoloAccess {
             }
         }
         Ok(())
+    }
+}
+
+/// A hint for the phone. The study endpoint still checks access on each request.
+#[derive(Debug)]
+pub(crate) struct FinaleStudy {
+    pub allowed: bool,
+    pub quiz_visible: bool,
+}
+
+impl FinaleStudy {
+    pub(crate) async fn load(
+        registry: &tokio::sync::RwLock<crate::state::GameRegistry>,
+        quiz_id: &str,
+    ) -> Option<Self> {
+        let pool = registry.read().await.db_pool.clone()?;
+        let (locked, _, visibility) =
+            tokio::time::timeout(SOLO_ACCESS_TIMEOUT, solo_quiz_access(&pool, quiz_id, ""))
+                .await
+                .ok()?
+                .ok()?;
+        Some(Self::for_player(
+            &*registry.read().await,
+            quiz_id,
+            locked,
+            visibility,
+        ))
+    }
+
+    fn for_player(
+        registry: &crate::state::GameRegistry,
+        quiz_id: &str,
+        locked: bool,
+        visibility: Option<String>,
+    ) -> Self {
+        let access = SoloAccess {
+            privileged: false,
+            visibility,
+        };
+        let quiz_visible = registry.quizzes.contains_key(quiz_id) && access.study_visible();
+        Self {
+            quiz_visible,
+            allowed: quiz_visible && !locked && access.solutions(registry, quiz_id).is_ok(),
+        }
     }
 }
 
@@ -1601,6 +1649,51 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn w0_finale_study_access() {
+        let id = "wintertiere";
+        let state = solo_test_state(id, test_quiz()).await;
+        assert!(FinaleStudy::load(&state.registry, id).await.is_none());
+        state.registry.write().await.db_pool = crate::socket::test_support::closed_pool().await;
+        assert!(FinaleStudy::load(&state.registry, id).await.is_none());
+        let mut registry = state.registry.write().await;
+        let check = |registry: &crate::state::GameRegistry,
+                     locked,
+                     visibility: Option<&str>,
+                     visible,
+                     allowed| {
+            let study =
+                FinaleStudy::for_player(registry, id, locked, visibility.map(str::to_owned));
+            assert_eq!((study.quiz_visible, study.allowed), (visible, allowed));
+        };
+        check(&registry, false, Some("private"), false, false);
+        check(&registry, false, None, false, false);
+        check(&registry, true, Some("public"), true, false);
+        check(&registry, false, Some("link"), true, true);
+        let (game_id, _, _) = registry
+            .create_game(
+                "host".into(),
+                Some(id.into()),
+                "client".into(),
+                None,
+                false,
+                serde_json::json!({}),
+                None,
+            )
+            .unwrap();
+        check(&registry, false, Some("public"), true, false);
+        registry
+            .get_game_by_id(&game_id)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .engine
+            .phase = razzoozle_engine::state::GamePhase::Finished;
+        check(&registry, false, Some("org"), true, true);
+        registry.quizzes.remove(id);
+        check(&registry, false, Some("public"), false, false);
+    }
+
+    #[tokio::test]
     async fn solution_access_matrix_includes_lobby_and_ignores_finished_games() {
         use razzoozle_engine::state::GamePhase;
         let mut quiz = test_quiz();
@@ -2074,6 +2167,7 @@ mod tests {
             max: None,
             correct: None,
             step: None,
+            precision: None,
             unit: None,
             chunks: None,
             cooldown: 1,

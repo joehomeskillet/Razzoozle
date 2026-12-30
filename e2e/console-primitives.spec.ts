@@ -12,7 +12,7 @@ const ORIGIN = "http://localhost:4199"
 const PHONE = { width: 375, height: 667 }
 const PHONE_VIEWPORTS = [PHONE, { width: 390, height: 844 }, { width: 440, height: 956 }]
 const DESKTOP = { width: 1280, height: 800 }
-const CONSOLE_PRIMARY = "rgb(124, 58, 237)"
+const CONSOLE_PRIMARY = "rgb(12, 49, 73)"
 const MIN_TARGET = 44
 
 const e2eDir = path.dirname(fileURLToPath(import.meta.url))
@@ -136,7 +136,7 @@ const expectConsoleTheme = async (content: Locator) => {
     await content.evaluate((el) =>
       getComputedStyle(el).getPropertyValue("--color-primary").trim(),
     ),
-  ).toBe("#7c3aed")
+  ).toBe("#0c3149")
 }
 
 const expectFocusRing = async (control: Locator) => {
@@ -450,9 +450,7 @@ test.describe("game theme stays out of the console", () => {
       "16px",
     )
     await expect(
-      page
-        .getByRole("heading", { name: "Preview", exact: true })
-        .locator("xpath=ancestor::div[contains(@class, 'isolate')]"),
+      page.locator('.scene-preview[data-scene="start"]').locator(".."),
     ).toHaveCSS("border-top-left-radius", "0px")
   })
 })
@@ -1085,17 +1083,22 @@ test.describe("DP17 console settings", () => {
     })
   }
 
-  test("design preview uses the phone and stage backdrops and game colours", async ({ page }) => {
+  test("design preview uses independent landscapes and game colours", async ({ page }) => {
     await useLanguage(page, "de")
     const viewport = { width: 1600, height: 900 }
     await openTab(page, "design", viewport)
-    const cards = page.locator(".backdrop-preview")
-    const question = cards.nth(1)
-    const ranking = cards.nth(2)
+    const start = page.locator('.scene-preview[data-scene="start"]')
+    const question = page.locator('.scene-preview[data-scene="question"]')
+    const ranking = page.locator('.scene-preview[data-scene="ranking"]')
+    const phoneArt = 'svg[viewBox="0 0 390 214"]'
+    const stageArt = 'svg[viewBox="0 0 1366 176"]'
+    const phoneLandscape = start.locator(phoneArt)
+    const stageLandscape = ranking.locator(stageArt)
     await expect(ranking).toBeVisible()
     await capture(page, "design", [viewport], () => scrollTo(question))
-    expect(await cards.locator(".cream-backdrop").evaluateAll(nodes =>
-      nodes.map(node => node.getAttribute("data-density")))).toEqual(["phone", "stage"])
+    await expect(phoneLandscape).toBeVisible()
+    await expect(stageLandscape).toBeVisible()
+    await expect(question.locator(`${phoneArt}, ${stageArt}`)).toHaveCount(0)
     const pick = async (field: string, source: string) => {
       const value = await page.getByLabel(source, { exact: true }).inputValue()
       await page.getByLabel(field, { exact: true }).fill(value)
@@ -1106,25 +1109,31 @@ test.describe("DP17 console settings", () => {
       }, value)
     }
     const text = await pick("Text", "Fussleistentext")
-    const primary = await pick("Primärfarbe", "Team Blau")
-    const answer = await pick("Antwortfarben A", "Team Gelb")
+    const primary = await pick("Primärfarbe", "Team Adler")
+    const answer = await pick("Antwortfarben A", "Team Biber")
     const accent = await pick("Akzent", "Abstieg")
     // The preview must resolve the draft even if the document still uses the saved theme.
     await page.evaluate(() => document.documentElement.style.removeProperty("--answer-1"))
     await capture(page, "design-farben", [...PHONE_VIEWPORTS, viewport], () => scrollTo(question))
     const first = question.getByText("Antwort A", { exact: true }).locator("..")
-    await expect(cards.first().getByText("Mitspielen")).toHaveCSS("background-color", primary)
+    await expect(start.getByText("Mitspielen")).toHaveCSS("background-color", primary)
     await expect(first).toHaveCSS("background-color", answer)
     await expect(first.getByText("Antwort A")).toHaveCSS("color", text)
-    await expect(question.getByRole("timer").locator("circle").last()).toHaveCSS("stroke", accent)
+    // The ring keeps its own colour, so it stays readable with every school colour.
+    await expect(question.getByRole("timer").locator("circle").last()).not.toHaveCSS("stroke", accent)
     for (const rank of [1, 2, 3]) {
       const row = ranking.getByText(`Spieler ${rank}`, { exact: true }).locator("..")
       await expect(row).toHaveCSS("background-color", "rgb(255, 255, 255)")
       await expect(row).toHaveCSS("border-top-width", "1px")
     }
-    await page.locator("#anim-bg-playerGame-toggle-switch").click()
-    await expect(question.locator(".cream-backdrop")).toHaveCount(0)
-    await expect(ranking.locator(".cream-backdrop")).toHaveCount(1)
+    const phoneSwitch = page.getByRole("switch", { name: "Handys", exact: true })
+    await phoneSwitch.click()
+    await expect(phoneLandscape).toHaveCount(0)
+    await expect(stageLandscape).toHaveCount(1)
+    await phoneSwitch.click()
+    await page.getByRole("switch", { name: "Beamer", exact: true }).click()
+    await expect(phoneLandscape).toHaveCount(1)
+    await expect(stageLandscape).toHaveCount(0)
   })
 
   test("renders a French preview with four game shapes and tile borders", async ({ page }) => {
@@ -1137,7 +1146,7 @@ test.describe("DP17 console settings", () => {
     for (const letter of ["A", "B", "C", "D"]) {
       const tile = page.getByText(`Réponse ${letter}`, { exact: true }).locator("..")
       await expect(tile.locator("svg")).toBeVisible()
-      await expect(tile).toHaveCSS("border-top-width", "1px")
+      await expect(tile).toHaveCSS("border-top-width", "2px")
     }
   })
 
@@ -1151,9 +1160,11 @@ test.describe("DP17 console settings", () => {
     await capture(page, "design-tokens", [tablet], () => scrollTo(teams))
     await capture(page, "brand", [tablet, desktop, wide], () => scrollTo(logo))
     await expect(teams).toHaveText("Teams und Stufen")
-    await expect(page.getByText("Trophäen, Solo und Ergebnisse", { exact: true })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Landschaft", exact: true })).toBeVisible()
+    await expect(page.getByRole("switch", { name: "Beamer", exact: true })).toBeVisible()
+    await expect(page.getByRole("switch", { name: "Handys", exact: true })).toBeVisible()
     await expect(page.locator("#theme-scrim")).toHaveCount(0)
-    await expect(page.getByText("Team Rot", { exact: true })).toBeVisible()
+    await expect(page.getByText("Team Fuchs", { exact: true })).toBeVisible()
   })
 
   test("profile footer names its actions and clears local drafts", async ({ page }) => {
@@ -1242,12 +1253,11 @@ for (const viewport of PHONE_VIEWPORTS) {
       }
     })
 
-    test("animated background switch", async ({ page }) => {
+    test("landscape switches", async ({ page }) => {
       await openTab(page, "design", viewport)
-      await expectSwitchTogglesAtEdges(
-        page,
-        page.locator("#anim-bg-auth-toggle-switch"),
-      )
+      for (const name of ["Projector", "Phones"]) {
+        await expectSwitchTogglesAtEdges(page, page.getByRole("switch", { name, exact: true }))
+      }
     })
 
     test("last active end screen shows why it is locked", async ({ page }) => {

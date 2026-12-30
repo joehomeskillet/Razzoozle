@@ -1,6 +1,5 @@
-import { getThemeTokenCssVar } from "@razzoozle/common/theme-tokens"
+import { getThemeTokenCssVar, type CssTokenName } from "@razzoozle/common/theme-tokens"
 import type { Team } from "@razzoozle/web/features/game/utils/teams"
-import { teamColor } from "@razzoozle/web/features/game/utils/teams"
 
 import flowerHeadBell from "@razzoozle/web/assets/experiences/flower-battle/optimized/fixed/flower-head-bell.svg?raw"
 import flowerHeadRound from "@razzoozle/web/assets/experiences/flower-battle/optimized/fixed/flower-head-round.svg?raw"
@@ -81,7 +80,7 @@ const stageParts = (
   ...overrides,
 })
 
-/** Eleven discrete growth stages (0–10) on the same fixed anchor skeleton. */
+/** Eleven discrete growth stages (0–10) on the same fixed anchor skeleton. The team colour starts with the bud at 5, as in the scene. */
 export const GROWTH_STAGES: GrowthStageConfig[] = [
   { stage: 0, parts: stageParts({}) },
   {
@@ -114,6 +113,7 @@ export const GROWTH_STAGES: GrowthStageConfig[] = [
       "leaf-left-1": shown(),
       "leaf-right-1": shown(),
       "stem-upper": shown(),
+      bud: shown(0.45),
     }),
   },
   {
@@ -124,6 +124,7 @@ export const GROWTH_STAGES: GrowthStageConfig[] = [
       "leaf-right-1": shown(),
       "stem-upper": shown(),
       "leaf-left-2": shown(),
+      bud: shown(0.6),
     }),
   },
   {
@@ -135,6 +136,7 @@ export const GROWTH_STAGES: GrowthStageConfig[] = [
       "stem-upper": shown(),
       "leaf-left-2": shown(),
       "leaf-right-2": shown(),
+      bud: shown(0.75),
     }),
   },
   {
@@ -195,6 +197,10 @@ export const ANCHOR_POSITIONS = {
   status: { x: 100, y: 48 },
 } as const
 
+/** The drawing without its empty margins: from the power-up above the blossom to the foot of the pot. */
+export const PLANT_VIEW = { x: 40, y: 16, width: 120, height: 264 } as const
+export const PLANT_VIEW_BOX = `${PLANT_VIEW.x} ${PLANT_VIEW.y} ${PLANT_VIEW.width} ${PLANT_VIEW.height}`
+
 export const GROWTH_STAGE_MIN = 0
 export const GROWTH_STAGE_MAX = 10
 
@@ -212,46 +218,31 @@ export interface PlantPalette {
   bud: string
 }
 
+/** Petals and bud carry the team, stem and leaves are plant green like in the scene. */
+const teamPalette = (petalToken: CssTokenName): PlantPalette => ({
+  stem: getThemeTokenCssVar("--flower-battle-bush"),
+  leaf: getThemeTokenCssVar("--flower-battle-bush"),
+  petal: getThemeTokenCssVar(petalToken),
+  bud: getThemeTokenCssVar(petalToken),
+})
+
 const TEAM_PALETTE: Record<Team, PlantPalette> = {
-  red: {
-    stem: getThemeTokenCssVar("--team-red-text"),
-    leaf: getThemeTokenCssVar("--team-red-ring"),
-    petal: getThemeTokenCssVar("--team-red"),
-    bud: getThemeTokenCssVar("--team-red-ring"),
-  },
-  blue: {
-    stem: getThemeTokenCssVar("--team-blue-text"),
-    leaf: getThemeTokenCssVar("--team-blue-ring"),
-    petal: getThemeTokenCssVar("--team-blue"),
-    bud: getThemeTokenCssVar("--team-blue-ring"),
-  },
-  green: {
-    stem: getThemeTokenCssVar("--team-green-text"),
-    leaf: getThemeTokenCssVar("--team-green-ring"),
-    petal: getThemeTokenCssVar("--team-green"),
-    bud: getThemeTokenCssVar("--team-green-ring"),
-  },
-  yellow: {
-    stem: getThemeTokenCssVar("--team-yellow-text"),
-    leaf: getThemeTokenCssVar("--team-yellow-ring"),
-    petal: getThemeTokenCssVar("--team-yellow"),
-    bud: getThemeTokenCssVar("--team-yellow-ring"),
-  },
+  red: teamPalette("--flower-battle-petal-red"),
+  blue: teamPalette("--flower-battle-petal-blue"),
+  green: teamPalette("--flower-battle-petal-green"),
+  yellow: teamPalette("--flower-battle-petal-yellow"),
 }
 
 /** Neutral sage fallback when no team colour is provided. */
 export const DEFAULT_PLANT_PALETTE: PlantPalette = {
   stem: getThemeTokenCssVar("--status-online-text"),
-  leaf: getThemeTokenCssVar("--team-green-ring"),
+  leaf: getThemeTokenCssVar("--flower-battle-bush"),
   petal: getThemeTokenCssVar("--status-online-bg"),
-  bud: getThemeTokenCssVar("--team-green"),
+  bud: getThemeTokenCssVar("--flower-battle-petal-green"),
 }
 
-export const resolvePlantPalette = (team?: TeamColorKey): PlantPalette => {
-  if (!team) return DEFAULT_PLANT_PALETTE
-  void teamColor(team)
-  return TEAM_PALETTE[team]
-}
+export const resolvePlantPalette = (team?: TeamColorKey): PlantPalette =>
+  team ? TEAM_PALETTE[team] : DEFAULT_PLANT_PALETTE
 
 export const FLOWER_HEAD_SVG: Record<FlowerVariant, string> = {
   round: flowerHeadRound,

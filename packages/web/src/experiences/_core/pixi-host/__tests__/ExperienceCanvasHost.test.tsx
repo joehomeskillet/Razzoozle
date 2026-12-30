@@ -5,6 +5,7 @@ import {
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { flushAct } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import type { ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { ExperienceCanvasHost } from "../ExperienceCanvasHost"
 import type {
@@ -67,16 +68,17 @@ it("tells the page while a scene is running", async () => {
   expect(sceneRunning()).toBe(false)
 })
 
-describe("ExperienceCanvasHost initial render quality", () => {
+describe("ExperienceCanvasHost quality", () => {
   const renderAutoHost = (
     attach: ExperienceAttachFn<ExperienceScene<null>, unknown, unknown>,
+    fallback: ReactNode = null,
   ) => (
     <ExperienceCanvasHost
       testId="host"
       canvasTestId="canvas"
       ariaLabel="Scene"
       defaultRecipeVersion={1}
-      fallback={null}
+      fallback={fallback}
       backgroundToken="--color-field-cream"
       attach={attach}
       snapshot={null}
@@ -85,6 +87,39 @@ describe("ExperienceCanvasHost initial render quality", () => {
       collectLayoutDiagnostics={() => null}
     />
   )
+
+  it("uses the static scene and releases the canvas after WebGL context loss", async () => {
+    setupDom()
+    vi.stubGlobal("navigator", { hardwareConcurrency: 8, deviceMemory: 8 })
+    const events = new EventTarget()
+    const removeEventListener = vi.fn(events.removeEventListener.bind(events))
+    const createElement = document.createElement.bind(document)
+    vi.spyOn(document, "createElement").mockImplementation((tag) => {
+      const element = createElement(tag)
+      return tag === "canvas"
+        ? Object.assign(element, {
+            addEventListener: events.addEventListener.bind(events),
+            removeEventListener,
+          })
+        : element
+    })
+    const dispose = vi.fn()
+    const attach: ExperienceAttachFn<ExperienceScene<null>, unknown, unknown> = async (_canvas, { onReady }) => {
+      onReady({}, scene)
+      return { scene, dispose }
+    }
+
+    await flushAct(() => render(renderAutoHost(attach, <div data-testid="static-fallback" />)))
+    expect(sceneRunning()).toBe(true)
+    await flushAct(() => { events.dispatchEvent(new Event("webglcontextlost")) })
+
+    expect(hostQuality()).toBe("static")
+    expect(sceneRunning()).toBe(false)
+    expect(findAll((props) => props["data-testid"] === "canvas")).toHaveLength(0)
+    expect(findAll((props) => props["data-testid"] === "static-fallback")).toHaveLength(1)
+    expect(removeEventListener).toHaveBeenCalledWith("webglcontextlost", expect.any(Function))
+    expect(dispose).toHaveBeenCalledTimes(1)
+  })
 
   it.each([
     {

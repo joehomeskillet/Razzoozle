@@ -9,14 +9,15 @@ import { useTranslation } from 'react-i18next'
 /**
  * Host timer nudge (±10s). Only during the answer window — ending that
  * window is the toolbar main button (manager:abortQuiz). Outside
- * SELECT_ANSWER the adjust call is a no-op, so the panel stays unmounted.
+ * SELECT_ANSWER the adjust call is a no-op, so the panel stays unmounted, as it
+ * does without a time limit.
  */
 export default function GameControlPanel() {
   const { sendCommand } = useHostCommand()
   const { gameId, status } = useManagerStore()
   const { t } = useTranslation()
 
-  if (status?.name !== STATUS.SELECT_ANSWER) {
+  if (status?.name !== STATUS.SELECT_ANSWER || status.data.timeLimit === false) {
     return null
   }
 

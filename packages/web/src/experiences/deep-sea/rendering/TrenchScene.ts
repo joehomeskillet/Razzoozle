@@ -23,6 +23,7 @@ import type {
   DeepSeaPlayerState,
 } from "@razzoozle/common/types/game/experience"
 
+import { displayFontSize, setNameText } from "../../_core/display-text"
 import { fitLogicalViewport } from "../../_core/viewport"
 import { resolveDeepSeaPalette, type DeepSeaPalette } from "./deepSeaPalette"
 import {
@@ -35,18 +36,20 @@ import {
   type TrenchLayerTextures,
 } from "./trenchLayers"
 import {
-  DISPLAY_BOTTOM_HUD,
-  DISPLAY_LANE_CLEARANCE,
+  BOTTOM_HUD,
   fishLanes,
   LANE_BAND_MAX,
   LANE_BAND_MIN,
+  LANE_CLEARANCE,
   START_COLUMN_WIDTH,
   worldXForProgress,
 } from "./fishLane"
 import {
   applyIdleSway,
   createFishSlot,
-  setFishName,
+  holdCrossingNames,
+  NAMED_PLACES,
+  nameHeight,
   syncFishTransform,
   thinOutFishNames,
   type FishSlot,
@@ -85,10 +88,10 @@ const GAME_COMPLETE_PHASE = "game_complete"
 const DEFAULT_QUESTION_COUNT = 12
 /** Half a fish with its sway: the first and the last one keep this distance to the edges. */
 const RACE_EDGE_ROOM = 100
-/** All four columns of the starting line. */
+/** Both columns of the starting line and room for the names ahead of them. */
 const START_LINE_WIDTH = 4 * START_COLUMN_WIDTH
-/** This far to the side, a fish clears the middle of the name in the next lane. */
-const NAME_ROOM = 56
+/** From here on a long name fits between the edge and the first fish. */
+const START_INSET = 40
 /**
  * Parallax scroll factors (docs/design/deepsea-sidescroll.md §2). Each
  * factor maps `group.x = -cameraX · factor`; higher = faster = closer.
@@ -107,8 +110,8 @@ export interface CreateTrenchSceneOptions {
   quality?: TrenchRenderQuality
   /** Inject preloaded vendor assets; without it, scene renders procedurally. */
   assets?: DeepSeaSceneLoadedAssets
-  /** Beamer or TV: names are larger and stand beside their fish. */
-  display?: boolean
+  /** Text of the standings for everyone without a name there. */
+  moreLabel?: (count: number) => string
 }
 
 export interface TrenchSceneSnapshot {
@@ -137,6 +140,8 @@ export interface TrenchScene {
   getE2EIdentity(): TrenchSceneE2EIdentity
   /** True when every fish slot's edge-triggered FX has settled. */
   arePlayersSettled(): boolean
+  /** Font size of the names in the units of the scene. */
+  setNameSize(size: number): void
   destroy(): void
 }
 
@@ -192,7 +197,6 @@ export function createTrenchScene(
   const palette = options.palette ?? resolveDeepSeaPalette()
   const reducedMotion = options.reducedMotion ?? false
   const quality = options.quality ?? "high"
-  const display = options.display ?? false
 
   const root = new Container()
   root.label = "trench-root"
@@ -239,7 +243,6 @@ export function createTrenchScene(
   groupViewport.addChild(layers.lightRays)
   // Presenter standings strip (WP #1380) — viewport-fixed rank chips.
   const hudConfig: PresenterHudConfig = {
-    sceneName: "deepSea",
     width: TRENCH_LOGICAL_WIDTH,
     height: TRENCH_LOGICAL_HEIGHT,
     bgColor: palette.waterMid,
@@ -250,6 +253,8 @@ export function createTrenchScene(
     accentColor: palette.accentCyan,
     secondaryTextColor: palette.lightRay,
     valueFormat: "Rank %d",
+    maxEntries: NAMED_PLACES,
+    moreLabel: options.moreLabel,
   }
   const hud = new PresenterHud(hudConfig)
   hud.mount(layers.presenterHud)
@@ -410,13 +415,12 @@ export function createTrenchScene(
   const slots = new Map<string, FishSlot>()
   let lanes = fishLanes(new Set())
   let laneBand: [min: number, max: number] = [LANE_BAND_MIN, LANE_BAND_MAX]
-  const maxColumns = display ? 3 : 4
+  let nameSize = displayFontSize(TRENCH_LOGICAL_WIDTH, TRENCH_LOGICAL_HEIGHT)
   let namesStale = false
   const onNameFont = (): void => { namesStale = true }
   let lastPlayerIds: string[] = []
   let leaderProgress = 0
   let leaderWorldX = 0
-  let scores: number[] = []
   let cutX = 0
   let destroyed = false
   let revision = 0
@@ -438,29 +442,18 @@ export function createTrenchScene(
    * it shares the water between the left edge and the leader, whom the camera
    * follows: the world grows with the quiz, so its own scale would leave most
    * fish behind the screen. An upright window also cuts off the leader's place,
-   * so both ends keep to the part in view. On the host, equal leaders spread out
-   * in front of the others: the room for that is set aside before anyone is placed.
+   * so both ends keep to the part in view.
    */
   const raceX = (progress: number, startOffset: number): number => {
     const left = camera.getTargetX() + cutX + RACE_EDGE_ROOM
     const right = camera.getTargetX() + TRENCH_LOGICAL_WIDTH - cutX - RACE_EDGE_ROOM
     if (leaderProgress === 0) {
-      const startX = Math.max(left, leaderWorldX)
+      const startX = Math.max(left, leaderWorldX + START_INSET)
       return startX + startOffset * Math.min(1, (right - startX) / START_LINE_WIDTH)
     }
-    const isShared = (score: number) => !display && scores.filter((other) => other === score).length > 1
-    const columns = 1 + Math.max(...[...lanes.values()].map((lane) => lane.startOffset)) / START_COLUMN_WIDTH
-    const front = isShared(leaderProgress) ? Math.min((columns - 1) * NAME_ROOM, (right - left) / 3) : 0
-    const headX = Math.min(right - front, leaderWorldX)
+    const headX = Math.min(right, leaderWorldX)
     const tailX = Math.min(left, headX)
-    const at = (score: number) => tailX + (headX - tailX) * (score / leaderProgress)
-    const x = at(progress)
-    // The host has the names above the fish. Equal scores spread out a little there,
-    // so they do not cover each other, but never as far as the next better one.
-    if (startOffset === 0 || !isShared(progress)) return x
-    const better = scores.filter((score) => score > progress)
-    const step = better.length > 0 ? (at(Math.min(...better)) - x) / columns : (right - x) / (columns - 1)
-    return x + (startOffset / START_COLUMN_WIDTH) * Math.min(START_COLUMN_WIDTH / 2, step)
+    return tailX + (headX - tailX) * (progress / leaderProgress)
   }
 
   let nameEdges: [left: number, right: number] = [0, 0]
@@ -477,30 +470,31 @@ export function createTrenchScene(
       }
       namesStale = true
     }
-    if (display) {
-      // A display wider than 16:9 cuts off the top and bottom of the stage.
-      const cutY = Math.max(0, -root.y / scale)
-      // The HTML at the bottom grows like useDisplayTypeScale.
-      const rem = Math.max(1, scale * Math.min(
-        1 - 2 * cutX / TRENCH_LOGICAL_WIDTH,
-        1 - 2 * cutY / TRENCH_LOGICAL_HEIGHT,
-      ))
-      const floor = TRENCH_LOGICAL_HEIGHT - cutY - DISPLAY_BOTTOM_HUD * rem / scale
-      const bandMin = (hud.bottom() + DISPLAY_LANE_CLEARANCE) / TRENCH_LOGICAL_HEIGHT
-      const bandMax = Math.min(LANE_BAND_MAX, (floor - DISPLAY_LANE_CLEARANCE) / TRENCH_LOGICAL_HEIGHT)
-      if (Math.abs(bandMin - laneBand[0]) > 0.0005 || Math.abs(bandMax - laneBand[1]) > 0.0005) {
-        laneBand = [bandMin, bandMax]
-        lanes = fishLanes(new Set(lanes.keys()), ...laneBand, maxColumns)
-        for (const [id, slot] of slots) slot.laneY = lanes.get(id)!.y * TRENCH_LOGICAL_HEIGHT
-        namesStale = true
-      }
-      const left = camera.getTargetX() + cutX
-      const right = camera.getTargetX() + TRENCH_LOGICAL_WIDTH - cutX
-      if (!namesStale && left === nameEdges[0] && right === nameEdges[1]) return
+    // A screen wider than 16:9 cuts off the top and bottom of the stage.
+    const cutY = Math.max(0, -root.y / scale)
+    // The HTML at the bottom grows like useDisplayTypeScale: from 768 rows on.
+    const rem = Math.max(1, scale * TRENCH_LOGICAL_HEIGHT / 768 * Math.min(
+      1 - 2 * cutX / TRENCH_LOGICAL_WIDTH,
+      1 - 2 * cutY / TRENCH_LOGICAL_HEIGHT,
+    ))
+    const floor = TRENCH_LOGICAL_HEIGHT - cutY - BOTTOM_HUD * rem / scale
+    const clearance = Math.max(LANE_CLEARANCE, nameHeight(nameSize) / 2)
+    const bandMin = (hud.bottom() + clearance) / TRENCH_LOGICAL_HEIGHT
+    const bandMax = Math.min(LANE_BAND_MAX, (floor - clearance) / TRENCH_LOGICAL_HEIGHT)
+    if (Math.abs(bandMin - laneBand[0]) > 0.0005 || Math.abs(bandMax - laneBand[1]) > 0.0005) {
+      laneBand = [bandMin, bandMax]
+      lanes = fishLanes(new Set(lanes.keys()), ...laneBand)
+      for (const [id, slot] of slots) slot.laneY = lanes.get(id)!.y * TRENCH_LOGICAL_HEIGHT
+      namesStale = true
+    }
+    const left = camera.getTargetX() + cutX
+    const right = camera.getTargetX() + TRENCH_LOGICAL_WIDTH - cutX
+    if (namesStale || left !== nameEdges[0] || right !== nameEdges[1]) {
       namesStale = false
       nameEdges = [left, right]
       thinOutFishNames([...slots.values()], left, right)
     }
+    holdCrossingNames([...slots.values()])
   }
 
   const onTick = (ticker: { deltaTime: number }): void => {
@@ -562,7 +556,6 @@ export function createTrenchScene(
       }
       leaderProgress = leader?.progress ?? 0
       leaderWorldX = worldXForProgress(leaderProgress, questionCount)
-      scores = players.map((p) => p.progress)
       const previousX = camera.getCameraX()
       const startX = leader && slots.get(leader.playerId)?.reaction.glideX()
       const leaderJump = startX != null && Math.abs(leaderWorldX - startX) > TRENCH_LOGICAL_WIDTH
@@ -585,7 +578,7 @@ export function createTrenchScene(
 
       const nextIds = new Set(players.map((p) => p.playerId))
       const rosterChanged = lanes.size !== nextIds.size || players.some((p) => !lanes.has(p.playerId))
-      if (rosterChanged) lanes = fishLanes(nextIds, ...laneBand, maxColumns)
+      if (rosterChanged) lanes = fishLanes(nextIds, ...laneBand)
       for (const [id, slot] of slots) {
         if (!nextIds.has(id)) {
           layers.playerFish.removeChild(slot.root)
@@ -593,6 +586,17 @@ export function createTrenchScene(
           slots.delete(id)
         }
       }
+
+      const standings = createDeepSeaHudEntries(
+        players.map((p) => ({
+          id: p.playerId,
+          name: p.name,
+          rank: p.rank,
+          progress: p.progress,
+          score: p.score,
+        })),
+      )
+      const places = new Map(standings.map(({ id }, place) => [id, place]))
 
       for (const player of players) {
         const lane = lanes.get(player.playerId)!
@@ -608,8 +612,8 @@ export function createTrenchScene(
             player.playerId,
             targetX,
             laneY,
+            nameSize,
             fishTexture,
-            display,
           )
           slots.set(player.playerId, slot)
           layers.playerFish.addChild(slot.root)
@@ -646,7 +650,6 @@ export function createTrenchScene(
           }
 
           if (player.rank !== slot.lastRank) {
-            slot.reaction.bumpLabel()
             // Dramaturgie: Bubble-Burst beim Rangaufstieg (Überholmanöver)
             if (!reducedMotion && player.rank < slot.lastRank) {
               const x = slot.reaction.glideX() - camX
@@ -665,7 +668,8 @@ export function createTrenchScene(
           }
         }
 
-        setFishName(slot.nameLabel, player.name, onNameFont)
+        slot.place = places.get(player.playerId)!
+        setNameText(slot.nameLabel, player.name, onNameFont)
         syncFishTransform(slot)
       }
       namesStale = true
@@ -681,18 +685,7 @@ export function createTrenchScene(
       lastPlayerIds = players.map((p) => p.playerId)
       lastPhase = snapshot.phase
       revision += 1
-      // Map wire `playerId` → factory `id` (PresenterHud / R4 payload→store).
-      hud.update(
-        createDeepSeaHudEntries(
-          players.map((p) => ({
-            id: p.playerId,
-            name: p.name,
-            rank: p.rank,
-            progress: p.progress,
-            score: p.score,
-          })),
-        ),
-      )
+      hud.update(standings)
     },
 
     getE2EIdentity(): TrenchSceneE2EIdentity {
@@ -709,6 +702,12 @@ export function createTrenchScene(
         if (!slot.reaction.isSettled()) return false
       }
       return true
+    },
+
+    setNameSize(size: number): void {
+      nameSize = size
+      for (const slot of slots.values()) slot.nameLabel.style.fontSize = size
+      namesStale = true
     },
 
     destroy(): void {

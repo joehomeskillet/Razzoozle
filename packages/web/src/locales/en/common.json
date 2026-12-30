@@ -9,6 +9,7 @@
   "back": "Back",
   "skipToContent": "Skip to content",
   "networkError": "Network error",
+  "bootFailure": "Razzoozle does not load. Reload the page.",
   "offlinePage": {
     "title": "Connection lost",
     "description": "The page will reload when you’re back online.",

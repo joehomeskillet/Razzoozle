@@ -138,6 +138,27 @@ function renderDisplay(scene: { root: Container }): void {
   fishLayer(scene).onRender!({} as never)
 }
 
+/** Every visible name with its place in the scene. Node has no canvas, so the width of the letters is estimated. */
+function shownNames(scene: { root: Container }) {
+  return fishLayer(scene).children
+    .map((fish) => ({ fish, name: fish.getChildByLabel("fishNameLabel") as Text }))
+    .filter(({ name }) => name.visible)
+    .map(({ fish, name }) => {
+      const { fontSize } = name.style
+      const width = name.text.length * fontSize * (10.5 / 18)
+      const left = fish.x - fish.pivot.x + name.x
+      return { id: fish.label, fontSize, beside: name.x, width, left, right: left + width, y: fish.y + name.y }
+    })
+}
+
+function expectApart(shown: ReturnType<typeof shownNames>): void {
+  for (const [i, a] of shown.entries()) {
+    for (const b of shown.slice(i + 1)) {
+      if (Math.abs(a.y - b.y) < a.fontSize) expect(a.right <= b.left || b.right <= a.left, `${a.id} ${b.id}`).toBe(true)
+    }
+  }
+}
+
 describe("createTrenchScene", () => {
   it("draws standings above all moving layers and keeps them fixed as the camera pans", () => {
     const { app, tick } = fakeApp()
@@ -426,18 +447,17 @@ describe("createTrenchScene", () => {
     const { app } = fakeApp()
     const scene = createTrenchScene(app, { palette: TEST_PALETTE, reducedMotion: true })
     const players = Array.from({ length: count }, (_, i) =>
-      player({ playerId: String(i), rank: i + 1, name: `Child ${i}` }),
+      player({ playerId: String(i), rank: 1, name: `Child ${i}` }),
     )
     scene.updateSnapshot({ players, background: BACKGROUND })
     const fish = fishLayer(scene).children
     const lanes = new Map(fish.map((f) => [f.label, f.y]))
     expect(new Set(fish.map((f) => f.x)).size).toBeGreaterThan(1)
     for (const [i, f] of fish.entries()) {
-      expect(f.getChildByLabel("fishNameLabel")?.visible).toBe(true)
       expect(f.y).toBeGreaterThanOrEqual(0.26 * 1080)
-      expect(f.y).toBeLessThanOrEqual(0.82 * 1080)
+      expect(f.y).toBeLessThanOrEqual(0.86 * 1080)
       for (const other of fish.slice(i + 1)) {
-        if (Math.abs(f.x - other.x) < 120) expect(Math.abs(f.y - other.y)).toBeGreaterThan(80)
+        if (Math.abs(f.x - other.x) < 120) expect(Math.abs(f.y - other.y)).toBeGreaterThan(40)
       }
     }
     scene.updateSnapshot({
@@ -446,10 +466,8 @@ describe("createTrenchScene", () => {
     })
     for (const f of fish) {
       expect(f.y).toBe(lanes.get(f.label))
-      // All have the same points: a little apart from the leader's place, for the names.
-      const ahead = f.x - worldXForProgress(0.3, 12)
-      expect(ahead).toBeGreaterThanOrEqual(0)
-      expect(ahead).toBeLessThanOrEqual(360)
+      // All have the same points, so they swim side by side.
+      expect(f.x).toBeCloseTo(worldXForProgress(0.3, 12))
     }
     scene.updateSnapshot({ players: players.slice(0, 1), background: BACKGROUND })
     expect(fish[0]!.y).toBe(540)
@@ -501,25 +519,6 @@ describe("createTrenchScene", () => {
     }
   })
 
-  it("sets fish with equal points apart on the host, so their names stay readable", () => {
-    const { app } = fakeApp()
-    const scene = createTrenchScene(app, { palette: TEST_PALETTE, reducedMotion: true })
-    // A class of 24: eight without points, eight in the middle, eight ahead, each group side by side.
-    const score = (i: number) => Math.floor(i / 8) / 2
-    const players = Array.from({ length: 24 }, (_, i) =>
-      player({ playerId: String(i).padStart(2, "0"), name: "Alexandrine Wüthrich", progress: score(i) }))
-    scene.updateSnapshot({ players, background: BACKGROUND, questionCount: 10 })
-    const fish = players.map(({ playerId }) => fishLayer(scene).getChildByLabel(`fish-${playerId}`)!)
-    for (const [i, a] of fish.entries()) {
-      for (const [j, b] of fish.entries()) {
-        if (score(i) > score(j)) expect(a.x).toBeGreaterThan(b.x)
-        // A name stands above its fish, where the two lanes before have theirs.
-        if (i < j && score(i) === score(j) && b.y - a.y < 60) expect(Math.abs(a.x - b.x)).toBeGreaterThanOrEqual(120)
-      }
-    }
-    scene.destroy()
-  })
-
   it("lets a fish without points glide back when another one scores", () => {
     const { app, tick } = fakeApp()
     const scene = createTrenchScene(app, { palette: TEST_PALETTE })
@@ -536,62 +535,85 @@ describe("createTrenchScene", () => {
     scene.updateSnapshot(race(1))
     expect(x()).toBe(start)
     for (let i = 0; i < 60; i += 1) tick()
-    // At the left edge, a little apart from the others without points.
-    expect(x() - scene.getE2EIdentity().cameraX).toBeCloseTo(100 + 240, 0)
+    // At the left edge, like the others without points.
+    expect(x() - scene.getE2EIdentity().cameraX).toBeCloseTo(100, 0)
     scene.destroy()
   })
 
-  it("gives each of 25 names its own line on a display", () => {
+  it("names the best five, each beside its fish and clear of the others", () => {
     const { app } = fakeApp()
-    const scene = createTrenchScene(app, { palette: TEST_PALETTE, display: true })
-    const names = () => fishLayer(scene).children
-      .map((fish) => ({ fish, name: fish.getChildByLabel("fishNameLabel") as Text }))
-      .filter(({ name }) => name.visible)
-      .map(({ fish, name }) => ({ y: fish.y + name.y, x: name.x, fontSize: name.style.fontSize }))
-    const players = Array.from({ length: 25 }, (_, i) =>
-      player({ playerId: String(i), rank: i + 1, name: "Alexandrine Wüthrich" }),
-    )
-    scene.updateSnapshot({ players, background: BACKGROUND })
-    renderDisplay(scene)
-    const shown = names()
-    expect(shown).toHaveLength(25)
-    const ys = shown.map(({ y }) => y).sort((a, b) => a - b)
-    for (const [i, y] of ys.slice(1).entries()) expect(y - ys[i]!).toBeGreaterThanOrEqual(30)
-    for (const { x, fontSize } of shown) {
-      expect(fontSize).toBeGreaterThanOrEqual(0.022 * 1080)
-      expect(x).toBeGreaterThan(50)
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    const idOf = (i: number, count: number) => String((i * 7) % count).padStart(2, "0")
+    const show = (count: number, rank: (i: number) => number, progress = 0.3) => {
+      scene.updateSnapshot({
+        // The lanes follow the ids, so the first five of the standings are not the top five lanes.
+        players: Array.from({ length: count }, (_, i) =>
+          player({ playerId: idOf(i, count), rank: rank(i), progress, name: "Alexandrine Wüthrich" })),
+        background: BACKGROUND,
+      })
+      renderDisplay(scene)
+      const shown = shownNames(scene)
+      for (const a of shown) {
+        expect(a.fontSize).toBeGreaterThanOrEqual(0.0339 * 1080)
+        expect(a.beside > 50 || a.beside + a.width < -50).toBe(true)
+      }
+      expectApart(shown)
+      return shown.map(({ id }) => id).sort()
     }
-
-    // Twice as many fish: the better ranks keep their names.
-    scene.updateSnapshot({
-      players: Array.from({ length: 50 }, (_, i) =>
-        player({ playerId: String(i), rank: i + 1, progress: 0.3, name: "Alexandrine Wüthrich" })),
-      background: BACKGROUND,
-    })
-    renderDisplay(scene)
-    expect(names().length).toBeLessThanOrEqual(12)
-    // At equal progress all names on one side of the fish start at the same x.
-    for (const ahead of [true, false]) {
-      const side = names().filter(({ x }) => x > 0 === ahead).map(({ y }) => y).sort((a, b) => a - b)
-      expect(side.length).toBeGreaterThan(1)
-      for (const [i, y] of side.slice(1).entries()) expect(y - side[i]!).toBeGreaterThanOrEqual(29.9)
+    for (const count of [24, 30, 50]) {
+      const five = [0, 1, 2, 3, 4].map((i) => `fish-${idOf(i, count)}`).sort()
+      expect(show(count, (i) => i + 1)).toEqual(five)
+      // Equal points, also at the start: the same five as in the standings.
+      expect(show(count, () => 1)).toEqual(five)
+      expect(show(count, () => 1, 0)).toEqual(five)
     }
     scene.destroy()
   })
 
-  it("starts the lanes below the standings when the display cuts off the top", () => {
+  it("keeps names apart in every frame while fish overtake each other", () => {
+    const { app, tick } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    const round = (turn: number) => {
+      // The best five swim in neighbouring lanes and change places in every round.
+      const place = (i: number) => i >= 10 && i < 15 ? (i * 2 + turn * (1 + turn % 3)) % 5 : i < 10 ? i + 5 : i
+      scene.updateSnapshot({
+        players: Array.from({ length: 24 }, (_, i) =>
+          player({ playerId: String(i).padStart(2, "0"), rank: place(i) + 1, progress: Math.max(0, 1 - place(i) * 0.12), name: "Alexandrine W." })),
+        background: BACKGROUND,
+        phase: "resolution",
+      })
+    }
+    round(0)
+    renderDisplay(scene)
+    let moving = 0
+    for (let turn = 1; turn <= 12; turn += 1) {
+      round(turn)
+      for (let frame = 0; frame < 60; frame += 1) {
+        renderDisplay(scene)
+        if (!scene.arePlayersSettled()) moving += 1
+        expectApart(shownNames(scene))
+        tick()
+      }
+      renderDisplay(scene)
+      expect(shownNames(scene)).toHaveLength(5)
+    }
+    expect(moving).toBeGreaterThan(100)
+    scene.destroy()
+  })
+
+  it("starts the lanes below the standings when the screen cuts off the top", () => {
     const { app } = fakeApp()
-    const scene = createTrenchScene(app, { palette: TEST_PALETTE, display: true })
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
     const players = Array.from({ length: 20 }, (_, i) => player({ playerId: String(i), rank: i + 1 }))
     scene.updateSnapshot({ players, background: BACKGROUND })
     const topFish = () => Math.min(...fishLayer(scene).children.map(({ y }) => y))
     renderDisplay(scene)
-    expect(topFish()).toBeCloseTo(148)
+    expect(topFish()).toBeCloseTo(183, 0)
     // 1920x950: the stage keeps its size and loses 65px at the top.
     scene.root.y = -65
     renderDisplay(scene)
     // Below the cut, the standings and half a name.
-    expect(topFish()).toBeGreaterThan(65 + 113 + 15)
+    expect(topFish()).toBeGreaterThan(65 + 142 + 15)
     // A new snapshot keeps the lanes.
     const top = topFish()
     scene.updateSnapshot({ players, background: BACKGROUND })
@@ -599,12 +621,29 @@ describe("createTrenchScene", () => {
     scene.destroy()
   })
 
-  it("puts a name behind its fish where the display ends", () => {
+  it("follows a new name size with names and lanes in use", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    const show = (count: number) => {
+      scene.updateSnapshot({
+        players: Array.from({ length: count }, (_, i) => player({ playerId: String(i), rank: i + 1 })), background: BACKGROUND,
+      })
+      renderDisplay(scene)
+      return new Set(fishLayer(scene).children.map((fish) => (fish.getChildByLabel("fishNameLabel") as Text).style.fontSize))
+    }
+    show(3)
+    scene.setNameSize(41)
+    // Also for who joins later.
+    expect(show(4)).toEqual(new Set([41]))
+    scene.destroy()
+  })
+
+  it("puts a name behind its fish where the screen ends", () => {
     const { app } = fakeApp(1440, 1080)
-    const scene = createTrenchScene(app, { palette: TEST_PALETTE, display: true, reducedMotion: true })
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE, reducedMotion: true })
     const nameX = (progress: number) => {
       scene.updateSnapshot({
-        players: [player({ progress, name: "Alexandrine Wüthrich-Montgomery" })],
+        players: [player({ progress, name: "Alexandrine Wüthrich" })],
         background: BACKGROUND,
       })
       renderDisplay(scene)
@@ -617,7 +656,7 @@ describe("createTrenchScene", () => {
 
   it("puts a top name behind its fish when a neighbour swims in front of it", () => {
     const { app } = fakeApp()
-    const scene = createTrenchScene(app, { palette: TEST_PALETTE, display: true, reducedMotion: true })
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE, reducedMotion: true })
     const show = (leader = "", second = "") => {
       scene.updateSnapshot({
         players: Array.from({ length: 34 }, (_, i) => {

@@ -10,7 +10,7 @@ import { socketClient, SocketContext } from "@razzoozle/web/features/game/contex
 import { PyramidItemButtons } from "@razzoozle/web/features/game/items/PyramidItemButtons"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { applyTheme } from "@razzoozle/web/features/theme/apply"
-import "@razzoozle/web/i18n"
+import { loadRouteTranslations } from "@razzoozle/web/i18n"
 import "@razzoozle/web/index.css"
 import { createRoot } from "react-dom/client"
 
@@ -38,10 +38,14 @@ const pyramidStatus = {
   delta: 0, answeredCount: 1, memberCount: 3, itemCounts: { skip: 1, pushDown: 1 }, targetTeamIds: [],
 }
 
+// The router loads the texts of a route before it shows the game.
+const routes: Record<string, string> = { player: "/party/test", presenter: "/party/manager/test", display: "/display/play" }
+
 Object.assign(window, {
   submitted,
-  showLiveStatus(name: "SELECT_ANSWER" | "SHOW_RESULT" | "SHOW_RESPONSES", data: unknown, audience = "player", pyramid = false) {
+  async showLiveStatus(name: "SELECT_ANSWER" | "SHOW_RESULT" | "SHOW_RESPONSES", data: unknown, audience = "player", pyramid = false) {
     const manager = audience !== "player"
+    await loadRouteTranslations(routes[audience]!)
     usePlayerStore.setState({ pyramidPlayerStatus: pyramid ? pyramidStatus : null })
     root.render(
       <SocketContext.Provider value={connection}>

@@ -41,7 +41,7 @@ export function DefaultQuestionTypeDisplay({
       data-testid={`${testIdPrefix}question-type-display-${type}`}
     >
       <div
-        className="text-primary-readable inline-flex items-center justify-center"
+        className="inline-flex text-field-ink items-center justify-center"
         data-testid={`${testIdPrefix}question-type-icon`}
       >
         <Icon className="h-16 w-16" aria-hidden="true" />
@@ -49,14 +49,14 @@ export function DefaultQuestionTypeDisplay({
 
       <div className="flex flex-col gap-2">
         <h2
-          className="text-[4vh] font-bold tracking-tight text-game-fg"
+          className="text-stage-value font-bold tracking-tight text-field-ink"
           data-testid={`${testIdPrefix}question-type-label`}
         >
           {t(meta.labelKey)}
         </h2>
 
         <p
-          className="text-stage-label font-medium text-game-fg opacity-75"
+          className="text-stage-label font-medium text-ink-subtle"
           data-testid={`${testIdPrefix}question-type-description`}
         >
           {t(meta.descKey)}
@@ -68,7 +68,7 @@ export function DefaultQuestionTypeDisplay({
           className="mt-4 inline-block rounded-theme border border-hairline bg-surface px-6 py-3"
           data-testid={`${testIdPrefix}response-counter`}
         >
-          <p className="text-[2.5vh] font-semibold text-game-fg opacity-60">
+          <p className="text-stage-label font-semibold text-ink-subtle">
             {t("game:responses.count", {
               defaultValue: "{{count}} Antworten",
               count: responseCount,

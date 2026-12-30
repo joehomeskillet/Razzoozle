@@ -1,5 +1,6 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question, QuestionType } from "@razzoozle/common/types/game"
+import type { SliderPrecision } from "@razzoozle/common/utils/slider"
 
 const normalizeBooleanLabel = (text: string) => text.trim().toLowerCase()
 
@@ -52,6 +53,7 @@ interface CurrentQuestion {
   max?: number
   correct?: number
   step?: number
+  precision?: SliderPrecision
   unit?: string
   bonus?: boolean
   acceptedAnswers?: string[]
@@ -90,6 +92,7 @@ const TYPE_FIELDS = [
   "max",
   "correct",
   "step",
+  "precision",
   "unit",
   "acceptedAnswers",
   "matchMode",
@@ -131,6 +134,7 @@ function clearedTypeFields(): Record<TypeField, undefined> {
     max: undefined,
     correct: undefined,
     step: undefined,
+    precision: undefined,
     unit: undefined,
     acceptedAnswers: undefined,
     matchMode: undefined,
@@ -409,7 +413,7 @@ export function getClearedNonEmptyFields(
   const cleared: string[] = []
 
   for (const key of Object.keys(patch)) {
-    if (key === "type") continue
+    if (key === "type" || key === "precision") continue
     const prev = current[key as keyof CurrentQuestion]
     const next = patch[key as keyof Question]
     if (sameValue(prev, next)) continue
@@ -430,7 +434,7 @@ export function getClearedNonEmptyFields(
 const ALLOWED_BY_TYPE: Record<string, readonly TypeField[]> = {
   choice: ["answers", "solutions"],
   boolean: ["answers", "solutions"],
-  slider: ["min", "max", "correct", "step", "unit"],
+  slider: ["min", "max", "correct", "step", "precision", "unit"],
   poll: ["answers"],
   "word-cloud": ["answers"],
   brainstorm: ["answers"],

@@ -28,6 +28,7 @@ pub(crate) fn build_select_answer_data(
         display_order,
         media: question.media.clone(),
         time: question.time,
+        time_limit: None,
         total_player: total_players,
         question_type: question
             .r#type
@@ -98,6 +99,8 @@ pub(crate) fn broadcast_open_question(
         text: "game:waitingForAnswers".to_string(),
         team_mode: None,
         team_assignment: None,
+        team_count: game.selected_modes.team_count,
+        team_id: None,
     });
     for socket_id in &answered_socket_ids {
         let Ok(sid) = socket_id.parse() else {
@@ -111,7 +114,7 @@ pub(crate) fn broadcast_open_question(
     }
 }
 
-pub(super) fn team_standings(game: &Game) -> Option<Vec<razzoozle_protocol::status::TeamStanding>> {
+pub(crate) fn team_standings(game: &Game) -> Option<Vec<razzoozle_protocol::status::TeamStanding>> {
     let enabled = match game.selected_modes.experience_mode {
         Some(ExperienceMode::FlowerBattle | ExperienceMode::PyramidClimb) => true,
         Some(ExperienceMode::DeepSeaEscape) => false,
@@ -140,6 +143,9 @@ pub(crate) fn build_finished_data(
     recap_json: Option<serde_json::Value>,
 ) -> FinishedData {
     FinishedData {
+        player_count: None,
+        quiz_id: Some(game.quiz_id.clone()),
+        study_allowed: None,
         subject: game.engine.quiz.subject.clone(),
         top: final_standings(game),
         rank: None,

@@ -258,7 +258,7 @@ const Result = ({
         {t(partial ? "game:partlyCorrect" : message)}
       </h2>
       {audience === "player" && practice && (
-        <p className="mt-1 text-center text-sm font-semibold text-field-ink">
+        <p className="mt-1 text-center text-sm font-semibold text-scene-fg">
           {t("game:scoring.practice")}
         </p>
       )}
@@ -437,7 +437,7 @@ const Result = ({
         <>
           <DropPinReveal {...dropPin} className="mt-4 px-4 [@media(height<54rem)]:max-w-lg" />
           {audience === "player" && (
-            <p className="mt-1 text-center text-sm text-field-ink">{t("game:dropPin.markedOnScreen")}</p>
+            <p className="mt-1 text-center text-sm text-scene-fg">{t("game:dropPin.markedOnScreen")}</p>
           )}
         </>
       ) : !poll && correctHotspotIndex != null ? (

@@ -24,6 +24,11 @@ const ALLOWLIST = [
     name: "GameFailed phase triggered when avg_points < leader_points/10",
     reason: "GameFailed trigger disabled per owner decision 2026-08-13; re-enable when owner sets DEEP_SEA_GAME_FAILED_ENABLED=true",
   },
+  {
+    // Needs the built web app of the previous release; run it before each release.
+    file: "e2e/w0-legacy-phone.spec.ts",
+    reason: "Set E2E_LEGACY_DIST to the prebuilt cand2 dist directory",
+  },
 ];
 
 const DECLARATIONS = new Set(["test", "it", "test.describe", "describe"]);

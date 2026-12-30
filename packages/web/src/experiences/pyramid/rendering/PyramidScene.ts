@@ -171,8 +171,6 @@ export interface CreatePyramidSceneOptions {
    * the stepCount-triggered rebuild reuses the same value.
    */
   figureMode?: ClimberFigureMode
-  /** Beamer or TV: larger team names. */
-  display?: boolean
 }
 
 export interface PyramidSceneSnapshot {
@@ -199,6 +197,8 @@ export interface PyramidScene {
   getE2EIdentity(): PyramidSceneE2EIdentity
   /** True when every climber slot's edge-triggered FX has settled. */
   areClimbersSettled(): boolean
+  /** Font size of the names in the units of the scene. */
+  setNameSize(size: number): void
   destroy(): void
 }
 
@@ -273,6 +273,7 @@ export function createPyramidScene(
   root.position.set(letterbox.offsetX, letterbox.offsetY)
 
   // Climber slot manager
+  let nameSize: number | undefined
   let climberManager = createClimberSlots(
     layers.teamClimbers,
     palette,
@@ -280,7 +281,6 @@ export function createPyramidScene(
     translateFigureTextures(options.assets?.figures),
     figureMode,
     reducedMotion,
-    options.display,
   )
 
   // Atmosphere controller
@@ -467,7 +467,7 @@ export function createPyramidScene(
           translateFigureTextures(options.assets?.figures),
           figureMode,
           reducedMotion,
-          options.display,
+          nameSize,
         )
 
         // Reinstantiate atmosphere with new layers
@@ -632,6 +632,11 @@ export function createPyramidScene(
         const reaction = teamReactions.get(teamId)
         return reaction === undefined || reaction.isSettled()
       })
+    },
+
+    setNameSize(size: number): void {
+      nameSize = size
+      climberManager.setNameSize(size)
     },
 
     destroy(): void {

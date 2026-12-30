@@ -98,7 +98,7 @@ describe("FlowerEventBubble", () => {
     expect(html).toContain('data-powerup-type="acid_rain"')
     expect(html).toContain('aria-live="polite"')
     expect(html).toContain('role="status"')
-    expect(html).toContain(">Team Blau setzt Saurer Regen ein</span>")
+    expect(html).toContain(">Team Adler: Saurer Regen</span>")
   })
 
   it("renders the locust_swarm powerup name from the event payload", () => {

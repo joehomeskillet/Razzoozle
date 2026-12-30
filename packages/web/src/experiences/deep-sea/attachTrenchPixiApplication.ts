@@ -16,9 +16,10 @@
 
 import type { Container } from "pixi.js"
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
+import { isMotionReduced } from "@razzoozle/web/features/theme/preferences"
 
 import { resolveThemeTokenColor } from "../_core/color/resolveThemeColor"
-import { isDisplayStage } from "../_core/display-text"
+import { sceneNameSize } from "../_core/display-text"
 import { fitLogicalViewport } from "../_core/viewport"
 import {
   createTrenchScene,
@@ -66,6 +67,7 @@ function createHostedTrenchScene(
       )
       scene.root.scale.set(letterbox.scale)
       scene.root.position.set(letterbox.offsetX, letterbox.offsetY)
+      scene.setNameSize(sceneNameSize(width, height, letterbox.scale))
     },
   })
 }
@@ -91,7 +93,6 @@ export interface TrenchPixiDocument {
 /** Injectable browser surface — production uses defaults; tests supply fakes. */
 export interface TrenchPixiEnvironment {
   devicePixelRatio: number
-  matchMedia: (query: string) => { matches: boolean }
   ResizeObserver: new (
     callback: ResizeObserverCallback,
   ) => TrenchPixiResizeObserver
@@ -168,6 +169,8 @@ export interface AttachTrenchPixiOptions {
   assets?: DeepSeaSceneLoadedAssets
   /** Default true; false = rein prozedural (Preview/Tests). */
   loadAssets?: boolean
+  /** Forwarded to `createTrenchScene`. */
+  moreLabel?: CreateTrenchSceneOptions["moreLabel"]
 }
 
 export interface AttachTrenchPixiResult {
@@ -180,7 +183,6 @@ export interface AttachTrenchPixiResult {
 function createDefaultEnvironment(): TrenchPixiEnvironment {
   return {
     devicePixelRatio: window.devicePixelRatio,
-    matchMedia: (query) => window.matchMedia(query),
     ResizeObserver: window.ResizeObserver,
     document,
   }
@@ -250,9 +252,7 @@ export async function attachTrenchPixiApplication(
       : resolveThemeTokenColor(DEEP_SEA_CANVAS_BACKGROUND)
   const antialias = options.antialias ?? true
 
-  const prefersReducedMotion = environment.matchMedia(
-    "(prefers-reduced-motion: reduce)",
-  ).matches
+  const prefersReducedMotion = isMotionReduced()
 
   const resolution = Math.min(
     environment.devicePixelRatio || 1,
@@ -341,7 +341,7 @@ export async function attachTrenchPixiApplication(
         reducedMotion: prefersReducedMotion,
         quality: options.quality,
         assets,
-        display: isDisplayStage(canvas),
+        moreLabel: options.moreLabel,
       })
     }
     scene.updateLayout(width, height)

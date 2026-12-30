@@ -33,7 +33,7 @@ import {
 } from "@razzoozle/web/features/game/stores/answer"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
-import { FIELD_ERROR } from "@razzoozle/web/features/game/utils/answers"
+import { FIELD_ERROR, stageTextLines, stageWordsFit } from "@razzoozle/web/features/game/utils/answers"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { hapticTap } from "@razzoozle/web/features/game/utils/haptics"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
@@ -570,7 +570,7 @@ const AnswerQuestion = ({
     <>
       {isTypeAnswer ? (
         interactive && (
-          <TypeAnswerInput {...textField} onSubmit={submitTextAnswer} disabled={locked} testIdPrefix="" />
+          <TypeAnswerInput {...textField} onSubmit={submitTextAnswer} disabled={submitted} submitLocked={offline} testIdPrefix="" />
         )
       ) : isMathematik ? (
         interactive && (
@@ -578,7 +578,8 @@ const AnswerQuestion = ({
             value={mathematikAnswer}
             onChange={setMathematikAnswer}
             onSubmit={submitMathematikAnswer}
-            disabled={locked}
+            disabled={submitted}
+            submitLocked={offline}
             testIdPrefix=""
           />
         )
@@ -696,7 +697,8 @@ const AnswerQuestion = ({
           examples
           onSubmitWord={interactive ? submitTextAnswer : undefined}
           textField={textField}
-          disabled={locked}
+          disabled={interactive && submitted}
+          submitLocked={offline}
         />
       ) : isBrainstorm ? (
         <BrainstormBoard
@@ -704,7 +706,8 @@ const AnswerQuestion = ({
           examples
           onAddIdea={interactive ? submitTextAnswer : undefined}
           textField={textField}
-          disabled={locked}
+          disabled={interactive && submitted}
+          submitLocked={offline}
         />
       ) : isConfidence ? (
         <ConfidenceSelector
@@ -743,6 +746,15 @@ const AnswerQuestion = ({
     </>
   )
 
+  // On the stage: a scale or a few lines of text fit between the clock and the count.
+  const reading = isWortarten ? sentence || tokens?.join(" ") : isMicroLesson ? answers?.join("\n") : undefined
+  const short = isSlider
+    ? stageWordsFit(`${min} ${max} ${unit ?? ""}`, 8)
+    : reading !== undefined && stageTextLines(reading, 28) <= 6 && stageWordsFit(reading, 20)
+  const isBoard = isSlider || isWortarten || isMicroLesson || isFillBlank || isMatching ||
+    isSentenceBuilder || isSequencing || isConfidence || isWordCloud || isBrainstorm
+  const board = !isBoard ? undefined : short ? "beside" : "below"
+
   // Flower Battle player HUD (FlowerBattlePlayerStatus) is mounted on
   // /party/$gameId (see isFlowerBattleGameplay gating there), not here from
   // SELECT_ANSWER payloads — so Answers stays mode-agnostic and never
@@ -753,6 +765,8 @@ const AnswerQuestion = ({
       // Players tap the drop-pin picture itself, in the answer area below.
       media={media && !(isDropPin && interactive) && <QuestionMedia media={media} alt={question} />}
       mediaType={media?.type}
+      answers={answers}
+      board={board}
       hud={
         <AnswersHud
           data={data}
@@ -769,7 +783,7 @@ const AnswerQuestion = ({
         </p>
       )}
       {submittedBy && (
-        <p className="text-center text-sm font-medium text-field-ink/70 lg:text-stage-label lg:text-field-ink">
+        <p className="text-center text-sm font-medium text-scene-fg-muted lg:text-stage-label">
           {t("game:submittedBy", { name: submittedBy })}
         </p>
       )}

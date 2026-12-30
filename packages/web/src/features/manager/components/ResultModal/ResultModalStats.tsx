@@ -30,7 +30,7 @@ const ResultModalStats = () => {
         <ol className="mt-2 space-y-1">
           {flowerBattleStandings.map(({ teamId, rank, growthStage, points }) => (
             <li key={teamId} className="flex flex-wrap justify-between gap-x-3">
-              <span>{rank}. {t(`game:flowerBattle.teams.${teamId}`, { defaultValue: teamId })}</span>
+              <span>{rank}. {t(`game:teams.${teamId}`, { defaultValue: teamId })}</span>
               <span>{t("game:flowerBattlePlayerStatus.growthLabel")} {growthStage} · {t("game:finalResults.points", { count: points })}</span>
             </li>
           ))}

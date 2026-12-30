@@ -2,6 +2,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { QuizzMeta } from "@razzoozle/common/types/game"
 import type {
   ExperienceMode,
+  LeaderboardMode,
   SelectedModes,
 } from "@razzoozle/common/types/game/socket"
 import Button from "@razzoozle/web/components/Button"
@@ -244,6 +245,7 @@ const ConfigSelectQuizz = () => {
   const [classId, setClassId] = useState<string>("")
   const [endScreen, setEndScreen] = useState<string>("full")
   const [roundRecap, setRoundRecap] = useState(false)
+  const [leaderboard, setLeaderboard] = useState<LeaderboardMode>("top5")
   const [participantCap, setParticipantCap] = useState<number | null>(null)
   const [experienceMode, setExperienceMode] =
     useState<ExperienceModeKey>("classic")
@@ -383,6 +385,7 @@ const ConfigSelectQuizz = () => {
       classId,
       endScreen,
       roundRecap,
+      leaderboard,
       participantCap,
       experienceMode,
     }),
@@ -394,6 +397,7 @@ const ConfigSelectQuizz = () => {
       classId,
       endScreen,
       roundRecap,
+      leaderboard,
       participantCap,
       experienceMode,
     ],
@@ -434,6 +438,7 @@ const ConfigSelectQuizz = () => {
       setClassId,
       setEndScreen,
       setRoundRecap,
+      setLeaderboard,
       setParticipantCap,
       setExperienceMode,
     })
@@ -507,7 +512,15 @@ const ConfigSelectQuizz = () => {
       }
     }
 
-    if (roundRecap && (!selectedModes.experienceMode || selectedModes.experienceMode === "classic")) {
+    const isClassicExperience =
+      !selectedModes.experienceMode || selectedModes.experienceMode === "classic"
+
+    if (isClassicExperience) {
+      selectedModes.leaderboard = leaderboard
+      hasCustomModes = true
+    }
+
+    if (roundRecap && isClassicExperience) {
       selectedModes.roundRecap = true
       hasCustomModes = true
     }
@@ -566,6 +579,7 @@ const ConfigSelectQuizz = () => {
     classId,
     endScreen,
     roundRecap,
+    leaderboard,
     participantCap,
     experienceModesActive,
     experienceMode,
@@ -848,6 +862,40 @@ const ConfigSelectQuizz = () => {
         disabled={footerControlsDisabled || (experienceModesActive && draft.experienceMode !== "classic")}
         onChange={(checked) => setDraft((prev) => ({ ...prev, roundRecap: checked }))}
       />
+
+      {(!experienceModesActive || draft.experienceMode === "classic") && (
+        <LabelRow
+          id="leaderboard-select-label"
+          label={t("manager:gameMode.leaderboardTitle")}
+        >
+          <RadioGroup
+            id="leaderboard-select"
+            data-testid="leaderboard-select"
+            name="play-leaderboard-mode"
+            value={draft.leaderboard}
+            onChange={(v) =>
+              setDraft((prev) => ({
+                ...prev,
+                leaderboard: v === "all" ? "all" : "top5",
+              }))
+            }
+            options={[
+              {
+                value: "top5",
+                label: t("manager:gameMode.leaderboard.top5"),
+                disabled: footerControlsDisabled,
+              },
+              {
+                value: "all",
+                label: t("manager:gameMode.leaderboard.all"),
+                disabled: footerControlsDisabled,
+              },
+            ]}
+            aria-labelledby="leaderboard-select-label-title"
+            className="flex-row flex-wrap items-center gap-4"
+          />
+        </LabelRow>
+      )}
 
       <EndScreenModeField
         modes={endScreenModesList}

@@ -2,22 +2,53 @@
 <html lang="de" class="overscroll-none">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png?v=doppelblick" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=doppelblick" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg?v=doppelblick" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png?v=zurpin" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=zurpin" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg?v=zurpin" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#7c3aed" />
+    <meta name="theme-color" content="__BRAND_THEME__" />
     <title>Razzoozle</title>
     <meta name="description" content="Razzoozle — selbst-gehostetes, quelloffenes Live-Quiz. PIN eingeben, mitspielen." />
     <meta property="og:title" content="Razzoozle" />
     <meta property="og:description" content="Razzoozle — selbst-gehostetes, quelloffenes Live-Quiz. PIN eingeben, mitspielen." />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/og-image.webp?v=doppelblick" />
+    <meta property="og:image" content="/og-image.webp?v=zurpin" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image" content="/og-image.webp?v=doppelblick" />
+    <meta name="twitter:image" content="/og-image.webp?v=zurpin" />
+    <style>
+      #boot-fallback {
+        padding: 1.5rem;
+        font: 1rem/1.5 system-ui, sans-serif;
+        text-align: center;
+        visibility: hidden;
+      }
+    </style>
   </head>
   <body class="font-display touch-none overscroll-none">
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot-fallback">
+        <p lang="de"><!-- BOOT_DE --></p>
+        <p lang="en"><!-- BOOT_EN --></p>
+      </div>
+    </div>
+    <script>
+      {
+        const fallback = document.getElementById("boot-fallback")
+        const copy = /* BOOT_COPY */ {}
+        let savedLanguage
+        try { savedLanguage = localStorage.getItem("i18nextLng") } catch {}
+        const lang = (savedLanguage || navigator.language).toLowerCase().split("-")[0]
+        if (Object.hasOwn(copy, lang)) {
+          const message = document.createElement("p")
+          message.lang = lang
+          message.textContent = copy[lang]
+          fallback.prepend(message)
+        }
+        setTimeout(() => {
+          if (fallback.isConnected) fallback.style.visibility = "visible"
+        }, 5000)
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

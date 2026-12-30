@@ -51,15 +51,39 @@ export const sliderNearestTarget = (
 
 export const SLIDER_TOLERANCE_FRACTION = 0.05
 
+export const SLIDER_PRECISIONS = ["exact", "rough"] as const
+export type SliderPrecision = (typeof SLIDER_PRECISIONS)[number]
+
+export const sliderTolerance = (q: {
+  min: number
+  max: number
+  correct: number
+  step?: number
+  precision?: SliderPrecision
+}): number => {
+  const { min, max, correct, step, precision } = q
+  const range = max - min
+  if (precision === undefined) {
+    return Math.max(step ?? 0, range * SLIDER_TOLERANCE_FRACTION)
+  }
+
+  const effectiveStep = step ?? sliderDefaultStep(min, max)
+  if (precision === "rough") return Math.max(effectiveStep, range * 0.1)
+
+  const nearest = sliderNearestTarget(min, max, correct, effectiveStep) ?? correct
+  return Math.max(effectiveStep / 2, Math.abs(correct - nearest))
+}
+
 /**
  * Accepted inclusive range `[min, max]` around `correct` for a slider question,
- * matching `rust/engine/src/eval.rs` (`max(step, (max - min) * 0.05)` clamped to `[min, max]`).
+ * matching the tolerance in `rust/engine/src/eval.rs` and clamped to `[min, max]`.
  */
 export const sliderToleranceRange = (
   min: number,
   max: number,
   correct: number,
   step?: number,
+  precision?: SliderPrecision,
 ): { min: number; max: number } | undefined => {
   if (
     !Number.isFinite(min) ||
@@ -74,8 +98,7 @@ export const sliderToleranceRange = (
     return undefined
   }
 
-  const range = max - min
-  const tolerance = Math.max(step ?? 0, range * SLIDER_TOLERANCE_FRACTION)
+  const tolerance = sliderTolerance({ min, max, correct, step, precision })
   const places = Math.min(
     100,
     Math.max(

@@ -1,29 +1,47 @@
 import { Brand } from "@razzoozle/web/components/Background"
 import Button from "@razzoozle/web/components/Button"
+import { landscapeHeight, useLandscapeFit } from "@razzoozle/web/components/landscapeFit"
 import LanguageSwitcher from "@razzoozle/web/components/LanguageSwitcher"
 import Loader from "@razzoozle/web/components/Loader"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import { LOCALE_RETRY_INTERVAL_MS, retryJoinTranslations } from "@razzoozle/web/i18n"
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router"
 import { ArrowLeft, Info, MessageCircleQuestionMark, Monitor, Trophy } from "lucide-react"
-import { useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 const sourceUrl = "https://github.com/joehomeskillet/Razzoozle"
 
 const AuthLayout = () => {
   const { isConnected } = useSocket()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { pathname } = useLocation()
   const manager = pathname !== "/"
   const { theme } = useThemeStore()
   const player = usePlayerStore((state) => state.player)
   const showPin = !manager && !player
+  const hasJoinCopy = i18n.exists("join:join.prompt")
+  const needsJoinCopy = !manager && !hasJoinCopy
+  // oxlint-disable-next-line no-undef
+  const retryCopy = needsJoinCopy ? __JOIN_RETRY_COPY__ : undefined
+  useEffect(() => {
+    if (!needsJoinCopy) return
+    const timer = setInterval(retryJoinTranslations, LOCALE_RETRY_INTERVAL_MS)
+    window.addEventListener("online", retryJoinTranslations)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener("online", retryJoinTranslations)
+    }
+  }, [needsJoinCopy])
   // A lost connection must not take the typed PIN, name or class list away.
   const [joinOpened, setJoinOpened] = useState(false)
   if (isConnected && !manager && !joinOpened) setJoinOpened(true)
+  const showForm = manager ? isConnected : hasJoinCopy && (isConnected || joinOpened)
   const entry = useRef<HTMLElement>(null)
+  const [hasRoom, setHasRoom] = useState(true)
+  useLandscapeFit(hasRoom ? "full" : "none")
   const about = useRef<HTMLDialogElement>(null)
   // oxlint-disable-next-line no-undef
   const version = `Razzoozle - v${__APP_VERSION__}`
@@ -35,23 +53,30 @@ const AuthLayout = () => {
     const resize = () => {
       const height = viewport?.height ?? window.innerHeight
       node.style.height = `${height}px`
-      node.toggleAttribute(
-        "data-compact",
-        height < 525 && window.innerWidth < 960 && !!node.querySelector("input:focus"),
-      )
+      const compact = height < 525 && window.innerWidth < 960 && !!node.querySelector("input:focus")
+      node.toggleAttribute("data-compact", compact)
+      // The landscape gives way to the keyboard and to a form that needs its place, on a
+      // phone also to every error and to the sign-in.
+      const wide = window.innerWidth >= window.innerHeight
+      const content = [...node.children].reduce((sum, child) => sum + (child as HTMLElement).offsetHeight, 0)
+      setHasRoom(!compact && (wide || !(manager || node.querySelector('[role="alert"]'))) &&
+        content + landscapeHeight("start", "phone", "full", window.innerWidth, window.innerHeight) <= height)
     }
     resize()
+    const form = new ResizeObserver(resize)
+    form.observe(node.querySelector(".entry-body")!)
     node.addEventListener("focusin", resize)
     node.addEventListener("focusout", resize)
     viewport?.addEventListener("resize", resize)
     window.addEventListener("resize", resize)
     return () => {
+      form.disconnect()
       node.removeEventListener("focusin", resize)
       node.removeEventListener("focusout", resize)
       viewport?.removeEventListener("resize", resize)
       window.removeEventListener("resize", resize)
     }
-  }, [])
+  }, [manager])
 
   return (
     <section ref={entry} className="entry flex flex-col overflow-y-auto touch-pan-y touch-pinch-zoom" data-login={manager || undefined}>
@@ -75,13 +100,17 @@ const AuthLayout = () => {
         }}
         onFocus={({ target, currentTarget }) => {
           const digit = target.dataset.pinDigit
-          if (digit !== undefined) currentTarget.style.setProperty("--gaze", `${Number(digit) * 2 - 5}px`)
+          if (digit !== undefined) currentTarget.style.setProperty("--gaze", `${Number(digit) * 3 - 7.5}px`)
         }}
       >
         <div className="entry-brand">
           <Brand theme={theme} />
         </div>
-        {isConnected || (!manager && joinOpened) ? <Outlet /> : (
+        {showForm ? <Outlet /> : needsJoinCopy ? (
+          <Button type="button" className="entry-send" onClick={retryJoinTranslations}>
+            {retryCopy?.[i18n.language.split("-")[0]] ?? retryCopy?.en}
+          </Button>
+        ) : (
           <div role="status" className="text-center text-xl font-bold">
             <Loader className="mx-auto h-12" />
             {t("common:loading")}
@@ -90,10 +119,10 @@ const AuthLayout = () => {
       </div>
 
       <footer className="relative flex items-center justify-center">
-        {showPin && (
+        {showPin && hasJoinCopy && (
           <>
             <a href="/submit"><MessageCircleQuestionMark aria-hidden />{t("submit:form.title")}</a>
-            <a href="/trophies"><Trophy aria-hidden />{t("game:achievements.gallery.title")}</a>
+            <a href="/trophies"><Trophy aria-hidden />{t("join:achievements.gallery.title")}</a>
           </>
         )}
         {theme.showBranding && (

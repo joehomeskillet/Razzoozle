@@ -5,12 +5,12 @@ const isFix = process.argv.includes('--fix')
 const srcDir = path.resolve('packages/web/src')
 
 const styleToTailwindMap = new Map([
-  [/style=\{\{\s*backgroundColor:\s*["']#7c3aed["']\s*\}\}/g, 'className="bg-brand-primary"'],
-  [/style=\{\{\s*color:\s*["']#7c3aed["']\s*\}\}/g, 'className="text-brand-primary"'],
-  [/style=\{\{\s*backgroundColor:\s*["']#22c55e["']\s*\}\}/g, 'className="bg-state-correct"'],
-  [/style=\{\{\s*color:\s*["']#22c55e["']\s*\}\}/g, 'className="text-state-correct"'],
-  [/style=\{\{\s*backgroundColor:\s*["']#ef4444["']\s*\}\}/g, 'className="bg-state-wrong"'],
-  [/style=\{\{\s*color:\s*["']#ef4444["']\s*\}\}/g, 'className="text-state-wrong"'],
+  [/style=\{\{\s*backgroundColor:\s*["']#0c3149["']\s*\}\}/g, 'className="bg-brand-primary"'],
+  [/style=\{\{\s*color:\s*["']#0c3149["']\s*\}\}/g, 'className="text-brand-primary"'],
+  [/style=\{\{\s*backgroundColor:\s*["']#007353["']\s*\}\}/g, 'className="bg-state-correct"'],
+  [/style=\{\{\s*color:\s*["']#007353["']\s*\}\}/g, 'className="text-state-correct"'],
+  [/style=\{\{\s*backgroundColor:\s*["']#9c2632["']\s*\}\}/g, 'className="bg-state-wrong"'],
+  [/style=\{\{\s*color:\s*["']#9c2632["']\s*\}\}/g, 'className="text-state-wrong"'],
 ])
 
 function walkDir(dir, callback) {

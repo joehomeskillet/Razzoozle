@@ -21,6 +21,150 @@ async fn boot() -> (SharedRegistry, ResumePlan) {
 }
 
 #[tokio::test]
+async fn w0_team_count_reaches_waiting_players() {
+    use crate::socket::{
+        display, game, manager, p1_test_session, player, test_support::AbortOnDrop,
+    };
+    use razzoozle_protocol::status::Status;
+    use serde_json::json;
+
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let quiz = test_quiz();
+    for options in [
+        None,
+        Some(json!({"leaderboard": "all", "timeLimit": false, "teamCount": 2})),
+    ] {
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        seed_quiz(&mut registry, "test-quiz", quiz.clone());
+        let registry = Arc::new(tokio::sync::RwLock::new(registry));
+        let team_count = options
+            .as_ref()
+            .and_then(|options| options.get("teamCount"));
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let server = AbortOnDrop(server);
+        let mut host = finale_test_context(&registry, &io, "host");
+        host.session_token = Some(p1_test_session(91_009, "user"));
+        game::register(&sockets[0], host);
+        player::register(&sockets[1], finale_test_context(&registry, &io, "phone"));
+
+        clients[0]
+            .emit(
+                constants::game::CREATE,
+                match &options {
+                    Some(options) => json!({"quizzId": "test-quiz", "selectedModes": options}),
+                    None => json!("test-quiz"),
+                },
+            )
+            .await;
+        let events = socket_events_until(&clients[0], constants::manager::GAME_CREATED).await;
+        let created = event_payload(&events, constants::manager::GAME_CREATED).unwrap();
+        assert_eq!(created.get("teamCount"), team_count, "GAME_CREATED");
+        let game_id = created["gameId"].as_str().unwrap();
+
+        clients[1]
+            .emit(
+                constants::player::LOGIN,
+                json!({"gameId": game_id, "data": {"username": "Ada"}}),
+            )
+            .await;
+        let events = socket_events_until(&clients[1], constants::game::STATUS).await;
+        let wait = event_payload(&events, constants::game::STATUS).unwrap();
+        assert_eq!(wait["name"], "WAIT");
+        assert_eq!(wait["data"].get("teamCount"), team_count, "initial WAIT");
+        let joined = event_payload(&events, constants::game::SUCCESS_JOIN).unwrap();
+        let player_token = joined["playerToken"].as_str().unwrap();
+        drop(server);
+
+        let mut registry = registry;
+        for after_restart in [false, true] {
+            if after_restart {
+                // A recorded status from before S7 can exist without teamCount.
+                let game = registry.read().await.get_game_by_id(game_id).unwrap();
+                let lobby = (
+                    Status::ShowRoom,
+                    json!({
+                        "text": "game:waitingForPlayers", "inviteCode": created["inviteCode"]
+                    }),
+                );
+                {
+                    let mut game = game.lock().unwrap();
+                    game.last_manager_status = Some(lobby.clone());
+                    game.last_display_status = Some(lobby);
+                }
+                snapshot::save_snapshot(&registry).await.unwrap();
+                let mut restarted = GameRegistry::new(&None, quiz.clone()).await;
+                assert!(
+                    restarted.load_snapshot().await.is_empty(),
+                    "lobby stays a lobby"
+                );
+                registry = Arc::new(tokio::sync::RwLock::new(restarted));
+            }
+
+            let game = registry.read().await.get_game_by_id(game_id).unwrap();
+            let snapshot = {
+                let game = game.lock().unwrap();
+                assert_eq!(
+                    game.selected_modes.team_count(),
+                    if options.is_some() { 2 } else { 4 }
+                );
+                assert_eq!(game.selected_modes.time_limit_enabled(), options.is_none());
+                snapshot::game_to_snapshot(&game)
+            };
+            for field in ["leaderboard", "timeLimit", "teamCount"] {
+                assert_eq!(
+                    snapshot["selectedModes"].get(field),
+                    options.as_ref().and_then(|options| options.get(field)),
+                    "{field}, after restart: {after_restart}"
+                );
+            }
+
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+            let _server = AbortOnDrop(server);
+            let mut host = finale_test_context(&registry, &io, "host");
+            host.session_token = Some(p1_test_session(91_009, "user"));
+            manager::auth::register(&sockets[0], host);
+            player::register(&sockets[1], finale_test_context(&registry, &io, "phone"));
+            display::register(&sockets[2], finale_test_context(&registry, &io, "display"));
+
+            for (client, request, payload, response, status_name) in [
+                (
+                    &clients[0],
+                    constants::manager::RECONNECT,
+                    json!({"gameId": game_id}),
+                    constants::manager::SUCCESS_RECONNECT,
+                    "SHOW_ROOM",
+                ),
+                (
+                    &clients[1],
+                    constants::player::RECONNECT,
+                    json!({"gameId": game_id, "playerToken": player_token}),
+                    constants::player::SUCCESS_RECONNECT,
+                    "WAIT",
+                ),
+                (
+                    &clients[2],
+                    constants::display::PIN_JOIN,
+                    json!({"gameId": game_id, "pin": created["inviteCode"]}),
+                    constants::game::STATUS,
+                    "SHOW_ROOM",
+                ),
+            ] {
+                client.emit(request, payload).await;
+                let events = socket_events_until(client, response).await;
+                let payload = event_payload(&events, response).unwrap();
+                let status = payload.get("status").unwrap_or(payload);
+                assert_eq!(status["name"], status_name, "{request}");
+                assert_eq!(
+                    status["data"].get("teamCount"),
+                    team_count,
+                    "{request}, after restart: {after_restart}"
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
 async fn restored_console_detached_lobby_keeps_its_own_deadline() {
     let _guard = ConfigPathGuard::acquire().unwrap();
     let quiz = test_quiz();
@@ -273,6 +417,7 @@ fn status<'a>(
 async fn time_left_for_ben(resumed: &Resumed) -> i64 {
     let ben = socket_events_until(&resumed.clients[1], constants::game::COOLDOWN).await;
     let open = status(&ben, "SELECT_ANSWER").expect("Ben gets the open question");
+    assert!(open.get("timeLimit").is_none(), "S7 only stores timeLimit");
     open["answerDeadlineAtServerMs"].as_i64().unwrap() - open["serverNowMs"].as_i64().unwrap()
 }
 
@@ -382,17 +527,20 @@ async fn reopened_pyramid_can_finish_after_grace_if_ben_never_returns() {
 
 #[tokio::test]
 async fn a_confirmed_answer_counts_exactly_once_after_a_restart() {
-    let restarted = Restarted::after(12, true, ExperienceMode::Classic).await;
+    let restarted = Restarted::after_with(12, true, ExperienceMode::Classic, |game| {
+        game.selected_modes.time_limit = Some(false);
+        game.selected_modes.team_count = Some(2);
+    })
+    .await;
     let resumed = restarted.resume().await;
 
     let left = time_left_for_ben(&resumed).await;
     assert!((16_000..=18_000).contains(&left), "{left} ms left");
     let ada = socket_events_until(&resumed.clients[0], constants::game::COOLDOWN).await;
     assert!(status(&ada, "SELECT_ANSWER").is_none(), "{ada:?}");
-    assert_eq!(
-        status(&ada, "WAIT").expect("Ada waits")["text"],
-        "game:waitingForAnswers"
-    );
+    let wait = status(&ada, "WAIT").expect("Ada waits");
+    assert_eq!(wait["text"], "game:waitingForAnswers");
+    assert_eq!(wait["teamCount"], 2);
     ben_answers_and_both_score(&restarted, &resumed).await;
 }
 

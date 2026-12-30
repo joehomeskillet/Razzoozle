@@ -1,5 +1,6 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { PowerupVoteAck } from "@razzoozle/common/types/game/socket"
+import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { act, createElement, useEffect, type ReactNode } from "react"
@@ -96,7 +97,8 @@ vi.mock("@radix-ui/react-alert-dialog", () => ({
 const futureOffer = (offerType: string): PowerupOfferView => ({
   id: "offer-1",
   offerType,
-  expiresAt: Date.now() + 10_000,
+  // Past the vote window, so the ring shows the window and not this deadline.
+  expiresAt: Date.now() + POWERUP_VOTE_WINDOW_MS + 5_000,
 })
 
 // FlowerPowerupVoteCards is the portal-free presentational half of
@@ -517,6 +519,31 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
     expect(mounted.cards().locked).toBe(false)
     expect(mounted.cards().errorMessage).toBe("game:flowerBattle.powerupVote.status.error")
     mounted.unmount()
+  })
+
+  it("powerup_vote_lasts_eleven_seconds", () => {
+    vi.useFakeTimers()
+    useLowLatencyStore.getState().reset()
+    const mounted = mountVote()
+
+    try {
+      // No clock sync has run. The ring still opens at 11 s.
+      expect(useLowLatencyStore.getState()).toMatchObject({ offsetMs: 0, synced: false })
+      expect(mounted.cards()).toMatchObject({
+        cooldownSec: 11,
+        totalSec: 11,
+        expired: false,
+      })
+
+      act(() => void vi.advanceTimersByTime(10_900))
+      expect(mounted.cards().expired).toBe(false)
+      expect(mounted.cards().cooldownSec).toBeGreaterThan(0)
+
+      act(() => void vi.advanceTimersByTime(200))
+      expect(mounted.cards()).toMatchObject({ expired: true, cardsDisabled: true })
+    } finally {
+      mounted.unmount()
+    }
   })
 
   it("expires without claiming a submitted vote, then closes and reopens for the next offer", () => {

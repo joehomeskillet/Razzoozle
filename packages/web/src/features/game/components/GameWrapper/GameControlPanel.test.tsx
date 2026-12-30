@@ -182,10 +182,10 @@ function mount(node: ReactNode) {
   return container
 }
 
-function setPhase(name: Status<StatusDataMap>["name"]) {
+function setPhase(name: Status<StatusDataMap>["name"], data: object = {}) {
   useManagerStore.setState({
     gameId: "gk04-game",
-    status: { name, data: {} } as Status<StatusDataMap>,
+    status: { name, data } as Status<StatusDataMap>,
   })
 }
 
@@ -256,6 +256,15 @@ describe("GameControlPanel", () => {
     expect(EVENTS.MANAGER.ABORT_QUIZ).toBe("manager:abortQuiz")
     expect(EVENTS.MANAGER.SKIP_QUESTION).toBe("manager:skipQuestion")
     expect(EVENTS.MANAGER.REVEAL_ANSWER).toBe("manager:revealAnswer")
+  })
+
+  it("ohne Zeitlimit keine ±10 Sekunden", () => {
+    const buttons = () => walk(container!, []).filter((node) => node.tagName === "BUTTON")
+    setPhase(STATUS.SELECT_ANSWER, { time: 3600, timeLimit: false })
+    mount(<GameControlPanel />)
+    expect(buttons()).toHaveLength(0)
+    act(() => setPhase(STATUS.SELECT_ANSWER, { time: 20 }))
+    expect(buttons()).toHaveLength(2)
   })
 
   it.each([

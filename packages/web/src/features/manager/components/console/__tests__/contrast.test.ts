@@ -64,6 +64,15 @@ describe("contrastRatio", () => {
     expect(contrastRatio("not-a-colour", "#ffffff")).toBe(1)
     expect(contrastRatio("#ffffff", "garbage")).toBe(1)
   })
+
+  it("accepts unrounded RGB channel objects without hex quantization drift", () => {
+    const unrounded = contrastRatio(
+      { r: 118.364, g: 118.364, b: 118.364 },
+      { r: 254, g: 254, b: 254 },
+    )
+    expect(unrounded).toBeLessThan(4.5)
+    expect(contrastRatio("#767676", "#fefefe")).toBeGreaterThanOrEqual(4.5)
+  })
 })
 
 describe("wcagLevel", () => {

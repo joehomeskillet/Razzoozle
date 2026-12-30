@@ -9,6 +9,7 @@
   "back": "返回",
   "skipToContent": "跳到正文",
   "networkError": "网络错误",
+  "bootFailure": "Razzoozle 加载失败。请重新加载页面。",
   "offlinePage": {
     "title": "网络连接已断开",
     "description": "网络恢复后，页面将自动重新加载。",

@@ -36,7 +36,8 @@ vi.mock("@razzoozle/web/features/theme/store", () => ({
   ),
 }))
 
-vi.mock("@razzoozle/web/features/theme/apply", () => ({
+vi.mock("@razzoozle/web/features/theme/apply", async (original) => ({
+  ...(await original<object>()),
   applyTheme: vi.fn(),
   fetchTheme: vi.fn(async () => null),
 }))

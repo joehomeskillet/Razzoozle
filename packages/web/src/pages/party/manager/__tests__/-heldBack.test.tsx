@@ -7,8 +7,9 @@ import {
   button, cleanup, click, emit, emitted, fire, render, setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { Route as HostRoute } from "@razzoozle/web/pages/party/manager/$gameId"
+import { Route as AppRoot } from "@razzoozle/web/pages/__root"
 import {
-  createBrowserHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider,
+  createBrowserHistory, createRootRoute, createRoute, createRouter, RouterProvider,
   type AnyRoute,
 } from "@tanstack/react-router"
 import { act, type ReactNode } from "react"
@@ -16,19 +17,30 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => ({
   ...(await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).socketContextMock,
+  SocketProvider: ({ children }: { children: ReactNode }) => children,
   useClockSync: vi.fn(),
 }))
-vi.mock("react-i18next", async () =>
-  (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).i18nMock)
+vi.mock("react-i18next", async (original) => ({
+  ...(await original<object>()),
+  ...(await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).i18nMock,
+}))
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }))
 vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
   default: ({ children }: { children?: ReactNode }) => children,
+}))
+vi.mock("@razzoozle/web/features/game/components/display/ExperienceDisplay", () => ({
+  ExperienceDisplay: () => null,
 }))
 vi.mock("@razzoozle/web/features/manager/components/configurations/ExperienceStartWarning",
   () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/game/utils/presenterStates", async (original) => ({
   ...(await original<object>()),
-  GAME_STATE_COMPONENTS_MANAGER: { SHOW_ROOM: () => null },
+  GAME_STATE_COMPONENTS_MANAGER: {
+    SHOW_ROOM: () => null,
+    SHOW_PREPARED: () => null,
+    SHOW_LEADERBOARD: () => null,
+    PAUSED: () => null,
+  },
 }))
 vi.mock("@radix-ui/react-alert-dialog", () => {
   type Props = { children?: ReactNode; open: boolean; onOpenChange: (open: boolean) => void }
@@ -106,13 +118,16 @@ const back = async () => {
 
 beforeEach(async () => {
   setupDom()
+  Object.assign(document, { documentElement: Object.assign(document.createElement("html"), { dataset: {} }) })
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }))
   pages = installBrowserHistory()
   vi.stubGlobal("self", window)
   vi.stubGlobal("scrollTo", vi.fn())
   useManagerStore.getState().setGameId("game-a")
+  useManagerStore.getState().setExperienceTransition(null)
   useManagerStore.getState().setStatus(STATUS.SHOW_ROOM, { text: "x", inviteCode: "123456" })
 
-  const rootRoute = createRootRoute({ component: Outlet })
+  const rootRoute = createRootRoute({ component: AppRoot.options.component })
   const page = (to: string) =>
     createRoute({ getParentRoute: () => rootRoute, path: to, component: () => null })
   // As the generated route tree wires the file route.
@@ -134,7 +149,27 @@ beforeEach(async () => {
 })
 afterEach(cleanup)
 
+it("keeps the host on the lobby stage during an experience intro", () => {
+  const html = document.documentElement
+  fire(EVENTS.GAME.STATUS, { name: STATUS.SHOW_PREPARED, data: { totalAnswers: 0, questionNumber: 0 } })
+  expect(html.getAttribute("data-scene")).toBe("question")
+
+  fire(EVENTS.EXPERIENCE.TRANSITION, { mode: "pyramidClimb", phase: "intro" })
+  expect(html.getAttribute("data-scene")).toBe("lobby")
+  expect(html.getAttribute("data-surface")).toBe("stage")
+})
+
 it("goes to the console, not to the page before the game", async () => {
+  const scene = () => [
+    document.documentElement.getAttribute("data-scene"),
+    document.documentElement.getAttribute("data-surface"),
+  ]
+  expect(scene()).toEqual(["lobby", "stage"])
+  fire(EVENTS.GAME.STATUS, { name: STATUS.SHOW_LEADERBOARD, data: { oldLeaderboard: [], leaderboard: [] } })
+  expect(scene()).toEqual(["ranking", "stage"])
+  fire(EVENTS.GAME.STATUS, { name: STATUS.PAUSED, data: {} })
+  expect(scene()).toEqual(["lobby", "stage"])
+
   click(button("manager:exit.keepRunning"))
   await settle()
 
@@ -143,6 +178,7 @@ it("goes to the console, not to the page before the game", async () => {
   await confirm(EVENTS.MANAGER.LEAVE)
   await settle()
   expect(path()).toBe("/manager/config")
+  expect(scene()).toEqual(["work", "console"])
   expect(pages()).toEqual(["/start", "/party/manager/game-a", "[/manager/config]"])
   expect(emitted(EVENTS.MANAGER.END_GAME)).toEqual([])
 

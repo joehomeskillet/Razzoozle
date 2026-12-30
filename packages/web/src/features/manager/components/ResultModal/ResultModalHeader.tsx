@@ -30,7 +30,7 @@ const ResultModalHeader = () => {
         flowerBattle: {
           team: t("game:teams.teamLeaderboard"),
           growth: t("game:flowerBattlePlayerStatus.growthLabel"),
-          name: (teamId) => t(`game:flowerBattle.teams.${teamId}`, { defaultValue: teamId }),
+          name: (teamId) => t(`game:teams.${teamId}`, { defaultValue: teamId }),
         },
         ...(playerAwards.some(({ playerIndex }) => playerIndex !== undefined) && {
           awards: { title: t("game:recap.awardsTitle"), entries: playerAwards },

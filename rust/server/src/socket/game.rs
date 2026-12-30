@@ -5,7 +5,7 @@ use crate::state::{socket_role, FlowerBattleSettings};
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::{EndScreen, ExperienceMode, GameCreate};
 use razzoozle_protocol::status::ScoringMode;
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{SocketRef, TryData};
 use tracing::info;
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
@@ -35,8 +35,12 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::game::CREATE, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<GameCreate>(create_payload)| {
+        move |socket: SocketRef, TryData(create_payload): TryData<GameCreate>| {
             let ctx = ctx.clone();
+            let Ok(create_payload) = create_payload else {
+                socket.emit(constants::game::ERROR_MESSAGE, "errors:game.invalidPayload").ok();
+                return;
+            };
 
             // Parse payload — handle both legacy string and new CreateGamePayload
             let (quizz_id, selected_modes, requested_class_id, question_order_seed) = match create_payload {
@@ -51,6 +55,11 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                     (qid, payload.selected_modes, payload.class_id, payload.question_order_seed)
                 }
             };
+            let team_count = selected_modes.as_ref().and_then(|m| m.team_count);
+            if team_count.is_some_and(|count| !(2..=4).contains(&count)) {
+                socket.emit(constants::game::ERROR_MESSAGE, "errors:game.invalidPayload").ok();
+                return;
+            }
 
             tokio::spawn(async move {
                 // W0-A3: Require authentication to create a game; get owner_user_id from session
@@ -280,16 +289,16 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                             g.player_cap = crate::state::resolve_player_cap(requested_player_cap);
 
                             // Snapshot per-game mode selection with CLAMPED cap value
-                            // (not the raw client value, so snapshot always reflects wirksam state)
-                            // team_assignment only meaningful when team_mode is on; default self.
-                            let team_assignment = if validated_team_mode {
+                            // (not the raw client value, so snapshot always reflects wirksam state).
+                            // The toggle-off branch drops a requested auto mode; Flower and
+                            // Pyramid still assign a team when the player joins.
+                            let team_assignment = experience::team_assignment_for_create(
+                                validated_team_mode,
                                 selected_modes
                                     .as_ref()
                                     .map(|m| m.team_assignment)
-                                    .unwrap_or_default()
-                            } else {
-                                razzoozle_protocol::game::TeamAssignment::default()
-                            };
+                                    .unwrap_or_default(),
+                            );
                             g.selected_modes = experience::build_selected_modes_snapshot(
                                 validated_scoring_mode,
                                 validated_team_mode,
@@ -299,6 +308,11 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                                 validated_experience_mode,
                                 team_assignment,
                             );
+                            if let Some(requested) = &selected_modes {
+                                g.selected_modes.leaderboard = requested.leaderboard;
+                                g.selected_modes.time_limit = requested.time_limit;
+                                g.selected_modes.team_count = team_count;
+                            }
                             if matches!(validated_experience_mode, None | Some(ExperienceMode::Classic)) {
                                 g.selected_modes.round_recap = selected_modes.as_ref().and_then(|m| m.round_recap);
                             }
@@ -309,6 +323,7 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                             game_id,
                             invite_code,
                             host_token: Some(host_token),
+                            team_count,
                         };
 
                         socket
@@ -513,6 +528,41 @@ mod tests {
             serde_json::json!([])
         );
         server.abort();
+    }
+
+    #[tokio::test]
+    async fn w0_game_create_rejects_invalid_mode_options() {
+        use crate::socket::test_support::{connect_with_role, AbortOnDrop};
+        use crate::state::{GameRegistry, QuizFixture};
+        use serde_json::json;
+
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let registry = Arc::new(tokio::sync::RwLock::new(registry));
+        let (client, socket, ctx, server) =
+            connect_with_role(91_010, "user", "s7-invalid-host", registry).await;
+        let _server = AbortOnDrop(server);
+        register_create(&socket, ctx);
+
+        for options in [
+            json!({"teamCount": 1}),
+            json!({"teamCount": 5}),
+            json!({"teamCount": "3"}),
+            json!({"leaderboard": "top3"}),
+            json!({"timeLimit": "false"}),
+        ] {
+            client
+                .emit(
+                    constants::game::CREATE,
+                    json!({"quizzId": "test-quiz", "selectedModes": options}),
+                )
+                .await;
+            let events = client.poll_events().await;
+            assert_eq!(events.len(), 1, "{options}");
+            assert_eq!(events[0].0, constants::game::ERROR_MESSAGE, "{options}");
+            assert_eq!(events[0].1, "errors:game.invalidPayload", "{options}");
+        }
     }
 
     #[tokio::test]

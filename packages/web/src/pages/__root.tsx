@@ -1,7 +1,8 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import ErrorBoundary from "@razzoozle/web/components/ErrorBoundary"
 import ErrorPage from "@razzoozle/web/components/ErrorPage"
-import CreamBackdrop from "@razzoozle/web/components/CreamBackdrop"
+import { Landscape } from "@razzoozle/web/components/Landscape"
+import { useLandscapeHeight } from "@razzoozle/web/components/landscapeFit"
 import Loader from "@razzoozle/web/components/Loader"
 import NotFound from "@razzoozle/web/components/NotFound"
 import {
@@ -9,7 +10,7 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { applyTheme, fetchTheme } from "@razzoozle/web/features/theme/apply"
+import { applyTheme, fetchTheme, parseTheme, registerScene, type Surface } from "@razzoozle/web/features/theme/apply"
 import { sanitizeAnimatedCss } from "@razzoozle/web/features/theme/sanitizeAnimatedCss"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { usePlayTheme } from "@razzoozle/web/features/theme/usePlayTheme"
@@ -20,36 +21,33 @@ import {
   useRouterState,
 } from "@tanstack/react-router"
 import { MotionConfig } from "motion/react"
-import { useEffect, useState } from "react"
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-type BackdropSlot = "auth" | "managerGame" | "playerGame"
-
-const slotFromPath = (pathname: string): BackdropSlot => {
-  if (/^\/(?:party\/)?manager|^\/(?:display|satellite)/.test(pathname)) return "managerGame"
-  if (pathname.startsWith("/party")) return "playerGame"
-  return "auth"
+// The projected game stage at /party/manager and the kiosk routes /display and /satellite
+// are "stage". Join (/), sign-in (/manager), player handset and solo runs are "phone". All
+// other pages are working surfaces.
+const surfaceFromPath = (pathname: string): Surface => {
+  const match = /^\/(?:(party\/manager|display|satellite)|party\/|quizz\/[^/]+\/(?:solo|practice|assignment)(?:\/|$)|manager\/?$|$)/.exec(pathname)
+  return match ? (match[1] ? "stage" : "phone") : "console"
 }
 
-// Presenter surfaces (beamer/TV): the projected game stage at /party/manager
-// and the kiosk routes /display and /satellite. These get the brand backdrop in its "stage"
-// form, the two large eyes; the admin console (/manager/*) keeps the academy
-// default — it is a working surface, not a brand stage.
-const isStagePath = (pathname: string) =>
-  /^\/(?:party\/manager|display|satellite)/.test(pathname)
+/** Holds the place at the bottom of the screen. The footers of a phone stay below it. */
+const LandscapeSlot = ({ height, bottom, children }: { height: number; bottom: string; children: ReactNode }) => {
+  useLayoutEffect(() => {
+    const { style } = document.documentElement
+    style.setProperty("--landscape-h", `${height}px`)
+    return () => style.setProperty("--landscape-h", "0px")
+  }, [height])
 
-// Join (/), the player handset (/party/$id), and the solo runs. These stay on
-// the plain body field until the theme arrives or four seconds pass.
-const isLightPlayPath = (pathname: string) => {
-  if (pathname === "/") return true
-  if (pathname.startsWith("/party/manager")) return false
-  if (pathname.startsWith("/party/")) return true
-  return /^\/quizz\/[^/]+\/(?:solo|practice|assignment)(?:\/|$)/.test(pathname)
+  return <div className={`landscape pointer-events-none fixed inset-x-0 -z-10 ${bottom}`} style={{ height }}>{children}</div>
 }
 
 export const ThemedBackdrop = () => {
   const { theme, loaded, globalTheme } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const surface = surfaceFromPath(pathname)
+  const height = useLandscapeHeight(surface)
   const [showFallback, setShowFallback] = useState(false)
 
   useEffect(() => {
@@ -58,40 +56,29 @@ export const ThemedBackdrop = () => {
     return () => clearTimeout(timer)
   }, [loaded])
 
-  if (pathname === "/" || pathname === "/manager" || pathname === "/manager/") return null
-
-  const still = /^\/manager\/(config|quizz|template)(?:\/|$)/.test(pathname)
-
-  if (!loaded && !globalTheme && !showFallback && isLightPlayPath(pathname)) return null
-
-  const slot = slotFromPath(pathname)
-  const cfg = theme.backgrounds?.animated?.[slot]
-  if (cfg?.type === "none") return null
-
-  const safeCss = sanitizeAnimatedCss(theme.backgrounds?.animatedCss)
-
-  const stage = isStagePath(pathname)
-  // The admin console (/manager/* outside the presenter stage) is a working
-  // surface, not a brand stage — it keeps the academy default. Every other
-  // slot (auth, both party slots, the display kiosk) gets the star-brand
-  // motif.
-  const consoleWorkingSurface = slot === "managerGame" && !stage
-  const motif = consoleWorkingSurface ? "academy" : "brand"
-  // Player phone slot (/party/$gameId, not the presenter stage) gets its own
-  // sparse "phone" dosage — small screen, game content must dominate.
-  const brandDensity = stage ? "stage" : slot === "playerGame" ? "phone" : "full"
+  const phone = surface === "phone"
+  // The assignment page does not keep its place free yet (--landscape-h).
+  const shown = height > 0 && !pathname.includes("/assignment/") &&
+    theme.backgrounds?.animated?.[phone ? "playerGame" : "managerGame"]?.type !== "none"
+  // A phone shows the picture once the theme has arrived or four seconds have passed: the
+  // theme can switch it off. Its place is free from the start, so the page does not jump.
+  const waiting = phone && !loaded && !globalTheme && !showFallback
+  // Own CSS never reaches the PIN and the sign-in: a mistake there would lock everyone out.
+  const isEntry = phone && (pathname === "/" || pathname.startsWith("/manager"))
+  const safeCss = isEntry ? "" : sanitizeAnimatedCss(theme.backgrounds?.animatedCss)
+  const bottom = isEntry
+    ? "bottom-17.5 sm:bottom-19"
+    : phone && pathname.startsWith("/party/")
+      ? "bottom-[calc(2.875rem+max(0.5rem,env(safe-area-inset-bottom)))]"
+      : "bottom-0"
 
   return (
     <>
-      <CreamBackdrop
-        still={still}
-        motif={motif}
-        brandDensity={brandDensity}
-        speed={cfg?.speed}
-        intensity={cfg?.intensity}
-        iconCount={cfg?.iconCount}
-        color={stage ? cfg?.color : undefined}
-      />
+      {shown && (
+        <LandscapeSlot height={height} bottom={bottom}>
+          {!waiting && <Landscape surface={phone && window.innerWidth < window.innerHeight ? "phone" : "stage"} />}
+        </LandscapeSlot>
+      )}
       {safeCss && <style>{safeCss}</style>}
     </>
   )
@@ -101,6 +88,8 @@ const GameLayout = () => {
   const { isConnected, connect } = useSocket()
   const { setTheme, loaded, globalTheme } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  // The outlet may already own a scene when the root's layout effect runs.
+  useLayoutEffect(() => registerScene([/^\/(?:manager\/?)?$/.test(pathname) ? "start" : "work", surfaceFromPath(pathname)], 0), [pathname])
   usePlayTheme(pathname)
   // Both editors seed their draft on mount and save a complete theme.
   const waitingForTheme = (!loaded || globalTheme) && /^\/manager\/config\/(design|dev)\/?$/.test(pathname)
@@ -124,10 +113,17 @@ const GameLayout = () => {
     return () => controller.abort()
   }, [])
 
-  // Live-update when a manager saves a new theme.
-  useEvent(EVENTS.MANAGER.THEME, (theme) => {
-    setTheme(theme)
-    applyTheme(useThemeStore.getState().theme)
+  // Live-update when a manager saves a new theme. Parsing is asynchronous, so a
+  // push never replaces one that arrived after it.
+  const pushes = useRef({ received: 0, applied: 0 })
+  useEvent(EVENTS.MANAGER.THEME, (value) => {
+    const order = ++pushes.current.received
+    void parseTheme(value).then((theme) => {
+      if (!theme || order < pushes.current.applied) return
+      pushes.current.applied = order
+      setTheme(theme)
+      applyTheme(useThemeStore.getState().theme)
+    })
   })
 
   return (
@@ -143,7 +139,7 @@ const GameLayout = () => {
           event.preventDefault()
           target.focus()
         }}
-        className="button-primary sr-only z-50 rounded-md bg-brand-primary px-4 py-2 font-semibold text-primary-contrast-text focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:inline-flex focus:min-h-11 focus:items-center focus:px-4 focus:outline-2 focus:outline-offset-2 focus:outline-field-ink"
+        className="button-primary sr-only z-50 rounded-md bg-brand-primary px-4 py-2 font-semibold text-primary-contrast-text focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:inline-flex focus:min-h-11 focus:items-center focus:px-4 focus:outline-2 focus:outline-offset-2 focus:outline-scene-fg"
       >
         {t("common:skipToContent")}
       </a>
@@ -156,7 +152,7 @@ const GameLayout = () => {
 }
 
 export const Route = createRootRoute({
-  beforeLoad: ({ location }) => loadRouteTranslations(location.pathname),
+  beforeLoad: ({ location, abortController }) => loadRouteTranslations(location.pathname, abortController.signal),
   component: () => (
     <SocketProvider>
       {/* Top-level safety net for non-router render errors. The router's own

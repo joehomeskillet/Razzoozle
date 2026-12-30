@@ -157,17 +157,20 @@ describe("FlowerPlant", () => {
     expect(html).toContain('data-part-opacity="0"')
   })
 
-  it("uses team token colours when teamColor is provided", () => {
+  it("Blütenblätter: petals and bud take the petal colour of the team, stem and leaves stay green", () => {
     const html = renderToStaticMarkup(
       <FlowerPlant growthStage={5} variant="round" teamColor="red" />,
     )
-    expect(html).toContain("var(--team-red)")
+    expect(html).toContain("var(--flower-battle-petal-red)")
+    expect(html).toContain("var(--flower-battle-bush)")
+    expect(html).not.toContain("var(--team-")
   })
 
   it("uses neutral sage fallback without teamColor", () => {
     const html = renderPlant(5)
     expect(html).toContain("var(--status-online-text)")
-    expect(html).toContain("var(--team-green-ring)")
+    expect(html).toContain("var(--flower-battle-bush)")
+    expect(html).not.toContain("var(--team-")
   })
 })
 

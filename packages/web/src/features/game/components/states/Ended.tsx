@@ -43,7 +43,7 @@ const Ended = ({ onResume }: Props) => {
         </motion.div>
       ) : (
         <motion.p
-          className="mt-4 text-center text-xl font-semibold text-balance text-game-fg/80 lg:text-stage-value"
+          className="mt-4 text-center text-xl font-semibold text-balance text-scene-fg-muted lg:text-stage-value"
           variants={reveal.item()}
           transition={reveal.spring}
         >

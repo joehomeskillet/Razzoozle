@@ -19,8 +19,9 @@ afterEach(cleanup)
 
 async function language(lng: string) {
   const game = (await import(`../locales/${lng}/game.json`)).default
+  const join = (await import(`../locales/${lng}/join.json`)).default
   const i18n = createInstance()
-  await i18n.init({ lng, fallbackLng: false, defaultNS: "game", resources: { [lng]: { game } } })
+  await i18n.init({ lng, fallbackLng: false, defaultNS: "game", fallbackNS: "join", resources: { [lng]: { game, join } } })
   return i18n
 }
 
@@ -71,4 +72,31 @@ it("shows shared ranks and uses the game language for solo score dates", async (
   )
   expect([...html.matchAll(/<li[^>]* value="(\d+)"/g)].map(([, rank]) => rank)).toEqual(["1", "1", "3"])
   expect(html).toContain("02/09/2026")
+})
+
+it.each([
+  ["de", ["Fuchs", "Adler", "Biber", "Wolf"], ["Rot", "Blau", "Gelb", "Grün"]],
+  ["en", ["Fox", "Eagle", "Beaver", "Wolf"], ["Red", "Blue", "Yellow", "Green"]],
+  ["es", ["Zorro", "Águila", "Castor", "Lobo"], ["Rojo", "Azul", "Amarillo", "Verde"]],
+  ["fr", ["Renard", "Aigle", "Castor", "Loup"], ["Rouge", "Bleu", "Jaune", "Vert"]],
+  ["it", ["Volpe", "Aquila", "Castoro", "Lupo"], ["Rosso", "Blu", "Giallo", "Verde"]],
+  ["zh", ["狐狸队", "老鹰队", "海狸队", "狼队"], ["红队", "蓝队", "黄队", "绿队"]],
+])("jede Sprache nennt die Rangliste mit einem Wort (%s)", async (lng, animals, colors) => {
+  const game = (await import(`../locales/${lng}/game.json`)).default
+  const manager = (await import(`../locales/${lng}/manager.json`)).default
+
+  const rankings = [game.leaderboard.title, game.solo.soloLeaderboard, game.finalResults.standings, game.finalResults.overall, manager.showLeaderboard]
+  expect(new Set(rankings)).toEqual(new Set([game.leaderboard.title]))
+
+  const teams = ["red", "blue", "yellow", "green"].map((id) => game.teams[id])
+  expect(teams).toEqual(animals)
+  expect(new Set(teams).size).toBe(4)
+  for (const color of colors) expect(teams).not.toContain(color)
+  expect(game.flowerBattle.teams).toBeUndefined()
+
+  for (const text of [
+    game.hud.questionOf, game.stage?.choices, game.teams.balanceShort,
+    manager.gameMode.leaderboardTitle, manager.gameMode.leaderboard?.top5, manager.gameMode.leaderboard?.all,
+    manager.theme.landscape?.title, manager.theme.landscape?.stage, manager.theme.landscape?.phone,
+  ]) expect(text).toBeTruthy()
 })

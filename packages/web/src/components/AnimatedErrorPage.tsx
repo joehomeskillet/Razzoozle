@@ -36,31 +36,10 @@ type Props = {
 /** Three runs, then the page rests. */
 const REPEAT = 2
 
-const rand = (min: number, max: number) => min + Math.random() * (max - min)
-
 // ─────────────────────────────────────────────────────────────────────────────
-// 404 — "verloren im Void": a small cluster of glyphs that drift and wander off.
-// Reduced-motion → a single calm, static glyph.
+// 404 — a ghost that floats. No letters around it: fading, they cannot be read.
 // ─────────────────────────────────────────────────────────────────────────────
-const DRIFTERS = ["?", "404", "·", "?", "·"] as const
-
 const NotFoundAnim = ({ reduced }: { reduced: boolean }) => {
-  const drifters = useMemo(
-    () =>
-      DRIFTERS.map((glyph, i) => ({
-        glyph,
-        left: rand(8, 78),
-        top: rand(6, 70),
-        size: rand(1.4, 3.4),
-        delay: rand(0, 2.4),
-        duration: rand(5, 8),
-        drift: rand(40, 120),
-        rotate: rand(-20, 20),
-        key: i,
-      })),
-    [],
-  )
-
   if (reduced) {
     return (
       <div className="relative h-28 w-full" aria-hidden>
@@ -78,33 +57,6 @@ const NotFoundAnim = ({ reduced }: { reduced: boolean }) => {
       >
         <Ghost className="size-14 text-primary-readable" />
       </motion.div>
-      {drifters.map((d) => (
-        <motion.span
-          key={d.key}
-          className="absolute font-extrabold text-primary-readable opacity-70 select-none"
-          style={{
-            left: `${d.left}%`,
-            top: `${d.top}%`,
-            fontSize: `${d.size}rem`,
-          }}
-          initial={{ opacity: 0, x: 0, y: 0 }}
-          animate={{
-            opacity: [0, 0.7, 0.7, 0],
-            x: [0, d.drift],
-            y: [0, -d.drift * 0.6],
-            rotate: [0, d.rotate],
-          }}
-          transition={{
-            duration: d.duration,
-            delay: d.delay,
-            repeat: REPEAT,
-            ease: "easeInOut",
-            times: [0, 0.2, 0.7, 1],
-          }}
-        >
-          {d.glyph}
-        </motion.span>
-      ))}
     </div>
   )
 }
@@ -116,7 +68,7 @@ const ClientAnim = ({ reduced }: { reduced: boolean }) => {
   if (reduced) {
     return (
       <div className="relative h-28 w-full" aria-hidden>
-        <Unplug className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-amber-500 opacity-90" />
+        <Unplug className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-brand-accent opacity-90" />
       </div>
     )
   }
@@ -136,7 +88,7 @@ const ClientAnim = ({ reduced }: { reduced: boolean }) => {
           ease: "easeInOut",
         }}
       >
-        <Unplug className="size-14 text-amber-500" />
+        <Unplug className="size-14 text-brand-accent" />
       </motion.div>
     </div>
   )
@@ -149,7 +101,7 @@ const ServerAnim = ({ reduced }: { reduced: boolean }) => {
   if (reduced) {
     return (
       <div className="relative h-28 w-full" aria-hidden>
-        <ServerCrash className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-red-500 opacity-90" />
+        <ServerCrash className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-state-wrong opacity-90" />
       </div>
     )
   }
@@ -170,7 +122,7 @@ const ServerAnim = ({ reduced }: { reduced: boolean }) => {
           ease: "easeInOut",
         }}
       >
-        <ServerCrash className="size-14 text-red-500" />
+        <ServerCrash className="size-14 text-state-wrong" />
       </motion.div>
     </div>
   )
@@ -215,19 +167,25 @@ const AnimatedErrorPage = ({
   detail,
   onBack,
 }: Props) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const reduced = useReducedMotion() ?? false
 
-  // Pick the quote once per mount so it stays stable across re-renders but is
-  // re-rolled on remount/navigation. Sourced from i18n (active language) via
-  // pickQuote.
-  const quote = useMemo(() => pickQuote(variant), [variant])
+  const language = i18n.language || i18n.resolvedLanguage
+  const baseLanguage = language?.split("-")[0]
+  const hasQuotes = Boolean(
+    (language && i18n.hasResourceBundle?.(language, "errors")) ||
+      (baseLanguage && i18n.hasResourceBundle?.(baseLanguage, "errors")),
+  )
+  // Pick the quote once per mount (and again if locale/quotes load later).
+  // Sourced from i18n (active language) via pickQuote; hidden if missing.
+  const quote = useMemo(() => pickQuote(variant), [variant, language, hasQuotes])
 
   // Framing (title/description): explicit props win; otherwise fall back to the
-  // per-variant i18n framing keys so each variant shows localized copy.
-  const resolvedTitle = title ?? t(`errors:${variant}.title`)
-  const resolvedDescription = description ?? t(`errors:${variant}.description`)
+  // per-variant i18n framing keys and startup `common` fallbacks if `errors` is absent.
+  const resolvedTitle = title ?? t([`errors:${variant}.title`, "common:networkError"])
+  const resolvedDescription =
+    description ?? t([`errors:${variant}.description`, "common:bootFailure"])
 
   const headingRef = useRef<HTMLHeadingElement>(null)
   const headingId = useId()
@@ -256,6 +214,7 @@ const AnimatedErrorPage = ({
           props); see aria-labelledby below. */}
       <Card className="max-w-md items-center gap-4 text-center">
         <section
+          data-testid="error-page"
           aria-labelledby={headingId}
           className="flex w-full flex-col items-center gap-4"
         >
@@ -271,13 +230,15 @@ const AnimatedErrorPage = ({
               {resolvedTitle}
             </h1>
             {resolvedDescription && (
-              <p className="text-sm text-field-ink/70">{resolvedDescription}</p>
+              <p className="text-base text-field-ink/70">{resolvedDescription}</p>
             )}
           </div>
 
-          <p className="text-base font-medium text-balance text-field-ink/70">
-            {quote}
-          </p>
+          {quote && (
+            <p className="text-base font-medium text-balance text-field-ink/70">
+              {quote}
+            </p>
+          )}
 
           {detail && (
             <div className="w-full">
@@ -286,7 +247,7 @@ const AnimatedErrorPage = ({
                 onClick={() => setDetailOpen((v) => !v)}
                 aria-expanded={detailOpen}
                 aria-controls={detailId}
-                className="mx-auto flex min-h-11 items-center gap-1 rounded-lg px-3 text-sm text-field-ink/70 transition-colors hover:text-field-ink"
+                className="mx-auto flex min-h-11 items-center gap-1 rounded-lg px-3 text-base text-field-ink/70 transition-colors hover:text-field-ink"
               >
                 <ChevronDown
                   className={clsx(
@@ -294,12 +255,12 @@ const AnimatedErrorPage = ({
                     detailOpen && "rotate-180",
                   )}
                 />
-                {t("errors:detail.toggle", "Technische Details")}
+                {t(detailOpen ? "common:collapse" : "common:expand")}
               </button>
               {detailOpen && (
                 <pre
                   id={detailId}
-                  className="mt-2 max-h-48 overflow-auto rounded-lg bg-field-cream px-3 py-2 text-left font-mono text-xs break-words whitespace-pre-wrap text-field-ink/70"
+                  className="mt-2 max-h-48 overflow-auto rounded-lg bg-field-cream px-3 py-2 text-left font-mono text-base break-words whitespace-pre-wrap text-field-ink/70"
                 >
                   {detail}
                 </pre>
@@ -308,7 +269,7 @@ const AnimatedErrorPage = ({
           )}
 
           <Button size="lg" onClick={handleBack}>
-            {t("errors:back", "Zurück zur Startseite")}
+            {t(["errors:back", "common:home"])}
           </Button>
         </section>
       </Card>

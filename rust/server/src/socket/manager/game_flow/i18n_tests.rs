@@ -1,5 +1,5 @@
 use super::{NO_PLAYERS_CONNECTED_ERROR, NO_SCORED_QUESTIONS_ERROR};
-use crate::state::TEAMS;
+use crate::state::{GameRegistry, TEAMS};
 use razzoozle_engine::flower_battle::powerups::{
     OPTION_ACID_RAIN, OPTION_FERTILIZER, OPTION_LOCUST_SWARM, OPTION_SUNBEAM,
     OPTION_UMBRELLA_SHIELD,
@@ -22,6 +22,7 @@ fn localized_game_keys_cover_server_values() {
     for lang in ["de", "en", "es", "fr", "it", "zh"] {
         let game = load(lang, "game");
         let errors = load(lang, "errors");
+        let join = load(lang, "join");
         let require = |resource: &Value, key: &str| {
             let text = key
                 .split('.')
@@ -34,7 +35,6 @@ fn localized_game_keys_cover_server_values() {
 
         for team in TEAMS {
             require(&game, &format!("teams.{team}"));
-            require(&game, &format!("flowerBattle.teams.{team}"));
         }
         for item in [ItemTypeId::Skip, ItemTypeId::PushDown] {
             let item = serde_json::to_value(item).unwrap();
@@ -54,6 +54,20 @@ fn localized_game_keys_cover_server_values() {
         }
         for error in [NO_PLAYERS_CONNECTED_ERROR, NO_SCORED_QUESTIONS_ERROR] {
             require(&errors, error.strip_prefix("errors:").unwrap());
+        }
+        for error in [
+            GameRegistry::validate_username("A").unwrap_err(),
+            GameRegistry::validate_username(&"A".repeat(21)).unwrap_err(),
+            "errors:auth.invalidInviteCode",
+            "errors:game.notFound",
+            "errors:game.invalidCredentials",
+        ] {
+            let key = error.strip_prefix("errors:").unwrap();
+            require(&join, key);
+            assert!(key
+                .split('.')
+                .fold(&errors, |node, part| &node[part])
+                .is_null());
         }
     }
 }

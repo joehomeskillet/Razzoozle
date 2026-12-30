@@ -24,6 +24,7 @@ import Question from "@razzoozle/web/features/game/components/states/Question"
 import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
 import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import { holdReloadForAttempt } from "@razzoozle/web/features/game/utils/swAutoReload"
+import { sceneFromStatus, useScene } from "@razzoozle/web/features/theme/scene"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -112,10 +113,17 @@ const AssignmentPage = () => {
     : !loaded ? "loading"
     : "error" in loaded ? "problem"
     : !assignment ? "login"
-    : reviewing ? "review"
+    : reviewing && assignment.review ? "review"
     : phase === "idle" ? "overview"
     : phase === "finished" ? (scoreSent ? "result" : submitError ? "unsent" : "loading")
     : error ? "interrupted" : "questions"
+
+  const scene = view === "login" ? "start"
+    : view === "review" ? "reveal"
+    : view === "result" ? "podium"
+    : view === "questions" ? sceneFromStatus(phase)
+    : "work"
+  useScene(scene, "phone")
 
   useEffect(() => {
     if (view !== "overview" && view !== "result") return

@@ -51,7 +51,7 @@ export const AnswerCounter = ({
   return (
     <div
       data-testid="hud-answer-counter"
-      className="inline-flex items-center gap-2 rounded-theme border border-hairline bg-surface px-4 py-2 text-game-fg shadow-flat"
+      className="inline-flex items-center gap-2 rounded-theme border border-hairline bg-surface px-4 py-2 text-field-ink shadow-flat"
     >
       <span
         aria-hidden="true"

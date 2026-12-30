@@ -14,6 +14,7 @@
  */
 
 import { Texture, TextureSource } from "pixi.js"
+import { lightenColor } from "../rendering/gardenPalette"
 
 import type { LayerAssets } from "../rendering/gardenLayers"
 import type { GardenPalette } from "../rendering/gardenPalette"
@@ -744,11 +745,11 @@ function paletteFillForAlias(
   //   ink    = dark face lines (eyes/smile)
   // Never bake the sun colour into heads — it washed every team to yellow.
   if (alias.startsWith("plant_head_") || alias.startsWith("face_")) {
-    // Soft cream centre (0xfff3c8) multiplies cleanly with team tint.
+    // Lighten the sun token so the centre multiplies cleanly with each team tint.
     return {
       fill: hexToCssColor(0xffffff),
       ink: hexToCssColor(palette.teamMeterFrame),
-      accent: hexToCssColor(0xfff3c8),
+      accent: hexToCssColor(lightenColor(palette.sun, 0.86)),
     }
   }
   // Legacy stem / leaf: white body for runtime team tint.

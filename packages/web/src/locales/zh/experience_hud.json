@@ -40,7 +40,8 @@
     "effect": {
       "sunbeam": "阳光束生效中",
       "umbrellaShield": "护盾生效中",
-      "acidRain": "下次成长 −1"
+      "acidRain": "下次成长 −1",
+      "locustSwarm": "本轮无成长"
     },
     "plantCard": {
       "effectsSummary": "生效中的效果：{{effects}}",
@@ -66,8 +67,7 @@
         "thunderstorm": "雷暴",
         "snow": "雪"
       },
-      "ariaLabel": "当前季节：{{season}}，当前天气：{{weather}}。",
-      "ariaLabelNoWeather": "当前季节：{{season}}，当前无天气。"
+      "ariaLabel": "当前季节：{{season}}，当前天气：{{weather}}。"
     }
   },
   "flowerPlant": {

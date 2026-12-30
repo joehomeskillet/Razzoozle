@@ -66,6 +66,7 @@ async function loadFixture(
           }
 
           await i18n.changeLanguage("en")
+          await i18n.loadNamespaces(["errors", "game"])
           const results = [{ id: "result-1", subject: "Test quiz", date: "2026-12-24", playerCount: 1 }]
           createRoot(document.getElementById("root")).render(
             createElement(ConfigProvider, { data: { quizz: [], results, submissions: [], lowLatencyEnabled: false } },

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { createRoot } from "react-dom/client"
-import { act, type ReactNode } from "react"
+import { act, useEffect, type ReactNode } from "react"
 import type { Toast } from "react-hot-toast"
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
@@ -152,7 +152,11 @@ it("hides the points footer after the player is cleared", () => {
   expect(html).not.toContain('data-testid="player-footer"')
 })
 
-it("shows one reconnect notice on the player's game screen", () => {
+it.each([
+  { who: "a phone", props: { statusName: STATUS.SELECT_ANSWER } },
+  { who: "the host", props: { statusName: STATUS.SELECT_ANSWER, manager: true } },
+  { who: "a display of a world", props: { statusName: undefined, contentTransitionKey: "pyramidClimb", manager: true, controls: false } },
+])("shows one reconnect notice on $who", ({ props }) => {
   setupDom()
   try {
     socketState.isConnected = false
@@ -160,11 +164,62 @@ it("shows one reconnect notice on the player's game screen", () => {
       { id: "connection-status", type: "loading" },
       { id: "unrelated", type: "loading" },
     ]
-    render(<GameWrapper statusName={STATUS.SELECT_ANSWER} />)
+    render(<GameWrapper {...props} />)
 
     expect(find((props) => props.role === "status" && Array.isArray(props.children) &&
       props.children.includes("common:reconnecting"))).toBeDefined()
     expect(removeToast).toHaveBeenCalledExactlyOnceWith("connection-status")
+  } finally {
+    cleanup()
+  }
+})
+
+it("leaves the connection message alone while there is nothing to cover", () => {
+  setupDom()
+  try {
+    socketState.isConnected = false
+    render(<GameWrapper statusName={undefined} manager />)
+    expect(removeToast).not.toHaveBeenCalled()
+  } finally {
+    cleanup()
+  }
+})
+
+it.each([
+  { who: "host", props: { manager: true } },
+  { who: "display", props: { manager: true, controls: false, managerKioskFullBleed: true } },
+])("Inhalt bleibt ohne klassischen Status: $who", ({ props }) => {
+  setupDom()
+  const mounted = vi.fn()
+  const unmounted = vi.fn()
+  const Scene = () => {
+    useEffect(() => {
+      mounted()
+      return unmounted
+    }, [])
+    return <div data-testid="scene" />
+  }
+  const has = (match: (_props: Record<string, unknown>) => boolean) => {
+    try {
+      return Boolean(find(match))
+    } catch {
+      return false
+    }
+  }
+  try {
+    for (const connected of [true, false, true]) {
+      socketState.isConnected = connected
+      render(
+        <GameWrapper statusName={undefined} contentTransitionKey="pyramidClimb" {...props}>
+          <Scene />
+        </GameWrapper>,
+      )
+      expect(has((p) => p["data-testid"] === "scene")).toBe(true)
+      expect(has((p) => p["data-testid"] === "offline-cover")).toBe(!connected)
+      expect(has((p) => p.role === "status")).toBe(!connected)
+    }
+    expect(mounted).toHaveBeenCalledTimes(1)
+    expect(unmounted).not.toHaveBeenCalled()
   } finally {
     cleanup()
   }
@@ -180,6 +235,7 @@ it("leaves the player's final screen free of the reconnect notice", () => {
       socketState.isConnected = connected
       render(<GameWrapper statusName={STATUS.FINISHED} />)
       expect(notice).toThrow("No rendered element matches")
+      expect(() => find((props) => props["data-testid"] === "offline-cover")).toThrow("No rendered element matches")
     }
     render(<GameWrapper statusName={STATUS.SELECT_ANSWER} />)
     expect(notice()).toBeDefined()
@@ -459,6 +515,26 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
       expect(contentShellClass).not.toContain("pb-4")
     },
   )
+
+  it("Spielwelt ohne Rand: only the scene of host and display goes to the edge", () => {
+    const shell = (props: object) => contentShellClassOf(renderToStaticMarkup(
+      <GameWrapper statusName={STATUS.SELECT_ANSWER} {...props}>
+        <div>content</div>
+      </GameWrapper>,
+    )).split(" ")
+
+    const scene = shell({ manager: true, contentTransitionKey: "pyramidClimb" })
+    expect(scene).toContain("overflow-hidden")
+    expect(scene).not.toContain("px-4")
+    // The classic stage and a phone with the status of its garden keep their margin.
+    expect(shell({ manager: true })).toContain("px-4")
+    expect(shell({ contentTransitionKey: "flowerBattle" })).toContain("px-4")
+    // A kiosk has no toolbar, but its classic views keep the margin as well.
+    expect(shell({ manager: true, controls: false, managerKioskFullBleed: true })).toContain("px-4")
+    expect(shell({ manager: true, controls: false, managerKioskFullBleed: true, contentTransitionKey: "pyramidClimb" })).not.toContain("px-4")
+    // So does the recap of a round, which takes the place of the scene.
+    expect(shell({ manager: true, contentTransitionKey: "pyramidClimb", statusName: STATUS.SHOW_ROUND_RECAP })).toContain("px-4")
+  })
 
   it("keeps overlay presenter toolbar shell transparent and gives the flow toolbar an opaque surface", () => {
     // WP-F: the overlay toolbar floats above the canvas so the wrapper

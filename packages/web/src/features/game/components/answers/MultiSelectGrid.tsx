@@ -1,4 +1,5 @@
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
+import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import type { AnswerViewProps } from "./types"
 import Markdown from "@razzoozle/web/components/Markdown"
 import AnswerButton from "@razzoozle/web/features/game/components/AnswerButton"
@@ -37,6 +38,7 @@ export default function MultiSelectGrid({
   displayOrder,
 }: Props) {
   const { t } = useTranslation()
+  const player = useGameAudience() === "player"
   const reveal = useReveal()
   const renderOrder = answerOrder(answers.length, displayOrder)
 
@@ -59,8 +61,8 @@ export default function MultiSelectGrid({
 
   return (
     <div className="mx-auto mb-2 flex w-full max-w-7xl flex-col gap-2 px-2 sm:mb-4 sm:gap-4 phone-sideways:gap-1 lg:max-w-[85vw]">
-      <p className="text-center text-sm font-medium text-game-fg/80 lg:text-stage-label">
-        {t("quizz:multipleSelect.selectHint")}
+      <p className="text-center text-sm font-medium text-scene-fg-muted lg:text-stage-label">
+        {t("quizz:multipleSelect.selectHint", { defaultValue: "Select all that apply" })}
       </p>
       <div className="grid w-full grid-cols-2 gap-2 font-bold">
         {renderOrder.map((key: number, index: number) => {
@@ -95,7 +97,7 @@ export default function MultiSelectGrid({
                   className={clsx(
                     "w-full break-words hyphens-auto",
                     !disabled && PRESS_FEEDBACK,
-                    "enabled:hover:shadow-flat disabled:cursor-not-allowed",
+                    "enabled:hover:border-field-ink disabled:cursor-not-allowed",
                     selectionRing,
                     // Next to a wrong verdict a check mark would read as "this one was right".
                     feedback && !feedback.correct && "[&>svg]:invisible",
@@ -116,18 +118,18 @@ export default function MultiSelectGrid({
               key={key}
               colorIndex={key}
               muted={disabled}
-              reserveFeedback
+              reserveFeedback={player}
               aria-pressed={isPicked}
               className={clsx(
                 tileLayout,
                 "break-words hyphens-auto",
-                "enabled:hover:shadow-flat disabled:cursor-not-allowed",
+                "enabled:hover:border-field-ink disabled:cursor-not-allowed",
                 !disabled && PRESS_FEEDBACK,
                 selectionRing,
               )}
               label={ANSWERS_LABELS[key]}
               disabled={disabled}
-              onClick={handleToggle(key)}
+              onClick={player ? handleToggle(key) : undefined}
             >
               <Markdown>{answer || ""}</Markdown>
             </AnswerButton>
@@ -140,7 +142,7 @@ export default function MultiSelectGrid({
           onClick={onSubmit}
           disabled={disabled || value.length === 0}
         >
-          {t("quizz:multipleSelect.submitButton")}
+          {t("quizz:multipleSelect.submitButton", { defaultValue: "Submit answers" })}
         </SubmitButton>
       </StageAction>
     </div>

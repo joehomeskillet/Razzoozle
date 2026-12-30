@@ -13,8 +13,15 @@ vi.mock("canvas-confetti", () => ({
   },
 }))
 
+const motion = vi.hoisted(() => ({ reduced: false }))
+vi.mock("@razzoozle/web/features/theme/preferences", async (original) => ({
+  ...(await original<object>()),
+  isMotionReduced: () => motion.reduced,
+}))
+
 describe("fireFullScreenBurst", () => {
   beforeEach(() => {
+    motion.reduced = false
     vi.clearAllMocks()
     vi.useFakeTimers()
     vi.stubGlobal("navigator", { hardwareConcurrency: 8, deviceMemory: 8 })
@@ -81,6 +88,18 @@ describe("fireFullScreenBurst", () => {
     // Should not create confetti or fire any bursts
     expect(mockCreate).not.toHaveBeenCalled()
     expect(mockFireFn).not.toHaveBeenCalled()
+  })
+
+  it("follows the motion setting of the page, also after loading the chunk", async () => {
+    motion.reduced = true
+    await fireFullScreenBurst(false)
+    expect(mockCreate).not.toHaveBeenCalled()
+
+    motion.reduced = false
+    const pending = fireFullScreenBurst(false)
+    motion.reduced = true
+    await pending
+    expect(mockCreate).not.toHaveBeenCalled()
   })
 
   it("takes the reduced-motion path when the device reports 2 GB or less", async () => {

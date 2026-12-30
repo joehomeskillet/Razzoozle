@@ -92,7 +92,7 @@ const SoloRecapCard = ({ answers }: { answers: SoloQuestionResult[] }) => {
 
   return (
     <div data-testid="solo-finished-recap" className="w-full max-w-xl">
-      <h2 className="mb-3 text-center text-xl font-bold text-field-ink">
+      <h2 className="mb-3 text-center text-xl font-bold text-scene-fg">
         {t("game:recap.title")}
       </h2>
       <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4">
@@ -134,7 +134,7 @@ const FinishedScreen = ({
   const reduced = useReducedMotion() ?? false
 
   return (
-    <section className="relative flex h-dvh min-h-0 flex-col" style={{ "--game-fg": "var(--color-field-ink)" } as React.CSSProperties}>
+    <section className="relative flex h-dvh min-h-0 flex-col" style={{ "--game-fg": "var(--scene-fg)" } as React.CSSProperties}>
       <div className="relative z-10 flex flex-1 touch-pan-y touch-pinch-zoom flex-col items-center gap-4 overflow-y-auto px-4 py-5 *:shrink-0 sm:gap-6 sm:py-10">
         <motion.div
           initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
@@ -146,10 +146,10 @@ const FinishedScreen = ({
           }
           className="max-w-full text-center"
         >
-          <h1 className="max-w-full text-xl leading-7 font-bold text-balance wrap-anywhere hyphens-auto text-field-ink sm:text-4xl sm:leading-10">
+          <h1 className="max-w-full text-xl leading-7 font-bold text-balance wrap-anywhere hyphens-auto text-scene-fg sm:text-4xl sm:leading-10">
             {subject}
           </h1>
-          <p className="mt-2 text-lg font-medium text-field-ink/70">
+          <p className="mt-2 text-lg font-medium text-scene-fg-muted">
             {t("game:solo.yourScore")}
           </p>
           <div data-testid="solo-finished-score" className="mt-3 inline-block rounded-theme border border-hairline bg-surface px-8 py-3 shadow-flat">

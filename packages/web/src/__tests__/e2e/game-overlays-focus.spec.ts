@@ -8,6 +8,7 @@ import { contrastRatio } from "../../features/manager/components/console/contras
 declare global {
   interface Window {
     __mountFixture: (name: string) => void
+    __floatingToolbar?: boolean
     __displayPairCode: () => string | undefined
     __fireHealth: () => void
     __firePinError: () => void
@@ -68,8 +69,22 @@ test.beforeAll(async () => {
           if (id === "@tanstack/react-router") {
             return "\0mock-router"
           }
+          if (id.endsWith("/features/game/components/GameWrapper")) {
+            return "\0stage-layout"
+          }
         },
         load(id) {
+          // No route turns the floating toolbar on. Only the layout is chosen here,
+          // page, toolbar and dialog are the real ones.
+          if (id === "\0stage-layout") {
+            return `
+              import { createElement } from "react"
+              import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper/GameWrapper"
+              export default (props) => createElement(GameWrapper, window.__floatingToolbar
+                ? { ...props, presenterLayout: "experience-immersive" }
+                : props)
+            `
+          }
           if (id === "\0mock-router") {
             return `
               import { useEffect, useRef, useState } from "react"
@@ -305,6 +320,7 @@ test.beforeAll(async () => {
                       candidates: [
                         { teamId: "red", shielded: false, selectable: true },
                         { teamId: "blue", shielded: false, selectable: true },
+                        { teamId: "green", shielded: false, selectable: true },
                       ],
                     },
                   },
@@ -986,6 +1002,34 @@ for (const [vote, width, height] of [
   })
 }
 
+for (const [width, height, fontSize] of [
+  [640, 360, "100%"],
+  [640, 360, "200%"],
+  [375, 667, "200%"],
+  [390, 844, "200%"],
+  [440, 956, "200%"],
+] as const) {
+  for (const vote of ["powerup", "target"] as const) {
+    test(`${vote} vote fits and reaches Submit at ${width}x${height} and ${fontSize} text`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await page.emulateMedia({ reducedMotion: "reduce" })
+      await page.evaluate(({ name, fontSize }) => {
+        document.documentElement.style.fontSize = fontSize
+        window.__mountFixture(name)
+      }, { name: `${vote}-vote`, fontSize })
+      await page.getByTestId("open-vote-btn").click()
+
+      const dialog = page.getByTestId(`flb-${vote}-vote`)
+      await expect(dialog).toBeInViewport({ ratio: 1 })
+      await dialog.getByRole("radio").first().click()
+      const submit = dialog.getByTestId(`flb-${vote}-submit`)
+      await expect(submit).toBeEnabled()
+      await submit.scrollIntoViewIfNeeded()
+      await expect(submit).toBeInViewport({ ratio: 1 })
+    })
+  }
+}
+
 test("Join overlays (EmojiPinInput, PlayerNameSelect, LanguageSwitcher)", async ({
   page,
 }) => {
@@ -1171,6 +1215,31 @@ test("ManagerGamePage exit confirm AlertDialog: focuses Cancel on open and retur
   await page.keyboard.press("Escape")
   await expect(exitDialog).toHaveCount(0)
   await expect(exitBtn).toBeFocused()
+})
+
+test("Beenden in der schwebenden Leiste öffnet die Rückfrage", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.evaluate(() => {
+    window.__floatingToolbar = true
+    window.__mountFixture("manager-room")
+  })
+  const toolbar = page.locator('[data-testid="presenter-toolbar"][data-toolbar-variant="overlay"]')
+  const exit = toolbar.getByRole("button", { name: "Beenden", exact: true })
+  const dialog = page.getByRole("alertdialog", { name: "Spiel wirklich beenden?" })
+  for (const status of ["SHOW_ROOM", "SELECT_ANSWER"]) {
+    if (status === "SELECT_ANSWER") {
+      await page.evaluate((name) => window.__setManagerStatus(name, {
+        question: "Was ist richtig?", answers: ["Alpha", "Beta"], time: 30, totalPlayer: 1, type: "choice",
+      }), status)
+      await expect(toolbar.getByTestId("game-control-panel")).toBeVisible()
+    }
+    await expect(exit).toBeVisible()
+    await exit.click()
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(0)
+    await expect(exit).toBeFocused()
+  }
 })
 
 test("ManagerGamePage exit confirm AlertDialog: tapping Exit without pre-focus restores focus to Exit on Cancel and Escape", async ({

@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+const copy = vi.hoisted(() => ({ teams: {} as Record<string, string> }))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -7,10 +9,10 @@ vi.mock("react-i18next", () => ({
       _key: string,
       options?: { defaultValue?: string; [param: string]: unknown },
     ) => {
-      // Team names come from the shipped German locale.
+      // Team names come from the shipped locales, German unless a test says otherwise.
       const teamId = /^game:teams\.(.+)$/.exec(_key)?.[1]
       if (teamId) {
-        return (deGame.teams as Record<string, string>)[teamId] ?? _key
+        return copy.teams[teamId] ?? _key
       }
       if (!options?.defaultValue) {
         return _key
@@ -30,9 +32,16 @@ import {
   PLANT_TEAM_CARD_MAX_GROWTH,
   PLANT_TEAM_CARD_MAX_SUN,
 } from "../PlantTeamCard"
-import { teamKeyFromName } from "../../../features/game/utils/teams"
+import { TEAMS } from "@razzoozle/common/constants"
 import type { FlowerBattleTeamState } from "../flower-battle-scene.types"
 import deGame from "../../../locales/de/game.json"
+import enGame from "../../../locales/en/game.json"
+import esGame from "../../../locales/es/game.json"
+import frGame from "../../../locales/fr/game.json"
+import itGame from "../../../locales/it/game.json"
+import zhGame from "../../../locales/zh/game.json"
+
+copy.teams = deGame.teams
 
 const makeTeam = (
   name: string,
@@ -102,10 +111,10 @@ describe("PlantTeamCard", () => {
   })
 
   it.each([
-    ["red", "Rot"],
-    ["blue", "Blau"],
-    ["green", "Grün"],
-    ["yellow", "Gelb"],
+    ["red", "Fuchs"],
+    ["blue", "Adler"],
+    ["green", "Wolf"],
+    ["yellow", "Biber"],
   ])("shows the wire team id %s as %s", (id, label) => {
     const html = renderToStaticMarkup(
       <PlantTeamCard {...plantTeamCardPropsFromTeam(makeTeam(id, 4, 0), 0)} />,
@@ -275,66 +284,33 @@ describe("PlantTeamCard effect icons (FLB effect icon row)", () => {
   })
 })
 
-describe("teamKeyFromName (FB-HUD5: identity-first colour mapping)", () => {
-  it("matches English colour keywords", () => {
-    expect(teamKeyFromName("blue")).toBe("blue")
-    expect(teamKeyFromName("Red")).toBe("red")
-    expect(teamKeyFromName("Green Goblin")).toBe("green")
-    expect(teamKeyFromName("Sunny Yellow")).toBe("yellow")
+describe("Farbe folgt der Kennung, nicht dem Namen", () => {
+  afterEach(() => {
+    copy.teams = deGame.teams
   })
 
-  it("matches German colour keywords", () => {
-    expect(teamKeyFromName("Blau")).toBe("blue")
-    expect(teamKeyFromName("Team Rot")).toBe("red")
-    expect(teamKeyFromName("Grüne Drachen")).toBe("green")
-    expect(teamKeyFromName("Gelbe Sonne")).toBe("yellow")
+  it.each([
+    ["de", deGame], ["en", enGame], ["es", esGame], ["fr", frGame], ["it", itGame], ["zh", zhGame],
+  ])("keeps the colour of every team in %s", (_lang, game) => {
+    copy.teams = game.teams
+    // The server sorts the teams by id, so no slot carries the colour of its position.
+    for (const [index, id] of (["blue", "green", "red", "yellow"] as const).entries()) {
+      const html = renderToStaticMarkup(
+        <PlantTeamCard {...plantTeamCardPropsFromTeam(makeTeam(id, 4, 1), index)} />,
+      )
+      expect(html).toContain(`>${game.teams[id]}</span>`)
+      expect(html.match(/bg-team-\w+/g)).toEqual([`bg-team-${id}`, `bg-team-${id}`])
+    }
   })
 
-  it("matches colour keywords within longer names", () => {
-    expect(teamKeyFromName("Blueberries")).toBe("blue")
-    expect(teamKeyFromName("Reddish")).toBe("red")
-  })
-
-  it("falls back to a stable hash for unknown names (same name → same colour)", () => {
-    const first = teamKeyFromName("Team Quokka")
-    const second = teamKeyFromName("Team Quokka")
-    expect(first).toBe(second)
-    expect(["red", "blue", "green", "yellow"]).toContain(first)
-  })
-
-  it("returns TEAMS[0] for an empty name", () => {
-    expect(teamKeyFromName("")).toBe("red")
+  it("gives an unknown id the colour of its slot, as the scene does", () => {
+    for (const [index, key] of TEAMS.entries()) {
+      expect(plantTeamCardPropsFromTeam(makeTeam("Team Quokka", 0, 0), index).teamKey).toBe(key)
+    }
   })
 })
 
 describe("plantTeamCardPropsFromTeam", () => {
-  it("derives English team colors from names, not slot indexes", () => {
-    const cases = [
-      ["blue", 0, "blue"],
-      ["red", 1, "red"],
-      ["green", 3, "green"],
-      ["yellow", 2, "yellow"],
-    ] as const
-
-    for (const [name, index, expected] of cases) {
-      expect(
-        plantTeamCardPropsFromTeam(makeTeam(name, 3, 1), index).teamKey,
-      ).toBe(expected)
-    }
-  })
-
-  it("derives teamKey from a localized keyword (German) regardless of index", () => {
-    const rotAtThree = plantTeamCardPropsFromTeam(makeTeam("Rot", 0, 0), 3)
-    expect(rotAtThree.teamKey).toBe("red")
-  })
-
-  it("falls back to a stable hash for unknown names regardless of index", () => {
-    const a = plantTeamCardPropsFromTeam(makeTeam("Team Quokka", 0, 0), 0)
-    const b = plantTeamCardPropsFromTeam(makeTeam("Team Quokka", 0, 0), 3)
-    expect(a.teamKey).toBe(b.teamKey)
-    expect(["red", "blue", "green", "yellow"]).toContain(a.teamKey)
-  })
-
   it("carries the team's active effects through to the card props", () => {
     const team = makeTeam("Rot", 1, 1)
     team.effects = ["umbrella_shield", "sunbeam"]

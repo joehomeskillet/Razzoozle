@@ -66,7 +66,7 @@
 
 import { Container, Graphics, Sprite, Text } from "pixi.js"
 import { ensureReadableColor } from "../../_core/color/contrast"
-import { displayFontSize, sharpenText } from "../../_core/display-text"
+import { displayFontSize, FALLBACK_FONT, setNameText, sharpenText, textWidth } from "../../_core/display-text"
 import type { TextStyleOptions, Texture } from "pixi.js"
 
 import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
@@ -78,6 +78,7 @@ import {
 import type { ClimberPose } from "./climberSlots"
 import { CLIMB_ANIMATION_DURATION_MS } from "./climberReaction"
 import type { PyramidPalette } from "./pyramidPalette"
+import { isMotionReduced } from "@razzoozle/web/features/theme/preferences"
 import { PYRAMID_LOGICAL } from "./stepMath"
 import {
   TweenController,
@@ -148,10 +149,15 @@ const ORNAMENT_HEIGHT = 10
  * without overlapping each other (pyrpol-2 follow-up).
  */
 const LABEL_Y = -(FIGURE_DISPLAY_HEIGHT + 6 + ORNAMENT_HEIGHT)
+/** The symbol and the marker leave this much room for the name; a taller one lifts them. */
 const LABEL_FONT_SIZE = 20
 const LABEL_BLOCK_HEIGHT = 28
 const SYMBOL_GAP = 4
 const SYMBOL_Y = LABEL_Y - LABEL_BLOCK_HEIGHT - SYMBOL_GAP
+/** The name stands on a plate in the team colour: the stone behind it is light and dark. */
+const PLATE_PAD_X = 10
+const PLATE_PAD_Y = 3
+const PLATE_RADIUS = 8
 const MARKER_R = 9
 // SYMBOL_SIZE (10, below) + MARKER_R + a few px of clearance.
 const MARKER_OFFSET_Y = SYMBOL_Y - 22
@@ -289,8 +295,8 @@ export interface ClimberViewOptions {
    * browser's `prefers-reduced-motion` media query when omitted.
    */
   reducedMotion?: boolean
-  /** Beamer or TV: larger team name. */
-  display?: boolean
+  /** Font size of the name in the units of the scene. Defaults to that of a 16:9 screen. */
+  nameSize?: number
 }
 
 export class ClimberView {
@@ -303,12 +309,14 @@ export class ClimberView {
   private readonly feathers: Graphics
   private readonly necklace: Graphics
   private readonly skirt: Graphics
+  private readonly plate: Graphics
   private readonly label: Text
   private readonly symbol: Graphics
   private readonly marker: Graphics
   private readonly aura: Graphics
   private pose: ClimberPose = "idle"
   private teamTint: number
+  private teamContrast: number
   private readonly ink: number
   private readonly palette?: PyramidPalette
   private symbolGlyph: string
@@ -323,12 +331,12 @@ export class ClimberView {
   private animationNowMs = 0
   private climb: { from: PoseConfig; startMs: number } | undefined
   private motionQuery: MediaQueryList | undefined
-  private motionChangeListener:
-    ((event: MediaQueryListEvent) => void) | undefined
+  private motionChangeListener: (() => void) | undefined
 
   constructor(options: ClimberViewOptions) {
     this.teamTint = options.teamTint
     this.ink = options.ink
+    this.teamContrast = ensureReadableColor(options.ink, options.teamTint)
     this.palette = options.palette
     this.symbolGlyph = options.teamSymbol
     this.sheets = options.sheets
@@ -371,37 +379,26 @@ export class ClimberView {
       this.skirt,
     )
 
-    const fontSize = options.display
-      ? displayFontSize(PYRAMID_LOGICAL.width, PYRAMID_LOGICAL.height)
-      : LABEL_FONT_SIZE
-    // A taller name pushes the symbol and marker above it up.
-    const lift = Math.ceil((fontSize - LABEL_FONT_SIZE) * 1.25)
+    this.plate = new Graphics()
+    this.plate.label = "climber-label-plate"
     this.label = new Text({
-      text: options.teamName,
+      text: "",
       style: {
-        fontFamily: "sans-serif",
-        // Secondary to the figure (Design §5 follow-up) — was 18/2.5, which
-        // read larger than the 68px figure itself. The light outline now
-        // separates the name from dark stone at projector distance.
-        fontSize,
+        fontFamily: FALLBACK_FONT,
         fontWeight: "700",
-        fill: options.ink,
-        stroke: { color: ensureReadableColor(this.palette?.skyHorizon ?? options.ink, options.ink), width: 4 },
         align: "center",
       } satisfies TextStyleOptions,
     })
     this.label.label = "climber-label"
     this.label.anchor.set(0.5, 1)
     this.label.position.set(0, LABEL_Y)
-    if (options.display) sharpenText(this.label)
+    sharpenText(this.label)
 
     this.symbol = new Graphics()
     this.symbol.label = "climber-symbol"
-    this.symbol.position.set(0, SYMBOL_Y - lift)
 
     this.marker = new Graphics()
     this.marker.label = "climber-marker"
-    this.marker.y = -lift
     this.marker.visible = false
 
     this.aura = new Graphics()
@@ -413,12 +410,15 @@ export class ClimberView {
       this.teamBase,
       this.aura,
       this.figure,
+      this.plate,
       this.label,
       this.symbol,
       this.marker,
     )
     this.redrawFigure()
     this.redrawTeamMarkers()
+    this.setNameSize(options.nameSize ?? displayFontSize(PYRAMID_LOGICAL.width, PYRAMID_LOGICAL.height))
+    this.setLabel(options.teamName)
     this.redrawSymbolShape()
     this.syncPoseVisual()
     this.redrawAura()
@@ -498,15 +498,28 @@ export class ClimberView {
     })
   }
 
-  setTeamTint(tint: number): void {
+  /** `contrast` is the text on the team colour; without it the ink is shaded until it reads there. */
+  setTeamTint(tint: number, contrast = ensureReadableColor(this.ink, tint)): void {
     this.teamTint = tint
+    this.teamContrast = contrast
     this.redrawFigure()
     this.redrawTeamMarkers()
+    this.redrawPlate()
     this.redrawAura()
   }
 
   setLabel(name: string): void {
-    this.label.text = name
+    setNameText(this.label, name, () => this.redrawPlate())
+    this.redrawPlate()
+  }
+
+  /** A taller name pushes the symbol and marker above it up. */
+  setNameSize(size: number): void {
+    this.label.style.fontSize = size
+    const lift = Math.ceil((size - LABEL_FONT_SIZE) * 1.25)
+    this.symbol.y = SYMBOL_Y - lift
+    this.marker.y = -lift
+    this.redrawPlate()
   }
 
   setTeamSymbol(symbol: string): void {
@@ -802,6 +815,16 @@ export class ClimberView {
     this.teamBase.stroke({ color: this.ink, width: 1.5 })
   }
 
+  private redrawPlate(): void {
+    this.label.style.fill = this.teamContrast
+    const width = textWidth(this.label) + 2 * PLATE_PAD_X
+    const height = 1.2 * this.label.style.fontSize + 2 * PLATE_PAD_Y
+    this.plate.clear()
+    this.plate.roundRect(-width / 2, LABEL_Y + PLATE_PAD_Y - height, width, height, PLATE_RADIUS)
+    this.plate.fill({ color: this.teamTint })
+    this.plate.stroke({ color: this.ink, width: FIGURE_STROKE_WIDTH })
+  }
+
   /**
    * Vector team-symbol shape (triangle/diamond/circle/square) instead of a
    * Text glyph — see Design §5 / SYMBOL_GLYPH_SHAPE.
@@ -837,12 +860,10 @@ export class ClimberView {
   }
 
   private bindReducedMotionPreference(): boolean {
-    if (typeof window === "undefined" || !window.matchMedia) return false
-    this.motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
-    this.motionChangeListener = (event): void =>
-      this.setReducedMotion(event.matches)
-    this.motionQuery.addEventListener("change", this.motionChangeListener)
-    return this.motionQuery.matches
+    this.motionQuery = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")
+    this.motionChangeListener = (): void => this.setReducedMotion(isMotionReduced())
+    this.motionQuery?.addEventListener("change", this.motionChangeListener)
+    return isMotionReduced()
   }
 
   private setReducedMotion(reduced: boolean): void {

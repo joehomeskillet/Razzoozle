@@ -609,10 +609,10 @@
       },
       "fields": {
         "teamColors": {
-          "red": "Team Rot",
-          "blue": "Team Blau",
-          "green": "Team Grün",
-          "yellow": "Team Gelb"
+          "red": "Team Fuchs",
+          "blue": "Team Adler",
+          "green": "Team Wolf",
+          "yellow": "Team Biber"
         },
         "tierColors": {
           "bronze": "Bronze",
@@ -664,26 +664,10 @@
     },
     "animatedBg": {
       "uploadDisabled": "Animierter Hintergrund aktiv",
-      "color": "Hintergrundfarbe",
-      "mode": {
-        "animated": "Animiert",
-        "none": "Kein Hintergrund"
-      },
-      "title": "Animierter Hintergrund",
-      "toggle": "Animation umschalten",
-      "wallpaper": "Hintergrundbild",
       "css": {
         "description": "Eigenes CSS für den animierten Hintergrund. Speichern übernimmt das aktuelle Design.",
         "placeholder": "/* CSS hier */",
         "title": "Animations-CSS"
-      },
-      "iconCount": "Icons",
-      "intensity": "Intensität",
-      "speed": "Geschwindigkeit",
-      "slot": {
-        "auth": "Trophäen, Solo und Ergebnisse",
-        "managerGame": "Host-Ansicht",
-        "playerGame": "Spieler-Handy"
       }
     },
     "animation": {
@@ -697,7 +681,12 @@
       "saved": "Design gespeichert"
     },
     "upload": "Hochladen",
-    "leaveDescription": "Deine Änderungen am Design sind nicht gespeichert und gehen beim Verlassen verloren."
+    "leaveDescription": "Deine Änderungen am Design sind nicht gespeichert und gehen beim Verlassen verloren.",
+    "landscape": {
+      "title": "Landschaft",
+      "stage": "Beamer",
+      "phone": "Handys"
+    }
   },
   "submissions": {
     "empty": "Keine ausstehenden Vorschläge.",
@@ -916,7 +905,12 @@
       },
       "powerupThresholdSaved": "Schwelle: {{threshold}} Sonnenpunkte"
     },
-    "intro": "Lege fest, wie Spiele ablaufen und gewertet werden."
+    "intro": "Lege fest, wie Spiele ablaufen und gewertet werden.",
+    "leaderboardTitle": "Zwischenrangliste",
+    "leaderboard": {
+      "top5": "Beste fünf",
+      "all": "Alle"
+    }
   },
   "achievements": {
     "active": "aktiv"
@@ -925,7 +919,6 @@
     "resetAsset": "Zurücksetzen"
   },
   "themePreview": {
-    "join": "Beitreten",
     "playerName": "Spieler {{rank}}"
   },
   "runningGames": {
@@ -1370,7 +1363,7 @@
     "unlimited": "Unbegrenzt",
     "custom": "Benutzerdefiniert"
   },
-  "showLeaderboard": "Gesamtrangliste",
+  "showLeaderboard": "Rangliste",
   "backToFinale": "Zurück",
   "actionFooter": {
     "options": "Optionen"

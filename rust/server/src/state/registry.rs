@@ -24,6 +24,7 @@ pub struct EmptyGame {
 /// Not serde-serialized as a whole: crash recovery snapshots individual games
 /// via snapshot.rs → registry-rust.json (Game fields only).
 pub struct GameRegistry {
+    pub(crate) db_pool: Option<PgPool>,
     pub(super) games_by_code: HashMap<String, Arc<Mutex<Game>>>,
     pub(super) games_by_id: HashMap<String, Arc<Mutex<Game>>>,
     pub quizzes: HashMap<String, Quizz>,
@@ -99,6 +100,7 @@ impl GameRegistry {
     pub async fn new(pool: &Option<PgPool>, _quiz_fixture: Quizz) -> Self {
         let quizzes = Self::load_quizzes(pool).await;
         Self {
+            db_pool: pool.clone(),
             games_by_code: HashMap::new(),
             games_by_id: HashMap::new(),
             quizzes,

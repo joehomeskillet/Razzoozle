@@ -29,7 +29,7 @@ With Docker Compose, follow [Updating and Going Back](../operations/migrations.m
 5. Check the [permissions of `/config`](../operations/self-hosting.md#ownership-of-mounted-folders) and start the new image.
 6. Release traffic only when `/readyz` answers 200 with `"db":"connected"` and `build_sha` equals `<commit>`. Then play a live game. `/healthz` and `/livez` only show that the process answers.
 
-If the gate fails, do not simply switch the image tag back: first compare the whole ledger with the previous version and follow [Going back](../operations/migrations.md#going-back). The [rehearsal for 9.3](rollback-rehearsal-9.3.md) shows the durations and limits.
+If the gate fails, do not simply switch the image tag back: first compare the whole ledger with the previous version and follow [Going back](../operations/migrations.md#going-back). The [rehearsal for 9.3](rollback-rehearsal-9.3.md) shows the durations and limits, the [rehearsal for 10.0](rollback-rehearsal-10.0.md) what happens to the design.
 
 ---
 

@@ -24,6 +24,7 @@ import ExperienceStartWarning from "@razzoozle/web/features/manager/components/c
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { isKeyOf } from "@razzoozle/web/features/game/utils/constants"
 import { MANAGER_SKIP_EVENTS } from "@razzoozle/web/features/game/utils/presenterStates"
+import { sceneFromExperience, sceneFromStatus, useScene } from "@razzoozle/web/features/theme/scene"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useCallback, useContext, useEffect, useRef, useState, type MouseEvent } from "react"
 import toast from "react-hot-toast"
@@ -67,7 +68,7 @@ const AutoAdvanceCountdown = ({ wait, offset }: { wait: HostWait; offset: number
   return (
     <div className="pointer-events-none shrink-0 self-center py-2">
       <div className="flex min-w-48 flex-col items-center gap-1 rounded-theme border border-hairline bg-surface px-4 py-2 shadow-md">
-        <span className="text-sm font-semibold text-field-ink tabular-nums">
+        <span className="text-sm font-semibold text-field-ink tabular-nums lg:text-stage-label">
           {t("manager:auto.nextIn", {
             seconds,
             defaultValue: "Weiter in {{seconds}}s",
@@ -337,6 +338,14 @@ const ManagerGamePage = () => {
     })
   }
 
+  const showsExperience = status && status.name !== STATUS.PAUSED && status.name !== STATUS.SHOW_ROUND_RECAP
+  useScene(
+    showsExperience && experienceTransition
+      ? sceneFromExperience(experienceTransition, status.name)
+      : sceneFromStatus(status?.name),
+    "stage",
+  )
+
   if (!status) {
     return <LoadingScreen text={t("common:connecting")} />
   }
@@ -417,7 +426,7 @@ const ManagerGamePage = () => {
               {isInLeaderboard
                 ? t("manager:backToFinale", { defaultValue: "Zurück" })
                 : t("manager:showLeaderboard", {
-                    defaultValue: "Gesamtrangliste",
+                    defaultValue: "Rangliste",
                   })}
             </Button>
           )
@@ -463,7 +472,7 @@ const ManagerGamePage = () => {
         onOpenChange={handleExitDialogChange}
       >
         <AlertDialog.Portal>
-          <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
+          <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-overlay" />
           <AlertDialog.Content
             onOpenAutoFocus={() => {
               if (

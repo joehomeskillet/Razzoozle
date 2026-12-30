@@ -392,10 +392,10 @@
       },
       "fields": {
         "teamColors": {
-          "red": "Squadra rossa",
-          "blue": "Squadra blu",
-          "green": "Squadra verde",
-          "yellow": "Squadra gialla"
+          "red": "Squadra Volpe",
+          "blue": "Squadra Aquila",
+          "green": "Squadra Lupo",
+          "yellow": "Squadra Castoro"
         },
         "tierColors": {
           "bronze": "Bronzo",
@@ -447,26 +447,10 @@
     },
     "animatedBg": {
       "uploadDisabled": "Sfondo animato attivo",
-      "color": "Colore di sfondo",
-      "mode": {
-        "animated": "Animato",
-        "none": "Nessuno sfondo"
-      },
-      "title": "Sfondo animato",
-      "toggle": "Attiva o disattiva l’animazione",
-      "wallpaper": "Immagine di sfondo",
       "css": {
         "description": "CSS personalizzato per lo sfondo animato. Salvando si applica il design attuale.",
         "placeholder": "/* CSS qui */",
         "title": "CSS di animazione"
-      },
-      "iconCount": "Icone",
-      "intensity": "Intensità",
-      "speed": "Velocità",
-      "slot": {
-        "auth": "Trofei, partite in solitaria e risultati",
-        "managerGame": "Schermo dell’host",
-        "playerGame": "Telefono del giocatore"
       }
     },
     "animation": {
@@ -480,7 +464,12 @@
       "saved": "Design salvato"
     },
     "upload": "Carica",
-    "leaveDescription": "Le modifiche al design non sono salvate e andranno perse se esci."
+    "leaveDescription": "Le modifiche al design non sono salvate e andranno perse se esci.",
+    "landscape": {
+      "title": "Paesaggio",
+      "stage": "Proiettore",
+      "phone": "Telefoni"
+    }
   },
   "submissions": {
     "empty": "Nessuna proposta in sospeso.",
@@ -890,7 +879,12 @@
       },
       "powerupThresholdSaved": "Soglia: {{threshold}} punti sole"
     },
-    "intro": "Stabilisci come si svolgono le partite e come vengono valutate."
+    "intro": "Stabilisci come si svolgono le partite e come vengono valutate.",
+    "leaderboardTitle": "Classifica parziale",
+    "leaderboard": {
+      "top5": "I primi cinque",
+      "all": "Tutti"
+    }
   },
   "achievementsConfig": {
     "title": "Trofei",
@@ -925,7 +919,6 @@
     "resetAsset": "Reimposta"
   },
   "themePreview": {
-    "join": "Partecipa",
     "playerName": "Giocatore {{rank}}"
   },
   "runningGames": {
@@ -1370,7 +1363,7 @@
     "unlimited": "Illimitato",
     "custom": "Personalizzato"
   },
-  "showLeaderboard": "Classifica generale",
+  "showLeaderboard": "Classifica",
   "backToFinale": "Indietro",
   "actionFooter": {
     "options": "Opzioni"

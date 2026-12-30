@@ -18,6 +18,7 @@
  * No server/type/schema change — purely presentational over the SHOW_RESULT payload.
  */
 
+import { getThemeTokenCssVar } from "@razzoozle/common/theme-tokens"
 import type { MergedAchievement } from "@razzoozle/common/achievements"
 import { STREAK_CAP, STREAK_STEP } from "@razzoozle/common/constants"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
@@ -123,7 +124,7 @@ const RewardStack = ({
     if (bonusPoints && bonusPoints > 0) {
       result.push({
         id: "bonus_achievement",
-        icon: <Coins className="size-6 text-amber-500" aria-hidden="true" />,
+        icon: <Coins className="size-6 text-tier-gold" aria-hidden="true" />,
         title: t("game:reward.bonusPoints"),
         value: `+${bonusPoints}`,
         accent: "var(--color-primary)",
@@ -133,7 +134,7 @@ const RewardStack = ({
     if (streakBonus && streak) {
       result.push({
         id: "bonus_streak",
-        icon: <Flame className="size-6 text-orange-500" aria-hidden="true" />,
+        icon: <Flame className="size-6" style={{ color: getThemeTokenCssVar("--streak-color") }} aria-hidden="true" />,
         title: t("game:streak.streakTitle"),
         value: t("game:streak.streakValue", {
           percent: Math.round(STREAK_STEP * 100 * Math.min(streak - 1, STREAK_CAP)),
@@ -145,7 +146,7 @@ const RewardStack = ({
     if (bonus) {
       result.push({
         id: "bonus_double",
-        icon: <Star className="size-6 text-amber-400" aria-hidden="true" />,
+        icon: <Star className="size-6 text-tier-gold" aria-hidden="true" />,
         title: t("game:streak.bonus"),
         accent: "var(--answer-4)",
         durationMs: 4000,

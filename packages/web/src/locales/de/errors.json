@@ -4,15 +4,11 @@
     "quizMismatch": "Dieser Aufgabenlink verweist auf das falsche Quiz."
   },
   "auth": {
-    "invalidInviteCode": "Ungültiger Einladungscode",
-    "usernameTooLong": "Der Benutzername darf nicht mehr als 20 Zeichen haben",
-    "usernameTooShort": "Der Benutzername muss mindestens 2 Zeichen haben",
     "nameTooLong": "Der Name darf höchstens 100 Zeichen haben",
     "nameInvalidCharacter": "Der Name enthält ein ungültiges Zeichen",
     "roleConflict": "Dieses Konto ist bereits in einer anderen Rolle verbunden."
   },
   "avatar": {
-    "tooLarge": "Dein Avatar ist zu gross.",
     "invalid": "Dieser Avatar wird nicht unterstützt."
   },
   "display": {
@@ -21,9 +17,6 @@
     "notManager": "Nur der Spielleiter kann eine Anzeige koppeln"
   },
   "game": {
-    "expired": "Spiel abgelaufen",
-    "gameEnded": "Das Spiel ist beendet",
-    "gameFull": "Dieses Spiel ist voll",
     "invalidAnswer": "Ungültige Antwort",
     "answerTextTooLong": "Deine Antwort ist zu lang. Kürze sie etwas.",
     "answerTooLate": "Die Frage war schon vorbei. Deine Antwort wurde nicht bestätigt.",
@@ -32,18 +25,9 @@
     "managerAlreadyConnected": "Manager bereits verbunden",
     "managerDisconnected": "Manager getrennt",
     "noPlayersConnected": "Keine Spieler verbunden",
-    "notFound": "Spiel nicht gefunden",
-    "playerAlreadyConnected": "Dieses Gerät ist schon im Spiel. Gib denselben Namen ein wie vorher.",
-    "serverBusy": "Server ausgelastet, bitte später erneut versuchen",
     "commandOutdated": "Nicht ausgeführt: Das Spiel ist schon an einer anderen Stelle.",
     "createLimit": "Du hast in kurzer Zeit sehr viele Spiele eröffnet. Das nächste kannst du in {{minutes}} Min. eröffnen.",
-    "locked": "Der Warteraum ist gesperrt. Neue Kinder können nicht mehr beitreten.",
     "playerNotFound": "Spiel oder Spieler nicht gefunden — bitte neu beitreten",
-    "invalidCredentials": "Name oder PIN stimmen nicht mit der Klasse überein.",
-    "classPinLocked": "Zu viele Versuche. Warte noch {{minutes}} Minuten oder frag vorne nach.",
-    "classPinLocked_one": "Zu viele Versuche. Warte noch {{minutes}} Minute oder frag vorne nach.",
-    "alreadyJoined": "Dieser Name ist schon beigetreten.",
-    "duplicateName": "Dieser Name ist schon vergeben.",
     "classInactive": "Diese Klasse ist deaktiviert.",
     "statusError": "Fehler beim Laden des Quiz.",
     "networkError": "Netzwerkfehler beim Laden des Quiz.",
@@ -59,7 +43,6 @@
     "submitDiscard": "Abgabe verwerfen",
     "submitDiscardConfirmTitle": "Abgabe verwerfen?",
     "submitDiscardConfirmMessage": "Die gespeicherte Abgabe auf diesem Gerät geht verloren.",
-    "invalidPayload": "Die Spieldaten sind ungültig.",
     "noScoredQuestions": "Dieses Quiz enthält keine gewerteten Fragen."
   },
   "manager": {
@@ -340,12 +323,7 @@
     "invalidUserKey": "Gib einen API-Schlüssel mit 1 bis 400 Zeichen ein."
   },
   "back": "Zurück zur Startseite",
-  "detail": {
-    "toggle": "Technische Details"
-  },
   "connection": {
-    "lost": "Verbindung verloren — versuche neu zu verbinden",
-    "restored": "Verbindung wiederhergestellt",
     "timeout": "Der Server hat nicht geantwortet. Prüfe den aktuellen Stand.",
     "interrupted": "Verbindung unterbrochen. Prüfe nach dem Verbinden den aktuellen Stand.",
     "offline": "Keine Verbindung. Versuche es nach dem Verbinden erneut."

@@ -478,6 +478,8 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
     // The name field takes the focus when it mounts.
     const createElement = domDocument.createElement.bind(domDocument)
     domDocument.createElement = (tag) => Object.assign(createElement(tag), { focus() {} })
+    const htmlRoot = domDocument.createElement("html")
+    Object.assign(domDocument, { documentElement: htmlRoot })
     const root = createRoot(domDocument.createElement("div") as unknown as HTMLElement)
     mockStore.resumePendingScore.mockReturnValue(true)
     mockStore.playerName = "\u0085".repeat(4)
@@ -489,12 +491,15 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
     await flushAct(() => {
       root.render(<SoloPlayPage />)
     })
+    expect(htmlRoot.getAttribute("data-surface")).toBe("phone")
+    expect(htmlRoot.getAttribute("data-scene")).toBe("start")
     expect(mockStore.finishGame).not.toHaveBeenCalled()
 
     mockStore.playerName = "Anna"
     await flushAct(() => {
       root.render(<SoloPlayPage />)
     })
+    expect(htmlRoot.getAttribute("data-scene")).toBe("podium")
     expect(mockStore.finishGame).toHaveBeenCalledExactlyOnceWith("quiz-a")
     await flushAct(() => {
       root.unmount()

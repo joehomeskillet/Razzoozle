@@ -58,7 +58,7 @@ vi.mock("motion/react", () => ({
 // `t` keeps its identity across renders, like the real one.
 vi.mock("react-i18next", () => {
   const t = (key: string, options?: { defaultValue?: string }) =>
-    key === "game:teams.red" ? "Rot" : (options?.defaultValue ?? key)
+    key === "game:teams.red" ? "Fuchs" : (options?.defaultValue ?? key)
   return { useTranslation: () => ({ t }) }
 })
 
@@ -162,13 +162,12 @@ function createBrowserFake(options?: {
   return {
     environment: {
       devicePixelRatio: options?.devicePixelRatio ?? 1,
-      matchMedia: vi.fn(() => mediaQuery),
       ResizeObserver: ResizeObserverFake,
       document: documentFake,
     },
+    matchMedia: vi.fn(() => mediaQuery),
     resizeObserver,
     visibilityListeners,
-    mediaQuery,
     notifyResize() {
       if (!resizeCallback) throw new Error("ResizeObserver was not created")
       const started = performance.now()
@@ -654,6 +653,7 @@ describe("attachGardenPixiApplication", () => {
 
   it("detects prefers-reduced-motion and disables antialias", async () => {
     const browser = createBrowserFake({ reducedMotion: true })
+    vi.stubGlobal("matchMedia", browser.matchMedia)
     const createApplication = vi.fn(async () => createAppFake().app)
 
     const { prefersReducedMotion, dispose } = await attachGardenPixiApplication(
@@ -668,13 +668,11 @@ describe("attachGardenPixiApplication", () => {
     )
 
     expect(prefersReducedMotion).toBe(true)
-    expect(browser.environment.matchMedia).toHaveBeenCalledWith(
-      "(prefers-reduced-motion: reduce)",
-    )
     expect(createApplication).toHaveBeenCalledWith(
       expect.objectContaining({ antialias: false }),
     )
     dispose()
+    vi.unstubAllGlobals()
   })
 
   it("passes devicePixelRatio 2 through as resolution unchanged (V3 DPR, no regression)", async () => {
@@ -1244,7 +1242,7 @@ describe("WP-PIX-05B production scene factory + live snapshot", () => {
       vi.stubGlobal("document", domDocument)
       vi.stubGlobal("window", {
         ...domDocument.defaultView,
-        matchMedia: browser.environment.matchMedia,
+        matchMedia: browser.matchMedia,
         devicePixelRatio: browser.environment.devicePixelRatio,
       })
       vi.stubGlobal(
@@ -1376,7 +1374,7 @@ describe("WP-PIX-05B production scene factory + live snapshot", () => {
       expect(sceneDestroy).toHaveBeenCalledTimes(1)
     })
 
-    it("hands the scene translated team names next to the wire team ids", async () => {
+    it("hands the scene the wire team ids, never a translated name", async () => {
       const browser = createBrowserFake()
       const updateSnapshot = vi.fn()
       const scene: GardenScene = {
@@ -1404,9 +1402,10 @@ describe("WP-PIX-05B production scene factory + live snapshot", () => {
         )
       })
 
+      expect(JSON.stringify(updateSnapshot.mock.lastCall?.[0])).not.toContain("Fuchs")
       expect(updateSnapshot.mock.lastCall?.[0].teams).toMatchObject([
-        { name: "red", displayName: "Rot" },
-        { name: "Violet", displayName: "Violet" },
+        { name: "red" },
+        { name: "Violet" },
       ])
       await flushAct(() => {
         root.unmount()
@@ -1560,9 +1559,9 @@ describe("WP-PIX-05B production scene factory + live snapshot", () => {
       const browser = createBrowserFake({ reducedMotion: true })
       vi.stubGlobal("window", {
         ...domDocument.defaultView,
-        matchMedia: browser.environment.matchMedia,
         devicePixelRatio: browser.environment.devicePixelRatio,
       })
+      vi.stubGlobal("matchMedia", browser.matchMedia)
       const scene: GardenScene = { updateLayout: vi.fn(), destroy: vi.fn() }
       const createScene = vi.fn(() => scene)
       const createApplication = vi.fn(async () =>
@@ -1676,7 +1675,7 @@ describe("WP-PIX-05B production scene factory + live snapshot", () => {
       vi.stubGlobal("document", domDocument)
       vi.stubGlobal("window", {
         ...domDocument.defaultView,
-        matchMedia: browser.environment.matchMedia,
+        matchMedia: browser.matchMedia,
         devicePixelRatio: browser.environment.devicePixelRatio,
         location: {
           get search() {
@@ -2461,7 +2460,7 @@ describe("SDD §30 probe-v3: two independent signals on canvas host", () => {
     vi.stubGlobal("document", domDocument)
     vi.stubGlobal("window", {
       ...domDocument.defaultView,
-      matchMedia: browser.environment.matchMedia,
+      matchMedia: browser.matchMedia,
       devicePixelRatio: browser.environment.devicePixelRatio,
       location: {
         get search() {

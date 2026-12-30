@@ -1,34 +1,35 @@
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
+import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { createInstance } from "i18next"
+import { act } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import AnimatedBackgroundControls from "./AnimatedBackgroundControls"
+import { mount, resetHarness } from "./testHarness"
 
-it("offers only controls that affect each slot's backdrop", async () => {
-  const i18n = await managerI18n("en")
-  const html = renderToStaticMarkup(
+vi.mock("lucide-react", async (original) => ({ ...(await original<object>()), Sparkles: () => null }))
+
+afterEach(resetHarness)
+
+const descendants = (node: DomElement): DomElement[] => [node, ...node.children.flatMap((child) =>
+  child && typeof child === "object" && "tagName" in child ? descendants(child as DomElement) : [],
+)]
+
+const value = {
+  ...DEFAULT_THEME.backgrounds.animated,
+  managerGame: { ...DEFAULT_THEME.backgrounds.animated.managerGame, speed: 1.7, intensity: 0.35, iconCount: 7, color: "#295361" },
+}
+
+async function renderControls(language: string, onChange = vi.fn()) {
+  const i18n = await managerI18n(language)
+  return descendants(await mount(
     <I18nextProvider i18n={i18n}>
-      <AnimatedBackgroundControls
-        hideCssEditor
-        value={DEFAULT_THEME.backgrounds.animated}
-        onChange={() => undefined}
-        cssValue=""
-        onCssChange={() => undefined}
-      />
+      <AnimatedBackgroundControls value={value} onChange={onChange} />
     </I18nextProvider>,
-  )
-  expect(html).not.toContain('type="color"')
-  for (const id of [
-    "anim-bg-auth-speed", "anim-bg-auth-intensity",
-    "anim-bg-managerGame-speed", "anim-bg-managerGame-intensity", "anim-bg-managerGame-iconCount",
-    "anim-bg-playerGame-intensity",
-  ]) expect(html).toContain(`id="${id}"`)
-  for (const id of ["auth-iconCount", "playerGame-iconCount", "playerGame-speed"]) {
-    expect(html).not.toContain(`id="anim-bg-${id}"`)
-  }
-})
+  ))
+}
 
 async function managerI18n(language: string) {
   const i18n = createInstance()
@@ -46,63 +47,39 @@ async function managerI18n(language: string) {
   return i18n
 }
 
-describe("AnimatedBackgroundControls off-state label", () => {
-  it("labels the disabled animation state 'Kein Hintergrund' instead of 'Hintergrundbild' in German", async () => {
-    const i18n = await managerI18n("de")
-    const value = {
-      ...DEFAULT_THEME.backgrounds.animated,
-      auth: { ...DEFAULT_THEME.backgrounds.animated.auth, type: "none" as const },
-    }
+describe("AnimatedBackgroundControls", () => {
+  it("offers two landscape switches and no sliders or color fields", async () => {
+    const nodes = await renderControls("de")
+    const switches = nodes.filter((node) => node.getAttribute("role") === "switch")
+    expect(switches.map((node) => node.getAttribute("id"))).toEqual([
+      "anim-bg-managerGame-toggle-switch", "anim-bg-playerGame-toggle-switch",
+    ])
+    expect(nodes.filter((node) => node.tagName === "INPUT")).toEqual([])
+  })
 
-    const html = renderToStaticMarkup(
-      <I18nextProvider i18n={i18n}>
-        <AnimatedBackgroundControls
-          hideCssEditor
-          value={value}
-          onChange={() => undefined}
-          cssValue=""
-          onCssChange={() => undefined}
-        />
-      </I18nextProvider>,
-    )
-
-    expect(html).toContain("Kein Hintergrund")
-    expect(html).not.toContain("Hintergrundbild")
+  it("turns off only the chosen landscape and retains its stored settings", async () => {
+    const onChange = vi.fn()
+    const nodes = await renderControls("de", onChange)
+    const button = nodes.find((node) => node.getAttribute("id") === "anim-bg-managerGame-toggle-switch")!
+    const propsKey = Object.keys(button).find((key) => key.startsWith("__reactProps$"))!
+    const { onClick } = (button as unknown as Record<string, { onClick: () => void }>)[propsKey]!
+    await act(async () => onClick())
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...value, managerGame: { ...value.managerGame, type: "none" } })
   })
 
   it.each([
-    ["de", "Kein Hintergrund"],
-    ["en", "No background"],
-    ["es", "Sin fondo"],
-    ["fr", "Aucun arrière-plan"],
-    ["it", "Nessuno sfondo"],
-    ["zh", "无背景"],
-  ] as const)(
-    "renders translated off-state label in %s",
-    async (language, expectedLabel) => {
-      const i18n = await managerI18n(language)
-      const value = {
-        ...DEFAULT_THEME.backgrounds.animated,
-        auth: {
-          ...DEFAULT_THEME.backgrounds.animated.auth,
-          type: "none" as const,
-        },
-      }
-
-      const html = renderToStaticMarkup(
-        <I18nextProvider i18n={i18n}>
-          <AnimatedBackgroundControls
-            hideCssEditor
-            value={value}
-            onChange={() => undefined}
-            cssValue=""
-            onCssChange={() => undefined}
-          />
-        </I18nextProvider>,
-      )
-
-      expect(html).toContain(expectedLabel)
-      expect(html).not.toContain("mode.none")
-    },
-  )
+    "de", "en", "es", "fr", "it", "zh",
+  ])("renders the landscape title and switch labels in %s", async (language) => {
+    const i18n = await managerI18n(language)
+    const markup = renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <AnimatedBackgroundControls value={value} onChange={vi.fn()} />
+      </I18nextProvider>,
+    )
+    for (const key of ["title", "stage", "phone"]) {
+      const labelKey = `manager:theme.landscape.${key}`
+      expect(i18n.exists(labelKey)).toBe(true)
+      expect(markup).toContain(i18n.t(labelKey))
+    }
+  })
 })

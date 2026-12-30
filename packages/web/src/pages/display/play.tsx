@@ -6,6 +6,7 @@ import {
 import { STATUS } from "@razzoozle/common/types/game/status"
 import { getCustomAppTitle } from "@razzoozle/common/types/theme"
 import Button, { buttonClass } from "@razzoozle/web/components/Button"
+import ErrorBoundary from "@razzoozle/web/components/ErrorBoundary"
 import Loader from "@razzoozle/web/components/Loader"
 import PinInput from "@razzoozle/web/components/PinInput"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
@@ -20,6 +21,7 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { isKeyOf } from "@razzoozle/web/features/game/utils/constants"
 import { GAME_STATE_COMPONENTS_MANAGER } from "@razzoozle/web/features/game/utils/presenterStates"
+import { sceneFromExperience, sceneFromStatus, useScene } from "@razzoozle/web/features/theme/scene"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router"
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
@@ -343,16 +345,25 @@ const DisplayPlayPage = () => {
     isKeyOf(GAME_STATE_COMPONENTS_MANAGER, visibleStatus.name)
       ? GAME_STATE_COMPONENTS_MANAGER[visibleStatus.name]
       : null
+  const needsPin = !gameId && !pin
+  const waitingForGame = !gameId || ((!visibleStatus || isPlayerLobby) && !showExperience)
+  let scene = sceneFromStatus(visibleStatus?.name)
+  if (pairingLost || needsPin) scene = "work"
+  else if (waitingForGame) scene = "lobby"
+  else if (showExperience && experienceTransition) {
+    scene = isPaused ? "lobby" : sceneFromExperience(experienceTransition, visibleStatus?.name)
+  }
+  useScene(scene, "stage")
 
   if (pairingLost) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] px-[5vw] text-center">
-        <p role="alert" className="text-field-ink max-w-3xl text-[3vh] font-bold">
+      <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] px-[5vw] text-center text-scene-fg">
+        <p role="alert" className="max-w-4xl text-stage-value font-bold text-balance">
           {t("display:pairingLost")}
         </p>
         <a
           href="/display"
-          className={buttonClass("primary", "lg", "text-[2.6vh]")}
+          className={buttonClass("primary", "lg", "text-stage-label")}
         >
           {t("display:pairAgain")}
         </a>
@@ -360,17 +371,17 @@ const DisplayPlayPage = () => {
     )
   }
 
-  if (!gameId && !pin) {
+  if (needsPin) {
     return (
       <form
         onSubmit={handlePinSubmit}
-        className="flex h-full w-full flex-col items-center justify-center gap-[3vh] text-center"
+        className="flex h-full w-full flex-col items-center justify-center gap-[3vh] px-[5vw] text-center text-scene-fg"
       >
-        <h1 className="text-[4vh] font-bold text-field-ink">
+        <h1 className="text-stage-title font-bold">
           {t("game:pinLabel")}
         </h1>
         {pinError && (
-          <p role="alert" className="text-field-ink text-[3vh] font-bold">
+          <p role="alert" className="text-stage-value font-bold">
             {t(pinError)}
           </p>
         )}
@@ -379,8 +390,15 @@ const DisplayPlayPage = () => {
           value={pinDraft}
           onChange={setPinDraft}
           length={PIN_LENGTH}
+          className="text-field-ink [&_input]:h-16 [&_input]:w-14 [&_input]:text-stage-value"
         />
-        <Button type="submit" disabled={pinDraft.length !== PIN_LENGTH}>
+        <Button
+          type="submit"
+          size="lg"
+          disabled={pinDraft.length !== PIN_LENGTH}
+          // Quiet grey like in the console: dimmed ink cannot be read from the last row.
+          className="text-stage-label disabled:bg-surface-3 disabled:text-ink-medium disabled:opacity-100"
+        >
           {t("common:submit")}
         </Button>
       </form>
@@ -395,11 +413,11 @@ const DisplayPlayPage = () => {
   // on this idle screen forever for pyramid_climb / deep_sea_escape /
   // flower_battle (crit-1): the manager's own screen never showed the bug
   // because broadcast_status backfills it a raw STATUS directly.
-  if (!gameId || ((!visibleStatus || isPlayerLobby) && !showExperience)) {
+  if (waitingForGame) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] text-center">
+      <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] px-[5vw] pb-[var(--landscape-h,0px)] text-center text-scene-fg">
         <Loader className="h-[12vh]" />
-        <p className="text-stage-value font-bold text-field-ink">
+        <p className="text-stage-value font-bold">
           {t("display:waitingForGame", {
             defaultValue: "Waiting for the game to start…",
           })}
@@ -429,25 +447,28 @@ const DisplayPlayPage = () => {
         managerKioskFullBleed
         controls={false}
       >
-        {showExperience && experienceTransition ? (
-          <>
-            <ExperienceDisplay data={experienceTransition} />
-            {isPaused && <ExperiencePauseNotice />}
-          </>
-        ) : (
-          visibleStatus &&
-          VisibleState && (
-            <VisibleState
-              data={visibleStatus.data as never}
-              {...((visibleStatus.name === STATUS.SHOW_ROOM ||
-                visibleStatus.name === STATUS.SHOW_ROUND_RECAP) && {
-                controls: false,
-              })}
-              {...(visibleStatus.name === STATUS.FINISHED && { recapProgress })}
-              {...(visibleStatus.name === STATUS.SHOW_ROUND_RECAP && { progress: roundRecapProgress })}
-            />
-          )
-        )}
+        {/* Nobody operates this screen: after an error the next state shows again. */}
+        <ErrorBoundary resetKey={showExperience ? experienceTransition : visibleStatus}>
+          {showExperience && experienceTransition ? (
+            <>
+              <ExperienceDisplay data={experienceTransition} />
+              {isPaused && <ExperiencePauseNotice />}
+            </>
+          ) : (
+            visibleStatus &&
+            VisibleState && (
+              <VisibleState
+                data={visibleStatus.data as never}
+                {...((visibleStatus.name === STATUS.SHOW_ROOM ||
+                  visibleStatus.name === STATUS.SHOW_ROUND_RECAP) && {
+                  controls: false,
+                })}
+                {...(visibleStatus.name === STATUS.FINISHED && { recapProgress })}
+                {...(visibleStatus.name === STATUS.SHOW_ROUND_RECAP && { progress: roundRecapProgress })}
+              />
+            )
+          )}
+        </ErrorBoundary>
       </GameWrapper>
     </div>
   )

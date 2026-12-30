@@ -60,8 +60,8 @@ describe("GardenPowerupEffectController", () => {
 
   it("POWERUP_EFFECT_TEST_PALETTE matches token roles (ink/sun/cloud hex)", () => {
     expect(POWERUP_EFFECT_TEST_PALETTE.acid_rain).toBe(0x242236)
-    expect(POWERUP_EFFECT_TEST_PALETTE.sunbeam).toBe(0xffd54a)
-    expect(POWERUP_EFFECT_TEST_PALETTE.umbrella_shield).toBe(0xf5f5f5)
+    expect(POWERUP_EFFECT_TEST_PALETTE.sunbeam).toBe(0xf9b20b)
+    expect(POWERUP_EFFECT_TEST_PALETTE.umbrella_shield).toBe(0xfefbf2)
   })
 
   it("constructor mounts a fixed pool (icon + glow + droplets + splashes per kind)", () => {

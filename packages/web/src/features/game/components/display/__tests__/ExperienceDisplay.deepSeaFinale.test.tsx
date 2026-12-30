@@ -274,8 +274,10 @@ it.each([climb, garden])("shows the results immediately when opening ended $mode
 it("rebuilds on a motion change and shows the static finale without waiting for a ticker", async () => {
   const change = vi.fn()
   const media = { matches: false, addEventListener: change, removeEventListener: vi.fn() }
+  const matchMedia = () => media
+  vi.stubGlobal("matchMedia", matchMedia)
   const Screen = () => {
-    Object.assign(window, { matchMedia: () => media })
+    Object.assign(window, { matchMedia })
     const [data, setData] = useState(race("resolution"))
     receive = (next) => act(async () => setData(next))
     return <ExperienceDisplay data={data} />
@@ -290,6 +292,39 @@ it("rebuilds on a motion change and shows the static finale without waiting for 
   await receive(finale("final_results"))
   expect(attached.render).toHaveBeenCalled()
   expect(fireFeedback).toHaveBeenCalledExactlyOnceWith("game-win")
+})
+
+/** The text of the screen without the panels of the scene. */
+const title = (node: DomElement = screen): string | undefined =>
+  node.tagName === "H2" ? (node as DomElement & { textContent: string }).textContent
+    : (node.children ?? []).map((child) => title(child as DomElement)).find(Boolean)
+
+// A screen that reconnects gets the title in the phase that is running.
+it.each(["intro", "question"])("Titel statt leerer Fläche: the quiz title stands until the scene is there, from phase %s", async (phase) => {
+  let load = () => {}
+  attached.loaded = new Promise<void>((resolve) => { load = resolve })
+  try {
+    await open({ ...race(phase), subject: "Schweizer Geografie" })
+    expect(title()).toBe("Schweizer Geografie")
+    // A slow machine is still loading when the next phase opens, which names no quiz.
+    await receive(race("resolution"))
+    expect(title()).toBe("Schweizer Geografie")
+    await act(async () => { load(); await attached.loaded })
+    expect(title()).toBeUndefined()
+  } finally {
+    attached.loaded = Promise.resolve()
+  }
+})
+
+it("shows no empty title when an older server sends none", async () => {
+  attached.loaded = new Promise(() => {})
+  try {
+    await open(race("intro"))
+    expect(shows("deep-sea-display")).toBe(true)
+    expect(title()).toBeUndefined()
+  } finally {
+    attached.loaded = Promise.resolve()
+  }
 })
 
 it("celebrates the winner in the scene, then shows the results", async () => {

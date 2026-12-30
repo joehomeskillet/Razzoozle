@@ -476,10 +476,11 @@ export function createPyramidLayers(
   // Procedural silhouettes stay byte-identical when assets are missing.
   // Skip hydration when backdrop is active to avoid doubling vegetation (pyrpol-1).
   if (!backdropActive) {
-    hydrateJungleFarSpriteLayer(jungleFar, assets?.palmTrees, assets?.treesGrass)
-    hydrateJungleMidSpriteLayer(jungleMid, assets?.palmTrees, assets?.treesGrass, assets?.bushes)
+    hydrateJungleFarSpriteLayer(jungleFar, palette.jungleFar, assets?.palmTrees, assets?.treesGrass)
+    hydrateJungleMidSpriteLayer(jungleMid, palette.jungleMid, assets?.palmTrees, assets?.treesGrass, assets?.bushes)
     hydrateJungleForegroundSpriteLayer(
       jungleForeground,
+      palette.jungleNear,
       assets?.bushes,
       assets?.monsteraLeaves,
       assets?.lianaCurtain,

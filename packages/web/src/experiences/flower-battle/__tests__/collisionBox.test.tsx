@@ -60,10 +60,10 @@ const itIf = (name: string, fn: () => void): void => {
 }
 
 describe("FB-HUD4 Gartenmodus collision geometry", () => {
-  itIf("presenter HUD root + bottom-hud exist (overlay) and never contain team-meters / team-hud", () => {
+  itIf("presenter HUD root + top row exist (overlay) and never contain team-meters / team-hud", () => {
     expect(staticMarkup).toContain('data-testid="flower-battle-presenter-hud"')
     expect(staticMarkup).toContain('data-hud-variant="overlay"')
-    expect(staticMarkup).toContain('data-testid="flower-battle-bottom-hud"')
+    expect(staticMarkup).toContain('data-testid="flower-battle-top-row"')
     // FB-HUD4: global team meters and per-team Pixi HUDs are gone.
     expect(staticMarkup).not.toContain('data-testid="flower-battle-team-meters"')
     expect(staticMarkup).not.toContain('data-testid="flower-battle-team-hud-0"')
@@ -83,42 +83,42 @@ describe("FB-HUD4 Gartenmodus collision geometry", () => {
     expect(presenterMatch![1]).toContain("relative")
     expect(presenterMatch![1]).toContain("h-full")
 
-    // Bottom HUD is also transparent (no shared card background).
-    const bottomMatch =
-      /data-testid="flower-battle-bottom-hud"[^>]*class="([^"]*)"/.exec(
+    // The row is also transparent (no shared card background).
+    const rowMatch =
+      /data-testid="flower-battle-top-row"[^>]*class="([^"]*)"/.exec(
         staticMarkup,
       )
-    expect(bottomMatch).not.toBeNull()
+    expect(rowMatch).not.toBeNull()
     // No surface-cream / border-hairline combo on the wrapper.
-    expect(bottomMatch![1]).not.toMatch(/bg-\[var\(--surface-cream\)\]/)
-    expect(bottomMatch![1]).not.toMatch(/border-\[var\(--border-hairline\)\]/)
+    expect(rowMatch![1]).not.toMatch(/bg-\[var\(--surface-cream\)\]/)
+    expect(rowMatch![1]).not.toMatch(/border-\[var\(--border-hairline\)\]/)
 
-    // The two slots are flex children of the same row — they share the
-    // bottom band, so the only geometry check that makes sense is that the
+    // The two slots are grid children of the same row, so the only
+    // geometry check that makes sense is that the
     // answer counter does not overflow the viewport right edge.
-    const bottomHud = makeNode("flower-battle-bottom-hud", {
+    const topRow = makeNode("flower-battle-top-row", {
       left: 0,
-      top: 810,
+      top: 76,
       width: VIEWPORT_WIDTH,
-      height: 270,
+      height: 96,
     })
     const timerSlot = makeNode("flower-battle-timer-slot", {
       left: 780,
-      top: 828,
+      top: 76,
       width: 360,
       height: 68,
     })
     const answerSlot = makeNode("flower-battle-answer-counter-slot", {
       left: 1540,
-      top: 906,
+      top: 76,
       width: 360,
       height: 68,
     })
-    // Timer + answer counter must stay inside the bottom HUD.
-    expect(timerSlot.rect.left).toBeGreaterThanOrEqual(bottomHud.rect.left)
-    expect(timerSlot.rect.top).toBeGreaterThanOrEqual(bottomHud.rect.top)
-    expect(answerSlot.rect.left).toBeGreaterThanOrEqual(bottomHud.rect.left)
-    expect(answerSlot.rect.top).toBeGreaterThanOrEqual(bottomHud.rect.top)
+    // Timer + answer counter must stay inside the row.
+    expect(timerSlot.rect.left).toBeGreaterThanOrEqual(topRow.rect.left)
+    expect(timerSlot.rect.top).toBeGreaterThanOrEqual(topRow.rect.top)
+    expect(answerSlot.rect.left).toBeGreaterThanOrEqual(topRow.rect.left)
+    expect(answerSlot.rect.top).toBeGreaterThanOrEqual(topRow.rect.top)
     expect(
       answerSlot.rect.left + answerSlot.rect.width,
     ).toBeLessThanOrEqual(VIEWPORT_WIDTH + EPSILON)

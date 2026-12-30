@@ -55,7 +55,7 @@ const SoloShell = ({
   return (
     <section
       className="relative flex h-dvh overflow-hidden"
-      style={{ "--game-fg": "#0E1120" } as React.CSSProperties}
+      style={{ "--game-fg": "var(--scene-fg)" } as React.CSSProperties}
     >
       <div className="z-10 flex w-full flex-1 flex-col justify-between">
         {/* Top bar: question counter */}
@@ -83,7 +83,7 @@ const SoloShell = ({
         </div>
 
         {/* Content */}
-        <div className={clsx("flex min-h-0 flex-1 flex-col overflow-hidden px-4 pt-2 pb-3 phone-sideways:pb-1", reserveToastSpace && "max-sm:pt-11 phone-sideways:pt-2")}>
+        <div className={clsx("mb-[var(--landscape-h,0px)] flex min-h-0 flex-1 flex-col overflow-hidden px-4 pt-2 pb-3 phone-sideways:pb-1", reserveToastSpace && "max-sm:pt-11 phone-sideways:pt-2")}>
           <AnimatePresence mode="wait">
             <motion.div
               key={phaseKey}
@@ -103,13 +103,13 @@ const SoloShell = ({
         </div>
 
         {/* Bottom bar: player name + (optional next action) + points */}
-        <div className="z-50 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-hairline bg-white px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-lg font-bold text-field-ink sm:flex-nowrap phone-sideways:flex-nowrap">
-          {playerName !== undefined && <p className="min-w-0 flex-1 truncate text-game-fg">{playerName}</p>}
+        <div className="z-50 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-hairline bg-surface px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-lg font-bold text-field-ink sm:flex-nowrap phone-sideways:flex-nowrap">
+          {playerName !== undefined && <p className="min-w-0 flex-1 truncate text-field-ink">{playerName}</p>}
           {totalPoints !== undefined && <div
             className={
               variant === "solo"
-                ? "shrink-0 rounded-lg bg-white border border-hairline px-3 py-1 text-lg tabular-nums text-game-fg sm:order-last phone-sideways:order-last"
-                : "shrink-0 rounded-lg bg-white border border-hairline px-3 py-1 text-lg tabular-nums text-game-fg shadow-flat sm:order-last phone-sideways:order-last"
+                ? "shrink-0 rounded-lg bg-surface border border-hairline px-3 py-1 text-lg tabular-nums text-field-ink sm:order-last phone-sideways:order-last"
+                : "shrink-0 rounded-lg bg-surface border border-hairline px-3 py-1 text-lg tabular-nums text-field-ink shadow-flat sm:order-last phone-sideways:order-last"
             }
           >
             {totalPoints}

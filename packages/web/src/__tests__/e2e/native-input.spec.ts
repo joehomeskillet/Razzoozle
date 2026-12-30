@@ -37,9 +37,10 @@ test.beforeAll(async () => {
           import { createRoot } from "react-dom/client"
           import { IconBarDock } from "@razzoozle/web/components/ui/ActionFooter.primitives"
           import NameScreen from "@razzoozle/web/features/game/components/solo/SoloNameScreen"
-          import i18n from "@razzoozle/web/i18n"
+          import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
           await i18n.changeLanguage("de")
+          await loadRouteTranslations("/quizz/fixture/solo")
           const start = {
             key: "play-start",
             iconName: "Play",

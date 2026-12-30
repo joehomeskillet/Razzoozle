@@ -5,6 +5,7 @@ import {
 import { getCustomAppTitle } from "@razzoozle/common/types/theme"
 import Loader from "@razzoozle/web/components/Loader"
 import { Brand } from "@razzoozle/web/components/Background"
+import { setHideConnectionLoading } from "@razzoozle/web/components/Toaster"
 import {
   useEvent,
   useSocket,
@@ -15,7 +16,7 @@ import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { Maximize } from "lucide-react"
 import QRCode from "@razzoozle/web/components/QRCode"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 // Display registration ("pairing") page.
@@ -31,6 +32,9 @@ import { useTranslation } from "react-i18next"
 const CODE_REFRESH_MS = 9 * 60_000
 const CODE_CHECK_MS = 30_000
 
+// A line on the ground: 26 px at 1366x768, and no less than 2.2 % of the height on an upright screen.
+const LINE = "text-[length:max(2.2vh,var(--text-stage-label))]"
+
 const DisplayRegisterPage = () => {
   const navigate = useNavigate()
   const { socket, isConnected } = useSocket()
@@ -39,6 +43,12 @@ const DisplayRegisterPage = () => {
   const { appTitle } = theme
   const [pairingCode, setPairingCode] = useState<string | null>(null)
   const registeredAt = useRef<number | null>(null)
+
+  // Offline the page says so in its middle. The notice would say it again on top of the logo.
+  useLayoutEffect(() => {
+    setHideConnectionLoading(!isConnected)
+    return () => setHideConnectionLoading(false)
+  }, [isConnected])
 
   // Manual fullscreen for the beamer: the auto-request below is blocked without
   // a user gesture in a normal browser, so the operator needs a button to click.
@@ -129,9 +139,10 @@ const DisplayRegisterPage = () => {
   })
 
   const joinUrl = `${window.location.origin}/manager`
+  const showsCode = isConnected && pairingCode !== null
 
   return (
-    <div className="flex h-full w-full flex-col items-center gap-[3vh] px-[5vw] py-[2vh] text-center">
+    <div className="flex h-full w-full flex-col items-center gap-[3vh] px-[5vw] py-[2vh] text-center text-scene-fg">
       <header className="relative min-h-11 w-full shrink-0 px-[max(3.5rem,7vh)]">
         <h1 id="display-pairing-title" className="mx-auto flex w-full max-w-md items-center justify-center text-[6vh] leading-tight font-extrabold tracking-tight max-sm:text-[min(6vh,9vw)] *:overflow-visible *:whitespace-normal *:wrap-anywhere [&>.brand-word]:h-20 [&>.brand-word]:max-h-[12vh] [&>img]:max-h-[12vh]">
           <Brand theme={theme} />
@@ -153,10 +164,27 @@ const DisplayRegisterPage = () => {
         tabIndex={0}
         className="console-scroll flex min-h-0 w-full flex-1 flex-col overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-field-ink"
       >
-        <div className="my-auto flex w-full shrink-0 flex-col items-center gap-[3vh] p-2">
-          {isConnected && pairingCode ? (
-            <>
-              <p className="text-[2.6vh] font-medium text-field-ink">
+        <div className="my-auto flex w-full shrink-0 flex-col items-center p-2">
+          {/* Always in the page and empty beside a code: a region that comes together with its
+              text is not read out. */}
+          <div role="status" className="flex flex-col items-center gap-[3vh]">
+            {!showsCode && (
+              <>
+                {/* The loader is a live region of its own. */}
+                <span aria-hidden="true"><Loader className="h-[12vh]" /></span>
+                <p className="text-stage-value font-bold">
+                  {isConnected
+                    ? t("display:registering", {
+                        defaultValue: "Preparing display…",
+                      })
+                    : t("common:connecting")}
+                </p>
+              </>
+            )}
+          </div>
+          {showsCode && (
+            <div className="flex w-full flex-col items-center gap-[3vh]">
+              <p className={`${LINE} font-medium`}>
                 {t("display:enterCode", {
                   defaultValue: "Enter this code in the Razzoozle admin on your phone",
                 })}
@@ -174,27 +202,16 @@ const DisplayRegisterPage = () => {
                 <div className="w-[24vh] max-w-full rounded-theme border border-hairline bg-surface p-[1.4vh] shadow-flat">
                   <QRCode size={320} value={joinUrl} />
                 </div>
-                <p className="text-stage-label font-semibold wrap-anywhere text-field-ink">
+                <p className={`${LINE} font-semibold wrap-anywhere`}>
                   {joinUrl}
                 </p>
               </div>
-            </>
-          ) : (
-            <div className="flex flex-col items-center gap-[3vh]">
-              <Loader className="h-[12vh]" />
-              <p className="text-stage-value font-bold text-field-ink">
-                {isConnected
-                  ? t("display:registering", {
-                      defaultValue: "Preparing display…",
-                    })
-                  : t("common:connecting")}
-              </p>
             </div>
           )}
         </div>
       </div>
 
-      <p className="flex shrink-0 items-center gap-[1.2vh] text-stage-label font-semibold text-field-ink">
+      <p className={`flex shrink-0 items-center gap-[1.2vh] ${LINE} font-semibold`}>
         <span className="relative flex h-[1.6vh] w-[1.6vh]">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/40" />
           <span className="relative inline-flex h-[1.6vh] w-[1.6vh] rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/40" />

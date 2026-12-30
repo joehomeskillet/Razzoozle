@@ -28,6 +28,7 @@ import {
   type ExperienceFinaleCallbacks,
   type ExperienceRenderQuality,
 } from "../_core/pixi-host"
+import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { useSceneAmbient } from "@razzoozle/web/features/game/hooks/useSceneAmbient"
 import { usePresenterProgress } from "../_core/usePresenterProgress"
 import {
@@ -102,7 +103,8 @@ export function DeepSeaDisplay({
   onSceneReady,
   onFinaleShown,
 }: DeepSeaDisplayProps) {
-  const { t } = useTranslation(["experience_hud", "game"])
+  const { t } = useTranslation(["experience_hud", "game"], { useSuspense: false })
+  const audience = useGameAudience()
   const race = data.payload?.mode === "deepSea" ? data.payload.data : undefined
   const players: DeepSeaPlayerState[] = race?.players ?? []
   const background = race?.background ?? DEFAULT_DEEP_SEA_BACKGROUND
@@ -129,7 +131,7 @@ export function DeepSeaDisplay({
       aria-label={t("display.deepSeaTrenchScene")}
     >
       <ol
-        className="absolute inset-x-8 z-20 space-y-1 overflow-y-auto text-game-fg"
+        className="absolute inset-x-8 z-20 space-y-1 overflow-y-auto text-field-ink"
         data-testid="deep-sea-standings"
         tabIndex={players.length > 0 ? 0 : undefined}
         style={{
@@ -180,6 +182,7 @@ export function DeepSeaDisplay({
         fallback={fallback}
         backgroundToken={DEEP_SEA_CANVAS_BACKGROUND}
         attach={attachTrench}
+        attachOptions={{ moreLabel: (count) => t("game:leaderboard.andMore", { count }) }}
         snapshot={snapshot}
         e2eProbeQueryParam="deepSeaE2EProbe"
         e2eProbePropertyName="__razzoozleDeepSeaE2E"
@@ -200,7 +203,8 @@ export function DeepSeaDisplay({
       <div data-testid="deep-sea-display-hud" className="pointer-events-none absolute inset-0 z-20">
         <DeepSeaPresenterHud
           players={players}
-          phaseIndicator={phaseIndicator}
+          // The host has the question number in its toolbar.
+          phaseIndicator={audience === "display" ? phaseIndicator : undefined}
           countdown={data.phase === "question" ? countdown : undefined}
           answerCounter={answerCounter}
           hideRankPills={true}

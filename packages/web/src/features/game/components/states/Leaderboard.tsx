@@ -1,12 +1,14 @@
 import type { MergedAchievement } from "@razzoozle/common/achievements"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import Avatar from "@razzoozle/web/components/Avatar"
+import { useLandscapeFit } from "@razzoozle/web/components/landscapeFit"
 import { EASE, useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
+import AchievementBadge from "@razzoozle/web/features/game/achievements/AchievementBadge"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
 import AnimatedPoints from "@razzoozle/web/features/game/components/AnimatedPoints"
 import Fire from "@razzoozle/web/features/game/components/icons/Fire"
-import TeamLeaderboard from "@razzoozle/web/features/game/components/TeamLeaderboard"
+import TeamLeaderboard, { TeamStrip } from "@razzoozle/web/features/game/components/TeamLeaderboard"
 import { useWholeRankingRows } from "@razzoozle/web/features/game/hooks/useWholeRankingRows"
 import {
   ACHIEVEMENT_META,
@@ -14,25 +16,24 @@ import {
   getAchievementDisplay,
   loadAchievementMeta,
 } from "@razzoozle/web/features/game/utils/achievements"
-import type { AchievementTier } from "@razzoozle/web/features/game/utils/achievements"
+import { leaderboardRows } from "@razzoozle/web/features/game/utils/leaderboardRows"
 import { competitionRanks } from "@razzoozle/web/features/game/utils/rank"
 import clsx from "clsx"
-import { AnimatePresence, motion, useReducedMotion } from "motion/react"
-import { type CSSProperties, useEffect, useMemo, useState } from "react"
+import type { TFunction } from "i18next"
+import { AnimatePresence, motion } from "motion/react"
+import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
   data: ManagerStatusDataMap["SHOW_LEADERBOARD"]
 }
 
-// Tier banner colours for .tier-banner (index.css) — built from the frozen
-// --tier-* CSS vars so a skeleton can re-color leaderboard banners.
-const TIER_BANNER_VARS: Record<AchievementTier, CSSProperties> = {
-  bronze: { "--banner": "var(--tier-bronze)", "--banner-shade": "18%" } as CSSProperties,
-  silver: { "--banner": "var(--tier-silver)", "--banner-shade": "18%" } as CSSProperties,
-  gold: { "--banner": "var(--tier-gold)", "--banner-shade": "12%" } as CSSProperties,
-  diamant: { "--banner": "var(--tier-diamant)", "--banner-shade": "12%" } as CSSProperties,
-}
+/** The name a manager gave the trophy, else ours. */
+const trophyName = (t: TFunction, id: string, mergedList: MergedAchievement[]) =>
+  getAchievementDisplay(id, mergedList.find((m) => m.id === id), {
+    name: t(`game:achievements.${id}.name`, { defaultValue: id.replace(/_/g, " ") }),
+    desc: "",
+  }).name
 
 // ─── Streak badge ─────────────────────────────────────────────────────────────
 
@@ -43,13 +44,14 @@ const StreakBadge = ({ streak }: { streak: number }) => {
       {streak >= 2 && (
         <motion.div
           key="streak"
+          data-testid="leaderboard-streak"
           initial={{ opacity: 0, scale: reveal.reduced ? 1 : 0.5, x: reveal.reduced ? 0 : -10 }}
           animate={{ opacity: 1, scale: 1, x: 0 }}
           exit={{ opacity: 0, scale: reveal.reduced ? 1 : 0.5, x: reveal.reduced ? 0 : -10 }}
           transition={reveal.spring}
-          className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--streak-color)] p-1 sm:ml-2"
+          className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--streak-color)] p-1 sm:ml-2 lg:p-[0.1em]"
         >
-          <Fire className="size-5 sm:size-7" />
+          <Fire className="size-5 sm:size-7 lg:size-[0.9em]" />
         </motion.div>
       )}
     </AnimatePresence>
@@ -74,7 +76,7 @@ const RankDeltaChip = ({ move, delta }: { move: RankMove; delta: number }) => {
     <span
       role="status"
       aria-label={label}
-      className={`flex shrink-0 items-center gap-1 rounded-full px-1 py-1 text-sm font-bold leading-none tabular-nums sm:px-2 sm:text-xl lg:text-2xl xl:text-3xl ${up ? "bg-rank-up-soft" : "bg-rank-down-soft"}`}
+      className={`flex shrink-0 items-center gap-1 rounded-full px-1 py-1 text-sm font-bold leading-none tabular-nums sm:px-2 sm:text-xl lg:py-0 lg:text-[1em] ${up ? "bg-rank-up-soft" : "bg-rank-down-soft"}`}
     >
       <span aria-hidden="true">{up ? "▲" : "▼"}</span>
       {delta}
@@ -108,13 +110,7 @@ const AchievementChips = ({
           const meta = ACHIEVEMENT_META[id]
           if (!meta) return null
 
-          const merged = mergedList.find((m) => m.id === id)
-          const { name } = getAchievementDisplay(id, merged, {
-            name: t(`game:achievements.${id}.name`, {
-              defaultValue: id.replace(/_/g, " "),
-            }),
-            desc: "",
-          })
+          const name = trophyName(t, id, mergedList)
 
           return (
             <motion.span
@@ -140,96 +136,68 @@ const AchievementChips = ({
   )
 }
 
-// ─── Celebratory banner (highest-tier unlock for this round) ─────────────────
+// ─── Trophies of this round, one after the other ─────────────────────────────
 
-interface BannerProps {
-  tier: AchievementTier
-  playerName: string
-  achievementId: string
-  achievementName: string
-  icon: string
-  show: boolean
+interface Unlock {
+  id: string
+  player: string
 }
 
-const BANNER_GLOW: Record<AchievementTier, string> = {
-  bronze: "var(--tier-bronze-glow)",
-  silver: "var(--tier-silver-glow)",
-  gold: "var(--tier-gold-glow)",
-  diamant: "var(--tier-diamant-glow)",
-}
+const TROPHY_MS = 3000
+const MOST_TROPHIES = 3
 
-// Tier-conditional text color for banner - white only on bronze, ink on others
-const BANNER_TEXT_COLOR: Record<AchievementTier, string> = {
-  bronze: "text-white",
-  silver: "text-answer-text",
-  gold: "text-answer-text",
-  diamant: "text-answer-text",
-}
-
-const CelebratoryBanner = ({
-  tier,
-  playerName,
-  achievementId,
-  achievementName,
-  icon,
-  show,
-}: BannerProps) => {
-  const reduced = useReducedMotion() ?? false
+const TrophyLine = ({ unlocks: current, mergedList }: { unlocks: Unlock[]; mergedList: MergedAchievement[] }) => {
+  const reveal = useReveal()
   const { t } = useTranslation()
+  // A new round takes the line away only after its first paint. Until then it stays as it is.
+  const [unlocks] = useState(current)
+  const [turn, setTurn] = useState(0)
+  // After the last one named comes how many are left. The last line stays.
+  const named = unlocks.slice(0, MOST_TROPHIES)
+  const more = unlocks.length - named.length
+  const last = more > 0 ? named.length : named.length - 1
+
+  useEffect(() => {
+    if (turn >= last) return
+    const timer = setTimeout(() => setTurn(turn + 1), TROPHY_MS)
+    return () => clearTimeout(timer)
+  }, [turn, last])
+
+  const unlock = named[turn]
 
   return (
-    <AnimatePresence>
-      {show && (
-        <motion.div
-          key="banner"
-          role="status"
-          aria-live="polite"
-          aria-label={`${playerName} ${t("game:achievementBanner.wins")} ${t(`game:tier.${tier}`)}: ${achievementName}`}
-          initial={{ opacity: 0, y: reduced ? 0 : -24, scale: reduced ? 1 : 0.92 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: reduced ? 0 : -16 }}
-          transition={
-            reduced
-              ? { duration: 0.3 }
-              : { type: "spring", stiffness: 300, damping: 20 }
-          }
-          style={{
-            ...TIER_BANNER_VARS[tier],
-            boxShadow: BANNER_GLOW[tier],
-          }}
-          className={[
-            "tier-banner flex max-h-full items-center gap-3 overflow-hidden rounded-theme px-5 py-2 lg:py-1",
-            BANNER_TEXT_COLOR[tier],
-            "font-bold",
-          ]
-            .filter(Boolean)
-            .join(" ")}
-        >
-          {/* Medallion icon */}
-          <AchievementMedal id={achievementId} tier={tier} size="md" />
-
-          {/* Text */}
-          <span className="flex flex-col leading-tight">
-            <span className="text-sm font-semibold opacity-80 lg:text-stage-label">
-              {t(`game:tier.${tier}`)}
-            </span>
-            <span className="text-base lg:text-stage-label">
-              <span className="font-extrabold">{playerName}</span>
-              {" "}{t("game:achievementBanner.wins")}{" "}
-              {icon}{" "}
-              {achievementName}
-            </span>
-          </span>
-        </motion.div>
+    <motion.div
+      key={turn}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={reveal.tween()}
+      className="flex max-w-full items-center gap-3 font-bold text-game-fg"
+    >
+      {unlock && (
+        <span aria-hidden="true" className="flex shrink-0">
+          <AchievementBadge id={unlock.id} animated={false} />
+        </span>
       )}
-    </AnimatePresence>
+      <span className="flex min-w-0 flex-col text-lg leading-tight lg:flex-row lg:gap-[0.25em] lg:text-stage-value lg:leading-tight">
+        {unlock ? (
+          <>
+            <span className="truncate">{unlock.player}</span>{" "}
+            <span className="max-lg:line-clamp-2 lg:max-w-[60vw] lg:shrink-0 lg:truncate">
+              {t("game:achievementBanner.wins", { trophy: trophyName(t, unlock.id, mergedList) })}
+            </span>
+          </>
+        ) : (
+          <span>{t("game:achievementBanner.more", { count: more })}</span>
+        )}
+      </span>
+    </motion.div>
   )
 }
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
 const Leaderboard = ({
-  data: { oldLeaderboard, leaderboard, teamStandings },
+  data: { oldLeaderboard, leaderboard, teamStandings, view },
 }: Props) => {
   const reveal = useReveal()
   const [displayedLeaderboard, setDisplayedLeaderboard] =
@@ -241,9 +209,20 @@ const Leaderboard = ({
   const { t } = useTranslation()
   const isDisplay = useGameAudience() === "display"
   const teamCount = teamStandings?.length ?? 0
-  // Below a team board the host scrolls from the start.
-  const { viewport, list, hint, onScroll, visibleRows, remaining, teamsBesideRows } =
-    useWholeRankingRows(displayedLeaderboard, isDisplay || teamCount === 0, teamCount)
+  const { rows, hidden } = useMemo(() => leaderboardRows(displayedLeaderboard, view), [displayedLeaderboard, view])
+  const { viewport, list, hint, onScroll, visibleRows, overflows, remaining, teamsBesideRows } =
+    useWholeRankingRows(rows, true, teamCount)
+  // The hint of the best five has its own row from the start, so that shared places
+  // which leave nobody out do not move the ranking.
+  const ownHintRow = view === "top5" && Math.max(oldLeaderboard.length, leaderboard.length) > 5
+  const hintRow = ownHintRow || overflows
+  const missing = hidden + remaining
+  // As many as a beamer 768px high needs.
+  const columns = rows.length > 24 ? 3 : rows.length > 10 ? 2 : 1
+  const lines = Math.ceil(rows.length / columns)
+  // Beside two or three columns the teams would leave the names no room.
+  const teamStrip = columns > 1 && teamStandings && teamCount > 0
+  useLandscapeFit(rows.length > (teamStrip ? 20 : 24) ? "none" : "full")
 
   // Load server name overrides once on mount.
   useEffect(() => {
@@ -322,81 +301,34 @@ const Leaderboard = ({
     return m
   }, [leaderboard])
 
-  // Derive the highest-tier unlock across all CURRENT leaderboard rows.
-  const bannerInfo = useMemo(() => {
-    type BestEntry = {
-      tier: AchievementTier
-      playerId: string
-      achievementId: string
-    } | null
-
-    let best: BestEntry = null
-
-    for (const player of leaderboard) {
-      const ids = player.achievements
-      if (!ids?.length) continue
-
-      for (const id of ids) {
-        const meta = ACHIEVEMENT_META[id]
-        if (!meta) continue
-
-        if (
-          !best ||
-          TIER_INDEX[meta.tier] > TIER_INDEX[best.tier]
-        ) {
-          best = { tier: meta.tier, playerId: player.id, achievementId: id }
-        }
-      }
-    }
-
-    if (!best) return null
-
-    const player = leaderboard.find((p) => p.id === best!.playerId)
-    if (!player) return null
-
-    const id = best.achievementId
-    const meta = ACHIEVEMENT_META[id]!
-    const merged = mergedList.find((m) => m.id === id)
-    const { name } = getAchievementDisplay(id, merged, {
-      name: t(`game:achievements.${id}.name`, {
-        defaultValue: id.replace(/_/g, " "),
-      }),
-      desc: "",
-    })
-
-    return {
-      tier: best.tier,
-      playerName: player.username,
-      achievementName: name,
-      achievementId: id,
-      icon: meta.icon,
-    }
-  }, [leaderboard, mergedList, t])
+  // The highest tier first, then by place. Without a trophy the server sends a display null.
+  const unlocks = useMemo(() => leaderboard
+    .flatMap(({ username, achievements }) => (achievements ?? []).map((id) => ({ id, player: username })))
+    .filter(({ id }) => ACHIEVEMENT_META[id])
+    .sort((a, b) => TIER_INDEX[ACHIEVEMENT_META[b.id].tier] - TIER_INDEX[ACHIEVEMENT_META[a.id].tier]), [leaderboard])
 
   return (
-    <section className="relative mx-auto flex min-h-0 w-full max-w-7xl lg:max-w-[85vw] flex-1 flex-col items-center justify-start px-2">
+    <section className={clsx(
+      "relative mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col items-center justify-start px-2",
+      columns === 3 ? "lg:max-w-[97vw]" : columns === 2 || teamCount > 0 ? "lg:max-w-[94vw]" : "lg:max-w-[85vw]",
+    )}>
       <h2 className={clsx(
-        "shrink-0 text-3xl font-bold text-game-fg md:text-5xl lg:text-stage-title lg:leading-none",
-        isDisplay ? "mt-3 mb-3" : "mb-6",
+        "mt-1 shrink-0 text-3xl font-bold text-game-fg md:text-5xl lg:text-stage-title lg:leading-none",
+        isDisplay ? "mb-3" : "mb-6",
+        lines > 5 ? "lg:mb-2" : "lg:mb-4",
       )}>
         {t("game:leaderboard.title")}
       </h2>
 
-      {/* Celebratory banner — highest-tier unlock across this round. Its place
-          is reserved from the start, so it does not push the ranking down. */}
-      {bannerInfo && (
+      {/* The place of the trophies is kept from the start and has one height, so they
+          do not push the ranking down. */}
+      {unlocks.length > 0 && (
         <div
+          role="status"
           data-testid="leaderboard-banner-slot"
-          className="mb-4 flex h-20 w-full shrink-0 items-center justify-center"
+          className="mb-4 flex h-20 w-full shrink-0 items-center justify-center lg:mb-2 lg:h-[max(3rem,6.25vh)]"
         >
-          <CelebratoryBanner
-            tier={bannerInfo.tier}
-            playerName={bannerInfo.playerName}
-            achievementId={bannerInfo.achievementId}
-            achievementName={bannerInfo.achievementName}
-            icon={bannerInfo.icon}
-            show={chipsVisible}
-          />
+          {chipsVisible && <TrophyLine unlocks={unlocks} mergedList={mergedList} />}
         </div>
       )}
 
@@ -407,22 +339,39 @@ const Leaderboard = ({
         className={clsx(
           "min-h-0 w-full flex-1 touch-pan-y touch-pinch-zoom overscroll-contain",
           isDisplay ? "overflow-hidden" : "nav-scroll overflow-x-hidden overflow-y-auto",
+          // The hint follows the last row. From lg on the rows fill the frame.
+          ownHintRow && "max-lg:flex-initial",
         )}
       >
-        <div className={clsx("flex gap-2", !teamsBesideRows
+        <div className={clsx("flex gap-2 max-lg:pb-1 lg:h-full lg:gap-x-4", !teamsBesideRows
           ? "flex-col items-center"
-          : isDisplay ? "flex-row items-start" : "flex-col items-center lg:flex-row lg:items-start")}>
+          : isDisplay ? "flex-row" : "flex-col items-center lg:flex-row lg:items-stretch")}>
           {teamStandings && teamStandings.length > 0 && (
-            <div className={clsx("flow-root max-w-4xl",
+            <div className={clsx("flow-root max-w-4xl lg:*:mb-2",
               teamsBesideRows && isDisplay ? "w-72 shrink-0" : "w-full",
-              teamsBesideRows && "lg:w-96 lg:shrink-0")}>
+              // Not stretched: its height tells whether the rows fit below.
+              teamsBesideRows && "self-start lg:w-[28vw] lg:shrink-0",
+              teamStrip && "lg:hidden")}>
               <TeamLeaderboard standings={teamStandings} />
             </div>
           )}
 
-          <div ref={list} className="relative flex w-full min-w-0 flex-1 flex-col gap-2">
+          {/* The rows share the free height, up to three times their type. Places run down the
+              columns, but along the lines when some have to wait for the scroll. */}
+          <div
+            ref={list}
+            style={columns > 1 && !overflows ? { gridTemplateRows: `repeat(${lines}, var(--row))` } : undefined}
+            className={clsx(
+              "relative grid w-full min-w-0 flex-1 auto-rows-(--row) grid-cols-1 content-start gap-2 text-base [--row:min-content] sm:text-3xl lg:min-h-0 lg:gap-x-4 lg:[--row:minmax(min-content,3em)]",
+              columns > 1 && !overflows && "lg:grid-flow-col",
+              columns === 2 && "lg:grid-cols-2",
+              columns === 3 && "lg:grid-cols-3",
+              lines > 12 ? "lg:gap-y-0.5" : lines > 5 ? "lg:gap-y-1" : "lg:gap-y-3",
+              lines <= 5 ? "lg:text-[min(5vh,2.9vw)]" : lines <= 8 ? "lg:text-stage-value" : "lg:text-stage-label",
+            )}
+          >
             <AnimatePresence mode="popLayout">
-              {displayedLeaderboard.map(
+              {rows.map(
                 ({ id, username, points, streak, avatar }, index) => {
                   const achievements = unlocked.get(id)
                   const rank = rankMoves.get(id)
@@ -446,29 +395,36 @@ const Leaderboard = ({
                         transition: reveal.tween(0.2),
                       }}
                       transition={{
-                        layout: reveal.spring,
+                        // A spring would carry a row that changes the column past the edge.
+                        layout: columns > 1 ? reveal.tween(0.5) : reveal.spring,
                         default: reveal.reduced
                           ? reveal.spring
-                          : { ...reveal.spring, delay: index * 0.04 },
+                          // The last places are there before the ranks change.
+                          : { ...reveal.spring, delay: Math.min(index, 7) * 0.04 },
                       }}
                       className={clsx(
-                        "leaderboard-row relative flex w-full flex-col gap-1 px-3 py-2 text-base sm:px-4 sm:text-3xl lg:text-[clamp(1.5rem,4vh,4rem)]",
+                        "leaderboard-row relative flex w-full min-w-0 flex-col justify-center gap-1 px-3 py-2 sm:px-4 lg:py-0",
+                        columns === 3 && "lg:px-2",
                         index >= visibleRows && (isDisplay ? "invisible" : "lg:invisible"),
                       )}
                     >
                       {/* Main row: rank + avatar + name + streak + points */}
                       <div className="flex w-full items-center justify-between gap-2 sm:gap-3">
                         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1 sm:flex-nowrap sm:gap-x-2">
-                          <span className="flex min-w-0 max-w-full items-center gap-1 sm:gap-2">
-                            <span className="shrink-0 tabular-nums">
+                          <span className={clsx("flex min-w-0 max-w-full items-center gap-1 sm:gap-2", columns === 3 && "lg:gap-1.5")}>
+                            <span className={clsx("shrink-0 tabular-nums", rows.length > 9 && "lg:min-w-[1.25em]")}>
                               <span className="sr-only">
                                 {t("game:leaderboard.place", { rank: displayedRanks[index] })}
                               </span>
                               <span aria-hidden="true">{displayedRanks[index]}</span>
                             </span>
-                            <Avatar src={avatar} name={username} size={36} />
+                            {/* On the big screen it grows with the type of the row. */}
+                            <Avatar src={avatar} name={username} size={36} className="lg:size-[3em]! lg:text-[0.4em]!" />
                             <span className="min-w-0 max-sm:line-clamp-2 max-sm:wrap-anywhere sm:truncate" title={username}>{username}</span>
-                            <StreakBadge streak={streak} />
+                            {/* Three columns only have room for the name, the move and the points. */}
+                            <span className={clsx("contents", columns === 3 && "lg:hidden")}>
+                              <StreakBadge streak={streak} />
+                            </span>
                             {emphasize && (
                               <RankDeltaChip move={rank.move} delta={rank.delta} />
                             )}
@@ -476,7 +432,7 @@ const Leaderboard = ({
                           {achievements && (
                             <span
                               data-testid="leaderboard-row-achievements"
-                              className="flex shrink-0 items-center gap-1 max-sm:min-h-7 max-sm:basis-full max-sm:pl-1"
+                              className={clsx("flex shrink-0 items-center gap-1 max-sm:min-h-7 max-sm:basis-full max-sm:pl-1", columns === 3 && "lg:hidden")}
                             >
                               <AchievementChips
                                 achievementIds={achievements.slice(0, 3)}
@@ -520,16 +476,23 @@ const Leaderboard = ({
           </div>
         </div>
       </div>
-      {isDisplay && (
-        <p ref={hint} data-testid="ranking-more" className="relative -mt-12 h-12 shrink-0 pt-1 text-center text-xl leading-none font-medium whitespace-nowrap text-field-ink lg:text-[clamp(1.25rem,2.5vh,2.5rem)]">
-          {remaining > 0 && t("game:leaderboard.andMore", { count: remaining })}
-        </p>
-      )}
-      {!isDisplay && remaining > 0 && (
-        <p data-testid="ranking-more" className="pointer-events-none absolute inset-x-0 bottom-1 mx-auto hidden w-fit rounded-full border border-hairline bg-surface px-4 py-1 font-semibold text-field-ink lg:block lg:text-[clamp(1.125rem,2.2vh,1.75rem)]">
-          {t("game:leaderboard.andMore", { count: remaining })}
-        </p>
-      )}
+      <p
+        ref={ownHintRow ? undefined : hint}
+        data-testid="ranking-more"
+        className={clsx(
+          "h-12 shrink-0 pt-2 text-center text-xl leading-none font-medium whitespace-nowrap text-game-fg lg:text-stage-label",
+          // Takes no room as long as nobody is missing, and keeps it when the host scrolls.
+          !hintRow && "-mt-12",
+          // Under the people, not under the teams beside them.
+          teamsBesideRows && !teamStrip && "lg:pl-[28vw]",
+          // A small window of the host shows every row and scrolls.
+          !ownHintRow && !isDisplay && "max-lg:hidden",
+          missing === 0 && "invisible",
+        )}
+      >
+        {missing > 0 && t("game:leaderboard.andMore", { count: missing })}
+      </p>
+      {teamStrip && <TeamStrip standings={teamStandings} />}
     </section>
   )
 }

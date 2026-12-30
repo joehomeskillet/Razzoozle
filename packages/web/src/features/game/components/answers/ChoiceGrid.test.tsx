@@ -149,7 +149,7 @@ describe("ChoiceGrid — multiplayer shape icons during question (REQ-10/11)", (
     expect(html).toContain("bg-answer-2 text-answer-text")
     expect(html).toContain("bg-answer-3 text-answer-text")
     expect(html).toContain("bg-answer-4 text-answer-text")
-    expect(html).toContain("border-hairline")
+    expect(html).toContain("border-ink")
   })
 
   it("keeps ShapeIcon and color bound to canonical answer key with displayOrder", () => {

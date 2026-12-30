@@ -4,15 +4,11 @@
     "quizMismatch": "此作业链接指向了错误的测验。"
   },
   "auth": {
-    "invalidInviteCode": "邀请码无效",
-    "usernameTooLong": "用户名不能超过 20 个字符",
-    "usernameTooShort": "用户名不能少于 2 个字符",
     "nameTooLong": "名字不能超过 100 个字符",
     "nameInvalidCharacter": "名字包含无效字符",
     "roleConflict": "此账号已以其他角色连接。"
   },
   "avatar": {
-    "tooLarge": "你的头像太大了。",
     "invalid": "不支持此头像。"
   },
   "display": {
@@ -21,9 +17,6 @@
     "notManager": "只有游戏主持人才能配对显示屏"
   },
   "game": {
-    "expired": "游戏已过期",
-    "gameEnded": "游戏已结束",
-    "gameFull": "该游戏已满",
     "invalidAnswer": "答案无效",
     "answerTextTooLong": "你的答案太长了，请缩短一点。",
     "answerTooLate": "这道题已经结束，你的答案未被确认。",
@@ -32,19 +25,10 @@
     "managerAlreadyConnected": "主持人已连接",
     "managerDisconnected": "主持人已断开连接",
     "noPlayersConnected": "没有玩家连接",
-    "notFound": "未找到游戏",
-    "playerAlreadyConnected": "这台设备已加入游戏。请输入之前用过的名字。",
-    "serverBusy": "服务器繁忙，请稍后再试",
     "commandOutdated": "未执行：游戏已经进入其他环节。",
     "createLimit": "你在短时间内创建了很多游戏。{{minutes}} 分钟后可以创建下一个。",
-    "locked": "房间已被锁定 — 新玩家无法加入",
     "playerNotFound": "游戏或玩家未找到 — 请重新加入",
-    "invalidCredentials": "姓名或 PIN 与班级不匹配。",
-    "classPinLocked": "尝试次数过多。请再等 {{minutes}} 分钟，或询问老师。",
-    "classPinLocked_one": "尝试次数过多。请再等 {{minutes}} 分钟，或询问老师。",
-    "alreadyJoined": "这个名字已经加入了。",
     "classInactive": "该班级已停用。",
-    "duplicateName": "该名字已被使用。",
     "statusError": "加载测验失败。",
     "networkError": "加载测验时网络错误。",
     "submitRejectedTitle": "提交未被接受",
@@ -59,7 +43,6 @@
     "submitDiscard": "丢弃提交",
     "submitDiscardConfirmTitle": "丢弃这次提交？",
     "submitDiscardConfirmMessage": "保存在此设备上的提交会丢失。",
-    "invalidPayload": "游戏数据无效。",
     "noScoredQuestions": "此测验没有计分题目。"
   },
   "manager": {
@@ -340,12 +323,7 @@
     "invalidUserKey": "请输入长度为 1 到 400 个字符的 API 密钥。"
   },
   "back": "返回首页",
-  "detail": {
-    "toggle": "技术细节"
-  },
   "connection": {
-    "lost": "连接已断开 —— 正在尝试重新连接",
-    "restored": "连接已恢复",
     "timeout": "服务器没有响应。请检查当前状态。",
     "interrupted": "连接已中断。重新连接后请检查当前状态。",
     "offline": "没有连接。请在重新连接后再试。"

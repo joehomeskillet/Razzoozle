@@ -22,8 +22,8 @@ use super::powerups::{
 // Timeouts (ms) — evaluated by lifecycle tick, not local timers
 // ---------------------------------------------------------------------------
 
-/// Power-up option vote window.
-pub const POWERUP_VOTE_TIMEOUT_MS: i64 = 8_000;
+/// Power-up option vote window, measured from the result.
+pub const POWERUP_VOTE_TIMEOUT_MS: i64 = 11_000;
 /// Target-team vote window after `acid_rain` wins the option vote.
 /// Increased from 5s to 12s to accommodate real player interaction (Issue 1388):
 /// reveal animation + dialog mount + 2 clicks typically takes 4-6 seconds;

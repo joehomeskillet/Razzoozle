@@ -1,55 +1,125 @@
 {
   "$schema": "https://tokens.studio/schema/draft.json",
   "$metadata": {
-    "tokenSetOrder": ["brand", "fields", "surfaces", "radius", "text", "console", "answer-tiles", "teams", "tiers", "state", "misc", "labels", "typography", "spacing", "scrim"],
+    "tokenSetOrder": ["brand", "fields", "scene", "sceneNight", "sceneRanking", "scenePodium", "sceneConsole", "surfaces", "radius", "text", "console", "answer-tiles", "teams", "tiers", "state", "misc", "labels", "typography", "spacing", "scrim"],
     "convertedDate": "2026-07-22",
     "reconciliation": "DTCG design.tokens.json is now the single source of truth. Older .design-tokens.json (2026-07-17) should be regenerated from this file; do not edit .design-tokens.json directly.",
     "sourceFiles": ["design.md", "packages/web/src/index.css", "packages/web/src/features/manager/components/console/tokens.css"]
   },
   "brand": {
     "primary": {
-      "$value": "#7c3aed",
+      "$value": "#0C3149",
       "$type": "color",
-      "$description": "Violet brand color. Primary CTA, pinned in console. White text OK."
+      "$description": "Night blue brand color. Primary CTA, pinned in console. White text OK."
     },
     "secondary": {
-      "$value": "#2e1065",
+      "$value": "#00696C",
       "$type": "color",
-      "$description": "Dark ink, headings. Pinned in console."
+      "$description": "Teal. Pinned in console."
     },
     "accent": {
-      "$value": "#ff9900",
+      "$value": "#FFD264",
       "$type": "color",
-      "$description": "Amber accent default. RUNTIME-themeable. Canonical default is amber; set in packages/common/types/theme.ts + validators/theme.ts"
+      "$description": "Yellow accent default. RUNTIME-themeable. Canonical default is set in packages/common/types/theme.ts + validators/theme.ts"
     }
   },
   "fields": {
     "cream": {
-      "$value": "#F4F1EA",
+      "$value": "#E3EDF1",
       "$type": "color",
-      "$description": "Front-of-house background. STATIC (:root-only). Cream field for landing, lobby, player phone, trophies, join/auth."
+      "$description": "Hover and drop surface. STATIC (:root-only). The ground behind the content is --scene-bg."
     },
     "ink": {
-      "$value": "#0E1120",
+      "$value": "#0F2639",
       "$type": "color",
-      "$description": "Stage background (shared result /r/:id). STATIC (:root-only). Manager/display/podium/recap now cream-converted via GameWrapper force."
+      "$description": "Ink on surfaces. STATIC (:root-only). Text on the ground is --scene-fg."
+    }
+  },
+  "scene": {
+    "bg": {
+      "$value": "#CFE7F0",
+      "$type": "color",
+      "$description": "Ground behind the content: no scene, question and work. data-scene on <html> picks the others."
+    },
+    "fg": {
+      "$value": "#0F2639",
+      "$type": "color",
+      "$description": "Text on every light ground."
+    },
+    "fg-muted": {
+      "$value": "#314A5A",
+      "$type": "color",
+      "$description": "Quiet text on every light ground."
+    }
+  },
+  "sceneNight": {
+    "bg": {
+      "$value": "#18445F",
+      "$type": "color",
+      "$description": "Ground in start and lobby."
+    },
+    "fg": {
+      "$value": "#FFFFFF",
+      "$type": "color",
+      "$description": "Text in start and lobby."
+    },
+    "fg-muted": {
+      "$value": "#CBE0E9",
+      "$type": "color",
+      "$description": "Quiet text in start and lobby."
+    }
+  },
+  "sceneRanking": {
+    "bg": {
+      "$value": "#D8E8EB",
+      "$type": "color",
+      "$description": "Ground in reveal and ranking."
+    }
+  },
+  "scenePodium": {
+    "bg": {
+      "$value": "#BBD6E4",
+      "$type": "color",
+      "$description": "Ground in podium, the darkest light one."
+    }
+  },
+  "sceneConsole": {
+    "bg": {
+      "$value": "#F5F8F8",
+      "$type": "color",
+      "$description": "Ground of the console (data-surface)."
     }
   },
   "surfaces": {
     "surface": {
       "$value": "#FFFFFF",
       "$type": "color",
-      "$description": "Card/surface fills on cream. STATIC (:root-only)."
+      "$description": "Card/surface fills on the scene ground. STATIC (:root-only)."
     },
     "border-hairline": {
-      "$value": "#E2DDD2",
+      "$value": "#BDCCD1",
       "$type": "color",
       "$description": "1px answer-tile ring separator (WCAG 1.4.11 distinction). STATIC (:root-only)."
     },
     "shadow-flat": {
-      "$value": "0 1px 2px rgba(20,18,43,.06), 0 8px 24px rgba(20,18,43,.07)",
+      "$value": "none",
       "$type": "shadow",
-      "$description": "Single shadow rung (no elevation ladder). STATIC (:root-only). Recipe, not a ladder."
+      "$description": "Surfaces carry no shadow. STATIC (:root-only)."
+    },
+    "overlay": {
+      "$value": "rgb(15 38 57 / 0.6)",
+      "$type": "color",
+      "$description": "Layer over a scene that waits, e.g. without a connection. STATIC."
+    },
+    "board-right": {
+      "$value": "#007353",
+      "$type": "color",
+      "$description": "Band of the right answer. STATIC, a themed state color does not change it."
+    },
+    "board-right-fg": {
+      "$value": "#FFFFFF",
+      "$type": "color",
+      "$description": "Text on the band of the right answer. STATIC."
     }
   },
   "radius": {
@@ -66,9 +136,9 @@
   },
   "text": {
     "game-fg": {
-      "$value": "#0E1120",
+      "$value": "var(--scene-fg)",
       "$type": "color",
-      "$description": "In-game foreground text. STATIC (no theme field). Shell sets #0E1120 (ink) for cream-converted surfaces. Bare :root default is WHITE (#ffffff). NEW cream shells MUST set --game-fg: #0E1120 themselves."
+      "$description": "In-game foreground text on the scene ground. STATIC (no theme field). Text on a surface is --color-field-ink."
     },
     "answer-text": {
       "$value": "#0B0B12",
@@ -76,61 +146,61 @@
       "$description": "Uniform ink label on answer tiles (all 4 colors). RUNTIME-themeable. Runtime default is ink #0B0B12; previously drifted to white."
     },
     "accent-contrast-text": {
-      "$value": "#0E1120",
+      "$value": "#0F2639",
       "$type": "color",
       "$description": "Ink text on accent fills. STATIC (:root-only). Never white-on-accent on cream surfaces."
     }
   },
   "console": {
     "ink": {
-      "$value": "#111827",
+      "$value": "#0F2639",
       "$type": "color",
       "$description": "Console primary text color. STATIC."
     },
     "ink-muted": {
-      "$value": "#374151",
+      "$value": "#314A5A",
       "$type": "color",
       "$description": "Console muted text color. STATIC."
     },
     "ink-medium": {
-      "$value": "#4b5563",
+      "$value": "#3D5565",
       "$type": "color",
       "$description": "Console medium text color. STATIC."
     },
     "ink-subtle": {
-      "$value": "#6b7280",
+      "$value": "#485E6E",
       "$type": "color",
       "$description": "Console subtle text color. STATIC."
     },
     "ink-faint": {
-      "$value": "#9ca3af",
+      "$value": "#485E6E",
       "$type": "color",
       "$description": "Console faint text color. STATIC."
     },
     "surface-2": {
-      "$value": "#f9fafb",
+      "$value": "#F5F8F8",
       "$type": "color",
       "$description": "Console surface level 2. STATIC."
     },
     "surface-3": {
-      "$value": "#f3f4f6",
+      "$value": "#E3EDF1",
       "$type": "color",
       "$description": "Console surface level 3. STATIC."
     },
     "surface-4": {
-      "$value": "#e5e7eb",
+      "$value": "#D0DBDF",
       "$type": "color",
       "$description": "Console surface level 4. STATIC."
     },
     "surface-5": {
-      "$value": "#d1d5db",
+      "$value": "#BDCCD1",
       "$type": "color",
       "$description": "Console surface level 5. STATIC. Used for toggle/hover steps."
     },
     "line": {
-      "$value": "#e5e7eb",
+      "$value": "#D0DBDF",
       "$type": "color",
-      "$description": "Hairline borders, dividers (ListRow separator, form boundaries). STATIC (:root-only). Contrast on surface-3 = 1.09:1 (fails WCAG for meaning-bearing; acceptable as decorative divider)."
+      "$description": "Hairline borders, dividers (ListRow separator, form boundaries). STATIC (:root-only). Contrast on surface-3 = 1.19:1 (fails WCAG for meaning-bearing; acceptable as decorative divider)."
     },
     "ring-selected": {
       "$value": "rgb(255 255 255 / 0.8)",
@@ -168,9 +238,9 @@
       "$description": "Pending status text color. Contrast 6.4:1 (AA). STATIC."
     },
     "accent-tint": {
-      "$value": "color-mix(in srgb, var(--color-primary), white 88%)",
+      "$value": "#D9EFEE",
       "$type": "color",
-      "$description": "Derived from themed primary. Re-derived inside .console-shell from pinned primary, ensuring console stays amber even when game recolors."
+      "$description": "Selected rows and tabs. STATIC, the same in the console and the game."
     },
     "accent-contrast": {
       "$value": "color-mix(in srgb, color-mix(in srgb, var(--color-primary), black 34%), #1f2937 12%)",
@@ -190,7 +260,7 @@
       "$description": "Tile fill (blue). Recolors on reveal."
     },
     "answer-3": {
-      "$value": "#3DBFA0",
+      "$value": "#22B189",
       "$type": "color",
       "$description": "Tile fill (teal). Recolors on reveal."
     },
@@ -202,9 +272,14 @@
   },
   "teams": {
     "red-base": {
-      "$value": "#ef4444",
+      "$value": "#A32E2E",
       "$type": "color",
       "$description": "Red team base color."
+    },
+    "red-contrast": {
+      "$value": "#FFFFFF",
+      "$type": "color",
+      "$description": "Text on the red team color. applyTheme picks black or white for a themed color."
     },
     "red-ring": {
       "$value": "color-mix(in srgb, var(--team-red), black 32%)",
@@ -217,9 +292,14 @@
       "$description": "Red team derived text color (black 55%)."
     },
     "blue-base": {
-      "$value": "#3b82f6",
+      "$value": "#2858A7",
       "$type": "color",
       "$description": "Blue team base color."
+    },
+    "blue-contrast": {
+      "$value": "#FFFFFF",
+      "$type": "color",
+      "$description": "Text on the blue team color. applyTheme picks black or white for a themed color."
     },
     "blue-ring": {
       "$value": "color-mix(in srgb, var(--team-blue), black 32%)",
@@ -232,9 +312,14 @@
       "$description": "Blue team derived text color (black 55%)."
     },
     "green-base": {
-      "$value": "#22c55e",
+      "$value": "#46545F",
       "$type": "color",
       "$description": "Green team base color."
+    },
+    "green-contrast": {
+      "$value": "#FFFFFF",
+      "$type": "color",
+      "$description": "Text on the green team color. applyTheme picks black or white for a themed color."
     },
     "green-ring": {
       "$value": "color-mix(in srgb, var(--team-green), black 32%)",
@@ -247,9 +332,14 @@
       "$description": "Green team derived text color (black 55%)."
     },
     "yellow-base": {
-      "$value": "#facc15",
+      "$value": "#855510",
       "$type": "color",
       "$description": "Yellow team base color."
+    },
+    "yellow-contrast": {
+      "$value": "#FFFFFF",
+      "$type": "color",
+      "$description": "Text on the yellow team color. applyTheme picks black or white for a themed color."
     },
     "yellow-ring": {
       "$value": "color-mix(in srgb, var(--team-yellow), black 32%)",
@@ -306,46 +396,51 @@
   },
   "state": {
     "correct-fill": {
-      "$value": "#22c55e",
+      "$value": "#007353",
       "$type": "color",
-      "$description": "Correct answer fill color. INK text. Soft wash: color-mix transparent 78%. Contrast 7.8:1 (AAA)."
+      "$description": "Correct answer fill color. WHITE text. Soft wash: color-mix transparent 78%. Contrast 5.87:1 (AA)."
     },
     "correct-text": {
-      "$value": "#0B0B12",
+      "$value": "#FFFFFF",
       "$type": "color",
-      "$description": "Correct answer text color (ink). White fails (2.28:1)."
+      "$description": "Correct answer text color. applyTheme picks black or white for a themed fill."
     },
     "wrong-fill": {
-      "$value": "#ef4444",
+      "$value": "#9C2632",
       "$type": "color",
-      "$description": "Wrong answer fill color. INK text. Soft wash: color-mix transparent 78%. Contrast 7.2:1 (AAA)."
+      "$description": "Wrong answer fill color. WHITE text. Soft wash: color-mix transparent 78%. Contrast 7.67:1 (AAA)."
     },
     "wrong-text": {
-      "$value": "#0B0B12",
+      "$value": "#FFFFFF",
       "$type": "color",
-      "$description": "Wrong answer text color (ink). White fails (3.76:1)."
+      "$description": "Wrong answer text color. applyTheme picks black or white for a themed fill."
     }
   },
   "misc": {
     "rank-up": {
-      "$value": "#10b981",
+      "$value": "#007353",
       "$type": "color",
       "$description": "Rank-improved indicator."
     },
     "rank-down": {
-      "$value": "#f43f5e",
+      "$value": "#9C2632",
       "$type": "color",
       "$description": "Rank-dropped indicator."
     },
     "timer-urgent": {
-      "$value": "#ff3b30",
+      "$value": "#A42620",
       "$type": "color",
       "$description": "Timer urgency color."
     },
-    "timer-track": {
-      "$value": "color-mix(in srgb, var(--color-text) 22%, transparent)",
+    "timer-ring": {
+      "$value": "#00696C",
       "$type": "color",
-      "$description": "Derived from text color at 22% opacity."
+      "$description": "Time left on the timer ring. STATIC."
+    },
+    "timer-track": {
+      "$value": "#8AA4B0",
+      "$type": "color",
+      "$description": "Track of the timer ring. STATIC."
     },
     "streak-color": {
       "$value": "#b45309",
@@ -353,17 +448,17 @@
       "$description": "Streak indicator."
     },
     "surface-muted": {
-      "$value": "#374151",
+      "$value": "#CEDCDE",
       "$type": "color",
       "$description": "Muted surface."
     },
     "footer-bg": {
-      "$value": "#ffffff",
+      "$value": "#0C3149",
       "$type": "color",
       "$description": "Footer background."
     },
     "footer-text": {
-      "$value": "#1f2937",
+      "$value": "#CBE0E9",
       "$type": "color",
       "$description": "Footer text."
     },
@@ -499,6 +594,28 @@
       "$value": "0",
       "$type": "other",
       "$description": "Dialog/modal overlay scrim. RUNTIME-themeable. MUST stay 0 in flat (legacy black scrim murks cream). bg-black/40 is the only sanctioned dark fill (on position:fixed full-screen modal overlays only)."
+    }
+  },
+  "brandAssets": {
+    "ink": {
+      "$value": "#0F2639",
+      "$type": "color",
+      "$description": "Fixed Tagwerk ink for scannable QR codes and static pages."
+    },
+    "theme": {
+      "$value": "#0C3149",
+      "$type": "color",
+      "$description": "Browser and app chrome for the default brand."
+    },
+    "offline": {
+      "$value": "#CFE7F0",
+      "$type": "color",
+      "$description": "Eislicht field for the standalone offline page."
+    },
+    "splash": {
+      "$value": "#18445F",
+      "$type": "color",
+      "$description": "Installed app launch background."
     }
   }
 }

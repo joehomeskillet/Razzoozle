@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/screenshots/hero.webp" width="640" alt="Razzoozle welcome screen with PIN entry and animated backdrop" />
+<img src="docs/screenshots/hero.webp" width="640" alt="Razzoozle welcome screen with PIN entry above a mountain lake landscape" />
 
 # Razzoozle
 
-### Self-hosted, open-source live quiz platform — a Kahoot-style presenter + phone game with a clean cream design.
+### Self-hosted, open-source live quiz platform — a Kahoot-style presenter + phone game with a calm mountain lake design.
 
 🌐 **English** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [中文](README.zh.md)
 
@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![7,327 passing tests](https://img.shields.io/badge/tests-7327%20passed-3DBFA0)
+![7,645 passing tests](https://img.shields.io/badge/tests-7645%20passed-3DBFA0)
 
 **[▶ Live demo](https://rust.razzoozle.xyz)** · **[🌐 Showcase](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Docs](docs/)** · **[Report an issue](https://github.com/joehomeskillet/Razzoozle/issues)** · *forked from [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -68,9 +68,9 @@ Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket
 | | Feature |
 | --- | --- |
 | 🎨 | **Theme cockpit** — a live manager "Design" tab with colours, per-view backgrounds, logo, radius, presets and contrast-aware colour pickers. |
-| ☕ | **Flat cream design** — a warm flat cream interface with a living animated backdrop (drifting blobs + floating school/knowledge icons), a flat wordmark/logo, and ink-on-cream answer tiles. |
+| 🏔️ | **Mountain lake design** — a calm, flat look: night blue with a mountain lake landscape for joining and the waiting room, light daytime colours for questions and results, and answer tiles with dark text and outlines. The landscape can be switched off separately for the projector and for phones. |
 | 🎯 | **Kahoot-faithful game screens** — answer tiles with the classic shape icons (triangle / diamond / circle / square), a circular countdown timer, an answers-received counter, and an animated podium. |
-| 🧑‍🎨 | **Player avatars** — each player gets a generated DiceBear avatar (pick a style + reroll, or upload your own); avatars float around the lobby and appear on leaderboards, the podium and the awards. |
+| 🧑‍🎨 | **Player avatars** — each player gets a generated DiceBear avatar (pick a style + reroll, or upload your own); avatars surround the QR code in the lobby and appear on leaderboards, the podium and the awards. |
 | 🏆 | **Gamification** — 14 achievements, medals, streaks, confetti and sound chimes, plus a personal trophy gallery. |
 | 🥇 | **End-game awards recap** — an animated superlatives sequence (fastest finger, biggest climber, longest streak, comeback kid…) showing each winner's avatar + name, auto-paced in autoplay. |
 | 👥 | **Game & team modes** — classic presenter quiz plus 3 visual experience modes (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), red/blue/green/yellow team mode (`self` or `auto` assignment + balance), speed vs accuracy scoring, `full`/`top3`/`private` end screens, and optional low-latency mode (`lowLatencyMode`). |
@@ -85,7 +85,7 @@ Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket
 | 📺 | **Beamer kiosk + restart recovery** — `/display` & `/satellite` projector views, low-latency mode, automatic game-state and result-outbox checkpoints, reconnect grace (`10 s`), and an MCP server for AI-tool control. |
 | 🎛️ | **Unified manager console** — a redesigned manager UI with a row-based system, multi-select actions, bulk operations, and consistent controls across all `17` built-in management tabs. |
 
-Release 9.3 recorded **7,327 passing tests** (5,447 web, 311 common, and 1,569 in the default Rust workspace run). Another 1,909 layout checks and 254 end-to-end tests run in Chromium, and PostgreSQL integration tests run separately under `rust/gate.sh`.
+Release 10.0 recorded **7,645 passing tests** (5,685 web, 341 common, and 1,619 in the default Rust workspace run). Another 2,504 layout checks and 290 end-to-end tests run in Chromium, and PostgreSQL integration tests run separately under `rust/gate.sh`.
 
 Server safeguards include path-traversal allowlisting, caps of 100 active games and 200 players per game, rate limits of 1,200 solo requests per minute per throttle key and 60 game creations per hour per account, login and PIN throttles, and server-issued host tokens. The Docker image includes a liveness check (`rust/Dockerfile`). Historically load-tested to **600 concurrent players**.
 

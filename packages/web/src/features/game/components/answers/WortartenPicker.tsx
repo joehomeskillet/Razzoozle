@@ -1,6 +1,6 @@
 import Markdown from "@razzoozle/web/components/Markdown"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
-import { ANSWER_TILE_SURFACE, PRESS_FEEDBACK } from "@razzoozle/web/features/game/utils/answers"
+import { ANSWER_TILE_SURFACE, PRESS_FEEDBACK, stageReadingSize } from "@razzoozle/web/features/game/utils/answers"
 import * as Dialog from "@radix-ui/react-dialog"
 import clsx from "clsx"
 import { X } from "lucide-react"
@@ -187,7 +187,7 @@ function MobileBottomSheet({
       <Dialog.Portal>
         <Dialog.Overlay
           ref={backdropRef}
-          className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-40 bg-black/40"
+          className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-40 bg-overlay"
         />
         <Dialog.Content
           aria-labelledby={titleId}
@@ -200,7 +200,7 @@ function MobileBottomSheet({
           onPointerDownOutside={(event) => {
             if (event.target !== backdropRef.current) event.preventDefault()
           }}
-          style={{ "--game-fg": "#0E1120" } as CSSProperties}
+          style={{ "--game-fg": "var(--color-field-ink)" } as CSSProperties}
           className={clsx(
             ANSWER_TILE_SURFACE,
             "fixed inset-x-0 bottom-0 z-50 max-h-dvh touch-pan-y overflow-y-auto rounded-b-none border-b-0 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] outline-none",
@@ -218,7 +218,7 @@ function MobileBottomSheet({
               <button
                 type="button"
                 className={clsx(
-                  "flex min-h-11 min-w-11 items-center justify-center rounded-lg text-game-fg/70 hover:text-game-fg",
+                  "flex min-h-11 min-w-11 items-center justify-center rounded-lg text-field-ink/70 hover:text-field-ink",
                   PRESS_FEEDBACK,
                 )}
                 aria-label={t("common:close")}
@@ -364,7 +364,7 @@ function DesktopPopover({
       }}
       data-testid={`${testIdPrefix}wortarten-popover`}
       aria-label={t("quizz:wortarten.selectLabel")}
-      style={{ ...style, "--game-fg": "#0E1120" } as CSSProperties}
+      style={{ ...style, "--game-fg": "var(--color-field-ink)" } as CSSProperties}
       className={clsx(ANSWER_TILE_SURFACE, "max-w-[16rem] p-2")}
     >
       <PosOptionGrid
@@ -478,6 +478,15 @@ export default function WortartenPicker({
     }
   }, [closePicker, openTokenIndex, pickerOpen, prefersSheet, restoreTokenFocus])
 
+  if (!player) {
+    const text = sentence || tokenList.join(" ")
+    return (
+      <p className={clsx("mx-auto w-full max-w-6xl px-4 text-center font-semibold wrap-anywhere text-game-fg", stageReadingSize(text))}>
+        <Markdown>{text}</Markdown>
+      </p>
+    )
+  }
+
   return (
     <div
       ref={rootRef}
@@ -497,11 +506,11 @@ export default function WortartenPicker({
       )}
     >
       {sentence && (
-        <p className="text-center text-lg font-semibold text-balance text-game-fg lg:text-stage-value lg:leading-tight">
+        <p className="text-center text-lg font-semibold text-balance wrap-anywhere text-game-fg lg:text-stage-value lg:leading-tight">
           <Markdown>{sentence}</Markdown>
         </p>
       )}
-      {!disabled && <p className="text-center text-sm font-medium text-game-fg/80">
+      {!disabled && <p className="text-center text-sm font-medium text-scene-fg-muted">
         {t("quizz:wortarten.tapHint")}
       </p>}
 
@@ -513,7 +522,7 @@ export default function WortartenPicker({
           const isDisabled = isTokenDisabled(i)
 
           return (
-            <div key={i} className="flex flex-col items-center gap-1">
+            <div key={i} className="flex max-w-full flex-col items-center gap-1">
               <button
                 type="button"
                 ref={(el) => {
@@ -541,13 +550,12 @@ export default function WortartenPicker({
                 className={clsx(
                   ANSWER_TILE_SURFACE,
                   "group flex min-h-11 flex-col items-center gap-0.5 px-3 py-2 font-semibold text-game-fg disabled:cursor-not-allowed disabled:opacity-100 lg:text-stage-label",
-                  // The host and the projector show open words, which only their audience cannot tap.
-                  (player || isDisabled) && "disabled:bg-surface-3 disabled:text-ink-muted",
+                  "disabled:bg-surface-3 disabled:text-ink-muted",
                   !disabled && !isDisabled && PRESS_FEEDBACK,
                   choice && !isDisabled && "ring-2 ring-brand-accent",
                 )}
               >
-                <span>{token}</span>
+                <span className="wrap-anywhere">{token}</span>
                 {choice && (
                   <span className="text-xs font-normal text-ink-subtle group-disabled:text-ink-muted">
                     {choiceLabel}

@@ -1,5 +1,43 @@
 import { describe, expect, it } from "vitest"
-import { sliderNearestTarget } from "./slider"
+import { questionReadValidator, questionValidator } from "../validators/quizz"
+import cases from "../validators/__fixtures__/slider-cases.json"
+import { sliderNearestTarget, sliderTolerance, sliderToleranceRange } from "./slider"
+import type { SliderPrecision } from "./slider"
+
+describe("sliderToleranceRange", () => {
+  it.each(cases)("slider_precision_matches_shared_cases: $name", ({ slider, tolerance, accepted, rejected }) => {
+    const { min, max, correct, step, precision } = slider
+    const mode = precision as SliderPrecision | undefined
+    expect(sliderTolerance({ min, max, correct, step, precision: mode })).toBeCloseTo(tolerance, 12)
+    const range = sliderToleranceRange(min, max, correct, step, mode)
+    if (!range) throw new Error("Expected a valid slider range")
+    const contains = (value: number) => range.min <= value && value <= range.max
+    expect(accepted.every(contains)).toBe(true)
+    expect(rejected.some(contains)).toBe(false)
+  })
+
+  it("old_slider_scores_unchanged", () => {
+    expect(sliderToleranceRange(0, 100, 26)).toEqual({ min: 21, max: 31 })
+    expect(sliderToleranceRange(0, 100, 20, 10)).toEqual({ min: 10, max: 30 })
+  })
+})
+
+describe("slider precision validation", () => {
+  const timings = { cooldown: 5, time: 20 }
+  const slider = { ...timings, question: "Guess", type: "slider", min: 0, max: 100, correct: 26 }
+  const choice = { ...timings, question: "Pick", type: "choice", answers: ["A", "B"], solutions: [1] }
+
+  it("slider_precision_is_validated_and_retained_only_for_sliders", () => {
+    for (const validator of [questionValidator, questionReadValidator]) {
+      expect(validator.safeParse({ ...slider, precision: "very" }).success).toBe(false)
+      for (const precision of ["exact", "rough"]) {
+        expect(validator.parse({ ...slider, precision })).toHaveProperty("precision", precision)
+      }
+      expect(validator.parse(slider)).not.toHaveProperty("precision")
+      expect(validator.parse({ ...choice, precision: "very" })).not.toHaveProperty("precision")
+    }
+  })
+})
 
 describe("sliderNearestTarget", () => {
   it("names the nearest value a player can select", () => {

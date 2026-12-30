@@ -211,6 +211,7 @@ export function placeEdgeSpriteRow(
  */
 export function hydrateJungleFarSpriteLayer(
   layer: Container,
+  tint: number,
   palmTexture?: Texture,
   treeTexture?: Texture,
 ): void {
@@ -222,7 +223,7 @@ export function hydrateJungleFarSpriteLayer(
   const h = 1080 // PYRAMID_LOGICAL_HEIGHT
 
   // Far layer: small, light, muted (distance effect)
-  const farTint = lightenColor(0x2e6f4e, 0.18) // jungleFar lightened
+  const farTint = lightenColor(tint, 0.18)
   const farAlpha = 0.6
 
   if (palmTexture && palmTexture.width > 0) {
@@ -268,6 +269,7 @@ export function hydrateJungleFarSpriteLayer(
 
 export function hydrateJungleMidSpriteLayer(
   layer: Container,
+  tint: number,
   palmTexture?: Texture,
   treeTexture?: Texture,
   bushTexture?: Texture,
@@ -284,7 +286,6 @@ export function hydrateJungleMidSpriteLayer(
   const h = 1080
 
   // Mid layer: medium scale, richer tone
-  const midTint = 0x3f8a5a // jungleMid base
   const midAlpha = 0.75
 
   if (palmTexture && palmTexture.width > 0) {
@@ -293,7 +294,7 @@ export function hydrateJungleMidSpriteLayer(
       PALM_FRAMES.medium,
       SHEET_NATIVE_SIZE.palm,
     )
-    placeEdgeSpriteRow(layer, palmMedium, 2, 0.55, 0.55, midTint, midAlpha, 0x6d1f, w, h)
+    placeEdgeSpriteRow(layer, palmMedium, 2, 0.55, 0.55, tint, midAlpha, 0x6d1f, w, h)
   }
 
   if (treeTexture && treeTexture.width > 0) {
@@ -308,7 +309,7 @@ export function hydrateJungleMidSpriteLayer(
       2,
       0.6,
       0.58,
-      darkenColor(midTint, 0.92),
+      darkenColor(tint, 0.92),
       midAlpha,
       0x6d20,
       w,
@@ -322,12 +323,13 @@ export function hydrateJungleMidSpriteLayer(
       BUSH_FRAMES.r0c2,
       SHEET_NATIVE_SIZE.bush,
     )
-    placeEdgeSpriteRow(layer, bush, 2, 0.68, 0.5, midTint, 0.6, 0x6d21, w, h)
+    placeEdgeSpriteRow(layer, bush, 2, 0.68, 0.5, tint, 0.6, 0x6d21, w, h)
   }
 }
 
 export function hydrateJungleForegroundSpriteLayer(
   layer: Container,
+  foreTint: number,
   bushTexture?: Texture,
   monsteraTexture?: Texture,
   lianaTexture?: Texture,
@@ -345,7 +347,6 @@ export function hydrateJungleForegroundSpriteLayer(
   const rng = createSeededRandom(0x78ab)
 
   // Foreground: largest, darkest, most saturated
-  const foreTint = 0x256242 // jungleNear
   const foreAlpha = 0.88
 
   if (bushTexture && bushTexture.width > 0) {

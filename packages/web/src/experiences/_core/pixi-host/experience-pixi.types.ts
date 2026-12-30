@@ -80,6 +80,7 @@ export type ExperienceAttachFn<TScene, TAttachOptions, TEnvironment> = (
 ) => Promise<ExperienceAttachResult<TScene>>
 
 export interface ExperienceFinaleCallbacks {
+  /** True while the scene or its static fallback is on screen, false while it loads. */
   onSceneReady?: (ready: boolean) => void
   /** Called after the first finale frame, or when the static fallback is shown. */
   onFinaleShown?: () => void

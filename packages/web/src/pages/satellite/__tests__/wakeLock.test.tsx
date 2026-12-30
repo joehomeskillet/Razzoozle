@@ -12,6 +12,7 @@ const session = vi.hoisted(() => ({
   handlers: new Map<string, (data: { gameId: string }) => void>(),
 }))
 
+vi.mock("@razzoozle/web/components/AnimatedErrorPage", () => ({ default: () => null }))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, options?: { defaultValue?: string }): string =>
@@ -119,7 +120,7 @@ describe("PIN satellite wake lock", () => {
     const doc = createDomDocument()
     const request = vi.fn(() => Promise.resolve({ release: () => Promise.resolve() }))
     Object.assign(doc, {
-      documentElement: { requestFullscreen: () => Promise.resolve(), style: {} },
+      documentElement: Object.assign(doc.createElement("html"), { requestFullscreen: () => Promise.resolve() }),
     })
     Object.assign(doc.defaultView, {
       location: {

@@ -5,6 +5,9 @@ import { X, type LucideIcon } from "lucide-react"
 import type { ReactNode, SyntheticEvent } from "react"
 import { useTranslation } from "react-i18next"
 
+/** 512, 672, 896 and 1152 px wide. From `m` on the dialog fills a phone. */
+export type DialogSize = "s" | "m" | "l" | "xl"
+
 export interface DialogPanelProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -13,6 +16,8 @@ export interface DialogPanelProps {
   children: ReactNode
   contentId?: string
   contentTestId?: string
+  /** Keeps title and footer in place while the body scrolls. Wins over `maxWidth`. */
+  size?: DialogSize
   maxWidth?: "md" | "lg"
   /** @deprecated All panels scroll when their content exceeds the viewport. */
   scrollable?: boolean
@@ -21,8 +26,8 @@ export interface DialogPanelProps {
   /** Optional single-line subline rendered below the title. */
   subtitle?: ReactNode
   /**
-   * Optional action row rendered below the body, wrapped in the
-   * `mt-6 flex flex-wrap items-center justify-end gap-2` shell.
+   * Optional action row rendered below the body, wrapped in a
+   * `flex flex-wrap items-center justify-end gap-2` shell.
    * DialogPanel stays presentational — callers own draft/commit/rollback
    * logic for whatever the footer's actions do.
    */
@@ -30,7 +35,7 @@ export interface DialogPanelProps {
 }
 
 const FOCUSABLE_SELECTOR =
-  'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+  'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"], [data-dialog-body])'
 
 /**
  * Finds the first focusable descendant of `container` that isn't
@@ -67,6 +72,7 @@ const DialogPanel = ({
   contentId,
   contentTestId,
   children,
+  size,
   maxWidth = "lg",
   headerIcon: HeaderIcon,
   subtitle,
@@ -85,7 +91,7 @@ const DialogPanel = ({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Portal>
-        <Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out fixed inset-0 z-50 bg-black/40" />
+        <Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out fixed inset-0 z-50 bg-overlay" />
         <Dialog.Content
           aria-describedby={undefined}
           aria-labelledby={titleId}
@@ -118,13 +124,15 @@ const DialogPanel = ({
           }
           className={clsx(
             // Portaled out of .console-shell: re-pin the console tokens here.
-            "console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 console-scroll w-dialog max-h-dvh overflow-y-auto wrap-anywhere rounded-theme border border-hairline bg-surface p-6 shadow-flat",
-            maxWidth === "md" ? "max-w-md" : "max-w-lg",
+            "console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-dialog overflow-y-auto wrap-anywhere rounded-theme border border-hairline bg-surface shadow-flat",
+            size
+              ? `dialog-sized dialog-${size}`
+              : ["console-scroll max-h-dvh p-6", maxWidth === "md" ? "max-w-md" : "max-w-lg"],
           )}
           id={contentId}
           data-testid={contentTestId}
         >
-          <div className="flex items-start justify-between gap-3">
+          <div className={clsx("flex items-start justify-between gap-3", size && "shrink-0 px-6 pt-6")}>
             <div className="min-w-0">
               <Dialog.Title
                 id={titleId}
@@ -155,10 +163,27 @@ const DialogPanel = ({
             </Dialog.Close>
           </div>
 
-          {children}
+          {size ? (
+            <div
+              data-dialog-body
+              tabIndex={0}
+              className="console-scroll min-h-0 flex-auto overflow-y-auto overscroll-contain px-6 pt-2 pb-6 focus-visible:-outline-offset-2"
+            >
+              {children}
+            </div>
+          ) : children}
 
           {footer && (
-            <div className="mt-6 flex flex-wrap items-center justify-end gap-2">{footer}</div>
+            <div
+              className={clsx(
+                size
+                  ? "shrink-0 border-t border-hairline px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:items-stretch max-sm:*:grow max-sm:*:basis-32"
+                  : "mt-6",
+                "flex flex-wrap items-center justify-end gap-2",
+              )}
+            >
+              {footer}
+            </div>
           )}
         </Dialog.Content>
       </Portal>

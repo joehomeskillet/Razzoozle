@@ -1,4 +1,4 @@
-import { EVENTS } from "@razzoozle/common/constants"
+import { EVENTS, type Team } from "@razzoozle/common/constants"
 import type {
   SoundSlot,
   SubmissionCategory,
@@ -29,6 +29,8 @@ import type {
 import type { Status, StatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DeepSeaPlayerStatus } from "../../../../../rust/protocol/bindings/DeepSeaPlayerStatus"
 import type { DisplayLobbyPlayers } from "../../../../../rust/protocol/bindings/DisplayLobbyPlayers"
+import type { JoinBlocked } from "../../../../../rust/protocol/bindings/JoinBlocked"
+import type { LeaderboardMode } from "../../../../../rust/protocol/bindings/LeaderboardMode"
 import type { LeaderboardPlayer } from "../../../../../rust/protocol/bindings/LeaderboardPlayer"
 import type { PlayerItemGranted } from "../../../../../rust/protocol/bindings/PlayerItemGranted"
 import type { StartWarningReason } from "../../../../../rust/protocol/bindings/StartWarningReason"
@@ -46,7 +48,7 @@ import type { MediaMeta } from "@razzoozle/common/types/media"
 import type { InstalledPlugin } from "@razzoozle/common/validators/plugin"
 import type { Server as ServerIO, Socket as SocketIO } from "socket.io"
 
-export type { DeepSeaPlayerStatus, LeaderboardPlayer, PlayerItemGranted, PlayerItemResult }
+export type { DeepSeaPlayerStatus, JoinBlocked, LeaderboardPlayer, PlayerItemGranted, PlayerItemResult }
 
 export type Server = ServerIO<ClientToServerEvents, ServerToClientEvents>
 
@@ -108,8 +110,17 @@ export type EndScreen = 'full' | 'top3' | 'private'
 /** How players get a team in team-mode games (WP #952). Default server-side: `self`. */
 export type TeamAssignment = 'self' | 'auto'
 
+export interface PlayerTeamStanding {
+  rank: number
+  points: number
+  teamAhead?: Team
+}
+
 /** Experience presentation mode (WP #876). Mirrors the rust ExperienceMode binding; clamped server-side against the experienceModesEnabled allow-list. */
 export type ExperienceMode = 'classic' | 'pyramidClimb' | 'deepSeaEscape' | 'flowerBattle'
+
+export type { LeaderboardMode }
+export type TeamCount = 2 | 3 | 4
 
 export interface SelectedModes {
   scoringMode?: 'speed' | 'accuracy'
@@ -123,6 +134,9 @@ export interface SelectedModes {
   experienceMode?: ExperienceMode
   /** Team assignment: players pick (`self`) or server auto-balances on join (`auto`). Default `self`. */
   teamAssignment?: TeamAssignment
+  leaderboard?: LeaderboardMode
+  timeLimit?: boolean
+  teamCount?: TeamCount
 }
 
 // ---- Class-mode LIVE join types (Wave 1B) ----
@@ -537,7 +551,14 @@ export interface ServerToClientEvents {
     name: Status
     data: StatusDataMap[Status]
   }) => void
-  [EVENTS.GAME.SUCCESS_ROOM]: (_data: { gameId: string; inviteCode?: string; requireIdentifier?: boolean; klassen?: boolean; roster?: RosterEntry[] }) => void
+  [EVENTS.GAME.SUCCESS_ROOM]: (_data: {
+    gameId: string
+    inviteCode?: string
+    requireIdentifier?: boolean
+    klassen?: boolean
+    roster?: RosterEntry[]
+    joinBlocked?: JoinBlocked
+  }) => void
   [EVENTS.GAME.SUCCESS_JOIN]: (_data: {gameId: string; playerToken?: string}) => void
   [EVENTS.GAME.TOTAL_PLAYERS]: (_count: number) => void
   // `minutes`: wait until the next attempt, only with errors:game.createLimit.
@@ -551,6 +572,7 @@ export interface ServerToClientEvents {
   [EVENTS.GAME.COOLDOWN]: (_count: number) => void
   // `_gameId` is set when a game ends for everyone in it.
   [EVENTS.GAME.RESET]: (_message: string, _gameId?: string, _retainedGameId?: string) => void
+  [EVENTS.GAME.TEAM_STANDING]: (_data: PlayerTeamStanding) => void
   [EVENTS.GAME.UPDATE_QUESTION]: (_data: {
     current: number
     total: number
@@ -626,6 +648,7 @@ export interface ServerToClientEvents {
     gameId: string
     inviteCode: string
     hostToken?: string
+    teamCount?: TeamCount
   }) => void
   [EVENTS.MANAGER.STATUS_UPDATE]: (_data: {
     status: Status

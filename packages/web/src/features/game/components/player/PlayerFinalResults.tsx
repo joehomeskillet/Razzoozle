@@ -33,7 +33,7 @@ export default function PlayerFinalResults({
   endScreen = "full",
   ownRow,
 }: Props) {
-  const { t } = useTranslation("game")
+  const { t } = useTranslation("game", { useSuspense: false })
   const reveal = useReveal()
 
   if (!projection.displayResults || projection.displayResults.length === 0) {
@@ -45,7 +45,7 @@ export default function PlayerFinalResults({
     : projection.displayResults.slice(0, endScreen === "top3" ? 3 : 0)
 
   const winners = endScreen === "private" ? [] : (projection.winnerTeamIds ?? []).map((team) =>
-    t(`flowerBattle.teams.${team}`, { defaultValue: team }),
+    t(`teams.${team}`, { defaultValue: team }),
   )
 
   return (
@@ -57,7 +57,7 @@ export default function PlayerFinalResults({
       animate="visible"
     >
       {winners.length > 0 && (
-        <p className="mb-2 text-center font-bold text-field-ink">
+        <p className="mb-2 text-center font-bold text-scene-fg">
           {winners.length === 1
             ? t("flowerBattle.winner.singular", { team: winners[0] })
             : t("flowerBattle.winner.plural", { teams: winners.join(", "), count: winners.length })}
@@ -96,7 +96,7 @@ export default function PlayerFinalResults({
           animate="visible"
         >
           <motion.h3
-            className="text-field-ink mb-2 text-lg font-bold"
+            className="text-scene-fg mb-2 text-lg font-bold"
             variants={reveal.item()}
             transition={reveal.spring}
           >

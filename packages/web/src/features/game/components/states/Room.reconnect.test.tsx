@@ -20,6 +20,7 @@ import { Route } from "@razzoozle/web/pages/satellite/$gameId"
 
 const SatelliteManagerPage = Route.options.component!
 
+vi.mock("@razzoozle/web/components/AnimatedErrorPage", () => ({ default: () => null }))
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   useParams: () => ({ gameId: "game-1" }),
@@ -105,7 +106,7 @@ const cards = () =>
 
 beforeEach(() => {
   setupDom()
-  Object.assign(document, { documentElement: { style: {} } })
+  Object.assign(document, { documentElement: document.createElement("html") })
   vi.stubGlobal("location", { hash: "" })
   Object.assign(window, { location })
   useManagerStore.getState().reset()
@@ -209,15 +210,21 @@ describe("lobby places", () => {
     expect(sidePlaces()["Kid 25"]).toEqual(free)
   })
 
-  it("shows + n from 37 players and moves an overflow player into a freed visible slot", () => {
-    snapshot(...Array.from({ length: 38 }, (_, i) => player(i + 1)))
+  it("shows everyone up to 42 players in a seventh row", () => {
+    snapshot(...Array.from({ length: 42 }, (_, i) => player(i + 1)))
+    expect(Object.keys(sidePlaces())).toHaveLength(42)
+    expect(hasText("+ ")).toBe(false)
+  })
+
+  it("shows + n from 43 players and moves an overflow player into a freed visible slot", () => {
+    snapshot(...Array.from({ length: 44 }, (_, i) => player(i + 1)))
     const before = sidePlaces()
-    expect(Object.keys(before)).toHaveLength(35)
+    expect(Object.keys(before)).toHaveLength(41)
     expect(hasText("+ 3")).toBe(true)
 
     fire(EVENTS.MANAGER.REMOVE_PLAYER, "player-5")
     const { "Kid 5": free, ...rest } = before
-    expect(sidePlaces()).toEqual({ ...rest, "Kid 36": free })
+    expect(sidePlaces()).toEqual({ ...rest, "Kid 42": free })
     expect(hasText("+ 2")).toBe(true)
   })
 })

@@ -2,12 +2,12 @@ import { createInstance } from "i18next"
 import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
 import { expect, it, vi } from "vitest"
-import de from "@razzoozle/web/locales/de/game.json"
-import en from "@razzoozle/web/locales/en/game.json"
-import es from "@razzoozle/web/locales/es/game.json"
-import fr from "@razzoozle/web/locales/fr/game.json"
-import itGame from "@razzoozle/web/locales/it/game.json"
-import zh from "@razzoozle/web/locales/zh/game.json"
+import de from "@razzoozle/web/locales/de/join.json"
+import en from "@razzoozle/web/locales/en/join.json"
+import es from "@razzoozle/web/locales/es/join.json"
+import fr from "@razzoozle/web/locales/fr/join.json"
+import itJoin from "@razzoozle/web/locales/it/join.json"
+import zh from "@razzoozle/web/locales/zh/join.json"
 import EmojiPinInput from "./EmojiPinInput"
 
 const catEntry = { emoji: "🐱", label: "katze" }
@@ -40,11 +40,11 @@ it.each([
   ["en", en, "cat", "cat face"],
   ["es", es, "gato", "cara de gato"],
   ["fr", fr, "chat", "tête de chat"],
-  ["it", itGame, "gatto", "muso di gatto"],
+  ["it", itJoin, "gatto", "muso di gatto"],
   ["zh", zh, "猫", "猫脸"],
-] as const)("finds and displays the emoji by its name in %s", async (lng, game, query, name) => {
+] as const)("finds and displays the emoji by its name in %s", async (lng, join, query, name) => {
   const i18n = createInstance()
-  await i18n.init({ lng, resources: { [lng]: { game } } })
+  await i18n.init({ lng, resources: { [lng]: { join } } })
   search.query = query
   search.entries = [catEntry]
   const html = renderToStaticMarkup(
@@ -53,13 +53,13 @@ it.each([
     </I18nextProvider>,
   )
   expect(html).toContain(`aria-label="${name}"`)
-  const slotLabel = i18n.t("game:emojiPin.slotAria", { slot: 1, emoji: game.emojiPin.emptySlot })
+  const slotLabel = i18n.t("join:emojiPin.slotAria", { slot: 1, emoji: join.emojiPin.emptySlot })
   expect(html).toContain(`aria-label="${slotLabel}"`)
 })
 
 it("finds león when the search is leon", async () => {
   const i18n = createInstance()
-  await i18n.init({ lng: "es", resources: { es: { game: es } } })
+  await i18n.init({ lng: "es", resources: { es: { join: es } } })
   search.query = "leon"
   search.entries = [{ emoji: "🦁", label: "lion" }]
   const html = renderToStaticMarkup(
@@ -72,7 +72,7 @@ it("finds león when the search is leon", async () => {
 
 it("finds a name that uses a typographic apostrophe", async () => {
   const i18n = createInstance()
-  await i18n.init({ lng: "fr", resources: { fr: { game: fr } } })
+  await i18n.init({ lng: "fr", resources: { fr: { join: fr } } })
   search.query = "medaille d'or"
   search.entries = [{ emoji: "🥇", label: "gold medal" }]
   const html = renderToStaticMarkup(
@@ -85,7 +85,7 @@ it("finds a name that uses a typographic apostrophe", async () => {
 
 it("finds Fussball when the search uses ß or ẞ", async () => {
   const i18n = createInstance()
-  await i18n.init({ lng: "de", resources: { de: { game: de } } })
+  await i18n.init({ lng: "de", resources: { de: { join: de } } })
   search.entries = [{ emoji: "⚽", label: "soccer ball" }]
 
   for (const query of ["fußball", "FUẞBALL"]) {
@@ -101,7 +101,7 @@ it("finds Fussball when the search uses ß or ẞ", async () => {
 
 it("shows the pin error in ink on the soft wrong background with a warning icon", async () => {
   const i18n = createInstance()
-  await i18n.init({ lng: "de", resources: { de: { game: de } } })
+  await i18n.init({ lng: "de", resources: { de: { join: de } } })
   search.query = ""
   search.entries = [catEntry]
   const html = renderToStaticMarkup(

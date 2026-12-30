@@ -244,8 +244,8 @@ const finished = (data: object = {}) => ({
   name: STATUS.FINISHED,
   data: { ...FINISHED, ...data },
 } as const)
-// The paired beamer never receives FINISHED in classic games: its last status
-// is still the final question when the envelope arrives.
+// A beamer that has missed FINISHED: its last status is still the final question
+// when the envelope arrives.
 const lastQuestion = {
   name: STATUS.SELECT_ANSWER,
   data: { question: "Welches Tier?", answers: ["Igel", "Reh"], time: 15 },
@@ -319,7 +319,7 @@ it("replays the host finale and both toolbar toggles without remounting the podi
     const podiumHtml = renderPage("host")
     expect(podiumHtml).toContain("Fuchs")
     expect(podiumHtml).toContain("600")
-    expectToolbar(podiumHtml, "Gesamtrangliste")
+    expectToolbar(podiumHtml, "Rangliste")
     expectNoJson(podiumHtml)
 
     await toggle()
@@ -413,7 +413,7 @@ describe("classic finale", () => {
         status,
       )
 
-      expect(html).toContain("Gesamtrangliste")
+      expect(html).toContain("Rangliste")
       expect(rowsOf(html)).toEqual([
         "Platz 1 1. Fuchs 2103 Punkte",
         "Platz 2 2. Igel 1850 Punkte",
@@ -429,7 +429,7 @@ describe("classic finale", () => {
   // (withheld by the server), then the safe results envelope.
   it.each([
     ["final_results", 'data-testid="podium"'],
-    ["recap_leaderboard", "Gesamtrangliste"],
+    ["recap_leaderboard", "Rangliste"],
   ] as const)(
     "recovers on the satellite after a reload into %s",
     (view, landmark) => {
@@ -494,7 +494,7 @@ describe("classic finale", () => {
       }),
     )
     expect(html).toContain("Team-Rangliste")
-    expect(html).toContain("Rot")
+    expect(html).toContain("Fuchs")
   })
 })
 
@@ -521,6 +521,19 @@ describe.each(["flowerBattle", "pyramidClimb", "deepSeaEscape"])(
         expectNoJson(standings)
       },
     )
+
+    it("shows the ground of the scene behind the results and names the team", () => {
+      const data = envelope(mode, "final_results")
+      const withTeams = mode !== "deepSeaEscape"
+      if (withTeams) {
+        data.resultsProjection!.displayResults = []
+        data.resultsProjection!.teamStandings = [{ teamId: "red", points: 900, playerCount: 2 }]
+      }
+      const results = render("host", data, finished())
+        .split('data-testid="finale-container"')[1]!.split("</section>")[0]!
+      expect(results).toContain("Fuchs")
+      expect(results).not.toContain("bg-secondary")
+    })
   },
 )
 
@@ -557,9 +570,9 @@ describe("flowerBattle winners", () => {
         players: [],
       })
       const winnerFirst = [
-        "Platz 1 1 Blau Punkte: 700 700",
-        "Platz 2 2 Rot Punkte: 900 900",
-        "Platz 3 3 Grün Punkte: 800 800",
+        "Platz 1 1 Adler Punkte: 700 700",
+        "Platz 2 2 Fuchs Punkte: 900 900",
+        "Platz 3 3 Wolf Punkte: 800 800",
       ]
 
       // A display that pairs after the finale gets the envelope first.
@@ -578,10 +591,10 @@ describe("flowerBattle winners", () => {
     useManagerStore.getState().reset()
     renderPage("beamer")
     receive(EVENTS.EXPERIENCE.TRANSITION, transition(["blue", "green"]))
-    expect(teamsOn("beamer").map((row) => row.slice(0, 14))).toEqual([
-      "Platz 1 1 Grün",
-      "Platz 1 1 Blau",
-      "Platz 3 3 Rot ",
+    expect(teamsOn("beamer").map((row) => row.slice(0, row.indexOf(" Punkte")))).toEqual([
+      "Platz 1 1 Wolf",
+      "Platz 1 1 Adler",
+      "Platz 3 3 Fuchs",
     ])
   })
 
@@ -605,9 +618,9 @@ describe("flowerBattle winners", () => {
       )
       receive(EVENTS.EXPERIENCE.TRANSITION, data)
       expect(teamsOn(route)).toEqual([
-        "Platz 1 1 Rot Punkte: 0 0",
-        "Platz 2 2 Grün Punkte: 800 800",
-        "Platz 3 3 Blau Punkte: 700 700",
+        "Platz 1 1 Fuchs Punkte: 0 0",
+        "Platz 2 2 Wolf Punkte: 800 800",
+        "Platz 3 3 Adler Punkte: 700 700",
       ])
     },
   )

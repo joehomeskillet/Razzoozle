@@ -7,8 +7,8 @@ import { motion } from "motion/react"
 import Markdown from "@razzoozle/web/components/Markdown"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
-import { STAGE_TITLE, stageQuestionSize } from "@razzoozle/web/features/game/utils/answers"
-import { CompactTimerContext } from "./GameHud"
+import { STAGE_TITLE, questionFillsStage, stageAnswerSize, stageQuestionSize } from "@razzoozle/web/features/game/utils/answers"
+import { CompactTimerContext, HudBesideContext } from "./GameHud"
 
 const ActionRowContext = createContext<HTMLElement | null>(null)
 
@@ -48,6 +48,13 @@ export interface QuestionStageProps {
   wideHud?: boolean
   /** Question and media rise in. Only for the screen that shows them first. */
   animateQuestion?: boolean
+  /** Texts of the answer tiles, which decide on the size of their letters. */
+  answers?: string[]
+  /**
+   * Place of a board without tiles on the stage, in the middle of the free room: a
+   * short one between the clock and the count, a wide one below them.
+   */
+  board?: "beside" | "below"
 }
 
 const PHONE_LINE_CHARS = 25
@@ -70,6 +77,8 @@ export function QuestionStage({
   mediaType,
   wideHud = false,
   animateQuestion = false,
+  answers,
+  board,
 }: QuestionStageProps): ReactNode {
   const audience = useGameAudience()
   const reveal = useReveal()
@@ -149,6 +158,11 @@ export function QuestionStage({
     : undefined)
   const video = resolvedMediaType === MEDIA_TYPES.VIDEO
   const visual = video || resolvedMediaType === MEDIA_TYPES.IMAGE || resolvedMediaType === "img"
+  const onStage = fitContent && audience !== "player"
+  // Between the clock and the count a picture has the whole height down to the tiles.
+  const pictureBeside = onStage && Boolean(media) && visual
+  const boardBeside = onStage && !media && board === "beside"
+  const boardBelow = onStage && !pictureBeside && !boardBeside && board !== undefined
 
   // Three lines stay visible for a question that wraps or breaks past two on a phone.
   const reservedLines =
@@ -157,15 +171,19 @@ export function QuestionStage({
   return (
     <div className={clsx(
       "flex flex-1 flex-col justify-between gap-(--game-space-4)",
+      stageAnswerSize(question, Boolean(media), answers),
       !fitContent ? "min-h-full" : media ? "min-h-min" : "min-h-0 [@media(height<40rem)]:min-h-min",
       compactNoMedia && "max-sm:[@media(height<42rem)]:min-h-min",
-      // The beamer has no toolbar or padding above the stage.
-      audience === "display" && fitContent && "pt-(--game-space-2)",
     )}>
       {/* No box of its own, except on phones with media: question, media | HUD, answers.
           Low landscape screens have no height for three rows: question | HUD, media | answers. */}
       <div className={clsx(sideways && `phone-sideways:grid phone-sideways:flex-1 phone-sideways:grid-cols-stage-media
-          phone-sideways:grid-rows-stage-media phone-sideways:items-center phone-sideways:gap-(--game-space-2)`, sharedRow
+          phone-sideways:grid-rows-stage-media phone-sideways:items-center phone-sideways:gap-(--game-space-2)`,
+        (pictureBeside || boardBeside) && `md:mx-auto md:grid md:w-full md:max-w-7xl md:flex-1 md:grid-cols-[1fr_minmax(0,3fr)_1fr]
+          md:gap-x-(--game-space-5) md:gap-y-(--game-space-3) md:px-2 lg:max-w-[85vw]`,
+        pictureBeside && "md:grid-rows-[auto_minmax(min-content,1fr)_auto]",
+        boardBeside && "md:grid-rows-[minmax(min-content,1fr)_minmax(min-content,2fr)]",
+        sharedRow
         ? `contents max-sm:grid max-sm:min-h-min max-sm:flex-1 max-sm:grid-cols-stage-media
            max-sm:grid-rows-stage-media max-sm:items-start max-sm:gap-(--game-space-2)
            max-sm:[@media(height<42rem)]:gap-(--game-space-1)`
@@ -186,7 +204,11 @@ export function QuestionStage({
         initial={animateQuestion ? "hidden" : false}
         animate="visible"
         className={clsx(
-          "mx-auto inline-flex w-full max-w-7xl flex-1 flex-col items-center gap-(--game-space-5) lg:max-w-[85vw]",
+          "mx-auto inline-flex w-full max-w-7xl flex-col items-center gap-(--game-space-5) lg:max-w-[85vw]",
+          // Question and board share what is left after both have their height.
+          boardBelow ? "flex-auto" : "flex-1",
+          pictureBeside && "md:contents md:[&>h2]:col-span-3 md:[&>h2]:justify-self-center",
+          boardBeside && "md:col-span-3",
           audience !== "player" && stageQuestionSize(question, Boolean(media)),
           !fitContent
             ? "min-h-0 justify-center"
@@ -238,6 +260,7 @@ export function QuestionStage({
             className={clsx(
               "w-full",
               lowSharedRow && "[@media(height<40rem)]:sm:row-start-2",
+              pictureBeside && "md:col-start-2 md:row-start-2 md:max-h-none! md:[&>:is(img,video)]:max-h-none",
               fitContent && (visual
                 ? [
                     `relative max-h-60 min-h-24 flex-1 sm:max-h-100
@@ -267,6 +290,8 @@ export function QuestionStage({
       <div className={clsx(
         fitContent ? "flex flex-col gap-(--game-space-3)" : "space-y-(--game-space-5)",
         fitContent && (media ? "shrink-0" : "min-h-0"),
+        (pictureBeside || boardBeside) && "md:contents",
+        boardBelow && "shrink-0 grow",
         audience === "display" && fitContent && "[@media(height<40rem)]:-mt-(--game-space-2)",
         sharedRow && "max-sm:contents",
         lowSharedRow && "[@media(height<40rem)]:contents [@media(height<40rem)]:space-y-0",
@@ -275,12 +300,14 @@ export function QuestionStage({
         sideways && "phone-sideways:contents",
       )}>
         {hud && (
-          <CompactTimerContext value={fitContent && audience === "player" && !sharedRow}>
-            {compactNoMedia ? (
-              <div className="contents max-sm:[@media(height<42rem)]:block max-sm:[@media(height<42rem)]:shrink-0 max-sm:[@media(height<42rem)]:self-center">
-                {hud}
-              </div>
-            ) : hud}
+          <CompactTimerContext value={fitContent && (audience === "player" ? !sharedRow : questionFillsStage(question))}>
+            <HudBesideContext value={pictureBeside ? "end" : boardBeside && "center"}>
+              {compactNoMedia ? (
+                <div className="contents max-sm:[@media(height<42rem)]:block max-sm:[@media(height<42rem)]:shrink-0 max-sm:[@media(height<42rem)]:self-center">
+                  {hud}
+                </div>
+              ) : hud}
+            </HudBesideContext>
           </CompactTimerContext>
         )}
 
@@ -288,7 +315,12 @@ export function QuestionStage({
         {children && (
           <div
             ref={setScrollBody}
-            className={fitContent && !media
+            className={clsx(
+              // The board brings the side padding of the row above along itself.
+              pictureBeside && "md:col-span-3 md:row-start-3 md:-mx-2 md:w-auto!",
+              boardBeside && "md:col-start-2 md:row-start-2 md:self-center",
+              boardBelow && "flex grow flex-col justify-center",
+              fitContent && !media
               ? clsx(
                   "-mt-1 w-full overflow-y-auto pt-1 [@media(height<40rem)]:mt-0 [@media(height<40rem)]:overflow-visible [@media(height<40rem)]:pt-0",
                   compactNoMedia && "max-sm:[@media(height<42rem)]:col-span-2 max-sm:[@media(height<42rem)]:overflow-visible max-sm:[@media(height<42rem)]:self-end",
@@ -296,7 +328,7 @@ export function QuestionStage({
                 )
               : `w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow
                   ? "[@media(height<40rem)]:col-span-2 [@media(height<40rem)]:[&>*]:mb-0"
-                  : ""}`}>
+                  : ""}`)}>
             <ActionRowContext value={actionRow}>{children}</ActionRowContext>
           </div>
         )}
@@ -316,13 +348,13 @@ export function QuestionStage({
               aria-hidden="true"
               data-testid="stage-scroll-hint"
               className="pointer-events-none absolute inset-x-0 bottom-full h-6"
-              style={{ background: "linear-gradient(to bottom, transparent, var(--color-field-cream))" }}
+              style={{ background: "linear-gradient(to bottom, transparent, var(--scene-bg))" }}
             />
           )}
           <div
             ref={setActionRow}
             data-testid="stage-action-row"
-            className={clsx("bg-field-cream py-1 empty:hidden", paddedScroller && "px-4")}
+            className={clsx("bg-scene-bg py-1 empty:hidden", paddedScroller && "px-4")}
           />
         </div>
       )}

@@ -72,15 +72,17 @@
   @keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } }
   @keyframes result-bar { from { transform: translateX(-100%); } }
 
-  --color-primary: #7c3aed;
-  --color-secondary: #2e1065;
+  --color-primary: #0C3149;
+  --color-secondary: #00696C;
   --color-text: #ffffff;
-  --color-accent: #ff9900;
+  --color-accent: #FFD264;
   --font-display: "Rubik Variable", "Rubik Arial", "Rubik Roboto", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   --text-stage-title: clamp(2.5rem, 6vh, 6rem);
   --text-stage-title--line-height: 1.2;
-  --text-stage-value: clamp(1.5rem, 3vh, 2.5rem);
-  --text-stage-label: clamp(1rem, 2.2vh, 1.75rem);
+  --text-stage-value: clamp(1.5rem, min(4vh, 2.25vw), 3.75rem);
+  --text-stage-label: clamp(1rem, min(3.4vh, 1.91vw), 2.75rem);
+  --text-stage-answer: clamp(1.125rem, min(2.75vw, 4.8vh), 4.75rem);
+  --text-stage-answer-long: clamp(1.125rem, min(2.2vw, 3.7vh), 4.75rem);
 
   /* One-shot UI motion. Keyframes, because Chrome 100 and iOS 16 have no @starting-style. */
   --animate-screen-in: overlay-in 200ms var(--ease-console);
@@ -88,7 +90,6 @@
   --animate-timer-tick: timer-tick 200ms cubic-bezier(0.16, 1, 0.3, 1);
   /* The element sets the duration. */
   --animate-countdown-bar: countdown-bar linear forwards;
-  --animate-twinkle: brand-twinkle 2.2s ease-in-out infinite;
 
   @keyframes sheet-in { from { transform: translateY(100%); } }
   @keyframes timer-tick { from { transform: scale(1.15); } }
@@ -103,16 +104,16 @@
      Edge cases (<1%, batch-WP decides): text-gray-100/300, bg-gray-400/900, border-gray-100
      Coverage: 390/411 (94.9%) */
 
-  --ink: #111827;
-  --ink-muted: #374151;
-  --ink-medium: #4b5563;
-  --ink-subtle: #6b7280;
-  --ink-faint: #9ca3af;
-  --surface-2: #f9fafb;
-  --surface-3: #f3f4f6;
-  --surface-4: #e5e7eb;
-  --surface-5: #d1d5db;
-  --line: #e5e7eb;
+  --ink: #0F2639;
+  --ink-muted: #314A5A;
+  --ink-medium: #3D5565;
+  --ink-subtle: #485E6E;
+  --ink-faint: #485E6E;
+  --surface-2: #F5F8F8;
+  --surface-3: #E3EDF1;
+  --surface-4: #D0DBDF;
+  --surface-5: #BDCCD1;
+  --line: #D0DBDF;
   --ring-selected: rgb(255 255 255 / 0.8);
 
   /* Dynamic Accent Utilities */
@@ -154,7 +155,7 @@
   --pyramid-ink: #2b1a12;
   --pyramid-background-base: #7fd4c5;
 
-  --flower-battle-primary: #803eb4;
+  --flower-battle-primary: #0C3149;
 
   /* Deep-sea trench scene (design: tiefsee-fischrennen-design.md §3) */
   --deep-sea-water-top: #0f4c5c;
@@ -171,14 +172,6 @@
   --deep-sea-bubble: #bfe9ff;
   --deep-sea-light-ray: #2e6f8e;
   --deep-sea-ink: #050d1a;
-
-  /* Star Brand Palette (Epic #1155 / docs/design/star-brand.md §Neue Brand-Tokens).
-     New brand-only namespace; existing core/game/status/tier tokens are frozen. */
-  --brand-star-sparkle: #FFE40E;
-  --brand-star-iris: #C75AE5;
-  --brand-star-bubble-cyan: #4CC7F0;
-  --brand-star-bubble-coral: #FD996E;
-  --brand-star-bubble-pink: #ED9FF5;
 
   /* Status Colors */
   --color-status-online-bg: var(--status-online-bg);
@@ -208,6 +201,12 @@
   --color-brand-accent: var(--color-accent);
   --color-accent-contrast-text: var(--accent-contrast-text);
   --color-game-fg: var(--game-fg);
+  --color-scene-bg: var(--scene-bg);
+  --color-scene-fg: var(--scene-fg);
+  --color-scene-fg-muted: var(--scene-fg-muted);
+  --color-overlay: var(--overlay);
+  --color-board-right: var(--board-right);
+  --color-board-right-fg: var(--board-right-fg);
   --color-label-red: var(--label-red);
   --color-label-red-bg: var(--label-red-bg);
   --color-label-blue: var(--label-blue);
@@ -242,6 +241,10 @@
   --color-team-blue: var(--team-blue);
   --color-team-green: var(--team-green);
   --color-team-yellow: var(--team-yellow);
+  --color-team-red-contrast: var(--team-red-contrast);
+  --color-team-blue-contrast: var(--team-blue-contrast);
+  --color-team-green-contrast: var(--team-green-contrast);
+  --color-team-yellow-contrast: var(--team-yellow-contrast);
   --color-team-red-soft: var(--team-red-soft);
   --color-team-blue-soft: var(--team-blue-soft);
   --color-team-green-soft: var(--team-green-soft);
@@ -276,33 +279,35 @@
 :root {
   --primary-contrast-text: white;
   --primary-readable: var(--color-field-ink);
-  --entry-field: #f2efff;
-  --entry-ink: #211540;
-  --entry-muted: #53486f;
-  --entry-line: #837a9f;
+  --entry-line: #546B7B;
   --entry-error: #ad163f;
-  --entry-focus: var(--color-primary);
-  --entry-edge: transparent;
   --answer-1: #e69f00;
   --answer-2: #56b4e9;
-  --answer-3: #3dbfa0;
+  --answer-3: #22B189;
   --answer-4: #cc79a7;
   --answer-text: #0B0B12;
   --radius-theme: 16px;
   --bg-scrim: 0;
-  --game-fg: #ffffff;
+  --game-fg: var(--scene-fg);
 
-  /* Front-of-house cream field + flat-surface tokens (Wave 1). Overridable at
-     runtime by a served theme (see apply.ts), defaults live here. */
+  /* Flat surfaces, the layer over a paused scene and the band of a right answer. */
   --surface: #FFFFFF;
   --surface-1: var(--surface);
-  --surface-cream: #F4F1EA;
-  --border-hairline: #E2DDD2;
-  --shadow-flat: 0 1px 2px rgba(20,18,43,.06),0 8px 24px rgba(20,18,43,.07);
-  --accent-contrast-text: #0E1120;
+  --surface-cream: #F5F8F8;
+  --border-hairline: #BDCCD1;
+  --shadow-flat: none;
+  /* Keep the public token overridable by a skeleton stylesheet. */
+  --accent-contrast-text-computed: var(--color-field-ink);
+  --accent-contrast-text: var(--accent-contrast-text-computed);
+  --overlay: rgb(15 38 57 / 0.6);
+  --board-right: #007353;
+  --board-right-fg: #FFFFFF;
 
-  /* Teams — base set at runtime by applyTheme; ring/text derived. */
-  --team-red: #ef4444;  --team-blue: #3b82f6;  --team-green: #22c55e;  --team-yellow: #facc15;
+  /* Teams — base and contrast (text on the base) set at runtime by applyTheme;
+     ring/text derived. */
+  --team-red: #A32E2E;  --team-blue: #2858A7;  --team-green: #46545F;  --team-yellow: #855510;
+  --team-red-contrast: #FFFFFF;    --team-blue-contrast: #FFFFFF;
+  --team-green-contrast: #FFFFFF;  --team-yellow-contrast: #FFFFFF;
   --team-red-ring:    color-mix(in srgb, var(--team-red), black 32%);
   --team-red-text:    color-mix(in srgb, var(--team-red), black 55%);
   --team-blue-ring:   color-mix(in srgb, var(--team-blue), black 32%);
@@ -328,26 +333,33 @@
   --tier-gold-ink:     color-mix(in srgb, var(--tier-gold), black 55%);
 
   /* State + soft tints (the /20–/30 chip backgrounds). */
-  --state-correct: #22c55e;  --state-wrong: #ef4444;
-  --state-correct-text: var(--color-field-ink);
-  --state-wrong-text: var(--color-field-ink);
+  --state-correct: #007353;  --state-wrong: #9C2632;
+  --state-correct-text: #FFFFFF;
+  --state-wrong-text: #FFFFFF;
   --state-correct-soft: color-mix(in srgb, var(--state-correct), transparent 78%);
   --state-wrong-soft:   color-mix(in srgb, var(--state-wrong),   transparent 78%);
   --danger-bg: color-mix(in srgb, var(--state-wrong), black 10%);
 
   /* Rank delta + soft tints. */
-  --rank-up: #10b981;  --rank-down: #f43f5e;
+  --rank-up: #007353;  --rank-down: #9C2632;
   --rank-up-soft:   color-mix(in srgb, var(--rank-up),   transparent 75%);
   --rank-down-soft: color-mix(in srgb, var(--rank-down), transparent 75%);
 
-  /* Timer: urgent base; track derived from text (was rgba(255,255,255,.22)). */
-  --timer-urgent: #ff3b30;
-  --timer-track:  color-mix(in srgb, var(--color-text) 22%, transparent);
+  --timer-urgent: #A42620;
+  /* Fixed: the ring keeps its contrast to the track with any stored colours. */
+  --timer-ring:   #00696C;
+  --timer-track:  #8AA4B0;
 
   /* Misc. */
   --streak-color: #b45309;
-  --surface-muted: #374151;
-  --footer-bg: #ffffff;  --footer-text: #1f2937;
+  --surface-muted: #CEDCDE;
+  --footer-bg: #0C3149;  --footer-text: #CBE0E9;
+
+  /* Petals of the flower battle: lighter than the team colours, to stand out from the leaves. */
+  --flower-battle-petal-red: #D9564A;
+  --flower-battle-petal-blue: #5B8FE0;
+  --flower-battle-petal-yellow: #E0A040;
+  --flower-battle-petal-green: #B4C3CD;
 
   /* Game spacing scale. */
   --game-space-1: 0.25rem;
@@ -369,22 +381,17 @@
   --label-indigo: #6366f1;     --label-indigo-bg: color-mix(in srgb, var(--label-indigo), white 92%);
   --label-gray: #6b7280;       --label-gray-bg: color-mix(in srgb, var(--label-gray), white 92%);
   /*
-   * Derived accent tokens — globally available (not just inside the console).
-   * `color-mix()` re-evaluates at paint, so they track the runtime-themed
-   * `--color-primary` automatically. applyTheme selects field ink when the
+   * Accent tokens — globally available (not just inside the console). The tint is
+   * fixed. `color-mix()` re-evaluates at paint, so the contrast colour tracks the
+   * runtime-themed `--color-primary`. applyTheme selects field ink when the
    * darkened accent is too light. The console shell has its own fixed accent.
    */
-  --accent-tint: color-mix(in srgb, var(--color-primary), white 88%);
+  --accent-tint: #D9EFEE;
   --accent-contrast: var(--accent-contrast-fallback, color-mix(
     in srgb,
     color-mix(in srgb, var(--color-primary), black 34%),
     #1f2937 12%
   ));
-
-  /* Star Brand backdrop tints — derived from --brand-star-bubble-* (re-evaluate
-     at paint via color-mix, same precedent as --accent-tint above). */
-  --brand-star-backdrop-cyan: color-mix(in srgb, var(--brand-star-bubble-cyan) 20%, var(--color-field-cream));
-  --brand-star-backdrop-coral: color-mix(in srgb, var(--brand-star-bubble-coral) 18%, var(--color-field-cream));
 
   /* Status tokens (D3 console & player state badges). */
   --status-online-bg: #dcfce7;
@@ -395,18 +402,61 @@
   --status-pending-text: #92400e;
 }
 
+/* Scene colours: no scene, question and work first, then what the others change.
+   Only routes write data-scene and data-surface on <html> (features/theme/scene.ts);
+   a preview card carries its own scene. The landscape names are those of the drawing. */
+:root, .scene-preview {
+  --scene-bg: #CFE7F0;
+  --scene-fg: #0F2639;
+  --scene-fg-muted: #314A5A;
+  --wort: #0F2639;
+  --sonne: #FFE577;
+  --schaum: #CBE0E9;
+  --licht: #FFAF5B;
+  --saum: #FFD887;
+  --schnee: #FFF4D7;
+  --fern: #7AACBE;
+  --fels: #3D84A2;
+  --grat: #1A4E71;
+  --ufer: #0C3149;
+  --see: #2D93A0;
+  --spiegel: #81CBC9;
+}
+/* On the card itself: the value of :root is already that of the page. */
+.scene-preview { --game-fg: var(--scene-fg); }
+:root[data-scene="start"], .scene-preview[data-scene="start"],
+:root[data-scene="lobby"], .scene-preview[data-scene="lobby"] {
+  --scene-bg: #18445F;
+  --scene-fg: #FFFFFF;
+  --scene-fg-muted: #CBE0E9;
+  --wort: #CBE0E9;
+  --schnee: #FFDBAD;
+}
+:root[data-scene="reveal"], .scene-preview[data-scene="reveal"],
+:root[data-scene="ranking"], .scene-preview[data-scene="ranking"] {
+  --scene-bg: #D8E8EB;
+}
+:root[data-scene="podium"], .scene-preview[data-scene="podium"] {
+  --scene-bg: #BBD6E4;
+  --see: #1A4E71;
+  --spiegel: #3D84A2;
+}
+:root[data-surface="console"] { --scene-bg: #F5F8F8; }
+
+/* The ship of the landscape is away from the waiting room and keeps its shape in the
+   squeezed picture of the ranking and the podium. */
+[data-scene="lobby"] .landscape-ship { display: none; }
+@media (min-aspect-ratio: 1) { :root[data-scene="start"] .landscape-ship { display: none; } }
+[data-scene="ranking"] .landscape-ship { transform: translate(1042px, 151px) scale(1, 1.8); }
+[data-scene="podium"] .landscape-ship { transform: translate(1122px, 150px) scale(1, 1.47); }
+
 /* Before applyTheme, ink is a safe interaction fill for the default white text. */
 :root {
-  --button-danger: var(--status-offline-text);
+  --button-danger: #9C2632;
+  --danger-hover: #801926;
+  --danger-pressed: #611420;
   --primary-hover: var(--ink);
   --primary-pressed: var(--ink);
-  --danger-hover: var(--ink);
-  --danger-pressed: var(--ink);
-}
-@supports (color: oklch(from white l c h)) {
-  :root {
-    --button-danger: oklch(from var(--danger-bg) min(l, .54) c h);
-  }
 }
 .console-shell {
   --primary-hover: var(--ink);
@@ -419,8 +469,6 @@
   :root, .console-shell {
     --primary-hover: color-mix(in srgb, var(--color-primary), black 10%);
     --primary-pressed: color-mix(in srgb, var(--color-primary), black 20%);
-    --danger-hover: color-mix(in srgb, var(--button-danger), black 15%);
-    --danger-pressed: color-mix(in srgb, var(--button-danger), black 25%);
   }
   .console-shell {
     --danger-hover: color-mix(in srgb, var(--status-offline-bg), var(--status-offline-text) 6%);
@@ -450,15 +498,6 @@
   .button-primary:where(:active:not(:disabled, [aria-disabled="true"])) { @apply bg-primary-pressed; }
 }
 
-/* Round banner of the ranking: the plain tier colour carries the text where
-   color-mix() is missing (Chrome 100, iOS 16.0). */
-.tier-banner { background-color: var(--banner); }
-@supports (color: color-mix(in srgb, black, white)) {
-  .tier-banner {
-    background-image: linear-gradient(to right, var(--banner), color-mix(in srgb, var(--banner), black var(--banner-shade)));
-  }
-}
-
 .tier-gold-highlight {
   background: linear-gradient(to bottom right, var(--tier-gold-light), var(--tier-gold-dark));
   border-color: var(--tier-gold-border);
@@ -470,10 +509,7 @@
   color: var(--game-fg);
 }
 
-body, .game-field {
-  background:
-    radial-gradient(135% 105% at 50% -10%, color-mix(in srgb, var(--color-field-cream), white 45%), var(--color-field-cream) 52%, color-mix(in srgb, var(--color-field-cream), black 6%));
-}
+body, .game-field { background: var(--scene-bg); }
 body {
   min-height: 100dvh;
   color: var(--color-field-ink);
@@ -484,43 +520,32 @@ body {
 /* Auto margins centre the dialog without a persistent transform on fixed menus. */
 .dialog-center { inset: 0; height: fit-content; margin: auto; }
 
-.cb-blob {
-  position: absolute;
-  background: radial-gradient(closest-side, var(--cb-color, var(--color-primary)), transparent);
-  will-change: transform;
+/* An explicit size keeps title and actions in place, only the middle scrolls.
+   From m on the dialog fills a phone. */
+.dialog-sized { display: flex; flex-direction: column; max-height: calc(100dvh - 4rem); }
+.dialog-s { max-width: var(--container-lg); }
+.dialog-m { max-width: var(--container-2xl); }
+.dialog-l { max-width: var(--container-4xl); }
+.dialog-xl { max-width: var(--container-6xl); }
+@media (width < 40rem) {
+  .dialog-m, .dialog-l, .dialog-xl {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
 }
-.cb-blob--a { width: 44rem; height: 44rem; top: -12rem; left: -10rem; opacity: .11; animation: cb-drift-a calc(34s / var(--cb-speed, 1)) ease-in-out infinite; }
-.cb-blob--b { width: 40rem; height: 40rem; bottom: -14rem; right: -10rem; background: radial-gradient(closest-side, var(--cb-color, var(--color-accent)), transparent); opacity: .09; animation: cb-drift-b calc(42s / var(--cb-speed, 1)) ease-in-out infinite; }
-.cb-blob--c { width: 32rem; height: 32rem; top: 28%; left: 38%; opacity: .052; animation: cb-drift-c calc(50s / var(--cb-speed, 1)) ease-in-out infinite; }
-.backdrop-preview .cream-backdrop {
-  position: absolute;
-  width: 200%;
-  height: 200%;
-  transform-origin: top left;
-  transform: scale(.5);
-}
-.backdrop-preview[data-paused] .cream-backdrop * { animation-play-state: paused; }
-.cream-backdrop[data-still] * { animation: none; will-change: auto; }
-.cb-ico { position: absolute; height: auto; opacity: .13; will-change: transform; }
-.cb-fa { animation: cb-float-1 calc(30s / var(--cb-speed, 1)) ease-in-out infinite; }
-.cb-fb { animation: cb-float-2 calc(26s / var(--cb-speed, 1)) ease-in-out infinite; }
-.cb-fc { animation: cb-float-3 calc(36s / var(--cb-speed, 1)) ease-in-out infinite; }
-/* WP921-Audit: cb-float-* (26–36s infinite) & cb-drift-* (34–50s infinite) serve CreamBackdrop
-   decorative orbits. These are NOT duplicates of actorIdleFloat. Kept as CSS for performance. */
-@keyframes cb-float-3 { 0%,100% { transform: translate(0,0) rotate(0deg); } 50% { transform: translate(-1rem,-1.2rem) rotate(8deg); } }
-@keyframes cb-drift-a { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(6rem,4rem) scale(1.12); } }
-@keyframes cb-drift-b { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-5rem,-6rem) scale(1.1); } }
-@keyframes cb-drift-c { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-4rem,5rem) scale(1.08); } }
-@keyframes cb-float-1 { 0%,100% { transform: translate(0,0) rotate(-8deg); } 50% { transform: translate(0,-1.5rem) rotate(4deg); } }
-@keyframes cb-float-2 { 0%,100% { transform: translate(0,0) rotate(6deg); } 50% { transform: translate(0,1.5rem) rotate(-6deg); } }
-/* Doppelblick. Only the PIN screen moves the pupils. */
+
+/* Zur PIN. Only the PIN screen moves the pupils. */
 .brand-word, .brand-word svg { display: block; width: 100%; height: 100%; }
-.entry, .entry-preview {
-  background: var(--entry-field);
-  color: var(--entry-ink);
-}
+.brand-word .wort { fill: var(--wort, var(--ink)); }
+/* The entry stands on the dark ground of its scene, which body paints behind the landscape.
+   Fields, menu, card and window are light: ink on them, also for the focus. */
+.entry, .entry-preview { color: var(--scene-fg); }
+.entry-preview { background: var(--scene-bg); }
 .entry {
-  --game-fg: var(--entry-ink);
   height: 100vh;
   font-variant-numeric: tabular-nums slashed-zero;
 }
@@ -529,16 +554,18 @@ body {
   padding: 1rem clamp(1.125rem, 4vw, 4.25rem);
   font-size: .9375rem;
   font-weight: 530;
-  color: var(--entry-muted);
+  color: var(--schaum);
 }
 .entry header { padding-top: max(1rem, env(safe-area-inset-top)); }
 .entry footer {
+  margin-top: var(--landscape-h, 0);
+  background: var(--ufer);
   min-height: 4.75rem;
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
   gap: clamp(1rem, 3vw, 2.75rem);
 }
 .entry header button, .entry-info, .entry-reveal {
-  color: var(--entry-muted);
+  color: inherit;
   background: transparent;
   border: 0;
   padding: 0;
@@ -556,18 +583,19 @@ body {
 }
 .entry header svg, .entry footer svg, .entry-error svg { width: 1.125rem; height: 1.125rem; flex: none; }
 .entry header button svg:last-child { width: .9375rem; }
-.entry footer a svg { color: var(--entry-focus); }
 .entry-info { position: absolute; right: 3vw; }
-.entry dialog, .entry-languages { color: var(--entry-ink); }
+.entry dialog, .entry-languages, .entry-reveal { color: var(--ink); }
 .entry dialog a { text-decoration: underline; }
 @media (hover: hover) {
   .entry a:hover, .entry-send:hover { text-decoration: underline; text-underline-offset: .25rem; }
 }
-.entry-languages [data-highlighted] { background: var(--entry-field); outline: 2px solid var(--entry-ink); }
-.entry a:focus-visible, .entry button:focus-visible, .entry-login button:focus-visible {
-  outline: 3px solid var(--entry-ink);
+.entry-languages [data-state="checked"] { background: var(--surface-3); }
+.entry-languages [data-highlighted] { outline: 2px solid var(--ink); }
+.entry :focus-visible {
+  outline: 3px solid var(--sonne);
   outline-offset: 2px;
 }
+.entry .bg-surface :focus-visible, .entry-reveal:focus-visible { outline-color: var(--ink); }
 .entry-body {
   display: flex;
   flex-direction: column;
@@ -592,7 +620,7 @@ body {
 .entry-brand img, .entry-preview img { background: var(--surface); border-radius: .5rem; }
 .entry-brand img { height: 4.5rem; padding: .5rem .875rem; }
 .entry-body[data-pin] .pupil {
-  transform: translate(var(--gaze, -5px), -1px);
+  transform: translate(var(--gaze, -7.5px), 6px);
   transition: transform 170ms cubic-bezier(.25,.85,.35,1);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -614,23 +642,20 @@ body {
   padding: 0;
   font-size: 2.375rem;
   font-weight: 630;
-  color: var(--entry-focus);
+  color: var(--ink);
   border-color: currentColor;
 }
 .entry-pin input[data-selected-all] { background: var(--accent-tint); }
 .entry-pin input:placeholder-shown { border-color: var(--entry-line); }
-.entry-pin input::placeholder { color: var(--entry-muted); opacity: 1; }
+.entry-pin input::placeholder { color: var(--ink-muted); opacity: 1; }
 .entry-pin input:focus::placeholder { color: transparent; }
 .entry-pin input:focus, .entry-login input:focus {
   border-color: transparent;
-  outline: 3px solid var(--entry-focus);
-  outline-offset: -3px;
   box-shadow: none;
 }
-.entry-pin input[aria-invalid], .entry-login input[aria-invalid] {
-  border-color: var(--entry-error);
-  outline-color: var(--entry-error);
-}
+.entry-pin input:focus { outline: 5px solid var(--sonne); outline-offset: 0; }
+.entry-login input:focus { outline: 3px solid var(--ink); outline-offset: -3px; }
+.entry-pin input[aria-invalid], .entry-login input[aria-invalid] { border-color: var(--entry-error); }
 .entry-pin input[aria-invalid] { color: var(--entry-error); }
 .entry-error {
   display: flex;
@@ -639,17 +664,20 @@ body {
   font-size: .9375rem;
   line-height: 1.25rem;
   font-weight: 510;
-  color: var(--entry-error);
+  padding: .5rem .75rem;
+  border-radius: .5rem;
+  background: var(--surface);
+  color: var(--ink);
 }
+.entry-error svg { color: var(--entry-error); }
 .entry-send {
   width: 100%;
   min-height: 3.875rem;
   margin-top: 1.5rem;
   border-radius: 2rem;
-  border: 2px solid var(--entry-edge);
   box-shadow: none;
-  background: var(--color-primary);
-  color: var(--primary-contrast-text);
+  background: var(--sonne);
+  color: var(--ink);
   font-size: 1.1875rem;
   font-weight: 620;
   letter-spacing: -.02em;
@@ -660,7 +688,7 @@ body {
 .entry-send svg, .entry-reveal svg { width: 1.375rem; height: 1.375rem; }
 .entry[data-login] .entry-body, .entry-login { max-width: 24.375rem; }
 .entry[data-login] .entry-brand { width: 76%; margin-bottom: 2.25rem; }
-.entry-login { width: 100%; color: var(--entry-ink); }
+.entry-login { width: 100%; }
 .entry-login .entry-heading { margin-bottom: 1.375rem; font-size: 1.75rem; }
 .entry-login label { display: block; margin: 1rem 0 .375rem; font-weight: 560; font-size: .9375rem; }
 .entry-login input { min-height: 3.375rem; padding: .5rem .875rem; font-weight: 450; border-width: 1.5px; }
@@ -713,37 +741,8 @@ body {
 .entry[data-compact] .entry-login input { min-height: 3rem; }
 .entry[data-compact] .entry-error { font-size: .875rem; line-height: 1.125rem; }
 
-/* Presenter backdrop: the two eyes of the wordmark (StageEyes in CreamBackdrop.tsx).
-   Their fields overlap in the middle: PIN and QR code stand where it is brightest.
-   Sizes follow the box, not the window: the design preview shows the same picture.
-   Two opposite turns of unequal length move each iris. Their sum never stops, turns
-   back or repeats on a beat, and a full turn has no seam. */
-.cb-eye, .cb-gaze, .cb-iris { position: absolute; aspect-ratio: 1; border-radius: 50%; }
-.cb-eye { top: 54%; width: 104%; margin-top: -52%; background: var(--color-surface); opacity: .42; }
-.cb-eye--left { left: -40%; }
-.cb-eye--right { right: -40%; }
-.cb-gaze { top: 54%; width: 42%; margin-top: -21%; transform-origin: 50% 53.2%; animation: cb-gaze calc(71s / var(--cb-speed, 1)) linear infinite; will-change: transform; }
-.cb-gaze--left { left: -9%; }
-.cb-gaze--right { right: -9%; }
-.cb-iris { inset: 0; background: var(--cb-color, var(--color-primary)); opacity: .08; transform-origin: 50% 48.6%; animation: cb-gaze calc(31s / var(--cb-speed, 1)) linear infinite reverse; will-change: transform; }
-.cb-gaze--right .cb-iris { background: var(--cb-color, var(--color-accent)); opacity: .12; }
-@keyframes cb-gaze { to { transform: rotate(360deg); } }
-/* Brand decoration of the entry pages — motif="brand" in CreamBackdrop.tsx.
-   Twinkle/drift animate transform+opacity only. */
-.cb-brand-bubble { position: absolute; border-radius: 50%; will-change: transform; }
-.cb-brand-bubble--slow { animation: brand-bubble-drift calc(15s / var(--cb-speed, 1)) ease-in-out infinite; }
-.cb-brand-bubble--fast { animation: brand-bubble-drift calc(12s / var(--cb-speed, 1)) ease-in-out infinite; }
-.cb-brand-sparkle { position: absolute; will-change: transform, opacity; }
-.cb-brand-sparkle--a { animation: brand-twinkle calc(3s / var(--cb-speed, 1)) ease-in-out infinite; }
-.cb-brand-sparkle--b { animation: brand-twinkle calc(3.4s / var(--cb-speed, 1)) ease-in-out infinite; }
-@keyframes brand-twinkle { 0%, 100% { transform: scale(0.85); opacity: .3; } 50% { transform: scale(1.05); opacity: .7; } }
-@keyframes brand-bubble-drift { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(0.6rem, -0.5rem); } }
-/* A running Pixi scene (ExperienceCanvasHost sets the attribute) covers the backdrop:
-   give it the GPU. No :has() here, Chrome 100 does not know it. */
-body[data-scene-running] .cream-backdrop * { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
-  .cb-blob { display: none; }
-  .cb-ico, .cb-gaze, .cb-iris, .cb-brand-bubble, .cb-brand-sparkle, .animate-loader { animation: none !important; will-change: auto; }
+  .animate-loader { animation: none !important; will-change: auto; }
 }
 
 button:not(:disabled, [aria-disabled="true"]),
@@ -808,7 +807,7 @@ button:not(:disabled, [aria-disabled="true"]),
   background-image: radial-gradient(
     circle,
     transparent 180px,
-    rgba(0, 0, 0, 0.6) 200px
+    var(--overlay) 200px
   );
   opacity: 0;
   /* Resting position; the animation offsets this with transform only. */
@@ -914,8 +913,8 @@ button:not(:disabled, [aria-disabled="true"]),
   height: 2rem;
   width: 2rem;
   border-radius: 9999px;
-  background: var(--quiz-range-thumb, var(--color-primary, #7c3aed));
-  border: 2px solid var(--color-secondary, #2e1065);
+  background: var(--quiz-range-thumb, var(--color-primary));
+  border: 2px solid var(--color-secondary);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
   /* Vertically centre 2rem thumb on 0.75rem track: (0.75rem - 2rem) / 2 */
   margin-top: -0.625rem;
@@ -929,9 +928,9 @@ button:not(:disabled, [aria-disabled="true"]),
 .quiz-range::-moz-range-thumb {
   height: 2rem;
   width: 2rem;
-  border: 2px solid var(--color-secondary, #2e1065);
+  border: 2px solid var(--color-secondary);
   border-radius: 9999px;
-  background: var(--quiz-range-thumb, var(--color-primary, #7c3aed));
+  background: var(--quiz-range-thumb, var(--color-primary));
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
 }
 .quiz-range:disabled {
@@ -1124,18 +1123,18 @@ button:not(:disabled, [aria-disabled="true"]),
 @supports not (color: color-mix(in srgb, red, blue)) {
   /* The pre-mixed sRGB values use the same default palette as :root above. */
   :root {
-    --team-red-ring: rgb(163 46 46);
-    --team-red-text: rgb(108 31 31);
-    --team-blue-ring: rgb(40 88 167);
-    --team-blue-text: rgb(27 58 111);
-    --team-green-ring: rgb(23 134 64);
-    --team-green-text: rgb(15 89 42);
-    --team-yellow-ring: rgb(170 139 14);
-    --team-yellow-text: rgb(112 92 9);
-    --team-red-soft: rgb(253 227 227);
-    --team-blue-soft: rgb(226 236 254);
-    --team-green-soft: rgb(222 246 231);
-    --team-yellow-soft: rgb(254 247 220);
+    --team-red-ring: rgb(111 31 31);
+    --team-red-text: rgb(73 21 21);
+    --team-blue-ring: rgb(27 60 114);
+    --team-blue-text: rgb(18 40 75);
+    --team-green-ring: rgb(48 57 65);
+    --team-green-text: rgb(31 38 43);
+    --team-yellow-ring: rgb(90 58 11);
+    --team-yellow-text: rgb(60 38 7);
+    --team-red-soft: rgb(241 224 224);
+    --team-blue-soft: rgb(223 230 242);
+    --team-green-soft: rgb(227 229 231);
+    --team-yellow-soft: rgb(237 230 219);
     --tier-bronze-glow: 0 8px 20px rgb(180 83 9 / 16%);
     --tier-silver-glow: 0 8px 20px rgb(156 163 175 / 16%);
     --tier-gold-glow: 0 8px 20px rgb(234 179 8 / 18%);
@@ -1144,12 +1143,11 @@ button:not(:disabled, [aria-disabled="true"]),
     --tier-gold-dark: rgb(183 140 6);
     --tier-gold-border: rgb(241 206 94);
     --tier-gold-ink: rgb(105 81 4);
-    --state-correct-soft: rgb(34 197 94 / 22%);
-    --state-wrong-soft: rgb(239 68 68 / 22%);
-    --danger-bg: rgb(215 61 61);
-    --rank-up-soft: rgb(16 185 129 / 25%);
-    --rank-down-soft: rgb(244 63 94 / 25%);
-    --timer-track: rgb(255 255 255 / 22%);
+    --state-correct-soft: rgb(0 115 83 / 22%);
+    --state-wrong-soft: rgb(156 38 50 / 22%);
+    --danger-bg: rgb(140 34 45);
+    --rank-up-soft: rgb(0 115 83 / 25%);
+    --rank-down-soft: rgb(156 38 50 / 25%);
     --label-red-bg: rgb(254 240 240);
     --label-blue-bg: rgb(239 245 254);
     --label-green-bg: rgb(237 250 242);
@@ -1158,16 +1156,7 @@ button:not(:disabled, [aria-disabled="true"]),
     --label-pink-bg: rgb(253 240 247);
     --label-indigo-bg: rgb(243 243 254);
     --label-gray-bg: rgb(243 244 245);
-    --accent-tint: rgb(239 231 253);
-    --accent-contrast: var(--accent-contrast-fallback, rgb(76 39 144));
-    --brand-star-backdrop-cyan: rgb(210 233 235);
-    --brand-star-backdrop-coral: rgb(246 225 212);
-  }
-
-  @media screen {
-    body, .game-field {
-      background: radial-gradient(135% 105% at 50% -10%, rgb(249 247 243), var(--color-field-cream) 52%, rgb(229 227 220));
-    }
+    --accent-contrast: var(--accent-contrast-fallback, rgb(11 33 49));
   }
 }
 
@@ -1178,6 +1167,13 @@ button:not(:disabled, [aria-disabled="true"]),
   .circular-timer-label {
     font-size: max(14px, 34cqw);
   }
+}
+
+/* On the stage the smallest figure of a formula is as large as a label, however small
+   the text around it is. rich-text-katex.ts says how far KaTeX scales it down. */
+[data-audience="presenter"] .katex,
+[data-audience="display"] .katex {
+  font-size: max(1.21em, calc(var(--text-stage-label) / var(--formula-smallest, 1)));
 }
 
 @supports not (width: 1cqw) {
@@ -1218,6 +1214,18 @@ button:not(:disabled, [aria-disabled="true"]),
   /* A dialog keeps the plain viewport height, not the measured one. */
   .dialog-center.max-h-dvh {
     max-height: 100vh;
+  }
+
+  .dialog-sized {
+    max-height: calc(100vh - 4rem);
+  }
+
+  /* 100vh would put the actions below the address bar. */
+  @media (width < 40rem) {
+    .dialog-m, .dialog-l, .dialog-xl {
+      height: 100%;
+      max-height: none;
+    }
   }
 }
 

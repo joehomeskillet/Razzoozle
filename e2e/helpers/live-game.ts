@@ -332,7 +332,7 @@ export async function joinLivePlayer(
 }
 
 /** Opens the display the host's "Satellit" link leads to, paired by the PIN. */
-export async function openBeamer(browser: Browser, game: LiveGame, beforeNavigation?: (page: Page) => void) {
+export async function openBeamer(browser: Browser, game: LiveGame, beforeNavigation?: (page: Page) => void | Promise<void>) {
   const gameId = new URL(game.host.url()).pathname.split("/").pop()
   const context = await browser.newContext({
     locale: "de-CH",
@@ -340,7 +340,7 @@ export async function openBeamer(browser: Browser, game: LiveGame, beforeNavigat
   })
   game.playerContexts.push(context)
   const page = await context.newPage()
-  beforeNavigation?.(page)
+  await beforeNavigation?.(page)
   await page.addInitScript(() => localStorage.setItem("i18nextLng", "de"))
   await page.goto(
     new URL(`/satellite/${gameId}#pin=${game.pin}`, demoEnvironment().baseURL)

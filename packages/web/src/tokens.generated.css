@@ -3,6 +3,6 @@
  */
 
 :root {
-  --color-field-cream: #f4f1ea; /** Front-of-house background. STATIC (:root-only). Cream field for landing, lobby, player phone, trophies, join/auth. */
-  --color-field-ink: #0e1120; /** Stage background (shared result /r/:id). STATIC (:root-only). Manager/display/podium/recap now cream-converted via GameWrapper force. */
+  --color-field-cream: #e3edf1; /** Hover and drop surface. STATIC (:root-only). The ground behind the content is --scene-bg. */
+  --color-field-ink: #0f2639; /** Ink on surfaces. STATIC (:root-only). Text on the ground is --scene-fg. */
 }

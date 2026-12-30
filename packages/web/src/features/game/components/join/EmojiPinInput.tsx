@@ -108,7 +108,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
     .map(({ emoji, label }) => ({
       emoji,
       label,
-      name: t(`game:emojiPin.names.${emoji}`, { defaultValue: label }),
+      name: t(`join:emojiPin.names.${emoji}`, { defaultValue: label }),
     }))
     .filter(({ emoji, label, name }) =>
       normalizeEmojiSearch(name).includes(query) ||
@@ -304,13 +304,13 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
         htmlFor="emoji-pin-1"
         className="mb-3 block text-sm font-semibold text-field-ink"
       >
-        {t("game:emojiPin.label")}
+        {t("join:emojiPin.label")}
       </label>
 
       {/* Slots wrapper */}
       <div
         className="flex gap-3"
-        aria-label={t("game:emojiPin.wrapperAria")}
+        aria-label={t("join:emojiPin.wrapperAria")}
         onPaste={handlePaste}
         role="group"
       >
@@ -325,11 +325,11 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
             role="button"
             aria-disabled={disabled}
             aria-pressed={activeSlot === i}
-            aria-label={t("game:emojiPin.slotAria", {
+            aria-label={t("join:emojiPin.slotAria", {
               slot: i + 1,
               emoji: value[i]
-                ? t(`game:emojiPin.names.${value[i]}`, { defaultValue: value[i] })
-                : t("game:emojiPin.emptySlot"),
+                ? t(`join:emojiPin.names.${value[i]}`, { defaultValue: value[i] })
+                : t("join:emojiPin.emptySlot"),
             })}
             aria-invalid={!!error}
             aria-describedby={error ? "emoji-pin-error" : undefined}
@@ -352,7 +352,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
             }}
           >
             {value[i] || (
-              <span className="text-xl text-hairline">·</span>
+              <span className="text-xl text-field-ink/70">·</span>
             )}
           </div>
         ))}
@@ -370,12 +370,12 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
               ref={searchInputRef}
               type="text"
               role="combobox"
-              aria-label={t("game:emojiPin.pickerLabel")}
+              aria-label={t("join:emojiPin.pickerLabel")}
               aria-expanded={true}
               aria-controls={listId}
               aria-autocomplete="list"
               aria-activedescendant={activeOption !== null && filteredEmoji[activeOption] ? `${listId}-${activeOption}` : undefined}
-              placeholder={t("game:emojiPin.searchPlaceholder")}
+              placeholder={t("join:emojiPin.searchPlaceholder")}
               value={searchQuery}
               disabled={disabled}
               onChange={(e) => {
@@ -389,7 +389,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
           </div>
 
           {/* Emoji list */}
-          <div ref={listRef} id={listId} role="listbox" aria-label={t("game:emojiPin.pickerLabel")} className="grid max-h-64 grid-cols-5 overflow-y-auto">
+          <div ref={listRef} id={listId} role="listbox" aria-label={t("join:emojiPin.pickerLabel")} className="grid max-h-64 grid-cols-5 overflow-y-auto">
             {filteredEmoji.map((entry, index) => (
               <div
                 key={entry.emoji}
@@ -412,7 +412,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
           </div>
           {loadState === "error" ? (
             <div className="flex flex-col items-center gap-2 p-4 text-center">
-              <p role="alert" className="text-sm text-field-ink">{t("game:emojiPin.loadFailed")}</p>
+              <p role="alert" className="text-sm text-field-ink">{t("join:emojiPin.loadFailed")}</p>
               <Button type="button" variant="stage" onClick={() => {
                 setLoadState("loading")
                 setLoadAttempt((attempt) => attempt + 1)
@@ -423,7 +423,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
             </div>
           ) : (loadState === "loading" || filteredEmoji.length === 0) && (
             <div role="status" className="px-4 py-6 text-center text-sm text-field-ink/70">
-              {t(loadState === "loading" ? "game:emojiPin.loading" : "game:emojiPin.noResults")}
+              {t(loadState === "loading" ? "join:emojiPin.loading" : "join:emojiPin.noResults")}
             </div>
           )}
         </div>

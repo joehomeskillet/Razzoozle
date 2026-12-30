@@ -41,7 +41,7 @@ test.beforeAll(async () => {
           import Pyramid from "@razzoozle/web/experiences/pyramid/PyramidDisplay"
           import Garden from "@razzoozle/web/experiences/flower-battle/FlowerBattleDisplay"
           import Trench from "@razzoozle/web/experiences/deep-sea/DeepSeaDisplay"
-          import i18n from "@razzoozle/web/i18n"
+          import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
           const [, mode, audience] = location.pathname.split("/")
           const host = audience === "host"
           const names = ["blue", "green", "red", "yellow"]
@@ -67,7 +67,7 @@ test.beforeAll(async () => {
           useManagerStore.setState({ gameId: "fixture", inviteCode: "123456", totalPlayers: 4 })
           useQuestionStore.getState().setQuestionStates({ current: 4, total: 8 })
           await i18n.changeLanguage("de")
-          await i18n.loadNamespaces(["manager", "quizz", "display"])
+          await loadRouteTranslations(host ? "/party/manager/fixture" : "/display/play")
           createRoot(document.getElementById("root")).render(
             h(SocketContext.Provider, { value: { socket: socketClient, isConnected: true, clientId: "fixture" } },
               h(GameWrapper, {
@@ -121,8 +121,15 @@ for (const [mode, canvasId] of [["pyramid", "pyramid"], ["flowerBattle", "garden
           return Math.max(Math.abs(host.width - box.width), Math.abs(host.height - box.height))
         })).toBeLessThanOrEqual(1)
         if (mode === "deepSea") {
-          for (const item of ["deep-sea-bottom-hud", "hud-phase-indicator", "deep-sea-timer-slot", "deep-sea-answer-counter-slot"]) {
+          for (const item of ["deep-sea-bottom-hud", "deep-sea-timer-slot", "deep-sea-answer-counter-slot"]) {
             await expect(page.getByTestId(item)).toBeInViewport({ ratio: 1 })
+          }
+          // The host counts the questions in its toolbar, only the paired screen in the scene.
+          const progress = page.getByTestId("hud-phase-indicator")
+          if (audience === "display") await expect(progress).toBeInViewport({ ratio: 1 })
+          else {
+            await expect(progress).toHaveCount(0)
+            await expect(page.getByTestId("presenter-toolbar").getByText("4 / 8", { exact: true })).toBeInViewport({ ratio: 1 })
           }
           const timer = (await page.getByTestId("deep-sea-timer-slot").locator("> *").boundingBox())!
           const count = (await page.getByTestId("hud-answer-counter").boundingBox())!

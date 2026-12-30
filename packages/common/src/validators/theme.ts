@@ -31,12 +31,15 @@ const animatedBg = z
   .default({ type: "creamBackdrop", speed: 1, intensity: 1, iconCount: 12, color: "" })
 
 export const themeValidator = z.object({
+  // Absent in designs saved before 10.0. No default, or theme-legacy.ts could not
+  // tell their old bundled colours from chosen ones.
+  designVersion: z.number().int().optional(),
   colorPrimary: hexColor,
   colorSecondary: hexColor,
   colorText: hexColor.default("#ffffff"),
   answerColors: z.tuple([hexColor, hexColor, hexColor, hexColor]),
   answerTextColor: hexColor.default("#0B0B12"),
-  accentColor: hexColor.default("#ff9900"),
+  accentColor: hexColor.default("#FFD264"),
   radius: z.number().min(0).max(40).default(16),
   scrim: z.number().min(0).max(100).default(0),
   appTitle: z.string().max(40).nullable().default(null),
@@ -82,16 +85,16 @@ export const themeValidator = z.object({
   // nested objects get an object-level default for shallow-partial inputs.
   teamColors: z
     .object({
-      red: hexColor.default("#ef4444"),
-      blue: hexColor.default("#3b82f6"),
-      green: hexColor.default("#22c55e"),
-      yellow: hexColor.default("#facc15"),
+      red: hexColor.default("#A32E2E"),
+      blue: hexColor.default("#2858A7"),
+      green: hexColor.default("#46545F"),
+      yellow: hexColor.default("#855510"),
     })
     .default({
-      red: "#ef4444",
-      blue: "#3b82f6",
-      green: "#22c55e",
-      yellow: "#facc15",
+      red: "#A32E2E",
+      blue: "#2858A7",
+      green: "#46545F",
+      yellow: "#855510",
     }),
   tierColors: z
     .object({
@@ -108,25 +111,25 @@ export const themeValidator = z.object({
     }),
   stateColors: z
     .object({
-      correct: hexColor.default("#22c55e"),
-      wrong: hexColor.default("#ef4444"),
+      correct: hexColor.default("#007353"),
+      wrong: hexColor.default("#9C2632"),
     })
-    .default({ correct: "#22c55e", wrong: "#ef4444" }),
+    .default({ correct: "#007353", wrong: "#9C2632" }),
   rankColors: z
     .object({
-      up: hexColor.default("#10b981"),
-      down: hexColor.default("#f43f5e"),
+      up: hexColor.default("#007353"),
+      down: hexColor.default("#9C2632"),
     })
-    .default({ up: "#10b981", down: "#f43f5e" }),
-  timerUrgent: hexColor.default("#ff3b30"),
+    .default({ up: "#007353", down: "#9C2632" }),
+  timerUrgent: hexColor.default("#A42620"),
   streakColor: hexColor.default("#b45309"),
-  surfaceMuted: hexColor.default("#374151"),
+  surfaceMuted: hexColor.default("#CEDCDE"),
   footerColors: z
     .object({
-      bg: hexColor.default("#ffffff"),
-      text: hexColor.default("#1f2937"),
+      bg: hexColor.default("#0C3149"),
+      text: hexColor.default("#CBE0E9"),
     })
-    .default({ bg: "#ffffff", text: "#1f2937" }),
+    .default({ bg: "#0C3149", text: "#CBE0E9" }),
   // Manager-tunable motion tokens — defaults mirror presets.ts SPRING (300/24)
   // and scale 1.0 so an absent/old theme.json stays a visual no-op.
   animation: z

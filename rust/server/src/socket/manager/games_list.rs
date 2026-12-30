@@ -684,6 +684,7 @@ mod tests {
                 text: "game:waitingForPlayers".into(),
                 invite_code: None,
                 team_mode: None,
+                team_count: None,
             }),
         );
         remove_game_and_reset(&registry, &ctx.io, &old_game_id).await;

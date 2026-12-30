@@ -1,5 +1,7 @@
+import { TEAMS } from "@razzoozle/common/constants"
 import type { StatusDataMap } from "@razzoozle/common/types/game/status"
 import type {
+  PlayerTeamStanding,
   PowerupApplied,
   PowerupOffer,
   PowerupOffered,
@@ -8,6 +10,7 @@ import type {
   FlowerBattlePlayerStatus,
   PyramidPlayerStatus,
   DeepSeaPlayerStatus,
+  JoinBlocked,
   RosterEntry,
 } from "@razzoozle/common/types/game/socket"
 import type {
@@ -18,7 +21,7 @@ import {
   createStatus,
   type Status,
 } from "@razzoozle/web/features/game/utils/createStatus"
-import { create } from "zustand"
+import { create, type StoreApi } from "zustand"
 
 interface PlayerState {
   username?: string
@@ -28,12 +31,39 @@ interface PlayerState {
   teamId?: string | null
 }
 
-/** Snapshot of SUCCESS_ROOM so Username can apply klassen/roster after Room unmounts. */
+/** Latest SUCCESS_ROOM for the name step, including after Room unmounts. */
 export interface PendingRoom {
   gameId: string
   klassen: boolean
   roster: RosterEntry[]
   requireIdentifier: boolean
+  joinBlocked?: JoinBlocked
+}
+
+function toPendingRoom(
+  gameId: string,
+  room: Partial<PendingRoom>,
+  set: StoreApi<PlayerStore<StatusDataMap>>["setState"],
+): PendingRoom {
+  const pendingRoom: PendingRoom = {
+    gameId,
+    klassen: Boolean(room.klassen),
+    roster: Array.isArray(room.roster) ? room.roster : [],
+    requireIdentifier: Boolean(room.requireIdentifier),
+  }
+  const { joinBlocked } = room
+  if (joinBlocked !== undefined) {
+    // Load Zod only when the server sends a hint and keep the name step available.
+    void import("@razzoozle/common/validators/live-game").then(({ joinBlockedValidator }) => {
+      const parsed = joinBlockedValidator.safeParse(joinBlocked)
+      if (parsed.success) {
+        set((state) => state.pendingRoom === pendingRoom
+          ? { pendingRoom: { ...pendingRoom, joinBlocked: parsed.data } }
+          : state)
+      }
+    }, () => {})
+  }
+  return pendingRoom
 }
 
 /**
@@ -74,9 +104,11 @@ interface PlayerStore<T> {
   gameId: string | null
   player: PlayerState | null
   status: Status<T> | null
+  teamStanding: PlayerTeamStanding | null
+  receiveTeamStanding: (payload: unknown) => void
   /** Latest GAME.TOTAL_PLAYERS (null = none yet). Leaving the game page resets it. */
   totalPlayers: number | null
-  /** Last SUCCESS_ROOM payload (consumed by Username on mount). */
+  /** Last SUCCESS_ROOM payload for the name step. */
   pendingRoom: PendingRoom | null
   /**
    * Personalized FlowerBattle status for this player socket (WP-946-C1).
@@ -134,7 +166,7 @@ interface PlayerStore<T> {
    * (SUCCESS_ROOM is not re-emitted after the swap).
    */
   join: (_gameId: string, _room?: Partial<PendingRoom> | null) => void
-  clearPendingRoom: () => void
+  setPendingRoom: (_gameId: string, _room: Partial<PendingRoom>) => void
   updatePoints: (_points: number) => void
   setAvatar: (_avatar: string) => void
 
@@ -254,6 +286,7 @@ const initialState = {
   gameId: null as string | null,
   player: null as PlayerState | null,
   status: null as Status<StatusDataMap> | null,
+  teamStanding: null,
   totalPlayers: null as number | null,
   pendingRoom: null as PendingRoom | null,
   flowerBattlePlayerStatus: null as FlowerBattlePlayerStatus | null,
@@ -396,13 +429,14 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
       // (live PLAYER_STATUS can beat SUCCESS_RECONNECT on hard-reload).
       const flower = state.flowerBattlePlayerStatus
       if (flower && flower.gameId === gameId) {
-        return { gameId }
+        return { gameId, teamStanding: null }
       }
       // A different game must not inherit Flower, Pyramid, or DeepSea status from the
       // prior one (Pyramid's and DeepSea's broadcast payloads carry no gameId of its own
       // to compare against, so they always clear here — no "keep" case).
       return {
         gameId,
+        teamStanding: null,
         flowerBattlePlayerStatus: null,
         flowerBattlePowerup: NO_FLOWER_POWERUP,
         pyramidPlayerStatus: null,
@@ -418,20 +452,15 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
   login: (username) =>
     set((state) => ({
       player: { ...state.player, username },
+      pendingRoom: null,
     })),
 
   join: (gameId, room) => {
-    const pendingRoom: PendingRoom | null = room
-      ? {
-          gameId,
-          klassen: Boolean(room.klassen),
-          roster: Array.isArray(room.roster) ? room.roster : [],
-          requireIdentifier: Boolean(room.requireIdentifier),
-        }
-      : null
+    const pendingRoom = room ? toPendingRoom(gameId, room, set) : null
     set((state) => ({
       gameId,
       player: { ...state.player, points: 0, teamId: undefined },
+      teamStanding: null,
       pendingRoom,
       // New game must not inherit Flower, Pyramid, or DeepSea status from a prior session.
       flowerBattlePlayerStatus: null,
@@ -444,7 +473,7 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
     }))
   },
 
-  clearPendingRoom: () => set({ pendingRoom: null }),
+  setPendingRoom: (gameId, room) => set({ pendingRoom: toPendingRoom(gameId, room, set) }),
 
   updatePoints: (points) =>
     set((state) => ({
@@ -456,7 +485,16 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
       player: { ...state.player, avatar },
     })),
 
-  setStatus: (name, data) => set({ status: createStatus(name, data) }),
+  setStatus: (name, data) => set({ status: createStatus(name, data), teamStanding: null }),
+
+  receiveTeamStanding: (payload) => {
+    if (!payload || typeof payload !== "object") return
+    const { rank, points, teamAhead } = payload as PlayerTeamStanding
+    if (!Number.isInteger(rank) || rank < 1 || rank > 2147483647 ||
+        !Number.isInteger(points) || points < -2147483648 || points > 2147483647 ||
+        (teamAhead !== undefined && !TEAMS.includes(teamAhead))) return
+    set({ teamStanding: { rank, points, teamAhead } })
+  },
 
   setFlowerBattlePlayerStatus: (status) =>
     set({ flowerBattlePlayerStatus: status }),

@@ -167,14 +167,25 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                 Some(razzoozle_protocol::game::ExperienceMode::PyramidClimb)
                                     | Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle)
                             ) {
-                                let snapshot: Vec<(String, bool, Option<String>)> = game
+                                let mut snapshot: Vec<(String, bool, Option<String>)> = game
                                     .players
                                     .iter()
                                     .map(|p| (p.id.clone(), p.connected, p.team_id.clone()))
                                     .collect();
-                                let changes = crate::socket::manager::balance_teams::plan_fill_teamless(
+                                let mut changes = crate::socket::manager::balance_teams::plan_fill_teamless(
                                     &snapshot,
                                 );
+                                // Without a picker nobody else can fix one-sided teams.
+                                if game.assigns_team_without_a_picker() {
+                                    for (id, _, team) in &mut snapshot {
+                                        if let Some((_, new)) = changes.iter().find(|(c, _)| c == id) {
+                                            *team = Some(new.clone());
+                                        }
+                                    }
+                                    changes.extend(
+                                        crate::socket::manager::balance_teams::plan_opponent(&snapshot),
+                                    );
+                                }
                                 for (player_id, new_team) in &changes {
                                     if let Some(pos) =
                                         game.players.iter().position(|p| p.id == *player_id)
@@ -206,6 +217,7 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                     crate::socket::player::emit_leaderboard(
                                         &ctx.io, game_id, &game.players,
                                     );
+                                    crate::socket::display::broadcast_lobby_players(&ctx.io, &game);
                                 }
                                 debug_assert!(
                                     experience::no_teamless_connected(&game.players),
@@ -825,6 +837,8 @@ mod tests {
         game.last_show_result_data.insert(
             "player-socket".to_string(),
             ShowResultData {
+                correct_indices: None,
+                responses: None,
                 correct: true,
                 message: "game:correct".to_string(),
                 points: 100,
@@ -1154,6 +1168,92 @@ mod tests {
         game_ref.lock().unwrap().engine.phase = GamePhase::ShowRoom;
         assert_eq!(kick().await, true);
         assert!(game_ref.lock().unwrap().players.is_empty());
+    }
+
+    /// Teams are named on join, so people leaving the lobby can strand the
+    /// rest in one team, and without a picker nobody can change that.
+    #[tokio::test]
+    async fn start_gives_two_remaining_players_of_one_team_an_opponent() {
+        use razzoozle_protocol::game::ExperienceMode;
+
+        for mode in [ExperienceMode::FlowerBattle, ExperienceMode::PyramidClimb] {
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+            let _server = crate::socket::test_support::AbortOnDrop(server);
+            let [host, phone, display] = [0, 1, 2].map(|i| &clients[i]);
+            let quiz = QuizFixture::load().unwrap();
+            let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
+            registry.quizzes.insert("quiz".into(), quiz);
+            let (game_id, _, _) = registry
+                .create_game(
+                    sockets[0].id.to_string(),
+                    Some("quiz".into()),
+                    "host-client".into(),
+                    Some(7),
+                    false,
+                    serde_json::json!({ "enabled": false }),
+                    None,
+                )
+                .unwrap();
+            sockets[1].join(game_id.clone()).ok();
+            sockets[2].join(format!("display:{game_id}")).ok();
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            {
+                let mut game = game_ref.lock().unwrap();
+                game.selected_modes.experience_mode = Some(mode);
+                for name in ["p1", "p5"] {
+                    game.add_player(name.into(), name.into(), name.into(), None)
+                        .unwrap();
+                }
+                for i in 0..2 {
+                    game.players[i].team_id = Some("red".into());
+                    game.engine.players[i].team_id = Some("red".into());
+                }
+            }
+            register(
+                &sockets[0],
+                HandlerCtx {
+                    registry: Arc::new(tokio::sync::RwLock::new(registry)),
+                    io,
+                    client_id: "host-client".into(),
+                    db_pool: None,
+                    session_token: Some(crate::socket::p1_test_session(7, "user")),
+                    satellite_token: None,
+                    user_cache: Arc::new(tokio::sync::RwLock::new(None)),
+                },
+            );
+
+            host.emit_with_ack(
+                constants::manager::START_GAME,
+                Some(serde_json::json!({
+                    "gameId": game_id, "screen": "SHOW_ROOM",
+                    "questionIndex": 0, "confirmed": true,
+                })),
+            )
+            .await;
+
+            async fn until(client: &PollingSocketClient, name: &str) -> serde_json::Value {
+                loop {
+                    let events = client.poll_events().await;
+                    if let Some((_, data)) = events.into_iter().find(|(event, _)| event == name) {
+                        return data;
+                    }
+                }
+            }
+            let moved = until(host, constants::manager::NEW_PLAYER).await;
+            assert_eq!(moved["id"], "p5", "{mode:?}");
+            assert_eq!(moved["teamId"], "blue");
+            let roster = until(phone, constants::player::UPDATE_LEADERBOARD).await;
+            assert_eq!(roster["leaderboard"][0]["teamId"], "red");
+            assert_eq!(roster["leaderboard"][1]["teamId"], "blue");
+            let lobby = until(display, constants::display::LOBBY_PLAYERS).await;
+            assert_eq!(lobby["players"][1]["teamId"], "blue");
+
+            let game = game_ref.lock().unwrap();
+            for players in [&game.players, &game.engine.players] {
+                let teams: Vec<_> = players.iter().map(|p| p.team_id.as_deref()).collect();
+                assert_eq!(teams, [Some("red"), Some("blue")]);
+            }
+        }
     }
 
     #[test]

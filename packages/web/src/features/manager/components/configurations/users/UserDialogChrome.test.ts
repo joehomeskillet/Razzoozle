@@ -106,7 +106,7 @@ const expectOpaqueDialogChrome = (
   expect(dialogTag).toBeDefined()
   expect(dialogTag).toContain(`aria-labelledby="${titleId}"`)
   expect(dialogTag).toContain("bg-surface")
-  expect(overlayTag).toContain("bg-black/40")
+  expect(overlayTag).toContain("bg-overlay")
   expect(markup).not.toContain("backdrop-blur")
   expect(markup).toContain(`id="${titleId}"`)
   expect(markup).toContain(iconClass)

@@ -1,9 +1,9 @@
-import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import clsx from "clsx"
 import type QRCodeStyling from "qr-code-styling"
 import type { Options } from "qr-code-styling"
 import rendererUrl from "qr-code-styling/lib/qr-code-styling.js?url"
 import { useEffect, useMemo, useRef, useState } from "react"
+import { brandAssets } from "../../../../design.tokens.json"
 
 interface Props {
   value: string
@@ -13,6 +13,7 @@ interface Props {
 
 const RETRY_MS = 5_000
 const HANGING_MS = 10_000
+const ink = brandAssets.ink.$value
 
 /**
  * The library is a classic script that sets a global. Unlike a failed import(),
@@ -54,8 +55,8 @@ const loadRenderer = async (attempt: number, signal: AbortSignal) => {
 
 /**
  * On-brand QR code (qr-code-styling). Players SCAN this to join, so
- * scannability beats flair: fixed dark-purple rounded dots and corners
- * (`DEFAULT_THEME.colorSecondary`) on a solid white background give strong
+ * scannability beats flair: fixed ink dots and corners
+ * on a solid white background give strong
  * contrast regardless of configured theme colors, error-correction level "M",
  * no center logo.
  *
@@ -76,13 +77,13 @@ const QRCode = ({ value, size, className }: Props) => {
       data: value,
       margin: 4,
       qrOptions: { errorCorrectionLevel: "M" },
-      dotsOptions: { type: "rounded", color: DEFAULT_THEME.colorSecondary },
+      dotsOptions: { type: "rounded", color: ink },
       backgroundOptions: { color: "white" },
       cornersSquareOptions: {
         type: "extra-rounded",
-        color: DEFAULT_THEME.colorSecondary,
+        color: ink,
       },
-      cornersDotOptions: { color: DEFAULT_THEME.colorSecondary },
+      cornersDotOptions: { color: ink },
     }),
     [value, size],
   )

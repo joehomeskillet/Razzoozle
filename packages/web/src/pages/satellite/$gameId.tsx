@@ -4,6 +4,7 @@ import {
 } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import { getCustomAppTitle } from "@razzoozle/common/types/theme"
+import ErrorBoundary from "@razzoozle/web/components/ErrorBoundary"
 import Loader from "@razzoozle/web/components/Loader"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import { ExperiencePauseNotice } from "@razzoozle/web/features/game/components/display/ExperiencePauseNotice"
@@ -15,6 +16,7 @@ import {
 import { useDisplayTypeScale } from "@razzoozle/web/features/game/hooks/useDisplayTypeScale"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
+import { sceneFromExperience, sceneFromStatus, useScene } from "@razzoozle/web/features/theme/scene"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useEffect, useLayoutEffect, useState } from "react"
@@ -139,6 +141,14 @@ function SatelliteManagerPage() {
     (status.data as { text?: string } | undefined)?.text ===
       "game:waitingForPlayers"
 
+  let scene = sceneFromStatus(status?.name)
+  if (experienceTransition) {
+    scene = session.isPaused ? "lobby" : sceneFromExperience(experienceTransition, status?.name)
+  } else if (!status?.data) {
+    scene = "lobby"
+  }
+  useScene(scene, "stage")
+
   // Render the manager presentation chrome (background + question counter +
   // rejoin QR) with `controls={false}`, so GameWrapper suppresses every manager
   // interactive control (auto-advance toggle, low-latency health, display
@@ -157,34 +167,37 @@ function SatelliteManagerPage() {
           : undefined
       }
     >
-      {experienceTransition ? (
-        <>
-          <ExperienceDisplay data={experienceTransition} />
-          {session.isPaused && <ExperiencePauseNotice />}
-        </>
-      ) : status?.data && !isLobby ? (
-        CurrentComponent && (
-          <CurrentComponent
-            data={status.data as never}
-            {...((status.name === STATUS.SHOW_ROOM ||
-              status.name === STATUS.SHOW_ROUND_RECAP) && { controls: false })}
-            {...(status.name === STATUS.FINISHED && { recapProgress: session.recapProgress })}
-            {...(status.name === STATUS.SHOW_ROUND_RECAP && { progress: session.roundRecapProgress })}
-          />
-        )
-      ) : (
-        <div
-          role="status"
-          className="flex flex-1 flex-col items-center justify-center gap-[3vh] text-center"
-        >
-          <Loader className="h-[12vh]" />
-          <p className="text-[3vh] font-bold text-game-fg">
-            {t("display:waitingForGame", {
-              defaultValue: "Waiting for the game to start…",
-            })}
-          </p>
-        </div>
-      )}
+      {/* Nobody operates this screen: after an error the next state shows again. */}
+      <ErrorBoundary resetKey={experienceTransition ?? status}>
+        {experienceTransition ? (
+          <>
+            <ExperienceDisplay data={experienceTransition} />
+            {session.isPaused && <ExperiencePauseNotice />}
+          </>
+        ) : status?.data && !isLobby ? (
+          CurrentComponent && (
+            <CurrentComponent
+              data={status.data as never}
+              {...((status.name === STATUS.SHOW_ROOM ||
+                status.name === STATUS.SHOW_ROUND_RECAP) && { controls: false })}
+              {...(status.name === STATUS.FINISHED && { recapProgress: session.recapProgress })}
+              {...(status.name === STATUS.SHOW_ROUND_RECAP && { progress: session.roundRecapProgress })}
+            />
+          )
+        ) : (
+          <div
+            role="status"
+            className="flex flex-1 flex-col items-center justify-center gap-[3vh] text-center text-scene-fg"
+          >
+            <Loader className="h-[12vh]" />
+            <p className="text-stage-value font-bold">
+              {t("display:waitingForGame", {
+                defaultValue: "Waiting for the game to start…",
+              })}
+            </p>
+          </div>
+        )}
+      </ErrorBoundary>
     </GameWrapper>
   )
 }

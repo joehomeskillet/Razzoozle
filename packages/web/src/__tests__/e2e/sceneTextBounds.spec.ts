@@ -5,7 +5,9 @@ import { fileURLToPath } from "node:url"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
+import { contrastRatio } from "../../features/manager/components/console/contrast"
 import deGame from "../../locales/de/game.json" with { type: "json" }
+import { disableColorMix } from "./disableColorMix"
 
 const src = fileURLToPath(new URL("../../", import.meta.url))
 const entry = "scene-text-fixture"
@@ -41,7 +43,10 @@ test.beforeAll(async () => {
             export const socketClient = { connected: true, emit: noop, on: noop, off: noop }
             export const getClientId = () => "client"
             export const useSocket = () => ({ socket: socketClient, isConnected: true, clientId: "client" })
-            export const useEvent = noop
+            // window.receive(event, payload) stands in for the server.
+            const listeners = {}
+            window.receive = (event, payload) => listeners[event]?.(payload)
+            export const useEvent = (event, listener) => { listeners[event] = listener }
             export const useClockSync = noop
           `
           if (id !== "\0" + entry) return
@@ -55,23 +60,35 @@ test.beforeAll(async () => {
             import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
             import { useDisplayTypeScale } from "@razzoozle/web/features/game/hooks/useDisplayTypeScale"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+            import { useLandscapeHeight } from "@razzoozle/web/components/landscapeFit"
+            import { applyTheme } from "@razzoozle/web/features/theme/apply"
+            import { sceneFromExperience } from "@razzoozle/web/features/theme/scene"
+            import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
             const init = Application.prototype.init
-            Application.prototype.init = function (options) {
+            Application.prototype.init = async function (options) {
               window.pixiApp = this
+              await window.sceneGate
               return init.call(this, options)
             }
             const DisplayLayout = ({ children }) => {
               useDisplayTypeScale()
               return h("div", { className: "display-kiosk cream-field relative h-dvh w-dvw overflow-hidden" }, children)
             }
+            const LandscapeHeight = () => h("output", { "data-testid": "landscape-height", hidden: true }, useLandscapeHeight("stage"))
+            window.probeLandscape = (scene) => {
+              document.documentElement.dataset.scene = scene
+              createRoot(document.body.appendChild(document.createElement("div"))).render(h(LandscapeHeight))
+            }
+            window.applyDesign = (changes) => applyTheme({ ...DEFAULT_THEME, ...changes })
             let root
             // The same props as pages/display/play.tsx and pages/party/manager/$gameId.tsx.
             window.renderScene = async ({ data, beamer, lang }) => {
               await i18n.changeLanguage(lang)
               await loadRouteTranslations("/party/manager/game-1")
               useManagerStore.setState({ gameId: "game-1", inviteCode: "123456" })
+              document.documentElement.dataset.scene = sceneFromExperience(data)
               root ??= createRoot(document.getElementById("root"))
               const content = h(ExperienceDisplay, { data })
               const props = { statusName: "SELECT_ANSWER", manager: true, contentTransitionKey: data.mode }
@@ -104,6 +121,7 @@ const LONG = "Alexandrine Wüthrich-Montgomery"
 const names = [LONG, "DZ-Harald Zimmermann", "WWWWWWWWWWWWWWWWWWWW", "Mia", "Jérôme-Maximilian B."]
 type Fish = { progress: number }
 const envelope = { phase: "question", answered: 4, total: 12, revision: 1, phaseDurationMs: 20_000 }
+/** Equal points share a rank, as on the server: at the start the whole class is first. */
 const deepSea = (fish: Fish[]) => ({
   ...envelope,
   mode: "deepSeaEscape",
@@ -112,8 +130,9 @@ const deepSea = (fish: Fish[]) => ({
     data: {
       background: { seed: "7", recipeVersion: 1 },
       players: fish.map(({ progress }, i) => ({
-        playerId: `p${i}`, name: names[i] ?? `DZ-Spielerin ${i + 1}`, rank: i + 1,
-        score: 12_400 - i * 310, streak: 0, answered: i % 2 === 0, progress,
+        playerId: `p${i}`, name: names[i] ?? `DZ-Spielerin ${i + 1}`,
+        rank: 1 + fish.filter((other) => other.progress > progress).length,
+        score: Math.round(progress * 12_400), streak: 0, answered: i % 2 === 0, progress,
       })),
     },
   },
@@ -134,8 +153,7 @@ const pyramid = (steps: number[]) => ({
     },
   },
 })
-/** Unknown team ids keep their name, the longest a garden can show. */
-const garden = (teams: string[]) => ({
+const garden = (state: object = {}) => ({
   ...envelope,
   mode: "flowerBattle",
   payload: {
@@ -143,9 +161,12 @@ const garden = (teams: string[]) => ({
     data: {
       state: {
         phase: "round1", powerups: [], background: { seed: "7", recipeVersion: 1 },
-        teams: teams.map((name, i) => ({
-          name, members: ["a", "b"], hp: 100, shield: 0, effects: [], growthStage: 10 - i, sunPoints: 2,
+        // The server sorts the teams by id.
+        teams: [...teamIds].sort().map((name, i) => ({
+          name, members: ["a", "b"], hp: 100, shield: 0, effects: ["umbrella_shield", "acid_rain", "locust_swarm"],
+          growthStage: 10 - i, sunPoints: 3,
         })),
+        ...state,
       },
     },
   },
@@ -160,19 +181,24 @@ const sizes = [
 
 const upright = [{ width: 1080, height: 1920 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]
 
-async function show(page: Page, data: object, { beamer = true, lang = "de" } = {}) {
+async function open(page: Page) {
   if (page.url() !== url) {
     await page.route("**/*", route => route.request().url() === url
-      ? route.fulfill({ contentType: "text/html", body: '<!DOCTYPE html><div id="root"></div>' })
+      ? route.fulfill({ contentType: "text/html", body: '<!DOCTYPE html><body class="font-display"><div id="root"></div>' })
       : route.fulfill({ status: 404 }))
     await page.goto(url)
     await page.addStyleTag({ content: fixture.css })
     await page.addScriptTag({ type: "module", content: fixture.js })
     await page.waitForFunction(() => "renderScene" in window)
   }
-  await page.evaluate(options =>
-    (window as unknown as { renderScene: (opts: unknown) => Promise<void> }).renderScene(options),
-  { data, beamer, lang })
+}
+
+const render = (page: Page, options: object) => page.evaluate(options =>
+  (window as unknown as { renderScene: (opts: unknown) => Promise<void> }).renderScene(options), options)
+
+async function show(page: Page, data: object, { beamer = true, lang = "de" } = {}) {
+  await open(page)
+  await render(page, { data, beamer, lang })
   await page.locator('[data-ready="true"] canvas').waitFor({ timeout: 60_000 })
   // Rubik, the camera and the last glide.
   await page.evaluate(() => document.fonts.ready)
@@ -184,8 +210,11 @@ type SceneText = {
   left: number, right: number, top: number, bottom: number
 }
 
-/** Every text and fish on screen in CSS px; a number of the standings counts as one text. `dom` is the HTML at the bottom of the race. */
-function readScene(page: Page): Promise<{ texts: SceneText[], fish: SceneText[], hud: SceneText[], dom: SceneText[] }> {
+/**
+ * Every text and fish on screen in CSS px from the corner of the canvas; a number of the standings counts as one text.
+ * `dom` is the HTML at the bottom of the race.
+ */
+function readScene(page: Page): Promise<Record<"texts" | "fish" | "hud" | "dom" | "climbers", SceneText[]> & { canvas: { width: number, height: number } }> {
   return page.evaluate(() => {
     type Node = {
       label: string, text?: string, visible: boolean, children: Node[], resolution: number, parent: Node
@@ -196,6 +225,7 @@ function readScene(page: Page): Promise<{ texts: SceneText[], fish: SceneText[],
     const texts: SceneText[] = []
     const fish: SceneText[] = []
     const hud: SceneText[] = []
+    const climbers: SceneText[] = []
     const add = (found: SceneText[], node: Node, first: Node, text: string) => {
       const { minX, maxX, minY, maxY } = node.getBounds()
       if (maxX < 0 || minX > innerWidth) return
@@ -213,14 +243,17 @@ function readScene(page: Page): Promise<{ texts: SceneText[], fish: SceneText[],
         add(texts, node, digits[0], digits.map(({ text }) => text).join(""))
       } else if (node.label === "fishSprite") add(fish, node, node, node.parent.parent.label)
       else if (node.label === "presenter-hud-graphics") add(hud, node, node, "")
+      else if (/^climber-(label-plate|symbol|marker)$/.test(node.label)) add(climbers, node, node, "")
       else node.children.forEach(visit)
     }
     visit(stage)
+    // The host has its toolbar above the canvas.
+    const canvas = document.querySelector('[data-ready="true"] canvas')!.getBoundingClientRect()
     const dom = [...document.querySelectorAll('[data-testid="deep-sea-bottom-hud"] > * > *')].map(element => {
       const { left, right, top, bottom } = element.getBoundingClientRect()
-      return { label: element.getAttribute("data-testid") ?? "", text: "", fontSize: 0, resolution: 1, left, right, top, bottom }
+      return { label: element.getAttribute("data-testid") ?? "", text: "", fontSize: 0, resolution: 1, left, right, top: top - canvas.top, bottom: bottom - canvas.top }
     })
-    return { texts, fish, hud, dom }
+    return { texts, fish, hud, dom, climbers, canvas: { width: canvas.width, height: canvas.height } }
   })
 }
 
@@ -238,18 +271,60 @@ const crossing = (a: Bounds, b: Bounds, slack = 1) =>
 /** The names in the standings. */
 const hudNames = (texts: SceneText[]) => texts.filter(t => t.label.startsWith("hud-name-"))
 
-async function expectReadable(page: Page) {
+/** 26px on a beamer with 1366 x 768 pixels and the same share of every other one. */
+const readable = ({ width, height }: { width: number, height: number }) => Math.min(height, width * 0.75) * 26 / 768
+
+/** `text-stage-label`, which narrow screens limit by their width. */
+const stageLabel = ({ width, height }: { width: number, height: number }) => Math.min(height * 0.0339, width * 0.019)
+
+/** The garden draws no text. */
+async function expectGarden(page: Page) {
+  expect((await readScene(page)).texts).toEqual([])
+  await expect(page.getByTestId("garden-team-overlay").getByTestId("plant-team-card")).toHaveCount(4)
+  return expectGardenPanels(page)
+}
+
+/** Cards, chips and messages are HTML, large enough for the last row and never on top of each other. */
+async function expectGardenPanels(page: Page) {
   const { width, height } = page.viewportSize()!
-  const { texts, fish, hud, dom } = await readScene(page)
+  const panels = await page.locator('[data-testid="plant-team-card"], [data-testid="flower-battle-top-row"] [data-testid^="hud-"], [data-testid="flower-battle-season-row"], [data-testid="flower-event-bubble-card"]')
+    .evaluateAll(elements => elements.map(element => {
+      const texts = [...element.querySelectorAll("*"), element].filter(({ classList, childNodes }) =>
+        !classList.contains("sr-only") && [...childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent!.trim()))
+      const { left, right, top, bottom } = element.getBoundingClientRect()
+      return {
+        label: element.getAttribute("data-testid")!, text: element.textContent!, left, right, top, bottom,
+        fontSize: Math.min(...texts.map(text => parseFloat(getComputedStyle(text).fontSize))),
+        cut: texts.filter(text => text.scrollWidth > text.clientWidth && getComputedStyle(text).display !== "inline").map(text => text.textContent),
+      }
+    }))
+  const cards = panels.filter(({ label }) => label === "plant-team-card")
+  expect(cards).toHaveLength(4)
+  expect(cards.filter(({ top }) => top < height * 0.6)).toEqual([])
+  // The host sits close to a 4K screen: the upper limit of `text-stage-label`.
+  const largest = await page.locator('[data-audience="display"]').count() ? Infinity : 44
+  expect(panels.filter(({ fontSize }) => fontSize < Math.min(largest, stageLabel({ width, height })))).toEqual([])
+  expect(panels.filter(({ cut }) => cut.length > 0)).toEqual([])
+  expect(panels.filter(p => p.left < 0 || p.top < 0 || p.right > width || p.bottom > height)).toEqual([])
+  expect(panels.flatMap((a, i) => panels.slice(i + 1).filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
+  return panels
+}
+
+/** Paired screen and host alike: many teachers project the host. */
+async function expectReadable(page: Page, tightLanes = false) {
+  const { texts, fish, hud, dom, canvas: { width, height } } = await readScene(page)
   const names = texts.filter(t => t.label === "fishNameLabel")
   expect(texts.length).toBeGreaterThan(3)
-  expect(texts.filter(t => t.fontSize < 0.022 * height)).toEqual([])
+  expect(texts.filter(t => t.fontSize < readable(page.viewportSize()!))).toEqual([])
   expect(texts.filter(t => t.left < 0 || t.top < 0 || t.right > width || t.bottom > height)).toEqual([])
   // Drawn at the size shown, not stretched.
   expect(texts.filter(t => t.resolution < 1)).toEqual([])
   expect(texts.flatMap((a, i) => texts.slice(i + 1).filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
-  // Fish sway, so their boxes breathe by a fraction of a pixel.
-  expect([...texts, ...hud, ...dom].flatMap(a => fish.filter(b => crossing(a, b, 2)).map(b => [a, b]))).toEqual([])
+  // Fish sway, so their boxes breathe by a fraction of a pixel. The box of a text has room above
+  // and below its letters, which a fish in the next lane may use.
+  const lineRoom = tightLanes ? 8 : Math.max(2, height * 0.0055)
+  expect(texts.flatMap(a => fish.filter(b => crossing(a, b, lineRoom)).map(b => [a, b]))).toEqual([])
+  expect([...hud, ...dom].flatMap(a => fish.filter(b => crossing(a, b, 2)).map(b => [a, b]))).toEqual([])
   expect([...hud, ...dom].flatMap(a => names.filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
   expect(fish.filter(f => f.top < 0 || f.bottom > height)).toEqual([])
   return texts
@@ -264,8 +339,7 @@ const scenes = {
   "sea-finish": { ...field(20, i => 1 - i * 0.004), phase: "resolution" },
   "pyramid-top": pyramid([12, 12, 12, 12]),
   "pyramid-mixed": pyramid([9, 7, 5, 3]),
-  garden: garden(teamIds),
-  "garden-long": garden([LONG, LONG + "1", "Mia", "blue"]),
+  garden: garden(),
 }
 
 /** 4:3 and 16:10 cut the sides off, a window without full screen and 21:9 the top and bottom. */
@@ -278,35 +352,55 @@ const ratios = [
   { width: 2560, height: 1080 },
 ]
 
-for (const size of [...sizes, ...ratios]) {
-  test(`a display shows large, separate names at ${size.width}x${size.height}`, async ({ page }) => {
+for (const [size, beamer] of [...sizes, ...ratios].flatMap(size => [[size, true], [size, false]] as const)) {
+  test(`${beamer ? "a display" : "the host"} shows large, separate names at ${size.width}x${size.height}`, async ({ page }) => {
     test.setTimeout(240_000)
     await page.setViewportSize(size)
     for (const [name, data] of Object.entries(scenes)) {
-      await show(page, data)
-      await shoot(page, name)
-      const texts = await expectReadable(page)
+      await show(page, data, { beamer })
+      await shoot(page, `${beamer ? "" : "host-"}${name}`)
+      if (name === "garden") {
+        await expectGarden(page)
+        continue
+      }
+      // The toolbar takes two lines of the host at 1024px, which leaves lanes of 19px for twenty fish.
+      const texts = await expectReadable(page, !beamer && size.width === 1024)
+      const narrow = size.width / size.height < 1.4
       if (name === "sea-start") {
-        expect(texts.filter(t => t.label === "fishNameLabel")).toHaveLength(20)
+        const shown = texts.filter(t => t.label === "fishNameLabel")
+        // A pixel apart at any moment of the sway, not just within its tolerance.
+        const { fish } = await readScene(page)
+        expect(shown.flatMap(a => fish.filter(b => crossing(a, b, -1)).map(b => [a.text, b.text]))).toEqual([])
       }
       if (name.startsWith("pyramid")) {
         const fontSize = (target: Locator) => target.evaluate(element => parseFloat(getComputedStyle(element).fontSize))
         const ranks = await fontSize(page.getByTestId("pyramid-rank-row").locator("li").first())
-        expect(ranks).toBeGreaterThanOrEqual(18)
+        // The HTML of the host stops growing at 2.75rem.
+        expect(ranks).toBeGreaterThanOrEqual(Math.min(stageLabel(size), beamer ? Infinity : 44))
         const hint = page.getByText(deGame.finalResults.pyramidRanking)
         expect(await fontSize(hint)).toBe(ranks)
-        const { y, height } = (await hint.boundingBox())!
-        expect(texts.filter(t => t.top < y + height - 1)).toEqual([])
+        const { x, y, width, height } = (await hint.boundingBox())!
+        const above = (await page.locator('[data-ready="true"] canvas').boundingBox())!.y
+        const bounds = { left: x, right: x + width, top: y - above, bottom: y + height - above }
+        expect(texts.filter(t => crossing(t, bounds))).toEqual([])
       }
       if (name.startsWith("sea")) {
-        expect(texts.filter(t => t.label === "fishNameLabel").map(t => t.text)).toEqual(
-          expect.arrayContaining(names))
+        // With equal points nobody comes first. A screen narrower than 16:9 has no room for every long name then.
+        const crowded = size.width / size.height < 1.7 && (name === "sea-start" || name === "sea-equal")
+        // At the finish of a 4:3 screen the name of 31 letters, 11 more than the server accepts, takes the room of the second.
+        const beside = narrow && name === "sea-finish" ? names.filter(other => other !== names[1]) : names
+        const shown = texts.filter(t => t.label === "fishNameLabel").map(t => t.text)
+        expect(shown).toEqual(expect.arrayContaining(crowded ? [LONG, "Mia"] : beside))
+        // Nobody else, also when the whole class shares the first place.
+        expect(shown.filter(name => !names.includes(name))).toEqual([])
+        expect(texts.filter(t => t.label.startsWith("hud-score") && t.text.endsWith("%"))).toHaveLength(5)
       }
-      if (!name.startsWith("pyramid")) {
-        expect(hudNames(texts)).toHaveLength(4)
-        // The server accepts 20 letters; only the smallest beamer cuts a name of 31.
+      if (name.startsWith("sea")) {
+        expect(hudNames(texts)).toHaveLength(5)
+        expect(texts.map(t => t.text)).toContain("und 15 weitere")
+        // The server accepts 20 letters. Five chips at 4:3 cut only 20 wide ones and a name of 31.
         const cut = hudNames(texts).filter(t => t.text.includes("…"))
-        expect(size.width > 1024 ? cut : cut.filter(t => !t.label.includes(LONG))).toEqual([])
+        expect(cut.filter(t => !narrow || ![LONG, names[2]!].some(name => t.label.endsWith(name)))).toEqual([])
       }
     }
   })
@@ -320,19 +414,165 @@ test("Spanish and Italian team names fit side by side on the top step", async ({
   }
 })
 
-test("a class of 30 keeps most names at the start", async ({ page }) => {
-  await page.setViewportSize(sizes[2])
-  await show(page, field(30, () => 0))
-  await shoot(page, "sea-30-start")
-  const names = (await readScene(page)).texts.filter(t => t.label === "fishNameLabel")
-  expect(names.length).toBeGreaterThanOrEqual(20)
-  // The host has every name above its fish, clear of the fish in the lane before.
-  await show(page, field(30, () => 0), { beamer: false })
-  await shoot(page, "host-sea-30-start")
-  const { texts, fish } = await readScene(page)
-  const labels = texts.filter(t => t.label === "fishNameLabel")
-  expect(labels).toHaveLength(30)
-  expect(labels.flatMap(a => fish.filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
+for (const size of [sizes[1], sizes[2]]) {
+  test(`in a class of 24 only the best five have a name at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size)
+    for (const beamer of [true, false]) {
+      await show(page, field(24, i => 1 - i * 0.03), { beamer })
+      await shoot(page, `${beamer ? "" : "host-"}sea-24`)
+      const { texts } = await readScene(page)
+      const shown = texts.filter(t => t.label === "fishNameLabel")
+      expect(shown.map(t => t.text).sort()).toEqual([...names].sort())
+      expect(shown.flatMap((a, i) => shown.slice(i + 1).filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
+      expect(hudNames(texts)).toHaveLength(5)
+      expect(texts.filter(t => t.label.startsWith("hud-") && (t.fontSize < readable(size) || t.resolution < 1))).toEqual([])
+      expect(texts.map(t => t.text)).toContain("und 19 weitere")
+    }
+  })
+}
+
+test("the host reads the standings of the teams from the last row", async ({ page }) => {
+  for (const size of [sizes[1], sizes[2]]) {
+    await page.setViewportSize(size)
+    await show(page, scenes["pyramid-mixed"], { beamer: false })
+    await shoot(page, "host-pyramid-mixed")
+    const pills = page.getByTestId("pyramid-rank-row").locator("li")
+    await expect(pills).toHaveCount(4)
+    for (const text of [pills.first(), page.getByText(deGame.finalResults.pyramidRanking)]) {
+      await expect(text).toBeInViewport({ ratio: 1 })
+      expect(await text.evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(readable(size))
+    }
+  }
+})
+
+test("Titel statt leerer Fläche", async ({ page }) => {
+  test.setTimeout(120_000)
+  for (const size of [sizes[1], sizes[2]]) {
+    await page.setViewportSize(size)
+    for (const [name, world, beamer] of [
+      ["pyramid", pyramid([0, 0, 0, 0]), true], ["sea", field(24, () => 0), true], ["host-pyramid", pyramid([0, 0, 0, 0]), false],
+    ] as const) {
+      await page.goto("about:blank")
+      await open(page)
+      await page.evaluate(() => {
+        Object.assign(window, { sceneGate: new Promise(resolve => Object.assign(window, { openGate: resolve })) })
+      })
+      await render(page, { data: { ...world, phase: "intro", subject: "Schweizer Geografie" }, beamer, lang: "de" })
+      const title = page.getByRole("heading", { name: "Schweizer Geografie" })
+      await expect(title).toBeInViewport({ ratio: 1 })
+      await expect(page.locator('[data-ready="false"] canvas')).toBeAttached()
+      // The panels of the scene stand on their own surface, also over the dark ground.
+      const colors = await title.evaluate(element => {
+        const paint = (target: Element, property: "color" | "backgroundColor") => getComputedStyle(target)[property]
+        return {
+          title: [paint(element, "color"), paint(element.parentElement!, "backgroundColor")],
+          fontSize: parseFloat(getComputedStyle(element).fontSize),
+        }
+      })
+      expect(colors.fontSize).toBeGreaterThanOrEqual(0.0599 * size.height)
+      expect(colors.title).toEqual(["rgb(255, 255, 255)", "rgb(24, 68, 95)"])
+      await shoot(page, `${name}-title`)
+      await page.evaluate(() => (window as unknown as { openGate: () => void }).openGate())
+      await page.locator('[data-ready="true"] canvas').waitFor({ timeout: 60_000 })
+      await expect(title).toHaveCount(0)
+    }
+  }
+})
+
+test("no landscape stands in a game world", async ({ page }) => {
+  await page.setViewportSize(sizes[1])
+  await open(page)
+  await page.evaluate(() => (window as unknown as { probeLandscape: (scene: string) => void }).probeLandscape("lobby"))
+  const height = page.getByTestId("landscape-height")
+  await expect(height).toHaveText(/^12\d/)
+  for (const phase of ["intro", "world_transition", "game_complete"]) {
+    await show(page, { ...pyramid([3, 2, 1, 0]), phase })
+    await expect(height, phase).toHaveText("0")
+  }
+  // A classic game ends in the same component on a paired screen, and there the landscape belongs.
+  const displayResults = [{ username: "Mia", points: 900, rank: 1 }]
+  await render(page, {
+    data: { mode: "classic", phase: "game_complete", terminalView: "recap_leaderboard", resultsProjection: { displayResults } },
+    beamer: true, lang: "de",
+  })
+  await expect(page.getByText("Mia")).toBeVisible()
+  await expect(height).toHaveText(/^119/)
+})
+
+test("the panels of a scene are readable on the dark start and on the light question", async ({ page }) => {
+  await page.setViewportSize(sizes[1])
+  for (const world of [pyramid([3, 2, 1, 0]), field(24, i => 1 - i * 0.03)]) {
+    for (const phase of ["intro", "question", "game_complete"]) {
+      await show(page, { ...world, phase })
+      const weak = await page.getByTestId(/^hud-/).locator("span:not([aria-hidden])").evaluateAll(texts => texts.map(text => {
+        const panel = text.closest(".bg-surface")!
+        return { text: text.textContent, color: getComputedStyle(text).color, ground: getComputedStyle(panel).backgroundColor }
+      }))
+      expect(weak.length).toBeGreaterThan(0)
+      const hex = (rgb: string) => "#" + rgb.match(/\d+/g)!.slice(0, 3).map(channel => Number(channel).toString(16).padStart(2, "0")).join("")
+      expect(weak.filter(({ color, ground }) => contrastRatio(hex(color), hex(ground)) < 4.5), phase).toEqual([])
+    }
+  }
+})
+
+for (const size of [sizes[1], sizes[2]]) {
+  test(`at the start the five of the standings have a name at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size)
+    for (const beamer of [true, false]) {
+      for (const count of [24, 30]) {
+        await show(page, field(count, () => 0), { beamer })
+        await shoot(page, `${beamer ? "" : "host-"}sea-${count}-start`)
+        const { texts } = await readScene(page)
+        const shown = texts.filter(t => t.label === "fishNameLabel").map(t => t.text).sort()
+        expect(shown).toEqual([...names].sort())
+        expect(hudNames(texts).map(t => t.label.replace("hud-name-", "")).sort()).toEqual(shown)
+      }
+    }
+  })
+}
+
+test("names stay apart in every frame while fish overtake each other", async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize(sizes[1])
+  for (const beamer of [true, false]) {
+    const shift = [0, 2, 1, 3, 0, 4, 2]
+    const race = (turn: number) => ({
+      ...field(24, i => i < 5 ? 1 - ((i * 2 + shift[turn]!) % 5) * 0.12 : 0.4 - i * 0.01), phase: "resolution",
+    })
+    await show(page, race(0), { beamer })
+    for (let turn = 1; turn <= 6; turn++) {
+      // What the renderer has just painted, not what the next frame will show.
+      const frames = await page.evaluate(async options => {
+        type Node = { label: string, text: string, visible: boolean, children: Node[], getBounds: () => { minX: number, maxX: number, minY: number, maxY: number } }
+        type Probe = { postrender: () => void }
+        const { pixiApp, renderScene } = window as unknown as {
+          pixiApp: { stage: Node, renderer: { runners: { postrender: { add: (probe: Probe) => void, remove: (probe: Probe) => void } } } }
+          renderScene: (opts: unknown) => Promise<void>
+        }
+        const labels = (node: Node): Node[] => node.label === "fishNameLabel" ? [node] : node.children.flatMap(labels)
+        const frames: { text: string, left: number, right: number, top: number, bottom: number }[][] = []
+        const probe = {
+          postrender: () => {
+            frames.push(labels(pixiApp.stage).filter(({ visible }) => visible).map(label => {
+              const { minX, maxX, minY, maxY } = label.getBounds()
+              return { text: label.text, left: minX, right: maxX, top: minY, bottom: maxY }
+            }))
+          },
+        }
+        pixiApp.renderer.runners.postrender.add(probe)
+        await renderScene(options)
+        await new Promise(resolve => setTimeout(resolve, 1200))
+        pixiApp.renderer.runners.postrender.remove(probe)
+        return frames
+      }, { data: race(turn), beamer, lang: "de" })
+      const place = `turn ${turn}, ${beamer ? "display" : "host"}`
+      const moves = names.map(name => new Set(frames.flatMap(shown => shown.filter(({ text }) => text === name).map(({ left }) => left))).size)
+      expect(Math.max(...moves), place).toBeGreaterThan(3)
+      expect.soft(frames.flatMap(shown => shown.flatMap((a, i) => shown.slice(i + 1).filter(b => crossing(a, b)).map(b => [a.text, b.text]))), place).toEqual([])
+      // The name of 31 letters, 11 more than the server accepts, may find no room.
+      expect.soft(frames.at(-1)!.map(({ text }) => text), place).toEqual(expect.arrayContaining(names.slice(1)))
+    }
+  }
 })
 
 for (const size of [{ width: 1024, height: 768 }, sizes[1], sizes[2]]) {
@@ -383,37 +623,38 @@ test("the whole class stays on screen when the window turns upright", async ({ p
   }
 })
 
-test("no fish covers the name of another child with equal points on the host", async ({ page }) => {
-  test.setTimeout(120_000)
+test("children with equal points do not hide each other's names", async ({ page }) => {
+  test.setTimeout(240_000)
   for (const size of [{ width: 1024, height: 768 }, sizes[1], sizes[2], ...upright]) {
     await page.setViewportSize(size)
-    for (const groups of [3, 2]) {
+    for (const [groups, beamer] of [[3, true], [3, false], [2, true], [2, false]] as const) {
       // As many in front as in the middle and without points.
       const inFront = 24 / groups
-      await show(page, { ...field(24, i => 1 - Math.floor(i / inFront) / (groups - 1)), phase: "resolution" }, { beamer: false })
-      await shoot(page, `host-sea-equal-groups-${groups}`)
+      await show(page, { ...field(24, i => 1 - Math.floor(i / inFront) / (groups - 1)), phase: "resolution" }, { beamer })
+      await shoot(page, `${beamer ? "" : "host-"}sea-equal-groups-${groups}`)
       const { texts, fish } = await readScene(page)
       const shown = texts.filter(t => t.label === "fishNameLabel")
-      expect(shown.length).toBeGreaterThanOrEqual(12)
-      const middles = shown.map(t => ({ ...t, left: (t.left + t.right) / 2 - 2, right: (t.left + t.right) / 2 + 2 }))
-      const covered = middles.flatMap(name => fish.filter(f => crossing(name, f)).map(f => [name.text, f.text]))
-      // An upright window has the width for two groups side by side. Of three, the leaders come first.
-      const leaders = Array.from({ length: inFront }, (_, i) => [names[i] ?? `DZ-Spielerin ${i + 1}`, `fish-p${i}`]).flat()
-      expect.soft(size.width < size.height && groups === 3 ? covered.filter(pair => pair.every(id => leaders.includes(id))) : covered,
-        `${groups} groups at ${size.width}x${size.height}`).toEqual([])
+      const place = `${groups} groups at ${size.width}x${size.height}, ${beamer ? "display" : "host"}`
+      // At 4:3 the name of 31 letters, 11 more than the server accepts, takes the room of the second.
+      expect.soft(shown.length, place).toBeGreaterThanOrEqual(size.width < size.height ? 1 : size.width === 1024 ? 4 : 5)
+      expect.soft(shown.map(t => t.text).filter(name => !names.includes(name)), place).toEqual([])
+      expect.soft(shown.flatMap((a, i) => shown.slice(i + 1).filter(b => crossing(a, b)).map(b => [a.text, b.text])), place).toEqual([])
+      // A phone held upright has lanes of 11px. There a name may lie across a fish behind it.
+      if (size.width < 768) continue
+      const middles = shown.map(t => ({ ...t, top: (t.top + t.bottom) / 2 - 2, bottom: (t.top + t.bottom) / 2 + 2 }))
+      expect.soft(middles.flatMap(name => fish.filter(f => crossing(name, f)).map(f => [name.text, f.text])), place).toEqual([])
     }
   }
 })
 
-test("40 fish leave out names instead of stacking them", async ({ page }) => {
+test("40 fish show the names of the best five instead of stacking them", async ({ page }) => {
   await page.setViewportSize(sizes[2])
   for (const progress of [0, 0.25]) {
     await show(page, field(40, () => progress))
     await shoot(page, `sea-40-${progress}`)
     const { texts } = await readScene(page)
     const shown = texts.filter(t => t.label === "fishNameLabel")
-    expect(shown.map(t => t.text)).toContain(LONG)
-    expect(shown.length).toBeGreaterThan(5)
+    expect(shown.map(t => t.text).sort()).toEqual([...names].sort())
     expect(shown.flatMap((a, i) => shown.slice(i + 1).filter(b => crossing(a, b)))).toEqual([])
   }
 })
@@ -422,14 +663,16 @@ for (const size of [sizes[2], ...ratios]) {
   test(`names behind their fish stay apart at ${size.width}x${size.height}`, async ({ page }) => {
     test.setTimeout(120_000)
     await page.setViewportSize(size)
-    for (const count of [25, 34, 40]) {
+    for (const [count, beamer] of [[25, true], [34, true], [40, true], [25, false], [40, false]] as const) {
       // Half of them at the finish, the rest 350 to 550px behind where nothing is cut off.
       const progress = (i: number) => i % 2 === 0 ? 1 : 1 - (350 + (i * 37) % 200) / 1180
-      await show(page, { ...field(count, progress), phase: "resolution" })
-      await shoot(page, `sea-finish-${count}`)
+      await show(page, { ...field(count, progress), phase: "resolution" }, { beamer })
+      await shoot(page, `${beamer ? "" : "host-"}sea-finish-${count}`)
       const { texts, hud } = await readScene(page)
       const shown = texts.filter(t => t.label === "fishNameLabel")
-      expect(shown.map(t => t.text)).toEqual(expect.arrayContaining(names.slice(0, 3)))
+      // The first five at the finish.
+      const first = [0, 2, 4, 6, 8].map(i => names[i] ?? `DZ-Spielerin ${i + 1}`)
+      expect(shown.map(t => t.text).sort()).toEqual(first.sort())
       expect(shown.flatMap((a, i) => shown.slice(i + 1).filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
       expect(shown.filter(t => t.left < 0 || t.right > size.width || crossing(t, hud[0]))).toEqual([])
     }
@@ -438,16 +681,113 @@ for (const size of [sizes[2], ...ratios]) {
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test(`names follow the window with motion ${reducedMotion}`, async ({ page }) => {
-    test.setTimeout(120_000)
+    test.setTimeout(240_000)
     await page.emulateMedia({ reducedMotion })
-    for (const name of ["sea-finish", "pyramid-top", "garden"] as const) {
+    for (const [name, beamer] of [
+      ["sea-finish", true], ["pyramid-top", true], ["garden", true], ["sea-finish", false], ["pyramid-top", false],
+    ] as const) {
       await page.setViewportSize(sizes[0])
-      await show(page, scenes[name])
+      await show(page, scenes[name], { beamer })
       for (const size of [sizes[3], ratios[0], ratios[5], sizes[1]]) {
         await page.setViewportSize(size)
         await page.waitForTimeout(800)
-        await expectReadable(page)
+        await (name === "garden" ? expectGarden : expectReadable)(page)
       }
+    }
+  })
+}
+
+for (const size of [sizes[1], sizes[2], ratios[1]]) {
+  test(`nur ein Stand: four animals below the plants, the message under the row at ${size.width}x${size.height}`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize(size)
+    const season = { mode: "balanced", current: "winter", roundsPerSeason: [1, 1, 1, 1], totalScoredRounds: 4, completedEligibleScoredRoundOrdinal: 3 }
+    const weather = { ...season, activeWeather: { kind: "rain", roundsRemaining: 1 } }
+    for (const [beamer, lang, state] of [
+      [true, "de", { season: weather }], [true, "fr", { season: weather }], [false, "de", { season: weather }], [true, "de", { season }],
+    ] as const) {
+      await show(page, garden(state), { beamer, lang })
+      await page.evaluate(() => (window as unknown as { receive: (event: string, payload: object) => void }).receive(
+        "game:flowerBattle:powerupApplied", { gameId: "game-1", sourceTeamId: "green", optionId: "acid_rain", targetTeamId: "blue", applied: {} }))
+      await page.waitForTimeout(400)
+      const panels = await expectGarden(page)
+      await shoot(page, `${beamer ? "" : "host-"}garden-${lang}-${"activeWeather" in state.season ? "regen" : "klar"}`)
+      const text = (label: string) => panels.find(panel => panel.label === label)?.text.replace(/\s/g, " ")
+      expect(text("flower-event-bubble-card")).toBe(lang === "de" ? "Team Wolf: Saurer Regen" : "Équipe Loup : Pluie acide")
+      expect(text("plant-team-card")).toContain(lang === "de" ? "Kein Wachstum diese Runde" : "Pas de croissance ce tour")
+      // The host has the question in its toolbar.
+      if (lang === "de") expect(text("hud-phase-indicator")).toBe(beamer ? "Frage5 von 12" : undefined)
+      // The meadow stays green in winter, so only weather names the season.
+      expect(Boolean(text("flower-battle-season-row"))).toBe("activeWeather" in state.season)
+      // «Castor» is the beaver in French, its colour is the one of the id.
+      const dots = await page.getByTestId("plant-team-card").evaluateAll(cards => cards.map(card => {
+        const probe = card.appendChild(document.createElement("i"))
+        const id = card.getAttribute("data-team-name")!
+        probe.style.backgroundColor = `var(--team-${id})`
+        const paint = (element: Element) => getComputedStyle(element).backgroundColor
+        const same = paint(card.querySelector('[data-testid="plant-team-card-dot"]')!) === paint(probe)
+        probe.remove()
+        return [id, card.querySelector("[title]")!.textContent, same]
+      }))
+      expect(dots).toEqual((lang === "de"
+        ? [["blue", "Adler"], ["green", "Wolf"], ["red", "Fuchs"], ["yellow", "Biber"]]
+        : [["blue", "Aigle"], ["green", "Loup"], ["red", "Renard"], ["yellow", "Castor"]]).map(team => [...team, true]))
+    }
+  })
+}
+
+for (const [size, beamer] of [[sizes[1], true], [sizes[1], false], [sizes[2], true], [ratios[1], true], [ratios[5], true]] as const) {
+  test(`without a renderer four plants stand over four cards on the ${beamer ? "display" : "host"} at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size)
+    await open(page)
+    await page.evaluate(() => {
+      const sceneGate = Promise.reject(new Error("no renderer"))
+      sceneGate.catch(() => {})
+      Object.assign(window, { sceneGate })
+    })
+    await render(page, { data: garden(), beamer, lang: "de" })
+    await page.getByTestId("garden-static-fallback").waitFor({ timeout: 60_000 })
+    await page.evaluate(() => document.fonts.ready)
+    await page.waitForTimeout(300)
+    await shoot(page, `${beamer ? "" : "host-"}garden-static`)
+
+    const panels = await expectGardenPanels(page)
+    const plants = await page.locator('[data-testid^="garden-team-slot-"]').evaluateAll(slots => slots.map(slot => {
+      const id = slot.getAttribute("data-team-id")!
+      const plant = slot.querySelector("svg[data-growth-stage]")!
+      const box = (element: Element) => {
+        const { left, right, top, bottom } = element.getBoundingClientRect()
+        return { left, right, top, bottom }
+      }
+      const blossom = ["#petals", "#bud"].map(part => plant.querySelector(part)!).find(part => getComputedStyle(part).opacity !== "0")
+      const shape = blossom?.querySelector("circle, ellipse, path")
+      const probe = plant.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "rect"))
+      probe.style.fill = `var(--flower-battle-petal-${id})`
+      const inTeamColour = shape && getComputedStyle(shape).fill === getComputedStyle(probe).fill
+      probe.remove()
+      const card = slot.querySelector('[data-testid="plant-team-card"]')!
+      /** Nothing else is painted on its middle. */
+      const uncovered = [plant, card].map(element => {
+        const { left, right, top, bottom } = (element === plant && blossom ? blossom : element).getBoundingClientRect()
+        return element.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
+      })
+      return {
+        id, inTeamColour, uncovered, card: box(card), blossom: blossom && box(blossom),
+        pot: box(plant.querySelector("#garden-pot")!), stem: box(plant.querySelector("#stem-lower")!),
+      }
+    }))
+    expect(plants.map(({ id, inTeamColour, uncovered }) => [id, inTeamColour, uncovered])).toEqual(
+      ["blue", "green", "red", "yellow"].map(id => [id, true, [true, true]]))
+    for (const { id, card, blossom, pot, stem } of plants) {
+      // From the blossom to the pot a grown plant takes a third of the screen, over its own card.
+      expect(pot.bottom - blossom!.top, id).toBeGreaterThan(size.height / 3)
+      // The team colour is large enough for the last row.
+      expect(blossom!.bottom - blossom!.top, id).toBeGreaterThan(readable(size))
+      expect(blossom!.bottom, id).toBeLessThan(pot.top)
+      expect(stem.bottom, id).toBeGreaterThan(pot.top)
+      expect(pot.bottom, id).toBeLessThanOrEqual(card.top)
+      expect(Math.abs((pot.left + pot.right - card.left - card.right) / 2), id).toBeLessThan(2)
+      expect(panels.filter(panel => crossing(panel, blossom!) || crossing(panel, pot)), id).toEqual([])
     }
   })
 }
@@ -472,19 +812,26 @@ test("a running scene draws text only when it changes", async ({ page }) => {
   expect(await drawn()).toBe(before)
 })
 
-test("the host console keeps its sizes", async ({ page }) => {
-  test.setTimeout(120_000)
-  for (const [size, standings] of [[sizes[2], 27], [sizes[3], 36]] as const) {
+test("the garden of the host keeps its sizes", async ({ page }) => {
+  for (const [size, standings] of [[sizes[2], 37], [sizes[3], 44]] as const) {
     await page.setViewportSize(size)
-    for (const [name, label, fontSize] of [
-      ["sea-start", "fishNameLabel", size.height / 60],
-      ["pyramid-top", "climber-label", size.height / 54],
-      ["garden", "hud-name-Rot", standings],
-    ] as const) {
-      await show(page, scenes[name], { beamer: false })
-      await shoot(page, `host-${name}`)
-      const { texts } = await readScene(page)
-      expect(texts.find(t => t.label === label)!.fontSize).toBeCloseTo(fontSize, 0)
+    await show(page, scenes.garden, { beamer: false })
+    await shoot(page, "host-garden")
+    const [card] = (await expectGarden(page)).filter(({ label }) => label === "plant-team-card")
+    expect(card!.fontSize).toBeCloseTo(standings, 0)
+  }
+})
+
+test("the host shows the names as large as the paired screen does", async ({ page }) => {
+  test.setTimeout(120_000)
+  for (const size of [ratios[1], sizes[1], sizes[2], ratios[5]]) {
+    await page.setViewportSize(size)
+    for (const [name, label] of [["sea-mixed", "fishNameLabel"], ["sea-mixed", "hud-name-Mia"], ["pyramid-mixed", "climber-label"]] as const) {
+      const [display, host] = [[true], [false]].map(([beamer]) => async () => {
+        await show(page, scenes[name], { beamer })
+        return (await readScene(page)).texts.find(t => t.label === label)!.fontSize
+      })
+      expect.soft(Math.abs(await display!() - await host!()), `${label} at ${size.width}x${size.height}`).toBeLessThan(0.2)
     }
   }
 })
@@ -507,4 +854,148 @@ test("the host pyramid ranking hint scales and clears the top-step team names", 
     hintSizes.push(await hint.evaluate(element => parseFloat(getComputedStyle(element).fontSize)))
   }
   expect(hintSizes[2]).toBeGreaterThan(Math.max(hintSizes[0], hintSizes[1]))
+})
+
+test("the ranking hint leaves the climbers alone on every step", async ({ page }) => {
+  test.setTimeout(240_000)
+  for (const [size, lang] of [[sizes[0], "de"], [sizes[1], "de"], [sizes[1], "es"], [sizes[1], "fr"], [sizes[2], "it"], [ratios[1], "de"]] as const) {
+    await page.setViewportSize(size)
+    for (const beamer of [true, false]) {
+      for (const step of [2, 4, 6, 8, 10, 12]) {
+        await show(page, pyramid([step, step, step, step]), { beamer, lang })
+        const hint = (await page.getByTestId("pyramid-rank-row-slot").locator("p").boundingBox())!
+        const row = (await page.getByTestId("pyramid-rank-row").boundingBox())!
+        const canvas = (await page.locator("canvas").first().boundingBox())!
+        const { climbers, texts } = await readScene(page)
+        expect(climbers.filter(({ label }) => label === "climber-label-plate")).toHaveLength(4)
+        const covered = [hint, row].flatMap(({ x, y, width, height }) => {
+          const bounds = { left: x - canvas.x, right: x + width - canvas.x, top: y - canvas.y, bottom: y + height - canvas.y }
+          return [...climbers, ...texts].filter(mark => crossing(mark, bounds)).map(mark => mark.label)
+        })
+        if (step === 4) await shoot(page, `${beamer ? "" : "host-"}pyramid-hint-${lang}`)
+        expect.soft(covered, `${beamer ? "display" : "host"} ${size.width}x${size.height} ${lang} step ${step}`).toEqual([])
+      }
+    }
+  }
+})
+
+const applyDesign = (page: Page, changes: object = {}) => page.evaluate(design =>
+  (window as unknown as { applyDesign: (design: object) => void }).applyDesign(design), changes)
+
+/** What an element with these classes and attributes gets. Colours as #rrggbb, unless they are translucent or mixed. */
+const probe = (page: Page, className: string, dataset: Record<string, string> = {}) =>
+  page.evaluate(([className, dataset]) => {
+    const outer = document.body.appendChild(document.createElement("div"))
+    if ("scene" in dataset) outer.className = "scene-preview"
+    Object.assign(outer.dataset, dataset)
+    const element = outer.appendChild(document.createElement("p"))
+    element.className = className
+    const { color, backgroundColor, fontSize } = getComputedStyle(element)
+    outer.remove()
+    const hex = (value: string) => value.replace(/^rgb\((\d+), (\d+), (\d+)\)$/, (_, ...rgb: string[]) =>
+      "#" + rgb.slice(0, 3).map(channel => Number(channel).toString(16).padStart(2, "0")).join(""))
+    return { color: hex(color), backgroundColor: hex(backgroundColor), fontSize: parseFloat(fontSize) }
+  }, [className, dataset] as const)
+
+const night = { ground: "#18445f", text: "#ffffff", muted: "#cbe0e9", word: "#cbe0e9" }
+const day = { ground: "#cfe7f0", text: "#0f2639", muted: "#314a5a", word: "#0f2639" }
+const sceneColors: [scene: string | undefined, surface: string, colors: typeof night][] = [
+  [undefined, "stage", day],
+  ["start", "phone", night],
+  ["lobby", "stage", night],
+  ["question", "stage", day],
+  ["work", "phone", day],
+  ["reveal", "stage", { ...day, ground: "#d8e8eb" }],
+  ["ranking", "stage", { ...day, ground: "#d8e8eb" }],
+  ["podium", "stage", { ...day, ground: "#bbd6e4" }],
+  ["work", "console", { ...day, ground: "#f5f8f8" }],
+]
+
+for (const colorMix of [true, false]) {
+  test(`every scene keeps its text at 4.5:1 (color-mix: ${colorMix})`, async ({ page }) => {
+    await open(page)
+    await applyDesign(page)
+    if (!colorMix) {
+      await disableColorMix(page)
+      // The value of the fallback block, so it really applies.
+      expect((await probe(page, "bg-team-red-soft")).backgroundColor).toBe("#f1e0e0")
+    }
+
+    for (const [scene, surface, colors] of sceneColors) {
+      const name = `${scene} on ${surface}`
+      const ground = await page.evaluate(([scene, surface]) => {
+        const { dataset } = document.documentElement
+        delete dataset.scene
+        if (scene) dataset.scene = scene
+        dataset.surface = surface
+        const { backgroundColor, backgroundImage } = getComputedStyle(document.body)
+        const word = document.body.appendChild(document.createElement("div"))
+        word.className = "brand-word"
+        word.innerHTML = '<svg><path class="wort"/></svg>'
+        const { fill } = getComputedStyle(word.querySelector("path")!)
+        word.remove()
+        return { backgroundColor, backgroundImage, fill }
+      }, [scene, surface] as const)
+      const text = await probe(page, "text-scene-fg bg-scene-bg")
+      const muted = await probe(page, "text-scene-fg-muted bg-scene-bg")
+      expect.soft([text.backgroundColor, text.color, muted.color], name).toEqual([colors.ground, colors.text, colors.muted])
+      expect.soft((await probe(page, "text-game-fg")).color, name).toBe(colors.text)
+      const rgb = (hex: string) => `rgb(${hex.slice(1).match(/../g)!.map(channel => parseInt(channel, 16)).join(", ")})`
+      expect.soft(ground, name).toEqual({ backgroundColor: rgb(colors.ground), backgroundImage: "none", fill: rgb(colors.word) })
+      for (const { color, backgroundColor } of [text, muted]) {
+        expect.soft(contrastRatio(color, backgroundColor), name).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+
+    // The page is the console now; a preview card still shows its own scene.
+    for (const [scene, , colors] of sceneColors.filter(([scene, surface]) => scene && surface !== "console")) {
+      const card = await probe(page, "text-scene-fg bg-scene-bg", { scene: scene! })
+      expect.soft(card, `preview of ${scene}`).toMatchObject({ color: colors.text, backgroundColor: colors.ground })
+      expect.soft((await probe(page, "text-game-fg", { scene: scene! })).color, `preview of ${scene}`).toBe(colors.text)
+    }
+
+    for (const className of [
+      "text-team-red-contrast bg-team-red", "text-team-blue-contrast bg-team-blue",
+      "text-team-green-contrast bg-team-green", "text-team-yellow-contrast bg-team-yellow",
+      "text-board-right-fg bg-board-right",
+    ]) {
+      const { color, backgroundColor } = await probe(page, className)
+      expect.soft(color, className).toBe("#ffffff")
+      expect.soft(contrastRatio(color, backgroundColor), className).toBeGreaterThanOrEqual(4.5)
+    }
+    expect((await probe(page, "bg-overlay")).backgroundColor).toBe("rgba(15, 38, 57, 0.6)")
+  })
+}
+
+test("the text on a team colour follows the colour", async ({ page }) => {
+  await open(page)
+  const yellow = () => probe(page, "text-team-yellow-contrast bg-team-yellow")
+  const teamColors = { red: "#A32E2E", blue: "#2858A7", green: "#46545F" }
+
+  await applyDesign(page)
+  expect((await yellow()).color).toBe("#ffffff")
+  await applyDesign(page, { teamColors: { ...teamColors, yellow: "#FFE577" } })
+  const { color, backgroundColor } = await yellow()
+  expect(backgroundColor).toBe("#ffe577")
+  expect(contrastRatio(color, backgroundColor)).toBeGreaterThanOrEqual(4.5)
+  expect((await probe(page, "text-team-red-contrast bg-team-red")).color).toBe("#ffffff")
+  await applyDesign(page)
+  expect((await yellow()).color).toBe("#ffffff")
+})
+
+test("a paired Full HD screen shows the stage type as large as a laptop does", async ({ page }) => {
+  for (const [size, factor] of [[sizes[1], 1], [sizes[2], 1920 / 1366]] as const) {
+    await page.setViewportSize(size)
+    await show(page, scenes.garden)
+    const fontSize = async (className: string) => (await probe(page, className)).fontSize / factor
+    for (const [className, expected] of [
+      ["text-base", 16],
+      ["text-stage-label", 26.1],
+      ["text-stage-value", 30.7],
+      ["text-stage-answer", 36.9],
+      ["text-stage-answer-long", 28.4],
+    ] as const) {
+      expect.soft(Math.abs(await fontSize(className) - expected), `${className} at ${size.width}px`).toBeLessThan(0.45)
+    }
+  }
 })

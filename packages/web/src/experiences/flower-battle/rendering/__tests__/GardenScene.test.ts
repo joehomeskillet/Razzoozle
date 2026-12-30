@@ -27,7 +27,6 @@ import {
   GARDEN_LOGICAL_WIDTH,
 } from "../gardenViewport"
 import { computePlotAnchors } from "../plotAnchors"
-import { PresenterHud } from "../../../_core/presenter-hud"
 import {
   ThemeTokenColorError,
   THEME_TOKEN_COLOR_ERROR,
@@ -256,7 +255,7 @@ describe("createGardenScene", () => {
   })
 
   describe("FB-HUD4: Pixi team HUD removed (cards live in DOM under each plant)", () => {
-    it("presenterHud layer is empty — no team-hud-* Pixi widgets", () => {
+    it("nur ein Stand: the canvas draws no standings of its own", () => {
       const app = fakeApp()
       const scene = createGardenScene(app, { palette: TEST_PALETTE })
       scene.updateSnapshot({
@@ -264,15 +263,8 @@ describe("createGardenScene", () => {
         phase: "question",
       })
 
-      // The per-plot Pixi team HUD is gone (FB-HUD4). presenterHud is now
-      // a reserved layer for any future overlay; it must contain zero
-      // team-hud-* children so the canvas never re-introduces a global
-      // HUD under the plant.
-      const teamHudChildren = scene.layers.presenterHud.children.filter(
-        (c) =>
-          typeof c.label === "string" && c.label.startsWith("team-hud-"),
-      )
-      expect(teamHudChildren).toHaveLength(0)
+      // The cards below the plants (PlantTeamCard) are the only standings.
+      expect(scene.layers.presenterHud.children).toHaveLength(0)
 
       // The plant actors are still identity-stable per team.
       expect(scene.layers.actors.children).toHaveLength(2)
@@ -744,21 +736,13 @@ describe("WP-3: power-up effect edge-trigger wiring", () => {
     scene.destroy()
   })
 
-  it("shows the translated team name but keeps the team id as identity", () => {
-    const hudSpy = vi.spyOn(PresenterHud.prototype, "update")
+  it("keeps the team id as identity", () => {
     const scene = createGardenScene(fakeApp(), { palette: TEST_PALETTE })
 
     scene.updateSnapshot({
-      teams: [
-        { ...team("red", 2, ["sunbeam"]), displayName: "Rot" },
-        { ...team("blue", 1), displayName: "Blau" },
-      ],
+      teams: [team("red", 2, ["sunbeam"]), team("blue", 1)],
     })
 
-    expect(hudSpy).toHaveBeenLastCalledWith([
-      { id: "red", label: "Rot", value: 2 },
-      { id: "blue", label: "Blau", value: 1 },
-    ])
     expect(scene.getE2EIdentity().teamNames).toEqual(["red", "blue"])
     scene.destroy()
   })
@@ -1457,7 +1441,7 @@ describe("SDD §30 probe-v3 contract on procedural scene", () => {
       const scene = createGardenScene(fakeApp(), {
         palette: TEST_PALETTE,
         plantVariants: makeVariants(),
-        resolveColor: (token) => token === "--team-blue" ? TEST_PALETTE.sky : TEST_PALETTE.sun,
+        resolveColor: (token) => token === "--flower-battle-petal-blue" ? TEST_PALETTE.sky : TEST_PALETTE.sun,
       })
       for (const order of [["blue", "green", "red", "yellow"], ["red", "blue", "green", "yellow"], ["yellow", "blue"]]) {
         scene.updateSnapshot({ teams: order.map((name) => team(name, 10)) })

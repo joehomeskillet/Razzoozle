@@ -1,5 +1,11 @@
 # Third-Party Licenses
 
+## KaTeX 0.19.1
+
+- [KaTeX](https://github.com/KaTeX/KaTeX/tree/v0.19.1) renders inline formulas on demand.
+- JavaScript and CSS are distributed under the [MIT license](public/licenses/katex-mit.txt).
+- The unmodified WOFF2 fonts are distributed under the [SIL Open Font License 1.1](public/licenses/katex-fonts-ofl-1.1.txt), including the reserved font names from their metadata.
+
 ## Microsoft Fluent Emoji
 
 - Source: https://github.com/microsoft/fluentui-emoji

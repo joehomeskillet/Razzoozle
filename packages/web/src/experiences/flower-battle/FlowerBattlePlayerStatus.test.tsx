@@ -232,7 +232,7 @@ describe("FlowerBattlePlayerStatus", () => {
         />,
       )
       // WP-946-C3: never surface raw wire id "green" as the human team name.
-      expect(html).toContain(">Grün<")
+      expect(html).toContain(">Wolf<")
       expect(html).not.toContain(">green<")
       expect(html).toContain("Blüte 5/10")
       expect(html).toContain("1/3")
@@ -395,7 +395,7 @@ describe("FlowerBattlePlayerStatus", () => {
         <FlowerBattlePlayerStatus status={baseStatus({ teamId: "red" })} />,
       )
       expect(html).toContain('data-testid="flower-battle-player-status-dot"')
-      expect(html).toContain('title="Rot"')
+      expect(html).toContain('title="Fuchs"')
       expect(html).toContain("truncate")
     })
 
@@ -506,8 +506,8 @@ describe("FlowerBattlePlayerStatus", () => {
       )
       // Existing pills still render — no regressions on the typed baseline.
       expect(html).toContain('data-testid="flower-battle-player-status"')
-      // baseStatus() defaults to teamId "red" → human team label "Rot".
-      expect(html).toContain(">Rot<")
+      // baseStatus() defaults to teamId "red" → human team label "Fuchs".
+      expect(html).toContain(">Fuchs<")
       expect(html).toContain("Blüte 4/10")
     })
 

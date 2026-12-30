@@ -241,7 +241,7 @@ const PlayerNameSelect = ({
   if (roster.length === 0) {
     return (
       <p role="status" className="text-center text-base font-semibold text-field-ink">
-        {t("game:nameSelect.empty")}
+        {t("join:nameSelect.empty")}
       </p>
     )
   }
@@ -258,7 +258,7 @@ const PlayerNameSelect = ({
       {/* Search input */}
       <div>
         <label htmlFor="student-search" className="sr-only">
-          {t("game:nameSelect.searchLabel", {
+          {t("join:nameSelect.searchLabel", {
             defaultValue: "Find your name",
           })}
         </label>
@@ -270,7 +270,7 @@ const PlayerNameSelect = ({
           onChange={handleSearchChange}
           onClick={() => setCollapsed(false)}
           onKeyDown={handleSearchKeyDown}
-          placeholder={t("game:nameSelect.searchPlaceholder", {
+          placeholder={t("join:nameSelect.searchPlaceholder", {
             defaultValue: "Type to find yourself",
           })}
           maxLength={40}
@@ -281,7 +281,7 @@ const PlayerNameSelect = ({
             "w-full rounded-lg border border-hairline bg-surface px-4 py-3 text-field-ink placeholder:text-field-ink/70",
             disabled && "cursor-not-allowed opacity-50",
           )}
-          aria-label={t("game:nameSelect.searchLabel", {
+          aria-label={t("join:nameSelect.searchLabel", {
             defaultValue: "Find your name",
           })}
         />
@@ -300,7 +300,7 @@ const PlayerNameSelect = ({
           onFocus={handleListFocus}
           tabIndex={disabled ? -1 : 0}
           aria-activedescendant={activeEntry ? optionDomId(activeEntry.studentId) : undefined}
-          aria-label={t("game:nameSelect.rosterLabel", {
+          aria-label={t("join:nameSelect.rosterLabel", {
             defaultValue: "Student roster",
           })}
         >
@@ -351,7 +351,7 @@ const PlayerNameSelect = ({
                     status="online"
                     className="shrink-0 text-xs"
                   >
-                    {t("game:nameSelect.alreadyJoined", {
+                    {t("join:nameSelect.alreadyJoined", {
                       defaultValue: "Joined",
                     })}
                   </StatusBadge>
@@ -375,7 +375,7 @@ const PlayerNameSelect = ({
           aria-live="polite"
           className="rounded-lg border border-hairline bg-surface px-4 py-8 text-center text-sm text-field-ink/70"
         >
-          {t("game:nameSelect.noMatch", {
+          {t("join:nameSelect.noMatch", {
             defaultValue: "No name matches. Check the spelling or clear the search.",
           })}
         </div>

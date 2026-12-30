@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   qr: vi.fn(),
 }))
 
+vi.mock("@razzoozle/web/components/AnimatedErrorPage", () => ({ default: () => null }))
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   useNavigate: () => vi.fn(),
@@ -65,10 +66,6 @@ vi.mock("@razzoozle/web/features/game/components/display/ExperienceDisplay", () 
 }))
 vi.mock("@razzoozle/web/components/Avatar", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/components/Loader", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/components/CreamBackdrop", async (original) => ({
-  ...(await original<object>()),
-  Sparkle4: () => null,
-}))
 vi.mock("lucide-react", async (original) => ({
   ...(await original<object>()),
   Maximize2: () => null,
@@ -141,6 +138,7 @@ describe("satellite lobby", () => {
     })
     Object.assign(doc, {
       documentElement: doc.createElement("html"),
+      createElementNS: (_namespace: string, tag: string) => doc.createElement(tag),
       getElementById: () => null,
     })
     vi.stubGlobal("document", doc)
@@ -152,7 +150,7 @@ describe("satellite lobby", () => {
       }),
     )
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
-    useManagerStore.setState({ status: null, gameId: null, players: [], experienceTransition: null })
+    useManagerStore.setState({ status: null, gameId: null, players: [], experienceTransition: null, pausedGameId: null })
     const element = doc.createElement("div")
     container = element as unknown as FakeNode
     root = createRoot(element as unknown as HTMLElement)
@@ -208,9 +206,12 @@ describe("satellite lobby", () => {
     ["satellite", SatelliteManagerPage],
     ["code-paired beamer", DisplayPlayPage],
   ] as const)("shows the lobby on the %s until the live experience starts", async (_name, Page) => {
+    const html = document.documentElement
     await render(<Page />)
     await receive(EVENTS.GAME.STATUS, { name: "SHOW_ROOM", data: { ...LOBBY, totalPlayers: 3 } })
 
+    expect(html.getAttribute("data-scene")).toBe("lobby")
+    expect(html.getAttribute("data-surface")).toBe("stage")
     expect(rawTextOf(container)).toContain("123456")
     expect(textOf(container)).toMatch(/game:playersJoined\s*3/)
     expect(h.qr).toHaveBeenCalledWith(expect.stringContaining("123456"))
@@ -218,8 +219,27 @@ describe("satellite lobby", () => {
     // Live experience displays get this instead of a raw SHOW_START status.
     await receive(EVENTS.EXPERIENCE.TRANSITION, { mode: "pyramidClimb", phase: "intro" })
 
+    expect(html.getAttribute("data-scene")).toBe("lobby")
     expect(textOf(container)).toContain("pyramidClimb")
     expect(rawTextOf(container)).not.toContain("123456")
+
+    await receive(EVENTS.EXPERIENCE.TRANSITION, { mode: "pyramidClimb", phase: "question" })
+    expect(html.getAttribute("data-scene")).toBe("question")
+    await receive(EVENTS.DISPLAY.PAUSED, { gameId: "game-a", paused: true })
+    expect(html.getAttribute("data-scene")).toBe("lobby")
+    await receive(EVENTS.DISPLAY.PAUSED, { gameId: "game-a", paused: false })
+    expect(html.getAttribute("data-scene")).toBe("question")
+  })
+
+  it("keeps the satellite on the lobby stage during an experience intro", async () => {
+    const html = document.documentElement
+    await render(<SatelliteManagerPage />)
+    await receive(EVENTS.EXPERIENCE.TRANSITION, { mode: "pyramidClimb", phase: "intro" })
+    await receive(EVENTS.GAME.STATUS, { name: "SHOW_PREPARED", data: { totalAnswers: 0, questionNumber: 0 } })
+
+    expect(textOf(container)).toContain("pyramidClimb")
+    expect(html.getAttribute("data-scene")).toBe("lobby")
+    expect(html.getAttribute("data-surface")).toBe("stage")
   })
 
   it("shows the snapshot count on PIN join and reconnect, then follows live totals", async () => {

@@ -25,6 +25,8 @@ export interface ExperienceTransition {
   answered?: number
   total?: number
   terminalView?: "final_results" | "recap_leaderboard"
+  /** Title of the quiz while the scene loads: in the phase "intro" and on a reconnect. Older servers do not send it. */
+  subject?: string
   // Hand-mirror von rust/protocol/bindings/FinalResultsProjection.ts.
   resultsProjection?: {
     playerRank?: number

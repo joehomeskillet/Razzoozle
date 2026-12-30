@@ -26,7 +26,7 @@ export const SliderValueDisplay = ({
       <motion.div
         variants={reveal.item()}
         transition={reveal.spring}
-        className="text-lg font-semibold text-game-fg/70 lg:text-stage-value"
+        className="text-lg font-semibold text-scene-fg-muted lg:text-stage-value"
       >
         {t("game:slider.correctAnswer")}
       </motion.div>
@@ -42,7 +42,7 @@ export const SliderValueDisplay = ({
         <motion.div
           variants={reveal.item()}
           transition={reveal.spring}
-          className="text-xl font-semibold text-game-fg/80 lg:text-stage-value"
+          className="text-xl font-semibold text-scene-fg-muted lg:text-stage-value"
         >
           {t("game:slider.averageGuess", { value: averageGuess })}
           {unit ? ` ${unit}` : ""}

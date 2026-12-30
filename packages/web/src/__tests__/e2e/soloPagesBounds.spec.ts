@@ -8,6 +8,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import game from "../../locales/de/game.json" with { type: "json" }
+import joinCopy from "../../locales/de/join.json" with { type: "json" }
 import common from "../../locales/de/common.json" with { type: "json" }
 import errors from "../../locales/de/errors.json" with { type: "json" }
 import results from "../../locales/de/results.json" with { type: "json" }
@@ -16,9 +17,15 @@ import englishGame from "../../locales/en/game.json" with { type: "json" }
 import spanishGame from "../../locales/es/game.json" with { type: "json" }
 import italianGame from "../../locales/it/game.json" with { type: "json" }
 import chineseGame from "../../locales/zh/game.json" with { type: "json" }
+import frenchJoin from "../../locales/fr/join.json" with { type: "json" }
+import englishJoin from "../../locales/en/join.json" with { type: "json" }
+import spanishJoin from "../../locales/es/join.json" with { type: "json" }
+import italianJoin from "../../locales/it/join.json" with { type: "json" }
+import chineseJoin from "../../locales/zh/join.json" with { type: "json" }
 import manager from "../../locales/de/manager.json" with { type: "json" }
 import examples from "../../../../common/src/contracts/assignment-examples.json" with { type: "json" }
 import { DEFAULT_THEME } from "../../../../common/src/types/theme"
+import { measure } from "./fixtures/kontrast"
 import { contrastRatio } from "../../features/manager/components/console/contrast"
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url))
@@ -261,7 +268,7 @@ test.beforeAll(async () => {
               createRoot(document.getElementById("root")).render(h(Fragment, null, h(RouterProvider, { router }), h(Toaster)))
             }
             // Same notice as socket-context.tsx.
-            window.loseConnection = () => toast.loading(i18n.t("errors:connection.lost"))
+            window.loseConnection = () => toast.loading(i18n.t("join:connection.lost"))
           `
         },
       },
@@ -354,6 +361,8 @@ for (const mode of ["solo", "practice", "study"]) {
 test("study hides solutions if an assignment opens during review", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await open(page, "/quizz/demo/study")
+  // The page may still be loading: the lock has to answer the check behind "next", not the first load.
+  await expect(page.getByTestId("study-question")).toContainText(study[0].question)
   await page.route("**/study", route => route.fulfill(assigned), { times: 1 })
   await page.getByTestId("study-next").click()
   await expect(page.getByRole("alert")).toHaveText(errors.assignments.assignment_open)
@@ -618,7 +627,7 @@ test("a child can work through an assignment with the keyboard alone", async ({ 
     await expect(target).toBeFocused()
   }
   const button = (name: string) => page.getByRole("button", { name, exact: true })
-  await tabTo(page.getByRole("textbox", { name: game.nameSelect.searchLabel }))
+  await tabTo(page.getByRole("textbox", { name: joinCopy.nameSelect.searchLabel }))
   await page.keyboard.type("Mia")
   await press("Tab", "Enter")
   await expect(page.locator("#emoji-pin-1")).toBeFocused()
@@ -649,14 +658,14 @@ test("a child can work through an assignment with the keyboard alone", async ({ 
 
 test("the assignment header fits at 320 pixels in all six languages", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
-  for (const [language, copy] of [["de", game], ["en", englishGame], ["es", spanishGame], ["fr", frenchGame], ["it", italianGame], ["zh", chineseGame]] as const) {
+  for (const [language, copy, login] of [["de", game, joinCopy], ["en", englishGame, englishJoin], ["es", spanishGame, spanishJoin], ["fr", frenchGame, frenchJoin], ["it", italianGame, italianJoin], ["zh", chineseGame, chineseJoin]] as const) {
     await open(page, assignmentPath, undefined, language)
     await page.route("**/login", route => route.fulfill({ json: {
       ...child, deadline: Date.now() + 60_000, student: { studentId: 2, displayName: "Maximiliana Hohenstein-Freudenberger" },
     } }))
     await page.getByRole("option", { name: "Mia Keller" }).click()
     await page.locator("#emoji-pin-1").click()
-    const symbols = page.getByRole("listbox", { name: copy.emojiPin.pickerLabel }).getByRole("option")
+    const symbols = page.getByRole("listbox", { name: login.emojiPin.pickerLabel }).getByRole("option")
     for (let i = 0; i < 4; i += 1) await symbols.nth(i).click()
     await page.getByRole("button", { name: copy.assignments.login }).click()
     await checkVisible(page.getByRole("button", { name: copy.assignments.logout }))
@@ -740,8 +749,131 @@ test("classic options apply round recap and explain the disabled world setting",
   await page.getByTestId("play-options-apply-btn").click()
   await page.getByTestId("quizz-start-btn").click()
   expect(await page.evaluate(() => (window as unknown as { emitted: unknown[][] }).emitted)).toContainEqual([
-    "game:create", { quizzId: "learn", selectedModes: { experienceMode: "classic", roundRecap: true } },
+    "game:create", { quizzId: "learn", selectedModes: { experienceMode: "classic", leaderboard: "top5", roundRecap: true } },
   ])
+})
+
+test("leaderboard option uses real dialog close, Escape, discard and apply flows", async ({ page }) => {
+  const emitted = () => page.evaluate(() => (window as unknown as { emitted: unknown[][] }).emitted)
+  const latestCreateModes = async () => {
+    const calls = await emitted()
+    const create = [...calls].reverse().find(([event]) => event === "game:create")
+    return (create?.[1] as { selectedModes: Record<string, unknown> } | undefined)?.selectedModes
+  }
+
+  // Default without opening options sends "top5".
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await open(page, "/manager/play")
+  await page.getByTestId("quizz-row-learn").click()
+  await page.getByTestId("quizz-start-btn").click()
+  expect(await latestCreateModes()).toEqual({ experienceMode: "classic", leaderboard: "top5" })
+
+  // Layout, hiding on all three game worlds, real × / Escape -> discard -> "top5".
+  await open(page, "/manager/play")
+  await page.getByTestId("quizz-row-learn").click()
+  await page.getByTestId("play-options-btn").click()
+  const panel = page.getByTestId("play-options-panel")
+  const discardPanel = page.getByTestId("play-options-discard-panel")
+  const leaderboard = panel.getByTestId("leaderboard-select")
+  const leaderboardLabel = panel.locator("#leaderboard-select-label")
+  const endscreenLabel = panel.locator("#endscreen-select-label")
+  const top5Radio = leaderboard.locator('input[value="top5"]')
+  const allRadio = leaderboard.locator('input[value="all"]')
+
+  await expect(leaderboard).toBeVisible()
+  await expect(panel.locator("#leaderboard-select-label-desc")).toHaveCount(0)
+  await expect(top5Radio).toBeChecked()
+  await expect(allRadio).not.toBeChecked()
+  expect((await leaderboardLabel.boundingBox())!.y).toBeLessThan((await endscreenLabel.boundingBox())!.y)
+  expect(await panel.evaluate((el) => {
+    const lb = el.querySelector("#leaderboard-select-label")
+    const end = el.querySelector("#endscreen-select-label")
+    return Boolean(lb && end && (lb.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING))
+  })).toBe(true)
+  await checkControlContrast(leaderboardLabel, "leaderboard-label")
+  await checkControlContrast(leaderboard, "leaderboard-radios")
+
+  const world = panel.getByTestId("experience-mode-select")
+  for (const mode of ["pyramid_climb", "deep_sea_escape", "flower_battle"]) {
+    await world.selectOption(mode)
+    await expect(leaderboard).toHaveCount(0)
+  }
+  await world.selectOption("classic")
+  await expect(leaderboard).toBeVisible()
+
+  await allRadio.check()
+  await expect(allRadio).toBeChecked()
+
+  // Closing via the real Radix × button opens the discard confirmation.
+  await panel.locator("[data-dialog-close-button]").click()
+  await expect(discardPanel).toBeVisible()
+  await expect(panel).toBeVisible()
+
+  // Pressing Escape dismisses only the warning and preserves the "all" draft.
+  await page.keyboard.press("Escape")
+  await expect(discardPanel).toBeHidden()
+  await expect(panel).toBeVisible()
+  await expect(allRadio).toBeChecked()
+
+  // Pressing Escape on the real options dialog opens the discard confirmation again.
+  await page.keyboard.press("Escape")
+  await expect(discardPanel).toBeVisible()
+
+  await page.getByTestId("play-options-discard-btn").click()
+  await expect(discardPanel).toBeHidden()
+  await expect(panel).toBeHidden()
+  await page.getByTestId("quizz-start-btn").click()
+  expect(await latestCreateModes()).toEqual({ experienceMode: "classic", leaderboard: "top5" })
+
+  // Discard resets reopening back to "top5"; Apply commits "all" for start and reopen.
+  await open(page, "/manager/play")
+  await page.getByTestId("quizz-row-learn").click()
+  await page.getByTestId("play-options-btn").click()
+  await allRadio.check()
+  await page.keyboard.press("Escape")
+  await expect(discardPanel).toBeVisible()
+  await page.getByTestId("play-options-discard-btn").click()
+  await expect(panel).toBeHidden()
+
+  await page.getByTestId("play-options-btn").click()
+  await expect(top5Radio).toBeChecked()
+  await expect(allRadio).not.toBeChecked()
+  await allRadio.check()
+  await panel.getByTestId("play-options-apply-btn").click()
+  await expect(panel).toBeHidden()
+
+  await page.getByTestId("quizz-start-btn").click()
+  expect(await latestCreateModes()).toEqual({ experienceMode: "classic", leaderboard: "all" })
+
+  await page.getByTestId("play-options-btn").click()
+  await expect(allRadio).toBeChecked()
+  await expect(top5Radio).not.toBeChecked()
+
+  // Responsive check at 1366x768, 1920x1080 and 390x844.
+  for (const [width, height] of [[1366, 768], [1920, 1080], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await expect(leaderboard).toBeVisible()
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    for (const label of await leaderboard.locator("label").all()) {
+      expect((await label.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+    await checkControlContrast(leaderboardLabel, `leaderboard-label-${width}`)
+    await checkControlContrast(leaderboard, `leaderboard-radios-${width}`)
+    await shoot(page, `spieloptionen-zwischenrangliste-${width}x${height}`)
+  }
+
+  // Omitting leaderboard when an experience world is chosen.
+  await open(page, "/manager/play")
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.getByTestId("quizz-row-learn").click()
+  await page.getByTestId("play-options-btn").click()
+  await world.selectOption("flower_battle")
+  await expect(leaderboard).toHaveCount(0)
+  await panel.getByTestId("play-options-apply-btn").click()
+  await page.getByTestId("quizz-start-btn").click()
+  const worldModes = await latestCreateModes()
+  expect(worldModes).toMatchObject({ experienceMode: "flowerBattle" })
+  expect(worldModes).not.toHaveProperty("leaderboard")
 })
 
 test("live classic game reaches both round recaps on three browser pages", async ({ browser, request }) => {
@@ -876,13 +1008,13 @@ async function open(page: Page, path: string, colorPrimary?: string, language = 
 }
 
 async function chooseName(page: Page, name: string) {
-  await page.getByRole("textbox", { name: game.nameSelect.searchLabel }).fill(name.slice(0, 4))
+  await page.getByRole("textbox", { name: joinCopy.nameSelect.searchLabel }).fill(name.slice(0, 4))
   await page.getByRole("option", { name }).click()
 }
 
 async function enterPin(page: Page) {
   await page.locator("#emoji-pin-1").click()
-  const symbols = page.getByRole("listbox", { name: game.emojiPin.pickerLabel }).getByRole("option")
+  const symbols = page.getByRole("listbox", { name: joinCopy.emojiPin.pickerLabel }).getByRole("option")
   for (let i = 0; i < 4; i += 1) await symbols.nth(i).click()
 }
 
@@ -1026,7 +1158,7 @@ test.describe("recap layout", () => {
   test("the trophy gallery remains reachable at 360x640", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 })
     await open(page, "/trophies")
-    await expect(page.getByRole("heading", { name: game.achievements.gallery.title })).toBeInViewport()
+    await expect(page.getByRole("heading", { name: joinCopy.achievements.gallery.title })).toBeInViewport()
     await expect(page.getByRole("link", { name: common.back })).toBeInViewport()
     await shoot(page, "pk6-trophies-360x640")
   })
@@ -1430,7 +1562,7 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         await page.getByRole("button", { name: game.solo.finish, exact: true }).click()
         const message = page.getByTestId("solo-score-submit-error")
         await expect(message).toBeVisible()
-        const notice = page.getByText(errors.connection.lost).locator("..")
+        const notice = page.getByText(joinCopy.connection.lost).locator("..")
         await expect(notice).toBeVisible()
         await expect(page.getByTestId("solo-finished-score")).toContainText("100")
         await expect(page.getByTestId("solo-finished-leaderboard")).toHaveCount(0)
@@ -1697,3 +1829,91 @@ for (const [width, height] of [[360, 640], [360, 740], [1366, 768]]) {
     }
   }
 }
+
+// A020: the solo run in the old layout on the Tagwerk ground.
+const scene = (page: Page) => page.locator("html").getAttribute("data-scene")
+
+async function answerAndGoOn(page: Page, button: string) {
+  // While the screens change, tiles of the question before are still there: click until it counts.
+  await expect(async () => {
+    await page.getByTestId("solo-choice-tile-1").click({ timeout: 1000 })
+    expect(await scene(page)).toBe("reveal")
+  }).toPass()
+  await page.getByRole("button", { name: button }).last().click()
+}
+
+async function expectReadable(page: Page, name: string, expected: string[]) {
+  // The screens fade in.
+  await page.waitForTimeout(900)
+  await shoot(page, `a020-${name}-${page.viewportSize()!.width}`)
+  const { texts, findings } = await measure(page, false)
+  // A text that was not measured is never good.
+  for (const text of expected) expect.soft(texts.join("\n"), `${name}: measured`).toContain(text)
+  expect.soft(findings.filter(({ kind }) => kind === "contrast"), `${name}: contrast`).toEqual([])
+}
+
+for (const mode of ["solo", "practice"]) {
+  test(`A020 scene follows the ${mode} run`, async ({ page }) => {
+    await open(page, `/quizz/demo/${mode}`)
+    await expect(page.getByRole("textbox")).toBeVisible()
+    expect(await scene(page)).toBe("start")
+    await startRun(page, "")
+    await expect(page.getByTestId("solo-choice-tile-1")).toBeVisible()
+    expect(await scene(page)).toBe("question")
+    await answerAndGoOn(page, game.solo.next)
+    await expect.poll(() => scene(page)).toBe("question")
+    await answerAndGoOn(page, game.solo.finish)
+    await expect.poll(() => scene(page)).toBe("podium")
+    expect(await page.locator("html").getAttribute("data-surface")).toBe("phone")
+  })
+}
+
+test("A020 scene goes back to start when the stored name is refused at the end", async ({ page }) => {
+  await open(page, "/quizz/demo/solo")
+  await startRun(page, "")
+  await answerAndGoOn(page, game.solo.next)
+  // A run stored by an older page can hold a name the server refuses.
+  await page.evaluate(() => {
+    const run = JSON.parse(sessionStorage.getItem("razzoozle_solo_progress")!)
+    sessionStorage.setItem("razzoozle_solo_progress", JSON.stringify({ ...run, playerName: "x" }))
+  })
+  await open(page, "/quizz/demo/solo")
+  await answerAndGoOn(page, game.solo.finish)
+  await expect(page.getByRole("textbox")).toHaveValue("x")
+  expect(await scene(page)).toBe("start")
+})
+
+for (const [width, height] of [[390, 844], [375, 667]]) {
+  test(`A020 solo start, verdict and end are readable at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width: width!, height: height! })
+    await open(page, "/quizz/learn/solo")
+    await expect(page.getByRole("textbox")).toBeVisible()
+    await expectReadable(page, "solo-start", [subject.slice(0, 6), game.startGame])
+    await startRun(page, "")
+    await expectReadable(page, "solo-frage", ["Frankreich", "Lena"])
+    await page.getByTestId("solo-choice-tile-1").click()
+    await expectReadable(page, "solo-ergebnis", ["Paris", game.solo.finish])
+    await page.getByRole("button", { name: game.solo.finish }).last().click()
+    await expect(page.getByTestId("solo-finished-score")).toBeVisible()
+    await expectReadable(page, "solo-schluss", [game.solo.yourScore, game.solo.replay])
+
+    await open(page, "/quizz/learn/practice")
+    await startRun(page, "")
+    await page.getByTestId("solo-choice-tile-1").click()
+    await page.getByRole("button", { name: game.solo.finish }).click()
+    await expect(page.getByTestId("practice-finished")).toBeVisible()
+    await expectReadable(page, "practice-schluss", [game.practice.finished, game.practice.notRanked, game.solo.replay])
+  })
+}
+
+test("A020 the bar of a solo run stays at the bottom when the landscape keeps room", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, "/quizz/learn/solo")
+  await startRun(page, "")
+  await page.evaluate(() => document.documentElement.style.setProperty("--landscape-h", "214px"))
+  const bar = page.getByText("Lena", { exact: true }).locator("..")
+  await expect.poll(async () => {
+    const { y, height } = (await bar.boundingBox())!
+    return Math.round(y + height)
+  }).toBe(844)
+})

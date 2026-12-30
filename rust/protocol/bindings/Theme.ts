@@ -21,6 +21,11 @@ import type { TierColors } from "./TierColors";
  */
 export type Theme = { 
 /**
+ * Design generation that saved this theme (2 since 10.0). Absent in older
+ * ones: clients replace the old bundled colors those still carry.
+ */
+designVersion?: number, 
+/**
  * Primary brand color (hex)
  */
 colorPrimary: string, 
@@ -41,7 +46,7 @@ answerColors: [string, string, string, string],
  */
 answerTextColor: string, 
 /**
- * Accent color for highlights/borders (hex, default "#ff9900")
+ * Accent color for highlights/borders (hex, default "#FFD264")
  */
 accentColor: string, 
 /**

@@ -37,6 +37,7 @@ vi.mock("@razzoozle/web/features/game/components/GameWrapper", async () => {
 vi.mock("@razzoozle/web/features/game/components/display/ExperienceDisplay", () => ({
   ExperienceDisplay: () => <div data-testid="scene" />,
 }))
+vi.mock("@razzoozle/web/components/AnimatedErrorPage", () => ({ default: () => <p>error page</p> }))
 vi.mock("@razzoozle/web/features/manager/components/configurations/ExperienceStartWarning",
   () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService", () => ({
@@ -87,7 +88,7 @@ beforeEach(() => {
     location: { search: "", pathname: "/display/play", hash: "", replace: vi.fn() },
     sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
   })
-  Object.assign(document, { documentElement: { style: {} } })
+  Object.assign(document, { documentElement: document.createElement("html") })
   emit.mockClear()
   useManagerStore.getState().reset()
 })
@@ -156,6 +157,33 @@ describe.each(DISPLAYS)("final awards on the %s", (_name, Page) => {
     expect(hasText("2 / 3")).toBe(true)
     for (let card = 0; card < 4; card += 1) await pass(8000)
     expect(onPodium()).toBe(true)
+  })
+})
+
+describe.each(DISPLAYS)("a state that cannot be drawn on the %s", (_name, Page) => {
+  it("gives way to the next state from the server", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+    const ranking = (leaderboard: unknown) =>
+      fire(EVENTS.GAME.STATUS, { name: STATUS.SHOW_LEADERBOARD, data: { oldLeaderboard: [], leaderboard } })
+    const shows = (testId: string) => findAll((p) => p["data-testid"] === testId).length > 0
+    render(<Page />)
+    fire(EVENTS.GAME.UPDATE_QUESTION, { current: 1, total: 2 })
+
+    ranking(null)
+    expect(hasText("error page")).toBe(true)
+    ranking(null)
+    expect(hasText("error page")).toBe(true)
+    // The same screen with whole data, still at the same question.
+    ranking([player("Fuchs", 300)])
+    expect(hasText("error page")).toBe(false)
+    expect(shows("leaderboard-table")).toBe(true)
+
+    ranking(null)
+    expect(hasText("error page")).toBe(true)
+    fire(EVENTS.GAME.STATUS, FINISHED)
+    expect(hasText("error page")).toBe(false)
+    expect(shows("podium")).toBe(true)
+    errors.mockRestore()
   })
 })
 

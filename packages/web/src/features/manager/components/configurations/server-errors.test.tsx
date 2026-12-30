@@ -1,5 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import i18n from "@razzoozle/web/i18n"
+import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 import { renderToStaticMarkup } from "react-dom/server"
 import toast from "react-hot-toast"
 import { beforeEach, expect, it, vi } from "vitest"
@@ -38,6 +38,7 @@ beforeEach(async () => {
   listeners.clear()
   vi.clearAllMocks()
   await i18n.changeLanguage("en")
+  await loadRouteTranslations("/manager/config/results")
 })
 
 it("shows the specific ownership error from label assignment", () => {
@@ -59,9 +60,8 @@ it.each(["de", "en", "es", "fr", "it", "zh"])(
   "loads the server's invalid game payload message in %s",
   async (language) => {
     await i18n.changeLanguage(language)
-    expect(i18n.getResource(language, "errors", "game.invalidPayload")).toEqual(
-      expect.any(String),
-    )
-    expect(i18n.t("errors:game.invalidPayload")).not.toBe("game.invalidPayload")
+    const copy = i18n.getResource(language, "join", "game.invalidPayload")
+    expect(copy).toEqual(expect.any(String))
+    expect(i18n.t("errors:game.invalidPayload", { fallbackLng: false })).toBe(copy)
   },
 )

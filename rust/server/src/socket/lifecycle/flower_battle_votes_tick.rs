@@ -68,6 +68,8 @@ pub(super) fn show_question_closed(io: &SocketIo, game: &Game, game_id: &str) {
         text: "game:waitingForAnswers".to_string(),
         team_mode: None,
         team_assignment: None,
+        team_count: game.selected_modes.team_count,
+        team_id: None,
     });
     for player in game.players.iter().filter(|player| player.connected) {
         let Ok(socket_id) = player.id.parse() else {

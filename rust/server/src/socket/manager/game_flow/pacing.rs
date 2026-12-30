@@ -563,6 +563,8 @@ mod tests {
         game.last_show_result_data.insert(
             "player-socket".to_string(),
             ShowResultData {
+                correct_indices: None,
+                responses: None,
                 correct: true,
                 message: "game:correct".to_string(),
                 points: 100,
@@ -1045,6 +1047,97 @@ mod tests {
             assert_eq!(team["teamId"], "red");
             assert_eq!(team["points"], 120);
         }
+    }
+
+    #[tokio::test]
+    async fn leaderboard_view_defaults_to_top5() {
+        use razzoozle_protocol::game::LeaderboardMode;
+
+        for (option, expected) in [(None, "top5"), (Some(LeaderboardMode::All), "all")] {
+            let round = running_round().await;
+            {
+                let mut game = round.game_ref.lock().unwrap();
+                game.selected_modes.leaderboard = option;
+                for name in ["Ben", "Cem", "Dee", "Eva", "Flo"] {
+                    game.add_player(name.into(), name.into(), name.into(), None)
+                        .unwrap();
+                }
+            }
+            round.reveal().await;
+            round.clients[0]
+                .emit(
+                    constants::manager::SHOW_LEADERBOARD,
+                    serde_json::json!({
+                        "gameId": round.game_id, "screen": "SHOW_RESPONSES", "questionIndex": 0,
+                    }),
+                )
+                .await;
+            wait_until(&round.game_ref, shows(Status::ShowLeaderboard)).await;
+
+            for client in [&round.clients[0], &round.clients[2]] {
+                let wire = gather(client, |events| {
+                    status_named(events, constants::game::STATUS, "SHOW_LEADERBOARD").is_some()
+                })
+                .await;
+                let status = status_named(&wire, constants::game::STATUS, "SHOW_LEADERBOARD")
+                    .expect("host and projector receive SHOW_LEADERBOARD");
+                assert_eq!(status["data"]["view"], expected);
+                for board in ["leaderboard", "oldLeaderboard"] {
+                    assert_eq!(status["data"][board].as_array().unwrap().len(), 6);
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn host_and_projector_see_the_trophies_of_the_round() {
+        let round = running_round().await;
+        round
+            .game_ref
+            .lock()
+            .unwrap()
+            .add_player("ben".into(), "ben".into(), "Ben".into(), None)
+            .unwrap();
+        wait_until(&round.game_ref, shows(Status::SelectAnswer)).await;
+        let ada = {
+            let mut game = round.game_ref.lock().unwrap();
+            let ada = game.players[0].clone();
+            game.engine
+                .record_answer(&ada.client_id, Some(1), None, None)
+                .unwrap();
+            ada.username
+        };
+        round.reveal().await;
+        round.clients[0]
+            .emit(
+                constants::manager::SHOW_LEADERBOARD,
+                serde_json::json!({
+                    "gameId": round.game_id, "screen": "SHOW_RESPONSES", "questionIndex": 0,
+                }),
+            )
+            .await;
+        wait_until(&round.game_ref, shows(Status::ShowLeaderboard)).await;
+
+        for client in [&round.clients[0], &round.clients[2]] {
+            let wire = gather(client, |events| {
+                status_named(events, constants::game::STATUS, "SHOW_LEADERBOARD").is_some()
+            })
+            .await;
+            let status = status_named(&wire, constants::game::STATUS, "SHOW_LEADERBOARD")
+                .expect("host and projector receive SHOW_LEADERBOARD");
+            let trophies = |board: &str, name: &str| {
+                let rows = status["data"][board].as_array().unwrap();
+                rows.iter().find(|row| row["username"] == name).unwrap()["achievements"].clone()
+            };
+            let own = trophies("leaderboard", &ada);
+            assert!(own.as_array().unwrap().contains(&"first_correct".into()));
+            assert!(trophies("leaderboard", "Ben").is_null());
+            assert!(trophies("oldLeaderboard", &ada).is_null());
+        }
+        let game = round.game_ref.lock().unwrap();
+        let saved = crate::state::snapshot::game_to_snapshot(&game);
+        assert_eq!(saved["players"].as_array().unwrap().len(), 2);
+        assert!(!saved["players"].to_string().contains("achievements"));
     }
 
     async fn wait_until(game_ref: &Arc<Mutex<Game>>, reached: impl Fn(&Game) -> bool) {

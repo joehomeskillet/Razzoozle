@@ -1,7 +1,7 @@
 import clsx from "clsx"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { useStickyActions } from "@razzoozle/web/features/game/audience"
+import { useGameAudience, useStickyActions } from "@razzoozle/web/features/game/audience"
 import { ANSWERS_COLORS, ANSWER_CHIP, ANSWER_TILE_SURFACE, PRESS_FEEDBACK } from "@razzoozle/web/features/game/utils/answers"
 import {
   StageAction,
@@ -31,13 +31,26 @@ export function SequencingBoard({
   testIdPrefix = "",
 }: Props) {
   const { t } = useTranslation()
+  const player = useGameAudience() === "player"
   const isSolo = testIdPrefix === "solo-"
   const hasPortal = useHasActionRowPortal()
-  useStickyActions(!hasPortal)
+  useStickyActions(player && !hasPortal)
   // Use the supplied shuffle. Sorting the IDs can reveal the authored order.
   const [colors] = useState(() => new Map(
     [...value.placed, ...value.bank].map((chip, index) => [chip.id, ANSWERS_COLORS[index % ANSWERS_COLORS.length]]),
   ))
+
+  if (!player) {
+    return (
+      <ul role="list" className="mx-auto flex w-full max-w-6xl flex-wrap justify-center gap-3 px-4 pb-8">
+        {value.bank.map((chip) => (
+          <li key={chip.id} className={clsx(ANSWER_CHIP, "max-w-full text-center wrap-anywhere", colors.get(chip.id))}>
+            {chip.label}
+          </li>
+        ))}
+      </ul>
+    )
+  }
 
   const handleBankChipClick = (chip: SequencingItem) => {
     if (disabled) return
@@ -144,7 +157,7 @@ export function SequencingBoard({
         data-testid="answer-actions"
         // Negative margins cancel the padding; below sm it also restores the 12px
         // gap to the board that the tighter gap-2 there takes away.
-        className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 bg-field-cream px-4 pt-3 pb-1 empty:hidden sm:pt-2"
+        className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 bg-scene-bg px-4 pt-3 pb-1 empty:hidden sm:pt-2"
       >
         <StageAction>
           <SubmitButton

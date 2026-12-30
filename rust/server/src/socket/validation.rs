@@ -5,7 +5,7 @@
 //! (`errors:quizz.*`) matching the Node/Zod messages.
 
 use crate::db;
-use razzoozle_protocol::quizz::{Question, QuestionType};
+use razzoozle_protocol::quizz::{Question, QuestionType, SliderPrecision};
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::Value;
@@ -199,6 +199,11 @@ fn check_field_types(question: &Value) -> Result<(), &'static str> {
         "errors:quizz.mathematikCorrectMissing",
     )?;
     check("step", Value::is_number, "errors:quizz.sliderStepPositive")?;
+    check(
+        "precision",
+        |value| SliderPrecision::deserialize(value).is_ok(),
+        INVALID_PAYLOAD,
+    )?;
     check(
         "tolerance",
         Value::is_number,
@@ -436,7 +441,7 @@ fn normalize_question(q: &mut Value, writing: bool) -> Result<(), &'static str> 
             kind,
             None | Some(Choice | Boolean | MultipleSelect | Wortarten)
         ),
-        "min" | "max" | "step" => matches!(kind, Some(Slider)),
+        "min" | "max" | "step" | "precision" => matches!(kind, Some(Slider)),
         "correct" | "unit" => matches!(kind, Some(Slider | Mathematik)),
         "tolerance" | "decimals" => matches!(kind, Some(Mathematik)),
         "acceptedAnswers" | "matchMode" => matches!(kind, Some(TypeAnswer)),
@@ -1325,6 +1330,34 @@ mod tests {
                 Err(error)
             );
         }
+    }
+
+    #[test]
+    fn slider_precision_is_validated_and_retained_only_for_sliders() {
+        let mut question = slider(0.0, 100.0, 26.0, 1.0);
+        question["precision"] = "very".into();
+        assert_eq!(validate_question(&question), Err(INVALID_PAYLOAD));
+        assert_eq!(
+            validate_and_normalize_question(&mut question),
+            Err(INVALID_PAYLOAD)
+        );
+        for precision in ["exact", "rough"] {
+            question["precision"] = precision.into();
+            validate_and_normalize_question(&mut question).unwrap();
+            assert_eq!(question["precision"], precision);
+            let parsed: Question = serde_json::from_value(question.clone()).unwrap();
+            assert_eq!(
+                serde_json::to_value(parsed).unwrap()["precision"],
+                precision
+            );
+        }
+
+        let mut choice = serde_json::json!({
+            "question": "Pick", "type": "choice", "answers": ["A", "B"], "solutions": [1],
+            "cooldown": 5, "time": 20, "precision": "very"
+        });
+        validate_and_normalize_question(&mut choice).unwrap();
+        assert!(choice.get("precision").is_none());
     }
 
     #[test]

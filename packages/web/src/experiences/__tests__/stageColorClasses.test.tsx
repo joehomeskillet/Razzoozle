@@ -14,13 +14,21 @@ import { build } from "vite"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
+import { TEAMS } from "@razzoozle/common/constants"
+import { renderSkeletonDemo } from "@razzoozle/common/skeleton-demo"
+import CricleCheck from "@razzoozle/web/features/game/components/icons/CricleCheck"
+import CricleXmark from "@razzoozle/web/features/game/components/icons/CricleXmark"
+import { teamColor } from "@razzoozle/web/features/game/utils/teams"
 import { DeepSeaFinalResults } from "@razzoozle/web/features/game/components/display/DeepSeaFinalResults"
 import { DeepSeaPlayerStatus } from "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus"
 import Podium from "@razzoozle/web/features/game/components/states/Podium"
 import { applyTheme } from "@razzoozle/web/features/theme/apply"
+import { getTokenCanvasRgba } from "@razzoozle/web/features/theme/hyperShaderTokenSync"
 
 import { cssColorToPixiNumber } from "../_core/color/resolveThemeColor"
 import { pixiContrastRatio } from "../_core/color/contrast"
+import { FLOWER_BATTLE_TOKEN_MAP } from "../_core/svg-bake/configs"
+import { bakeSvgForPixi } from "../_core/svg-bake/svg-bake"
 import { DeepSeaPresenterHud } from "../deep-sea/DeepSeaPresenterHud"
 import { PyramidPlayerStatus } from "../pyramid/PyramidPlayerStatus"
 import { PyramidPresenterHud } from "../pyramid/PyramidPresenterHud"
@@ -153,7 +161,7 @@ function effectiveColor(
       .sort((a, b) => a.order - b.order)
       .at(-1)?.value ?? "unset"
   const resolved = resolveCssValue(value, tokens)
-  const color = cssColorToPixiNumber(resolved)
+  const color = resolved === "white" ? 0xffffff : resolved === "black" ? 0 : cssColorToPixiNumber(resolved)
   if (color === null) throw new Error(`${prop} of "${classNames}" is ${resolved}`)
   return color
 }
@@ -233,6 +241,34 @@ function classesOf(element: ReactElement, testId: string): string {
 }
 
 describe("stage color classes in the built CSS", () => {
+  it.each([
+    ["correct", <CricleCheck />],
+    ["wrong", <CricleXmark />],
+  ] as const)("uses contrasting theme ink in the %s result icon", (state, icon) => {
+    const html = markupOf(icon)
+    expect(html).toContain('fill="currentColor"')
+    expect(html).toContain(`color="var(--state-${state}-text)"`)
+    const fill = cssColorToPixiNumber(rootTokens.get(`--state-${state}`)!)!
+    const ink = cssColorToPixiNumber(rootTokens.get(`--state-${state}-text`)!)!
+    expect(pixiContrastRatio(ink, fill)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it("uses the Tagwerk defaults in the offline shader and console demo", () => {
+    expect(getTokenCanvasRgba("--color-primary")).toBe("rgba(12, 49, 73, 1)")
+    const demo = renderSkeletonDemo(DEFAULT_THEME).find(({ path }) => path === "demo/admin.html")!
+    expect(demo.content).toContain(`--brand: ${DEFAULT_THEME.colorPrimary}`)
+    expect(demo.content).toContain(`background:${DEFAULT_THEME.accentColor}`)
+  })
+
+  it("bakes Flower Battle's primary using the stage token value", () => {
+    const baked = bakeSvgForPixi(
+      '<svg><rect fill="var(--flower-battle-primary)"/></svg>',
+      { fill: "white", ink: "black" },
+      FLOWER_BATTLE_TOKEN_MAP,
+    )
+    expect(baked.toLowerCase()).toContain(`fill="${rootTokens.get("--flower-battle-primary")!.toLowerCase()}"`)
+  })
+
   it("reports a class without a rule", () => {
     expect(
       ineffectiveClasses(<i className="bg-s4-missing-test-token text-accent flex" />),
@@ -320,13 +356,13 @@ describe("stage color classes in the built CSS", () => {
     }
   })
 
-  it("outlines the empty Deep-Sea track against the cream field", () => {
+  it("outlines the empty Deep-Sea track against the ground of the scene", () => {
     const empty = <DeepSeaPlayerStatus playerState={{ ...fish, progress: 0 }} />
     const track = classesOf(empty, "deep-sea-player-status-progress-bar")
     const border = effectiveColor(track, "border-color")
-    const field = effectiveColor("bg-field-cream", "background-color")
+    const ground = effectiveColor("bg-scene-bg", "background-color")
 
-    expect(pixiContrastRatio(border, field)).toBeGreaterThanOrEqual(3)
+    expect(pixiContrastRatio(border, ground)).toBeGreaterThanOrEqual(3)
     expect(
       pixiContrastRatio(border, effectiveColor(track, "background-color")),
     ).toBeGreaterThanOrEqual(3)
@@ -354,6 +390,7 @@ describe("stage color classes in the built CSS", () => {
 function applyAccent(
   accentColor: string,
   stylesheet: Record<string, string> = {},
+  teamColors = DEFAULT_THEME.teamColors,
 ): Record<string, string> {
   const inline: Record<string, string> = {}
   vi.stubGlobal("document", {
@@ -367,7 +404,7 @@ function applyAccent(
     },
     getElementById: () => null,
   })
-  const theme = { ...DEFAULT_THEME, accentColor }
+  const theme = { ...DEFAULT_THEME, accentColor, teamColors }
   appliedTheme.current = theme
   applyTheme(theme)
   const tokens = { ...stylesheet, ...inline }
@@ -378,6 +415,23 @@ function applyAccent(
   }))
   return tokens
 }
+
+it("Teamabzeichen bleiben auf hellen und dunklen Teamfarben lesbar", () => {
+  try {
+    for (const teamColors of [DEFAULT_THEME.teamColors, { red: "#ffe4e4", blue: "#e4f4ff", green: "#003621", yellow: "#4f3800" }]) {
+      const tokens = applyAccent(DEFAULT_THEME.accentColor, {}, teamColors)
+      for (const team of TEAMS) {
+        const { bar, badgeText } = teamColor(team)
+        const surface = effectiveColor(bar, "background-color", tokens)
+        const ink = effectiveColor(badgeText, "color", tokens)
+        expect(pixiContrastRatio(ink, surface), team).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  } finally {
+    vi.unstubAllGlobals()
+    appliedTheme.current = DEFAULT_THEME
+  }
+})
 
 describe("podium points on the accent block", () => {
   afterEach(() => {
@@ -430,8 +484,8 @@ describe("podium points on the accent block", () => {
     [
       ["default", DEFAULT_THEME.accentColor],
       ["white", "#ffffff"],
-      ["ink", "#0E1120"],
-      ["violet", "#7c3aed"],
+      ["ink", "#0F2639"],
+      ["night blue", DEFAULT_THEME.colorPrimary],
       // Neither ink nor white reaches 4.5:1 here.
       ["indigo", "#6366f1"],
     ].flatMap(([accent, color]) => [
@@ -447,7 +501,7 @@ describe("podium points on the accent block", () => {
 
   it("keep the readable contrast color of a theme.css on a dark accent", () => {
     const cream = rootTokens.get("--color-field-cream")!
-    const theme = applyAccent("#0E1120", { "--accent-contrast-text": cream })
+    const theme = applyAccent("#0F2639", { "--accent-contrast-text": cream })
     // Not only here: the variable stays what the stylesheet says everywhere.
     expect(theme["--accent-contrast-text"]).toBe(cream)
     for (const { text } of pointsColors([2103, 1850, 1732], theme)) {
@@ -456,8 +510,8 @@ describe("podium points on the accent block", () => {
   })
 
   it("checks an RGB contrast token against the actual accent from the stylesheet", () => {
-    const theme = applyAccent("#0E1120", {
-      "--accent-contrast-text": "rgb(14 17 32)",
+    const theme = applyAccent("#0F2639", {
+      "--accent-contrast-text": "rgb(15 38 57)",
     })
     for (const scores of [[2103], [2103, 1850, 1732]]) {
       for (const { text, block } of pointsColors(scores, theme)) {

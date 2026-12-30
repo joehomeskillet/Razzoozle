@@ -51,6 +51,30 @@ describe("AnswerButton", () => {
     }
   })
 
+  it("keeps the colour of the right tile on the stage and marks it with a frame and a check", () => {
+    const html = renderToStaticMarkup(<AnswerButton colorIndex={2} correct>Genf</AnswerButton>)
+
+    expect(classOf(html).split(" ")).toEqual(expect.arrayContaining(["bg-answer-3", "text-answer-text", "border-[0.36rem]", "border-ink"]))
+    expect(html).toContain("lucide-check")
+    expect(html).not.toContain("lucide-x")
+  })
+
+  it("takes fill and frame from a wrong tile on the stage and crosses it out", () => {
+    const html = renderToStaticMarkup(<AnswerButton colorIndex={2} muted>Genf</AnswerButton>)
+
+    expect(classOf(html).split(" ")).toEqual(expect.arrayContaining(["border-transparent", "text-ink-subtle"]))
+    expect(classOf(html)).not.toMatch(/(^| )bg-/)
+    expect(html).toContain("lucide-x")
+    expect(html).not.toContain("lucide-check")
+  })
+
+  it("keeps a locked tile of a player filled and without a verdict", () => {
+    const html = renderToStaticMarkup(<AnswerButton colorIndex={2} muted disabled onClick={vi.fn()}>Genf</AnswerButton>)
+
+    expect(classOf(html).split(" ")).toEqual(expect.arrayContaining(["bg-surface-3", "text-ink-muted"]))
+    expect(html).not.toMatch(/lucide-(x|check)/)
+  })
+
   it("keeps the tile label readable without a drop-shadow filter", () => {
     const html = renderToStaticMarkup(
       <AnswerButton colorIndex={0}>Antwort</AnswerButton>,

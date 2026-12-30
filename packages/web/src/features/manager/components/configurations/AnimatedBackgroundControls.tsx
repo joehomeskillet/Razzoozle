@@ -1,10 +1,5 @@
-import type {
-  AnimatedBackgroundConfig,
-  ThemeBackgrounds,
-} from "@razzoozle/common/types/theme"
+import type { ThemeBackgrounds } from "@razzoozle/common/types/theme"
 import ToggleField from "@razzoozle/web/components/ui/ToggleField"
-import LabelRow from "@razzoozle/web/components/ui/LabelRow"
-import AnimatedCssEditor from "@razzoozle/web/features/manager/components/configurations/AnimatedCssEditor"
 import {
   SectionCard,
   SubGroup,
@@ -12,196 +7,46 @@ import {
 import { Sparkles } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-type SlotKey = keyof ThemeBackgrounds["animated"]
-
 export interface AnimatedBackgroundControlsProps {
   /** The draft's per-slot animated-background config (draft.backgrounds.animated). */
   value: ThemeBackgrounds["animated"]
   /** Persist a per-slot field change back into the draft Theme. */
   onChange: (next: ThemeBackgrounds["animated"]) => void
-  /** Custom CSS for the animated background (draft.backgrounds.animatedCss). */
-  cssValue: string
-  /** Persist the CSS edit back into the draft Theme. */
-  onCssChange: (next: string) => void
-  /**
-   * Hide the inline "CSS-Editor" sub-block. Used when the CSS editor has been
-   * relocated to the dev console and this card should only show the per-slot
-   * toggles + sliders. Defaults to false (the editor renders inline).
-   */
-  hideCssEditor?: boolean
 }
 
-const SLOTS: Array<{ key: SlotKey; labelKey: string; fallback: string }> = [
-  {
-    key: "auth",
-    labelKey: "manager:theme.animatedBg.slot.auth",
-    fallback: "Trophäen, Solo und Ergebnisse",
-  },
-  {
-    key: "managerGame",
-    labelKey: "manager:theme.animatedBg.slot.managerGame",
-    fallback: "Host-Bildschirm",
-  },
-  {
-    key: "playerGame",
-    labelKey: "manager:theme.animatedBg.slot.playerGame",
-    fallback: "Spieler-Handy",
-  },
-]
-
-// Slider bounds mirror the zod themeValidator (animatedBg block) exactly so the
-// editor can never produce a value the server would reject. Keep in sync with
-// packages/common/src/validators/theme.ts.
-const SLIDERS: Array<{
-  key: "speed" | "intensity" | "iconCount"
-  min: number
-  max: number
-  step: number
-  labelKey: string
-  fallback: string
-}> = [
-  {
-    key: "speed",
-    min: 0.25,
-    max: 3,
-    step: 0.05,
-    labelKey: "manager:theme.animatedBg.speed",
-    fallback: "Geschwindigkeit",
-  },
-  {
-    key: "intensity",
-    min: 0,
-    max: 1,
-    step: 0.05,
-    labelKey: "manager:theme.animatedBg.intensity",
-    fallback: "Intensität",
-  },
-  {
-    key: "iconCount",
-    min: 0,
-    max: 12,
-    step: 1,
-    labelKey: "manager:theme.animatedBg.iconCount",
-    fallback: "Symbole",
-  },
-]
-
-// Range styling — copied from AnimationControls so the slider reads as a themed
-// control on the light console surface instead of the raw browser default.
-const RANGE_CLASS = [
-  "h-11 w-full cursor-pointer appearance-none bg-transparent",
-  // WebKit / Blink track + thumb
-  "[&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-surface-4",
-  "[&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-brand-primary [&::-webkit-slider-thumb]:shadow-sm",
-  // Firefox / Gecko track + thumb
-  "[&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-surface-4",
-  "[&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-brand-primary [&::-moz-range-thumb]:shadow-sm",
-].join(" ")
+const SLOTS = [
+  { key: "managerGame", label: "manager:theme.landscape.stage" },
+  { key: "playerGame", label: "manager:theme.landscape.phone" },
+] as const
 
 /**
- * AnimatedBackgroundControls — edits `draft.backgrounds.animated` per slot
- * (auth / managerGame / playerGame). Each slot is a clean ON/OFF toggle:
- * ON → type "creamBackdrop" (animated) revealing the supported sliders;
- * OFF → type "none" (no background), sliders
- * hidden. Slider bounds mirror the zod themeValidator (animatedBg) so the
- * editor can never produce a rejected value — keep in sync with
- * packages/common/src/validators/theme.ts. A single global CSS editor at the
- * bottom edits `draft.backgrounds.animatedCss` (shared AnimatedCssEditor) and
- * can be hidden via `hideCssEditor` when it has been relocated to the dev tab.
- * Saving rides the unchanged MANAGER.SET_THEME flow (these fields live under the
- * draft's backgrounds).
+ * Keep the existing wire values and saved settings for cached editors.
  */
 const AnimatedBackgroundControls = ({
   value,
   onChange,
-  cssValue,
-  onCssChange,
-  hideCssEditor = false,
 }: AnimatedBackgroundControlsProps) => {
   const { t } = useTranslation()
-
-  const setField =
-    (slotKey: SlotKey, field: keyof AnimatedBackgroundConfig) =>
-    (next: AnimatedBackgroundConfig[keyof AnimatedBackgroundConfig]) =>
-      onChange({
-        ...value,
-        [slotKey]: { ...value[slotKey], [field]: next },
-      })
 
   return (
     <SectionCard
       icon={<Sparkles className="size-5" />}
-      title={t("manager:theme.animatedBg.title")}
+      title={t("manager:theme.landscape.title")}
     >
-      {SLOTS.map((slot) => {
-        const config = value[slot.key]
-        const animatedOn = config.type === "creamBackdrop"
-        const switchId = `anim-bg-${slot.key}-toggle`
-
-        return (
-          <SubGroup key={slot.key}>
-            <div className="flex flex-col gap-4">
-              {/* ON/OFF toggle switch — animated ⇄ none. */}
-              {/* before: extends the 24px track to a 44px touch target (D8).
-                  ToggleField now handles the same target for its 28px track. */}
-              <ToggleField
-                id={switchId}
-                label={t(slot.labelKey, { defaultValue: slot.fallback })}
-                description={animatedOn
-                  ? t("manager:theme.animatedBg.mode.animated")
-                  : t("manager:theme.animatedBg.mode.none")}
-                checked={animatedOn}
-                onChange={(enabled) =>
-                  setField(slot.key, "type")(enabled ? "creamBackdrop" : "none")
-                }
-              />
-
-              {animatedOn && (
-                <>
-                  {SLIDERS.map(({ key, min, max, step, labelKey, fallback }) => {
-                    // Only the console uses the academy icons. Phone decor is static.
-                    if (key === "iconCount" && slot.key !== "managerGame") return null
-                    if (key === "speed" && slot.key === "playerGame") return null
-
-                    const current = config[key]
-                    const label = t(labelKey, { defaultValue: fallback })
-                    const inputId = `anim-bg-${slot.key}-${key}`
-
-                    return (
-                      <LabelRow
-                        key={key}
-                        label={`${label} (${current})`}
-                        htmlFor={inputId}
-                      >
-                        <input
-                          id={inputId}
-                          type="range"
-                          min={min}
-                          max={max}
-                          step={step}
-                          value={current}
-                          aria-label={label}
-                          aria-valuetext={String(current)}
-                          onChange={(e) =>
-                            setField(slot.key, key)(Number(e.target.value))
-                          }
-                          className={RANGE_CLASS}
-                        />
-                      </LabelRow>
-                    )
-                  })}
-                </>
-              )}
-            </div>
-          </SubGroup>
-        )
-      })}
-
-      {/* ── CSS editor (global, rides the draft save) ─────────────────── */}
-      {/* Hidden when relocated to the dev console (hideCssEditor). */}
-      {!hideCssEditor && (
-        <AnimatedCssEditor value={cssValue} onChange={onCssChange} />
-      )}
+      {SLOTS.map(({ key, label }) => (
+        <SubGroup key={key}>
+          {/* ToggleField extends its 28px track to a 44px touch target (D8). */}
+          <ToggleField
+            id={`anim-bg-${key}-toggle`}
+            label={t(label)}
+            checked={value[key].type === "creamBackdrop"}
+            onChange={(enabled) => onChange({
+              ...value,
+              [key]: { ...value[key], type: enabled ? "creamBackdrop" : "none" },
+            })}
+          />
+        </SubGroup>
+      ))}
     </SectionCard>
   )
 }

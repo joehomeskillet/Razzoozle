@@ -125,6 +125,26 @@ impl QuestionType {
     }
 }
 
+/// Optional scoring precision for slider questions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "lowercase")]
+pub enum SliderPrecision {
+    Exact,
+    Rough,
+}
+
+// Older quizzes and snapshots could carry arbitrary precision values. Write
+// validators still check the raw field against the strict SliderPrecision enum.
+fn deserialize_slider_precision<'de, D>(
+    deserializer: D,
+) -> Result<Option<SliderPrecision>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(SliderPrecision::deserialize(serde_json::Value::deserialize(deserializer)?).ok())
+}
+
 /// A single question in a quiz
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -155,6 +175,13 @@ pub struct Question {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub step: Option<f64>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_slider_precision",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[ts(optional)]
+    pub precision: Option<SliderPrecision>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub unit: Option<String>,

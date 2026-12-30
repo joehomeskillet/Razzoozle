@@ -10,6 +10,7 @@ pub mod game {
     pub const COOLDOWN: &str = "game:cooldown";
     pub const RESET: &str = "game:reset";
     pub const UPDATE_QUESTION: &str = "game:updateQuestion";
+    pub const TEAM_STANDING: &str = "game:teamStanding";
     pub const PLAYER_ANSWER: &str = "game:playerAnswer";
     pub const CREATE: &str = "game:create";
 }

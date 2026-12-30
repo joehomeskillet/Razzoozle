@@ -11,7 +11,7 @@ const origin = "https://answer-submit.test"
 const soloPath = "/quizz/submit-contrast/solo"
 const answerPath = "/api/quizz/submit-contrast/check-answer"
 const themes = [
-  { name: "default", colorPrimary: DEFAULT_THEME.colorPrimary, fill: "rgb(124, 58, 237)" },
+  { name: "default", colorPrimary: DEFAULT_THEME.colorPrimary, fill: "rgb(12, 49, 73)" },
   { name: "orange", colorPrimary: "#ff9900", fill: "rgb(255, 153, 0)" },
   { name: "white", colorPrimary: "#fff", fill: "rgb(255, 255, 255)" },
   { name: "black", colorPrimary: "#000000", fill: "rgb(0, 0, 0)" },

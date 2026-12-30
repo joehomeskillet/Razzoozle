@@ -73,7 +73,7 @@ const Question = ({
     >
       {submittedBy && (
         <motion.p
-          className="text-center text-sm font-medium text-field-ink/70 lg:text-stage-label lg:text-field-ink"
+          className="text-center text-sm font-medium text-scene-fg-muted lg:text-stage-label"
           initial={reveal.reduced ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={reveal.spring}

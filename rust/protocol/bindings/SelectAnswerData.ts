@@ -23,4 +23,4 @@ matchItems?: Array<MatchItemPlay>,
 /**
  * Drop-pin coordinate space. Zones stay on the server. Absent means legacy frame.
  */
-hotspotSpace?: string, bonus?: boolean, practice?: boolean, };
+hotspotSpace?: string, bonus?: boolean, practice?: boolean, timeLimit?: false, };

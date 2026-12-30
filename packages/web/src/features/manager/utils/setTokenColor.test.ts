@@ -7,10 +7,10 @@ import { setTokenColor } from "@razzoozle/web/features/manager/utils/setTokenCol
 // the source uses; only the keys the tests touch need to be present.
 const makeTheme = (): Theme =>
   ({
-    colorPrimary: "#7c3aed",
+    colorPrimary: "#0C3149",
     footerColors: {
-      bg: "#ffffff",
-      text: "#1f2937",
+      bg: "#0C3149",
+      text: "#CBE0E9",
     },
   }) as unknown as Theme
 
@@ -30,10 +30,10 @@ describe("setTokenColor", () => {
     // New value applied on the returned object.
     expect(result.footerColors.bg).toBe("#000")
     // Sibling key at that level is preserved.
-    expect(result.footerColors.text).toBe("#1f2937")
+    expect(result.footerColors.text).toBe("#CBE0E9")
     // Original object is untouched (deep-clone immutability).
     expect(original).toEqual(snapshot)
-    expect(original.footerColors.bg).toBe("#ffffff")
+    expect(original.footerColors.bg).toBe("#0C3149")
   })
 
   it("does not throw on an unknown deep path and returns an object", () => {

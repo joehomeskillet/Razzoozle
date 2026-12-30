@@ -54,7 +54,7 @@ const PrintSheets = ({ students, pins, className, loginUrl }: PrintSheetsProps) 
                       <div key={i} style={{ width: "112px" }}>
                         <span style={{ fontSize: "32px" }}>{emoji}</span>
                         <p className="text-(--ink-medium)" style={{ fontSize: "12px", margin: 0, overflowWrap: "break-word" }}>
-                          {t(`game:emojiPin.names.${emoji}`, { defaultValue: "" })}
+                          {t(`join:emojiPin.names.${emoji}`, { defaultValue: "" })}
                         </p>
                       </div>
                     ))}

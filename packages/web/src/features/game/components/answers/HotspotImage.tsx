@@ -123,8 +123,8 @@ export function HotspotImage({
 
   return (
     // The 16:9 frame shrinks first, so frame and submit stay in view together.
-    <div className="@container mx-auto flex h-full w-full max-w-4xl flex-col gap-2 px-2 pb-0 sm:gap-3 sm:px-4 sm:pb-2">
-      <p className="shrink-0 text-center text-sm text-game-fg/70">
+    <div className="@container mx-auto flex h-full w-full max-w-4xl flex-col gap-2 px-2 pb-0 sm:gap-3 sm:px-4 sm:pb-2 lg:gap-2">
+      <p className="shrink-0 text-center text-sm text-scene-fg-muted">
         {showZones
           ? t("game:dropPin.correctLocation")
           : t("game:dropPin.clickImage", { defaultValue: "Place the pin" })}
@@ -240,7 +240,7 @@ export function HotspotImage({
       {/* Hidden from visual flow until keyboard-focused so touch screens keep room for controls. */}
       <p
         id={hintId}
-        className="sr-only shrink-0 text-center text-sm text-game-fg/70 peer-focus-visible:not-sr-only"
+        className="sr-only shrink-0 text-center text-sm text-scene-fg-muted peer-focus-visible:not-sr-only"
       >
         {t("game:dropPin.keyboardHint", {
           defaultValue: "Arrow keys move the pin, with Shift in larger steps.",

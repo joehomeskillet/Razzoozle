@@ -292,6 +292,20 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         snapshot["consoleDetachedAtMs"] = detached_at_ms.into();
     }
     // Set these separately: the json! literal above is at the macro recursion limit.
+    let modes = &mut snapshot["selectedModes"];
+    if let Some(leaderboard) = game.selected_modes.leaderboard {
+        modes["leaderboard"] = serde_json::json!(leaderboard);
+    }
+    if let Some(time_limit) = game.selected_modes.time_limit {
+        modes["timeLimit"] = time_limit.into();
+    }
+    if let Some(team_count) = game.selected_modes.team_count {
+        modes["teamCount"] = team_count.into();
+    }
+    if let Some(Some(study)) = game.finale_study.get() {
+        snapshot["studyAllowed"] = study.allowed.into();
+        snapshot["studyQuizVisible"] = study.quiz_visible.into();
+    }
     if game.selected_modes.experience_mode
         == Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle)
     {
@@ -879,6 +893,15 @@ fn game_from_snapshot_with_version(
                 participant_cap: v.get("participantCap").and_then(|p| p.as_i64()),
                 experience_mode,
                 team_assignment,
+                leaderboard: v
+                    .get("leaderboard")
+                    .and_then(|value| Deserialize::deserialize(value).ok()),
+                time_limit: v.get("timeLimit").and_then(|value| value.as_bool()),
+                team_count: v
+                    .get("teamCount")
+                    .and_then(|value| value.as_u64())
+                    .filter(|count| (2..=4).contains(count))
+                    .map(|count| count as u8),
             }
         })
         .unwrap_or(razzoozle_protocol::game::SelectedModes {
@@ -890,6 +913,9 @@ fn game_from_snapshot_with_version(
             participant_cap: None,
             experience_mode: None,
             team_assignment: Default::default(),
+            leaderboard: None,
+            time_limit: None,
+            team_count: None,
         });
     if selected_modes.scoring_mode.as_deref() == Some("accuracy") {
         engine.set_scoring_mode(ScoringMode::Accuracy);
@@ -1102,10 +1128,17 @@ fn game_from_snapshot_with_version(
     }
 
     let votes = SavedFlowerVotes::deserialize(snap).unwrap_or_default();
-    let paused_state = SavedPause::from_snapshot(snap).map(|(phase, pause)| {
+    let leaderboard_view = selected_modes.leaderboard_mode();
+    let paused_state = SavedPause::from_snapshot(snap).map(|(phase, mut pause)| {
         engine.phase = phase;
-        if let GameStatus::ShowQuestion(data) = &pause.status {
-            engine.current_display_order = data.display_order.clone();
+        match &mut pause.status {
+            GameStatus::ShowQuestion(data) => {
+                engine.current_display_order = data.display_order.clone();
+            }
+            GameStatus::ShowLeaderboard(data) => {
+                data.view.get_or_insert(leaderboard_view);
+            }
+            _ => {}
         }
         (pause.status, pause.remaining)
     });
@@ -1198,6 +1231,14 @@ fn game_from_snapshot_with_version(
         flower_battle_winner_team_ids: snap
             .get("flowerBattleWinnerTeamIds")
             .and_then(|v| serde_json::from_value(v.clone()).ok()),
+        finale_study: Arc::new(tokio::sync::OnceCell::new_with(
+            snap["studyAllowed"].as_bool().map(|allowed| {
+                Some(crate::http::solo::FinaleStudy {
+                    allowed,
+                    quiz_visible: snap["studyQuizVisible"].as_bool().unwrap_or(false),
+                })
+            }),
+        )),
         finish_broadcast_done: finale_broadcast_done(snap)
             .unwrap_or_else(|| snap.get("phase").and_then(|v| v.as_str()) == Some("FINISHED")),
         // WP #939A: garden-background seed (v7); v1–v6 snapshots omit it →
@@ -1318,6 +1359,10 @@ fn game_from_snapshot_with_version(
         }
     }
     for status in [&mut game.last_manager_status, &mut game.last_display_status] {
+        if let Some((Status::ShowLeaderboard, serde_json::Value::Object(data))) = status {
+            data.entry("view")
+                .or_insert_with(|| serde_json::json!(leaderboard_view));
+        }
         if let Some((Status::Finished, data)) = status {
             if let Some(standings) = &flower_standings {
                 if data.is_object() {
@@ -1811,6 +1856,135 @@ mod tests {
         let pairing = restored.display_pairing_mut(&token, "browser").unwrap();
         assert_eq!(pairing.name, "Hall");
         assert!(pairing.socket_id.is_empty());
+    }
+
+    #[test]
+    fn w0_modes_roundtrip_old_and_explicit_false() {
+        use serde_json::json;
+
+        let mut old = json!({
+            "gameId": "game-1",
+            "inviteCode": "123456",
+            "managerClientId": "mgr-client",
+            "hostToken": "test-token",
+            "autoMode": false,
+            "players": [],
+            "started": false,
+            "phase": "WAIT",
+            "quizz": {"subject": "Test", "questions": []},
+            "quizId": "test-quiz",
+            "selectedModes": {"scoringMode": "accuracy", "teamMode": true},
+        });
+        for (options, expected) in [
+            (json!({}), [None, None, None]),
+            (
+                json!({"leaderboard": "all", "timeLimit": false, "teamCount": 2}),
+                [Some(json!("all")), Some(json!(false)), Some(json!(2))],
+            ),
+            (
+                json!({"leaderboard": "top3", "timeLimit": false, "teamCount": 3}),
+                [None, Some(json!(false)), Some(json!(3))],
+            ),
+            (
+                json!({"leaderboard": "all", "timeLimit": "false", "teamCount": 4}),
+                [Some(json!("all")), None, Some(json!(4))],
+            ),
+            (
+                json!({"leaderboard": "top5", "timeLimit": true, "teamCount": 1}),
+                [Some(json!("top5")), Some(json!(true)), None],
+            ),
+            (json!({"teamCount": 5}), [None, None, None]),
+            (json!({"teamCount": "3"}), [None, None, None]),
+        ] {
+            let mut snapshot = old.clone();
+            snapshot["selectedModes"]
+                .as_object_mut()
+                .unwrap()
+                .extend(options.as_object().unwrap().clone());
+            let game = game_from_snapshot(&snapshot).expect("game restore");
+            assert_eq!(game.engine.phase, GamePhase::ShowRoom);
+            assert_eq!(
+                json!(game.selected_modes.leaderboard_mode()),
+                expected[0].clone().unwrap_or(json!("top5"))
+            );
+            assert_eq!(
+                json!(game.selected_modes.time_limit_enabled()),
+                expected[1].clone().unwrap_or(json!(true))
+            );
+            assert_eq!(
+                json!(game.selected_modes.team_count()),
+                expected[2].clone().unwrap_or(json!(4))
+            );
+            let saved = game_to_snapshot(&game);
+            let modes = &saved["selectedModes"];
+            assert_eq!(modes["scoringMode"], "accuracy");
+            assert_eq!(modes["teamMode"], true);
+            for (field, value) in ["leaderboard", "timeLimit", "teamCount"]
+                .into_iter()
+                .zip(expected)
+            {
+                assert_eq!(modes.get(field), value.as_ref(), "restoring {options}");
+            }
+        }
+
+        old.as_object_mut().unwrap().remove("selectedModes");
+        let game = game_from_snapshot(&old).expect("older game without selectedModes");
+        let saved = game_to_snapshot(&game);
+        for field in ["leaderboard", "timeLimit", "teamCount"] {
+            assert_eq!(saved["selectedModes"].get(field), None);
+        }
+    }
+
+    #[test]
+    fn restored_leaderboard_gets_its_view() {
+        use crate::socket::status_emit::classic_display_snapshot;
+        use serde_json::json;
+
+        let snapshot = json!({
+            "gameId": "game-standings",
+            "inviteCode": "123456",
+            "hostToken": "test-token",
+            "autoMode": false,
+            "players": [],
+            "started": true,
+            "phase": "SHOW_LEADERBOARD",
+            "quizz": {"subject": "Quiz", "questions": []},
+        });
+        let status = json!({
+            "name": "SHOW_LEADERBOARD",
+            "data": {"leaderboard": [], "oldLeaderboard": []},
+        });
+        for (modes, stored_view, expected) in [
+            (None, None, "top5"),
+            (Some(json!({"leaderboard": "all"})), None, "all"),
+            (Some(json!({"leaderboard": "all"})), Some("all"), "all"),
+            (Some(json!({"leaderboard": "top5"})), Some("all"), "all"),
+        ] {
+            let mut snapshot = snapshot.clone();
+            let mut status = status.clone();
+            if let Some(modes) = modes {
+                snapshot["selectedModes"] = modes;
+            }
+            if let Some(stored_view) = stored_view {
+                status["data"]["view"] = json!(stored_view);
+            }
+            snapshot["lastManagerStatus"] = status.clone();
+            snapshot["lastDisplayStatus"] = status.clone();
+            let restored = game_from_snapshot(&snapshot).unwrap();
+            let (name, manager) = restored.manager_reconnect_status();
+            let display = classic_display_snapshot(&restored);
+            assert_eq!(name, "SHOW_LEADERBOARD");
+            assert_eq!(display["name"], "SHOW_LEADERBOARD");
+            assert_eq!(manager["view"], expected);
+            assert_eq!(display["data"]["view"], expected);
+
+            let mut paused_snapshot = snapshot.clone();
+            paused_snapshot["pausedState"] = json!({"status": status});
+            let paused = game_from_snapshot(&paused_snapshot).unwrap();
+            assert!(paused.paused);
+            let saved = game_to_snapshot(&paused);
+            assert_eq!(saved["pausedState"]["status"]["data"]["view"], expected);
+        }
     }
 
     /// Test that player tokens are preserved through snapshot round-trip.
@@ -2336,6 +2510,25 @@ mod tests {
     /// W1-1 New Test: Backward compatibility with old snapshots (version 1).
     /// Old snapshots without the new fields should restore gracefully with defaults.
     #[test]
+    fn w0_extra_round_fields_wire_and_snapshot() {
+        let snap = serde_json::json!({
+            "gameId":"old-game", "inviteCode":"123456","managerClientId":"mgr",
+            "hostToken":"fixture","autoMode":false,
+            "started":true, "phase":"SHOW_RESULT", "currentQuestionIndex":0,
+            "quizId":"quiz", "quizz":{"subject":"Old Quiz","questions":[
+                {"question":"Old","answers":["A","B"],"solutions":[0],"time":20,"cooldown":5},
+                {"question":"Next","answers":["C","D"],"solutions":[1],"time":20,"cooldown":5,"bonus":true,"practice":false}
+            ]},
+            "players":[{"id":"p1","clientId":"c1","username":"Player","points":10,"streak":1,"connected":true}]
+        });
+        let mut restored = game_from_snapshot(&snap).unwrap();
+        assert_eq!(restored.player_reconnect_status_for("p1").0, "WAIT");
+        let next = serde_json::json!(restored.engine.show_question(1).unwrap());
+        assert_eq!(next["bonus"], true);
+        assert_eq!(next["practice"], false);
+    }
+
+    #[test]
     fn test_snapshot_backward_compat_old_snapshot() {
         // Simulate a version 1 snapshot without in-flight answer data
         // Based on the working test_snapshot_integration_multiplay structure
@@ -2401,6 +2594,49 @@ mod tests {
             restored.engine.questions_history.len(),
             0,
             "Old snapshot should have empty questions_history"
+        );
+    }
+
+    #[test]
+    fn slider_precision_survives_restore_and_legacy_slider_scores_unchanged() {
+        use razzoozle_engine::eval::{evaluate_answer, AnswerInput};
+
+        let game = Game::new(
+            "game-slider".into(),
+            "SLIDER".into(),
+            "manager".into(),
+            "quiz".into(),
+            crate::state::QuizFixture::load().expect("fixture quiz loads"),
+        );
+        let mut snapshot = game_to_snapshot(&game);
+        snapshot["quizz"]["questions"] = serde_json::json!([{
+            "question": "Guess", "type": "slider", "min": 0, "max": 100,
+            "correct": 26, "step": 1, "cooldown": 5, "time": 20
+        }]);
+        let answer = AnswerInput {
+            answer_key: Some(31.0),
+            answer_keys: None,
+            answer_text: None,
+        };
+        for precision in [None, Some("medium")] {
+            if let Some(precision) = precision {
+                snapshot["quizz"]["questions"][0]["precision"] = precision.into();
+            }
+            let legacy_game = game_from_snapshot(&snapshot).expect("restores a legacy slider");
+            let legacy_score = evaluate_answer(legacy_game.engine.current_question(), &answer);
+            assert!(legacy_score.correct);
+            assert_eq!(legacy_score.base, 0.95);
+            assert!(game_to_snapshot(&legacy_game)["quizz"]["questions"][0]
+                .get("precision")
+                .is_none());
+        }
+
+        snapshot["quizz"]["questions"][0]["precision"] = "exact".into();
+        let exact_game = game_from_snapshot(&snapshot).expect("restores an exact slider");
+        assert!(!evaluate_answer(exact_game.engine.current_question(), &answer).correct);
+        assert_eq!(
+            game_to_snapshot(&exact_game)["quizz"]["questions"][0]["precision"],
+            "exact"
         );
     }
 
@@ -2891,6 +3127,9 @@ mod tests {
             experience_mode: Some(ExperienceMode::PyramidClimb),
             round_recap: None,
             team_assignment: Default::default(),
+            leaderboard: None,
+            time_limit: None,
+            team_count: None,
         };
 
         let snap = game_to_snapshot(&game);

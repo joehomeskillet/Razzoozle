@@ -18,11 +18,25 @@ vi.mock("../attachPyramidPixiApplication", async (importOriginal) => {
   }
 })
 
+import { GameAudienceContext } from "../../../features/game/audience"
 import deHud from "../../../locales/de/experience_hud.json"
 import deGame from "../../../locales/de/game.json"
 import { PyramidDisplay } from "../PyramidDisplay"
 
 describe("PyramidDisplay — Content-Free Display (static fallback, SSR)", () => {
+  it("counts the questions on the paired screen only", () => {
+    const render = (audience: "display" | "presenter") => renderToStaticMarkup(
+      <GameAudienceContext.Provider value={audience}>
+        <PyramidDisplay quality="static" data={{
+          mode: "pyramidClimb", phase: "question", answered: 2, total: 8,
+          payload: { mode: "pyramid", data: { background: { seed: "1", recipeVersion: 1 }, stepCount: 9, teamSteps: [] } },
+        }} />
+      </GameAudienceContext.Provider>,
+    )
+    expect(render("display")).toContain("3 phaseIndicator.of 8")
+    expect(render("presenter")).not.toContain("phaseIndicator.of")
+  })
+
   it("shows remaining seconds and sums the teams' answers and members", () => {
     const html = renderToStaticMarkup(
       <PyramidDisplay quality="static" data={{
@@ -131,7 +145,7 @@ describe("PyramidDisplay — Content-Free Display (static fallback, SSR)", () =>
       </I18nextProvider>,
     )
 
-    expect(markup.match(/>Rot</g)).toHaveLength(2) // HUD pill + standings
+    expect(markup.match(/>Fuchs</g)).toHaveLength(2) // HUD pill + standings
     expect(markup).toContain(`aria-label="${deHud.display.pyramidStandings}"`)
     expect(markup).not.toContain(">red<")
     expect(markup).toContain('data-testid="pyramid-team-dot-red"')

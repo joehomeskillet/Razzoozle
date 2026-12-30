@@ -8,6 +8,7 @@ import toast from "react-hot-toast"
 import { describe, expect, it, vi } from "vitest"
 
 import errorsDe from "@razzoozle/web/locales/de/errors.json"
+import joinDe from "@razzoozle/web/locales/de/join.json"
 import ConfigSelectQuizz, {
   EndScreenModeField,
   ExperienceModeField,
@@ -41,9 +42,10 @@ vi.mock("@razzoozle/web/experiences/shared/test-utils/dom-shim", async (importOr
 vi.mock("react-i18next", async () => {
   const { createInstance } = await import("i18next")
   const { default: errors } = await import("@razzoozle/web/locales/de/errors.json")
+  const { default: join } = await import("@razzoozle/web/locales/de/join.json")
   const { default: manager } = await import("@razzoozle/web/locales/de/manager.json")
   const i18n = createInstance()
-  await i18n.init({ lng: "de", ns: ["errors", "manager"], resources: { de: { errors, manager } } })
+  await i18n.init({ lng: "de", ns: ["errors", "manager", "join"], fallbackNS: "join", resources: { de: { errors, manager, join } } })
   return {
     useTranslation: () => ({
       t: (key: string, options?: { count?: number; defaultValue?: string }) =>
@@ -75,8 +77,25 @@ vi.mock("react-hot-toast", () => ({
 
 let lastDialogContentProps: Record<string, unknown> | null = null
 
+const DialogMockContext = React.createContext<{
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+} | null>(null)
+
 vi.mock("@radix-ui/react-dialog", () => {
-  const Root = ({ children }: { children: React.ReactNode }) => <>{children}</>
+  const Root = ({
+    open,
+    onOpenChange,
+    children,
+  }: {
+    open?: boolean
+    onOpenChange?: (open: boolean) => void
+    children: React.ReactNode
+  }) => (
+    <DialogMockContext.Provider value={{ open, onOpenChange }}>
+      {children}
+    </DialogMockContext.Provider>
+  )
   const Portal = ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
   )
@@ -96,12 +115,15 @@ vi.mock("@radix-ui/react-dialog", () => {
   const Content = ({
     children,
     className,
+    onKeyDown,
     ...props
   }: {
     children: React.ReactNode
     className?: string
+    onKeyDown?: (event: { key?: string; stopPropagation?: () => void }) => void
     [key: string]: unknown
   }) => {
+    const ctx = React.useContext(DialogMockContext)
     // Track the Spieloptionen panel only — the discard-changes DialogPanel
     // (mgr-1) also mounts a Content and would otherwise steal this slot.
     if (
@@ -111,7 +133,18 @@ vi.mock("@radix-ui/react-dialog", () => {
       lastDialogContentProps = props
     }
     return (
-      <div className={className} {...props}>
+      <div
+        className={className}
+        data-state={ctx?.open ? "open" : "closed"}
+        onKeyDown={(event) => {
+          onKeyDown?.(event)
+          if (event.key === "Escape" && ctx?.open) {
+            event.stopPropagation?.()
+            ctx.onOpenChange?.(false)
+          }
+        }}
+        {...props}
+      >
         {children}
       </div>
     )
@@ -132,14 +165,33 @@ vi.mock("@radix-ui/react-dialog", () => {
     children: React.ReactNode
     [key: string]: unknown
   }) => {
+    const ctx = React.useContext(DialogMockContext)
     if (asChild && React.isValidElement(children)) {
+      const childProps = children.props as {
+        onClick?: (event: unknown) => void
+      }
       return React.cloneElement(
         children as React.ReactElement,
-        props as React.ComponentProps<"button">,
+        {
+          ...props,
+          onClick: (event: unknown) => {
+            childProps.onClick?.(event)
+            ctx?.onOpenChange?.(false)
+          },
+        } as React.ComponentProps<"button">,
       )
     }
 
-    return <button {...props}>{children}</button>
+    return (
+      <button
+        {...props}
+        onClick={() => {
+          ctx?.onOpenChange?.(false)
+        }}
+      >
+        {children}
+      </button>
+    )
   }
 
   return {
@@ -369,7 +421,7 @@ it("sends the only allowed end screen when opening the lobby", async () => {
     await clickOn(container, "quizz-start-btn")
     expect(mockedEmit).toHaveBeenCalledWith(EVENTS.GAME.CREATE, {
       quizzId: QUIZZ.id,
-      selectedModes: { endScreen: "private" },
+      selectedModes: { endScreen: "private", leaderboard: "top5" },
     })
   } finally {
     await resetHarness()
@@ -548,7 +600,7 @@ it("reports why the server refused to open the game and allows another try", asy
     await React.act(async () =>
       socketListeners.get(EVENTS.GAME.ERROR_MESSAGE)?.("errors:game.serverBusy"),
     )
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(errorsDe.game.serverBusy)
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(joinDe.game.serverBusy)
 
     await clickOn(container, "quizz-start-btn")
     expect(creates()).toHaveLength(2)
@@ -1091,5 +1143,172 @@ describe("ConfigSelectQuizz — start option explanations (GK-06)", () => {
     const deMod = await import("@razzoozle/web/locales/de/manager.json")
     expect(deMod.default.selectQuizz.experienceMode.lockedHint).not.toContain("ß")
     expect(deMod.default.selectQuizz.experienceMode.lockedHint).not.toContain("Gesperrt —")
+  })
+})
+
+describe("ConfigSelectQuizz — Zwischenrangliste option (A9)", () => {
+  it("renders the leaderboard radiogroup directly above endscreen without a description", () => {
+    const html = renderPlay()
+    const panel = html.slice(html.indexOf('data-testid="play-options-panel"'))
+
+    const labelIndex = panel.indexOf('id="leaderboard-select-label"')
+    const groupIndex = panel.indexOf('data-testid="leaderboard-select"')
+    const endScreenIndex = panel.indexOf('id="endscreen-select-label"')
+    expect(labelIndex).toBeGreaterThan(-1)
+    expect(groupIndex).toBeGreaterThan(labelIndex)
+    expect(endScreenIndex).toBeGreaterThan(groupIndex)
+
+    expect(panel.slice(labelIndex, groupIndex)).toContain(
+      "manager:gameMode.leaderboardTitle",
+    )
+    expect(panel).not.toContain('id="leaderboard-select-label-desc"')
+
+    const groupTag =
+      /<div[^>]*data-testid="leaderboard-select"[^>]*>/.exec(panel)?.[0] ?? ""
+    expect(groupTag).toContain('role="radiogroup"')
+    expect(groupTag).toContain('aria-labelledby="leaderboard-select-label-title"')
+    expect(groupTag).not.toContain("aria-describedby=")
+
+    const groupHtml = panel.slice(groupIndex, endScreenIndex)
+    expect(groupHtml).toContain('value="top5"')
+    expect(groupHtml).toContain('value="all"')
+    expect(groupHtml).toContain("manager:gameMode.leaderboard.top5")
+    expect(groupHtml).toContain("manager:gameMode.leaderboard.all")
+  })
+
+  it("sends top5 without opening options and hides the field for the three experience worlds", async () => {
+    currentUseConfig.mockReturnValue(fullConfig)
+    mockedEmit.mockClear()
+    const container = await mount(<ConfigSelectQuizz />)
+    const byId = (id: string) =>
+      findElement(container, (node) => node.getAttribute("data-testid") === id)
+
+    try {
+      await clickOn(container, "quizz-row-q-1")
+      await clickOn(container, "quizz-start-btn")
+      expect(mockedEmit).toHaveBeenCalledWith(EVENTS.GAME.CREATE, {
+        quizzId: QUIZZ.id,
+        selectedModes: expect.objectContaining({ leaderboard: "top5" }),
+      })
+
+      await React.act(async () => setConnected(false))
+      await React.act(async () => setConnected(true))
+      await clickOn(container, "play-options-btn")
+      expect(byId("leaderboard-select")).toBeDefined()
+
+      for (const mode of ["pyramid_climb", "deep_sea_escape", "flower_battle"]) {
+        await React.act(async () =>
+          reactProps(byId("experience-mode-select")!).onChange({
+            target: { value: mode },
+          }),
+        )
+        expect(byId("leaderboard-select")).toBeUndefined()
+      }
+
+      mockedEmit.mockClear()
+      await clickOn(container, "play-options-apply-btn")
+      await clickOn(container, "quizz-start-btn")
+      const worldModes = mockedEmit.mock.calls.find(
+        ([event]) => event === EVENTS.GAME.CREATE,
+      )?.[1].selectedModes
+      expect(worldModes).toMatchObject({ experienceMode: "flowerBattle" })
+      expect(worldModes).not.toHaveProperty("leaderboard")
+
+      await React.act(async () => setConnected(false))
+      await React.act(async () => setConnected(true))
+      await clickOn(container, "play-options-btn")
+      await React.act(async () =>
+        reactProps(byId("experience-mode-select")!).onChange({
+          target: { value: "classic" },
+        }),
+      )
+      expect(byId("leaderboard-select")).toBeDefined()
+    } finally {
+      await resetHarness()
+    }
+  })
+
+  it("nur die Zwischenrangliste geändert", async () => {
+    currentUseConfig.mockReturnValue(fullConfig)
+    mockedEmit.mockClear()
+    const container = await mount(<ConfigSelectQuizz />)
+    const byId = (id: string) =>
+      findElement(container, (node) => node.getAttribute("data-testid") === id)
+    const radio = (value: "top5" | "all") =>
+      findElement(
+        byId("leaderboard-select")!,
+        (node) => reactProps(node)?.value === value,
+      )!
+    const latestCreateModes = () =>
+      mockedEmit.mock.calls
+        .filter(([event]) => event === EVENTS.GAME.CREATE)
+        .at(-1)?.[1].selectedModes
+
+    try {
+      await clickOn(container, "quizz-row-q-1")
+      await clickOn(container, "play-options-btn")
+      expect(reactProps(radio("top5")).checked).toBe(true)
+      expect(reactProps(radio("all")).checked).toBe(false)
+
+      // Only change leaderboard to "all", nothing else.
+      await React.act(async () => reactProps(radio("all")).onChange())
+      expect(reactProps(radio("all")).checked).toBe(true)
+
+      // Closing via × opens the discard confirmation.
+      const closeBtn = findElement(
+        byId("play-options-panel")!,
+        (node) => node.hasAttribute("data-dialog-close-button"),
+      )!
+      await React.act(async () => reactProps(closeBtn).onClick({}))
+      expect(byId("play-options-discard-panel")?.getAttribute("data-state")).toBe("open")
+      expect(byId("play-options-panel")?.getAttribute("data-state")).toBe("open")
+
+      // Dismissing the discard dialog keeps options open with the draft intact.
+      await React.act(async () =>
+        reactProps(byId("play-options-discard-panel")!).onKeyDown({
+          key: "Escape",
+          stopPropagation: vi.fn(),
+        }),
+      )
+      expect(byId("play-options-discard-panel")?.getAttribute("data-state")).toBe("closed")
+      expect(reactProps(radio("all")).checked).toBe(true)
+
+      // Closing via Esc also opens the discard confirmation.
+      await React.act(async () =>
+        reactProps(byId("play-options-panel")!).onKeyDown({
+          key: "Escape",
+          stopPropagation: vi.fn(),
+        }),
+      )
+      expect(byId("play-options-discard-panel")?.getAttribute("data-state")).toBe("open")
+
+      // Discard ("Verwerfen") keeps committed state at "top5".
+      await clickOn(container, "play-options-discard-btn")
+      expect(byId("play-options-discard-panel")?.getAttribute("data-state")).toBe("closed")
+      expect(byId("play-options-panel")?.getAttribute("data-state")).toBe("closed")
+
+      await clickOn(container, "quizz-start-btn")
+      expect(latestCreateModes()).toMatchObject({ leaderboard: "top5" })
+
+      await React.act(async () => setConnected(false))
+      await React.act(async () => setConnected(true))
+
+      // Reopen, switch only leaderboard to "all", and apply ("Übernehmen").
+      await clickOn(container, "play-options-btn")
+      expect(reactProps(radio("top5")).checked).toBe(true)
+      await React.act(async () => reactProps(radio("all")).onChange())
+      await clickOn(container, "play-options-apply-btn")
+      expect(byId("play-options-panel")?.getAttribute("data-state")).toBe("closed")
+
+      await clickOn(container, "quizz-start-btn")
+      expect(latestCreateModes()).toMatchObject({ leaderboard: "all" })
+
+      // Reopening the dialog shows "all" selected.
+      await clickOn(container, "play-options-btn")
+      expect(reactProps(radio("all")).checked).toBe(true)
+      expect(reactProps(radio("top5")).checked).toBe(false)
+    } finally {
+      await resetHarness()
+    }
   })
 })

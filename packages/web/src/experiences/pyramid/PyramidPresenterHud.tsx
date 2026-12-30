@@ -53,7 +53,6 @@ import { useReducedMotion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
 import type { PyramidTeamState } from "@razzoozle/common/types/game/experience"
-import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { teamDot } from "@razzoozle/web/features/game/utils/teams"
 
 import {
@@ -62,6 +61,7 @@ import {
 } from "../shared/hud/ExperienceHud"
 import { AnswerCounter } from "../shared/hud/AnswerCounter"
 import { CountdownDisplay } from "../shared/hud/CountdownDisplay"
+import { PhaseIndicator } from "../shared/hud/PhaseIndicator"
 import { StatusBanner } from "../shared/hud/StatusBanner"
 import { Sparkles } from "lucide-react"
 
@@ -271,7 +271,7 @@ const PyramidTeamRankRow = ({
             data-hot-streak={isHotStreak ? "true" : "false"}
             data-final-stretch={isFinalStretch ? "true" : "false"}
             aria-label={cardAria}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-hairline bg-surface px-2 py-1 font-display text-sm font-semibold text-field-ink tabular-nums sm:text-lg lg:px-3"
+            className="inline-flex shrink-0 items-center gap-[0.3em] rounded-full border border-hairline bg-surface px-[0.6em] py-[0.15em] font-display text-stage-label leading-tight font-semibold text-field-ink tabular-nums"
           >
             <span className="sr-only">{progressAria}</span>
             {ratioAria ? <span className="sr-only">{ratioAria}</span> : null}
@@ -288,7 +288,7 @@ const PyramidTeamRankRow = ({
               <span
                 aria-hidden="true"
                 data-testid={`pyramid-team-dot-${team.teamId}`}
-                className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`}
+                className={`h-[0.6em] w-[0.6em] shrink-0 rounded-full ${dotClass}`}
               />
             ) : null}
             <span aria-hidden="true">{team.name}</span>
@@ -307,8 +307,7 @@ const PyramidTeamRankRow = ({
                 data-testid={`pyramid-team-final-stretch-${team.teamId}`}
               >
                 <Sparkles
-                  size={16}
-                  className="text-field-ink"
+                  className="h-[0.8em] w-[0.8em] text-field-ink"
                   strokeWidth={2.5}
                 />
               </span>
@@ -320,7 +319,8 @@ const PyramidTeamRankRow = ({
               <span
                 aria-hidden="true"
                 data-testid={`pyramid-team-ratio-${team.teamId}`}
-                className="opacity-70"
+                // Without it four cards take two rows on a phone instead of four.
+                className="opacity-70 max-sm:hidden"
               >
                 <Numerals>{`${ratioPercent}%`}</Numerals>
               </span>
@@ -371,17 +371,14 @@ export const PyramidPresenterHud = ({
   isFinalStretch,
   countdown,
   answerCounter,
+  phaseIndicator,
   statusBanner,
   variant = "overlay",
   className = "",
   ...experienceHudProps
 }: PyramidPresenterHudProps) => {
   const { t } = useTranslation("experience_hud")
-  // Keep the host hint on the left of the climbers. Display text scales with its root font.
-  const hintLayout = useGameAudience() === "display"
-    ? "text-lg"
-    : "text-sm lg:max-w-2xs lg:text-lg min-2xl:max-w-md min-2xl:text-2xl"
-  const showBottomHud = Boolean(countdown || answerCounter)
+  const showBottomHud = Boolean(phaseIndicator || countdown || answerCounter)
   const showRankRow = teams.length > 0
   const regionLabel = t("hud.regionLabel", {
     defaultValue: "Pyramid presenter HUD",
@@ -413,7 +410,11 @@ export const PyramidPresenterHud = ({
               isFinalStretch={isFinalStretch}
             />
             {teams.some((team) => team.step > 0) && (
-              <p className={`mt-1 w-fit rounded-theme bg-surface px-3 py-1 font-semibold text-field-ink ${hintLayout}`}>
+              <p
+                className="mt-1 w-fit rounded-theme bg-surface px-2.5 py-1 text-stage-label leading-[1.15] font-medium text-field-ink"
+                // The sky on the left of the climbers, on every step. The host has less of it.
+                style={{ maxWidth: "max(24vw, 14rem)" }}
+              >
                 {t("game:finalResults.pyramidRanking")}
               </p>
             )}
@@ -437,16 +438,19 @@ export const PyramidPresenterHud = ({
         {showBottomHud ? (
           <div
             data-testid="pyramid-bottom-hud"
-            className="pointer-events-none absolute z-20 flex items-end justify-between gap-2 sm:gap-3"
+            className="pointer-events-none absolute z-20 grid grid-cols-2 items-end gap-2 sm:grid-cols-3 sm:gap-3"
             style={{
               right: "var(--experience-safe-right, 0.75rem)",
               bottom: "var(--experience-safe-bottom-pad, 0.75rem)",
               left: "var(--experience-safe-left, 0.75rem)",
             }}
           >
+            <div className="pointer-events-auto col-span-2 flex items-end sm:col-span-1">
+              {phaseIndicator ? <PhaseIndicator {...phaseIndicator} /> : null}
+            </div>
             <div
               data-testid="pyramid-timer-slot"
-              className="pointer-events-auto flex flex-1 items-end justify-center"
+              className="pointer-events-auto flex items-end justify-center"
             >
               {countdown ? <CountdownDisplay {...countdown} /> : null}
             </div>
@@ -481,6 +485,7 @@ export const PyramidPresenterHud = ({
         {...experienceHudProps}
         answerCounter={answerCounter}
         countdown={countdown}
+        phaseIndicator={phaseIndicator}
         statusBanner={statusBanner}
         className="shrink-0"
       />

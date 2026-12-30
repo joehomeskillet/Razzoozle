@@ -16,12 +16,14 @@
  * bleibt GameWrapper-Job. Diese Komponente kümmert sich nur um die Presenter-UI.
  */
 
+import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
+import { useLandscapeFit } from "@razzoozle/web/components/landscapeFit"
 
 import { DeepSeaFinalResults } from "./DeepSeaFinalResults"
-import { FinalStandings } from "./FinalStandings"
+import { FinalStandings, standingsLandscape } from "./FinalStandings"
 import { FlowerBattleFinalResults } from "./FlowerBattleFinalResults"
 import { PyramidFinalResults } from "./PyramidFinalResults"
 import Podium from "../states/Podium"
@@ -30,8 +32,24 @@ export interface FinalePresenterProps {
   data: ExperienceTransition
 }
 
+/**
+ * GameWrapper gives a running world its whole frame. The results keep the margin of the
+ * classic screens and end above the landscape.
+ */
+const WorldResults = ({ rows, children }: { rows: number; children: ReactNode }) => {
+  useLandscapeFit(standingsLandscape(rows))
+  return (
+    <div
+      className="flex h-full min-h-0 w-full flex-col px-4 pt-2"
+      style={{ paddingBottom: "calc(var(--landscape-h, 0px) + 1rem)" }}
+    >
+      {children}
+    </div>
+  )
+}
+
 export function FinalePresenter({ data }: FinalePresenterProps) {
-  const { t } = useTranslation("game")
+  const { t } = useTranslation("game", { useSuspense: false })
 
   const terminalView = data.terminalView
   const resultsProjection = data.resultsProjection
@@ -45,8 +63,9 @@ export function FinalePresenter({ data }: FinalePresenterProps) {
     return null
   }
 
-  // Classic beamer/satellite: the server sends them this envelope but not the
-  // host-only FINISHED status, so the podium is built from the projection.
+  // A classic screen gets FINISHED with the whole result before this envelope, live and
+  // when it comes back, and keeps that podium (hasOwnPodium in useManagerGameSession).
+  // Only without it the podium is built from the projection, which knows no end screen.
   // Podium itself switches to the standings on "recap_leaderboard".
   if (mode === "classic") {
     return (
@@ -70,29 +89,27 @@ export function FinalePresenter({ data }: FinalePresenterProps) {
   if (terminalView === "final_results") {
     const heading = t("finalResults.standings")
     // R23: identische Wire-Literale wie die Szenen-Weiche in ExperienceDisplay.tsx
-    if (mode === "flowerBattle") {
-      return (
-        <FlowerBattleFinalResults
-          projection={resultsProjection}
-          heading={heading}
-        />
-      )
-    }
-    if (mode === "pyramidClimb") {
-      return (
-        <PyramidFinalResults projection={resultsProjection} heading={heading} />
-      )
-    }
-    if (mode === "deepSeaEscape") {
-      return (
-        <DeepSeaFinalResults projection={resultsProjection} heading={heading} />
-      )
-    }
-    return null
+    const Results = mode === "flowerBattle"
+      ? FlowerBattleFinalResults
+      : mode === "pyramidClimb"
+        ? PyramidFinalResults
+        : mode === "deepSeaEscape"
+          ? DeepSeaFinalResults
+          : null
+    return Results && (
+      // Only the deep sea lists the people while there are teams.
+      <WorldResults rows={(mode !== "deepSeaEscape" && resultsProjection.teamStandings?.length) || resultsProjection.displayResults.length}>
+        <Results projection={resultsProjection} heading={heading} />
+      </WorldResults>
+    )
   }
 
   if (terminalView === "recap_leaderboard") {
-    return <FinalStandings rows={resultsProjection.displayResults} />
+    return (
+      <WorldResults rows={resultsProjection.displayResults.length}>
+        <FinalStandings rows={resultsProjection.displayResults} />
+      </WorldResults>
+    )
   }
 
   return null

@@ -12,6 +12,7 @@
 #   - unified design token gate (tokens:gate, blocking)
 #   - question-type consistency gate (blocking)
 #   - test suites (all packages, if present)
+#   - stage contrast and type size (blocking)
 #   - oxlint (advisory — CI runs it warn-only, we mirror that here)
 #
 # Usage: bash scripts/web-gate.sh   (from repo root or scripts/)
@@ -49,7 +50,15 @@ else say "NO-GO: question type consistency failed (see above)"; fail=1; fi
 if pnpm -r --if-present run test; then say "ok: test suites (all packages) green"
 else say "NO-GO: test suite(s) reported failures (pnpm -r --if-present run test)"; fail=1; fi
 
-# --- 6. oxlint (ADVISORY — non-blocking) --------------------------------------
+# --- 6. stage contrast (BLOCKING) --------------------------------------------
+if env -u CONTRAST_VIEWS -u STAGE_SHOTS_DIR CONTRAST_STRICT=1 pnpm run contrast \
+  --grep '(every line of the inventory has a view or a reason|contrast run over every view)$'; then
+  say "ok: stage contrast and type size clean"
+else
+  say "NO-GO: stage contrast failed (pnpm run contrast)"; fail=1
+fi
+
+# --- 7. oxlint (ADVISORY — non-blocking) --------------------------------------
 # CI runs this warn-only (.gitea/workflows/ci.yml "Lint (warn-only)"); mirrored
 # here so it never masks a real gate failure above.
 say "--- advisory (non-blocking): oxlint ---"
@@ -57,5 +66,5 @@ if pnpm exec oxlint >/dev/null 2>&1; then say "advisory: oxlint clean"
 else say "advisory: oxlint reported findings (not blocking)"; fi
 
 # --- verdict -------------------------------------------------------------------
-if [[ "$fail" -eq 0 ]]; then say "GO ✅ (typecheck+tokens+tests green)"; exit 0
+if [[ "$fail" -eq 0 ]]; then say "GO ✅ (typecheck+tokens+tests+contrast green)"; exit 0
 else say "GATE FAILED ❌ — DISCARD worker output (drop the worktree, fix, re-run)"; exit 1; fi

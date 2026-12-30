@@ -40,7 +40,7 @@ const Start = ({ data: { time, subject } }: Props) => {
       ) : (
         <div className="anim-show relative flex items-center justify-center">
           <div
-            className="aspect-square h-32 rounded-theme bg-brand-primary transition-transform md:h-60 lg:h-[clamp(15rem,30vh,28rem)]"
+            className="aspect-square h-32 rounded-theme bg-brand-accent transition-transform md:h-60 lg:h-[clamp(15rem,30vh,28rem)]"
             style={{
               transform: `rotate(${45 * (time - cooldown)}deg)`,
             }}
@@ -52,7 +52,7 @@ const Start = ({ data: { time, subject } }: Props) => {
               initial="hidden"
               animate="visible"
               transition={reveal.snap}
-              className="absolute text-6xl font-bold text-primary-contrast-text tabular-nums md:text-8xl lg:text-[clamp(6rem,15vh,16rem)]"
+              className="absolute text-6xl font-bold text-accent-contrast-text tabular-nums md:text-8xl lg:text-[clamp(6rem,15vh,16rem)]"
             >
               {cooldown}
             </motion.span>

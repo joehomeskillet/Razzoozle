@@ -584,6 +584,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn stored_quiz_ignores_legacy_slider_precision() {
+        let stored_questions = serde_json::json!([
+            {
+                "question": "Guess", "type": "slider", "min": 0, "max": 100,
+                "correct": 26, "step": 1, "cooldown": 5, "time": 20, "precision": "medium"
+            },
+            {
+                "question": "Guess again", "type": "slider", "min": 0, "max": 100,
+                "correct": 42, "step": 1, "cooldown": 5, "time": 20, "precision": "exact"
+            }
+        ]);
+        let mut new_question = stored_questions[0].clone();
+        assert_eq!(
+            crate::socket::validation::validate_and_normalize_question(&mut new_question),
+            Err("errors:quizz.invalidPayload")
+        );
+        let questions = decode_questions(stored_questions).unwrap();
+        assert_eq!(questions.len(), 2);
+        assert_eq!(questions[0].correct, Some(26.0));
+        assert_eq!(questions[0].precision, None);
+        assert_eq!(
+            questions[1].precision,
+            Some(razzoozle_protocol::quizz::SliderPrecision::Exact)
+        );
+    }
+
+    #[test]
     fn ownership_admin_unguarded() {
         assert!(ownership_allows(None, Some(1)));
         assert!(ownership_allows(None, Some(99)));

@@ -18,6 +18,14 @@ const TEAM_TINT_TOKENS = [
   "--team-yellow",
 ] as const satisfies readonly CssTokenName[]
 
+/** Text on the team colour, set by `applyTheme` for whatever colour the teams have. */
+const TEAM_TEXT_TOKENS = [
+  "--team-red-contrast",
+  "--team-blue-contrast",
+  "--team-green-contrast",
+  "--team-yellow-contrast",
+] as const satisfies readonly CssTokenName[]
+
 /**
  * Non-color a11y marker per team index (Design §3 — shape beyond tint),
  * same triangle/diamond/circle/square idiom as AnswerButton's `ShapeIcon`
@@ -52,13 +60,16 @@ export function createClimberSlots(
   sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>,
   figureMode: ClimberFigureMode = "masked",
   reducedMotion = false,
-  display = false,
+  nameSize?: number,
 ): {
   reconcile(teamIds: ReadonlyArray<{ teamId: string; name: string }>): void
   get(teamId: string): ClimberSlot | undefined
   all(): ReadonlyArray<ClimberSlot>
+  /** Font size of the names in the units of the scene. */
+  setNameSize(size: number): void
   destroy(): void
 } {
+  let currentNameSize = nameSize
   const slotsByTeam = new Map<string, ClimberSlotInternal>()
   let orderedSlots: ClimberSlotInternal[] = []
 
@@ -87,7 +98,7 @@ export function createClimberSlots(
       teamIndex,
       figureMode,
       reducedMotion,
-      display,
+      nameSize: currentNameSize,
     })
     view.root.label = `climber-${teamId}`
 
@@ -132,7 +143,7 @@ export function createClimberSlots(
       const slot =
         slotsByTeam.get(teamId) ?? buildSlot(teamId, name, tint, symbol, teamIndex)
       slot.view.setLabel(name)
-      slot.view.setTeamTint(tint)
+      slot.view.setTeamTint(tint, resolveColor(TEAM_TEXT_TOKENS[teamIndex % TEAM_TEXT_TOKENS.length]!))
       slot.view.setTeamSymbol(symbol)
       slot.container.label = `climber-${teamId}`
       slotsByTeam.set(teamId, slot)
@@ -162,6 +173,10 @@ export function createClimberSlots(
     },
     all(): ReadonlyArray<ClimberSlot> {
       return orderedSlots.slice()
+    },
+    setNameSize(size: number): void {
+      currentNameSize = size
+      for (const slot of orderedSlots) slot.view.setNameSize(size)
     },
     destroy(): void {
       for (const slot of orderedSlots) {

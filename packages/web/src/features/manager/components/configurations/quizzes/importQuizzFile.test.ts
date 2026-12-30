@@ -1,9 +1,23 @@
 import { quizzValidator } from "@razzoozle/common/validators/quizz"
 import { describe, expect, it } from "vitest"
 
-import { prepareCsvImport } from "./importQuizzFile"
+import { prepareCsvImport, prepareJsonImport } from "./importQuizzFile"
 
 const HEADER = "question,answer1,answer2,correctIndex,timeLimit,type"
+
+it("rejects unknown slider precision in a JSON import", () => {
+  const preview = prepareJsonImport("Quiz", JSON.stringify({
+    questions: [{
+      question: "Guess", type: "slider", min: 0, max: 100, correct: 26, step: 1,
+      cooldown: 5, time: 20, precision: "medium",
+    }],
+  }))
+
+  expect(preview.quizz).toBeNull()
+  expect(preview.errors).toEqual([
+    { line: 1, message: "errors:quizz.invalidPayload", field: "questions" },
+  ])
+})
 
 describe("prepareCsvImport", () => {
   it("builds a quiz the shared validator accepts", () => {

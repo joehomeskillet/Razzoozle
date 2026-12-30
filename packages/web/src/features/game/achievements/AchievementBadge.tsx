@@ -156,7 +156,7 @@ const AchievementBadge = ({
       {/* Small sparkle — only when motion is on. */}
       {motionOn && (
         <motion.span
-          className="pointer-events-none absolute right-[14%] top-[14%] z-20 block h-1 w-1 rounded-full bg-white"
+          className="pointer-events-none absolute right-[14%] top-[14%] z-20 block h-1 w-1 rounded-full bg-surface"
           initial={{ scale: 0, opacity: 0 }}
           animate={{ scale: [0, 1.4, 0], opacity: [0, 1, 0] }}
           transition={{

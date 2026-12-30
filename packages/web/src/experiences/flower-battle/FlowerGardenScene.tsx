@@ -1,5 +1,3 @@
-import { TEAMS } from "@razzoozle/common/constants"
-
 import {
   ExperienceLayer,
   ExperienceSafeArea,
@@ -10,11 +8,11 @@ import { createSeededRandom } from "../shared/random"
 import { GardenBackgroundLayer } from "./GardenBackgroundLayer"
 import { FlowerPlant } from "./FlowerPlant"
 import { FlowerPowerupEffects } from "./FlowerPowerupEffects"
-import { plantTeamCardPropsFromTeam, PlantTeamCard } from "./PlantTeamCard"
-import type { FlowerVariant, TeamColorKey } from "./flower-plant.constants"
+import { gardenTeamKey, plantTeamCardPropsFromTeam, PlantTeamCard } from "./PlantTeamCard"
+import type { FlowerVariant } from "./flower-plant.constants"
 import {
-  GARDEN_SCENE_ACTORS_ZONE_WIDTH_PERCENT,
-  GARDEN_SCENE_BACKGROUND_ZONE_WIDTH_PERCENT,
+  GARDEN_SCENE_BACKGROUND_ZONE_END_PERCENT,
+  GARDEN_SCENE_HUD_ZONE_END_PERCENT,
   GARDEN_SCENE_HUD_ZONE_WIDTH_PERCENT,
 } from "./garden-scene-safe-zones"
 import {
@@ -47,11 +45,6 @@ export interface FlowerGardenSceneProps {
   viewport?: TeamSlotViewport
 }
 
-const teamColorForIndex = (index: number): TeamColorKey => {
-  const team = TEAMS[index]
-  return (team ?? TEAMS[0]) as TeamColorKey
-}
-
 const variantForTeam = (seed: number | string, index: number): FlowerVariant => {
   const rng = createSeededRandom(`${seed}-plant-${index}`)
   const variantIndex = Math.floor(rng() * FLOWER_VARIANTS.length)
@@ -62,19 +55,18 @@ const DEFAULT_VIEWPORT: TeamSlotViewport = { width: 1024, height: 768 }
 
 /**
  * FlowerGardenScene — deterministic garden stage for Flower Battle presenter
- * display (WP-937). Composes Experience Kit stage layers with vertical safe
- * zones: hud (0–16 %), background (16–64 %), actors (64–100 %).
+ * display (WP-937). It stands in when Pixi cannot start. Composes Experience Kit
+ * stage layers with vertical safe zones: hud (0–16 %), background (down to
+ * 64 %), actors (from the hud to the bottom: plants reach into the sky).
+ * Every layer fills the scene, so the percentages have a height to refer to.
  *
- * WP-958D: the hud/actors bands themselves render no artwork (hud is an
- * empty reservation, actors only draws the narrow plant graphics) — the
- * app-wide icon backdrop showed through around them. A single opaque
- * full-scene fill sits behind all three zones so the scene is opaque edge
- * to edge, while GardenBackgroundLayer keeps painting its own scenery only
- * inside the background band.
+ * WP-958D: a single opaque full-scene fill sits behind all zones so the scene
+ * is opaque edge to edge. It is the meadow below the scenery of
+ * GardenBackgroundLayer.
  *
  * WP-D-1 (SDD §20.3): team slots are positioned by
  * `getTeamSlotLayout(teamCount, viewport)` — 2 teams = two large slots,
- * 3 teams = three equal slots, 4 teams = 2×2 grid, 5+ = deterministic grid
+ * 3 teams = three equal slots, 4 teams = one row, 5+ = deterministic grid
  * fallback, 0 teams = empty. Positions are stable for equal teamCount so
  * React reuses existing DOM nodes across re-renders.
  *
@@ -123,11 +115,11 @@ export const FlowerGardenScene = ({
         >
           <div
             data-testid="garden-scene-backdrop"
-            className="absolute inset-0 bg-surface-2"
+            className="absolute inset-0 bg-[var(--flower-battle-grass)]"
             aria-hidden="true"
           />
           <ExperienceSafeArea className="relative h-full w-full">
-            <ExperienceLayer name="hud" className="absolute inset-x-0 top-0">
+            <ExperienceLayer name="hud" className="pointer-events-none absolute inset-0">
               <div
                 data-testid="garden-zone-hud"
                 className="w-full"
@@ -136,25 +128,22 @@ export const FlowerGardenScene = ({
               />
             </ExperienceLayer>
 
-            <ExperienceLayer name="background" className="absolute inset-x-0">
+            <ExperienceLayer name="background" className="absolute inset-0">
               <div
                 data-testid="garden-zone-background"
                 className="w-full overflow-hidden"
-                style={{
-                  marginTop: `${GARDEN_SCENE_HUD_ZONE_WIDTH_PERCENT}%`,
-                  height: `${GARDEN_SCENE_BACKGROUND_ZONE_WIDTH_PERCENT}%`,
-                }}
+                style={{ height: `${GARDEN_SCENE_BACKGROUND_ZONE_END_PERCENT}%` }}
               >
                 <GardenBackgroundLayer seed={seed} recipeVersion={recipeVersion} />
               </div>
             </ExperienceLayer>
 
-            <ExperienceLayer name="actors" className="absolute inset-x-0 bottom-0">
+            <ExperienceLayer name="actors" className="absolute inset-0">
               <div
                 data-testid="garden-zone-actors"
                 data-slot-count={slots.length}
-                className="relative w-full"
-                style={{ height: `${GARDEN_SCENE_ACTORS_ZONE_WIDTH_PERCENT}%` }}
+                className="absolute inset-x-0 bottom-0"
+                style={{ top: `${GARDEN_SCENE_HUD_ZONE_END_PERCENT}%` }}
               >
                 {slots.map((slot) => {
                   const team = visibleTeams[slot.index]
@@ -190,19 +179,19 @@ export const FlowerGardenScene = ({
                     >
                       <div
                         data-testid={`garden-plant-stage-${slot.index}`}
-                        className="plant-stage flex min-h-0 w-full flex-1 items-end justify-center"
+                        className="plant-stage relative flex min-h-0 w-full flex-1 items-end justify-center"
                       >
                         <FlowerPlant
                           staticMode={staticMode}
                           variant={variantForTeam(seed, slot.index)}
-                          teamColor={teamColorForIndex(slot.index)}
+                          teamColor={gardenTeamKey(team.name, slot.index)}
                           growthStage={team.growthStage}
                         />
                         <FlowerPowerupEffects staticMode={staticMode} activeEffects={team.effects} />
                       </div>
                       <div
                         data-testid={`garden-plant-team-card-wrap-${slot.index}`}
-                        className="plant-team-card-wrap mt-2 w-full max-w-[clamp(10.5rem,16vw,16.8rem)]"
+                        className="plant-team-card-wrap mt-2 w-full max-w-[clamp(10.5rem,22vw,30rem)]"
                       >
                         <PlantTeamCard {...cardProps} />
                       </div>

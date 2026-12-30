@@ -22,6 +22,7 @@ import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { runInNewContext } from 'node:vm';
 import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -43,7 +44,9 @@ const playRoutes = [
   'src/pages/quizz/$id/assignment.$assignmentId.tsx'
 ];
 const joinBudgetKb = 420.83; // 428878 bytes measured + 2 KiB, rounded up
-const startupNamespaces = ['common', 'errors', 'game', 'submit'];
+const richTextProbe = process.env.RAZZOOZLE_RICH_TEXT_PROBE === '1';
+const startupNamespaces = ['common', 'join', 'submit'];
+const precacheNamespaces = [...startupNamespaces, 'experience_hud', 'quizz'];
 
 const args = process.argv.slice(2);
 const noBuild = args.includes('--no-build');
@@ -207,7 +210,11 @@ function verifyOfflineNavigation({ entries, routes, navigationPreload }) {
   for (const file of ['pwa-192.png', 'pwa-512.png', 'pwa-maskable-512.png']) {
     assert(!entries.has(file), `${file} must load on demand`);
   }
-  const shell = routes.get('html-shell');
+  const html = fs.readFileSync(path.join(webDistPath, 'index.html'));
+  const cacheName = `html-shell-${createHash('sha256').update(html).digest('hex')}`;
+  assert(!routes.has('html-shell'), 'A new worker must ignore HTML from older builds');
+  const shell = routes.get(cacheName);
+  assert(shell, 'The generated worker must use a cache named for its emitted HTML');
   assert(shell?.handler instanceof NetworkFirst, 'HTML must prefer the network and then the runtime cache');
   assert(shell.match({ request: { mode: 'navigate' } }), 'Navigation must reach the HTML shell');
   assert(!shell.match({ request: { mode: 'cors' } }), 'Game requests must not reach the HTML shell');
@@ -237,8 +244,12 @@ function verifyWorker({ entries, routes }, manifest) {
   for (const [key, { file }] of Object.entries(manifest)) {
     const namespace = /^src\/locales\/[^/]+\/([^/]+)\.json$/u.exec(key)?.[1];
     if (namespace) {
-      assert.equal(entries.has(file), startupNamespaces.includes(namespace) || ['experience_hud', 'quizz'].includes(namespace),
+      assert.equal(entries.has(file), precacheNamespaces.includes(namespace),
         `Unexpected game path locale precache for ${key}`);
+      if (namespace === 'errors' || namespace === 'game') {
+        assert(routes.get('web-assets').match({ sameOrigin: true, url: new URL(file, 'https://quiz.example/') }),
+          `Missing runtime cache for ${key}`);
+      }
     }
   }
 
@@ -264,6 +275,40 @@ function verifyGamePrefetch(manifest) {
   const game = [...routeAssets(manifest, [...joinRoutes, 'src/pages/party/$gameId.tsx'])].filter((file) => !join.has(file));
   assert.deepEqual(listed.sort(), game.map((file) => `/${file}`).sort(), 'The name step must fetch the files of the play route');
   console.log(`✅ Name step fetches ${listed.length} files of the play route`);
+}
+
+function verifyRichTextAssets({ entries }, manifest) {
+  const probe = 'rich-text-probe.html';
+  const renderer = 'src/components/rich-text-katex.ts';
+  const dist = (file) => path.join(webDistPath, file);
+  assert.equal(fs.existsSync(dist(probe)), richTextProbe, 'Build the probe only with RAZZOOZLE_RICH_TEXT_PROBE=1');
+  const { packages } = JSON.parse(fs.readFileSync(dist('.vite/join-vendors.json'), 'utf8'));
+  const vendors = Object.keys(packages).filter((file) => packages[file].includes('katex'));
+  const fonts = fs.readdirSync(dist('assets')).filter((name) => name.startsWith('KaTeX_')).map((name) => 'assets/' + name);
+  const eager = routeAssets(manifest, [...joinRoutes, ...playRoutes, probe]);
+  for (const chunk of Object.values(manifest)) {
+    if (eager.has(chunk.file)) chunk.assets?.forEach((file) => eager.add(file));
+  }
+  const html = fs.readFileSync(dist('index.html'), 'utf8');
+  const lazy = [...routeAssets(manifest, [renderer])].filter((file) => !eager.has(file));
+  for (const file of new Set([...vendors, ...fonts, ...lazy, ...(manifest[renderer]?.css ?? [])])) {
+    assert(!eager.has(file) && !html.includes(file), 'KaTeX on the join, prefetch or play path: ' + file);
+    assert(!entries.has(file) && !entries.has('/' + file), 'KaTeX in the service worker precache: ' + file);
+  }
+  if (!richTextProbe && !manifest[renderer]) {
+    assert.equal(vendors.length + fonts.length, 0, 'KaTeX shipped without the lazy renderer');
+    return;
+  }
+  assert(manifest[renderer]?.isDynamicEntry && vendors.length && vendors.every((file) => lazy.includes(file)),
+    'KaTeX must load through the dynamic renderer');
+  assert.equal(lazy.filter((file) => file.endsWith('.css')).length, 1, 'Expected one lazy KaTeX stylesheet');
+  const gzipBytes = lazy.reduce((sum, file) => sum + gzipSync(fs.readFileSync(dist(file))).length, 0);
+  assert(gzipBytes <= 90 * 1024, 'KaTeX JS and CSS exceed 90 KiB gzip');
+  assert.equal(fonts.length, 20, 'Expected 20 KaTeX fonts');
+  assert(fonts.every((file) => /^assets\/KaTeX_\w+-\w+-[\w-]+\.woff2$/u.test(file)), 'Expected only hashed KaTeX WOFF2 files');
+  const fontBytes = fonts.reduce((sum, file) => sum + fs.statSync(dist(file)).size, 0);
+  assert(fontBytes <= 260000, 'KaTeX fonts exceed 260000 bytes');
+  console.log(`✅ Lazy KaTeX JS and CSS: ${gzipBytes} gzip bytes, ${fonts.length} WOFF2: ${fontBytes} bytes`);
 }
 
 function verifyPlayAssets({ entries }, manifest) {
@@ -519,6 +564,7 @@ function main() {
   const manifest = readBuildManifest();
   const worker = measurePrecache();
   verifyOfflineNavigation(worker);
+  verifyRichTextAssets(worker, manifest);
   const join = measureJoin(manifest);
   assert([...join].some((file) => /^assets\/vendor-socket-/u.test(file)), 'Socket.IO must have its own chunk');
   const actual = { ...extractChunkSizes(), precacheKb: worker.precacheKb };

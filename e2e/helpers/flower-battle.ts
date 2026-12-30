@@ -508,8 +508,8 @@ export async function advanceToNextQuestionAuto(host: Page, player1: Page) {
     // FlowerBattleFinalResults.tsx:63) — the SAME shared testid used by
     // every *FinalResults sibling (Pyramid/DeepSea/Player), confirming it's
     // the stable anchor for the "final_results" terminalView family. Its
-    // heading is t("finalResults.standings") = "Final standings"
-    // (locales/en/game.json:583) and the host toolbar's "Overall standings"
+    // heading is t("finalResults.standings") = "Leaderboard"
+    // (locales/en/game.json:583) and the host toolbar's "Leaderboard"
     // button is t("manager:showLeaderboard") (locales/en/manager.json:1179)
     // — both match what's observed live at game end. Check ALL THREE
     // testids (OR) so classic non-experience games keep working too.

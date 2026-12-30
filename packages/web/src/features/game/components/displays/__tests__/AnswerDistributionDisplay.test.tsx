@@ -15,6 +15,7 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
 
 // Mock utility functions
 vi.mock("@razzoozle/web/features/game/utils/answers", () => ({
+  RIGHT_MARK: "bg-ink text-surface",
   answerLabel: (key: number) => String.fromCharCode(65 + key), // A, B, C, D
   answerColor: (key: number) => `bg-answer-${key + 1}`,
 }))

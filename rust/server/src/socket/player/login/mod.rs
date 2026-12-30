@@ -7,7 +7,7 @@ use crate::state::{socket_role, Game};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
-use razzoozle_protocol::game::{GameSuccessRoom, RosterEntry};
+use razzoozle_protocol::game::{GameSuccessRoom, JoinBlocked, RosterEntry};
 use razzoozle_protocol::player::Player;
 use razzoozle_protocol::status::GameStatus;
 use socketioxide::extract::{Data, SocketRef};
@@ -33,6 +33,48 @@ const DUPLICATE_NAME: &str = "errors:game.duplicateName";
 const SERVER_BUSY: &str = "errors:game.serverBusy";
 /// Shared by both database reads of a login. The client gives up after 8 s.
 const LOGIN_DB_BUDGET: Duration = Duration::from_secs(6);
+/// The room hint is optional and must not slow down the PIN step.
+const JOIN_HINT_DB_BUDGET: Duration = Duration::from_millis(500);
+
+fn is_identified_client(client_id: &str) -> bool {
+    !matches!(client_id, "" | "unknown")
+}
+
+async fn read_join_lock(db_pool: &Option<sqlx::PgPool>, deadline: Instant) -> Result<bool, ()> {
+    match timeout_at(
+        deadline,
+        crate::db::get_join_locked_by(db_pool, Some(deadline)),
+    )
+    .await
+    {
+        Ok(Ok(locked)) => Ok(locked),
+        Ok(Err(error)) => {
+            warn!("join lock unknown: config read failed: {}", error);
+            Err(())
+        }
+        Err(_) => {
+            warn!("join lock unknown: config read timed out");
+            Err(())
+        }
+    }
+}
+
+/// Why the room answer says that a new phone cannot join right now.
+async fn join_hint(
+    db_pool: &Option<sqlx::PgPool>,
+    game: &std::sync::Mutex<Game>,
+) -> Option<JoinBlocked> {
+    let deadline = Instant::now() + JOIN_HINT_DB_BUDGET;
+    match read_join_lock(db_pool, deadline).await {
+        Ok(true) => Some(JoinBlocked::Locked),
+        Err(()) if Instant::now() >= deadline => None,
+        _ => game
+            .lock()
+            .unwrap()
+            .is_at_player_cap()
+            .then_some(JoinBlocked::Full),
+    }
+}
 
 pub(super) fn assign_team_if_needed(game: &mut Game, socket_id: &str) -> Option<&'static str> {
     let pos = game.players.iter().position(|p| p.id == socket_id)?;
@@ -130,7 +172,7 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
 
                 match game_opt {
                     Some(game_ref) => {
-                        let (game_id, klassen, class_id, owner_id, active_student_ids) = {
+                        let (game_id, klassen, class_id, owner_id, active_student_ids, has_slot) = {
                             let game_data = game_ref.lock().unwrap();
                             let active: Vec<i64> = game_data
                                 .players
@@ -144,6 +186,8 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
                                 game_data.class_id,
                                 game_data.owner_user_id,
                                 active,
+                                is_identified_client(&client_id)
+                                    && game_data.players.iter().any(|p| p.client_id == client_id),
                             )
                         };
 
@@ -168,12 +212,21 @@ pub(super) fn register_join(socket: &SocketRef, ctx: HandlerCtx) {
                             (None, None)
                         };
 
+                        // A class slot moves to any device after the PIN, so a class
+                        // game cannot know yet whether this phone is new.
+                        let join_blocked = if has_slot || klassen {
+                            None
+                        } else {
+                            join_hint(&db_pool, &game_ref).await
+                        };
+
                         let payload = GameSuccessRoom {
                             game_id,
                             invite_code: Some(invite_code.clone()),
                             require_identifier: Some(false),
                             klassen: klassen_flag,
                             roster,
+                            join_blocked,
                         };
 
                         info!(
@@ -367,22 +420,10 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                 };
 
                                 // An unknown lock state must not open the lobby to new players.
-                                let join_rejection = match timeout_at(
-                                    db_deadline,
-                                    crate::db::get_join_locked(&db_pool),
-                                )
-                                .await
-                                {
-                                    Ok(Ok(true)) => Some("errors:game.locked"),
-                                    Ok(Ok(false)) => None,
-                                    Ok(Err(error)) => {
-                                        warn!("join lock unknown: config read failed: {}", error);
-                                        Some(SERVER_BUSY)
-                                    }
-                                    Err(_) => {
-                                        warn!("join lock unknown: config read timed out");
-                                        Some(SERVER_BUSY)
-                                    }
+                                let join_rejection = match read_join_lock(&db_pool, db_deadline).await {
+                                    Ok(true) => Some("errors:game.locked"),
+                                    Ok(false) => None,
+                                    Err(()) => Some(SERVER_BUSY),
                                 };
 
                                 let (
@@ -425,7 +466,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                             join_open,
                                             &mut ghost_old_socket_ids,
                                         )
-                                    } else if client_id.is_empty() || client_id == "unknown" {
+                                    } else if !is_identified_client(&client_id) {
                                         // The handshake uses "unknown" for clients without an ID.
                                         None
                                     } else {
@@ -591,7 +632,9 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     let game = game_ref.lock().unwrap();
                                     let in_lobby = game.engine.phase == GamePhase::ShowRoom;
                                     if in_lobby {
-                                        let wait_status = GameStatus::Wait(game.player_lobby_wait());
+                                        let wait_status = GameStatus::Wait(
+                                            game.player_lobby_wait_for(&player.id),
+                                        );
                                         socket.emit(constants::game::STATUS, &wait_status).ok();
                                     }
                                     in_lobby

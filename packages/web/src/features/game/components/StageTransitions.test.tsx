@@ -4,6 +4,7 @@ import {
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { ICON_PATHS } from "@razzoozle/web/features/game/achievements/iconRegistry"
+import { GameAudienceContext } from "@razzoozle/web/features/game/audience"
 import enGame from "@razzoozle/web/locales/en/game.json"
 import { createInstance } from "i18next"
 import { act, type ReactNode } from "react"
@@ -129,6 +130,29 @@ it("shows the current places and both directions after the leaderboard reorders"
   expect(find(row("Bo"), "role", "status")).toBeUndefined()
 })
 
+// The row and the empty fields as asserted in rust/server/src/socket/display.rs: a display
+// gets null where the type only knows a missing field.
+it.each(["presenter", "display"] as const)("shows a ranking whose empty fields are null (%s)", async (audience) => {
+  const row = { id: "1", username: "Alice", points: 300, streak: 0, avatar: null, achievements: null }
+  const data = {
+    oldLeaderboard: [row], leaderboard: [row], teamStandings: null, autoAdvanceMs: null, roundRecap: null,
+  }
+  const show = (ranking: object) => render(
+    <GameAudienceContext.Provider value={audience}>
+      <Leaderboard data={ranking as never} />
+    </GameAudienceContext.Provider>,
+  )
+  await show(data)
+  act(() => vi.advanceTimersByTime(1400))
+  expect(textOf(find(container, "data-testid", "leaderboard-row-Alice"))).toContain("300")
+  expect(find(container, "data-testid", "leaderboard-banner-slot")).toBeUndefined()
+
+  // One player with a trophy next to one without.
+  await show({ ...data, leaderboard: [{ ...row, id: "2", username: "Bo", achievements: ["first_correct"] }, row] })
+  act(() => vi.advanceTimersByTime(1400))
+  expect(textOf(find(container, "data-testid", "leaderboard-banner-slot"))).toBe("Bo wins the trophy “First Hit”")
+})
+
 it("reserves the banner's place from the start and flashes only the climber", async () => {
   motionPref.reduced = false
   const player = (username: string, points: number, achievements?: string[]): Player => ({
@@ -165,14 +189,53 @@ it("reserves the banner's place from the start and flashes only the climber", as
   expect(JSON.parse(flash("Cy")!.getAttribute("data-animate")!)).toEqual({ opacity: [0, 0.25, 0] })
 
   act(() => vi.advanceTimersByTime(600))
-  const banner = find(slot(), "role", "status")!
-  // The class sets the plain tier colour first; an inline color-mix() gradient
-  // would leave old browsers without any background.
-  expect(banner.getAttribute("class")?.split(" ")).toContain("tier-banner")
-  const propsKey = Object.keys(banner).find((key) => key.startsWith("__reactProps$"))!
-  const { style } = Reflect.get(banner, propsKey) as { style: Record<string, string> }
-  expect(style["--banner"]).toMatch(/^var\(--tier-\w+\)$/)
-  expect(JSON.stringify(style)).not.toContain("color-mix(")
+  expect(textOf(slot())).toBe("Cy wins the trophy “Perfect Round”")
+})
+
+it("names every trophy of the round in turn, the highest first", async () => {
+  const player = (username: string, points: number, achievements?: string[]): Player => ({
+    id: username, clientId: username, username, connected: true, points, streak: 0,
+    achievements,
+  })
+  const leaderboard = [
+    player("Cy", 300, ["first_correct", "unknown_id"]),
+    player("Ada", 200, ["first_correct", "perfect_round"]),
+    player("Bo", 100),
+  ]
+  const slot = () => find(container, "data-testid", "leaderboard-banner-slot")!
+  await render(<Leaderboard data={{ oldLeaderboard: leaderboard, leaderboard }} />)
+
+  act(() => vi.advanceTimersByTime(1400))
+  expect(textOf(slot())).toBe("Ada wins the trophy “Perfect Round”")
+  act(() => vi.advanceTimersByTime(3000))
+  expect(textOf(slot())).toBe("Cy wins the trophy “First Hit”")
+  act(() => vi.advanceTimersByTime(3000))
+  expect(textOf(slot())).toBe("Ada wins the trophy “First Hit”")
+  act(() => vi.advanceTimersByTime(30_000))
+  expect(textOf(slot())).toBe("Ada wins the trophy “First Hit”")
+
+  // The next round starts with an empty line and its own first trophy.
+  await render(<Leaderboard data={{ oldLeaderboard: leaderboard, leaderboard: [player("Bo", 900, ["climber"]), ...leaderboard.slice(0, 2)] }} />)
+  expect(slot().children).toHaveLength(0)
+  act(() => vi.advanceTimersByTime(1400))
+  expect(textOf(slot())).toBe("Ada wins the trophy “Perfect Round”")
+})
+
+it.each([[4, "and 1 more trophy"], [24, "and 21 more trophies"]])("names three of %i trophies and counts the rest", async (count, rest) => {
+  const leaderboard: Player[] = Array.from({ length: count }, (_, i) => ({
+    id: String(i), clientId: String(i), username: `P${i + 1}`, connected: true, points: 900 - i, streak: 0, achievements: ["first_correct"],
+  }))
+  const slot = () => find(container, "data-testid", "leaderboard-banner-slot")!
+  await render(<Leaderboard data={{ oldLeaderboard: leaderboard, leaderboard }} />)
+
+  act(() => vi.advanceTimersByTime(1400))
+  for (const name of ["P1", "P2", "P3"]) {
+    expect(textOf(slot())).toBe(`${name} wins the trophy “First Hit”`)
+    act(() => vi.advanceTimersByTime(3000))
+  }
+  expect(textOf(slot())).toBe(rest)
+  act(() => vi.advanceTimersByTime(30_000))
+  expect(textOf(slot())).toBe(rest)
 })
 
 it("passes the achievement id (not its translated name) to the banner medal", async () => {

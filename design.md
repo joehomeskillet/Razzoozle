@@ -6,25 +6,73 @@
 
 ## 1. North Star
 
-Flat design. Three fields serve distinct parts of the app.
+Flat design backed by the Tagwerk colour and scene system. Instead of one purple-tinted gradient everywhere, `html[data-scene]` and `html[data-surface]` set the page ground (`--scene-bg`, `--scene-fg`) behind the Tagwerk mountain lake (`Landscape`), while cards, inputs, dialogs and answer tiles stay crisp opaque `--surface` (`#FFFFFF`) with `--border-hairline` (`#BDCCD1`) or `border-ink` frames.
 
-- **Entry** — `--entry-field: #f2efff`. Public PIN and teacher login, including connection and name steps.
-- **Cream (front-of-house)** — `--color-field-cream: #F4F1EA`. Lobby, player phone, trophies, shared result `/r/:id`.
-- **Ink (stage)** — `--color-field-ink: #0E1120`. Text color on cream; no longer the field of the shared result `/r/:id`. **NOTE (ground truth):** manager / display / podium / recap are now **CREAM-converted** — `GameWrapper` forces ink `--game-fg` (`#0E1120`, `GameWrapper.tsx:229`) and a fixed `h-dvh overflow-hidden` frame for **both player and manager** (`GameWrapper.tsx:222-224`; the legacy `.cream-field` underlay was removed from `GameWrapper`, while `.cream-field { background: transparent }` stays in `index.css:541-543` for display/submission pages). The older "manager/kiosk stays dark, `--game-fg` = white" model is **superseded**.
+- **Night scene (`start`, `lobby`)** — `--scene-bg: #18445F`, `--scene-fg: #FFFFFF`, `--scene-fg-muted: #CBE0E9` (with `--wort: #CBE0E9`, `--schnee: #FFDBAD`). Used on `/` and `/manager` entry and lobby views.
+- **Daylight scenes (`work`, `question`, `reveal`, `ranking`, `podium`)** — `#CFE7F0` (`work` / `question` default), `#D8E8EB` (`reveal` / `ranking`), and `#BBD6E4` (`podium`) with ink foreground `--scene-fg: #0F2639` (`--scene-fg-muted: #314A5A`). Console routes set `data-surface="console"` (`--scene-bg: #F5F8F8`).
+- **Front-of-house surfaces & field tokens** — `--surface: #FFFFFF` for cards, tiles and dialogs; `--color-field-cream: #E3EDF1` for soft surface hovers and washes; `--color-field-ink: #0F2639` for ink text on light surfaces.
 
-### Doppelblick
+### Zur PIN
 
-The two o’s in Razzoozle form a pair of eyes. Use the full wordmark for entry, lobby and display. Use the eyes alone in narrow headers and the app icon. The approved normal, inverse and monochrome vectors live in `branding/`. Keep their proportions and clear space. Leave the field around them empty.
+The two o’s in Razzoozle form a pair of eyes. Use the full wordmark for entry, lobby and display. Use the R with one eye in narrow headers and the app icon. The approved normal, inverse and monochrome vectors live in `branding/`. Keep their proportions and clear space. Leave the field around them empty.
 
-- **Entry layout.** Use one flat, opaque field on `/` and `/manager`. Keep the game backdrop, shadows and extra cards off these routes. Centre the six white PIN cells in two groups of three, up to 448 px wide. Use Rubik with tabular figures and a slashed zero. Login has visible labels and a maximum width of 390 px. Use `--radius-theme` for fields and a pill for the primary action.
-- **Motion.** Inline the bundled `src/assets/logo.svg`. Only the PIN step moves the pupils, following the focused cell with a 170 ms `transform` transition. Switch instantly with reduced motion. Keep the wordmark still elsewhere.
-- **School themes.** An uploaded logo replaces the full mark, including the eyes. Render uploads as images and fall back to the trimmed school name on failure. A school name alone also replaces the mark. Keep the entry field light even with a dark game backdrop. Version and source follow `showBranding`.
-- **Contrast.** Use `--entry-ink` for text and `--game-fg`, `--entry-muted` for secondary links, `--entry-line` for field outlines and `--entry-error` for errors. Pair `--color-primary` with `--primary-contrast-text`. For bright primaries, `--entry-focus` switches digits and focus to ink and `--entry-edge` outlines the action. Maintain 4.5:1 for text, 3:1 for control boundaries and a single visible focus indicator.
+- **Entry layout.** `/` and `/manager` stand on the `start` scene (`--scene-bg: #18445F`, `--scene-fg: #FFFFFF`) above the Tagwerk landscape (`--ufer: #0C3149` footer band). Keep game shadows and extra cards off these routes. Centre the six white PIN cells in two groups of three, up to 448 px wide. Use Rubik with tabular figures and a slashed zero. Login has visible labels and a maximum width of 390 px. Use `--radius-theme` for fields and a `--sonne` (`#FFE577`) pill with `--ink` text for the primary action.
+- **Motion.** Inline the bundled `src/assets/logo.svg` (`--wort` wordmark, `--sonne` eyes, `#0F2639` pupils). Only the PIN step moves the pupils, following the focused cell with a 170 ms `transform` transition. Switch instantly with reduced motion. Keep the wordmark still elsewhere.
+- **School themes.** An uploaded logo replaces the full mark, including the eyes. Render uploads as images on a `--surface` plate and fall back to the trimmed school name on failure. A school name alone also replaces the mark. Keep custom CSS (`animatedCss`) off `/` and `/manager` so a broken sheet never locks anyone out. Version and source follow `showBranding`.
+- **Contrast.** Use `--scene-fg` (`#FFFFFF`) for entry copy on `#18445F` and `--schaum` (`#CBE0E9`) for header and footer links. Light controls, dialogs and language menus use `--surface` (`#FFFFFF`) with `--ink` (`#0F2639`), `--entry-line` (`#546B7B`) for input borders and `--entry-error` (`#ad163f`) for invalid states. Focus rings use `--sonne` (`#FFE577`, 5 px on PIN digits, 3 px on entry controls) and `--ink` on light cards/login inputs. Maintain 4.5:1 for text, 3:1 for control boundaries and a single visible focus indicator.
 - **Small screens.** Keep interactive targets at least 44 px. Fit the PIN, message and action in the visual viewport with the keyboard open at 375 × 667. Support Chrome 100 and iOS 16.0.
 - **Primary actions.** Centre the action labels on the PIN and teacher login screens. Reserve status icons for feedback while the action is running.
-- **Static assets.** Generate launcher PNGs from `public/icon.svg` and the maskable PNG from `public/icon-maskable.svg`. The offline page embeds the bundled wordmark at build time. These assets and link previews use the default brand.
+- **Static assets.** Generate launcher PNGs from `public/icon.svg`, the maskable PNG from `public/icon-maskable.svg` and the Apple touch icon from the square iOS original. The offline page embeds the bundled wordmark at build time. These assets and link previews use the default Tagwerk brand (`#0C3149`, `#0F2639`, `#CFE7F0`, `#18445F`).
 
-**Canonical accent = AMBER `#ff9900`.** Both the `index.css` (`@theme { --color-accent }`) seed and the `packages/common` theme defaults (`types/theme.ts` + `validators/theme.ts` → `accentColor`) use amber `#ff9900`, applied at runtime by `applyTheme`. (Decision: amber stays.)
+**Canonical accent = GOLD `#FFD264`.** Both the `index.css` (`@theme { --color-accent }`) seed and the `packages/common` theme defaults (`types/theme.ts` + `validators/theme.ts` → `accentColor`) use `#FFD264` paired with `--accent-contrast-text` (`#0F2639`), applied at runtime by `applyTheme`.
+
+---
+
+## 1·B Tagwerk: Scenes and Landscape
+
+### Scenes (`features/theme/scene.ts`, `index.css`)
+
+Only routes write `data-scene` and `data-surface` on `<html>` (`registerScene` / `useScene`); design-tab preview cards isolate themselves via `.scene-preview[data-scene]`.
+
+| Scene / Surface | Ground (`--scene-bg`) | Foreground (`--scene-fg`) | Muted (`--scene-fg-muted`) | Overrides | When active |
+|---|---|---|---|---|---|
+| `start` | `#18445F` | `#FFFFFF` | `#CBE0E9` | `--wort: #CBE0E9`, `--schnee: #FFDBAD` | `/` entry and `/manager` sign-in |
+| `lobby` | `#18445F` | `#FFFFFF` | `#CBE0E9` | `--wort: #CBE0E9`, `--schnee: #FFDBAD`, hides ship | `WAIT`, `SHOW_ROOM`, `SHOW_START`, `PAUSED`, experience `intro` |
+| `question` | `#CFE7F0` | `#0F2639` | `#314A5A` | — | `SHOW_PREPARED`, `SHOW_QUESTION`, `SELECT_ANSWER`, experience `question` |
+| `reveal` | `#D8E8EB` | `#0F2639` | `#314A5A` | — | `SHOW_RESULT`, `SHOW_RESPONSES`, `SHOW_ROUND_RECAP`, `answers_locked`, `resolution` |
+| `ranking` | `#D8E8EB` | `#0F2639` | `#314A5A` | ship `scale(1, 1.8)` | `SHOW_LEADERBOARD`, experience `world_transition`, `level_complete` |
+| `podium` | `#BBD6E4` | `#0F2639` | `#314A5A` | `--see: #1A4E71`, `--spiegel: #3D84A2`, ship `scale(1, 1.47)` | `FINISHED`, experience `game_complete`, `game_failed` |
+| `work` | `#CFE7F0` | `#0F2639` | `#314A5A` | — | `/display` pairing, `/trophies`, `/r/:id`, fallback route shell |
+| `console` (`data-surface`) | `#F5F8F8` | console `--ink` (`#0F2639`) | console `--ink-muted` (`#314A5A`) | `.console-shell` pins Tagwerk tokens | Admin console routes |
+
+### Landscape rules (`Landscape.tsx`, `landscapeFit.ts`, `__root.tsx`)
+
+- **Artwork only.** `Landscape` renders the Tagwerk mountain lake (`stage` `1366×176` or `phone` `390×214`, `preserveAspectRatio="none"`) using CSS scene tokens (`--licht: #FFAF5B`, `--saum: #FFD887`, `--schnee: #FFF4D7` / `#FFDBAD`, `--fern: #7AACBE`, `--fels: #3D84A2`, `--grat: #1A4E71`, `--ufer: #0C3149`, `--see: #2D93A0` / `#1A4E71`, `--spiegel: #81CBC9` / `#3D84A2`). The ship is hidden in `lobby` and landscape `start` (`min-aspect-ratio: 1`) and scaled vertically on `ranking` and `podium`.
+- **Fit and space reservation.** `__root.tsx` computes `useLandscapeHeight(surface)` (`0` on `console` or when `useLandscapeFit("none")` is active) and writes `--landscape-h` on `<html>`. On `stage`, it renders on `lobby` (`0.7`), `podium` (`0.68`) and `ranking` (`0.54`, matching `fit: "side"`) only when `width >= 1024`, `height >= 720` and `width / height < 2`. On `phone`, it renders on `start` and `lobby` when `height > 576` and `width / height < 0.6` (wide `start` at `ratio >= 1` reuses `lobby` stage height). Every route wrapper reserves `--landscape-h` (`pb-[var(--landscape-h,0px)]` in `GameWrapper`, `SoloShell`, `SoloNameScreen` and `/display/play`, or `margin-top: var(--landscape-h)` on the entry footer; `/assignment/` does not reserve `--landscape-h` and leaves the landscape off).
+- **Theme controls.** Two independent landscape switches (`managerGame` for beamer, `playerGame` for phones) toggle the picture per surface without sliders or color pickers. Custom `animatedCss` never loads on `/` or `/manager`.
+
+### `applyTheme` Rule (`features/theme/apply.ts`)
+
+- Writes theme overrides over `:root` defaults (backfilling `DEFAULT_THEME` and setting `dataset.themeStyle = "flat"`).
+- Derives `--primary-contrast-text` (`white` or `black`), `--primary-hover`, `--primary-pressed` and `--primary-readable`: tests `--color-primary` against `scenePodium.bg` (`#BBD6E4`, the darkest light scene ground so links remain `>= 4.5:1` on every light ground and card), darkening by 34% black or falling back to `var(--color-field-ink)`.
+- Recomputes `--state-correct-text`, `--state-wrong-text` and `--team-{red,blue,green,yellow}-contrast` with `contrastingText()` on every theme update so custom colors stay legible.
+
+### Sizes for 8 m Stage Distance
+
+- Every stage text for the audience stays at least `26 px` when scaled to a `1366 px` stage width (`MIN_STAGE_PX = 26`: `fontSize * 1366 / innerWidth >= 26`). Only what the presenter operates may be smaller: `presenter-toolbar`, buttons, the auto-advance countdown and dialogs.
+- Stage typography (`index.css`): `--text-stage-title` (`clamp(2.5rem, 6vh, 6rem)`, line height `1.2`), `--text-stage-value` (`clamp(1.5rem, min(4vh, 2.25vw), 3.75rem)`), `--text-stage-label` (`clamp(1rem, min(3.4vh, 1.91vw), 2.75rem)` = `26 px` at `1366×768`).
+- `/display` and `/satellite` scale the root `font-size` via `useDisplayTypeScale` (`max(100%, min(2.0833vh, 1.1713vw))`: `16 px` at `1366×768`, `22.5 px` at `1920×1080`, `45 px` at `3840×2160`).
+- Pixi stage scenes use `displayFontSize(w, h) = min(h, w * 0.75) * 0.034` (`26.1 px` at `1366×768`, `36.7 px` at `1920×1080`).
+
+### Teams
+
+- Tagwerk defaults (`design.tokens.json`, `teams.ts`): `red` (`#A32E2E` Fuchs), `blue` (`#2858A7` Adler), `green` (`#46545F` Wolf), `yellow` (`#855510` Biber), paired with runtime-computed `--team-*-contrast` (`#FFFFFF` default) on badges and sRGB-derived `-ring` (`32%` black), `-text` (`55%` black) and `-soft` (`85%` white) tokens. Flower Battle separates petals from leaves via `--flower-battle-petal-{red,blue,yellow,green}`.
+
+### Never
+
+- **Never put text over the landscape.** Reserve `--landscape-h` and keep cards and copy above `.landscape`.
+- **Never paint an own page background.** `body` owns `--scene-bg` via `data-scene` / `data-surface`; views never add full-bleed backgrounds.
+- **Never use the raw Tailwind color palette** (`*-gray-*`, `*-red-*`, `*-green-*`, `*-blue-*`, `*-amber-*`, `*-violet-*`, `bg-white`, `bg-black/*`, `text-white`). Use mapped design tokens (`bg-surface`, `bg-overlay`, `text-ink`, `text-scene-fg`).
 
 ---
 
@@ -32,17 +80,17 @@ The two o’s in Razzoozle form a pair of eyes. Use the full wordmark for entry,
 
 Check these on every change. The three load-bearing ones first.
 
-- [ ] **1. No `backdrop-blur` / `backdrop-filter` / `@supports backdrop-filter` anywhere in shipped code.** It breaks on cream, on mobile, and on Pi. A code review MUST grep for it and reject any hit.
+- [ ] **1. No `backdrop-blur` / `backdrop-filter` / `@supports backdrop-filter` anywhere in shipped code.** It breaks on flat surfaces, on mobile, and on Pi. A code review MUST grep for it and reject any hit.
       `grep -rniE 'backdrop-blur|backdrop-filter|@supports.*backdrop' packages/web/src`
-- [ ] **2. No hardcoded hex colors in components.** Every color flows from a CSS custom property / theme token (see §3). Hardcoded `bg-[#...]`, `text-white` on a colored fill, `border-gray-300`, `bg-black/30` are drift.
-- [ ] **3. Every answer tile carries a 1px hairline ring** (`border: 1px solid var(--border-hairline)`). The bright answer fills fail WCAG 1.4.11 against cream — the ring + shape icon are the non-color separators. No ring = drift.
+- [ ] **2. No hardcoded hex colors in components.** Every color flows from a CSS custom property / theme token (see §3). Hardcoded `bg-[#...]`, `text-white` on a colored fill, `border-gray-300`, `bg-black/*` are drift.
+- [ ] **3. Every active answer tile carries an ink outline and a shape icon** (`border-2 border-ink` + `ShapeIcon` + `text-answer-text`). On stage reveal, correct tiles add `border-[0.36rem]` while keeping their color, and wrong tiles switch to `border-transparent text-ink-subtle`; player tiles keep `border-hairline` on state fills.
 
 Then the rest:
 
-- [ ] **4. In-game foreground text uses `var(--game-fg)`.** `--game-fg` is **STATIC (no theme field)** and is set by the **shell**. The shipped game shells — `GameWrapper` (player **and** manager) and `solo.tsx` — force `--game-fg: #0E1120` (dark ink) because manager/display/podium/recap are now cream-converted. The bare `:root` default is WHITE (`#ffffff`), so any NEW shell that shows text on cream and forgets to set `--game-fg` renders invisible white text. (This exact bug hit solo mode.) **Always set `--game-fg: #0E1120` on a new cream game shell.** A Radix portal renders outside the shell: a dialog whose content reads `--game-fg` (e.g. `CircularTimer`) sets it on its own `Content`.
-- [ ] **5. Pair the themeable primary fill with the contrast token.** Use `bg-brand-primary text-primary-contrast-text` for text and icons on the primary fill. Use `Button` or the shared `button-primary` styles for hover and press. `applyTheme` keeps the same foreground at **4.5:1 or higher** across those states, including browsers without `color-mix()`. On cream and white, use `text-primary-readable` for themed links, labels and icons. It uses the darker accent when the primary fails 4.5:1 against the darkest cream gradient stop, falling back to field ink if needed. On full state fills use `text-state-correct-text` / `text-state-wrong-text`; on their soft variants use `text-field-ink`. `--answer-text` follows the theme and may be white, so it never goes on a state fill. On tier gold/silver/diamant and amber accent fills, use ink for labels.
-- [ ] **6. No dark surfaces on the cream field.** On cream use `bg-surface shadow-flat`; on ink use the stage surface. Never `bg-black/X` on an **in-flow cream surface/card**. **Carve-out:** `bg-black/X` is allowed on `position: fixed` full-screen **modal/dialog overlay scrims**.
-- [ ] **7. Scrim must be 0 in flat** (`--bg-scrim`). The legacy black scrim over a gradient murks the cream.
+- [ ] **4. In-game foreground text uses `var(--game-fg)`.** `--game-fg` defaults to `var(--scene-fg)` on `:root` (so it automatically turns white on night scenes `start`/`lobby` and `#0F2639` ink on daylight scenes). `GameWrapper`, `SoloShell`, and `ThemePreviewPanel` set `--game-fg: var(--scene-fg)` (`study.tsx` binds `var(--color-field-ink)` for its light surfaces). Radix portals render outside the shell: dialog content relies on `.console-shell` (`text-ink`) or sets `text-field-ink` (`gameTheme`) directly.
+- [ ] **5. Pair the themeable primary fill with the contrast token.** Use `bg-brand-primary text-primary-contrast-text` for text and icons on the primary fill. Use `Button` or the shared `button-primary` styles for hover and press. `applyTheme` keeps the same foreground at **4.5:1 or higher** across those states, including browsers without `color-mix()`. On light surfaces, use `text-primary-readable` for themed links, labels and icons. `applyTheme` tests `--color-primary` against `scenePodium.bg` (`#BBD6E4`) and falls back to the darkened accent or field ink if needed. On full state fills use `text-state-correct-text` / `text-state-wrong-text` (computed dynamically by `applyTheme`, `#FFFFFF` on Tagwerk defaults `#007353` / `#9C2632`); on their soft variants use `text-field-ink`. `--answer-text` follows the theme and may be white, so it never goes on a state fill. On tier gold/silver/diamant and gold `#FFD264` accent fills, use ink for labels.
+- [ ] **6. No dark surfaces on light scene grounds.** On light scenes use `bg-surface shadow-flat`; `bg-overlay` (`rgb(15 38 57 / 0.6)`) is allowed only on `position: fixed` full-screen **modal/dialog overlay scrims** (never `bg-black/*` on in-flow cards or surfaces).
+- [ ] **7. Scrim must be 0 in flat** (`--bg-scrim: 0`). Legacy dark scrims over a background murk the scene grounds.
 
 ---
 
@@ -54,31 +102,33 @@ Components must read the CSS var — **never the literal**.
 **RUNTIME-themeable vs STATIC.** Two classes of token exist:
 
 - **RUNTIME-themeable (manager-tunable, applied by `applyTheme`):** brand primary / secondary / text / **accent**, answer fills + answer text, `--radius-theme`, `--bg-scrim`, teams, tiers, state, rank, `--timer-urgent`, streak, `--surface-muted`, footer. Defaults live in `packages/common` (`types/theme.ts` + `validators/theme.ts`); `apply.ts` writes the served theme over the `:root` defaults at runtime.
-- **STATIC — `:root`-only, NOT manager-tunable:** `--surface`, `--border-hairline`, `--shadow-flat`, `--color-field-cream`, `--color-field-ink`, `--accent-contrast-text`, `--game-fg`. These have **no theme field**; they are fixed in `index.css` (`--game-fg` is set by the shell — see §3 *Brand / Fields* + §1). Tagged **STATIC** in the tables below.
+- **STATIC — `:root`-only, NOT manager-tunable:** `--surface`, `--border-hairline`, `--overlay`, `--shadow-flat`, `--color-field-cream`, `--color-field-ink`, `--accent-contrast-text`, `--board-right`, `--board-right-fg`, `--scene-*`, and `--game-fg` (`var(--scene-fg)`). These have **no theme field**; they are fixed in `index.css` and `design.tokens.json` (plus `contrastingText`-computed `-text`/`-contrast` companions updated by `applyTheme`). Tagged **STATIC** in the tables below.
 
 ### Brand / Fields
 
 | Token | Value | Use / Rule |
 |---|---|---|
-| `--color-primary` | `#7c3aed` | Themeable primary CTA fill. Pair with `--primary-contrast-text`. |
+| `--color-primary` | `#0C3149` | Themeable primary CTA fill. Pair with `--primary-contrast-text`. |
 | `--primary-contrast-text` | `white` by default | Text on the primary fill, derived from the active primary colour by `applyTheme`. Use `text-primary-contrast-text`. |
 | `--primary-readable` | Field ink until theme apply | Primary foreground for light surfaces. Use `text-primary-readable`. |
-| `--color-secondary` | `#2e1065` | Dark ink, headings. |
-| `--color-accent` (amber) | `#ff9900` | **RUNTIME-themeable.** Canonical accent default `#ff9900` (set in `index.css @theme`, `packages/common`, and `applyTheme`). Use ink/contrast text on accent fills (`--accent-contrast-text`); **NEVER white-on-accent on cream surfaces** (podium/stage white-on-accent is an accepted STAGE convention — see §7). ⚠️ |
-| `--color-field-cream` | `#F4F1EA` | **STATIC (`:root`-only).** Front-of-house background. |
-| `--color-field-ink` | `#0E1120` | **STATIC (`:root`-only).** Stage background. |
-| `--game-fg` | `:root` default `#ffffff`; **shell sets `#0E1120`** | **STATIC (no theme field).** Set by the shell, not the theme. `GameWrapper` (player **and** manager) and `solo.tsx` force `--game-fg: #0E1120` (ink) for the cream-converted game surfaces. Any NEW cream shell MUST set `--game-fg: #0E1120` itself — the bare `:root` default is white and renders invisible on cream. ⚠️ |
+| `--color-secondary` | `#00696C` | Secondary brand colour. |
+| `--color-accent` (gold) | `#FFD264` | **RUNTIME-themeable.** Canonical accent default `#FFD264` (set in `index.css @theme`, `packages/common`, and `applyTheme`). Pair with `--accent-contrast-text` (`#0F2639`); **NEVER white-on-accent on light surfaces** (podium/stage white-on-accent is an accepted STAGE convention — see §7). ⚠️ |
+| `--color-field-cream` | `#E3EDF1` | **STATIC (`:root`-only).** Surface hover and soft field background. |
+| `--color-field-ink` | `#0F2639` | **STATIC (`:root`-only).** Dark ink text on light surfaces and cards. |
+| `--game-fg` | `var(--scene-fg)` (`#0F2639` default/daylight, `#FFFFFF` night) | **STATIC (no theme field).** Tracks the active scene ground via `html[data-scene]` (`GameWrapper`, `SoloShell`, `ThemePreviewPanel` bind `var(--scene-fg)`; `study.tsx` binds `var(--color-field-ink)`). ⚠️ |
 
 ### Surfaces
 
 | Token | Value | Use / Rule |
 |---|---|---|
-| `--surface` | `#FFFFFF` | **STATIC (`:root`-only).** Cards / surfaces on cream. |
-| `--border-hairline` | `#E2DDD2` | **STATIC (`:root`-only).** The WCAG 1.4.11 separator (answer-tile ring). ⚠️ |
-| `--shadow-flat` | (recipe) | **STATIC (`:root`-only).** Single shadow rung — a recipe, **not** a ladder of elevations. |
+| `--surface` | `#FFFFFF` | **STATIC (`:root`-only).** Cards / dialogs / surface panels. |
+| `--border-hairline` | `#BDCCD1` | **STATIC (`:root`-only).** Hairline card, field and feedback tile ring. ⚠️ |
+| `--overlay` | `rgb(15 38 57 / 0.6)` | **STATIC (`:root`-only).** Fixed full-screen dialog scrim (`bg-overlay`) and offline pause cover. |
+| `--board-right` | `#007353` | **STATIC (`:root`-only).** Right answer chip/band with `--board-right-fg` (`#FFFFFF`). |
+| `--shadow-flat` | `none` | **STATIC (`:root`-only).** Flat surfaces without drop shadows. |
 | `--radius-theme` | `16px` | **RUNTIME-themeable.** Standard corner radius. See D9. |
-| `--bg-scrim` | `0` (in flat) | **RUNTIME-themeable.** Keep at 0; legacy scrim murks cream. |
-| `--accent-contrast-text` | `#0E1120` | **STATIC (`:root`-only).** Ink text on accent fills. |
+| `--bg-scrim` | `0` (in flat) | **RUNTIME-themeable.** Keep at 0; legacy scrim murks scene grounds. |
+| `--accent-contrast-text` | `#0F2639` | **STATIC (`:root`-only).** Ink text on accent fills. |
 
 ### Toast / overlay cards
 
@@ -86,32 +136,32 @@ Score and bonus cards use a white theme-rounded surface, a hairline border, a 4p
 
 ### Answer Tiles
 
-**Rule:** 1px hairline ring + shape icon + ink label on every tile.
+**Rule:** `border-2 border-ink` + shape icon + ink label on active tiles (`AnswerButton.tsx`).
 
 | Token | Value | Use / Rule |
 |---|---|---|
 | `--answer-1` | `#E69F00` | Tile fill. |
 | `--answer-2` | `#56B4E9` | Tile fill. |
-| `--answer-3` | `#3DBFA0` | Tile fill. |
+| `--answer-3` | `#22B189` | Tile fill. |
 | `--answer-4` | `#CC79A7` | Tile fill. |
-| `--answer-text` | `#0B0B12` | **RUNTIME-themeable.** Uniform ink label across all tiles. Runtime default is now ink `#0B0B12` (`packages/common` `answerTextColor`), matching the static `index.css` `--answer-text`; previously drifted to white. ⚠️ |
+| `--answer-text` | `#0B0B12` | **RUNTIME-themeable.** Uniform ink label across all tiles (`packages/common` `answerTextColor` matches `index.css`). ⚠️ |
 
-**On stage reveal**, keep each tile in place with its shape, visible letter and hairline ring. Correct tiles use `bg-state-correct text-state-correct-text`, a checkmark and `reveal.pop()` with its reduced-motion variant. Incorrect tiles use `bg-surface-3 text-ink-muted` and a small `text-state-wrong` cross. In the chart, correct bars keep full colour and show a checkmark beside the count. Incorrect bars use `opacity-55` while their labels keep full contrast. With no marked solution, tiles and bars keep their answer colours. During the open answer phase, the stage keeps the answer colours and presents the answers without interaction or keyboard focus.
+**On stage reveal**, keep each tile in place with its shape and visible letter. Correct tiles keep their answer colour, widen the ink border to `border-[0.36rem]`, add a checkmark and play `reveal.pop()` with its reduced-motion variant. Incorrect tiles lose fill and border (`border-transparent text-ink-subtle`) and show a small cross. In the chart, correct bars keep full colour, take a `border-2 border-ink` and show the check beside the count. Incorrect bars use `opacity-34` while their labels keep full contrast. With no marked solution, tiles and bars keep their answer colours. Outside the tiles every right answer carries the same check, an ink disc as large as the text (`RIGHT_MARK`), so it never depends on green. Right rows of written answers are solid `bg-board-right text-board-right-fg`. Written answers stand in one order on every screen (`rankTextResponses`), as whole rows only, with the number of the missing ones below (`RankedAnswerList`). An estimated or calculated solution is the largest text of its screen (10vh). During the open answer phase, the stage keeps the answer colours and presents the answers without interaction or keyboard focus.
 
-**Player feedback** uses `--state-correct` or `--state-wrong` with the corresponding contrast text and the hairline ring. **Locked answer fields** use opaque `bg-surface-3 text-ink-muted`, and the player's own choice keeps `ring-2` in ink. A wrong multiple-select answer marks no single tile, because some of them may be right.
+**Player feedback** uses `--state-correct` or `--state-wrong` with the corresponding contrast text and the hairline ring (`border-2 border-hairline`). **Locked answer fields** use opaque `bg-surface-3 text-ink-muted`, and the player's own choice keeps `ring-2` in ink. A wrong multiple-select answer marks no single tile, because some of them may be right.
 
 **Solution cards** use a centred heading with a green check badge. Solution chips pair `bg-state-correct` with `text-state-correct-text` and keep the hairline border. Use the stage type scale for presenter headings and chips so they remain readable at a distance.
 
 ### Teams
 
-Derived from each team base in sRGB: `-ring` mixes in 32% black, `-text` mixes in 55% black, and `-soft` mixes in 85% white. Use `bg-team-{red,blue,green,yellow}-soft` for tinted backgrounds.
+Derived from each team base in sRGB: `-ring` mixes in 32% black, `-text` mixes in 55% black, and `-soft` mixes in 85% white; `--team-*-contrast` (`#FFFFFF` default) is computed dynamically by `applyTheme`. Use `bg-team-{red,blue,green,yellow}-soft` with `text-[var(--team-{color}-text)]` for tinted panels and `text-team-{color}-contrast` on solid team badges.
 
-| Team | Base | Use / Rule |
-|---|---|---|
-| red | `#ef4444` | Team color; use derived `-text` for labels. |
-| blue | `#3b82f6` | Team color; use derived `-text` for labels. |
-| green | `#22c55e` | Team color; use derived `-text` for labels. |
-| yellow | `#facc15` | Team color; use derived `-text` for labels. |
+| Team | Base | Default contrast | Use / Rule |
+|---|---|---|---|
+| red | `#A32E2E` | `#FFFFFF` | Team color; use derived `-text` on soft fills and `-contrast` on solid fills. |
+| blue | `#2858A7` | `#FFFFFF` | Team color; use derived `-text` on soft fills and `-contrast` on solid fills. |
+| green | `#46545F` | `#FFFFFF` | Team color; use derived `-text` on soft fills and `-contrast` on solid fills. |
+| yellow | `#855510` | `#FFFFFF` | Team color; use derived `-text` on soft fills and `-contrast` on solid fills. |
 
 ### Tiers — CRITICAL label colors
 
@@ -131,26 +181,27 @@ Derived from each team base in sRGB: `-ring` mixes in 32% black, `-text` mixes i
 | `--tier-gold-border` | 35% white | Highlight border. |
 | `--tier-gold-ink` | 55% black | Highlight text, mapped as `text-tier-gold-ink`. |
 
-### State — ink text only
+### State — contrast-paired text
 
-| State | Fill | Rule |
-|---|---|---|
-| correct | `#22c55e` | **INK text.** White fails (2.28:1). ⚠️ |
-| wrong | `#ef4444` | **INK text.** White fails (3.76:1). ⚠️ |
+| State | Fill | Default contrast | Rule |
+|---|---|---|---|
+| correct | `#007353` | `--state-correct-text: #FFFFFF` (5.87:1 ✅) | Always pair with `text-state-correct-text` (recomputed at runtime by `applyTheme` for bright themes). |
+| wrong | `#9C2632` | `--state-wrong-text: #FFFFFF` (7.67:1 ✅) | Always pair with `text-state-wrong-text` (recomputed at runtime by `applyTheme` for bright themes). |
 
-`--state-correct-soft` / `--state-wrong-soft` (`color-mix`, 78% transparent) are the soft washes for distribution bars and backgrounds. On answer reveal the tile fill itself switches to the solid state colors — see **Answer Tiles** above.
+`--state-correct-soft` / `--state-wrong-soft` (`color-mix`, 78% transparent) are the soft washes for backgrounds (pair with `text-field-ink`). On player answer reveal the tile fill itself switches to the solid state colors — see **Answer Tiles** above.
 
 ### Rank / Misc
 
 | Token | Value | Use / Rule |
 |---|---|---|
-| `--rank-up` | `#10b981` | Rank-improved indicator. |
-| `--rank-down` | `#f43f5e` | Rank-dropped indicator. |
-| `--timer-urgent` | `#ff3b30` | Timer urgency color. |
+| `--rank-up` | `#007353` | Rank-improved indicator. |
+| `--rank-down` | `#9C2632` | Rank-dropped indicator. |
+| `--timer-urgent` | `#A42620` | Timer urgency color. |
+| `--timer-track` | `#8AA4B0` | Timer remaining-track stroke against `--scene-bg`. |
 | `--streak-color` | `#b45309` | Streak indicator. |
-| `--surface-muted` | `#374151` | Muted surface. |
-| `--footer-bg` | `#ffffff` | Footer background. |
-| `--footer-text` | `#1f2937` | Footer text. |
+| `--surface-muted` | `#CEDCDE` | Muted surface. |
+| `--footer-bg` | `#0C3149` | Footer background. |
+| `--footer-text` | `#CBE0E9` | Footer text. |
 
 ---
 
@@ -181,7 +232,7 @@ A link that looks like a button stays a link and takes its classes from `buttonC
 
 **Toast / overlay card** — portal solo cards to `document.body`, fixed at the top centre. Below `sm`, `ScoreToast` is a 44px one-line card under the header row. `SoloShell` keeps that strip free so it covers neither the question counter, the mode badge nor the question. Trophy cards sit below it.
 
-**Answer tile** — `relative flex items-center gap-3 px-4 py-3 rounded-theme bg-answer-N text-answer-text border border-hairline` + a shape icon (the non-color separator). On reveal: swap to `bg-state-correct text-state-correct-text` / `bg-state-wrong text-state-wrong-text` **in place**, keep the ring — never animate out. Long words break inside the tile and icons keep their size (`min-w-0 flex-1 wrap-anywhere`, icon `shrink-0`). `ConfidenceSelector` uses the same tiles in three equal columns.
+**Answer tile** — `relative flex items-center rounded-theme border-2 border-ink bg-answer-N text-answer-text` + a shape icon (the non-color separator). On stage reveal: keep the tile and its answer fill, add `border-[0.36rem]` + check on correct tiles, or switch to `border-transparent text-ink-subtle` + cross on wrong tiles. On player reveal: swap in place to `bg-state-correct text-state-correct-text` / `bg-state-wrong text-state-wrong-text` with `border-hairline`. Long words break inside the tile and icons keep their size (`min-w-0 flex-1 wrap-anywhere`, icon `shrink-0`). `ConfidenceSelector` uses the same tiles in three equal columns.
 
 **Answer submit** — every board sends with `SubmitButton`, also the two forms (`form` prop). It fills its `StageAction`, which owns the width cap (`max-w-xl`) and the side padding.
 
@@ -189,7 +240,7 @@ A link that looks like a button stays a link and takes its classes from `buttonC
 
 **Input** uses the shared field rules in D15. Large game fields keep `text-lg`. Use `tabular-nums` for PINs.
 
-**Dialogs and popovers** use `rounded-theme shadow-flat`. Dialogs use a fixed `bg-black/40` scrim, `p-6`, 1rem side clearance, `max-h-dvh` with the Chrome 100 fallback, and `console-scroll overflow-y-auto`. Leave 24px before the `flex flex-wrap justify-end gap-2` footer.
+**Dialogs and popovers** use `rounded-theme shadow-flat`. Dialogs use a fixed `bg-overlay` scrim, `w-dialog` (`1rem` side clearance), and `console-scroll overflow-y-auto`. `DialogPanel` and `AlertDialog` accept `size?: "s" | "m" | "l" | "xl"` (`512`, `672`, `896`, and `1152` px via `.dialog-s` through `.dialog-xl`). With `size`, `.dialog-sized` caps height at `calc(100dvh - 4rem)` (with a `100vh` fallback for Chrome 100), pins the header and footer, and scrolls only the body (`[data-dialog-body]` in `DialogPanel`, `Description` in `AlertDialog`); below `40rem` (`640 px`), `m`, `l`, and `xl` fill the full viewport width and height (`100dvh` with `100%` fallback). Without `size`, dialogs use `p-6`, `max-h-dvh`, and `max-w-lg` (`512 px`; `DialogPanel` also allows `maxWidth="md"` `448 px`). Footers use `flex flex-wrap items-center justify-end gap-2` with 24 px spacing above them.
 
 **Loading screen** — `LoadingScreen` fills the page while a connection, a quiz or a score is on its way: loader `h-20`, text `text-xl font-bold`, from `lg` `text-stage-value`. Do not draw a second one.
 
@@ -217,7 +268,7 @@ A link that looks like a button stays a link and takes its classes from `buttonC
 - Body and headings use Rubik Variable (`--font-display`). Preload only Latin. Local Arial and Roboto use adjusted metrics, followed by CJK system fonts.
 - Use 400 for body text, 500 for labels, 600 for buttons and card headings, 700 for titles, questions and scores, 800 for PINs, final scores and awards. Reserve uppercase for console group headings.
 - Counters, scores, timers, ranks and PINs use `tabular-nums`. Rubik lacks a slashed zero. Use `wrap-anywhere hyphens-auto text-balance` on questions and titles. Keep PINs together.
-- Host and projector text uses `text-stage-title` (2.5–6rem at 6vh, line height 1.2), `text-stage-value` (1.5–2.5rem at 3vh) and `text-stage-label` (1–1.75rem at 2.2vh). Nothing but the toolbar is smaller than 2.2 % of the screen height. Titles share `STAGE_TITLE`; beside a picture or beyond 100 characters the question shrinks to 4.8vh, beyond 180, 300 and 450 further down to `text-stage-label`, before an answer leaves the screen (`stageQuestionSize`), from `md` on, so also on a Full HD projector at 200 % scaling (960×540). A hard line break counts as a whole line. In the reveal the bars give up height next. Below 40rem the presenter clock is `5rem` and drops its label. Keep the toolbar compact.
+- Host and projector text uses `text-stage-title` (`clamp(2.5rem, 6vh, 6rem)`, line height `1.2`), `text-stage-value` (`clamp(1.5rem, min(4vh, 2.25vw), 3.75rem)`) and `text-stage-label` (`clamp(1rem, min(3.4vh, 1.91vw), 2.75rem)` = `26 px` at `1366×768`). Text for the audience never measures below `26 px` when scaled to a `1366 px` stage width (`MIN_STAGE_PX = 26`); presenter controls and dialogs may. On `/display` and `/satellite`, `useDisplayTypeScale` sets root `font-size` to `max(100%, min(2.0833vh, 1.1713vw))`. Titles share `STAGE_TITLE`; beside a picture or beyond 100 characters the question shrinks to `4.8vh`, beyond 180, 300, 400 and 450 further down to `text-stage-label`, before an answer leaves the screen (`stageQuestionSize`), from `md` on, so also on a Full HD projector at 200 % scaling (960×540). A hard line break counts as a whole line. In the reveal the bars give up height next. Below 40rem the presenter clock is `5rem` and drops its label. Keep the toolbar compact.
 - Components combining classes import `twMerge` from `@razzoozle/web/utils/twMerge` so theme radii, stage type sizes and flat shadows replace their defaults.
 
 ---
@@ -249,40 +300,40 @@ The violet liquid-glass theme system has been **fully removed** (2026-07-17, dee
 
 | Anti-pattern | Why it breaks | The rule (+ grep) |
 |---|---|---|
-| White text on cream (forgot `--game-fg`) | Default `--game-fg` is white → invisible text on cream (hit solo mode) | Set `--game-fg: #0E1120` on every cream shell. |
-| `backdrop-blur` in shipped code | Breaks on cream, mobile, Pi | Zero hits. `grep -rniE 'backdrop-blur\|backdrop-filter' packages/web/src` |
+| Wrong or missing `--game-fg` on a shell | Bare scene mismatch renders invisible or low-contrast text | Set `--game-fg: var(--scene-fg)` on shells (or `--color-field-ink` on light-only views). |
+| `backdrop-blur` in shipped code | Breaks on flat surfaces, mobile, Pi | Zero hits. `grep -rniE 'backdrop-blur\|backdrop-filter' packages/web/src` |
 | Hardcoded hex in component | Bypasses theme engine; can't be retuned at runtime | Read the CSS var. `grep -rnE 'bg-\[#\|text-\[#\|#[0-9a-fA-F]{6}' packages/web/src/**/*.tsx` |
-| White label on gold/silver/diamant/state/coral | All fail WCAG | Ink label (`--answer-text: #0B0B12`); white only on bronze + violet primary. |
-| Missing hairline on answer tiles | Bright fills fail 1.4.11 against cream | `border: 1px solid var(--border-hairline)` + shape icon on every tile. |
-| Dark `bg-black/X` on an **in-flow cream surface/card** | Dark surface leaks onto flat field | `bg-surface shadow-flat` on cream; stage surface on ink. **Carve-out:** `bg-black/X` IS allowed on `position: fixed` full-screen **modal/dialog overlay scrims** — forbidden only on in-flow cream surfaces/cards. `grep -rn 'bg-black/' packages/web/src` then exclude fixed full-screen overlay scrims. |
-| Unbound scrim | Legacy black scrim murks cream | `--bg-scrim: 0` in flat. |
+| White label on gold/silver/diamant/accent | All fail WCAG | Ink label (`--answer-text: #0B0B12` / `#0F2639`); white on bronze and `--state-*-text` Tagwerk defaults (`applyTheme` recomputes dynamic contrast). |
+| Missing border / shape icon on answer tiles | Bright fills fail 1.4.11 without non-color separator | `border-2 border-ink` + `ShapeIcon` on open tiles; `border-[0.36rem]` / `text-ink-subtle` on stage reveal; `border-hairline` on player feedback. |
+| Dark `bg-black/*` on an **in-flow surface/card** | Dark surface leaks onto flat field | `bg-surface shadow-flat`; fixed full-screen dialog scrims use `bg-overlay` (`rgb(15 38 57 / 0.6)`), never `bg-black/*`. `grep -rn 'bg-black/' packages/web/src`. |
+| Unbound scrim | Legacy black scrim murks scene grounds | `--bg-scrim: 0` in flat. |
 | `glass-*` class or `data-theme-style="glass"` | The glass system is **removed** (§6) | Zero glass in shipped code. The back-compat test's `style:"glass"` input remains valid. |
-| Meta/copy still saying "liquid-glass" | Stale brand language contradicts flat North Star | Describe the flat brand and its two eyes. |
+| Meta/copy still saying "liquid-glass" | Stale brand language contradicts flat North Star | Describe the flat Tagwerk brand, scenes and landscape. |
 | `position: fixed` overlay placed inside `SoloShell` | SoloShell's transformed / overflow-hidden wrapper becomes the containing block → the toast clips or its `z-index` is re-scoped (the in-flow achievement-badge regression) | Portal solo overlays to `document.body`, fixed top-center. Below `sm`, `ScoreToast` fades and scales within the strip under the header. The achievement stack sits just below the points card. |
-| Answer tile vanishes on reveal | Tiles must recolor in place (green/red), not animate out | On reveal the tile keeps its position + ring and only swaps fill to `--state-correct` / `--state-wrong`. See §3 Answer Tiles. |
+| Answer tile vanishes on reveal | Tiles must stay in place on reveal, never animate out | Stage keeps the tile in place (`border-[0.36rem]` vs `border-transparent text-ink-subtle`); player swaps in place to `--state-correct` / `--state-wrong`. See §3 Answer Tiles. |
 
 **Accepted / future-work (not drift):**
-- **Podium / stage white-on-accent** is an accepted intentional **STAGE** convention (ink-text rule is for *cream* surfaces).
+- **Podium / stage white-on-accent** is an accepted intentional **STAGE** convention (ink-text rule is for *light* surfaces).
 - **Emoji-as-icons** in recap / landing is **future work**, not a current guardrail failure.
-- **Modal/dialog overlay scrims** (`bg-black/X` on `position: fixed` full-screen overlays) are allowed — only in-flow cream surfaces/cards must avoid dark fills.
+- **Dialog overlay scrims** (`bg-overlay` on `position: fixed` full-screen overlays) are allowed — in-flow surfaces/cards must avoid dark fills.
 
 ---
 
 ## 8. Before You Merge UI (quick gate)
 
-1. Set `--game-fg` on any new cream shell (`#0E1120`).
+1. Set `--game-fg: var(--scene-fg)` on any new game shell.
 2. Grep `backdrop-blur` / `backdrop-filter` → must be **zero**.
 3. No component-level hex — everything via token.
-4. Answer tiles have the 1px hairline ring + shape icon.
-5. Tier / state / coral use **ink** text (white only on bronze + violet primary).
-6. Preview on **BOTH** cream and ink fields.
+4. Answer tiles have their border (`border-2 border-ink` / `border-hairline`) + shape icon.
+5. Tier / `#FFD264` accent fills use **ink** text; primary and state fills pair with `--primary-contrast-text` and `--state-*-text`.
+6. Preview on **BOTH** daylight scenes (`#CFE7F0`/`#BBD6E4`) and night scenes (`#18445F`).
 7. Verify against this document.
 
 ---
 
 ## 8·B Console (Backstage)
 
-The admin console is the **backstage manifestation** of the same flat design language as the stage. It applies identical focus, radius, status, and spacing rules — but with its own isolated light-violet surface palette. The `.console-shell` wrapper pins the brand tokens (violet primary / secondary / amber accent) to fixed Razzoozle defaults, ensuring that uploaded game themes never recolor the admin interface.
+The admin console is the **backstage manifestation** of the same flat design language as the stage. It applies identical focus, radius, status, and spacing rules — but with its own isolated Tagwerk slate/navy surface palette. The `.console-shell` wrapper pins the brand tokens (`#0c3149` primary / `#00696c` secondary / `#ffd264` gold accent) to fixed Tagwerk defaults, ensuring that uploaded game themes never recolor the admin interface.
 
 **North Star:** Hierarchy through depth (surface layers), not glass or blur. All interactive elements follow stage guardrails. Backwards-compatible with the flat-field system (§1).
 
@@ -290,7 +341,7 @@ The admin console is the **backstage manifestation** of the same flat design lan
 >
 > **Allowed component families:** ListRow, SectionCard, Badge, BulkActionToolbar, LabelRow, ToggleField, FilterPill, OverflowMenu, NavItem, EmptyState
 >
-> **Tokens:** Console-pinned (`--color-primary` `#7c3aed`, `--color-accent` `#ff9900`), console surfaces (`--surface-*`, `--ink-*`)
+> **Tokens:** Console-pinned (`--color-primary` `#0c3149`, `--color-accent` `#ffd264`), console surfaces (`--surface-*`, `--ink-*`)
 >
 > **Explicit prohibition:** Manager components (ListRow, console tokens, SectionCard) NEVER appear in Game views (Player, Lobby, Leaderboard, Results). Game-answer-tiles, Game-tokens (`--answer-N`, state colors) NEVER used in Manager. The two palettes are incompatible.
 
@@ -298,38 +349,39 @@ The admin console is the **backstage manifestation** of the same flat design lan
 
 ### Console Tokens
 
-**Source of truth:** `packages/web/src/features/manager/components/console/tokens.css` (derived from `--color-primary` via `color-mix`) + `packages/web/src/index.css` (`:root` base).
+**Source of truth:** `packages/web/src/features/manager/components/console/tokens.css` (derived from `--color-primary` via `color-mix`) + `packages/web/src/index.css` (`:root` base) + `design.tokens.json`.
 
 **RUNTIME-themeable vs PINNED.** Two classes of token within the console:
 
-- **RUNTIME-themeable (elsewhere in app):** `--accent-tint`, `--accent-contrast` auto-derive from the themed `--color-primary` on the stage. **Inside `.console-shell`**, these derive from the **pinned primary** and stay violet even when the design tab recolors the game.
-- **STATIC (`:root`-only, never themed):** Ink family, surface family, line, ring-selected, state colors. The `.console-shell` mechanism does NOT re-pin these — they remain the console's light palette everywhere.
+- **RUNTIME-themeable (elsewhere in app):** `--accent-contrast` auto-derives from the themed `--color-primary` on the stage. **Inside `.console-shell`**, brand tokens (`#0c3149`, `#00696c`, `#ffd264`), `--accent-tint` (`#d9efee`), pinned `--danger-bg`, and `--accent-contrast` stay pinned even when the design tab recolors the game.
+- **STATIC (`:root`-only, never themed):** Ink family, surface family, line, ring-selected, status colors.
 
 #### Brand / Fields (Console-Pinned)
 
 | Token | Value | Use / Rule |
 |---|---|---|
-| `--color-primary` (pinned) | `#7c3aed` (fixed in `.console-shell`) | Violet, primary CTA. White text OK. **NOT themed.** |
-| `--primary-contrast-text` (pinned) | white | Label on the console's pinned primary fill. |
-| `--color-secondary` (pinned) | `#2e1065` (fixed in `.console-shell`) | Dark ink, headings. **NOT themed.** |
-| `--color-accent` (pinned) | `#ff9900` (fixed in `.console-shell`) | Amber accent default. **NOT themed.** Use ink/contrast text on fills; white-on-amber violates §2 Guardrail #5. ⚠️ |
-| `--accent-tint` | `color-mix(in srgb, var(--color-primary), white 88%)` | Soft wash for selected list rows, filters and in-page tabs. Main navigation uses neutral surfaces (D4). Header and footer stay flat on `--surface`. |
-| `--accent-contrast` | `color-mix(in srgb, color-mix(in srgb, var(--color-primary), black 34%), #1f2937 12%)` | Darkened primary for legible text and icons on accent fills. Re-derived from pinned primary. |
+| `--color-primary` (pinned) | `#0c3149` (fixed in `.console-shell`) | Dark navy, primary CTA. White text OK. **NOT themed.** |
+| `--primary-contrast-text` (pinned) | `white` | Label on the console's pinned primary fill. |
+| `--color-secondary` (pinned) | `#00696c` (fixed in `.console-shell`) | Dark teal accent. **NOT themed.** |
+| `--color-accent` (pinned) | `#ffd264` (fixed in `.console-shell`) | Gold accent default. **NOT themed.** Pair with `--accent-contrast-text` (`#0f2639`); white-on-gold violates §2 Guardrail #5. ⚠️ |
+| `--danger-bg` (pinned) | Fixed in `.console-shell`; `:root` derives it from the themed `--state-wrong` (`color-mix(in srgb, var(--state-wrong), black 10%)`, `rgb(140 34 45)` fallback) | Destructive solid action background (white text `8.82:1`). |
+| `--accent-tint` | `#d9efee` (fixed in `.console-shell`) | Soft wash for selected list rows, filters and in-page tabs. Main navigation uses neutral surfaces (D4). Header and footer stay flat on `--surface`. |
+| `--accent-contrast` | `color-mix(in srgb, color-mix(in srgb, var(--color-primary), black 34%), #1f2937 12%)` (`rgb(11 33 49)` fallback) | Darkened primary for legible text and icons on accent fills. Re-derived from pinned primary. |
 
 #### Surfaces / Line (Console Palette)
 
 | Token | Value | Use / Rule |
 |---|---|---|
-| `--ink` | `#111827` | **STATIC.** Primary text on all console surfaces (NavItem labels, card headings, body copy). Equivalent of `--game-fg` on stage. |
-| `--ink-muted` | `#374151` | **STATIC.** Secondary labels (metadata, muted rows). |
-| `--ink-medium` | `#4b5563` | **STATIC.** Mid-tone text (form hints, timestamps). |
-| `--ink-subtle` | `#6b7280` | **STATIC.** Tertiary text (disabled states, footer copy). |
-| `--ink-faint` | `#9ca3af` | **STATIC.** Lightest text (placeholder, very subtle accents). |
-| `--surface-2` | `#f9fafb` | **STATIC.** Subtle background wash (list row hover, alternating row fills). Replaces `bg-gray-50`. |
-| `--surface-3` | `#f3f4f6` | **STATIC.** Filled card surface (SectionCard base, ListRow default). Replaces `bg-gray-100`. |
-| `--surface-4` | `#e5e7eb` | **STATIC.** Elevated surface (modal panels, popovers, inset cards). Replaces `bg-gray-200`. |
-| `--surface-5` | `#d1d5db` | **STATIC.** Replaces `bg-gray-300` for toggle tracks and stepwise-elevation surfaces. Hover states follow D4. |
-| `--line` | `#e5e7eb` | **STATIC.** Hairline borders, dividers (ListRow separator, form boundaries). ⚠️ Contrast `--line` on `--surface-3` = 1.09:1 — fails WCAG 1.4.11 for meaning-bearing distinctions; acceptable only as decorative divider. Meaning-bearing boundaries require additional spacing or fill contrast. |
+| `--ink` | `#0F2639` | **STATIC.** Primary text on all console surfaces (NavItem labels, card headings, body copy). Equivalent of `--game-fg` on stage. |
+| `--ink-muted` | `#314A5A` | **STATIC.** Secondary labels (metadata, muted rows). |
+| `--ink-medium` | `#3D5565` | **STATIC.** Mid-tone text (form hints, timestamps). |
+| `--ink-subtle` | `#485E6E` | **STATIC.** Tertiary text (disabled states, footer copy). |
+| `--ink-faint` | `#485E6E` | **STATIC.** Lightest text (placeholder, subtle captions). |
+| `--surface-2` | `#F5F8F8` | **STATIC.** Subtle background wash (list row hover, alternating row fills). Replaces `bg-gray-50`. |
+| `--surface-3` | `#E3EDF1` | **STATIC.** Filled card surface (SectionCard base, ListRow default). Replaces `bg-gray-100`. |
+| `--surface-4` | `#D0DBDF` | **STATIC.** Elevated surface (modal panels, popovers, inset cards). Replaces `bg-gray-200`. |
+| `--surface-5` | `#BDCCD1` | **STATIC.** Replaces `bg-gray-300` for toggle tracks and stepwise-elevation surfaces. Hover states follow D4. |
+| `--line` | `#D0DBDF` | **STATIC.** Hairline borders, dividers (ListRow separator, form boundaries). ⚠️ Contrast `--line` on `--surface-3` = 1.19:1 — fails WCAG 1.4.11 for meaning-bearing distinctions; acceptable only as decorative divider. Meaning-bearing boundaries require additional spacing or fill contrast. |
 | `--ring-selected` | `rgb(255 255 255 / 0.8)` | **STATIC.** Focus ring on dark backgrounds; console surfaces are light, so this is rarely needed. Replaces `ring-white/80`. |
 
 #### State Colors (W0-2, defined in console/tokens.css)
@@ -344,7 +396,7 @@ Used for status badges, indicators, and distribution. All pass AA for normal tex
 
 Pattern: always pair `-bg` with `-text`; never white text. `--status-*` replaces scattered `bg-green-*`, `bg-red-*`, `bg-amber-*` in the console today (F7, F8 from SDD).
 
-**Reference:** `--state-wrong-soft` and `--state-correct-soft` from stage §3 resolve to `color-mix(in srgb, var(--state-wrong/correct), transparent 78%)` in distribution bars.
+**Reference:** `--state-wrong-soft` and `--state-correct-soft` from stage §3 resolve to `color-mix(in srgb, var(--state-wrong/correct), transparent 78%)`.
 
 ---
 
@@ -377,13 +429,13 @@ Wenn eine Zeile und ihr Aktionsknopf getrennte Klickziele sind, reagiert das jew
 
 Bestätigungsknöpfe folgen derselben Absicht: `AlertDialog` ist standardmässig `danger`. Handlungen, die nichts löschen oder beenden (Ergebnis teilen, Quiz duplizieren, Sammel-Aktivieren, «Trotzdem starten»), setzen `confirmVariant="primary"`.
 
-**D5 — Surface hierarchy, never `bg-white`.** Use `bg-surface` (cards, dialogs and popovers), `bg-surface-2` (list row hover), `bg-surface-3` (muted controls), and `bg-surface-4` (neutral chips). **Carve-out:** fixed modal/dialog scrims (D10) are allowed `bg-black/40`.
+**D5 — Surface hierarchy, never `bg-white`.** Use `bg-surface` (cards, dialogs and popovers), `bg-surface-2` (list row hover), `bg-surface-3` (muted controls), and `bg-surface-4` (neutral chips). **Carve-out:** fixed modal/dialog scrims (D10) use `bg-overlay` (`rgb(15 38 57 / 0.6)`).
 
 Rückfragen im Kopf des Quiz-Editors verwenden wie `AlertDialog` die Fläche `bg-surface` mit `border-hairline`, `p-6` und `shadow-flat`. Ihre Knöpfe stehen mobil gleich breit untereinander und ab `sm` rechts nebeneinander.
 
 Die Hülle des Quiz-Editors schneidet mit `overflow-clip` ab, nicht mit `overflow-hidden`. Eine Fläche mit `overflow-hidden` rollt beim Fokussieren eines Fehlers trotzdem mit und schiebt den Kopf mit «Speichern» aus dem Bild. Scheitert das Speichern, liegt der Fokus auf dem Element, das den Fehler behebt, und dieses ist sichtbar markiert.
 
-**D6 — Ink-on-fill rule (Guardrail #5 adapted for console).** Never white text on colored fills. On status badges (green/red/amber) and accent fills, use `text-ink` or the dedicated status `-text` token. White text is allowed **only** on the pinned violet primary (`--color-primary: #7c3aed`), on `--accent-contrast` (darkened primary, intentionally lowered for AA white-text legibility; see Console Tokens table), or on stage (accepted STAGE convention, not console).
+**D6 — Ink-on-fill rule (Guardrail #5 adapted for console).** Never white text on colored fills. On status badges (green/red/amber) and gold accent fills, use `text-ink` or the dedicated status `-text` token. White text is allowed **only** on the pinned primary (`--color-primary: #0c3149`), the pinned `--danger-bg`, `--accent-contrast` (darkened primary, intentionally lowered for AA white-text legibility; see Console Tokens table), or on stage (accepted STAGE convention, not console).
 
 **D7 — Keyboard focus.** The shared `:focus-visible` rule in `index.css` (`@layer components`) draws a 2px primary outline with 2px offset. Form controls drop the plugin shadow. Leave the outline to this rule. Keep explicit focus utilities for existing rest, selection and error outlines, clipped controls with an inward offset, and surfaces that need a different focus colour or clearance. The skip link uses field ink. Check keyboard navigation with forced colours.
 
@@ -391,7 +443,7 @@ Die Hülle des Quiz-Editors schneidet mit `overflow-clip` ab, nicht mit `overflo
 
 **D9 — Radius.** Use `rounded-theme` for cards, dialogs, popovers, fields, list rows and answer tiles, `rounded-lg` for buttons, inner surfaces and notices, and `rounded-full` for chips, switches and avatars.
 
-**D10 — Dialog standard = Radix Dialog + uniform scrim.** All modal/dialog overlays use Radix Dialog (focus-trap, Escape-to-close, return-focus) with `bg-black/40` scrim (the only sanctioned dark fill, fixed overlay only). In nested `DialogPanel` dialogs, overlay and content share the same stacking level so DOM order puts the newer scrim above the underlying panel. Replaces custom div + manual escape handlers + scattered `bg-black/50` / `bg-black/30` inconsistency. (See §2 Guardrail #6 carve-out.)
+**D10 — Dialog standard = Radix Dialog + uniform scrim.** All modal/dialog overlays use Radix Dialog (focus-trap, Escape-to-close, return-focus) with `bg-overlay` scrim (the only sanctioned dark fill, fixed overlay only). In nested `DialogPanel` dialogs, overlay and content share the same stacking level so DOM order puts the newer scrim above the underlying panel. Sizes (`s`, `m`, `l`, `xl`) follow §3·B DialogPanel / AlertDialog. Replaces custom div + manual escape handlers + scattered `bg-black/*` inconsistency. (See §2 Guardrail #6 carve-out.)
 
 **D11 — Primitives mandatory.** Compose from existing inventory: ListRow (table rows), SectionCard (section containers), EmptyState (zero-state screens), FilterPill (filter/tag UI), Badge/StatusBadge (labels), PageHeader (page titles), NavItem (navigation), SubGroup (nav grouping). No handmade row lookalikes or card re-implementations. Adopt vs. refactor; migrate ClassList + StudentList to ListRow (D13, W5).
 
@@ -667,30 +719,29 @@ List wrappers use `space-y-3` between rows.
 
 ## 8·C Game-Präsentator (Host / Display Screens)
 
-Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap) use the stage flat-design language with cream-field backgrounds. Applies identical token set and guardrails as stage (§1–§7).
+Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap) use the stage flat-design language over scene backgrounds (`--scene-bg`, §1·B). Applies identical token set and guardrails as stage (§1–§7).
 
 ### Allowed Component Families
 
-- AnswerButton / AnswerTile (hairline ring + shape icon per §3)
+- AnswerButton / AnswerTile (ink frame / hairline feedback + shape icon per §3)
 - LeaderboardRow (§3·B)
 - TierBadge (§3·B, ink labels only)
-- TeamChip (§3·B, derived -text)
+- TeamChip (§3·B, derived -text / -contrast)
 - Timer (tabular numerals, §3·B)
 - Modal / Dialog (§3·B fixed scrim)
 - Button (primary, stage, ghost, danger — stage versions)
-- EmptyState (stage version, cream field)
+- EmptyState (stage version on scene ground)
 
 ### Lobby
 
 - Up to 20 players: from `lg` and a viewport height of 720px, players float around the PIN and QR code below the toolbar (`LOBBY_SLOTS`). Floating cards allow two name lines and use smaller avatars so neighbouring names stay clear. Players stand still. On narrower or shorter viewports, or while a team warning or balancing control is visible, the scrollable roster grid follows the QR code. A paired display with balanced teams keeps its floating roster and shows the team counts beside the players. Avatars stay clear of the PIN, counter, QR code and team counts.
 - From the 21st player, and then until the room closes, the same stage sizes show two calm side columns left and right of the logo, PIN, counter and QR code: three cards per row, a `size-10` to `size-12` avatar above a name of at most two lines (at least 14px, growing with the height), no floating. 36 players fit without scrolling from 1280×720. With more players the last place shows `+ n`; on the host it opens the scrollable roster grid, so every player can be removed. Below 1280px (XGA projectors, tablets held sideways) the centre narrows to at most 28rem, with a smaller logo and the PIN below the address, so ordinary first names stay on one line. A host with unbalanced teams keeps the roster grid.
-- **Backdrop.** One idea on every presenter view: the two eyes of the wordmark, so large that they form the room (`StageEyes` in `CreamBackdrop.tsx`). Two light fields of view overlap in the middle, where the PIN and the QR code stand. Each half of the class sits inside one iris, `--color-primary` on the left and `--color-accent` on the right, both flat and faint. The irises wander together, a few pixels per second, without a stop, a turn back or a beat. Animate `transform` only. Add no stars, bubbles, glows or movement when somebody joins. Reduced motion shows the same picture at rest.
-- From `lg` the QR code, the join text and the PIN grow with the window height. At 1366×768 the floating layout fits without scrolling.
+- From `lg` the QR code, the join text and the PIN grow with the window height. At 1366×768 the floating layout fits without scrolling; the Tagwerk `Landscape` fills the bottom space below the content (§1·B).
 
-### Dialogs of the Host
+### Pairing and Dialogs of the Host
 
-- All of them use the surface card and scrim from §3·B, `text-field-ink`, and the shared `Button`: `stage` to cancel, `danger` to remove or end.
-- The display status panel uses the same viewport height limit as the pairing panel and scrolls internally. On the pairing screen, the app title and fullscreen control share a header. The pairing content scrolls between this header and the waiting message when space runs out. The address and the waiting message use `text-stage-label` in full ink. The pairing code gives back the letter spacing after its last letter, so it stands in the middle.
+- All host dialogs use the surface card and `bg-overlay` scrim from §3·B, `text-field-ink`, and the shared `Button`: `stage` to cancel, `danger` to remove or end.
+- The display status panel uses the same viewport height limit as the pairing panel and scrolls internally. On the `/display` pairing screen, the app title and fullscreen control share a header over the route's `work` scene ground (`--scene-bg: #CFE7F0`, `text-scene-fg`). Only the pairing code and QR code sit on `bg-surface text-field-ink` cards; the instruction line, join URL and waiting indicator stand directly on the scene ground in `text-[length:max(2.2vh,var(--text-stage-label))]` (`>= 26 px` at `1366×768` and at least `2.2%` of the height on upright screens). The pairing code subtracts `-mr-[0.15em]` after its last letter so it stands optically centred. When space runs out, the pairing content scrolls between header and waiting indicator.
 
 ### Recaps
 
@@ -699,16 +750,17 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 ### Podium, Standings and Pause
 
 - **Podium with teams.** From `lg` the team ranking stands beside the podium, above the player ranking where there is one, so medals and points stay in view. A projector does so from `sm`, as nobody scrolls it. Phones keep the teams on top.
-- **Leaderboard and podium ranking.** At every width a projector shows whole rows only, and `ranking-more` below them says how many follow. It takes its room from the rows only when names are missing, and never resizes the measured frame, so nothing flickers.
+- **Leaderboard and podium ranking.** Classic `Leaderboard` shows either `top5` (extended on ties) or `all` in 1–3 columns (`rows > 24 ? 3 : rows > 10 ? 2 : 1`; rows above 24 disable the landscape). At every width a projector shows whole rows only, and `ranking-more` below them says how many follow. It reserves its row from the start for `top5` beyond 5 players and otherwise takes its room only when names are missing without resizing the measured frame.
+- **Trophy line above the leaderboard.** Unlocks from the round render in `leaderboard-banner-slot` directly above the ranking as a plain `TrophyLine` (`flex items-center gap-3 font-bold text-game-fg`, `AchievementBadge` beside player name and trophy name, cycling every 3 s) — **no coloured banner band and no emoji**.
 - **Overall standings.** Nobody scrolls the projector: its rows shrink to one line of text before players are left out. 30 fit from 960×540, 36 from 1366×657. The list measures how many rows it shows whole, and if names are missing, a last line says how many follow. The host scrolls instead.
-- **Pause.** The host resumes on the paused screen itself, in classic games as in the three worlds. Projector and phones show the notice without a button.
+- **Pause (`ExperiencePauseNotice` / `Paused.tsx`).** Pause renders as an opaque `bg-surface border-hairline text-field-ink` card (`max-w-4xl`) with `<Pause>`, the paused heading, the wait hint on display/player screens (no resume button), or the primary Resume button for the host. Classic games render it inline (`flex-1`) above `--landscape-h`; experience modes layer it centred over the live Pixi/scene canvas (`z-20`) while keeping the host toolbar within reach.
 
 ### Token Set (Stage Only)
 
 - Brand: `--color-primary`, `--color-secondary`, `--color-accent` (runtime-themeable, NOT console-pinned)
 - Answer tiles: `--answer-1` through `--answer-4`, `--answer-text`
-- State: `--state-correct`, `--state-wrong`
-- Fields: `--game-fg` (set to `#0E1120` on cream shells by GameWrapper)
+- State: `--state-correct`, `--state-wrong`, `--state-correct-text`, `--state-wrong-text`
+- Fields: `--game-fg` (`var(--scene-fg)`, bound by `GameWrapper` and `SoloShell`)
 - All tokens via `color-mix` or CSS vars; never console tokens
 
 ### Critical Prohibition: No Console Contamination
@@ -717,12 +769,12 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 
 - Console tokens: `--surface-*`, `--ink-*`, `--line`, `--ring-selected`
 - Console components: ListRow, SectionCard, BulkActionToolbar, LabelRow, ToggleField, FilterPill (console version), NavItem (console nav)
-- Console palette / pinned tokens: `--color-primary` (console `#7c3aed` pin) is conceptually different from stage primary (runtime-themed)
+- Console palette / pinned tokens: `--color-primary` (console `#0c3149` pin) is conceptually different from stage primary (runtime-themed)
 
 ### Scene Text on a Display
 
-- Text that Pixi draws on `/display` and `/satellite` is at least 2.2 % of the screen height (`displayFontSize`), so the last row can read it. Phones and the host console keep their own sizes.
-- **Deep Sea: the name stands beside its fish**, in the same lane: ahead of it, or behind it where the screen ends or another name is in the way. The lanes start below the standings, whatever the aspect ratio cuts off. Where the names do not all fit, the better rank keeps its name; ranks 1 to 3 choose first.
+- Text that Pixi draws on `/display` and `/satellite` scales via `displayFontSize(w, h) = min(h, w * 0.75) * 0.034` (~`26.1 px` at `1366×768`, matching `text-stage-label`) so the last row can read it. Phones and the host console keep their own sizes.
+- **Deep Sea: the name stands beside its fish**, in the same lane: ahead of it, or behind it where the screen ends or another name is in the way. The lanes start below the standings, whatever the aspect ratio cuts off. Where the names do not all fit, the better rank keeps its name; ranks 1 to 5 may also stand beyond obstacles (`NAMED_RANKS = 5`).
 - **Deep Sea: the whole class stays in the picture.** The world grows with the quiz and the camera follows the leader. From the first score on, the others stand between the left edge and the leader by their share of the best score, so the order of the fish is the order of the points. Only before that is the class staggered at the start. An upright window cuts off the sides, so both ends keep 100 logical px to the part in view, also when the window turns. On the host the name stands above the fish; there, fish with equal points spread by half of that stagger, but stay short of the next better score. In an upright window equal leaders get their room first: 56 logical px per column, at most a third of the part in view.
 
 ### Answer Phase and Toolbar
@@ -735,7 +787,7 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 - **Host lobby on short phones:** the QR preview shrinks to keep its enlarge action in view. The dialog retains the full-size code.
 - **Toolbar over a scene (`fullBleedCanvas`):** floats transparently from `xl`. Below `xl` it is opaque and stays in the flow, because its second row would cover season, weather and team values.
 
-The shell (`GameWrapper.tsx`) forces `--game-fg: #0E1120` + cream background; the stage guardrails (§2 Guardrail #5, ink labels on colored tiles) apply in full.
+The shell (`GameWrapper.tsx`) binds `--game-fg: var(--scene-fg)` over the active `--scene-bg`; the stage guardrails (§2 Guardrail #5, ink labels on answer tiles and accent fills) apply in full.
 
 ---
 
@@ -755,7 +807,7 @@ Player-facing game views use the same stage tokens and guardrails as the Present
 ### Token Set (Stage, Identical to Presenter)
 
 - Inherits all stage tokens from §3 (answer tiles, state, brand, fields)
-- `--game-fg: #0E1120` set by stage shell
+- `--game-fg: var(--scene-fg)` bound by the stage shells (`GameWrapper`, `SoloShell`; `study.tsx` binds `var(--color-field-ink)`)
 - Fixed viewport frame: `GameWrapper` (`GameWrapper.tsx:222-224,261-264,686-691,724-736,766`) pins the player section to `h-dvh flex-col overflow-hidden`, scrolls the content area internally (`min-h-0 flex-1 overflow-y-auto` + `my-auto`), and keeps `player-footer` (`shrink-0`) below it so answer actions stay on the name bar and reachable on short viewports (`375×667`). `SoloShell` (`SoloShell.tsx:48,76,94`) uses the same `h-dvh overflow-hidden` + internal scroller + fixed bottom bar layout. The auth layout sizes its internal scroller to the visual viewport (§1).
 - **Top bar in every mode.** Sound and vibration stay visible for players, also in Flower Battle. Hide the question number at game end. In experience finales, show the personal score once. Put it beside the rank for a unique match by name and rank. If the ranking omits the player (e.g. rank 5 in Top 3) or the match is ambiguous, keep the score in the name bar. Hide it there when the separate result card shows it.
 - **Answer stage** (`SELECT_ANSWER`) fills the scroller. Submit buttons go through `StageAction` into `stage-action-row`, an opaque, borderless bar spanning the visible scroller. Only live play cancels the scroller's horizontal padding. In solo, practice and assignments the padding sits outside the scroller. In portrait on phones, longer picture questions show five lines and part of the next line to signal scrolling. Below 22.5rem the check mark of a tile stands under its shape, so that short words keep their width. A slider that is not fully in view is not sent: the first tap on its button scrolls it into view, the next one sends. In a window too low for slider and button on top of each other, that tap moves the button into one row with the value and the slider, so it is never in view alone. The end of the time sends as always.
@@ -764,7 +816,7 @@ Player-facing game views use the same stage tokens and guardrails as the Present
 - **No `:has()` for layout that must hold on Chrome 100.** The rule is dropped there. Pass a prop instead (`mediaType`).
 - `EmojiPinInput` (`EmojiPinInput.tsx:16-24,64-77,163-167,354-361`): search folds accents (`NFD` + `\p{M}`) and typographic apostrophes (`\u2019` → `'`) in translated names and legacy labels. It lowercases the text before folding `ß` to `ss`, so `Fussball` matches `fußball` and `FUẞBALL`. The picker also matches emoji symbols. It shows them in a grid of five columns, so that every cell is at least 44 px wide at 320 px. The name is the accessible name of the cell; the printed login sheet shows it under each symbol. Up and down move by row, left and right by symbol once one is active. Typing a printable character on a slot opens the picker; PIN errors render in `text-field-ink` on `bg-state-wrong-soft` with `<AlertTriangle>` while `Username.tsx:310-318` suppresses the duplicate outer alert when `EmojiPinInput` is mounted.
 
-- Join form text (`Username`, `PlayerNameSelect`, `EmojiPinInput`): `text-field-ink`, hints and placeholders `text-field-ink/70`, hover and active row `bg-field-cream`. A chosen class name stands in full above the search field; the join button only says «join» (`game:classJoin.submit` in both forms) and points at that line with `aria-describedby`. Choosing a name focuses the first empty PIN field and leaves the emoji picker closed. An empty class list shows one `role="status"` line and no controls; a search without a hit keeps the search field. With two fields both labels are visible. Only errors about the name set `aria-invalid` and sit under the name; every other error sits before the button.
+- Join form text (`Username`, `PlayerNameSelect`, `EmojiPinInput`): `text-field-ink`, hints and placeholders `text-field-ink/70`, hover and active row `bg-field-cream`. A chosen class name stands in full above the search field; the join button only says «join» (`join:classJoin.submit` in both forms) and points at that line with `aria-describedby`. Choosing a name focuses the first empty PIN field and leaves the emoji picker closed. An empty class list shows one `role="status"` line and no controls; a search without a hit keeps the search field. With two fields both labels are visible. Only errors about the name set `aria-invalid` and sit under the name; every other error sits before the button.
 - **Connection loss while joining.** The form stays with the PIN, the name, the class list and the emoji PIN. Its button is disabled and reads `common:reconnecting`. An attempt without a reply can be sent again once the connection is back. A linked PIN goes out by itself, once per connection, until the server answers or the player types another one. A late answer to a PIN the player has replaced is ignored.
 - **Solo result.** The footer button names what comes next: `game:solo.next`, on the last question `game:solo.finish` («Zum Ergebnis») or `game:solo.finishAssignment`. It does not move; the celebration belongs to `ScoreToast`. On phones the finished screen shows the quiz title at `text-xl`, below the weight of the score. An empty leaderboard says «no results» only after the server answered: it reads `common:loading` while the score is on its way and is left out after a failed submission. The result stays after a reload or a visit to the study or trophy page until «Nochmal spielen»; leaving a running round keeps it too. Unanswered questions get their own tile, and the rate then takes the full row, so no tile stands alone.
 - **Solo verdict.** When the answer is checked, verdict and solution scroll into view above the action row (`SoloAnswers`, `scrollIntoView` with `block: "nearest"`). Colour never carries the verdict alone: solo and assignments name it in `ScoreToast`, practice in the `solo-note` line, which holds its place from the start so the answers do not move. A slider value inside the tolerance is right, and the card still names the exact one. A missed pin shows the right zones, and the line above the picture says so.
@@ -789,7 +841,7 @@ The client and Presenter share the stage design system; they differ in PURPOSE, 
 
 | Surface | Tokens | Allowed Components | Forbidden |
 |---------|--------|-------------------|-----------|
-| Manager / Console | Console-pinned: `--color-primary` (#7c3aed), `--surface-*`, `--ink-*` | ListRow, SectionCard, Badge, BulkActionToolbar, NavItem, LabelRow, ToggleField, OverflowMenu | Game tokens, stage components, game-tiles |
+| Manager / Console | Console-pinned: `--color-primary` (`#0c3149`), `--surface-*`, `--ink-*` | ListRow, SectionCard, Badge, BulkActionToolbar, NavItem, LabelRow, ToggleField, OverflowMenu | Game tokens, stage components, game-tiles |
 | Presenter (Host / Display) | Stage: `--answer-N`, `--state-correct/wrong`, `--game-fg`, runtime-primary | AnswerButton, LeaderboardRow, TierBadge, Timer, Modal, Button | Console tokens, Manager components |
 | Client (Player) | Stage (identical to Presenter) | Input, Button, AnswerTile, Modal, EmptyState | Console, Manager, Presenter-specific logic |
 

@@ -15,7 +15,7 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { setTokenColor } from "@razzoozle/web/features/manager/utils/setTokenColor"
-import { applyTheme } from "@razzoozle/web/features/theme/apply"
+import { applyTheme, parseTheme } from "@razzoozle/web/features/theme/apply"
 import {
   isThemeReadyMessage,
   openThemePreviewChannel,
@@ -236,7 +236,18 @@ export const useConfigTheme = () => {
     postThemeDraft(channelRef.current, draft)
   }, [draft])
 
-  useEvent(EVENTS.THEME_TEMPLATE.DATA, setTemplates)
+  // Templates pass the same check as the saved theme. One that fails it has no
+  // effect in a game either. Parsing is asynchronous: only the latest list counts.
+  const latestTemplates = useRef<ThemeTemplate[]>(null)
+  useEvent(EVENTS.THEME_TEMPLATE.DATA, (list) => {
+    latestTemplates.current = list
+    void Promise.all(list.map(async (template) => {
+      const parsed = await parseTheme(template.theme)
+      return parsed ? [{ ...template, theme: parsed }] : []
+    })).then((parsed) => {
+      if (latestTemplates.current === list) setTemplates(parsed.flat())
+    })
+  })
 
   // ColorPickerField hands back the hex string directly (not a change event).
   const setColorValue =

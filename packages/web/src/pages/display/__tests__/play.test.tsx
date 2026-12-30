@@ -13,6 +13,9 @@ const { store, handlers, socket, search, navigate } = vi.hoisted(() => {
     status: null,
     experienceTransition: null,
     setGameId: () => {},
+    setGamePaused: (gameId: string, paused: boolean) => {
+      state.pausedGameId = paused ? gameId : null
+    },
     setPlayers: () => {},
     setTotalPlayers: () => {},
     setAwaitingSync: () => {},
@@ -37,6 +40,7 @@ const { store, handlers, socket, search, navigate } = vi.hoisted(() => {
   }
 })
 
+vi.mock("@razzoozle/web/components/AnimatedErrorPage", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
   useManagerStore: Object.assign(
     (selector?: (_s: typeof store) => unknown) => selector ? selector(store) : store,
@@ -338,6 +342,7 @@ describe("display/play reconnect", () => {
   beforeEach(() => {
     store.token = null
     store.status = null
+    store.pausedGameId = null
     store.experienceTransition = null
     handlers.clear()
     socket.connected = false
@@ -397,6 +402,37 @@ describe("display/play reconnect", () => {
     socket.connected = false
     paint()
   }
+
+  it("labels the coupled display from its visible phase and pause without a classic status", () => {
+    mount()
+    const scene = () => document.documentElement.getAttribute("data-scene")
+    expect(document.documentElement.getAttribute("data-surface")).toBe("stage")
+    expect(scene()).toBe("lobby")
+
+    const transition = (phase: string) => {
+      receive(EVENTS.EXPERIENCE.TRANSITION, { mode: "deepSeaEscape", phase })
+      paint()
+    }
+    transition("question")
+    expect(scene()).toBe("question")
+    receive(EVENTS.DISPLAY.PAUSED, { gameId: "game-a", paused: true })
+    paint()
+    expect(scene()).toBe("lobby")
+    receive(EVENTS.DISPLAY.PAUSED, { gameId: "game-a", paused: false })
+    transition("resolution")
+    expect(scene()).toBe("reveal")
+    transition("world_transition")
+    expect(scene()).toBe("ranking")
+
+    receive(EVENTS.EXPERIENCE.TRANSITION, {
+      mode: "deepSeaEscape",
+      phase: "game_complete",
+      terminalView: "recap_leaderboard",
+      resultsProjection: { displayResults: [] },
+    })
+    paint()
+    expect(scene()).toBe("podium")
+  })
 
   it("rejoins only by the PIN and confirmed game on a new socket", () => {
     store.token = "session"

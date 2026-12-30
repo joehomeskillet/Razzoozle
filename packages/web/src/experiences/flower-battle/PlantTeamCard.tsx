@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next"
 
 import { TEAMS, type Team } from "@razzoozle/common/constants"
 import { getThemeTokenCssVar } from "@razzoozle/common/theme-tokens"
-import { teamDot, teamKeyFromName } from "@razzoozle/web/features/game/utils/teams"
+import { teamDot } from "@razzoozle/web/features/game/utils/teams"
 
 import type {
   FlowerBattleActiveEffect,
@@ -216,21 +216,21 @@ export const PlantTeamCard = ({
           ? "Team {{name}} — Stufe {{stage}} von {{target}}"
           : "Team {{name}} — Stufe {{stage}} von {{target}}, Sonnenpunkte {{percent}} Prozent",
       })}
-      className="plant-team-card relative isolate w-full min-w-0 rounded-theme bg-surface-cream px-3 py-2.5 text-ink"
+      className="plant-team-card relative isolate w-full min-w-0 rounded-theme bg-surface-cream px-[0.45em] py-[0.35em] text-stage-label leading-tight text-ink"
     >
       <div className="flex min-w-0 items-center gap-2">
         <span
           aria-hidden="true"
           data-testid="plant-team-card-dot"
-          className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`}
+          className={`h-[0.6em] w-[0.6em] shrink-0 rounded-full ${dotClass}`}
         />
         <span
-          className="min-w-0 flex-1 truncate text-sm font-semibold lg:text-stage-label lg:leading-tight"
+          className="min-w-0 flex-1 truncate font-semibold"
           title={displayName}
         >
           {displayName}
         </span>
-        <span className="shrink-0 text-sm font-bold tabular-nums lg:text-stage-label lg:leading-tight">
+        <span className="shrink-0 font-bold tabular-nums">
           {`${safeStage}/${safeStageTarget}`}
         </span>
       </div>
@@ -253,7 +253,7 @@ export const PlantTeamCard = ({
         data-testid="plant-team-card-progress"
         data-progress-percent={growthPercent}
         data-sun-percent={sunPercent}
-        className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full 2xl:h-2.5"
+        className="mt-[0.2em] h-[0.35em] w-full overflow-hidden rounded-full"
         style={{ backgroundColor: getThemeTokenCssVar("--surface-muted") }}
       >
         <div
@@ -265,7 +265,7 @@ export const PlantTeamCard = ({
 
       {/*
        * Aktive Buffs/Debuffs. Der Wrapper bleibt IMMER gemountet (feste
-       * Mindesthoehe `min-h-5`), auch ohne aktive Effekte — so springt die
+       * Mindesthoehe einer Icon-Zeile), auch ohne aktive Effekte — so springt die
        * Karte nicht, wenn Effekte kommen oder gehen. `flex-wrap` erlaubt bei
        * Bedarf eine zweite Zeile (max. 3 Icons, in der schmalsten Kartenbreite
        * praktisch nie noetig). Reine Statusanzeige (role="status"), keine
@@ -275,7 +275,7 @@ export const PlantTeamCard = ({
         data-testid="plant-team-card-effects"
         role="status"
         aria-live="polite"
-        className="mt-1 flex min-h-5 min-w-0 flex-wrap items-center gap-1.5"
+        className="mt-[0.2em] flex min-h-[1em] min-w-0 flex-wrap items-center gap-[0.3em]"
       >
         {effectsSummary ? <span className="sr-only">{effectsSummary}</span> : null}
         {activeEffects.map((effect, index) => {
@@ -288,16 +288,16 @@ export const PlantTeamCard = ({
               aria-label={effectLabels[index]}
               data-testid={meta.testId}
               data-effect-kind={effect}
-              className="inline-flex shrink-0 items-center justify-center text-ink-subtle"
+              className="inline-flex shrink-0 items-center justify-center"
             >
-              <Icon aria-hidden="true" className="size-3.5 2xl:size-5" />
+              <Icon aria-hidden="true" className="size-[1em]" />
             </span>
           )
         })}
       </div>
 
       {sunPercent !== null && (
-        <div className="mt-1 flex min-w-0 items-center justify-between gap-1 text-xs lg:text-stage-label lg:leading-tight">
+        <div className="mt-[0.1em] flex min-w-0 items-center justify-between gap-1">
           <span className="min-w-0 truncate text-ink-muted">
             {t("flowerBattlePresenter.sunPoints.label", {
               defaultValue: "Sonnenpunkte",
@@ -316,24 +316,26 @@ export const PlantTeamCard = ({
 }
 
 /**
+ * The server sends the team id as `name`, so the colour follows the id and
+ * never the translated name. As in GardenScene, an unknown id takes the colour
+ * of its slot.
+ */
+export const gardenTeamKey = (name: string, index: number): Team =>
+  TEAMS.find((id) => id === name) ?? TEAMS[index % TEAMS.length]!
+
+/**
  * Convenience-Selector: leitet die Karten-Props aus dem vollen
  * `FlowerBattleTeamState` ab, ohne dass der Aufrufer Mapping-Code wiederholen
  * muss. Bleibt rein (kein Store-Zugriff, keine Side-Effects) und ist daher
  * trivial in Unit-Tests einsetzbar.
- *
- * `teamKey` is derived from `team.name` (keyword match + stable hash
- * fallback) so the colour always reflects the team's identity, never
- * its array position. The `index` argument is kept for API stability
- * with call sites that already pass a slot index.
  */
 export const plantTeamCardPropsFromTeam = (
   team: FlowerBattleTeamState,
-  _index: number,
+  index: number,
 ): PlantTeamCardProps => {
-  const teamKey = teamKeyFromName(team.name)
   return {
     teamName: team.name,
-    teamKey,
+    teamKey: gardenTeamKey(team.name, index),
     growthStage: team.growthStage,
     sunPoints: team.sunPoints,
     sunPointsTarget: team.sunPointsTarget,

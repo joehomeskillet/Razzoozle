@@ -379,6 +379,15 @@ const JOIN_LOCK_READ_TIMEOUT: Duration = Duration::from_secs(1);
 /// Whether the lobby is closed for new players. Unlike `get_game_config` this
 /// reports a failed read, so a database error cannot pass as an open lobby.
 pub async fn get_join_locked(pool: &Option<PgPool>) -> Result<bool, sqlx::Error> {
+    get_join_locked_by(pool, None).await
+}
+
+/// [`get_join_locked`] for a caller that stops waiting at `until`. The query has
+/// to know, or a stalled connection goes back into the pool unfinished.
+pub async fn get_join_locked_by(
+    pool: &Option<PgPool>,
+    until: Option<tokio::time::Instant>,
+) -> Result<bool, sqlx::Error> {
     let Some(pool) = pool else {
         return Ok(false);
     };
@@ -391,7 +400,10 @@ pub async fn get_join_locked(pool: &Option<PgPool>) -> Result<bool, sqlx::Error>
             return Ok(entry.locked);
         }
     }
-    let deadline = tokio::time::Instant::now() + JOIN_LOCK_READ_TIMEOUT;
+    let mut deadline = tokio::time::Instant::now() + JOIN_LOCK_READ_TIMEOUT;
+    if let Some(until) = until {
+        deadline = deadline.min(until);
+    }
     let mut conn = tokio::time::timeout_at(deadline, pool.acquire())
         .await
         .map_err(|_| sqlx::Error::PoolTimedOut)??;

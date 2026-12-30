@@ -87,6 +87,10 @@ const MOCK_PALETTE: PyramidPalette = {
 const fakeResolver: ThemeColorResolver = (token: string) => {
   const colorMap: Record<string, number> = {
     "--team-red": 0xdc2626,
+    "--team-red-contrast": 0xffffff,
+    "--team-blue-contrast": 0xffffff,
+    "--team-green-contrast": 0xffffff,
+    "--team-yellow-contrast": 0xffffff,
     "--team-blue": 0x2563eb,
     "--team-green": 0x16a34a,
     "--team-yellow": 0xeab308,

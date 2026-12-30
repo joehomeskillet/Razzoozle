@@ -39,6 +39,7 @@ import {
   type PropsWithChildren,
   type ReactNode,
   type RefObject,
+  type SyntheticEvent,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -49,6 +50,9 @@ import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 type PresenterLayout = "normal" | "experience-immersive"
+
+/** Quieter than the main action beside it, and not within a slip of the hand. */
+const EXIT_BUTTON = "ml-1 shrink-0 border-transparent font-medium sm:ml-2"
 
 type Props = PropsWithChildren & {
   statusName: Status | undefined
@@ -69,22 +73,22 @@ type Props = PropsWithChildren & {
   manager?: boolean
   controls?: boolean
   /**
-   * Satellite/display kiosk: suppress manager chrome and pad so the experience
-   * canvas owns the full content box (no interactive toolbar).
+   * Satellite/display kiosk: no toolbar. The content is laid out as on the host:
+   * classic views keep their margin, only a scene goes to every edge.
    */
   managerKioskFullBleed?: boolean
   /**
    * Presenter layout variant driven by live experience state (not CSS/URL).
    * `experience-immersive` keeps manager controls as floating overlays over a
-   * full-bleed game surface; `normal` keeps the classic cream + toolbar flow.
+   * full-bleed game surface; `normal` keeps the toolbar above the content.
    */
   presenterLayout?: PresenterLayout
   /**
    * FB-HUD4: keep the flow toolbar visible AND let the content area fill the
    * remaining viewport (no padding, no overflow). Used by flower-battle
-   * presenter where the classic cream chips should sit on top of a
-   * full-bleed canvas. Independent of `presenterLayout` so flow chrome +
-   * full-bleed canvas can coexist without flipping into immersive mode.
+   * presenter where the toolbar should sit on top of a full-bleed canvas.
+   * Independent of `presenterLayout` so flow chrome + full-bleed canvas can
+   * coexist without flipping into immersive mode.
    */
   fullBleedCanvas?: boolean
 }
@@ -121,11 +125,15 @@ const GameWrapper = ({
   const reconnecting = statusName === STATUS.FINISHED && !manager
     ? false
     : !isConnected || (!manager && !playerSynced)
-  const hideConnectionToast = !manager && Boolean(reconnecting && statusName)
+  // A PIN satellite sits outside /display and can be showing only
+  // game:experience, so the view counts even without a classic status.
+  const presenting = statusName != null || contentTransitionKey != null
+  const showNotice = reconnecting && presenting
+  const covered = showNotice && !isConnected
   useLayoutEffect(() => {
-    setHideConnectionLoading(hideConnectionToast)
+    setHideConnectionLoading(showNotice)
     return () => setHideConnectionLoading(false)
-  }, [hideConnectionToast])
+  }, [showNotice])
   const [isDisabled, setIsDisabled] = useState(false)
   // The first reconnect status can mount this wrapper after the event has fired.
   const [autoOn, setAutoOn] = useState(
@@ -153,10 +161,7 @@ const GameWrapper = ({
   const screenKey = contentTransitionKey ?? statusName ?? "none"
 
   // Phone players may sleep once the podium is up. Host and display keep
-  // the scoreboard lit while a status is on screen. A PIN satellite sits
-  // outside /display and can be showing only game:experience, so the lock
-  // follows that presentation too.
-  const presenting = statusName != null || contentTransitionKey != null
+  // the scoreboard lit while a view is on screen.
   const keepScreenAwake =
     presenting && (manager === true || statusName !== STATUS.FINISHED)
   useWakeLock(keepScreenAwake)
@@ -289,13 +294,13 @@ const GameWrapper = ({
   const isManagerKioskFullBleed = manager && managerKioskFullBleed
   const isExperienceImmersive =
     manager && presenterLayout === "experience-immersive"
-  // Full-bleed content shell: satellite kiosk OR immersive experience on the
-  // phone manager — both need the game to own the entire content box.
-  // FB-HUD4: `fullBleedCanvas` adds a third path that keeps the flow toolbar
-  // visible AND lets the content area fill the remaining viewport.
-  const isContentFullBleed =
-    isManagerKioskFullBleed || isExperienceImmersive || fullBleedCanvas
-  // Flow toolbar (classic cream presenter). Immersive + full-bleed kiosk both
+  // The scene of an experience goes to every edge. A phone shows the classic
+  // views during an experience, and the recap of a round is one on the host too.
+  const isScene =
+    manager === true &&
+    statusName !== STATUS.SHOW_ROUND_RECAP &&
+    (contentTransitionKey != null || isExperienceImmersive || fullBleedCanvas)
+  // Flow toolbar (classic presenter). Immersive + full-bleed kiosk both
   // skip the flow toolbar so the canvas owns the viewport; fullBleedCanvas
   // alone keeps the flow chrome visible on top of the canvas.
   const showFlowToolbar = manager && !isManagerKioskFullBleed && !isExperienceImmersive
@@ -315,6 +320,31 @@ const GameWrapper = ({
     (statusName !== STATUS.WAIT || inGameWait)
       ? `${questionStates.current} / ${questionStates.total}`
       : null
+
+  // Chrome 100 does not know `inert`. Portals bubble through here as well, and an
+  // open dialog must stay usable.
+  const holdBack = (event: SyntheticEvent<HTMLElement>) => {
+    if (!event.currentTarget.contains(event.target as Node)) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  const notice = showNotice && (
+    <div
+      role="status"
+      aria-live="polite"
+      className={clsx(
+        "flex shrink-0 items-center justify-center gap-3 bg-field-ink px-4 py-2 text-center font-bold text-surface",
+        manager ? "absolute inset-x-0 top-0 z-10 text-stage-label" : "text-base",
+        // Below the toolbar that floats over the scene from xl.
+        fullBleedCanvas && controls && "xl:top-15",
+      )}
+    >
+      {/* The loader is a live region of its own. */}
+      <span aria-hidden="true"><Loader className="h-6" /></span>
+      {t("common:reconnecting")}
+    </div>
+  )
 
   return (
     <GameAudienceContext.Provider value={audience}>
@@ -350,7 +380,7 @@ const GameWrapper = ({
         tabIndex={manager ? undefined : -1}
         style={
           {
-            "--game-fg": "#0E1120",
+            "--game-fg": "var(--scene-fg)",
             // Experience safe-area contract (React HUD ↔ Pixi content).
             ...(isExperienceImmersive
               ? {
@@ -367,26 +397,16 @@ const GameWrapper = ({
           isExperienceImmersive ? "experience-immersive" : "normal"
         }
       >
-        {/* WP-F: the body radial-gradient is the app-wide cream field. On the
-            manager presenter toolbar it bleeds through the gaps between
-            buttons as a cream/grey wash (visible in classic mode AND on the
-            lobby screen). The toolbar now owns its own opaque surface
-            (`bg-surface`) so the cream is never visible in the toolbar band,
-            and the legacy `.cream-field` underlay is removed here for
-            consistency with the immersive / full-bleed branches that already
-            skip it. The class itself stays defined for the display kiosk and
-            submission pages that still render it intentionally. */}
-
         <div
           className={clsx(
             "z-10 flex w-full flex-1 flex-col",
             // Player needs min-h-0 so this column shrinks to the h-dvh section
             // and the content scroller takes the overflow. Manager full-bleed
             // already used min-h-0; classic manager keeps justify-between.
-            isContentFullBleed || !manager ? "min-h-0" : "justify-between",
+            isScene || !manager ? "min-h-0" : "justify-between",
           )}
         >
-          {!isConnected && !statusName ? (
+          {!isConnected && !presenting ? (
             <div className="flex h-full w-full flex-1 flex-col items-center justify-center">
               <Loader className="h-30" />
               <h1 className="text-4xl font-bold text-game-fg">
@@ -395,25 +415,10 @@ const GameWrapper = ({
             </div>
           ) : (
             <>
-              {/* Persistent reconnecting banner: a mid-game socket drop (when a
-                  statusName is already set, so the full-screen connecting loader
-                  above no longer fires) would otherwise be invisible. Show it
-                  whenever the socket is down so players/host know the game is
-                  paused. For players it stays until the current state is here,
-                  which is also when every answer type unlocks again. */}
-              {reconnecting && statusName && (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className={clsx(
-                    "flex shrink-0 items-center justify-center gap-3 bg-field-ink px-4 py-2 text-center text-sm font-bold text-white",
-                    manager && "fixed inset-x-0 top-0 z-50",
-                  )}
-                >
-                  <Loader className="h-5" />
-                  {t("common:reconnecting")}
-                </div>
-              )}
+              {/* Without a connection the view stays and the notice says why nothing
+                  moves. For players it stays until the current state is here, which
+                  is also when every answer type unlocks again. */}
+              {!manager && notice}
 
               {/* Keep the player topbar outside the scrollable, animated content. */}
               {!manager && (
@@ -423,7 +428,7 @@ const GameWrapper = ({
                 >
                   <div className="flex shrink-0 justify-start">
                     {questionProgress && (
-                      <div className="flex items-center gap-1 text-sm font-semibold tabular-nums text-game-fg">
+                      <div className="flex items-center gap-1 text-sm font-semibold tabular-nums text-field-ink">
                         <span>{t("game:questionPrefix")}</span>
                         <span>{questionProgress}</span>
                       </div>
@@ -435,35 +440,18 @@ const GameWrapper = ({
                 </div>
               )}
 
-              {/* Presenter-Toolbar (flow): classic cream presenter only */}
+              {/* Presenter-Toolbar (flow) */}
               {showFlowToolbar && controls && (
                 <div
                   data-testid="presenter-toolbar"
                   data-toolbar-variant="flow"
                   className={clsx(
                     "flex w-full flex-wrap items-center justify-between gap-2",
-                    // FB-HUD4: fullBleedCanvas keeps the toolbar flush against
-                    // the canvas (no cream margin between them). The chips
-                    // still carry their own p-1 inside.
                     fullBleedCanvas ? "p-2" : "p-2 sm:p-4",
-                    // WP-F: classic mode owns an opaque `bg-surface` so the
-                    // body cream never bleeds through the gaps between
-                    // buttons. From xl, fullBleedCanvas keeps the toolbar
-                    // transparent so the canvas shows through; the cream chip wrappers
-                    // (hud-chip-cream) and the cream Progress chip
-                    // (bg-surface-cream) are dropped in both modes — the
-                    // cream visual identity belongs to the lobby content
-                    // (Room / Wait), not the toolbar.
+                    // From xl the canvas shows through the toolbar.
                     fullBleedCanvas ? "bg-surface xl:bg-transparent" : "bg-surface",
-                    // FB-HUD5 (WP-G): float the toolbar out of the flex flow so the
-                    // content area takes the full section height and the
-                    // canvas paints full-bleed behind the buttons. The scene
-                    // reads through the toolbar's transparent band (no
-                    // `pt-[var(--toolbar-h)]` push-down on the content area
-                    // any more — FlowerBattleDisplay's `absolute inset-0`
-                    // root owns the full section height, so the canvas
-                    // extends behind the buttons without needing a
-                    // padding-top to keep the scene clear of them).
+                    // Out of the flex flow, so the canvas takes the full
+                    // section height and paints behind the buttons.
                     // Below xl the bar takes two rows, which would cover the
                     // season and team values: there it stays in the flow.
                     fullBleedCanvas && "xl:absolute xl:inset-x-0 xl:top-0 xl:z-20",
@@ -501,7 +489,7 @@ const GameWrapper = ({
                       >
                         <span
                           className={clsx(
-                            "absolute top-0.5 size-4 rounded-full bg-white transition-[left]",
+                            "absolute top-0.5 size-4 rounded-full bg-surface transition-[left]",
                             autoOn ? "left-[18px]" : "left-0.5",
                           )}
                         />
@@ -584,7 +572,7 @@ const GameWrapper = ({
                         aria-label={t("common:exit")}
                         variant="stage"
                         size="sm"
-                        className="shrink-0"
+                        className={EXIT_BUTTON}
                         onClick={onBack}
                       >
                         <LogOut aria-hidden />
@@ -604,9 +592,6 @@ const GameWrapper = ({
                   data-toolbar-variant="flow"
                   className={clsx(
                     "flex w-full flex-wrap items-center justify-between gap-2 p-4",
-                    // WP-F: same opaque surface as the controls branch so the
-                    // body cream never bleeds through the gaps between
-                    // buttons in the display fallback either.
                     fullBleedCanvas ? "bg-surface xl:bg-transparent" : "bg-surface",
                     // FB-HUD5: mirror the controls branch so the display
                     // fallback also floats above the canvas when the route
@@ -711,7 +696,7 @@ const GameWrapper = ({
                       >
                         <span
                           className={clsx(
-                            "absolute top-0.5 size-4 rounded-full bg-white transition-[left]",
+                            "absolute top-0.5 size-4 rounded-full bg-surface transition-[left]",
                             autoOn ? "left-[18px]" : "left-0.5",
                           )}
                         />
@@ -791,7 +776,7 @@ const GameWrapper = ({
                         aria-label={t("common:exit")}
                         variant="stage"
                         size="sm"
-                        className="shrink-0"
+                        className={EXIT_BUTTON}
                         onClick={onBack}
                       >
                         <LogOut aria-hidden />
@@ -804,87 +789,103 @@ const GameWrapper = ({
                 </div>
               )}
 
+              {/* The landscape stands at the bottom of the screen. Everything but a scene
+                  ends above it, the countdown of the auto mode included. */}
               <div
-                aria-disabled={!isConnected}
-                className={clsx(
-                  "flex min-h-0 flex-1 flex-col",
-                  isContentFullBleed
-                    ? "relative w-full overflow-hidden"
-                    : manager
-                      ? "justify-start overflow-y-auto px-4 pt-2 pb-4 supports-[justify-content:safe_center]:justify-center-safe"
-                      // justify-center on the scrollport clips the top of a
-                      // long grid. Short player screens center via my-auto
-                      // on the content shell below.
-                      : "overflow-y-auto px-4 pt-2",
-                  // On a short phone the lobby's QR preview yields space to the
-                  // toolbar. Its full-size dialog stays available above the fold.
-                  showFlowToolbar && controls && statusName === STATUS.SHOW_ROOM &&
-                    "[@media(height<42rem)]:max-sm:[&_section>div>button[aria-haspopup=dialog]>div:first-child]:max-w-24!",
-                  // FB-HUD5 (WP-G): the toolbar is `absolute inset-x-0 top-0`
-                  // AND the canvas now extends full-bleed behind it
-                  // (FlowerBattleDisplay's root is `absolute inset-0`, no
-                  // longer `h-full` of the content area), so the content area
-                  // does NOT need a `pt-[var(--toolbar-h)]` push-down any more
-                  // — the floating buttons reveal the scene through the gaps
-                  // and the toolbar's vertical strip shows actual scene
-                  // pixels instead of the body cream radial-gradient.
-                  // Cream-chip-wrapper bg stays off in this branch (see Group
-                  // A/B/C below), so the canvas reads through.
-                  // The rejoin QR now lives inline in the top host-icon row (no
-                  // longer a fixed bottom-left badge), so the old manager-only
-                  // pb-24 pad that cleared it is gone. Manager keeps pb-4 on
-                  // this scrollport. The player pad sits on the inner shell:
-                  // Chromium offsets sticky bottom-0 by the scrollport's
-                  // padding-bottom, which left answer-actions 16px above the
-                  // name bar with tappable cards in the gap (GK-09).
-                  !isConnected && "pointer-events-none opacity-60 select-none",
-                )}
+                className="relative flex min-h-0 w-full flex-1 flex-col"
+                style={isScene ? undefined : { paddingBottom: "var(--landscape-h, 0px)" }}
               >
-                {/* Each game screen replaces the previous one in the same render
-                    and fades in with CSS. The frame loop may stall (throttled
-                    tab, slow phone), so no screen may need a script frame to
-                    leave or to become visible. That rules out AnimatePresence
-                    mode="wait" and a scripted fade here: the element itself is
-                    opaque, only the keyframe starts transparent.
-                    Default key is statusName so classic per-phase
-                    remount/re-animation stays inside Question.tsx. Presenter
-                    routes with a live non-classic experience pass
-                    contentTransitionKey so the React/Pixi scene is not torn down
-                    on Question → Result → next Question (WP-958F-W plant jump).
-                    Reduced motion -> no fade (global rule in index.css). */}
                 <div
-                  key={screenKey}
-                  data-content-transition-key={screenKey}
+                  aria-disabled={covered && manager === true}
+                  onClickCapture={covered && manager ? holdBack : undefined}
+                  onKeyDownCapture={covered && manager
+                    ? (event) => { if (event.key === "Enter" || event.key === " ") holdBack(event) }
+                    : undefined}
                   className={clsx(
-                    "animate-screen-in flex w-full flex-col",
-                    // my-auto centers a short player screen and collapses
-                    // when the content is taller, so the scroller starts
-                    // at the top. pb-4 is the player bottom pad (see the
-                    // scrollport comment): it must not live on the scroller
-                    // or sticky answer-actions float above the name bar.
-                    // A screen with an action row drops that pad so the row
-                    // also sits on the name bar at the end of the scroll.
-                    // The answer stage fills the scroller and ends with its own
-                    // action row, so it needs neither centering nor a pad.
-                    // Manager keeps the flex-1 height chain and its own pad.
-                    manager || isContentFullBleed
-                      ? "min-h-0 flex-1"
-                      : statusName === STATUS.SELECT_ANSWER
-                        ? "grow"
-                        : clsx("my-auto justify-center", stickyActionCount > 0 ? "pb-0" : "pb-4"),
-                    isContentFullBleed && "h-full",
-                    manager && !isContentFullBleed && "justify-start supports-[justify-content:safe_center]:justify-center-safe",
+                    "flex min-h-0 flex-1 flex-col",
+                    isScene
+                      ? "relative w-full overflow-hidden"
+                      : manager
+                        ? clsx(
+                            "justify-start px-4 pt-2 pb-4 supports-[justify-content:safe_center]:justify-center-safe",
+                            // Nobody can scroll on a projector.
+                            isManagerKioskFullBleed ? "overflow-hidden" : "overflow-y-auto",
+                          )
+                        // justify-center on the scrollport clips the top of a
+                        // long grid. Short player screens center via my-auto
+                        // on the content shell below.
+                        : "overflow-y-auto px-4 pt-2",
+                    // On a short phone the lobby's QR preview yields space to the
+                    // toolbar. Its full-size dialog stays available above the fold.
+                    showFlowToolbar && controls && statusName === STATUS.SHOW_ROOM &&
+                      "[@media(height<42rem)]:max-sm:[&_section>div>button[aria-haspopup=dialog]>div:first-child]:max-w-24!",
+                    // The scene of the flower battle paints behind the floating
+                    // toolbar, so there is no pad for the toolbar's height. The
+                    // player pad sits on the inner shell: Chromium offsets sticky
+                    // bottom-0 by the scrollport's padding-bottom, which left
+                    // answer-actions 16px above the name bar with tappable cards
+                    // in the gap (GK-09).
+                    // isolate: nothing inside may rise above the cover.
+                    covered && "pointer-events-none isolate select-none",
                   )}
+                  // A phone keeps its focus and what is being typed.
+                  inert={covered && manager === true}
                 >
-                  <StickyActionsContext.Provider value={registerStickyAction}>
-                    <AutoModeContext.Provider value={autoOn}>
-                      {children}
-                    </AutoModeContext.Provider>
-                  </StickyActionsContext.Provider>
+                  {/* Each game screen replaces the previous one in the same render
+                      and fades in with CSS. The frame loop may stall (throttled
+                      tab, slow phone), so no screen may need a script frame to
+                      leave or to become visible. That rules out AnimatePresence
+                      mode="wait" and a scripted fade here: the element itself is
+                      opaque, only the keyframe starts transparent.
+                      Default key is statusName so classic per-phase
+                      remount/re-animation stays inside Question.tsx. Presenter
+                      routes with a live non-classic experience pass
+                      contentTransitionKey so the React/Pixi scene is not torn down
+                      on Question → Result → next Question (WP-958F-W plant jump).
+                      Reduced motion -> no fade (global rule in index.css). */}
+                  <div
+                    key={screenKey}
+                    data-content-transition-key={screenKey}
+                    className={clsx(
+                      "animate-screen-in flex w-full flex-col",
+                      // my-auto centers a short player screen and collapses
+                      // when the content is taller, so the scroller starts
+                      // at the top. pb-4 is the player bottom pad (see the
+                      // scrollport comment): it must not live on the scroller
+                      // or sticky answer-actions float above the name bar.
+                      // A screen with an action row drops that pad so the row
+                      // also sits on the name bar at the end of the scroll.
+                      // The answer stage fills the scroller and ends with its own
+                      // action row, so it needs neither centering nor a pad.
+                      // Manager keeps the flex-1 height chain and its own pad.
+                      manager
+                        ? "min-h-0 flex-1"
+                        : statusName === STATUS.SELECT_ANSWER
+                          ? "grow"
+                          : clsx("my-auto justify-center", stickyActionCount > 0 ? "pb-0" : "pb-4"),
+                      isScene && "h-full",
+                      manager && !isScene && "justify-start supports-[justify-content:safe_center]:justify-center-safe",
+                    )}
+                  >
+                    <StickyActionsContext.Provider value={registerStickyAction}>
+                      <AutoModeContext.Provider value={autoOn}>
+                        {children}
+                      </AutoModeContext.Provider>
+                    </StickyActionsContext.Provider>
+                  </div>
                 </div>
-              </div>
 
-              {countdown && <AutoModeContext.Provider value={autoOn}>{countdown}</AutoModeContext.Provider>}
+                {countdown && <AutoModeContext.Provider value={autoOn}>{countdown}</AutoModeContext.Provider>}
+                {covered && (
+                  <div
+                    data-testid="offline-cover"
+                    className="absolute inset-0 z-10 bg-overlay"
+                    // A tap here must not take the focus from the field being filled in.
+                    onMouseDown={(event) => event.preventDefault()}
+                  />
+                )}
+                {manager && notice}
+              </div>
 
               {!manager && player && (
                 <div

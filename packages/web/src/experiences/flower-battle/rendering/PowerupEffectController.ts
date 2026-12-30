@@ -25,6 +25,7 @@
  *   - Splashes fade in 300ms with radial spread.
  */
 
+import { GARDEN_FALLBACK } from "./gardenPalette"
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 import { Container, Sprite, Texture, TextureSource } from "pixi.js"
 
@@ -78,9 +79,9 @@ export const POWERUP_EFFECT_PALETTE_TOKENS = {
  * GardenScene falls back here only when resolution throws ThemeTokenColorError.
  */
 export const POWERUP_EFFECT_TEST_PALETTE: PowerupEffectPalette = {
-  acid_rain: 0x242236, // --flower-battle-ink
-  sunbeam: 0xffd54a, // --flower-battle-sun
-  umbrella_shield: 0xf5f5f5, // --flower-battle-cloud
+  acid_rain: GARDEN_FALLBACK.ink,
+  sunbeam: GARDEN_FALLBACK.sun,
+  umbrella_shield: GARDEN_FALLBACK.cloud
 }
 
 /** Resolve power-up burst tints via the theme-token pipeline. */

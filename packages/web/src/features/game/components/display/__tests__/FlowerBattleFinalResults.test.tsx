@@ -46,10 +46,10 @@ describe("FlowerBattleFinalResults", () => {
     ]
     const markup = await renderResults({ displayResults: [], teamStandings, winnerTeamIds: ["blue", "red"] })
     const rows = markup.split("<li ").slice(1)
-    expect(rows[0]).toContain("Blau")
+    expect(rows[0]).toContain("Adler")
     expect(rows[1]).toContain("Platz 1")
-    expect(rows[2]).toContain("Gelb")
-    expect(rows[3]).toContain("Grün")
+    expect(rows[2]).toContain("Biber")
+    expect(rows[3]).toContain("Wolf")
     expect(markup).toContain(growthRule)
   })
   it("explains why the winner on stage 10 can have fewer points than another team", async () => {
@@ -62,7 +62,7 @@ describe("FlowerBattleFinalResults", () => {
         { teamId: "yellow", points: 12500, playerCount: 3 },
       ],
     })
-    expect(markup.indexOf(">Rot<")).toBeLessThan(markup.indexOf(">Grün<"))
+    expect(markup.indexOf(">Fuchs<")).toBeLessThan(markup.indexOf(">Wolf<"))
     expect(markup).toContain("Zum Schluss gewinnt die höchste Blüte. Bei gleicher Stufe zählen die Quizpunkte.")
     expect(markup).toContain(">14502<")
   })
@@ -88,9 +88,9 @@ describe("FlowerBattleFinalResults", () => {
       ],
     })
 
-    expect(markup).toContain("Rot")
-    expect(markup.indexOf("Rot")).toBeLessThan(markup.indexOf("Grün"))
-    expect(markup.indexOf("Grün")).toBeLessThan(markup.indexOf("Gelb"))
+    expect(markup).toContain("Fuchs")
+    expect(markup.indexOf("Fuchs")).toBeLessThan(markup.indexOf("Wolf"))
+    expect(markup.indexOf("Wolf")).toBeLessThan(markup.indexOf("Biber"))
     const rows = markup.split("<li ").slice(1)
     expect(rows[0]).toContain("bg-team-red")
     expect(rows[0]).toContain('class="bg-team-red absolute inset-x-5 bottom-0 h-1 rounded-t-full"')

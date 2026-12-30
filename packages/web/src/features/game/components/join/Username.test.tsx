@@ -5,20 +5,18 @@ import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EVENTS } from "@razzoozle/common/constants"
-import errorsDe from "../../../../locales/de/errors.json"
-import errorsFr from "../../../../locales/fr/errors.json"
-import errorsIt from "../../../../locales/it/errors.json"
-import gameDe from "../../../../locales/de/game.json"
-import gameIt from "../../../../locales/it/game.json"
+import joinFr from "../../../../locales/fr/join.json"
+import joinDe from "../../../../locales/de/join.json"
+import joinIt from "../../../../locales/it/join.json"
 import commonDe from "../../../../locales/de/common.json"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
 
-const REQUIRED = gameDe.usernameRequired
-const TOO_SHORT = errorsDe.auth.usernameTooShort
-const DUPLICATE = errorsDe.game.duplicateName
-const GENERAL = gameDe.joinTimeout
-const CLASS_GENERIC = gameDe.classJoin.error
+const REQUIRED = joinDe.usernameRequired
+const TOO_SHORT = joinDe.auth.usernameTooShort
+const DUPLICATE = joinDe.game.duplicateName
+const GENERAL = joinDe.joinTimeout
+const CLASS_GENERIC = joinDe.classJoin.error
 const CLASS_NAME = "Anna"
 const PIN = "🐱🐶🐭🐹"
 const PIN_SYMBOLS = ["🐱", "🐶", "🐭", "🐹"]
@@ -380,12 +378,13 @@ beforeAll(async () => {
   await i18n.init({
     lng: "de",
     fallbackLng: false,
-    ns: ["game", "errors", "common"],
-    defaultNS: "game",
+    ns: ["join", "common"],
+    defaultNS: "common",
+    fallbackNS: "join",
     resources: {
-      de: { game: gameDe, errors: errorsDe, common: commonDe },
-      fr: { errors: errorsFr },
-      it: { game: gameIt, errors: errorsIt },
+      de: { join: joinDe, common: commonDe },
+      fr: { join: joinFr },
+      it: { join: joinIt },
     },
   })
 })
@@ -436,16 +435,16 @@ it("keeps a linked PIN editable after a rejection and locks repeated submissions
   search.pin = "012345"
   mount(<PlayerAuthPage />)
   expect(socketHarness.emit).toHaveBeenCalledWith(EVENTS.PLAYER.JOIN, "012345")
-  expect(container!.textContent).toContain(gameDe.join.checking)
+  expect(container!.textContent).toContain(joinDe.join.checking)
   act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound"))
   const digit = findNode(container!, (node) => node.getAttribute("data-testid") === "pin-input-digit-0")!
   expect(digit.value).toBe("0")
   expect(digit.getAttribute("aria-invalid")).toBe("true")
-  expect(container!.textContent).toContain(gameDe.join.unknown)
+  expect(container!.textContent).toContain(joinDe.join.unknown)
   act(() => {
     reactHandler(digit, "onPaste")({ preventDefault: vi.fn(), clipboardData: { getData: () => "987 654" } })
   })
-  expect(container!.textContent).not.toContain(gameDe.join.unknown)
+  expect(container!.textContent).not.toContain(joinDe.join.unknown)
   const form = findNode(container!, (node) => node.tagName === "FORM")!
   const send = () => reactHandler(form, "onSubmit")({ preventDefault: vi.fn() })
   act(send)
@@ -453,7 +452,7 @@ it("keeps a linked PIN editable after a rejection and locks repeated submissions
   expect(socketHarness.emit).toHaveBeenCalledTimes(2)
   expect(socketHarness.emit).toHaveBeenLastCalledWith(EVENTS.PLAYER.JOIN, "987654")
   act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.locked"))
-  expect(container!.textContent).toContain(errorsDe.game.locked)
+  expect(container!.textContent).toContain(joinDe.game.locked)
   expect(digit.getAttribute("aria-invalid")).toBeNull()
 })
 
@@ -554,9 +553,9 @@ function expectSelectedName() {
     container!,
     (node) => node.getAttribute("data-testid") === "class-join-submit",
   )
-  expect(button?.textContent).toBe(gameDe.classJoin.submit)
+  expect(button?.textContent).toBe(joinDe.classJoin.submit)
   expect(button?.getAttribute("aria-describedby")).toBe("class-selected-name")
-  expect(studentSearchNode()?.getAttribute("placeholder")).toBe(gameDe.nameSelect.searchPlaceholder)
+  expect(studentSearchNode()?.getAttribute("placeholder")).toBe(joinDe.nameSelect.searchPlaceholder)
 }
 
 function expectAttemptKept() {
@@ -836,13 +835,13 @@ describe("Username", () => {
     const reject = () => act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.locked"))
     reject()
     const firstAlert = alertNode()
-    expect(firstAlert?.textContent).toBe(errorsDe.game.locked)
+    expect(firstAlert?.textContent).toBe(joinDe.game.locked)
     expect(document.activeElement).toBe(inputNode())
 
     act(pressEnter)
     expect(alertNode()).toBeNull()
     reject()
-    expect(alertNode()?.textContent).toBe(errorsDe.game.locked)
+    expect(alertNode()?.textContent).toBe(joinDe.game.locked)
     expect(alertNode()).not.toBe(firstAlert)
   })
 
@@ -903,7 +902,7 @@ describe("Username", () => {
 
     typeName("👍".repeat(21))
     submit()
-    expectFieldError(errorsDe.auth.usernameTooLong)
+    expectFieldError(joinDe.auth.usernameTooLong)
     expect(socketHarness.emit).not.toHaveBeenCalled()
 
     const name = "👍".repeat(20)
@@ -944,7 +943,7 @@ describe("Username", () => {
     typeName("Mias")
     submit()
     act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.serverBusy"))
-    expectJoinError(errorsDe.game.serverBusy)
+    expectJoinError(joinDe.game.serverBusy)
 
     submit()
     act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.duplicateName"))
@@ -954,7 +953,7 @@ describe("Username", () => {
   it("uses the same join button as the class form", () => {
     mount(<Username />)
     const button = findNode(container!, (node) => node.getAttribute("data-testid") === "join-submit")
-    expect(button?.textContent).toBe(gameDe.classJoin.submit)
+    expect(button?.textContent).toBe(joinDe.classJoin.submit)
   })
 
   it("puts a general error after the identifier and a name error at the name", () => {
@@ -1079,7 +1078,7 @@ describe("PlayerAuthPage error messages", () => {
     await act(async () => reactHandler(pinSlots()[0]!, "onClick")({}))
     const search = findNode(container!, (node) => node.getAttribute("role") === "combobox")!
     expect(search?.tagName).toBe("INPUT")
-    expect(search.getAttribute("aria-label")).toBe(gameDe.emojiPin.pickerLabel)
+    expect(search.getAttribute("aria-label")).toBe(joinDe.emojiPin.pickerLabel)
     expect(search.getAttribute("aria-expanded")).toBe("true")
     const list = findNode(container!, (node) => node.getAttribute("id") === search.getAttribute("aria-controls"))!
     expect(list.getAttribute("role")).toBe("listbox")
@@ -1112,8 +1111,8 @@ describe("PlayerAuthPage error messages", () => {
     mountClassJoin()
     await act(async () => reactHandler(pinSlots()[0]!, "onClick")({}))
     const error = findNode(container!, (node) => node.getAttribute("role") === "alert")
-    expect(error?.textContent).toBe(gameDe.emojiPin.loadFailed)
-    expect(container?.textContent).not.toContain(gameDe.emojiPin.noResults)
+    expect(error?.textContent).toBe(joinDe.emojiPin.loadFailed)
+    expect(container?.textContent).not.toContain(joinDe.emojiPin.noResults)
     const retry = findNode(container!, (node) => node.tagName === "BUTTON" && !!node.parentNode?.children.includes(error!))!
     await act(async () => reactHandler(retry, "onClick")({}))
     const option = findNode(container!, (node) => node.getAttribute("role") === "option")
@@ -1129,7 +1128,7 @@ describe("PlayerAuthPage error messages", () => {
     await act(async () => reactHandler(pinSlots()[0]!, "onClick")({}))
     const search = findNode(container!, (node) => node.getAttribute("role") === "combobox")!
     const list = findNode(container!, (node) => node.getAttribute("id") === search.getAttribute("aria-controls"))!
-    expect(list.children[0]?.getAttribute("aria-label")).toBe(gameDe.emojiPin.names["🐱"])
+    expect(list.children[0]?.getAttribute("aria-label")).toBe(joinDe.emojiPin.names["🐱"])
     const press = (key: string) => {
       const preventDefault = vi.fn()
       act(() => reactHandler(search, "onKeyDown")({ key, preventDefault }))
@@ -1202,7 +1201,7 @@ describe("PlayerAuthPage error messages", () => {
     beginClassAttempt()
     fireError("errors:game.invalidCredentials")
     expectLinkedClassError(CLASS_GENERIC)
-    expect(container?.textContent).not.toContain(errorsDe.game.invalidCredentials)
+    expect(container?.textContent).not.toContain(joinDe.game.invalidCredentials)
 
     fireError("errors:game.duplicateName")
     expectLinkedClassError(CLASS_GENERIC)
@@ -1235,14 +1234,14 @@ describe("PlayerAuthPage error messages", () => {
   })
 
   it.each([
-    ["errors:game.alreadyJoined", errorsDe.game.alreadyJoined],
-    ["errors:game.locked", errorsDe.game.locked],
-    ["errors:game.gameFull", errorsDe.game.gameFull],
-    ["errors:game.gameEnded", errorsDe.game.gameEnded],
-    ["errors:game.notFound", errorsDe.game.notFound],
-    ["errors:game.expired", errorsDe.game.expired],
-    ["errors:game.invalidPayload", errorsDe.game.invalidPayload],
-    ["errors:game.serverBusy", errorsDe.game.serverBusy],
+    ["errors:game.alreadyJoined", joinDe.game.alreadyJoined],
+    ["errors:game.locked", joinDe.game.locked],
+    ["errors:game.gameFull", joinDe.game.gameFull],
+    ["errors:game.gameEnded", joinDe.game.gameEnded],
+    ["errors:game.notFound", joinDe.game.notFound],
+    ["errors:game.expired", joinDe.game.expired],
+    ["errors:game.invalidPayload", joinDe.game.invalidPayload],
+    ["errors:game.serverBusy", joinDe.game.serverBusy],
   ] as const)("names %s with its own text", (key, copy) => {
     beginClassAttempt()
     fireError(key)
@@ -1274,7 +1273,7 @@ describe("PlayerAuthPage error messages", () => {
   it("clears the class alert on resubmit and announces the same rejection again", () => {
     beginClassAttempt()
     fireError("errors:game.locked")
-    expectLinkedClassError(errorsDe.game.locked)
+    expectLinkedClassError(joinDe.game.locked)
     const firstAlert = classErrorNode()
 
     submitClassJoin()
@@ -1284,7 +1283,7 @@ describe("PlayerAuthPage error messages", () => {
     expectClassLogin()
 
     fireError("errors:game.locked")
-    expectLinkedClassError(errorsDe.game.locked)
+    expectLinkedClassError(joinDe.game.locked)
     expect(classErrorNode()).not.toBe(firstAlert)
   })
 
@@ -1328,12 +1327,12 @@ describe("PlayerAuthPage error messages", () => {
   it("retranslates a class rejection when the language changes", async () => {
     beginClassAttempt()
     fireError("errors:game.locked")
-    expectLinkedClassError(errorsDe.game.locked)
+    expectLinkedClassError(joinDe.game.locked)
 
     await act(async () => {
       await i18n.changeLanguage("fr")
     })
-    expect(classErrorNode()?.textContent).toBe(errorsFr.game.locked)
+    expect(classErrorNode()?.textContent).toBe(joinFr.game.locked)
   })
 
   it("keeps class mode for an empty roster and shows the server reason", () => {
@@ -1344,21 +1343,21 @@ describe("PlayerAuthPage error messages", () => {
       findNode(container!, (node) => node.getAttribute("data-testid") === "username-input"),
     ).toBeNull()
     // One message and nothing to operate.
-    expect(container?.textContent).toBe(gameDe.nameSelect.empty)
+    expect(container?.textContent).toBe(joinDe.nameSelect.empty)
     expect(findNode(container!, (node) => node.getAttribute("role") === "status")?.textContent)
-      .toBe(gameDe.nameSelect.empty)
+      .toBe(joinDe.nameSelect.empty)
     expect(findNode(container!, (node) => ["INPUT", "BUTTON"].includes(node.tagName))).toBeNull()
 
     fireError("errors:game.invalidCredentials")
     const generic = alertNode()
     expect(generic?.getAttribute("id")).toBe("class-roster-error")
     expect(generic?.textContent).toBe(CLASS_GENERIC)
-    expect(container?.textContent).not.toContain(errorsDe.game.invalidCredentials)
+    expect(container?.textContent).not.toContain(joinDe.game.invalidCredentials)
     expectAlertStyle(generic)
 
     fireError("errors:game.notFound")
     expect(alertNode()?.getAttribute("id")).toBe("class-roster-error")
-    expect(alertNode()?.textContent).toBe(errorsDe.game.notFound)
+    expect(alertNode()?.textContent).toBe(joinDe.game.notFound)
     expect(toastError).not.toHaveBeenCalled()
     expect(socketHarness.emit).not.toHaveBeenCalled()
   })
@@ -1371,8 +1370,8 @@ describe("PlayerAuthPage error messages", () => {
     mount(<PlayerAuthPage />)
     act(() => reactHandler(studentSearchNode()!, "onChange")({ target: { value: "ZZZ" } }))
     const status = findNode(container!, (node) => node.getAttribute("role") === "status")
-    expect(status?.textContent).toBe(gameDe.nameSelect.noMatch)
-    expect(status?.textContent).not.toBe(gameDe.nameSelect.empty)
+    expect(status?.textContent).toBe(joinDe.nameSelect.noMatch)
+    expect(status?.textContent).not.toBe(joinDe.nameSelect.empty)
   })
 
 
@@ -1384,7 +1383,7 @@ describe("PlayerAuthPage error messages", () => {
     mount(<PlayerAuthPage />)
     fireError("errors:game.notFound")
     expect(findNode(container!, (node) => node.getAttribute("id") === "student-search")).not.toBeNull()
-    expect(alertNode()?.textContent).toBe(errorsDe.game.notFound)
+    expect(alertNode()?.textContent).toBe(joinDe.game.notFound)
     expect(studentSearchNode()?.getAttribute("aria-describedby")).toBe("class-roster-error")
     expect(toastError).not.toHaveBeenCalled()
   })

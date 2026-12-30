@@ -9,12 +9,12 @@ const rawTokens = fs.readFileSync(tokensPath, 'utf-8')
 const _tokensData = JSON.parse(rawTokens)
 
 const tokenMap = new Map([
-  ['#7c3aed', 'bg-brand-primary'],
-  ['#22c55e', 'bg-state-correct'],
-  ['#ef4444', 'bg-state-wrong'],
-  ['#ff9900', 'bg-brand-accent'],
-  ['#0e1120', 'bg-field-ink'],
-  ['#f4f1ea', 'bg-field-cream'],
+  ['#0c3149', 'bg-brand-primary'],
+  ['#007353', 'bg-state-correct'],
+  ['#9c2632', 'bg-state-wrong'],
+  ['#ffd264', 'bg-brand-accent'],
+  ['#0f2639', 'bg-field-ink'],
+  ['#e3edf1', 'bg-field-cream'],
 ])
 
 function walkDir(dir, callback) {

@@ -41,6 +41,15 @@ pub fn validate_theme(payload: &serde_json::Value) -> Result<(), String> {
 
     let obj = payload.as_object().unwrap();
 
+    // Validate designVersion like themeValidator does (a safe integer or absent):
+    // with any other value, null included, every client drops the whole design.
+    if let Some(version) = obj.get("designVersion") {
+        let whole = |v: f64| v.fract() == 0.0 && v.abs() <= 9_007_199_254_740_991.0;
+        if !version.as_f64().is_some_and(whole) {
+            return Err("errors:theme.invalidStyle".to_string());
+        }
+    }
+
     // Validate style: accept "flat" or deprecated "glass" (but "glass" will be
     // stripped by the TypeScript validator on wire serialization).
     // Legacy themes with style:"glass" are gracefully accepted for back-compat.
@@ -230,6 +239,27 @@ mod tests {
             "answerColors": ["#111111", "#222222", "#333333", "#444444"],
             "appTitle": title,
         })
+    }
+
+    // theme.test.ts in packages/common has the same cases for themeValidator.
+    #[test]
+    fn design_version_is_a_whole_number_or_absent() {
+        let with_version = |version: &str| {
+            let mut theme = with_title("Version");
+            theme["designVersion"] = serde_json::from_str(version).unwrap();
+            validate_theme(&theme)
+        };
+        assert!(validate_theme(&with_title("Version")).is_ok());
+        for version in ["2", "3", "2.0"] {
+            assert!(with_version(version).is_ok(), "{version}");
+        }
+        for version in ["null", "\"2\"", "2.5", "true", "[2]", "1e300"] {
+            assert_eq!(
+                with_version(version),
+                Err("errors:theme.invalidStyle".to_string()),
+                "{version}"
+            );
+        }
     }
 
     #[test]

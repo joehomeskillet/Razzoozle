@@ -64,6 +64,13 @@ vi.mock("@razzoozle/web/features/game/animation/presets", async (original) => ({
   }),
 }))
 
+// The setting of the page, on top of what the system says.
+const pageMotion = vi.hoisted(() => ({ reduced: false }))
+vi.mock("@razzoozle/web/features/theme/preferences", async (original) => {
+  const real = await original<{ isMotionReduced: () => boolean }>()
+  return { ...real, isMotionReduced: () => pageMotion.reduced || real.isMotionReduced() }
+})
+
 // The real one needs a canvas and outlives the test.
 vi.mock("@razzoozle/web/experiences/shared/celebration/ConfettiAdapter", () => ({
   dispatchCelebration: vi.fn(),
@@ -214,6 +221,21 @@ describe("Podium standings toggle", () => {
     }
   })
 
+  it("keeps automatic medals still when the page turns motion off", async () => {
+    vi.useFakeTimers()
+    const starts = vi.spyOn(globalThis, "setInterval")
+    const achievements = ["first_correct", "participation", "lucky_guess", "speed_demon"]
+    pageMotion.reduced = true
+    try {
+      await mount(<Podium data={{ ...base, autoMode: true, top: [{ ...basePlayer("Alice", 300), achievements }] }} />)
+      expect(starts).not.toHaveBeenCalledWith(expect.any(Function), 3000)
+    } finally {
+      pageMotion.reduced = false
+      starts.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
   it("returns to the same podium without enabling the heading entrance again", async () => {
     const root = await mount(<Podium data={base} />)
     const wrapper = root.children[0] as DomElement
@@ -289,11 +311,11 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
     // The CSS cheer replaces any transform on its own element, so the name's
     // entrance scale has to sit on the parent.
     const name = /<p data-testid="podium-winner-name"[^>]*opacity:0[^>]*><span class="([^"]*)">Alice<\/span><\/p>/
-    expect(name.exec(render())?.[1]).toBe("line-clamp-2")
+    expect(name.exec(render())?.[1]).toMatch(/^line-clamp-2(?!.*anim-balanced)/)
 
     motionPref.reduced = true
     try {
-      expect(name.exec(render())?.[1]).toBe("line-clamp-2 anim-balanced")
+      expect(name.exec(render())?.[1]).toMatch(/^line-clamp-2 .*anim-balanced$/)
     } finally {
       motionPref.reduced = false
     }
@@ -384,8 +406,8 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
   it("dims the bronze medal shine so the white 3 stays legible", () => {
     const html = render()
     const bronzeBlock = html.split(">3<")[0]!.slice(-500)
-    expect(bronzeBlock).toContain("bg-white/25")
-    expect(bronzeBlock).not.toContain("bg-white/60")
+    expect(bronzeBlock).toContain("bg-surface opacity-5")
+    expect(bronzeBlock).not.toContain("bg-surface opacity-60")
   })
 
   it("never mounts a react-confetti/canvas element during SSR (the reveal effect never runs server-side)", () => {

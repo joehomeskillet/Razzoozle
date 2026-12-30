@@ -40,12 +40,13 @@ export const getCustomLogo = (logo: Theme["logo"]): Theme["logo"] =>
   logo === "/theme/razzoozle-logo.svg" ? null : logo
 
 export const DEFAULT_THEME: Theme = {
-  colorPrimary: "#7c3aed",
-  colorSecondary: "#2e1065",
+  designVersion: 2,
+  colorPrimary: "#0C3149",
+  colorSecondary: "#00696C",
   colorText: "#ffffff",
-  answerColors: ["#E69F00", "#56B4E9", "#3DBFA0", "#CC79A7"],
+  answerColors: ["#E69F00", "#56B4E9", "#22B189", "#CC79A7"],
   answerTextColor: "#0B0B12",
-  accentColor: "#ff9900",
+  accentColor: "#FFD264",
   radius: 16,
   scrim: 0,
   appTitle: null,
@@ -81,10 +82,10 @@ export const DEFAULT_THEME: Theme = {
     animatedCss: "",
   },
   teamColors: {
-    red: "#ef4444",
-    blue: "#3b82f6",
-    green: "#22c55e",
-    yellow: "#facc15",
+    red: "#A32E2E",
+    blue: "#2858A7",
+    green: "#46545F",
+    yellow: "#855510",
   },
   tierColors: {
     bronze: "#b45309",
@@ -93,19 +94,19 @@ export const DEFAULT_THEME: Theme = {
     diamant: "#38bdf8",
   },
   stateColors: {
-    correct: "#22c55e",
-    wrong: "#ef4444",
+    correct: "#007353",
+    wrong: "#9C2632",
   },
   rankColors: {
-    up: "#10b981",
-    down: "#f43f5e",
+    up: "#007353",
+    down: "#9C2632",
   },
-  timerUrgent: "#ff3b30",
+  timerUrgent: "#A42620",
   streakColor: "#b45309",
-  surfaceMuted: "#374151",
+  surfaceMuted: "#CEDCDE",
   footerColors: {
-    bg: "#ffffff",
-    text: "#1f2937",
+    bg: "#0C3149",
+    text: "#CBE0E9",
   },
   animation: {
     springStiffness: 300,

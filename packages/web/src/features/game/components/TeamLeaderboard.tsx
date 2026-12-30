@@ -21,7 +21,7 @@ const TeamLeaderboard = ({ standings }: Props) => {
 
   return (
     <div className="mb-6 w-full max-w-4xl" data-testid="team-leaderboard">
-      <h3 className={`mb-3 text-2xl font-bold lg:text-stage-value ${standings[0].growthStage == null ? "text-game-fg" : "text-field-ink"}`}>
+      <h3 className={`mb-3 text-2xl font-bold lg:mb-2 lg:text-stage-value lg:leading-tight ${standings[0].growthStage == null ? "text-game-fg" : "text-field-ink"}`}>
         {t("game:teams.teamLeaderboard")}
       </h3>
       <div className="flex flex-col gap-2">
@@ -31,8 +31,8 @@ const TeamLeaderboard = ({ standings }: Props) => {
             const colors = teamColor(standing.teamId)
             const barWidth =
               maxPoints > 0
-                ? Math.max(4, Math.round((standing.points / maxPoints) * 100))
-                : 4
+                ? Math.round((standing.points / maxPoints) * 100)
+                : 0
 
             return (
               <motion.div
@@ -55,11 +55,11 @@ const TeamLeaderboard = ({ standings }: Props) => {
                   opacity: { ...reveal.tween(), delay },
                   y: { ...reveal.spring, delay },
                 }}
-                className={`flex items-center gap-3 overflow-hidden rounded-theme p-3 lg:py-2 ${colors.bg}`}
+                className={`flex items-center gap-3 overflow-hidden rounded-theme p-3 lg:py-1 ${colors.bg}`}
               >
                 {/* Rank badge */}
                 <span
-                  className={`flex size-8 shrink-0 items-center justify-center rounded-full text-base font-bold tabular-nums lg:text-stage-label ${colors.bar} ${colors.badgeText}`}
+                  className={`flex size-8 shrink-0 items-center justify-center rounded-full text-base font-bold tabular-nums lg:size-[1.4em] lg:text-stage-label ${colors.bar} ${colors.badgeText}`}
                 >
                   {standing.rank ?? rank + 1}
                 </span>
@@ -87,9 +87,9 @@ const TeamLeaderboard = ({ standings }: Props) => {
                 </div>
 
                 {/* Points + player count */}
-                <div className="shrink-0 text-right">
+                <div className="shrink-0 text-right whitespace-nowrap lg:leading-[1.1]">
                   <span
-                    className={`block text-lg font-bold tabular-nums lg:text-stage-value lg:leading-tight ${colors.text}`}
+                    className={`block text-lg font-bold tabular-nums lg:text-stage-value lg:leading-[inherit] ${colors.text}`}
                   >
                     {standing.points}
                   </span>
@@ -98,7 +98,7 @@ const TeamLeaderboard = ({ standings }: Props) => {
                       {t("game:flowerBattlePlayerStatus.growthLabel")} {standing.growthStage}
                     </span>
                   )}
-                  <span className={`block text-xs font-medium ${colors.text} opacity-70 lg:text-stage-label lg:leading-tight`}>
+                  <span className={`block text-xs font-medium ${colors.text} lg:text-stage-label lg:leading-[inherit]`}>
                     {t("game:teamLeaderboard.players", {
                       defaultValue: "{{count}} Spieler",
                       count: standing.playerCount,
@@ -111,6 +111,34 @@ const TeamLeaderboard = ({ standings }: Props) => {
         </AnimatePresence>
       </div>
     </div>
+  )
+}
+
+/** The teams in one line below a ranking that needs the whole width of the big screen. */
+export const TeamStrip = ({ standings }: Props) => {
+  const { t } = useTranslation()
+
+  if (standings.length === 0) return null
+
+  return (
+    <ul
+      data-testid="team-strip"
+      aria-label={t("game:teams.teamLeaderboard")}
+      className="mt-2 grid w-full shrink-0 auto-cols-fr grid-flow-col gap-x-4 text-stage-label leading-tight font-bold max-lg:hidden"
+    >
+      {standings.map(({ teamId, points, rank }, index) => {
+        const colors = teamColor(teamId)
+        return (
+          <li key={teamId} className={`flex min-w-0 items-center gap-2 rounded-theme px-3 py-1 ${colors.bg} ${colors.text}`}>
+            <span className={`flex size-[1.25em] shrink-0 items-center justify-center rounded-full tabular-nums ${colors.bar} ${colors.badgeText}`}>
+              {rank ?? index + 1}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{t(`game:teams.${teamId}`, { defaultValue: teamId })}</span>
+            <span className="shrink-0 tabular-nums">{points}</span>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 

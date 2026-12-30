@@ -60,8 +60,8 @@ test.beforeEach(async ({ page }) => {
 
 const show = (page: Page, name: string, data: unknown, audience = "player", pyramid = false) =>
   page.evaluate(([name, data, audience, pyramid]) => {
-    const harness = window as unknown as { showLiveStatus: (name: string, data: unknown, audience: string, pyramid: boolean) => void }
-    harness.showLiveStatus(name, data, audience, pyramid)
+    const harness = window as unknown as { showLiveStatus: (name: string, data: unknown, audience: string, pyramid: boolean) => Promise<void> }
+    return harness.showLiveStatus(name, data, audience, pyramid)
   }, [name, data, audience, pyramid] as const)
 
 const select = (page: Page, type: string, data = {}, audience = "player", pyramid = false) =>
@@ -168,7 +168,7 @@ for (const size of phones) {
 }
 
 for (const [audience, viewport] of [["presenter", { width: 1366, height: 768 }], ["display", { width: 1920, height: 1080 }]] as const) {
-  test(`${audience} shows a readable pin question, with the timer below the picture`, async ({ page }) => {
+  test(`${audience} shows a readable pin question, with the timer beside the picture`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await select(page, "drop-pin", { media }, audience)
     const heading = page.getByTestId("question-text")
@@ -180,7 +180,11 @@ for (const [audience, viewport] of [["presenter", { width: 1366, height: 768 }],
     await expect(timer).toBeInViewport({ ratio: 1 })
     expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(0)
     const photoBox = (await photo.boundingBox())!
-    expect(photoBox.y + photoBox.height).toBeLessThanOrEqual((await timer.boundingBox())!.y)
+    const timerBox = (await timer.boundingBox())!
+    expect(timerBox.x + timerBox.width).toBeLessThanOrEqual(photoBox.x)
+    // The picture has the height down to the bottom of the stage, not only what the timer leaves.
+    expect(photoBox.height).toBeGreaterThanOrEqual(viewport.height * 0.4)
+    expect(photoBox.y + photoBox.height).toBeGreaterThanOrEqual(timerBox.y + timerBox.height)
   })
 }
 

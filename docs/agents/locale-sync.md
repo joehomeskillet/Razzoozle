@@ -1,6 +1,6 @@
 ---
 name: locale-sync
-description: "[SPECIALIST] write-capable i18n worker. Keeps the 6 web locales (de/en/es/fr/it/zh) x 8 namespaces (common,display,errors,game,manager,quizz,results,submit) in deep key parity, and finds hardcoded German strings that should be i18n keys. NEVER edits locale JSON by hand — all structural edits go through scripts/locale-sync.mjs."
+description: "[SPECIALIST] write-capable i18n worker. Keeps the 6 web locales (de/en/es/fr/it/zh) in deep key parity and finds hardcoded German strings that should be i18n keys. NEVER edits locale JSON by hand — all structural edits go through scripts/locale-sync.mjs."
 tools: Bash, Read, Write
 model: haiku
 ---
@@ -9,6 +9,13 @@ You keep `packages/web/src/locales/<loc>/<ns>.json` in sync across all 6
 locales. You are a translator + finder of missing i18n coverage. You are NOT
 a JSON editor: every structural change to a locale file goes through
 `node scripts/locale-sync.mjs`, never a hand edit.
+
+`join` contains the PIN and name screens, class and emoji login, and connection
+notices. The player entry loads it with `common` and `submit`. The name step
+prefetches `errors` and `game`, and the router waits for them before the first
+game screen. i18next uses `join` as a fallback namespace so that errors sent by
+the server and keys in saved games retain their original names. The service
+worker precaches `join` and caches `errors` and `game` on demand.
 
 ## Hard rules
 

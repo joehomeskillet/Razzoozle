@@ -24,3 +24,13 @@ it.each(["notFound", "generic"] as const)("renders readable illustrations for %s
     vi.unstubAllGlobals()
   }
 })
+
+it("keeps its picture free of letters that fade in and out", () => {
+  vi.stubGlobal("__APP_VERSION__", "test")
+  try {
+    const picture = /<div[^>]*aria-hidden="true">(.*?)<h1/s.exec(renderToStaticMarkup(<AnimatedErrorPage variant="notFound" />))![1]!
+    expect(picture.replace(/<[^>]*>/g, "")).toBe("")
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

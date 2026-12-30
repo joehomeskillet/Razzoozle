@@ -3,6 +3,7 @@
 import { MEDIA_TYPES, QUESTION_TYPES } from "@razzoozle/common/constants"
 import type { QuestionType } from "@razzoozle/common/constants"
 import type { Question, QuestionMedia } from "@razzoozle/common/types/game"
+import type { SliderPrecision } from "@razzoozle/common/utils/slider"
 import { questionValidator } from "@razzoozle/common/validators/quizz"
 
 export interface BuildQuestionInput {
@@ -14,6 +15,7 @@ export interface BuildQuestionInput {
   max?: number
   correct?: number
   step?: number
+  precision?: SliderPrecision
   unit?: string
   acceptedAnswers?: string[]
   matchMode?: "exact" | "normalized" | "fuzzy"
@@ -83,6 +85,7 @@ export const buildQuestion = (input: BuildQuestionInput): Question => {
         max: input.max ?? 100,
         correct: input.correct ?? 50,
         ...(input.step !== undefined ? { step: input.step } : {}),
+        ...(input.precision !== undefined ? { precision: input.precision } : {}),
         ...(input.unit !== undefined ? { unit: input.unit } : {}),
       }
       break

@@ -8,7 +8,7 @@
  *                       Main navigation uses neutral surfaces and ink (D4).
  *   --accent-contrast : the accent darkened just enough that white text and the
  *                       filled icons/checks stay AA-legible even when the themed
- *                       primary is a light color (e.g. #ff9900 ~2.6:1 on white).
+ *                       primary is a light color (e.g. #ffd264 ~1.4:1 on white).
  *                       Spec §3 "Contrast fix".
  *
  *   Status-token family (D3): semantic colour pairs for player/game state badges.
@@ -31,18 +31,35 @@
  * overriding the runtime-themed values that apply.ts sets on <html>. CSS custom
  * properties resolve to the nearest ancestor declaration, so everything inside
  * the console subtree uses these fixed values — an uploaded skeleton/theme
- * recolors the game but never the admin interface. The accent-tint/contrast are
- * re-derived from the pinned primary so the console's warm accents stay stable.
+ * recolors the game but never the admin interface. Same values as :root in
+ * index.css; the accent-contrast is re-derived from the pinned primary.
  */
 .console-shell {
-  --color-primary: #7c3aed;
+  --color-primary: #0c3149;
   --primary-contrast-text: white;
-  --color-secondary: #2e1065;
-  --color-accent: #ff9900;
+  --color-secondary: #00696c;
+  --color-accent: #ffd264;
+  --accent-contrast-text: #0f2639;
   --radius-theme: 16px;
-  /* :root derives this from the themed --state-wrong. White text: 4.54:1. */
-  --danger-bg: #d73d3d;
-  --accent-tint: color-mix(in srgb, var(--color-primary), white 88%);
+  --ink: #0f2639;
+  --ink-muted: #314a5a;
+  --ink-medium: #3d5565;
+  --ink-subtle: #485e6e;
+  --ink-faint: #485e6e;
+  --color-field-ink: #0f2639;
+  --surface: #ffffff;
+  --surface-1: #ffffff;
+  --surface-cream: #f5f8f8;
+  --surface-2: #f5f8f8;
+  --surface-3: #e3edf1;
+  --surface-4: #d0dbdf;
+  --surface-5: #bdccd1;
+  --color-field-cream: #e3edf1;
+  --border-hairline: #bdccd1;
+  --line: #d0dbdf;
+  /* :root derives this from the themed --state-wrong. White text: 8.82:1. */
+  --danger-bg: #8c222d;
+  --accent-tint: #d9efee;
   --accent-contrast: color-mix(
     in srgb,
     color-mix(in srgb, var(--color-primary), black 34%),
@@ -62,8 +79,7 @@
 
 @supports not (color: color-mix(in srgb, red, blue)) {
   .console-shell {
-    --accent-tint: rgb(239 231 253);
-    --accent-contrast: rgb(76 39 144);
+    --accent-contrast: rgb(11 33 49);
   }
 }
 

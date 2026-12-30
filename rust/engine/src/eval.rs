@@ -1,10 +1,85 @@
 //! eval.rs — Answer evaluation for all question types.
 //! Ported from packages/socket/src/services/game/answer-eval.ts + text-match.ts
 
-use razzoozle_protocol::quizz::{Question, QuestionType};
+use razzoozle_protocol::quizz::{Question, QuestionType, SliderPrecision};
 use unicode_normalization::UnicodeNormalization;
 
-pub const SLIDER_TOLERANCE_FRACTION: f64 = 0.05;
+const SLIDER_TOLERANCE_FRACTION: f64 = 0.05;
+
+fn slider_range(min: f64, max: f64) -> f64 {
+    let range = (max - min).abs();
+    if range == 0.0 {
+        1.0
+    } else {
+        range
+    }
+}
+
+fn decimal_places(value: f64) -> usize {
+    value
+        .to_string()
+        .split_once('.')
+        .map_or(0, |(_, fraction)| fraction.len())
+}
+
+fn slider_default_step(min: f64, max: f64) -> f64 {
+    // Match sliderDefaultStep in packages/common/src/utils/slider.ts.
+    let range_places = (-((max - min) / 10.0).log10()).ceil() as usize;
+    let places = decimal_places(min)
+        .max(decimal_places(max))
+        .max(range_places);
+    format!("1e-{places}").parse().expect("power of ten")
+}
+
+fn slider_grid_value(min: f64, max: f64, target: f64, step: f64) -> f64 {
+    let last_tick = ((max - min) / step + 1e-9).floor();
+    let tick = ((target - min) / step).round().min(last_tick);
+    let value = min + tick * step;
+    let places = decimal_places(min).max(decimal_places(step));
+    if places > 100 {
+        value
+    } else {
+        format!("{value:.places$}")
+            .parse()
+            .expect("formatted grid value")
+    }
+}
+
+/// Snap an in-range target to the closest selectable value for a slider.
+pub fn slider_selectable_value(question: &Question, target: f64) -> Option<f64> {
+    let (min, max) = (question.min?, question.max?);
+    let step = question
+        .step
+        .unwrap_or_else(|| slider_default_step(min, max));
+    (step > 0.0 && target >= min && target <= max)
+        .then(|| slider_grid_value(min, max, target, step))
+}
+
+pub fn slider_tolerance(question: &Question) -> Option<f64> {
+    if question.r#type != Some(QuestionType::Slider) {
+        return None;
+    }
+    let (min, max, correct) = (question.min?, question.max?, question.correct?);
+    let range = slider_range(min, max);
+    let Some(precision) = question.precision else {
+        return Some(
+            question
+                .step
+                .unwrap_or(0.0)
+                .max(range * SLIDER_TOLERANCE_FRACTION),
+        );
+    };
+    let step = question
+        .step
+        .unwrap_or_else(|| slider_default_step(min, max));
+    Some(match precision {
+        SliderPrecision::Exact => {
+            let nearest = slider_grid_value(min, max, correct, step);
+            (step / 2.0).max((correct - nearest).abs())
+        }
+        SliderPrecision::Rough => step.max(range * 0.1),
+    })
+}
 
 /// Answer submission from client (can be multiple types)
 #[derive(Debug, Clone, PartialEq)]
@@ -171,33 +246,38 @@ pub fn evaluate_answer(question: &Question, answer: &AnswerInput) -> EvalResult 
 
     // Slider: proximity scoring within tolerance
     if q_type == &Some(QuestionType::Slider) {
-        if let (Some(min), Some(max), Some(correct_val)) =
-            (question.min, question.max, question.correct)
-        {
-            if let Some(answer_val) = answer.answer_key {
-                let range = (max - min).abs();
-                let range = if range == 0.0 { 1.0 } else { range };
-                let dist = (answer_val - correct_val).abs();
-                let accuracy = (1.0 - dist / range).max(0.0);
+        if let (Some(min), Some(max), Some(correct_val), Some(tolerance), Some(answer_val)) = (
+            question.min,
+            question.max,
+            question.correct,
+            slider_tolerance(question),
+            answer.answer_key,
+        ) {
+            let dist = (answer_val - correct_val).abs();
+            let accuracy = (1.0 - dist / slider_range(min, max)).max(0.0);
 
-                let step = question.step.unwrap_or(0.0);
-                let tolerance = step.max(range * SLIDER_TOLERANCE_FRACTION);
-                // Decimal steps are inexact in f64 (0.4 - 0.3 > 0.1): without the margin a
-                // value exactly one step away would be rejected. The rounding error grows
-                // with the operands, not with the step, so it is capped below half a step:
-                // it must never reach the next value on the grid.
-                let mut margin =
-                    2.0 * f64::EPSILON * (answer_val.abs() + correct_val.abs() + tolerance);
-                if step > 0.0 {
-                    margin = margin.min(step * 0.45);
+            let step = question.step.unwrap_or_else(|| {
+                if question.precision.is_some() {
+                    slider_default_step(min, max)
+                } else {
+                    0.0
                 }
-                let within = dist <= tolerance + margin;
-
-                return EvalResult {
-                    correct: within,
-                    base: if within { accuracy } else { 0.0 },
-                };
+            });
+            // Decimal steps are inexact in f64 (0.4 - 0.3 > 0.1): without the margin a
+            // value exactly one step away would be rejected. The rounding error grows
+            // with the operands, not with the step, so it is capped below half a step:
+            // it must never reach the next value on the grid.
+            let mut margin =
+                2.0 * f64::EPSILON * (answer_val.abs() + correct_val.abs() + tolerance);
+            if step > 0.0 {
+                margin = margin.min(step * 0.45);
             }
+            let within = dist <= tolerance + margin;
+
+            return EvalResult {
+                correct: within,
+                base: if within { accuracy } else { 0.0 },
+            };
         }
         return EvalResult {
             correct: false,
@@ -526,6 +606,7 @@ mod tests {
             max: None,
             correct: None,
             step: None,
+            precision: None,
             unit: None,
             chunks: None,
             cooldown: 1,
@@ -606,6 +687,65 @@ mod tests {
         let result = evaluate_answer(&q, &ans);
         assert!(result.correct);
         assert_eq!(result.base, 1.0);
+    }
+
+    #[test]
+    fn slider_precision_matches_shared_cases() {
+        let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+            "../../../packages/common/src/validators/__fixtures__/slider-cases.json"
+        ))
+        .unwrap();
+        for case in cases {
+            let mut slider = case["slider"].clone();
+            slider["question"] = "Guess".into();
+            slider["type"] = "slider".into();
+            slider["cooldown"] = 5.into();
+            slider["time"] = 20.into();
+            let question: Question = serde_json::from_value(slider).unwrap();
+            let tolerance = slider_tolerance(&question).unwrap();
+            let expected = case["tolerance"].as_f64().unwrap();
+            assert!(
+                (tolerance - expected).abs() < 1e-12,
+                "{}: {tolerance}",
+                case["name"]
+            );
+            for (field, expected) in [("accepted", true), ("rejected", false)] {
+                for value in case[field].as_array().unwrap() {
+                    let result = evaluate_answer(
+                        &question,
+                        &AnswerInput {
+                            answer_key: value.as_f64(),
+                            answer_keys: None,
+                            answer_text: None,
+                        },
+                    );
+                    assert_eq!(result.correct, expected, "{}: {}", case["name"], value);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn old_slider_scores_unchanged() {
+        let question: Question = serde_json::from_value(serde_json::json!({
+            "question": "Guess", "type": "slider", "min": 0, "max": 100,
+            "correct": 26, "cooldown": 5, "time": 20
+        }))
+        .unwrap();
+        let result = evaluate_answer(
+            &question,
+            &AnswerInput {
+                answer_key: Some(31.0),
+                answer_keys: None,
+                answer_text: None,
+            },
+        );
+        assert!(result.correct);
+        assert_eq!(result.base, 0.95);
+        assert!(serde_json::to_value(question)
+            .unwrap()
+            .get("precision")
+            .is_none());
     }
 
     fn slider_result(min: f64, max: f64, step: f64, correct: f64, value: f64) -> EvalResult {

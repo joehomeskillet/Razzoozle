@@ -2352,6 +2352,8 @@ mod tests {
         use tokio::sync::RwLock;
 
         let question = GameStatus::ShowQuestion(ShowQuestionData {
+            bonus: None,
+            practice: None,
             question: "What is 2+2?".into(),
             answers: None,
             display_order: None,
@@ -2385,6 +2387,7 @@ mod tests {
         let leaderboard = GameStatus::ShowLeaderboard(ShowLeaderboardData {
             old_leaderboard: vec![winner.clone()],
             leaderboard: vec![winner.clone()],
+            view: None,
             team_standings: None,
             auto_advance_ms: None,
             round_recap: None,
@@ -2394,6 +2397,9 @@ mod tests {
             round: None,
         });
         let finished = GameStatus::Finished(FinishedData {
+            player_count: None,
+            quiz_id: None,
+            study_allowed: None,
             subject: "Subject".into(),
             top: vec![winner],
             rank: None,
@@ -2669,6 +2675,8 @@ mod tests {
             if expected["name"] == "SHOW_QUESTION" {
                 sockets[1].clone().disconnect().unwrap();
                 let next_question = GameStatus::ShowQuestion(ShowQuestionData {
+                    bonus: None,
+                    practice: None,
                     question: "What is 3+3?".into(),
                     answers: None,
                     display_order: None,
@@ -2915,6 +2923,9 @@ mod tests {
             &game_ref,
             &game_id,
             &GameStatus::Finished(FinishedData {
+                player_count: None,
+                quiz_id: None,
+                study_allowed: None,
                 subject: "Quiz Night".into(),
                 top: vec![winner],
                 rank: None,

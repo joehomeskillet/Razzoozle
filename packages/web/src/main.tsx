@@ -1,4 +1,5 @@
 import "@fontsource-variable/rubik/wght.css"
+import FirstLoad from "@razzoozle/web/components/FirstLoad"
 import Toaster from "@razzoozle/web/components/Toaster"
 import { socketClient } from "@razzoozle/web/features/game/contexts/socket-context"
 import {
@@ -15,7 +16,7 @@ import { RouterProvider, createRouter } from "@tanstack/react-router"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 
-const router = createRouter({ routeTree, context: { socket: socketClient } })
+const router = createRouter({ routeTree, context: { socket: socketClient }, InnerWrap: FirstLoad })
 
 declare module "@tanstack/react-router" {
   interface Register {

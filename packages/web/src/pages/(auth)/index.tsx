@@ -2,6 +2,7 @@ import Room from "@razzoozle/web/features/game/components/join/Room"
 import Username from "@razzoozle/web/features/game/components/join/Username"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { prefetchGameTranslations } from "@razzoozle/web/i18n"
 import { createFileRoute } from "@tanstack/react-router"
 import { useEffect } from "react"
 
@@ -33,6 +34,7 @@ const PlayerAuthPage = () => {
   useEffect(() => {
     if (!player || !gameId) return
 
+    prefetchGameTranslations()
     // The room accepted the PIN. Use the name step to fetch the play route.
     if (typeof window.requestIdleCallback === "function") {
       const id = window.requestIdleCallback(prefetchGame, { timeout: 1000 })

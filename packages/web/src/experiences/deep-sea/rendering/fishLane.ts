@@ -12,32 +12,29 @@ export function laneSeed(playerId: string): number {
   return hash >>> 0
 }
 
-/** Allow room above the first fish for its label, the standings and the host toolbar. */
+/** The lanes until the first frame measures the standings. */
 export const LANE_BAND_MIN = 0.26
-export const LANE_BAND_MAX = 0.82
+export const LANE_BAND_MAX = 0.86
 /**
- * A display has no toolbar and puts the name beside the fish. Its lanes keep
- * this distance (logical px) to the standings and the timer, for half a fish
- * and its sway. At 16:9 that leaves 25 lanes the height of a name.
+ * The lanes keep at least this distance (logical px) to the standings and the
+ * timer, for half a fish and its sway.
  */
-export const DISPLAY_LANE_CLEARANCE = 22
-/** Timer and counters at the bottom of a display, in CSS px at a 16px root font. */
-export const DISPLAY_BOTTOM_HUD = 80
+export const LANE_CLEARANCE = 22
+/** Timer and counters at the bottom, in CSS px at a 16px root font. */
+export const BOTTOM_HUD = 80
 /** Between two columns of the starting line, in logical px. */
 export const START_COLUMN_WIDTH = 240
 
 /**
  * Stable lanes until the roster changes. Stagger the crowded starting line only.
- * Four columns keep a class of 30 clear of each other's names. A display has the
- * name beside the fish, where a fourth column would take the place of names.
+ * With two columns, one has the names behind its fish and one ahead.
  */
 export function fishLanes(
   ids: Set<string>,
   bandMin = LANE_BAND_MIN,
   bandMax = LANE_BAND_MAX,
-  maxColumns = 4,
 ) {
-  const columns = Math.min(maxColumns, Math.ceil(ids.size / 8))
+  const columns = Math.min(2, Math.ceil(ids.size / 8))
   return new Map([...ids].sort().map((id, index) => {
     const y = ids.size === 1
       ? 0.5

@@ -148,6 +148,31 @@ describe("DialogPanel", () => {
     expect([press("onClickCapture"), press("onKeyDownCapture")]).toEqual([2, 2])
   })
 
+  it("w0_dialog_explicit_sizes_and_pinned_actions", () => {
+    const footer = <button type="button">Go</button>
+    for (const size of ["s", "m", "l", "xl"] as const) {
+      const html = renderPanel({ size, maxWidth: "md", footer })
+      const content = /<div class="([^"]*)"[^>]*id="panel"/.exec(html)?.[1].split(" ")
+
+      expect(content).toContain(`dialog-${size}`)
+      expect(content).not.toContain("max-w-md")
+      // Only the body scrolls: title and actions are its siblings.
+      expect(html).toMatch(/<\/h2>.*<div data-dialog-body="true"[^>]*><div>body<\/div><\/div><div [^>]*><button type="button">Go/)
+    }
+  })
+
+  it("w0_dialog_implicit_size_and_print_are_unchanged", () => {
+    for (const [maxWidth, width] of [[undefined, "max-w-lg"], ["md", "max-w-md"]] as const) {
+      const html = renderPanel({ maxWidth })
+      const content = /<div class="([^"]*)"[^>]*id="panel"/.exec(html)?.[1].split(" ")
+
+      expect(content).toEqual(expect.arrayContaining([width, "max-h-dvh", "overflow-y-auto", "p-6"]))
+      // Print rules address the children of the dialog directly.
+      expect(html).toContain("</div><div>body</div></div>")
+      expect(html).not.toContain("data-dialog-body")
+    }
+  })
+
   it("omits the footer wrapper entirely when no footer is given", () => {
     const html = renderPanel()
 

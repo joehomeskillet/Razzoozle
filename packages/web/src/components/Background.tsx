@@ -63,7 +63,7 @@ const Background = ({
       }`}
       style={isCream ? { color: "var(--color-field-ink)" } : undefined}
     >
-      <h1 className="z-10 mb-10 flex min-h-24 w-4/5 max-w-md items-center justify-center text-center text-3xl font-extrabold tracking-tight text-field-ink wrap-anywhere hyphens-auto *:whitespace-normal sm:text-4xl md:min-h-28 md:text-5xl">
+      <h1 className="z-10 mb-10 flex min-h-24 w-4/5 max-w-md items-center justify-center text-center text-3xl font-extrabold tracking-tight text-scene-fg wrap-anywhere hyphens-auto *:whitespace-normal sm:text-4xl md:min-h-28 md:text-5xl">
         <Brand theme={theme} />
       </h1>
       {children}
@@ -73,7 +73,7 @@ const Background = ({
           href="https://github.com/joehomeskillet/Razzoozle"
           target="_blank"
           rel="noopener noreferrer"
-          className={`text-primary-readable z-10 flex min-h-11 items-center gap-1.5 text-sm font-semibold underline-offset-4 hover:underline ${
+          className={`z-10 flex min-h-11 items-center gap-1.5 text-base font-semibold text-scene-fg underline-offset-4 hover:underline ${
             scrollable
               ? "mt-4"
               : align === "top"

@@ -1,5 +1,6 @@
-// Backdrop while theme.json is on its way: real store, real fetchTheme, the real
-// root route. Only the router, the socket and the browser globals are stand-ins.
+// The landscape behind the pages, also while theme.json is on its way: real store, real
+// fetchTheme, the real root route. Only the router, the socket and the browser globals are
+// stand-ins.
 import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
 import { EVENTS } from "@razzoozle/common/constants"
 import {
@@ -7,6 +8,9 @@ import {
   type DomElement,
   flushAct,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { useLandscapeFit, type LandscapeFit } from "@razzoozle/web/components/landscapeFit"
+import { registerScene } from "@razzoozle/web/features/theme/apply"
+import { useScene, type Scene, type Surface } from "@razzoozle/web/features/theme/scene"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { act, type ComponentType } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -14,7 +18,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 let pathname = "/"
 let isConnected = true
-const outlet = vi.fn(() => null)
+/** What the page of the current path reports, like a real route. */
+let view: { scene: Scene; surface: Surface; fit?: LandscapeFit } | undefined
+const Page = ({ scene, surface, fit = "full" }: NonNullable<typeof view>) => {
+  useScene(scene, surface)
+  useLandscapeFit(fit)
+  return null
+}
+const outlet = vi.fn(() => view ? <Page {...view} /> : null)
 let pushTheme: (theme: Theme) => void = () => {}
 let pairDisplay: (payload: { gameId: string }) => void
 let gameReply: (_err: Error | null, theme?: Theme) => void
@@ -47,35 +58,51 @@ vi.mock("@razzoozle/web/components/ErrorBoundary", () => ({
 const { Route } = await import("../__root")
 const App = (Route as unknown as { component: ComponentType }).component
 
-const classesIn = (node: DomElement): string[] => [
-  node.getAttribute?.("class") ?? "",
-  ...(node.children ?? []).flatMap((child) => classesIn(child as DomElement)),
-]
+const nodesIn = (node: DomElement): DomElement[] =>
+  [node, ...(node.children ?? []).flatMap((child) => nodesIn(child as DomElement))]
+const classesIn = (node: DomElement) => nodesIn(node).map((el) => el.getAttribute?.("class") ?? "")
 
-describe("backdrop while the theme loads", () => {
+describe("landscape behind the pages", () => {
   let container: DomElement
   let root: Root
   let answer: (response: object) => void
 
-  const backdrop = () => classesIn(container).join(" ").includes("cream-backdrop")
-  const open = async (path: string) => {
+  const landscapes = () => classesIn(container).filter((name) => name.split(" ").includes("landscape")).length
+  const drawings = () => nodesIn(container).map((el) => el.getAttribute?.("viewBox")).filter(Boolean)
+  const styles = () => nodesIn(container).filter((el) => el.tagName === "STYLE")
+    .map((el) => (el as unknown as { textContent: string }).textContent)
+  let reserved: string | undefined
+  const open = async (path: string, page?: typeof view) => {
     pathname = path
+    view = page
     await flushAct(() => root.render(<App />))
+  }
+  const pushStored = (theme: Theme) => useThemeStore.getState().setTheme(theme)
+  const setAnimated = (slot: "auth" | "managerGame" | "playerGame", type: "none" | "creamBackdrop") => {
+    const { backgrounds } = DEFAULT_THEME
+    act(() => pushStored({ ...DEFAULT_THEME, backgrounds: {
+      ...backgrounds, animated: { ...backgrounds.animated, [slot]: { ...backgrounds.animated[slot], type } },
+    } }))
   }
 
   beforeEach(() => {
     isConnected = true
+    view = undefined
+    reserved = undefined
     emit.mockClear()
     soloTheme.mockReset().mockResolvedValue({ ok: false })
     outlet.mockClear()
     useThemeStore.setState(useThemeStore.getInitialState(), true)
     const doc = createDomDocument()
     vi.stubGlobal("document", Object.assign(doc, {
-      documentElement: Object.assign(doc.createElement("html"), { dataset: {} }),
+      documentElement: Object.assign(doc.createElement("html"), {
+        dataset: {},
+        style: { setProperty: (name: string, value: string) => { if (name === "--landscape-h") reserved = value } },
+      }),
       createElementNS: (_ns: string, tag: string) => doc.createElement(tag),
       getElementById: () => null,
     }))
-    vi.stubGlobal("window", doc.defaultView)
+    vi.stubGlobal("window", Object.assign(doc.defaultView, { innerWidth: 390, innerHeight: 844 }))
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
     vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) =>
       new Promise((resolve, reject) => {
@@ -92,42 +119,158 @@ describe("backdrop while the theme loads", () => {
     vi.unstubAllGlobals()
   })
 
+  it.each([
+    ["/", "start", "phone"],
+    ["/manager", "start", "phone"],
+    ["/manager/", "start", "phone"],
+    ["/manager/config", "work", "console"],
+    ["/manager/quizz/new", "work", "console"],
+    ["/display", "work", "stage"],
+    ["/party/manager/game-a", "work", "stage"],
+    ["/satellite/game-a", "work", "stage"],
+    ["/party/game-a", "work", "phone"],
+    ["/quizz/abc/solo", "work", "phone"],
+    ["/quizz/abc/practice", "work", "phone"],
+  ])("provides the root scene and surface for %s", async (path, scene, surface) => {
+    await open(path)
+    expect(document.documentElement.getAttribute("data-scene")).toBe(scene)
+    expect(document.documentElement.getAttribute("data-surface")).toBe(surface)
+  })
+
   /** The validator is loaded with the first design. */
   const reply = (to: typeof gameReply, theme: Partial<typeof DEFAULT_THEME>) => act(async () => {
     to(null, theme as typeof DEFAULT_THEME)
     await vi.dynamicImportSettled()
   })
 
+  const lobby = { scene: "lobby", surface: "phone" } as const
+
   it.each([
-    ["/", false],
-    ["/manager", false],
-    ["/manager/", false],
-    ["/party/game-a", true],
-    ["/quizz/abc/solo", true],
-    ["/quizz/abc/practice", true],
-    ["/quizz/abc/assignment/a1", true],
+    ["/", undefined],
+    ["/party/game-a", lobby],
   ] as const)(
-    "keeps %s plain while loading and shows the backdrop after theme.json: %s",
-    async (path, showBackdrop) => {
-      await open(path)
-      expect(backdrop()).toBe(false)
+    "keeps the place free on %s while loading and draws the landscape after theme.json",
+    async (path, page) => {
+      await open(path, page)
+      expect(landscapes()).toBe(1)
+      expect(drawings()).toEqual([])
+      expect(parseFloat(reserved!)).toBeCloseTo(214, 0)
 
       await act(async () => {
         answer({ ok: true, json: async () => ({ appTitle: "Schule" }) })
         await vi.waitFor(() => expect(useThemeStore.getState().loaded).toBe(true))
       })
       expect(useThemeStore.getState().theme.appTitle).toBe("Schule")
-      expect(backdrop()).toBe(showBackdrop)
+      expect(drawings()).toEqual(["0 0 390 214"])
+      expect(parseFloat(reserved!)).toBeCloseTo(214, 0)
     },
   )
 
-  it.each(["/party/manager/game-a", "/display/play", "/manager/config"])(
-    "paints the backdrop on %s at once",
+  const beamer = () => vi.stubGlobal("window", Object.assign(window, { innerWidth: 1366, innerHeight: 768 }))
+
+  it.each(["/party/manager/game-a", "/display/play", "/satellite/game-a"])(
+    "draws exactly one landscape in the waiting room on %s at once",
     async (path) => {
-      await open(path)
-      expect(backdrop()).toBe(true)
+      beamer()
+      await open(path, { scene: "lobby", surface: "stage" })
+      expect(drawings()).toEqual(["0 0 1366 176"])
+      expect(parseFloat(reserved!)).toBeCloseTo(123.3, 0)
     },
   )
+
+  it.each(["/", "/manager"])("shows the picture of the waiting room on %s in a wide window", async (path) => {
+    beamer()
+    useThemeStore.getState().setTheme(DEFAULT_THEME)
+    await open(path)
+    expect(drawings()).toEqual(["0 0 1366 176"])
+    expect(parseFloat(reserved!)).toBeCloseTo(123.3, 0)
+  })
+
+  it.each(["/manager/config", "/manager/config/media", "/manager/quizz/new", "/trophies", "/submit"])(
+    "has no landscape on %s", async (path) => {
+      beamer()
+      useThemeStore.getState().setTheme(DEFAULT_THEME)
+      await open(path)
+      expect(landscapes()).toBe(0)
+      expect(reserved).toBeUndefined()
+    },
+  )
+
+  it.each(["/quizz/abc/solo", "/quizz/abc/practice"])(
+    "draws the landscape on the name screen of %s", async (path) => {
+      useThemeStore.getState().setTheme(DEFAULT_THEME)
+      await open(path, { scene: "start", surface: "phone" })
+      expect(landscapes()).toBe(1)
+      expect(parseFloat(reserved!)).toBeCloseTo(214, 0)
+    },
+  )
+
+  it("waits on the assignment until the page keeps the place free", async () => {
+    useThemeStore.getState().setTheme(DEFAULT_THEME)
+    await open("/quizz/abc/assignment/a1", { scene: "start", surface: "phone" })
+    expect(landscapes()).toBe(0)
+    expect(reserved).toBeUndefined()
+  })
+
+  it("follows the scene and gives its place back", async () => {
+    beamer()
+    const path = "/party/manager/game-a"
+    await open(path, { scene: "lobby", surface: "stage" })
+    expect(landscapes()).toBe(1)
+    await open(path, { scene: "question", surface: "stage" })
+    expect(landscapes()).toBe(0)
+    expect(reserved).toBe("0px")
+    await open(path, { scene: "ranking", surface: "stage" })
+    expect(parseFloat(reserved!)).toBeCloseTo(95.1, 0)
+    await open("/manager/config")
+    expect(landscapes()).toBe(0)
+    expect(reserved).toBe("0px")
+  })
+
+  it("a page without room reports it only while it is mounted", async () => {
+    beamer()
+    const path = "/party/manager/game-a"
+    await open(path, { scene: "lobby", surface: "stage", fit: "side" })
+    expect(parseFloat(reserved!)).toBeCloseTo(95.1, 0)
+    await open(path, { scene: "lobby", surface: "stage", fit: "none" })
+    expect(landscapes()).toBe(0)
+    expect(reserved).toBe("0px")
+    await open("/display/play")
+    act(() => { registerScene(["lobby", "stage"]) })
+    expect(parseFloat(reserved!)).toBeCloseTo(123.3, 0)
+  })
+
+  it.each([
+    ["managerGame", "/party/manager/game-a", { scene: "lobby", surface: "stage" }],
+    ["managerGame", "/display/play", { scene: "podium", surface: "stage" }],
+    ["playerGame", "/", undefined],
+    ["playerGame", "/party/game-a", lobby],
+  ] as const)("the %s switch removes the landscape on %s, the others do not", async (slot, path, page) => {
+    if (page?.surface === "stage") beamer()
+    await open(path, page)
+    for (const other of ["auth", "managerGame", "playerGame"] as const) {
+      setAnimated(other, "none")
+      expect([other, landscapes()]).toEqual([other, other === slot ? 0 : 1])
+      expect(reserved === "0px").toBe(other === slot)
+      setAnimated(other, "creamBackdrop")
+    }
+  })
+
+  it.each([
+    ["/party/game-a", true], ["/party/manager/game-a", true], ["/display/play", true], ["/quizz/abc/solo", true],
+    ["/manager/config/dev", true], ["/", false], ["/manager", false], ["/manager/", false],
+  ])("adds the CSS of the development tab on %s: %s, whatever the landscape switches say", async (path, added) => {
+    const { animated } = DEFAULT_THEME.backgrounds
+    const animatedCss = ".own { opacity: 0.5 }"
+    const off = { managerGame: { ...animated.managerGame, type: "none" }, playerGame: { ...animated.playerGame, type: "none" } } as const
+    for (const switches of [{}, off]) {
+      act(() => pushStored({ ...DEFAULT_THEME, backgrounds: {
+        ...DEFAULT_THEME.backgrounds, animatedCss, animated: { ...animated, ...switches },
+      } }))
+      await open(path)
+      expect(styles()).toEqual(added ? [animatedCss] : [])
+    }
+  })
 
   it.each(["/party/a", "/party/manager/a", "/satellite/a", "/display/play"])(
     "scopes the selected design to %s and restores the newest global theme", async (path) => {
@@ -228,7 +371,6 @@ describe("backdrop while the theme loads", () => {
   it("combines the first theme.json response with a newer sound upload", async () => {
     await open("/party/game-a")
     act(() => useThemeStore.getState().setSound("show", "/theme/new.mp3"))
-    expect(backdrop()).toBe(false)
 
     await act(async () => {
       answer({
@@ -245,7 +387,6 @@ describe("backdrop while the theme loads", () => {
     expect(theme.appTitle).toBe("Schule")
     expect(theme.sounds.show).toBe("/theme/new.mp3")
     expect(theme.sounds.results).toBe("/theme/results.mp3")
-    expect(backdrop()).toBe(true)
   })
 
   it.each(["/manager/config/design", "/manager/config/dev"])("waits for the saved theme before mounting %s", async (path) => {
@@ -264,15 +405,16 @@ describe("backdrop while the theme loads", () => {
     expect(useThemeStore.getState().theme.appTitle).toBe("Schule")
   })
 
-  it.each([false, true])("releases just the backdrop at 4s and respects a newer socket theme (pushed: %s)", async (pushed) => {
+  it.each([false, true])("draws the landscape after 4 s and respects a newer socket theme (pushed: %s)", async (pushed) => {
     vi.useFakeTimers()
     pathname = "/party/game-a"
+    view = lobby
     await act(async () => root.render(<App />))
     expect(outlet).toHaveBeenCalled()
     await act(async () => { await vi.advanceTimersByTimeAsync(3999) })
-    expect(backdrop()).toBe(false)
+    expect(drawings()).toEqual([])
     await act(async () => { await vi.advanceTimersByTimeAsync(1) })
-    expect(backdrop()).toBe(true)
+    expect(drawings()).toEqual(["0 0 390 214"])
     expect(useThemeStore.getState().loaded).toBe(false)
 
     if (pushed) act(() => pushTheme({ ...DEFAULT_THEME, appTitle: "Vom Socket" }))

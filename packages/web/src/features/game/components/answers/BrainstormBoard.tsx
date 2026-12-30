@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next"
 import { ANSWERS_COLORS, ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import SubmitButton from "./SubmitButton"
-import type { TextAnswerFieldProps } from "./TypeAnswerInput"
+import type { SubmitLockProps, TextAnswerFieldProps } from "./TypeAnswerInput"
 
 export interface BrainstormIdea {
   id: string
@@ -15,7 +15,7 @@ export interface BrainstormIdea {
   hasVoted?: boolean
 }
 
-export interface BrainstormBoardProps {
+export interface BrainstormBoardProps extends SubmitLockProps {
   ideas: BrainstormIdea[]
   onAddIdea?: (text: string) => void
   examples?: boolean
@@ -31,6 +31,7 @@ export function BrainstormBoard({
   onAddIdea,
   examples = Boolean(onAddIdea),
   disabled = false,
+  submitLocked = false,
   textField,
   testIdPrefix = "",
   className,
@@ -39,10 +40,11 @@ export function BrainstormBoard({
   const formId = useId()
   const [draft, setDraft] = useState("")
   const newIdeaText = textField?.value ?? draft
+  const cannotSubmit = disabled || submitLocked || !newIdeaText.trim()
 
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newIdeaText.trim() || disabled) return
+    if (cannotSubmit) return
     onAddIdea?.(newIdeaText.trim())
     if (!textField) setDraft("")
   }
@@ -88,7 +90,7 @@ export function BrainstormBoard({
           <StageAction>
             <SubmitButton
               form={formId}
-              disabled={disabled || !newIdeaText.trim()}
+              disabled={cannotSubmit}
               testId={`${testIdPrefix}brainstorm-submit`}
             >
               {t("game:brainstorm.addIdea", { defaultValue: "Idee abschicken" })}
@@ -104,7 +106,7 @@ export function BrainstormBoard({
       {/* Ideas Grid */}
       {sortedIdeas.length === 0 ? !examples && (
         <p
-          className="py-8 text-center text-sm font-medium text-game-fg/70 lg:text-stage-label"
+          className="py-8 text-center text-sm font-medium text-scene-fg-muted lg:text-stage-label"
           data-testid={`${testIdPrefix}brainstorm-empty`}
         >
           {t("game:brainstorm.emptyState", {
@@ -140,7 +142,7 @@ export function BrainstormBoard({
                 </p>
 
                 {idea.authorName && (
-                  <div className="flex items-center justify-between border-t border-black/10 pt-2 text-xs font-medium">
+                  <div className="flex items-center justify-between border-t border-hairline pt-2 text-xs font-medium">
                     <span>{idea.authorName}</span>
                   </div>
                 )}

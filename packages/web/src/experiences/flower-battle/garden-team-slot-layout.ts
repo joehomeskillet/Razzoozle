@@ -3,9 +3,9 @@
  * (WP-D-1, SDD §20.3).
  *
  * Shape contract:
- *  - 2 teams: two large slots side by side (≈45% width each).
+ *  - 2 teams: two large slots side by side (≈47% width each).
  *  - 3 teams: three equal slots side by side.
- *  - 4 teams: 2x2 grid of compact slots.
+ *  - 4 teams: four slots side by side, one card and one plant each.
  *  - 1 team:   centred single slot (caller applies the WP-958D cqw cap).
  *  - 5+ teams: deterministic grid fallback, no overlap.
  *  - 0 teams:  empty layout, no crash.
@@ -19,10 +19,11 @@
  * any viewport (CSS handles the resize translation).
  */
 
-export const TEAM_SLOT_SIDE_PADDING_PERCENT = 5
-export const TEAM_SLOT_INTER_SLOT_GAP_PERCENT = 5
+/** Four slots of 22% hold the card, whose text sets its width (GardenTeamOverlay). */
+export const TEAM_SLOT_SIDE_PADDING_PERCENT = 1.5
+export const TEAM_SLOT_INTER_SLOT_GAP_PERCENT = 3
 export const TEAM_SLOT_TOP_PADDING_PERCENT = 0
-export const TEAM_SLOT_BOTTOM_PADDING_PERCENT = 5
+export const TEAM_SLOT_BOTTOM_PADDING_PERCENT = 2
 
 /** Hard upper guard — defensive cap so absurd team counts still layout. */
 export const TEAM_SLOT_MAX_TEAMS = 12
@@ -57,7 +58,7 @@ const computeGridShape = (teamCount: number): GridShape => {
   if (teamCount === 1) return { columns: 1, rows: 1 }
   if (teamCount === 2) return { columns: 2, rows: 1 }
   if (teamCount === 3) return { columns: 3, rows: 1 }
-  if (teamCount === 4) return { columns: 2, rows: 2 }
+  if (teamCount === 4) return { columns: 4, rows: 1 }
   // 5..6 prefer 3 columns; 7..8 prefer 4 columns; 9+ stays at 4 columns.
   if (teamCount <= 6) return { columns: 3, rows: Math.ceil(teamCount / 3) }
   if (teamCount <= 8) return { columns: 4, rows: 2 }

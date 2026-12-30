@@ -94,9 +94,9 @@ describe("GardenTeamOverlay", () => {
       <GardenTeamOverlay teams={teams} viewport={{ width: 1000, height: 500 }} />,
     )
 
-    expect(readStyleValue(readSlotStyle(html, 0), "left")).toBeCloseTo(6)
+    expect(readStyleValue(readSlotStyle(html, 0), "left")).toBeCloseTo(3)
     expect(readStyleValue(readSlotStyle(html, 0), "top")).toBeCloseTo(80)
-    expect(readStyleValue(readSlotStyle(html, 1), "left")).toBeCloseTo(32)
+    expect(readStyleValue(readSlotStyle(html, 1), "left")).toBeCloseTo(29)
     expect(readStyleValue(readSlotStyle(html, 1), "top")).toBeCloseTo(80)
   })
 
@@ -117,7 +117,7 @@ describe("GardenTeamOverlay", () => {
     }
     expect(new Set(lefts()).size).toBe(4)
     positions = [0.15, 0.35, 0.65, 0.85]
-    expect(lefts()).toEqual([7, 27, 57, 77])
+    expect(lefts()).toEqual([4, 24, 54, 74])
   })
 
   it("keeps the overlay below presenter HUD chrome", () => {

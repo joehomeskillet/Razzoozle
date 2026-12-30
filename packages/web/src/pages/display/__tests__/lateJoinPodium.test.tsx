@@ -7,6 +7,7 @@ import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { act, type ComponentType } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
+vi.mock("@razzoozle/web/components/AnimatedErrorPage", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
   const { socketContextMock } = await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
   return { ...socketContextMock, useClockSync: vi.fn() }
@@ -62,7 +63,7 @@ beforeEach(() => {
     location: { search: "", pathname: "/display/play", hash: "" },
     matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
   })
-  Object.assign(document, { documentElement: {} })
+  Object.assign(document, { documentElement: document.createElement("html") })
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} })
   vi.stubGlobal("AudioContext", FakeAudioContext)
   vi.stubGlobal("fetch", async (url: string) => {

@@ -43,9 +43,10 @@ export const SCREENSHOT_TARGETS = [
   {
     name: "hero",
     filename: "hero.webp",
-    width: 1200,
-    height: 630,
-    deviceScaleFactor: 1,
+    // 1200x630 as an image. At that window size the landscape has no room below the form.
+    width: 1440,
+    height: 756,
+    deviceScaleFactor: 5 / 6,
     isMobile: false,
     route: "/",
     description: "Startseite mit PIN-Eingabe (Deutsch)",

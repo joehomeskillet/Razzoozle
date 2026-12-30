@@ -99,14 +99,14 @@ const contrastRatio = (control: Locator) =>
     return (light + 0.05) / (dark + 0.05)
   })
 
-const violet = "rgb(124, 58, 237)"
+const consolePrimary = "rgb(12, 49, 73)"
 
 async function expectOutline(control: Locator, offset = "2px") {
   await expect(control).toBeFocused()
   await expect(control).toHaveCSS("outline-style", "solid")
   await expect(control).toHaveCSS("outline-width", "2px")
   await expect(control).toHaveCSS("outline-offset", offset)
-  await expect(control).toHaveCSS("outline-color", violet)
+  await expect(control).toHaveCSS("outline-color", consolePrimary)
 }
 
 const lineBoxes = (locator: Locator) => locator.evaluate((el) => {
@@ -172,6 +172,38 @@ test("PIN entry follows keyboard focus and keeps help reachable above the keyboa
   await expect(page.getByTestId("pin-input-digit-3")).toBeFocused()
   for (const item of [first, page.getByRole("alert"), send]) {
     await expect(item).toBeInViewport({ ratio: 1 })
+  }
+})
+
+test("Pupille bleibt bei allen sechs Feldern im Auge", async ({ page }) => {
+  await open(page, phone, "/")
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  const eyes = page.locator(".brand-word .auge circle")
+  const pupils = page.locator(".brand-word .pupil")
+  const positions = [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5]
+  for (const viewport of [phone, largePhone, { width: 440, height: 956 }]) {
+    await page.setViewportSize(viewport)
+    for (const [digit, x] of positions.entries()) {
+      await page.getByTestId(`pin-input-digit-${digit}`).focus()
+      await expect(pupils.first()).toHaveCSS("--gaze", `${x}px`)
+      for (const i of [0, 1]) {
+        const pupilLocator = pupils.nth(i)
+        await pupilLocator.evaluate(pupil => Promise.all(pupil.getAnimations().map(animation => animation.finished)))
+        const ring = await eyes.nth(i).evaluate((eye: SVGCircleElement) => {
+          const bounds = eye.getBoundingClientRect()
+          const scale = bounds.width / (2 * eye.r.baseVal.value)
+          // The yellow circle extends one SVG unit under the ring.
+          const radius = (eye.r.baseVal.value - 1) * scale
+          return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2, radius, scale }
+        })
+        const pupil = await box(pupilLocator)
+        const dx = pupil.x + pupil.width / 2 - ring.x
+        const dy = pupil.y + pupil.height / 2 - ring.y
+        expect(dx).toBeCloseTo(x * ring.scale, 0)
+        expect(dy).toBeCloseTo(6 * ring.scale, 0)
+        expect(ring.radius - pupil.width / 2 - Math.hypot(dx, dy)).toBeGreaterThan(0)
+      }
+    }
   }
 })
 
@@ -285,7 +317,7 @@ for (const [viewport, lang] of [[phone, "de"], [largePhone, "de"], [tablet, "de"
     const [lower, upper] = await Promise.all([box(panel), box(warning)])
     const y = Math.max(1, Math.min(lower.y + 12, upper.y - 2))
     expect(await panel.evaluate((el, point) => {
-      const scrims = Array.from(el.parentElement!.querySelectorAll<HTMLElement>(".fixed.inset-0.bg-black\\/40"))
+      const scrims = Array.from(el.parentElement!.querySelectorAll<HTMLElement>(".fixed.inset-0.bg-overlay"))
       const elements = [el as HTMLElement, ...scrims]
       const previous = elements.map((node) => node.style.pointerEvents)
       elements.forEach((node) => { node.style.pointerEvents = "auto" })
@@ -305,9 +337,9 @@ test("shared form controls use the pinned primary and one keyboard outline", asy
   expect.soft(await contrastRatio(stage)).toBeGreaterThanOrEqual(4.5)
   expect.soft(await contrastRatio(consoleButton)).toBeGreaterThanOrEqual(4.5)
   await expect(consoleButton).toHaveCSS("color", "rgb(255, 255, 255)")
-  await expect(consoleButton).toHaveCSS("background-color", violet)
+  await expect(consoleButton).toHaveCSS("background-color", consolePrimary)
   for (const check of [page.getByRole("checkbox"), page.getByRole("radio")]) {
-    await expect.soft(check).toHaveCSS("background-color", violet, { timeout: 500 })
+    await expect.soft(check).toHaveCSS("background-color", consolePrimary, { timeout: 500 })
   }
 
   const fields = [

@@ -10,6 +10,7 @@ import {
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import AlertDialog from "./AlertDialog"
+import type { DialogSize } from "./manager/DialogPanel"
 
 const contentProps = vi.hoisted(() => ({
   onCloseAutoFocus: undefined as ((event: Event) => void) | undefined,
@@ -133,6 +134,22 @@ describe("AlertDialog", () => {
     expect(html).toContain("text-ink-muted")
     expect(html).toContain("button-secondary")
     expect(html).toContain("console-shell")
+  })
+
+  it("w0_dialog_explicit_sizes_and_pinned_actions", () => {
+    const parts = (size?: DialogSize) => {
+      const html = renderToStaticMarkup(
+        <AlertDialog size={size} title="Title" description="Body" onConfirm={() => {}} />,
+      )
+      const classes = (tag: string) => new RegExp(`<${tag} class="([^"]*)"`).exec(html)?.[1].split(" ")
+      return { content: /<div class="([^"]*dialog-center[^"]*)"/.exec(html)?.[1].split(" "), description: classes("p") }
+    }
+    for (const size of ["s", "m", "l", "xl"] as const) {
+      expect(parts(size).content).toContain(`dialog-${size}`)
+      expect(parts(size).description).toContain("overflow-y-auto")
+    }
+    expect(parts().content).toEqual(expect.arrayContaining(["max-w-lg", "max-h-dvh", "overflow-y-auto", "p-6"]))
+    expect(parts().description).not.toContain("overflow-y-auto")
   })
 
   it("uses stage text tokens in the game theme and forwards close focus", () => {

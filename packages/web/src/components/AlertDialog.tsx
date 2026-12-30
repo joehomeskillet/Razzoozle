@@ -1,5 +1,6 @@
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import Button from "@razzoozle/web/components/Button"
+import type { DialogSize } from "@razzoozle/web/components/manager/DialogPanel"
 import clsx from "clsx"
 import { useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
@@ -14,6 +15,8 @@ interface Props {
   cancelLabel?: string
   confirmVariant?: "primary" | "danger"
   onConfirm: () => void
+  /** Keeps title and actions in place while the description scrolls. */
+  size?: DialogSize
   /** Controlled open state. When provided, the dialog is driven by the caller. */
   open?: boolean
   /** Controlled open-state change handler (paired with `open`). */
@@ -37,6 +40,7 @@ const AlertDialog = ({
   cancelLabel,
   confirmVariant = "danger",
   onConfirm,
+  size,
   open: controlledOpen,
   onOpenChange,
   confirmDisabled,
@@ -64,19 +68,21 @@ const AlertDialog = ({
       )}
 
       <RadixAlertDialog.Portal>
-        <RadixAlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
+        <RadixAlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-overlay" />
 
         <RadixAlertDialog.Content
           onCloseAutoFocus={onCloseAutoFocus}
           className={clsx(
             // Portaled out of .console-shell: re-pin the console tokens here.
             !gameTheme && "console-shell",
-            "fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! z-50 console-scroll w-dialog max-h-dvh max-w-lg overflow-y-auto wrap-anywhere rounded-theme border border-hairline bg-surface p-6 shadow-flat",
+            "fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! z-50 w-dialog overflow-y-auto wrap-anywhere rounded-theme border border-hairline bg-surface shadow-flat",
+            size ? `dialog-sized dialog-${size}` : "console-scroll max-h-dvh max-w-lg p-6",
           )}
         >
           <RadixAlertDialog.Title
             className={clsx(
               "text-lg font-semibold text-balance hyphens-auto",
+              size && "shrink-0 px-6 pt-6",
               gameTheme ? "text-field-ink" : "text-ink",
             )}
           >
@@ -84,15 +90,26 @@ const AlertDialog = ({
           </RadixAlertDialog.Title>
 
           <RadixAlertDialog.Description
+            tabIndex={size && 0}
             className={clsx(
-              "mt-2 whitespace-pre-line",
+              "whitespace-pre-line",
+              size
+                ? "console-scroll min-h-0 flex-auto overflow-y-auto overscroll-contain px-6 pt-2 pb-6 focus-visible:-outline-offset-2"
+                : "mt-2",
               gameTheme ? "text-field-ink/70" : "text-ink-subtle",
             )}
           >
             {shown.current.description}
           </RadixAlertDialog.Description>
 
-          <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <div
+            className={clsx(
+              size
+                ? "shrink-0 border-t border-hairline px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:*:grow max-sm:*:basis-32"
+                : "mt-6",
+              "flex flex-wrap justify-end gap-2",
+            )}
+          >
             <RadixAlertDialog.Cancel asChild>
               <Button variant={gameTheme ? "stage" : "secondary"}>{cancelLabel ?? t("common:cancel")}</Button>
             </RadixAlertDialog.Cancel>

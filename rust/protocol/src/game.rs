@@ -104,6 +104,39 @@ pub struct SelectedModes {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub round_recap: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub leaderboard: Option<LeaderboardMode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub time_limit: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "2 | 3 | 4")]
+    pub team_count: Option<u8>,
+}
+
+impl SelectedModes {
+    pub fn leaderboard_mode(&self) -> LeaderboardMode {
+        self.leaderboard.unwrap_or_default()
+    }
+
+    pub fn time_limit_enabled(&self) -> bool {
+        self.time_limit.unwrap_or(true)
+    }
+
+    pub fn team_count(&self) -> usize {
+        usize::from(self.team_count.unwrap_or(4))
+    }
+}
+
+/// Between-question leaderboard presentation.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "lowercase")]
+pub enum LeaderboardMode {
+    #[default]
+    Top5,
+    All,
 }
 
 /// End-screen display mode (mutually exclusive)
@@ -237,6 +270,14 @@ pub struct ClockPing {
 // S2C Payloads (Server → Client)
 // ============================================================================
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum JoinBlocked {
+    Full,
+    Locked,
+}
+
 /// game:successRoom payload (S2C)
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -258,6 +299,10 @@ pub struct GameSuccessRoom {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub roster: Option<Vec<RosterEntry>>,
+    // Advisory reason for new players. Login still decides admission.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub join_blocked: Option<JoinBlocked>,
 }
 
 /// game:successJoin payload (S2C) — mirrors node's player-manager.ts join():
@@ -362,14 +407,17 @@ mod tests {
                 display_name: "Anna".to_string(),
                 already_joined: false,
             }]),
+            join_blocked: Some(JoinBlocked::Locked),
         };
         let json = serde_json::to_value(&room).unwrap();
+        assert_eq!(json["joinBlocked"], "locked");
         let re_parsed: GameSuccessRoom = serde_json::from_value(json).unwrap();
         assert_eq!(re_parsed.game_id, "room-456");
         assert_eq!(re_parsed.invite_code.as_deref(), Some("123456"));
         assert_eq!(re_parsed.require_identifier, Some(true));
         assert_eq!(re_parsed.klassen, Some(true));
         assert_eq!(re_parsed.roster.as_ref().unwrap()[0].student_id, 1);
+        assert_eq!(re_parsed.join_blocked, Some(JoinBlocked::Locked));
     }
 
     #[test]
@@ -443,6 +491,9 @@ mod tests {
                 participant_cap: None,
                 experience_mode: None,
                 team_assignment: TeamAssignment::default(),
+                leaderboard: Some(LeaderboardMode::All),
+                time_limit: Some(false),
+                team_count: Some(2),
             }),
             class_id: Some(7),
             question_order_seed: None,
@@ -451,7 +502,7 @@ mod tests {
         assert_eq!(json["classId"], 7);
         assert_eq!(json["selectedModes"]["roundRecap"], true);
         let parsed: GameCreate = serde_json::from_value(json).unwrap();
-        assert!(matches!(parsed, GameCreate::CreatePayload(_)));
+        assert_eq!(parsed, GameCreate::CreatePayload(payload));
     }
 
     #[test]
@@ -479,6 +530,9 @@ mod tests {
             participant_cap: None,
             experience_mode: None,
             team_assignment: TeamAssignment::default(),
+            leaderboard: None,
+            time_limit: None,
+            team_count: None,
         };
         let json = serde_json::to_value(&modes).unwrap();
         let parsed: SelectedModes = serde_json::from_value(json).unwrap();
@@ -499,6 +553,9 @@ mod tests {
             participant_cap: Some(50),
             experience_mode: None,
             team_assignment: TeamAssignment::default(),
+            leaderboard: None,
+            time_limit: None,
+            team_count: None,
         };
         let json = serde_json::to_value(&modes).unwrap();
         assert_eq!(json["participantCap"], 50);

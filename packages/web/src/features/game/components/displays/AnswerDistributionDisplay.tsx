@@ -1,5 +1,6 @@
 import { ShapeIcon } from "@razzoozle/web/features/game/components/AnswerButton"
 import {
+  RIGHT_MARK,
   answerColor,
   answerLabel,
 } from "@razzoozle/web/features/game/utils/answers"
@@ -36,7 +37,7 @@ export function AnswerDistributionDisplay({
   return (
     <motion.div
       // The bars shrink before an answer below them leaves the projector.
-      className="mt-8 grid h-40 w-full max-w-3xl items-end gap-4 px-2 md:mt-0 md:h-auto md:max-h-[clamp(10rem,28vh,32rem)] md:min-h-16 md:flex-1"
+      className="mt-8 grid h-40 w-full max-w-3xl items-end gap-4 px-2 md:mt-0 md:h-auto md:max-h-[clamp(10rem,28vh,32rem)] md:min-h-16 md:flex-1 [@media(height<40rem)]:md:min-h-14 lg:max-w-[max(48rem,56vw)]"
       style={{ gridTemplateColumns: `repeat(${answers.length}, 1fr)` }}
       variants={reveal.container(BAR_STAGGER)}
       initial="hidden"
@@ -52,7 +53,7 @@ export function AnswerDistributionDisplay({
           {/* Answer shape + letter make each bar identifiable without relying
               on color alone (color-blind safe). The count sits next to them,
               outside the scaled bar, so short bars never clip it. */}
-          <span className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 text-center text-xl font-bold text-game-fg lg:gap-2 lg:text-stage-value lg:leading-tight">
+          <span className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 text-center text-xl font-bold text-game-fg lg:flex-nowrap lg:gap-2 lg:text-stage-label lg:leading-tight">
             <ShapeIcon
               colorIndex={key}
               className="size-4 shrink-0 sm:size-5 lg:size-[clamp(1.125rem,2.6vh,2.25rem)]"
@@ -71,14 +72,15 @@ export function AnswerDistributionDisplay({
             </motion.span>
             {solutions?.includes(key) && (
               <span role="img" aria-label={t("game:reveal.correctAnswer")}>
-                <Check aria-hidden className="size-5 shrink-0 rounded-full bg-state-correct p-0.5 text-state-correct-text lg:size-7" />
+                <Check aria-hidden className={RIGHT_MARK} />
               </span>
             )}
           </span>
           <motion.div
             data-testid={`distribution-bar-${key}`}
+            // A border, because iOS 16.0 draws outlines without the rounded corners.
             className={clsx("origin-bottom rounded-lg", answerColor(key),
-              solutions?.length && !solutions.includes(key) && "opacity-55",
+              solutions?.length && (solutions.includes(key) ? "border-2 border-ink" : "opacity-34"),
             )}
             style={{ height: percentages[key] }}
             initial={reveal.reduced ? false : { scaleY: 0 }}

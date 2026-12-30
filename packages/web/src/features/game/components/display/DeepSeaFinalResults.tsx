@@ -48,7 +48,7 @@ export function DeepSeaFinalResults({
     <section
       data-testid="finale-container"
       aria-labelledby={headingId}
-      className={`display-stage bg-secondary text-text flex h-full w-full flex-col p-8 lg:px-3 ${className ?? ""}`}
+      className={`display-stage flex h-full w-full flex-col text-game-fg ${className ?? ""}`}
     >
       <header className="shrink-0 text-center">
         <h2
@@ -66,12 +66,12 @@ export function DeepSeaFinalResults({
             ? { gridTemplateRows: `repeat(${Math.ceil(rows.length / 3)}, auto)` }
             : undefined
         }
-        className={`mx-auto mt-8 grid min-h-0 w-full flex-1 content-start gap-3 overflow-y-auto supports-[align-content:safe_center]:content-center-safe ${rows.length < MIN_GRID_PLAYERS ? "max-w-2xl" : "max-w-384 sm:grid-cols-2 lg:mt-2 lg:grid-flow-col lg:grid-cols-3 lg:gap-x-3 lg:gap-y-1"}`}
+        className={`mx-auto mt-8 grid min-h-0 w-full flex-1 content-start gap-3 overflow-y-auto supports-[align-content:safe_center]:content-center-safe ${rows.length < MIN_GRID_PLAYERS ? "max-w-2xl" : "sm:grid-cols-2 lg:mt-2 lg:grid-flow-col lg:grid-cols-3 lg:gap-x-3 lg:gap-y-1"}`}
       >
         {rows.map((row) => (
           <li
             key={`${row.rank}:${row.username}:${row.points}`}
-            className={`flex min-w-0 items-center justify-between gap-3 rounded-theme border border-hairline bg-surface px-4 py-2 text-start text-xl font-semibold text-game-fg lg:gap-2 lg:px-2 lg:py-0 lg:text-[2rem] lg:leading-11 ${rankBorder(row.rank)}`}
+            className={`flex min-w-0 items-center justify-between gap-3 rounded-theme border border-hairline bg-surface px-4 py-2 text-start text-xl font-semibold text-field-ink lg:gap-2 lg:px-2 lg:py-0 lg:text-[min(3.8vh,2.15vw)] ${rows.length > 24 ? "lg:leading-[1.15]" : "lg:leading-snug"} ${rankBorder(row.rank)}`}
           >
             <span className="flex min-w-0 items-center gap-3 lg:gap-2">
               <span className="min-w-[2.2ch] shrink-0 text-end font-extrabold tabular-nums slashed-zero">

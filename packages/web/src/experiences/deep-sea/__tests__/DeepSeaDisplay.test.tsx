@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
+import { GameAudienceContext } from "@razzoozle/web/features/game/audience"
 import { socketClient } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import {
@@ -293,8 +294,18 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
       },
     }
 
+    // Only the paired screen counts the questions: the host has them in its toolbar.
+    const shown = (next: ExperienceTransition, audience: "display" | "presenter" = "display") => (
+      <GameAudienceContext.Provider value={audience}>
+        <DeepSeaDisplay quality="static" data={next} />
+      </GameAudienceContext.Provider>
+    )
+
     try {
-      await flushAct(() => root.render(<DeepSeaDisplay quality="static" data={data} />))
+      await flushAct(() => root.render(shown(data, "presenter")))
+      expect(findByTestId(container, "hud-phase-indicator")).toBeUndefined()
+      expect(findByTestId(container, "hud-answer-counter")).toBeDefined()
+      await flushAct(() => root.render(shown(data)))
       const phase = findByTestId(container, "hud-phase-indicator")
       const counter = findByTestId(container, "hud-answer-counter")
       expect(phase?.children[1]).toHaveProperty("textContent", "1 phaseIndicator.of 6")
@@ -307,14 +318,10 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
       })
       expect(counter?.children[1]).toHaveProperty("textContent", "2/2")
 
-      await flushAct(() => root.render(
-        <DeepSeaDisplay quality="static" data={{ ...data, phaseDurationMs: 30_000 }} />,
-      ))
+      await flushAct(() => root.render(shown({ ...data, phaseDurationMs: 30_000 })))
       expect(findByTestId(container, "hud-answer-counter")?.children[1]).toHaveProperty("textContent", "2/2")
 
-      await flushAct(() => root.render(
-        <DeepSeaDisplay quality="static" data={{ ...data, answered: 1, phaseStartedAtServerMs: 2000 }} />,
-      ))
+      await flushAct(() => root.render(shown({ ...data, answered: 1, phaseStartedAtServerMs: 2000 })))
       expect(phase?.children[1]).toHaveProperty("textContent", "2 phaseIndicator.of 6")
       expect(counter?.children[1]).toHaveProperty("textContent", "1/2")
     } finally {

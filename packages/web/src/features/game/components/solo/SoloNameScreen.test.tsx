@@ -10,9 +10,10 @@ import { socketClient } from "@razzoozle/web/features/game/contexts/socket-conte
 import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import errorsDe from "../../../../locales/de/errors.json"
 import gameDe from "../../../../locales/de/game.json"
+import joinDe from "../../../../locales/de/join.json"
 
-const REQUIRED = gameDe.usernameRequired
-const TOO_SHORT = errorsDe.auth.usernameTooShort
+const REQUIRED = joinDe.usernameRequired
+const TOO_SHORT = joinDe.auth.usernameTooShort
 
 import NameScreen from "./SoloNameScreen"
 
@@ -289,7 +290,8 @@ beforeAll(async () => {
     fallbackLng: false,
     ns: ["game", "errors"],
     defaultNS: "game",
-    resources: { de: { game: gameDe, errors: errorsDe } },
+    fallbackNS: "join",
+    resources: { de: { game: gameDe, errors: errorsDe, join: joinDe } },
   })
 })
 

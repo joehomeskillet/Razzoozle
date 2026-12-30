@@ -66,7 +66,7 @@ test.describe("PlayerFinalResults — Finale-Ansicht (Integration gegen Live-Twi
       await expect(playerFinale.getByText("Deine Platzierung", { exact: true })).toBeVisible()
       await expect(beamer.getByTestId("finale-container")).toBeVisible()
 
-      await page.getByRole("button", { name: "Gesamtrangliste", exact: true }).click()
+      await page.getByRole("button", { name: "Rangliste", exact: true }).click()
       const standings = beamer.getByTestId("final-standings")
       await expect(standings.getByText("Finale-1", { exact: true })).toBeVisible()
       await expect(standings.getByText("Finale-2", { exact: true })).toBeVisible()

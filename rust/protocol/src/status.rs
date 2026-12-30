@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use ts_rs::TS;
 
 // Import Player from sibling module
-use crate::game::TeamAssignment;
+use crate::game::{LeaderboardMode, TeamAssignment};
 use crate::player::Player;
 use crate::quizz::{Hotspot, QuestionMedia, SequencingItem};
 
@@ -93,12 +93,18 @@ pub struct ShowRoomData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub team_mode: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "2 | 3 | 4")]
+    pub team_count: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ShowStartData {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub question_count: Option<u32>,
     pub time: i32,
     pub subject: String,
 }
@@ -119,6 +125,12 @@ pub struct ShowPreparedData {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ShowQuestionData {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub bonus: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub practice: Option<bool>,
     pub question: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -223,6 +235,10 @@ pub struct SelectAnswerData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub practice: Option<bool>,
+    // Present as false when the host controls when to reveal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "false")]
+    pub time_limit: Option<bool>,
 }
 
 /// Matching play-time row (no correctIndex — anti-cheat).
@@ -278,6 +294,12 @@ pub struct ShowResultData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub player_count: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub correct_indices: Option<Vec<u32>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub responses: Option<Vec<u32>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub correct_answer: Option<String>,
@@ -466,6 +488,9 @@ pub struct ShowLeaderboardData {
     pub leaderboard: Vec<Player>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    pub view: Option<LeaderboardMode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub team_standings: Option<Vec<TeamStanding>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -494,6 +519,15 @@ pub struct TeamStanding {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct FinishedData {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub player_count: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub quiz_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub study_allowed: Option<bool>,
     pub subject: String,
     pub top: Vec<Player>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -522,6 +556,17 @@ pub struct FinishedData {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
+pub struct PlayerTeamStanding {
+    pub rank: i32,
+    pub points: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub team_ahead: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub struct WaitData {
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -532,6 +577,14 @@ pub struct WaitData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub team_assignment: Option<TeamAssignment>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "2 | 3 | 4")]
+    pub team_count: Option<u8>,
+    /// This player's team while the server assigns it. Omitted for self-select
+    /// and for phones that joined before the field existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub team_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -585,6 +638,8 @@ mod tests {
         correct_hotspot_index: Option<i32>,
     ) -> ShowResultData {
         ShowResultData {
+            correct_indices: None,
+            responses: None,
             correct: true,
             message: "Correct".to_string(),
             points: 100,
@@ -617,6 +672,17 @@ mod tests {
             scoring_mode: None,
             text_responses: None,
         }
+    }
+
+    #[test]
+    fn show_leaderboard_view_is_optional() {
+        let mut wire = json!({"oldLeaderboard": [], "leaderboard": []});
+        let legacy: ShowLeaderboardData = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(serde_json::to_value(legacy).unwrap(), wire);
+
+        wire["view"] = json!("top5");
+        let top5: ShowLeaderboardData = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(serde_json::to_value(top5).unwrap(), wire);
     }
 
     #[test]

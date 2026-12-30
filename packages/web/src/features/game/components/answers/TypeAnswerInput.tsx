@@ -1,4 +1,3 @@
-import clsx from "clsx"
 import { TYPE_ANSWER_MAX_CHARS } from "@razzoozle/common/constants"
 import { AlertTriangle } from "lucide-react"
 import { type ComponentPropsWithRef, type ReactNode, useId } from "react"
@@ -8,6 +7,7 @@ import type { AnswerViewProps } from "./types"
 import SubmitButton from "./SubmitButton"
 import { ANSWER_TILE_SURFACE, FIELD_ERROR } from "@razzoozle/web/features/game/utils/answers"
 import { isComposingKey } from "@razzoozle/web/features/game/utils/isComposingKey"
+import { twMerge } from "@razzoozle/web/utils/twMerge"
 
 /**
  * TypeAnswerInput — Pure props component for free-text answer input.
@@ -21,7 +21,12 @@ export interface TextAnswerFieldProps extends Pick<AnswerViewProps<string>, "val
   error?: ReactNode
 }
 
-interface TypeAnswerInputProps extends AnswerViewProps<string>, TextAnswerFieldProps {
+export interface SubmitLockProps {
+  /** Blocks only the submission, as without a connection: the field keeps its focus and the draft. */
+  submitLocked?: boolean
+}
+
+interface TypeAnswerInputProps extends AnswerViewProps<string>, TextAnswerFieldProps, SubmitLockProps {
   /** Solo-specific feedback (correct/wrong indicator). MP ignores this. */
   feedback?: { correct: boolean }
   /** Test ID prefix ('' for MP, 'solo-' for Solo). Defaults to ''. */
@@ -33,6 +38,7 @@ export default function TypeAnswerInput({
   onChange,
   onSubmit,
   disabled,
+  submitLocked,
   feedback,
   inputProps,
   error,
@@ -42,7 +48,7 @@ export default function TypeAnswerInput({
   const errorId = useId()
   const trimmed = value.trim()
   const tooLong = Array.from(trimmed).length > TYPE_ANSWER_MAX_CHARS
-  const cannotSubmit = disabled || !trimmed || tooLong
+  const cannotSubmit = disabled || submitLocked || !trimmed || tooLong
 
   // Determine if feedback styling should apply (Solo mode only, when result is ready).
   const hasFeedback = feedback !== undefined
@@ -70,13 +76,14 @@ export default function TypeAnswerInput({
         {...inputProps}
         aria-invalid={tooLong || inputProps?.["aria-invalid"]}
         aria-describedby={tooLong ? errorId : inputProps?.["aria-describedby"]}
-        className={clsx(
+        className={twMerge(
           ANSWER_TILE_SURFACE,
-          "h-14 w-full px-5 py-4 text-center text-lg text-game-fg placeholder:text-ink-subtle focus:ring-0 disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100 disabled:placeholder:text-ink-muted md:text-xl",
-          showFeedback &&
-            (feedback.correct
-              ? "ring-2 ring-state-correct"
-              : "ring-2 ring-state-wrong"),
+          "h-14 w-full px-5 py-4 text-center text-lg text-game-fg placeholder:text-ink-subtle disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100 disabled:placeholder:text-ink-muted md:text-xl",
+          showFeedback
+            ? (feedback.correct
+              ? "shadow-none ring-2 ring-state-correct"
+              : "shadow-none ring-2 ring-state-wrong")
+            : "focus:ring-0",
         )}
       />
       {tooLong && (

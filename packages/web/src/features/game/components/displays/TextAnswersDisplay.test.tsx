@@ -52,8 +52,9 @@ describe("TextAnswersDisplay SSR Parity", () => {
 
   it("renders accepted answers legend when isTypeAnswer is true", () => {
     const html = renderToStaticMarkup(<TextAnswersDisplay {...defaultProps} />)
-    // Legend has mb-4 class marker in the wrapper
-    expect(html).toContain("mb-4")
+    expect(html).toContain('aria-label="game:reveal.correctAnswer"')
+    // Opaque in the colours of the board, so nothing shines through.
+    expect(html).toMatch(/class="[^"]*\bbg-board-right text-board-right-fg\b[^"]*"><span[^>]*>Hello World</)
   })
 
   it("does NOT render legend container when isSentenceBuilder even with acceptedAnswers", () => {
@@ -64,9 +65,7 @@ describe("TextAnswersDisplay SSR Parity", () => {
       acceptedAnswers: ["Hello World"],
     }
     const html = renderToStaticMarkup(<TextAnswersDisplay {...props} />)
-    // The legend is wrapped in <div className="mb-4 flex ...">
-    // This container should not exist in sentence-builder mode
-    expect(html).not.toContain("mb-4 flex flex-wrap gap-2")
+    expect(html).not.toContain('aria-label="game:reveal.correctAnswer"')
   })
 
   it("renders scroll container", () => {

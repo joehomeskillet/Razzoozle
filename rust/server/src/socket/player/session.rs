@@ -7,11 +7,12 @@ use crate::socket::lifecycle::flower_battle_emit::{
 use crate::socket::lifecycle::flower_battle_votes_tick::open_target_vote_for_reconnect;
 use crate::socket::manager::game_flow::deep_sea_display::player_status_for_reconnect as deep_sea_status_for_reconnect;
 use crate::socket::manager::game_flow::pyramid_display::player_status_for_reconnect as pyramid_status_for_reconnect;
-use crate::socket::status_emit::build_player_finale_replay;
+use crate::socket::status_emit::{build_player_finale_replay, emit_player_team_standing};
 use crate::socket::SocketOps;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::player::{GameUpdateQuestion, PlayerReconnectInfo, PlayerSuccessReconnect};
+use razzoozle_protocol::status::Status;
 use serde_json;
 use socketioxide::extract::{Data, SocketRef};
 use std::sync::{Arc, Mutex};
@@ -373,6 +374,18 @@ pub(crate) fn send_player_state(
         .players
         .iter()
         .find(|player| player.client_id == client_id);
+    // Recovery also uses this phase for interrupted questions. Check the recorded status.
+    if let (Some(player), Some((Status::ShowLeaderboard, data))) =
+        (player, &game.last_manager_status)
+    {
+        let standings = data
+            .get("teamStandings")
+            .and_then(|rows| serde_json::from_value(rows.clone()).ok())
+            .or_else(|| crate::socket::lifecycle::payloads::team_standings(&game));
+        if let Some(standings) = standings {
+            emit_player_team_standing(socket, &game, player, &standings);
+        }
+    }
     if let Some(offer) = player.and_then(|player| open_offer_for_reconnect(game_id, &game, player))
     {
         socket
@@ -425,6 +438,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
 
                     if let Some(game_ref) = registry.get_game_by_id(&game_id) {
                         // send_player_state below takes the game lock again.
+                        let mut new_team = false;
                         let update_result = {
                             let mut game = game_ref.lock().unwrap();
 
@@ -503,11 +517,12 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                     game.engine.players[engine_pos].id = socket_id.clone();
                                     game.engine.players[engine_pos].connected = true;
                                 }
-                                if !matches!(
-                                    game.engine.phase,
-                                    GamePhase::ShowRoom | GamePhase::Finished
-                                ) {
-                                    super::login::assign_team_if_needed(&mut game, &socket_id);
+                                // Also in the lobby: an older snapshot holds
+                                // children who joined before teams were named.
+                                if game.engine.phase != GamePhase::Finished {
+                                    new_team =
+                                        super::login::assign_team_if_needed(&mut game, &socket_id)
+                                            .is_some();
                                 }
 
                                 // Game-scoped: re-key cached SHOW_RESULT so setAuto
@@ -580,6 +595,27 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                         }),
                                     )
                                     .ok();
+                                }
+                            }
+
+                            // After PLAYER_RECONNECTED: the host knows the new
+                            // socket id by then and fills that card.
+                            if new_team {
+                                let player = game_ref
+                                    .lock()
+                                    .unwrap()
+                                    .players
+                                    .iter()
+                                    .find(|p| p.id == socket_id)
+                                    .cloned();
+                                if let Some(player) = player {
+                                    super::broadcast_player_update(
+                                        &registry,
+                                        &io_handle,
+                                        &game_id,
+                                        &manager_socket_id,
+                                        player,
+                                    );
                                 }
                             }
 
@@ -1432,6 +1468,101 @@ mod tests {
         );
     }
 
+    /// A lobby snapshot from before teams were named on join holds children
+    /// without one. Their phone reconnects and never logs in again.
+    #[tokio::test]
+    async fn teamless_child_of_an_older_lobby_snapshot_gets_a_team_on_reconnect() {
+        use crate::socket::test_support::{empty_registry, AbortOnDrop};
+        use crate::state::snapshot::save_snapshot;
+        let _config = crate::state::tests::ConfigPathGuard::acquire().unwrap();
+        use serde_json::json;
+
+        for mode in [ExperienceMode::FlowerBattle, ExperienceMode::PyramidClimb] {
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+            let _server = AbortOnDrop(server);
+            let registry = empty_registry().await;
+            let (game_id, game_ref) = {
+                let mut reg = registry.write().await;
+                reg.reload_quizzes(std::collections::HashMap::from([(
+                    "q".into(),
+                    QuizFixture::load().unwrap(),
+                )]));
+                let (id, _, _) = reg
+                    .create_game(
+                        "host".into(),
+                        Some("q".into()),
+                        "host".into(),
+                        None,
+                        false,
+                        json!(null),
+                        None,
+                    )
+                    .unwrap();
+                let game_ref = reg.get_game_by_id(&id).unwrap();
+                (id, game_ref)
+            };
+            let token = {
+                let mut game = game_ref.lock().unwrap();
+                game.selected_modes.experience_mode = Some(mode);
+                game.add_player("old".into(), "Ada".into(), "Ada".into(), None)
+                    .unwrap();
+                game.players[0].connected = false;
+                game.players[0].player_token.clone().unwrap()
+            };
+            // Boot from the file, as `main` does.
+            save_snapshot(&registry).await.unwrap();
+            let registry = empty_registry().await;
+            let game_ref = {
+                let mut reg = registry.write().await;
+                reg.load_snapshot().await;
+                reg.get_game_by_id(&game_id).expect("restored lobby")
+            };
+            game_ref.lock().unwrap().manager_socket_id = sockets[1].id.to_string();
+            register_reconnect(
+                &sockets[0],
+                crate::socket::HandlerCtx {
+                    registry,
+                    io,
+                    client_id: "Ada".into(),
+                    db_pool: None,
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+            clients[0]
+                .emit(
+                    constants::player::RECONNECT,
+                    json!({ "gameId": game_id, "playerToken": token }),
+                )
+                .await;
+            let (_, payload) = clients[0]
+                .poll_events()
+                .await
+                .into_iter()
+                .find(|(event, _)| event == constants::player::SUCCESS_RECONNECT)
+                .expect("reconnected child");
+            assert_eq!(payload["player"]["teamId"], "red", "{mode:?}");
+            assert_eq!(payload["status"]["data"]["teamId"], "red", "{mode:?}");
+            // The host moves the card to the new socket first, then fills it.
+            let mut host = Vec::new();
+            while !host
+                .iter()
+                .any(|(event, _)| event == constants::manager::NEW_PLAYER)
+            {
+                host.extend(clients[1].poll_events().await);
+            }
+            let at = |name| host.iter().position(|(event, _)| event == name);
+            let back = at(constants::manager::PLAYER_RECONNECTED).expect("reconnect notice");
+            let update = at(constants::manager::NEW_PLAYER).unwrap();
+            assert!(back < update, "{host:?}");
+            assert_eq!(host[update].1["id"], sockets[0].id.to_string());
+            assert_eq!(host[update].1["teamId"], "red");
+            let game = game_ref.lock().unwrap();
+            assert_eq!(game.engine.players[0].team_id.as_deref(), Some("red"));
+        }
+    }
+
     #[test]
     fn restart_keeps_each_flower_vote_once_and_replays_only_the_players_choice() {
         use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
@@ -1808,6 +1939,89 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn w0_private_finale_live_and_reconnect() {
+        use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
+        use razzoozle_protocol::game::EndScreen;
+        let (_, io) = socketioxide::SocketIo::builder().build_layer();
+        io.ns("/", |_socket: SocketRef| {});
+        for (screen, size) in [
+            (EndScreen::Full, 6),
+            (EndScreen::Top3, 3),
+            (EndScreen::Private, 1),
+        ] {
+            let mut game = crate::state::Game::new(
+                "g".into(),
+                "123456".into(),
+                "host".into(),
+                "wintertiere".into(),
+                QuizFixture::load().unwrap(),
+            );
+            game.selected_modes.end_screen = Some(screen);
+            for i in 0..7 {
+                let id = format!("p{i}");
+                game.add_player(id.clone(), id.clone(), id, None).unwrap();
+                game.players[i].points = 100 - i as i32;
+                game.players[i].is_bot = Some(i == 6);
+                game.engine.players[i] = game.players[i].clone();
+            }
+            game.engine.recap_stats.insert(
+                "p4".into(),
+                RecapStat {
+                    username: "p4".into(),
+                    answered: 1,
+                    correct: 1,
+                    ..Default::default()
+                },
+            );
+            let game = Arc::new(Mutex::new(game));
+            crate::socket::lifecycle::finish_and_broadcast(&io, &game, "g", None).await;
+            let mut snap = game_to_snapshot(&game.lock().unwrap());
+            snap["lastManagerStatus"]["data"]
+                .as_object_mut()
+                .unwrap()
+                .remove("quizId");
+            for (visible, allowed) in [(true, true), (true, false), (false, false)] {
+                snap["studyQuizVisible"] = visible.into();
+                snap["studyAllowed"] = allowed.into();
+                let mut restored = game_from_snapshot(&snap).unwrap();
+                restored.players[4].connected = true;
+                assert_eq!(
+                    restored.manager_reconnect_status().1["quizId"],
+                    "wintertiere"
+                );
+                assert!(restored.display_join_status().1.get("quizId").is_none());
+                let (payload, transition) =
+                    build_reconnect_payload(&mut restored, "g", "p4", "p4").unwrap();
+                let data = &payload.status["data"];
+                assert_eq!(data["playerCount"], 6);
+                assert_eq!(data["rank"], 5);
+                assert_eq!(data["recap"]["myRecap"]["rank"], 5);
+                assert_eq!(data["top"].as_array().unwrap().len(), size);
+                if screen == EndScreen::Private {
+                    assert_eq!(data["top"][0]["username"], "p4");
+                    let projection = transition.unwrap().results_projection.unwrap();
+                    assert_eq!(projection.player_rank, Some(5));
+                    assert!(projection.display_results.is_empty());
+                }
+                assert_eq!(
+                    data.get("quizId").and_then(|v| v.as_str()),
+                    allowed.then_some("wintertiere")
+                );
+                assert_eq!(data["studyAllowed"], allowed);
+                let mut again = game_from_snapshot(&game_to_snapshot(&restored)).unwrap();
+                again.players[4].connected = true;
+                assert_eq!(
+                    build_reconnect_payload(&mut again, "g", "p4", "p4")
+                        .unwrap()
+                        .0
+                        .status,
+                    payload.status
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn finished_player_reconnect_wire_is_personalized_and_replays_safe_terminal() {
         for mode in [
             ExperienceMode::Classic,
@@ -1900,6 +2114,9 @@ mod tests {
                 );
                 (
                     FinishedData {
+                        player_count: None,
+                        quiz_id: None,
+                        study_allowed: None,
                         subject: "Manager-only subject".into(),
                         top: game.engine.players.clone(),
                         rank: None,

@@ -146,11 +146,22 @@ async fn save_theme(
     Ok(theme)
 }
 
+/// Clients from before 10.0 drop `designVersion` when they read a design. What
+/// they save is based on the stored one, so it keeps that version: without it the
+/// next load would replace an old colour somebody has chosen since. Restoring a
+/// revision does not pass here, an old revision stays an old design.
+fn keep_design_version(theme: &mut serde_json::Value, stored: Option<serde_json::Value>) {
+    let version = stored.and_then(|stored| stored.get("designVersion").cloned());
+    if let (Some(theme), Some(version)) = (theme.as_object_mut(), version) {
+        theme.entry("designVersion").or_insert(version);
+    }
+}
+
 pub(super) fn register_set_theme(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::SET_THEME, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, Data::<serde_json::Value>(mut payload)| {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
@@ -163,6 +174,7 @@ pub(super) fn register_set_theme(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
+                keep_design_version(&mut payload, load_current_theme());
                 let result = save_theme(&payload, &ctx, &drafts).await;
                 drop(drafts);
                 match result {
@@ -190,6 +202,9 @@ pub(super) fn register_set_theme(socket: &SocketRef, ctx: HandlerCtx) {
 #[cfg(test)]
 mod tests {
     use super::clamp_skeleton_flags;
+    use crate::socket::manager::public::get_default_theme;
+    use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+    use razzoozle_protocol::constants::manager as events;
     use serde_json::json;
     use std::fs;
     use std::path::PathBuf;
@@ -212,6 +227,83 @@ mod tests {
 
     fn flag(v: &serde_json::Value, key: &str) -> Option<bool> {
         v.get(key).and_then(|f| f.as_bool())
+    }
+
+    /// The handlers read and write config/ below the working directory.
+    struct WorkingDir(PathBuf, PathBuf);
+
+    impl WorkingDir {
+        fn scratch(tag: &str) -> Self {
+            let dirs = Self(std::env::current_dir().unwrap(), scratch(tag));
+            fs::create_dir_all(dirs.1.join("config/theme")).unwrap();
+            std::env::set_current_dir(&dirs.1).unwrap();
+            dirs
+        }
+    }
+
+    impl Drop for WorkingDir {
+        fn drop(&mut self) {
+            std::env::set_current_dir(&self.0).ok();
+            fs::remove_dir_all(&self.1).ok();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_save_by_an_old_client_keeps_the_version_of_the_stored_design() {
+        let _dir = WorkingDir::scratch("version");
+        let (client, socket, ctx, server) =
+            connect_with_role(1, "admin", "old-client", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        super::super::register(&socket, ctx.clone());
+        super::super::public::register(&socket, ctx.clone());
+        let store = |theme: &serde_json::Value| {
+            fs::write("config/theme/theme.json", theme.to_string()).unwrap();
+        };
+        let save_and_reload = |theme: serde_json::Value| {
+            let client = &client;
+            async move {
+                client.emit(events::SET_THEME, theme).await;
+                let reply = client.poll_events().await;
+                assert!(
+                    reply
+                        .iter()
+                        .any(|(name, _)| name == events::SET_THEME_SUCCESS),
+                    "{reply:?}"
+                );
+                client.emit(events::GET_THEME, json!(null)).await;
+                let reply = client.poll_events().await;
+                let (_, theme) = reply
+                    .into_iter()
+                    .find(|(name, _)| name == events::THEME)
+                    .unwrap();
+                theme
+            }
+        };
+
+        // The old colour was chosen after the redesign; the old client drops the version.
+        let mut chosen = get_default_theme();
+        chosen["colorPrimary"] = json!("#7c3aed");
+        store(&chosen);
+        let mut from_old_client = chosen.clone();
+        from_old_client["appTitle"] = json!("Neu");
+        from_old_client
+            .as_object_mut()
+            .unwrap()
+            .remove("designVersion");
+        let reloaded = save_and_reload(from_old_client.clone()).await;
+        assert_eq!(reloaded["appTitle"], "Neu");
+        assert_eq!(reloaded["colorPrimary"], "#7c3aed");
+        assert_eq!(reloaded["designVersion"], 2);
+
+        // A revision of the old design stays one, whatever it replaces.
+        let restored = super::apply_theme(&from_old_client, &ctx).await.unwrap();
+        assert_eq!(restored.get("designVersion"), None);
+
+        // Nothing to keep: the stored design is an old one, too.
+        let reloaded = save_and_reload(from_old_client).await;
+        assert_eq!(reloaded.get("designVersion"), None);
+        // A current client brings its own version.
+        assert_eq!(save_and_reload(chosen).await["designVersion"], 2);
     }
 
     #[test]

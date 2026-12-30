@@ -6,7 +6,6 @@ import {
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
 } from "@razzoozle/common/validators/storedName"
-import type { RosterEntry } from "@razzoozle/common/types/game/socket"
 import Button from "@razzoozle/web/components/Button"
 import Card from "@razzoozle/web/components/Card"
 import Input from "@razzoozle/web/components/Input"
@@ -16,7 +15,7 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { FIELD_ERROR } from "@razzoozle/web/features/game/utils/answers"
-import { AVATAR_STYLES } from "@razzoozle/web/features/game/utils/dicebear"
+import { AVATAR_STYLES } from "@razzoozle/web/features/game/utils/avatarStyles"
 import EmojiPinInput from "./EmojiPinInput"
 import PlayerNameSelect from "./PlayerNameSelect"
 
@@ -32,14 +31,14 @@ const CLASS_PIN_LOCKED = "errors:game.classPinLocked"
 const MINUTE_MS = 60_000
 // Only these say something is wrong with the name itself.
 const NAME_ERROR_KEYS = new Set([
-  "game:usernameRequired",
+  "join:usernameRequired",
   "errors:auth.usernameTooShort",
   "errors:auth.usernameTooLong",
   "errors:game.duplicateName",
 ])
-// Non-key server payloads. Not game:usernameRequired — that copy means the field was empty.
-const GENERAL_JOIN_ERROR_KEY = "game:joinTimeout"
-const CLASS_JOIN_ERROR_KEY = "game:classJoin.error"
+// Non-key server payloads. Not join:usernameRequired — that copy means the field was empty.
+const GENERAL_JOIN_ERROR_KEY = "join:joinTimeout"
+const CLASS_JOIN_ERROR_KEY = "join:classJoin.error"
 const ERRORS_KEY = /^errors:[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*$/
 // Keep credential failures generic in class mode.
 const CLASS_CREDENTIAL_KEYS = new Set([
@@ -64,7 +63,7 @@ const CLASS_JOIN_REASON_KEYS = new Set([
 
 function fieldErrorKey(value: string): string | null {
   const length = playerNameScalarLength(trimWhiteSpace(value))
-  if (length === 0) return "game:usernameRequired"
+  if (length === 0) return "join:usernameRequired"
   if (length < USERNAME_MIN_LENGTH) return "errors:auth.usernameTooShort"
   if (length > USERNAME_MAX_LENGTH) return "errors:auth.usernameTooLong"
   return null
@@ -82,22 +81,21 @@ function classServerErrorKey(message: string): string {
 
 const Username = () => {
   const { socket, isConnected } = useSocket()
-  const { gameId, login, setAvatar, pendingRoom, clearPendingRoom } =
+  const { gameId, login, setAvatar, pendingRoom, setPendingRoom } =
     usePlayerStore()
   const navigate = useNavigate()
+  const room = pendingRoom?.gameId === gameId ? pendingRoom : null
+  const { klassen = false, roster = [], requireIdentifier = false } = room ?? {}
 
   // Free-text flow state
   const [username, setUsername] = useState("")
   const [errorKey, setErrorKey] = useState<string | null>(null)
   const [identifier, setIdentifier] = useState("")
-  const [requireIdentifier, setRequireIdentifier] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const submitTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   // Class-mode flow state
-  const [klassen, setKlassen] = useState(false)
-  const [roster, setRoster] = useState<RosterEntry[]>([])
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null)
   const [emojiPin, setEmojiPin] = useState<string[]>(["", "", "", ""])
   const [pinFocusRequest, setPinFocusRequest] = useState(0)
@@ -109,7 +107,7 @@ const Username = () => {
 
   const { t } = useTranslation()
   // Translate on render so a language change updates an alert that is already open.
-  const klassError = typeof classError === "string" ? t(classError) : ""
+  const klassError = typeof classError === "string" ? t([classError, GENERAL_JOIN_ERROR_KEY]) : ""
   const pinLock = typeof classError === "string" ? null : classError
 
   useEffect(() => {
@@ -121,21 +119,6 @@ const Username = () => {
     }, Math.max(1, nextChange - Date.now()))
     return () => clearTimeout(id)
   }, [pinLock])
-
-  // Apply SUCCESS_ROOM stash from Room → Username swap (event is not replayed).
-  useEffect(() => {
-    if (!pendingRoom) {
-      return
-    }
-    setKlassen(pendingRoom.klassen)
-    if (pendingRoom.klassen) {
-      setRoster(pendingRoom.roster)
-      setClassError(null)
-    } else {
-      setRequireIdentifier(pendingRoom.requireIdentifier)
-    }
-    clearPendingRoom()
-  }, [pendingRoom, clearPendingRoom])
 
   useEffect(() => () => clearTimeout(submitTimeout.current), [])
 
@@ -256,41 +239,10 @@ const Username = () => {
 
   useEvent(EVENTS.GAME.SUCCESS_ROOM, (roomPayload) => {
     // A late answer to a PIN that was discarded in the step before.
-    if (roomPayload?.gameId !== gameId) return
+    if (!gameId || roomPayload?.gameId !== gameId) return
     finishSubmit()
-    // Extract klassen and roster
-    const isKlassen =
-      typeof roomPayload === "object" &&
-      roomPayload !== null &&
-      "klassen" in roomPayload
-        ? roomPayload.klassen ?? false
-        : false
-
-    const rosterData =
-      typeof roomPayload === "object" &&
-      roomPayload !== null &&
-      "roster" in roomPayload &&
-      Array.isArray(roomPayload.roster)
-        ? roomPayload.roster
-        : []
-
-    setKlassen(isKlassen)
-    if (isKlassen) {
-      setRoster(rosterData)
-      // Clear any previous errors when reconnecting
-      setClassError(null)
-    }
-
-    // For free-text flow, extract requireIdentifier (backward compat)
-    if (!isKlassen) {
-      const require =
-        typeof roomPayload === "object" &&
-        roomPayload !== null &&
-        "requireIdentifier" in roomPayload
-          ? roomPayload.requireIdentifier ?? false
-          : false
-      setRequireIdentifier(require)
-    }
+    setPendingRoom(gameId, roomPayload)
+    if (roomPayload.klassen) setClassError(null)
   })
 
   useEvent(EVENTS.GAME.ERROR_MESSAGE, handleLoginError)
@@ -316,12 +268,12 @@ const Username = () => {
           {hasNames && (
             <div>
               <h2 className="text-lg font-bold text-field-ink">
-                {t("game:classJoin.heading", {
+                {t("join:classJoin.heading", {
                   defaultValue: "Select your name to join",
                 })}
               </h2>
               <p className="mt-1 text-sm text-field-ink/70">
-                {t("game:classJoin.subheading", {
+                {t("join:classJoin.subheading", {
                   defaultValue: "Find yourself in the class list",
                 })}
               </p>
@@ -332,7 +284,7 @@ const Username = () => {
           <div>
             {hasNames && (
               <label htmlFor="student-search" className="sr-only">
-                {t("game:classJoin.selectName")}
+                {t("join:classJoin.selectName")}
               </label>
             )}
             <PlayerNameSelect
@@ -402,7 +354,7 @@ const Username = () => {
               aria-describedby={selectedStudentId !== null ? CLASS_SELECTED_NAME_ID : undefined}
               variant="primary"
             >
-              {t(isConnected ? "game:classJoin.submit" : "common:reconnecting")}
+              {t(isConnected ? "join:classJoin.submit" : "common:reconnecting")}
             </Button>
           )}
         </div>
@@ -420,7 +372,7 @@ const Username = () => {
       className={FIELD_ERROR}
     >
       <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
-      {t(errorKey)}
+      {t([errorKey, GENERAL_JOIN_ERROR_KEY])}
     </p>
   )
 
@@ -431,7 +383,7 @@ const Username = () => {
         htmlFor="username"
         className={requireIdentifier ? "mb-1 text-sm font-semibold text-field-ink" : "sr-only"}
       >
-        {t("game:usernameLabel")}
+        {t("join:usernameLabel")}
       </label>
       <Input
         data-testid="username-input"
@@ -448,7 +400,7 @@ const Username = () => {
           }
         }}
         onKeyDown={handleKeyDown}
-        placeholder={t("game:usernamePlaceholder")}
+        placeholder={t("join:usernamePlaceholder")}
         minLength={USERNAME_MIN_LENGTH}
         autoComplete="nickname"
         autoCapitalize="words"
@@ -459,7 +411,7 @@ const Username = () => {
       {requireIdentifier && (
         <>
           <label htmlFor="identifier" className="mt-4 mb-1 text-sm font-semibold text-field-ink">
-            {t("game:join.identifier")}
+            {t("join:join.identifier")}
           </label>
           <Input
             id="identifier"
@@ -467,12 +419,12 @@ const Username = () => {
             value={identifier}
             readOnly={isSubmitting}
             onChange={(e) => setIdentifier(e.target.value)}
-            placeholder={t("game:join.identifier")}
+            placeholder={t("join:join.identifier")}
             autoComplete="off"
             aria-describedby="identifier-hint"
           />
           <p id="identifier-hint" className="mt-1 text-sm text-field-ink/70">
-            {t("game:join.identifierHint")}
+            {t("join:join.identifierHint")}
           </p>
         </>
       )}
@@ -484,7 +436,7 @@ const Username = () => {
         disabled={isSubmitting || !isConnected}
         aria-busy={isSubmitting}
       >
-        {t(isConnected ? "game:classJoin.submit" : "common:reconnecting")}
+        {t(isConnected ? "join:classJoin.submit" : "common:reconnecting")}
       </Button>
     </Card>
   )

@@ -51,6 +51,12 @@ export const ANSWER_CHIP =
 export const STAGE_TITLE =
   "max-w-full text-center text-3xl font-bold wrap-anywhere hyphens-auto text-balance text-game-fg max-lg:leading-tight md:text-5xl lg:text-stage-title"
 
+/**
+ * The check at a right answer. Ink on every ground, so it does not depend on
+ * green, and as large as the text beside it.
+ */
+export const RIGHT_MARK = "size-[1.5em] shrink-0 rounded-full bg-ink stroke-3 p-[0.2em] text-surface"
+
 // About one line of a stage title.
 const STAGE_LINE_CHARS = 50
 
@@ -65,13 +71,49 @@ const stageQuestionLength = (question: string) =>
  */
 export const stageQuestionSize = (question: string, hasMedia = false) => {
   const length = stageQuestionLength(question)
-  if (length > 450) return "md:[&>h2]:text-stage-label"
+  if (length > 450) return "md:[&>h2]:text-stage-label md:max-lg:[&>h2]:leading-[1.2]"
   // Nine short lines need a little less on a low projector.
   if (length > 400) return "md:[&>h2]:text-[clamp(min(1.5rem,3.55vh),3.2vh,3.5rem)]"
   if (length > 300) return "md:[&>h2]:text-[clamp(1.5rem,3.2vh,3.5rem)]"
   if (length > 180) return "md:[&>h2]:text-[clamp(2rem,4.2vh,4.5rem)]"
 
   return hasMedia || length > 100 ? "md:[&>h2]:text-[clamp(2rem,4.8vh,5rem)]" : ""
+}
+
+/** A question this long takes most of the stage, so the clock and the tiles keep only what they need. */
+export const questionFillsStage = (question: string) => stageQuestionLength(question) > 400
+
+// Four longer answers do not fit below a title in the largest letters.
+const STAGE_ANSWER_CHARS = 60
+
+/**
+ * Font size of the answer tiles for a parent of theirs. The tiles give way together:
+ * to a question that gives way itself, to a picture and to a long answer among them.
+ */
+export const stageAnswerSize = (question: string, hasMedia = false, answers: string[] = []) => {
+  if (questionFillsStage(question))
+    return "lg:[&_[data-tile-text]]:text-stage-answer-long md:[&_[data-tile]]:py-1.5"
+
+  return stageQuestionSize(question, hasMedia) || answers.some((answer) => answer.length > STAGE_ANSWER_CHARS)
+    ? "lg:[&_[data-tile-text]]:text-stage-answer-long"
+    : ""
+}
+
+/** Lines a text takes at that many characters per line. */
+export const stageTextLines = (text: string, chars: number) =>
+  text.split("\n").reduce((lines, line) => lines + Math.max(1, Math.ceil(line.length / chars)), 0)
+
+/** Whether no word is longer than a line of that many characters. */
+export const stageWordsFit = (text: string, chars: number) =>
+  text.split(/\s+/).every((word) => word.length <= chars)
+
+/** Short contents of a board on the stage: a sentence, a scale, the pairs of a matching. */
+export const STAGE_READING = "text-[clamp(1.5rem,min(5.2vh,2.93vw),5rem)] leading-tight"
+
+/** A longer text gives way before it leaves the projector. */
+export const stageReadingSize = (text: string) => {
+  if (stageTextLines(text, 50) <= 5 && stageWordsFit(text, 36)) return STAGE_READING
+  return stageTextLines(text, 66) <= 6 ? "text-stage-value leading-tight" : "text-stage-label leading-tight"
 }
 
 /** Message under a field, with an AlertTriangle so that colour is not the only sign. */

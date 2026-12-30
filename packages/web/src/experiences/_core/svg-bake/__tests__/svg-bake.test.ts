@@ -121,8 +121,8 @@ describe("svg-bake", () => {
         { fill: "#7a9db6", ink: "#2d1f0f" },
         FLOWER_BATTLE_TOKEN_MAP
       )
-      // Token map maps --flower-battle-sky to #7a9db6, so it should replace
-      expect(result).toContain("#7a9db6")
+      // The bake fallback matches the scene token in index.css.
+      expect(result).toContain("#c9eaef")
     })
 
     it("replaces CSS variables with fallback variants", () => {
@@ -132,7 +132,7 @@ describe("svg-bake", () => {
         { fill: "#7a9db6", ink: "#2d1f0f" },
         FLOWER_BATTLE_TOKEN_MAP
       )
-      expect(result).toContain("#7a9db6")
+      expect(result).toContain("#c9eaef")
       expect(result).not.toContain("fallback")
     })
 

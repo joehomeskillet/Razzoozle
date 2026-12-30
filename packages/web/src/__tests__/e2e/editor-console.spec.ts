@@ -119,6 +119,7 @@ test.beforeAll(async () => {
               el(ActionFooterHostProvider, { variant: "compact" }, view, el(ActionFooterHostSlot)))
           }
           await i18n.changeLanguage(location.pathname === "/empty" ? "de" : "en")
+          await i18n.loadNamespaces(["errors", "game"])
           useManagerStore.setState({ role: location.pathname === "/teacher" ? "user" : "admin" })
           const rootRoute = createRootRoute()
           const routes = [

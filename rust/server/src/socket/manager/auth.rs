@@ -346,6 +346,7 @@ mod tests {
                     text: game_id.clone(),
                     invite_code: None,
                     team_mode: None,
+                    team_count: None,
                 }),
             );
             ctx.io
@@ -431,6 +432,7 @@ mod tests {
                 text: "Still in A".into(),
                 invite_code: None,
                 team_mode: None,
+                team_count: None,
             }),
         );
         let packets = clients[0].poll_packets().await;

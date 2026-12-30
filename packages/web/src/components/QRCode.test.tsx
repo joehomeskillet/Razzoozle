@@ -130,7 +130,7 @@ it("gives the renderer a fixed white background for scanning", async () => {
   }))
 })
 
-it("keeps dark-purple dots and corners even when the theme sets light colors", async () => {
+it("QR-Punkte sind Tinte", async () => {
   useThemeStore.setState({
     theme: {
       ...DEFAULT_THEME,
@@ -144,13 +144,13 @@ it("keeps dark-purple dots and corners even when the theme sets light colors", a
     expect.objectContaining({
       backgroundOptions: { color: "white" },
       dotsOptions: expect.objectContaining({
-        color: DEFAULT_THEME.colorSecondary,
+        color: "#0F2639",
       }),
       cornersSquareOptions: expect.objectContaining({
-        color: DEFAULT_THEME.colorSecondary,
+        color: "#0F2639",
       }),
       cornersDotOptions: expect.objectContaining({
-        color: DEFAULT_THEME.colorSecondary,
+        color: "#0F2639",
       }),
     }),
   )

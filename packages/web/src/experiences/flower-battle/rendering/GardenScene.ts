@@ -98,10 +98,6 @@ import {
 } from "./PowerupEffectController"
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
 import { createSeededRandom } from "../../shared/random/createSeededRandom"
-import {
-  PresenterHud,
-  createGardenHudEntries,
-} from "../../_core/presenter-hud"
 
 /**
  * Hand-mirrored from rust/protocol/bindings/FlowerBattleWeatherKind.ts.
@@ -221,10 +217,8 @@ function derivePlantSeed(
 }
 
 export interface GardenSceneTeamSnapshot {
-  /** Stable team identity (server team_id) — never shown when `displayName` is set. */
+  /** Stable team identity (server team_id). */
   name: string
-  /** Translated name for the ranking and the event banner. */
-  displayName?: string
   growthStage: number
   /**
    * Active power-up effect kinds for this team this tick (server wire
@@ -426,19 +420,6 @@ export function createGardenScene(
   for (const layer of layers.ordered) {
     root.addChild(layer)
   }
-  // Presenter standings strip (WP #1380) — mounts into the reserved empty layer.
-  const hud = new PresenterHud({
-    sceneName: "garden",
-    width: GARDEN_LOGICAL_WIDTH,
-    height: GARDEN_LOGICAL_HEIGHT,
-    bgColor: palette.cloud,
-    // Hierarchy (WP-15 / #1380): on cream chips, ink-green foreground is the
-    // most readable primary; sun is border accent only (brighter, not body text).
-    textColor: palette.foreground,
-    accentColor: palette.sun,
-    valueFormat: "Stage %d",
-  })
-  hud.mount(layers.presenterHud)
   recordUsedSpriteAliases(root)
 
   const attach = options.attachToStage !== false
@@ -668,9 +649,8 @@ export function createGardenScene(
   const powerupEffects: GardenPowerupEffectController[] = []
   const powerupActive: Array<Record<PowerupEffectKind, boolean>> = []
   const teamNames: string[] = []
-  // FB-HUD4: per-plot Pixi team HUD (pill + meters) is gone. Per-team cards
-  // live under each plant in the DOM (PlantTeamCard). The canvas
-  // `presenterHud` layer hosts the global standings strip (PresenterHud).
+  // `layers.presenterHud` stays empty: the standings are the cards under each
+  // plant in the DOM (PlantTeamCard).
   let teamTints: number[] = []
   let lastWinnerTeamIds = new Set<string>()
 
@@ -690,8 +670,8 @@ export function createGardenScene(
 
   function ensureTeamTints(): number[] {
     // Production attach passes `palette` but team petal colours MUST come from
-    // --team-red/blue/green/yellow — not reused hill/leaf palette channels
-    // (which washed teams 1–3 into greens). Prefer live team tokens always.
+    // --flower-battle-petal-* — not reused hill/leaf palette channels
+    // (which washed teams 1–3 into greens). Prefer live petal tokens always.
     try {
       return resolveTeamPlotColors(TEAMS.length, resolveColor)
     } catch (error) {
@@ -1245,7 +1225,6 @@ export function createGardenScene(
       // even when the team count stays stable — the cross-check between
       // identity.revision and identity.teamNames depends on it.
       revision += 1
-      hud.update(createGardenHudEntries([...teams]))
     },
 
     destroy(): void {
@@ -1287,7 +1266,6 @@ export function createGardenScene(
       teamNames.length = 0
       anchors = []
       lastTeamCount = 0
-      hud.destroy()
       if (root.parent) {
         root.parent.removeChild(root)
       }

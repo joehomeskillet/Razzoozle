@@ -98,7 +98,7 @@ const CHIP_CLASS = `${CHIP_BASE} border border-hairline bg-surface text-game-fg`
  * A single sr-only sentence carries the full accessible summary.
  */
 export function DeepSeaPlayerStatus({ playerState, playerStatus, playerName }: DeepSeaPlayerStatusProps) {
-  const { t } = useTranslation("game")
+  const { t } = useTranslation("game", { useSuspense: false })
 
   const view = resolveView(playerState, playerStatus)
   if (!view) {

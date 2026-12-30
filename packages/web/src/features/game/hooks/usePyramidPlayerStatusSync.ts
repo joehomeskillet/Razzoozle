@@ -21,7 +21,7 @@ import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
  * for server-authoritative inventory updates and toast notifications (R-6).
  */
 export const usePyramidPlayerStatusSync = (): void => {
-  const { t } = useTranslation("game")
+  const { t } = useTranslation("game", { useSuspense: false })
   const receivePyramidExperienceTransition = usePlayerStore(
     (s) => s.receivePyramidExperienceTransition,
   )

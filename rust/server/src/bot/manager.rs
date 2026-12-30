@@ -5,7 +5,7 @@ use crate::socket::items::maybe_advance_pyramid;
 use crate::socket::lifecycle::pyramid_items_emit::emit_pyramid_player_statuses;
 use crate::state::Game;
 use rand::Rng;
-use razzoozle_engine::eval::SLIDER_TOLERANCE_FRACTION;
+use razzoozle_engine::eval::{slider_selectable_value, slider_tolerance, AnswerInput};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants::Bot;
 use razzoozle_protocol::game::ExperienceMode;
@@ -110,12 +110,16 @@ impl BotManager {
     }
 }
 
-fn pick_answer(question: &Question) -> (Option<i32>, Option<Vec<i32>>, Option<String>) {
+fn pick_answer(question: &Question) -> (Option<f64>, Option<Vec<i32>>, Option<String>) {
     match question.r#type.as_ref() {
-        Some(QuestionType::Choice) => (Some(pick_choice(question)), None, None),
-        Some(QuestionType::Boolean) => (Some(pick_choice(question)), None, None),
-        Some(QuestionType::Slider) => (Some(pick_slider(question)), None, None),
-        Some(QuestionType::Poll) => (Some(pick_poll(question)), None, None),
+        Some(QuestionType::Choice | QuestionType::Boolean) => {
+            (Some(pick_choice(question).into()), None, None)
+        }
+        Some(QuestionType::Slider) => {
+            let want_correct = rand::thread_rng().gen::<f64>() < Bot::CORRECT_RATE;
+            (Some(pick_slider(question, want_correct)), None, None)
+        }
+        Some(QuestionType::Poll) => (Some(pick_poll(question).into()), None, None),
         Some(QuestionType::MultipleSelect) => (None, Some(pick_multiple_select(question)), None),
         Some(QuestionType::TypeAnswer) => (None, None, Some(pick_type_answer(question))),
         Some(QuestionType::SentenceBuilder) => (None, None, Some(pick_sentence_builder(question))),
@@ -187,31 +191,43 @@ fn pick_multiple_select(question: &Question) -> Vec<i32> {
     vec![pick]
 }
 
-fn pick_slider(question: &Question) -> i32 {
+fn pick_slider(question: &Question, want_correct: bool) -> f64 {
     let min = question.min.unwrap_or(0.0);
     let max = question.max.unwrap_or(0.0);
     let correct = question.correct.unwrap_or(min);
-    let range = (max - min).abs().max(1.0);
-    let tolerance = (question.step.unwrap_or(0.0)).max(range * SLIDER_TOLERANCE_FRACTION);
-    let want_correct = rand::thread_rng().gen::<f64>() < Bot::CORRECT_RATE;
+    let range = if question.precision.is_some() {
+        max - min
+    } else {
+        (max - min).abs().max(1.0)
+    };
+    let tolerance = slider_tolerance(question).unwrap_or(0.0);
+    let selectable = |value: f64| {
+        if question.precision.is_some() {
+            slider_selectable_value(question, value.clamp(min, max)).unwrap_or(value)
+        } else {
+            f64::from(value.round() as i32)
+        }
+    };
 
     if want_correct {
+        if question.precision.is_some() {
+            return selectable(correct);
+        }
         let jitter = (rand::thread_rng().gen::<f64>() * 2.0 - 1.0) * tolerance;
-        let value = (correct + jitter).clamp(min, max);
-        return value.round() as i32;
+        return selectable((correct + jitter).clamp(min, max));
     }
 
     for _ in 0..8 {
-        let value = (min + rand::thread_rng().gen::<f64>() * range).round() as i32;
-        if ((value as f64) - correct).abs() > tolerance {
+        let value = selectable(min + rand::thread_rng().gen::<f64>() * range);
+        if (value - correct).abs() > tolerance {
             return value;
         }
     }
 
     if correct - min > max - correct {
-        min.round() as i32
+        selectable(min)
     } else {
-        max.round() as i32
+        selectable(max)
     }
 }
 
@@ -328,7 +344,7 @@ async fn submit_bot_answer(
     io: SocketIo,
     game_id: String,
     client_id: String,
-    answer_key: Option<i32>,
+    answer_key: Option<f64>,
     answer_keys: Option<Vec<i32>>,
     answer_text: Option<String>,
 ) {
@@ -344,7 +360,14 @@ async fn submit_bot_answer(
     game.engine.set_clock_ms(server_now_ms);
     if game
         .engine
-        .record_answer(&client_id, answer_key, answer_keys, answer_text)
+        .record_answer_input(
+            &client_id,
+            AnswerInput {
+                answer_key,
+                answer_keys,
+                answer_text,
+            },
+        )
         .is_err()
     {
         return;
@@ -432,7 +455,7 @@ mod tests {
                 io,
                 "game".into(),
                 "bot".into(),
-                Some(0),
+                Some(0.0),
                 None,
                 None,
             )
@@ -478,7 +501,7 @@ mod tests {
                 io,
                 "game".into(),
                 "bot".into(),
-                Some(0),
+                Some(0.0),
                 None,
                 None,
             )
@@ -530,7 +553,7 @@ mod tests {
             io,
             "game".into(),
             "bot".into(),
-            Some(0),
+            Some(0.0),
             None,
             None,
         )
@@ -567,6 +590,7 @@ mod tests {
             max: None,
             correct: None,
             step: None,
+            precision: None,
             unit: None,
             chunks: None,
             cooldown: 1,
@@ -609,6 +633,27 @@ mod tests {
         let selected: Vec<i32> = serde_json::from_str(&pick_slots(&question)).unwrap();
 
         assert_eq!(selected, vec![0, 0]);
+    }
+
+    #[test]
+    fn slider_bot_can_pick_a_fractional_exact_answer() {
+        let question: Question = serde_json::from_value(serde_json::json!({
+            "question": "Guess", "type": "slider", "min": 0.25, "max": 0.35,
+            "correct": 0.31, "step": 0.05, "precision": "exact",
+            "cooldown": 5, "time": 20
+        }))
+        .unwrap();
+        let value = pick_slider(&question, true);
+        assert_eq!(value, 0.3);
+        let result = razzoozle_engine::eval::evaluate_answer(
+            &question,
+            &AnswerInput {
+                answer_key: Some(value),
+                answer_keys: None,
+                answer_text: None,
+            },
+        );
+        assert!(result.correct);
     }
 
     #[test]

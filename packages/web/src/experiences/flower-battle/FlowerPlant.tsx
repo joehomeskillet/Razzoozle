@@ -19,6 +19,7 @@ import {
   GROWTH_ANIMATION_DURATION_S,
   growthStageConfig,
   PART_CHOREOGRAPHY,
+  PLANT_VIEW_BOX,
   type FlowerVariant,
   type PlantPartId,
   type PlantPartState,
@@ -53,9 +54,10 @@ const partOrigin = (part: PlantPartId): string => {
       return `${ANCHOR_POSITIONS.leafRight2.x}px ${ANCHOR_POSITIONS.leafRight2.y}px`
     case "bud":
       return `${ANCHOR_POSITIONS.bud.x}px ${ANCHOR_POSITIONS.bud.y}px`
+    // Inside the group that stands on the anchor.
     case "petals":
     case "face":
-      return `${ANCHOR_POSITIONS.petals.x}px ${ANCHOR_POSITIONS.petals.y}px`
+      return "0px 0px"
     default:
       return "center"
   }
@@ -147,7 +149,9 @@ export const FlowerPlant = ({
 
   return (
     <svg
-      viewBox="0 0 200 300"
+      viewBox={PLANT_VIEW_BOX}
+      // The pot stands on the card below.
+      preserveAspectRatio="xMidYMax"
       role="img"
       aria-label={ariaLabel}
       data-testid={`flower-plant-stage-${stage}`}
@@ -294,39 +298,40 @@ export const FlowerPlant = ({
           <ellipse
             cx={ANCHOR_POSITIONS.bud.x}
             cy={ANCHOR_POSITIONS.bud.y}
-            rx={7}
-            ry={9}
+            rx={12}
+            ry={15}
             fill={palette.bud}
           />
         </motion.g>
 
-        <motion.g
-          id="petals"
-          data-anchor="petals"
-          data-part-opacity={config.parts.petals.opacity}
-          data-part-scale={config.parts.petals.scale}
-          transform={`translate(${ANCHOR_POSITIONS.petals.x} ${ANCHOR_POSITIONS.petals.y})`}
-          style={{
-            opacity: motionParts.petals.opacity,
-            scale: motionParts.petals.scale,
-            transformOrigin: partOrigin("petals"),
-            color: palette.petal,
-          }}
-          dangerouslySetInnerHTML={{ __html: flowerHead.petals }}
-        />
+        {/* The motion style replaces a transform attribute on its own element, so the place of the head is on the parent. */}
+        <g transform={`translate(${ANCHOR_POSITIONS.petals.x} ${ANCHOR_POSITIONS.petals.y})`}>
+          <motion.g
+            id="petals"
+            data-anchor="petals"
+            data-part-opacity={config.parts.petals.opacity}
+            data-part-scale={config.parts.petals.scale}
+            style={{
+              opacity: motionParts.petals.opacity,
+              scale: motionParts.petals.scale,
+              transformOrigin: partOrigin("petals"),
+              color: palette.petal,
+            }}
+            dangerouslySetInnerHTML={{ __html: flowerHead.petals }}
+          />
 
-        <motion.g
-          id="face"
-          data-anchor="face"
-          data-part-opacity={config.parts.face.opacity}
-          transform={`translate(${ANCHOR_POSITIONS.face.x} ${ANCHOR_POSITIONS.face.y})`}
-          style={{
-            opacity: motionParts.face.opacity,
-            scale: motionParts.face.scale,
-            transformOrigin: partOrigin("face"),
-          }}
-          dangerouslySetInnerHTML={{ __html: flowerHead.face }}
-        />
+          <motion.g
+            id="face"
+            data-anchor="face"
+            data-part-opacity={config.parts.face.opacity}
+            style={{
+              opacity: motionParts.face.opacity,
+              scale: motionParts.face.scale,
+              transformOrigin: partOrigin("face"),
+            }}
+            dangerouslySetInnerHTML={{ __html: flowerHead.face }}
+          />
+        </g>
       </g>
 
       <circle

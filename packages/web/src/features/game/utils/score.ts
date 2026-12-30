@@ -1,3 +1,15 @@
+/**
+ * Written answers, the most frequent first. Names decide between equal counts, in
+ * one fixed order: the host and the beamer receive the same answers in any order
+ * and may run in different languages.
+ */
+export const rankTextResponses = (
+  textResponses: Record<string, number> | undefined,
+): [text: string, count: number][] =>
+  Object.entries(textResponses ?? {}).sort(
+    ([textA, a], [textB, b]) => b - a || textA.localeCompare(textB, "de"),
+  )
+
 export const calculatePercentages = (
   objectResponses: Record<string, number>,
 ): Record<string, string> => {

@@ -35,7 +35,7 @@ const Room = () => {
   const linkedPin = pin?.replace(/\s/gu, "")
   // The PIN whose answer counts, until it is answered or the player types.
   const attemptRef = useRef<string | null | undefined>(linkedPin)
-  const invalid = error === "game:join.unknown" || error === "game:join.incomplete"
+  const invalid = error === "join:join.unknown" || error === "join:join.incomplete"
 
   const clearJoinTimeout = useCallback(() => {
     if (timeoutRef.current !== null) {
@@ -55,7 +55,7 @@ const Room = () => {
       timeoutRef.current = setTimeout(() => {
         setIsJoining(false)
         timeoutRef.current = null
-        setError("game:joinTimeout")
+        setError("join:joinTimeout")
       }, JOIN_TIMEOUT_MS)
 
       attemptRef.current = code
@@ -71,7 +71,7 @@ const Room = () => {
     event?.preventDefault()
     if (isJoining || !isConnected) return
     if (cleanPin.length !== PIN_LENGTH) {
-      setError("game:join.incomplete")
+      setError("join:join.incomplete")
       const missing = invitation.padEnd(PIN_LENGTH).indexOf(" ")
       event?.currentTarget.closest("form")?.querySelector<HTMLInputElement>(`[data-pin-digit="${missing}"]`)?.focus()
       return
@@ -90,7 +90,7 @@ const Room = () => {
     clearJoinTimeout()
     setIsJoining(false)
     // Handle both legacy string payload and new object payload.
-    // Stash klassen/roster on the store: Username mounts after this handler
+    // Store the room details: Username mounts after this handler
     // and would otherwise miss SUCCESS_ROOM (no event replay).
     if (typeof roomPayload === "string") {
       if (roomPayload) {
@@ -107,12 +107,12 @@ const Room = () => {
     if (isDiscarded(params?.inviteCode)) return
     attemptRef.current = null
     if (!isJoining) {
-      toast.error(t(message))
+      toast.error(t([message, "join:joinTimeout"]))
       return
     }
     clearJoinTimeout()
     setIsJoining(false)
-    setError(message === "errors:game.notFound" ? "game:join.unknown" : message)
+    setError(message === "errors:game.notFound" ? "join:join.unknown" : message)
     setSelectAllSignal((count) => count + 1)
   })
 
@@ -140,7 +140,7 @@ const Room = () => {
 
   return (
     <form onSubmit={handleJoin}>
-      <h1 className="entry-heading">{t("game:join.prompt")}</h1>
+      <h1 className="entry-heading">{t("join:join.prompt")}</h1>
       <PinInput
         data-testid="pin-input"
         className="entry-pin"
@@ -158,7 +158,7 @@ const Room = () => {
       />
       {error && (
         <p id="join-error" className="entry-error" role="alert">
-          <CircleAlert aria-hidden />{t(error)}
+          <CircleAlert aria-hidden />{t([error, "join:joinTimeout"])}
         </p>
       )}
       <Button
@@ -171,9 +171,9 @@ const Room = () => {
         aria-live="polite"
       >
         {!isConnected ? t("common:reconnecting") : isJoining ? (
-          <><Clock aria-hidden />{t("game:join.checking")}</>
+          <><Clock aria-hidden />{t("join:join.checking")}</>
         ) : (
-          t("game:join.play")
+          t("join:join.play")
         )}
       </Button>
     </form>

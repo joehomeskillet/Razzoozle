@@ -427,3 +427,31 @@ it("tells a player about the lost connection until the server has sent the curre
   await stateReply("game-a")
   expect(banner()).toBe(false)
 })
+
+it.each(["normal", "experience-immersive"] as const)(
+  "Beenden steht neben der Hauptaktion, ohne Zeitlimit keine ±10 Sekunden: %s toolbar",
+  async (presenterLayout) => {
+    const all = (node: DomElement = container): DomElement[] =>
+      node.nodeType === 1 ? [node, ...node.children.flatMap((child) => all(child as DomElement))] : []
+    const by = (name: string, value: string) => all().filter((node) => node.getAttribute(name) === value)
+    const showHost = (statusName: Status, data: object) => act(async () => {
+      useManagerStore.setState({ status: { name: statusName, data } as never })
+      root.render(<GameWrapper statusName={statusName} manager presenterLayout={presenterLayout} onBack={vi.fn()} />)
+    })
+    try {
+      for (const [statusName, data, panels] of [
+        [STATUS.SHOW_ROOM, {}, 0],
+        [STATUS.SELECT_ANSWER, { time: 20 }, 1],
+        [STATUS.SELECT_ANSWER, { time: 3600, timeLimit: false }, 0],
+      ] as const) {
+        await showHost(statusName, data)
+        const exits = by("aria-label", "common:exit")
+        expect(exits).toHaveLength(1)
+        expect(exits[0]!.parentNode).toBe(by("data-testid", "next-btn")[0]!.parentNode)
+        expect(by("data-testid", "game-control-panel")).toHaveLength(panels)
+      }
+    } finally {
+      act(() => useManagerStore.getState().reset())
+    }
+  },
+)

@@ -130,6 +130,17 @@ pub fn filter_experience_questions(
     (kept, skipped)
 }
 
+/// The global team toggle is the only switch that stores a choice. While it is
+/// off, a requested `auto` is dropped and the snapshot keeps the self default.
+/// Flower Battle and Pyramid still assign on join; that is not stored here.
+pub fn team_assignment_for_create(team_mode: bool, requested: TeamAssignment) -> TeamAssignment {
+    if team_mode {
+        requested
+    } else {
+        TeamAssignment::default()
+    }
+}
+
 /// Build the per-game `selected_modes` snapshot from already-VALIDATED mode
 /// components (Node parity: the snapshot always reflects the clamped/wirksam
 /// values, never the raw client request — see register_create's call site,
@@ -158,6 +169,9 @@ pub fn build_selected_modes_snapshot(
         participant_cap: player_cap,
         experience_mode: validated_experience_mode,
         team_assignment,
+        leaderboard: None,
+        time_limit: None,
+        team_count: None,
     }
 }
 
@@ -215,6 +229,7 @@ mod tests {
             max: None,
             correct: None,
             step: None,
+            precision: None,
             unit: None,
             chunks: None,
             cooldown: 3,

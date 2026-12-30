@@ -1125,6 +1125,7 @@ fn test_manager_reconnect_records_status_roundtrip() {
     );
     let select = GameStatus::SelectAnswer(SelectAnswerData {
         question: "What?".to_string(),
+        time_limit: None,
         bonus: None,
         practice: None,
         answers: Some(vec!["A".to_string(), "B".to_string()]),
@@ -1412,6 +1413,8 @@ fn g1_rejoin_during_resolution_sends_personal_show_result() {
     game.last_show_result_data.insert(
         "sock-ada".into(),
         ShowResultData {
+            correct_indices: None,
+            responses: None,
             correct: true,
             message: "game:correct".into(),
             points: 40,
@@ -1505,6 +1508,7 @@ fn test_manager_reconnect_recorded_status_priority_over_show_room_fallback() {
         text: "game:waitingForPlayers".to_string(),
         invite_code: Some("RECORDED".to_string()),
         team_mode: Some(false),
+        team_count: None,
     });
     game.record_last_manager_status(&show_room);
 
@@ -3507,6 +3511,9 @@ fn test_participant_cap_from_selected_modes_wiring() {
         participant_cap: Some(50),
         experience_mode: None,
         team_assignment: Default::default(),
+        leaderboard: None,
+        time_limit: None,
+        team_count: None,
     };
     // Simulate socket handler wiring: extract and validate
     let requested_cap1 = modes1.participant_cap;
@@ -3534,6 +3541,9 @@ fn test_participant_cap_from_selected_modes_wiring() {
         participant_cap: Some(250),
         experience_mode: None,
         team_assignment: Default::default(),
+        leaderboard: None,
+        time_limit: None,
+        team_count: None,
     };
     let requested_cap2 = modes2.participant_cap;
     game2.player_cap = crate::state::resolve_player_cap(requested_cap2);
@@ -3560,6 +3570,9 @@ fn test_participant_cap_from_selected_modes_wiring() {
         participant_cap: None,
         experience_mode: None,
         team_assignment: Default::default(),
+        leaderboard: None,
+        time_limit: None,
+        team_count: None,
     };
     let requested_cap3 = modes3.participant_cap;
     game3.player_cap = crate::state::resolve_player_cap(requested_cap3);
@@ -3599,6 +3612,9 @@ fn test_participant_cap_snapshot_stores_clamped_value_not_raw_client_value() {
         participant_cap: Some(250),
         experience_mode: None,
         team_assignment: Default::default(),
+        leaderboard: None,
+        time_limit: None,
+        team_count: None,
     };
 
     // Handler: extract + clamp + snapshot
@@ -3614,6 +3630,9 @@ fn test_participant_cap_snapshot_stores_clamped_value_not_raw_client_value() {
         participant_cap: game.player_cap.map(|u| u as i64),
         experience_mode: None,
         team_assignment: Default::default(),
+        leaderboard: None,
+        time_limit: None,
+        team_count: None,
     };
 
     // Verify: both must be 200, not 250
@@ -3660,6 +3679,9 @@ fn test_participant_cap_snapshot_roundtrip_preserves_value() {
         participant_cap: Some(50),
         experience_mode: None,
         team_assignment: Default::default(),
+        leaderboard: None,
+        time_limit: None,
+        team_count: None,
     };
     game.player_cap = crate::state::resolve_player_cap(Some(50));
 

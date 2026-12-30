@@ -10,13 +10,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Migration
+
+- No new migrations since 10.0.
+
+## [Release 10.0] — 2026-12-30
+
 ### Added
 
-- Three visual live modes (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`) alongside classic play. The all-types fixture now covers 17 question types, and all six locales include the `experience_hud` namespace.
+- Razzoozle has a new look. Joining and the waiting room are night blue with a mountain lake at the bottom of the screen, questions and results stand on light daytime colours. Logo and icons are new. Purple and the drifting shapes are gone.
+- In "Design" the landscape can be switched off separately for the projector and for phones.
+- Before a game the host chooses what stands between two questions: the best five in large type, or the whole class.
+- The teams have animal names in all six languages and in every game: Fox (red), Eagle (blue), Wolf (grey) and Beaver (brown).
+
+### Changed
+
+- Everything on the projector is made for the last row: questions, answers, clock, names and points are larger, also when the host screen is projected instead of a paired one. Pictures and boards use the free room.
+- The waiting room fills from the QR code outwards. Nobody moves when others join, and names stay in one piece.
+- Right and wrong can be told apart without colour: the right answer has a frame and a check, wrong ones lose their fill. Long lists of written answers show whole rows and say how many are missing.
+- The podium and the overall standings use the whole screen. A class of 40 fits in up to three columns.
+- One plain line above the ranking names at most three trophies of a round and counts the rest.
+- In the game worlds climbers and fish carry readable names. The deep sea names the best five. In the flower battle the cards below the plants are the only standings, and the vote on a power-up ends eleven seconds after the result.
+- Phones keep their layout and take the new colours. Generated avatars only have friendly faces, so a known face can look different once.
+- Without a time limit there is no clock and there are no time buttons. The pause looks the same in every game.
+- Own CSS from the Dev tab no longer reaches the PIN page and the sign-in.
+
+### Fixed
+
+- When the connection drops, the view stays in place under a short notice. Text that was already typed is kept.
+- The flower battle and the pyramid no longer start with everyone on the same team.
+- The console, the pairing page and shared results open even when the texts of the game are not loaded yet.
+- On a weak network the join page and the game open as soon as the texts of one language have arrived. If they do not come, a button to try again appears and the page keeps trying.
+- After an update a phone no longer gets the page of the previous version with missing scripts.
+- If a view on the paired screen fails, the next one from the game appears normally.
+- The menu of a quiz row opens on phones with older browsers.
+
+### Removed
+
+- The eyes, stars and bubbles in the background with their sliders for speed, strength and colour, and the coloured banners above the ranking.
+
+### Technical
+
+- Scenes set `data-scene` and `data-surface` on `<html>`. Text on state and team colours is chosen by contrast. Sizes and rules are in `design.md` and [Theming](docs/Theming.md).
+- Dialogs have the sizes `s`, `m`, `l` and `xl` and fill the screen on phones from `m` on.
+- Avatars load only when one is shown. The join page no longer loads the texts of the game.
+- Formulas, a selectable slider precision and a volume setting are prepared, but have no controls yet.
 
 ### Migration
 
-- Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
+- **Reload manager windows that are still open after the update.** Until then they show the old console and the old design.
+- No new migration: the ledger ends with `031` like in 9.3.
+- The stored design needs no change. Old default colours give way to the new ones, colours somebody chose stay. The first save in "Design" writes the new colours into `theme.json`, so keep a copy of this file before the update. The way back to 9.3.1 was [rehearsed with both releases](docs/releases/rollback-rehearsal-10.0.md).
 
 ## [Release 9.3.1] — 2026-12-30
 
@@ -300,6 +344,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Release 3] — 2026-12-25
 
+### Added
+
+- Three visual live modes (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`) alongside classic play. The all-types fixture now covers 17 question types, and all six locales include the `experience_hud` namespace.
+
 ### Changed
 
 - The quiz entry, teacher sign-in and waiting room show the new logo. The join screen keeps PIN entry, player selection and keyboard focus clear, including when joining a class with an emoji PIN.
@@ -316,6 +364,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - The web build targets Chrome 100 and iOS 16.0. Joining no longer loads the animated stage renderer. The stage can lower its rendering quality on slower devices.
 - Media and fonts stream with cache validation. Recovery handles failed page and translation loads, and assignment PIN checks have a separate per-client budget.
+
+### Migration
+
+- Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
 ## [3.0.0] — 2026-07-23
 

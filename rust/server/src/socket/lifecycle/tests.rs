@@ -22,6 +22,158 @@ async fn registered_game() -> (Arc<RwLock<GameRegistry>>, String, Arc<Mutex<Game
 }
 
 #[tokio::test]
+async fn w0_team_standing_is_personal() {
+    use crate::socket::player::send_player_state;
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
+    use serde_json::json;
+
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(8).await;
+    let (_, id, game_ref) = registered_game().await;
+    sockets[6].join(format!("display:{id}")).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.manager_socket_id = sockets[5].id.to_string();
+        game.selected_modes.team_mode = Some(true);
+        game.engine.phase = GamePhase::ShowLeaderboard;
+        for (i, (team, points)) in [
+            (Some("red"), 800),
+            (Some("blue"), 500),
+            (Some("yellow"), 500),
+            (None, 100),
+            (Some("red"), 0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let name = format!("p{i}");
+            game.add_player(sockets[i].id.to_string(), name.clone(), name, None)
+                .unwrap();
+            game.players[i].points = points;
+            game.players[i].team_id = team.map(str::to_owned);
+            game.players[i].is_bot = Some(i == 4);
+            game.engine.players[i] = game.players[i].clone();
+        }
+        let status = GameStatus::ShowLeaderboard(razzoozle_protocol::status::ShowLeaderboardData {
+            view: None,
+            old_leaderboard: vec![],
+            leaderboard: game.engine.sorted_leaderboard(),
+            team_standings: payloads::team_standings(&game),
+            auto_advance_ms: None,
+            round_recap: None,
+        });
+        send_locked_status_to_manager(&io, &mut game, &id, &status);
+    }
+    let blue = json!({"rank":2,"points":500,"teamAhead":"red"});
+    for i in 0..7 {
+        sockets[i].emit("test:end", &true).unwrap();
+        let events = clients[i].poll_events().await;
+        let personal: Vec<_> = events
+            .iter()
+            .filter(|(k, _)| k == "game:teamStanding")
+            .map(|(_, v)| v.clone())
+            .collect();
+        match i {
+            0 => assert_eq!(personal, [json!({"rank":1,"points":800})]),
+            1 | 2 => assert_eq!(personal, [blue.clone()]),
+            _ => assert!(personal.is_empty()),
+        }
+        if i < 5 {
+            assert!(!events
+                .iter()
+                .any(|(event, _)| event == constants::game::STATUS));
+        }
+    }
+    let mut snap = game_to_snapshot(&game_ref.lock().unwrap());
+    for (restart, old_snapshot) in [(false, false), (true, false), (true, true)] {
+        if old_snapshot {
+            // Older leaderboards may have only the individual rows.
+            snap["lastManagerStatus"]["data"]
+                .as_object_mut()
+                .unwrap()
+                .remove("teamStandings");
+        }
+        {
+            let mut game = game_ref.lock().unwrap();
+            if restart {
+                *game = game_from_snapshot(&snap).unwrap();
+            }
+            game.players[1].id = sockets[7].id.to_string();
+            game.players[1].connected = true;
+        }
+        send_player_state(&sockets[7], &game_ref, &id, "p1").unwrap();
+        let events = clients[7].poll_events().await;
+        assert_eq!(events[0].0, constants::player::SUCCESS_RECONNECT);
+        assert_eq!(
+            events.get(1),
+            Some(&("game:teamStanding".to_string(), blue.clone()))
+        );
+    }
+    snap["phase"] = json!("SELECT_ANSWER");
+    snap["lastManagerStatus"]["name"] = json!("SELECT_ANSWER");
+    let mut restored = game_from_snapshot(&snap).unwrap();
+    assert_eq!(restored.engine.phase, GamePhase::ShowLeaderboard);
+    restored.players[1].connected = true;
+    *game_ref.lock().unwrap() = restored;
+    send_player_state(&sockets[1], &game_ref, &id, "p1").unwrap();
+    assert!(!clients[1]
+        .poll_events()
+        .await
+        .iter()
+        .any(|(k, _)| k == "game:teamStanding"));
+    server.abort();
+}
+
+async fn assert_no_team_standing(mode: ExperienceMode, teams: bool) {
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    let (client, io, socket, server) = PollingSocketClient::connect().await;
+    let (_, id, game_ref) = registered_game().await;
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.selected_modes.team_mode = Some(teams);
+        game.selected_modes.experience_mode = Some(mode);
+        game.engine.phase = GamePhase::ShowLeaderboard;
+        game.add_player(socket.id.to_string(), "p1".into(), "Ada".into(), None)
+            .unwrap();
+        game.players[0].team_id = Some("red".into());
+        game.engine.players[0] = game.players[0].clone();
+        let status = GameStatus::ShowLeaderboard(razzoozle_protocol::status::ShowLeaderboardData {
+            view: None,
+            old_leaderboard: vec![],
+            leaderboard: game.engine.sorted_leaderboard(),
+            team_standings: payloads::team_standings(&game),
+            auto_advance_ms: None,
+            round_recap: None,
+        });
+        send_locked_status_to_manager(&io, &mut game, &id, &status);
+    }
+    crate::socket::player::send_player_state(&socket, &game_ref, &id, "p1").unwrap();
+    let events = client.poll_events().await;
+    assert!(events
+        .iter()
+        .any(|(k, _)| k == constants::player::SUCCESS_RECONNECT));
+    assert!(!events.iter().any(|(k, _)| k == "game:teamStanding"));
+    server.abort();
+}
+
+#[tokio::test]
+async fn w0_no_team_standing_flower_battle() {
+    assert_no_team_standing(ExperienceMode::FlowerBattle, true).await;
+}
+#[tokio::test]
+async fn w0_no_team_standing_pyramid() {
+    assert_no_team_standing(ExperienceMode::PyramidClimb, true).await;
+}
+#[tokio::test]
+async fn w0_no_team_standing_deep_sea() {
+    assert_no_team_standing(ExperienceMode::DeepSeaEscape, true).await;
+}
+#[tokio::test]
+async fn w0_no_team_standing_without_teams() {
+    assert_no_team_standing(ExperienceMode::Classic, false).await;
+}
+
+#[tokio::test]
 async fn r92a_timer_changes_score_every_answer_at_reveal_even_after_restore() {
     use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
     use razzoozle_protocol::status::ScoringMode;

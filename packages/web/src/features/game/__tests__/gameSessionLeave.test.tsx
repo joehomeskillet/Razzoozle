@@ -67,6 +67,7 @@ const h = vi.hoisted(() => {
   }
 })
 
+vi.mock("@razzoozle/web/components/AnimatedErrorPage", () => ({ default: () => null }))
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: object) => options,
   useNavigate: () => h.navigate,
@@ -230,6 +231,7 @@ type FakeNode = { children: FakeNode[]; textContent?: string } & Record<
 const createFakeDocument = () => {
   const noop = () => {}
   const createElementNode = (tag: string): FakeNode => {
+    const attributes = new Map<string, string>()
     const node: FakeNode = {
       nodeType: 1,
       nodeName: tag.toUpperCase(),
@@ -245,8 +247,9 @@ const createFakeDocument = () => {
       },
       addEventListener: noop,
       removeEventListener: noop,
-      setAttribute: noop,
-      removeAttribute: noop,
+      getAttribute: (name: string) => attributes.get(name) ?? null,
+      setAttribute: (name: string, value: string) => attributes.set(name, value),
+      removeAttribute: (name: string) => attributes.delete(name),
     }
 
     return node

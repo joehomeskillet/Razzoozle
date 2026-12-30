@@ -4,6 +4,8 @@ import type { TFunction } from "i18next"
 import { Check } from "lucide-react"
 import { useRef, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import { useGameAudience } from "../../audience"
+import { RIGHT_MARK } from "../../utils/answers"
 import { pinBoxToFrame, useObjectContainBox } from "../answers/imageContain"
 
 type DropPinZone = DropPinRevealData["hotspots"][number]
@@ -40,6 +42,7 @@ export function DropPinReveal({
   className,
 }: DropPinRevealProps): ReactNode {
   const { t } = useTranslation()
+  const player = useGameAudience() === "player"
   const frameRef = useRef<HTMLDivElement>(null)
   const { content, frame, ready, measure } = useObjectContainBox(frameRef, imageUrl)
   const pin = ready && playerPin ? pinBoxToFrame(hotspotSpace, content, frame, playerPin) : null
@@ -47,11 +50,14 @@ export function DropPinReveal({
 
   return (
     <div
-      className={clsx("mx-auto flex w-full max-w-2xl flex-col gap-3", className)}
+      className={clsx("mx-auto flex w-full max-w-2xl flex-col gap-3", !player && "lg:max-w-[min(49vw,87vh)]", className)}
       data-testid="drop-pin-reveal"
     >
-      <p className="flex items-center justify-center gap-2 text-center text-sm font-semibold text-field-ink md:text-xl lg:text-[clamp(1.25rem,2.2vh,1.75rem)]">
-        <Check aria-hidden className="size-5 shrink-0 rounded-full bg-state-correct text-state-correct-text" />
+      <p className={clsx(
+        "flex items-center justify-center gap-2 text-center text-sm font-semibold text-field-ink md:text-xl",
+        player ? "lg:text-[clamp(1.25rem,2.2vh,1.75rem)]" : "lg:text-stage-label",
+      )}>
+        <Check aria-hidden className={RIGHT_MARK} />
         {t("game:dropPin.correctLocation")}
         {" · "}
         {t("quizz:preview.zoneCount", { count: hotspots.length })}

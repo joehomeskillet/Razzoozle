@@ -29,6 +29,11 @@ describe('Brand Assets Regression Guard', () => {
     expect(existsSync(resolve(publicDir, 'icon.svg'))).toBe(true);
   });
 
+  it('ships the same mark in the app and as the public icon', () => {
+    const mark = readFileSync(resolve(__dirname, '../assets/logo-mark.svg'));
+    expect(mark.equals(readFileSync(resolve(publicDir, 'icon.svg')))).toBe(true);
+  });
+
   it.each([
     ['favicon-64.png', 64],
     ['apple-touch-icon.png', 180],

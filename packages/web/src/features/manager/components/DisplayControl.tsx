@@ -15,6 +15,9 @@ import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
+// Quiet grey like in the console: dimmed ink cannot be read.
+const QUIET = "disabled:bg-surface-3 disabled:text-ink-medium disabled:opacity-100"
+
 // Persistent phone-side remote control for the beamer/Raspberry-Pi satellite
 // display. Lives in the manager game header so the admin can pair (or re-pair)
 // the big screen at any point during the game — lobby, questions, results —
@@ -211,18 +214,19 @@ const DisplayControl = () => {
           className={hostPopover}
         >
           <p className="text-base font-semibold">{t("manager:satellite.title")}</p>
-          <p className="mt-1 text-xs leading-snug">
+          <p className="mt-1 text-base leading-snug">
             {t("manager:satellite.howto")}
           </p>
           <div className="mt-2 flex flex-col items-center gap-2">
             <QRCode value={displayUrl} size={112} />
-            <div className="flex w-full items-center gap-2">
+            {/* Beside a long address there is no room for the button, it goes below. */}
+            <div className="flex w-full flex-wrap items-center justify-center gap-2">
               <a
                 href={displayUrl}
                 target="_blank"
                 rel="noopener"
                 title={displayUrl}
-                className="min-w-0 flex-1 truncate text-sm underline"
+                className="min-w-0 text-base wrap-anywhere underline"
               >
                 {displayUrl.replace(/^https?:\/\//, "")}
               </a>
@@ -238,7 +242,7 @@ const DisplayControl = () => {
           </div>
           <label
             htmlFor="display-pair-code"
-            className="mt-4 mb-1 block text-sm font-medium text-field-ink"
+            className="mt-4 mb-1 block text-base font-medium text-field-ink"
           >
             {t("manager:satellite.codeLabel")}
           </label>
@@ -256,8 +260,7 @@ const DisplayControl = () => {
             <Button
               type="button"
               variant="primary"
-              size="sm"
-              className="shrink-0"
+              className={clsx("shrink-0", QUIET)}
               onClick={pair}
               disabled={!gameId || code.trim().length === 0}
             >
@@ -267,7 +270,7 @@ const DisplayControl = () => {
           <Button
             type="button"
             variant="primary"
-            className="mt-2 w-full"
+            className={clsx("mt-2 w-full", QUIET)}
             onClick={openHere}
             disabled={!gameId || !inviteCode}
           >
@@ -275,7 +278,7 @@ const DisplayControl = () => {
             {t("manager:satellite.openHere")}
           </Button>
           {paired && (
-            <p className="mt-2 flex items-center gap-1 text-xs font-semibold text-status-online-text">
+            <p className="mt-2 flex items-center gap-1 text-base font-semibold text-status-online-text">
               <MonitorCheck className="size-4" />
               {t("manager:satellite.paired")}
             </p>

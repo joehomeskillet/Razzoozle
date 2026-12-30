@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/screenshots/hero.webp" width="640" alt="Razzoozle 欢迎界面，显示 PIN 输入和动画背景" />
+<img src="docs/screenshots/hero.webp" width="640" alt="Razzoozle 欢迎界面，显示 PIN 输入和山间湖泊风景" />
 
 # Razzoozle
 
-### 自托管、开源的实时测验平台 —— Kahoot 式主持人 + 手机游戏，采用清爽的奶油色设计。
+### 自托管、开源的实时测验平台 —— Kahoot 式主持人 + 手机游戏，采用平静的山间湖泊设计。
 
 [English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · 🌐 **中文**
 
@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![7327 项测试通过](https://img.shields.io/badge/tests-7327%20passed-3DBFA0)
+![7645 项测试通过](https://img.shields.io/badge/tests-7645%20passed-3DBFA0)
 
 **[▶ 在线演示](https://rust.razzoozle.xyz)** · **[🌐 展示](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 文档](docs/)** · **[报告问题](https://github.com/joehomeskillet/Razzoozle/issues)** · *衍生自 [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -68,9 +68,9 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 | | 功能 |
 | --- | --- |
 | 🎨 | **主题控制舱** —— 实时主持人"设计"标签，支持颜色、分视图背景、logo、圆角、预设和对比度感知的颜色选择器。 |
-| ☕ | **平面奶油色设计** —— 温暖的平面奶油色界面，采用生动的动画背景（漂动的色块 + 飘浮的学校/知识图标）、平面 logo 和奶油色背景上的墨色答题方块。 |
+| 🏔️ | **山间湖泊设计** —— 平静的平面风格：加入页面和等候室采用夜蓝色与山间湖泊风景，题目和结果采用明亮的日间色彩，答题方块配深色文字和描边。风景可分别在投影仪和手机上关闭。 |
 | 🎯 | **Kahoot 风格游戏界面** —— 带有经典形状图标的答题方块（三角形 / 菱形 / 圆形 / 正方形）、圆形倒计时器、答题计数器和动画领奖台。 |
-| 🧑‍🎨 | **玩家头像** —— 每个玩家都获得一个生成的 DiceBear 头像（选择风格 + 重新生成或上传自己的）；头像在大厅周围浮动，并出现在排行榜、领奖台和奖项上。 |
+| 🧑‍🎨 | **玩家头像** —— 每个玩家都获得一个生成的 DiceBear 头像（选择风格 + 重新生成或上传自己的）；头像在大厅中围绕二维码排列，并出现在排行榜、领奖台和奖项上。 |
 | 🏆 | **游戏化** —— 14 项成就、勋章、连胜、彩带和音效，加上个人奖杯库。 |
 | 🥇 | **游戏结束奖项回顾** —— 动画超级形容词序列（最快的手指、最大的爬升者、最长连胜、王者归来…），展示每个获胜者的头像和名字，自动播放。 |
 | 👥 | **游戏与团队模式** —— 经典演示测验加 3 种视觉体验模式（`pyramidClimb`、`deepSeaEscape`、`flowerBattle`），红 / 蓝 / 绿 / 黄团队模式（`self` 或 `auto` 分配与平衡）、计分模式（`speed` vs `accuracy`）、结束画面（`full`/`top3`/`private`）和低延迟模式（`lowLatencyMode`）。 |
@@ -85,7 +85,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 | 📺 | **投影仪展示 + 重启恢复** —— `/display` 和 `/satellite` 投影仪视图、低延迟模式、游戏状态与结果发送队列的自动检查点、重连宽限（`10 s`），以及用于 AI 工具控制的 MCP 服务器。 |
 | 🎛️ | **统一主持人控制台** —— 重新设计的主持人 UI，采用行基系统、多选操作、批量操作和涵盖全部 `17` 个内置管理标签的一致控制。 |
 
-第 9.3 版共有 **7327 项测试通过**（Web 5447 项、Common 311 项、Rust 工作区默认运行 1569 项）。另有 1909 项布局检查和 254 项端到端测试在 Chromium 中运行。PostgreSQL 集成测试通过 `rust/gate.sh` 单独运行。
+第 10.0 版共有 **7645 项测试通过**（Web 5685 项、Common 341 项、Rust 工作区默认运行 1619 项）。另有 2504 项布局检查和 290 项端到端测试在 Chromium 中运行。PostgreSQL 集成测试通过 `rust/gate.sh` 单独运行。
 
 服务器防护措施包括路径遍历白名单、最多 100 个进行中的游戏和每局 200 名玩家的上限、每个限流键每分钟 1200 次单人请求和每个账户每小时创建 60 场游戏的速率限制、登录与 PIN 限流，以及由服务器签发的主持人令牌。Docker 镜像包含存活检查（`rust/Dockerfile`）。历史负载测试达到 **600 名并发玩家**。
 

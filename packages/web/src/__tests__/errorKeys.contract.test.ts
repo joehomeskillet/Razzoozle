@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url"
 import ts from "typescript"
 import { expect, it } from "vitest"
 import type { ErrorVariant } from "../components/errorQuotes"
+import i18n, { loadRouteTranslations } from "../i18n"
 
 // REQ-72: Socket payloads, validator messages and translation calls share
 // keys across languages. Scan their source so new uses are checked automatically.
@@ -19,10 +20,11 @@ const variants = Object.keys({
   generic: true,
 } satisfies Record<ErrorVariant, true>)
 
+const quoteKeys = variants.map((variant) => `quotes.${variant}`)
+
 const templateKeys = new Map<string, string[]>([
   [`errors:\${variant}.title`, variants.map((variant) => `${variant}.title`)],
   [`errors:\${variant}.description`, variants.map((variant) => `${variant}.description`)],
-  [`errors:quotes.\${variant}`, variants.map((variant) => `quotes.${variant}`)],
   [`errors:assignments.\${failure}`, [
     "invalid", "invalid_request", "internal", "not_found", "login_required", "attempt_not_found", "assignment_closed",
   ].map((failure) => `assignments.${failure}`)],
@@ -39,7 +41,7 @@ function* sourceFiles(directory: string): Generator<string> {
 }
 
 function scanErrorKeys() {
-  const keys = new Set([...templateKeys.values()].flat())
+  const keys = new Set([...quoteKeys, ...templateKeys.values()].flat())
   const templates = new Set<string>()
   const suffixed: { file: string; line: number; value: string }[] = []
 
@@ -109,9 +111,12 @@ const dictionaries = locales.map((locale) => {
   return { locale, translations, keys: new Set(localeKeys(translations)) }
 })
 
-it("defines every literal and composed error key in every locale", () => {
-  const missing = dictionaries.flatMap(({ locale, keys }) =>
-    source.keys.filter((key) => !keys.has(key)).map((key) => `${locale}:errors:${key}`),
+it("defines every literal and composed error key in every locale", async () => {
+  await loadRouteTranslations("/manager")
+  await i18n.loadLanguages(locales)
+  const missing = locales.flatMap((lng) =>
+    source.keys.filter((key) => !i18n.exists(`errors:${key}`, { lng, fallbackLng: false }))
+      .map((key) => `${lng}:errors:${key}`),
   )
   expect(missing).toEqual([])
 })

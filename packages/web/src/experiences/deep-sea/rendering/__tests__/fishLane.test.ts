@@ -32,7 +32,7 @@ describe("fishLanes", () => {
     const lanes = fishLanes(new Set(["zeta", "beta", "alpha"]))
     expect(lanes).toEqual(fishLanes(new Set(["alpha", "beta", "zeta"])))
     expect(lanes.get("alpha")?.y).toBe(LANE_BAND_MIN)
-    expect(lanes.get("beta")?.y).toBeCloseTo(0.54)
+    expect(lanes.get("beta")?.y).toBeCloseTo((LANE_BAND_MIN + LANE_BAND_MAX) / 2)
     expect(lanes.get("zeta")?.y).toBeCloseTo(LANE_BAND_MAX)
     expect(fishLanes(new Set(["solo"])).get("solo")?.y).toBe(0.5)
   })

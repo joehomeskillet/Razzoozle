@@ -1,8 +1,8 @@
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
 import { seededShuffle } from "@razzoozle/common/utils/seededShuffle"
-import { useStickyActions } from "@razzoozle/web/features/game/audience"
-import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
+import { useGameAudience, useStickyActions } from "@razzoozle/web/features/game/audience"
+import { ANSWER_TILE_SURFACE, STAGE_READING, stageWordsFit } from "@razzoozle/web/features/game/utils/answers"
 import {
   StageAction,
   useHasActionRowPortal,
@@ -47,11 +47,69 @@ export function SlotDropdownBoard({
   i18nPrefix = "fillBlank",
 }: SlotDropdownBoardProps) {
   const { t } = useTranslation()
+  const player = useGameAudience() === "player"
   const isSolo = testIdPrefix === "solo-"
   const suffix = segments?.[slotOptions.length] ?? ""
   const punctuation = /^\p{P}+$/u.test(suffix.trim())
   const hasPortal = useHasActionRowPortal()
-  useStickyActions(!hasPortal)
+  useStickyActions(player && !hasPortal)
+
+  if (!player) {
+    const choices = t("game:stage.choices")
+    if (i18nPrefix === "matching") {
+      const options = [...new Set(slotOptions.flat())]
+      // Four pairs fill the room below the clock in the large letters, more take smaller ones.
+      const short = slotOptions.length <= 4 && options.length <= 8 && stageWordsFit([...labels ?? [], ...options].join(" "), 20)
+      const size = short ? STAGE_READING : `${slotOptions.length <= 6 ? "text-stage-value" : "text-stage-label"} leading-tight`
+      return (
+        <div data-testid="slot-board" className={clsx("mx-auto grid w-full max-w-6xl grid-cols-2 gap-x-6 gap-y-2 px-4 text-game-fg", size)}>
+          <p className="col-start-2 text-stage-label font-semibold text-scene-fg-muted">{choices}</p>
+          <ul role="list" className={clsx("col-start-1 row-start-2 flex flex-col font-semibold wrap-anywhere", short ? "gap-2" : "gap-1")}>
+            {/* The first one as high as the options beside it. */}
+            {labels?.map((label, i) => <li key={i} className={short ? "border border-transparent py-1" : undefined}>{label}</li>)}
+          </ul>
+          <ul role="list" className="col-start-2 row-start-2 flex content-start flex-wrap gap-2">
+            {options.map((option) => (
+              <li key={option} className="max-w-full rounded-theme border border-hairline bg-surface px-3 py-1 wrap-anywhere text-field-ink">
+                {option}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )
+    }
+
+    // With more blanks the options need the height.
+    const short = slotOptions.length <= 3
+    return (
+      <div data-testid="slot-board" className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 text-game-fg">
+        {segments?.length ? (
+          <p className={clsx("text-center leading-tight font-semibold whitespace-pre-wrap wrap-anywhere", short ? STAGE_READING : "text-stage-value")}>
+            {slotOptions.map((_, i) => (
+              <span key={i}>
+                {segments[i]}
+                <span className="inline-block min-w-12 border-b-2 border-current text-center">{i + 1}</span>
+              </span>
+            ))}
+            {suffix}
+          </p>
+        ) : null}
+        {slotOptions.length > 0 && (
+          <div>
+            <p className="mb-1 text-stage-label font-semibold text-scene-fg-muted">{choices}</p>
+            <ol role="list" className={clsx("leading-tight", short ? "text-stage-value" : "text-stage-label")}>
+              {slotOptions.map((options, i) => (
+                <li key={i} className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-t border-hairline py-0.5 wrap-anywhere">
+                  <span className="w-8 shrink-0 font-semibold tabular-nums">{i + 1}</span>
+                  {options.map((option, j) => <span key={j}>{option}</span>)}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
+    )
+  }
   const allFilled =
     slotOptions.length > 0 &&
     value.length === slotOptions.length &&
@@ -89,7 +147,7 @@ export function SlotDropdownBoard({
         ANSWER_TILE_SURFACE,
         // Without focus:ring-0 the shadow utility shows the blue ring of the forms plugin.
         "min-h-11 py-2 pr-10 pl-3 text-base font-medium text-game-fg focus:ring-0 lg:text-stage-label",
-        fillRow ? "min-w-0 flex-1" : "max-w-full min-w-[10rem]",
+        fillRow ? "min-w-0 flex-1 lg:py-1.5" : "max-w-full min-w-[10rem]",
         "disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100",
         feedback && (feedback.correct ? "border-state-correct" : "border-state-wrong"),
       )}
@@ -118,10 +176,13 @@ export function SlotDropdownBoard({
       className={clsx(
         "mx-auto flex w-full max-w-4xl flex-col gap-2 px-4 sm:gap-[var(--game-space-3)]",
         hasPortal && "mb-2 sm:mb-4",
+        i18nPrefix === "matching" && "lg:mb-0 lg:gap-2",
       )}
     >
       <div
-        className={clsx(ANSWER_TILE_SURFACE, "flex flex-col gap-2 p-2.5 sm:gap-3 sm:p-4")}
+        className={clsx(ANSWER_TILE_SURFACE, "flex flex-col gap-2 p-2.5 sm:gap-3 sm:p-4",
+          i18nPrefix === "matching" && "lg:gap-1 lg:p-3",
+        )}
         data-testid={isSolo ? "solo-slot-board" : "slot-board"}
       >
         {segments && segments.length > 0 ? (
@@ -157,7 +218,7 @@ export function SlotDropdownBoard({
       </div>
 
       {!allFilled && !disabled && (
-        <p className="text-center text-sm text-game-fg/70 lg:text-stage-label">
+        <p className="text-center text-sm text-scene-fg-muted lg:text-stage-label">
           {t(`game:${i18nPrefix}.fillAllSlots`, {
             defaultValue: "Please fill all blanks",
           })}
@@ -168,7 +229,7 @@ export function SlotDropdownBoard({
         data-testid="answer-actions"
         // Negative margins cancel the padding; below sm it also restores the 12px
         // gap to the board that the tighter gap-2 there takes away.
-        className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 flex justify-center bg-field-cream px-4 pt-3 pb-1 empty:hidden sm:pt-2"
+        className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 flex justify-center bg-scene-bg px-4 pt-3 pb-1 empty:hidden sm:pt-2"
       >
         <StageAction>
           <SubmitButton

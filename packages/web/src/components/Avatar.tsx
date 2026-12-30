@@ -1,7 +1,4 @@
-import {
-  generateAvatar,
-  type AvatarStyle,
-} from "@razzoozle/web/features/game/utils/dicebear"
+import type { AvatarStyle } from "@razzoozle/web/features/game/utils/avatarStyles"
 import clsx from "clsx"
 import { useEffect, useMemo, useState } from "react"
 import { twMerge } from "@razzoozle/web/utils/twMerge"
@@ -16,12 +13,12 @@ interface Props {
 // Deterministic fallback palette so a given name always renders the same colour
 // across roster / leaderboard / podium (no flicker between mounts).
 const PALETTE = [
-  "bg-rose-500",
-  "bg-amber-500",
-  "bg-emerald-500",
-  "bg-sky-500",
-  "bg-violet-500",
-  "bg-fuchsia-500",
+  "bg-label-red-bg",
+  "bg-label-yellow-bg",
+  "bg-label-green-bg",
+  "bg-label-blue-bg",
+  "bg-label-purple-bg",
+  "bg-label-pink-bg",
 ] as const
 
 const DICEBEAR_PREFIX = "dicebear:"
@@ -83,7 +80,8 @@ const Avatar = ({ src, name, size = 40, className }: Props) => {
     const [, style, ...seedParts] = src.split(":")
     const seed = seedParts.join(":")
 
-    generateAvatar(style as AvatarStyle, seed)
+    import("@razzoozle/web/features/game/utils/dicebear")
+      .then(({ generateAvatar }) => generateAvatar(style as AvatarStyle, seed))
       .then((uri) => {
         if (active) {
           setResolvedSrc(uri)
@@ -110,8 +108,8 @@ const Avatar = ({ src, name, size = 40, className }: Props) => {
       style={{ width: `${size / 16}rem`, height: `${size / 16}rem`, fontSize: `${size / 40}rem` }}
       className={twMerge(
         clsx(
-          "flex shrink-0 items-center justify-center overflow-hidden rounded-full font-bold text-black select-none",
-          showImage ? "bg-gray-200" : PALETTE[hashName(name) % PALETTE.length],
+          "flex shrink-0 items-center justify-center overflow-hidden rounded-full font-bold text-answer-text select-none",
+          showImage ? "bg-surface-3" : PALETTE[hashName(name) % PALETTE.length],
           className,
         ),
       )}

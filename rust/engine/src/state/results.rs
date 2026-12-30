@@ -20,6 +20,8 @@ pub struct RoundResult {
 impl RoundResult {
     pub fn to_show_result_data(&self, player: &Player, total_players: i32) -> ShowResultData {
         ShowResultData {
+            correct_indices: None,
+            responses: None,
             correct: self.correct,
             message: String::new(), // Will be set by reveal_helpers
             points: self.points,

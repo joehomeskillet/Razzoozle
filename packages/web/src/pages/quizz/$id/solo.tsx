@@ -24,6 +24,7 @@ import {
 import { getSoloSubmitErrorContent } from "@razzoozle/web/features/game/components/solo/soloSubmitError"
 import Question from "@razzoozle/web/features/game/components/states/Question"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { sceneFromStatus, useScene } from "@razzoozle/web/features/theme/scene"
 import { createFileRoute, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
@@ -193,7 +194,10 @@ const SoloPlayPage = () => {
   // ---- Error state ----
   const assignmentOpen = error === "errors:assignments.assignment_open"
   const interrupted = assignmentOpen && (phase === "answering" || phase === "finished")
-  if (error && !interrupted) {
+  const showsError = error && !interrupted
+  const enteringName = phase === "name" || correctName
+  useScene(showsError ? "work" : enteringName ? "start" : sceneFromStatus(phase), "phone")
+  if (showsError) {
     return (
       <SoloMessageCard message={t(error)}>
         <Button size="lg" onClick={load}>{t(assignmentOpen ? "game:study.checkAgain" : "common:offlinePage.retry")}</Button>
@@ -233,14 +237,14 @@ const SoloPlayPage = () => {
           {t("game:practice.action")}
         </Button>
       </div>
-      <p id="solo-study-practice-hint" className="text-sm text-ink-subtle">
+      <p id="solo-study-practice-hint" className="text-sm text-field-ink/70">
         {t("game:practice.studyHint")}
       </p>
     </div>
   ) : null
 
   // ---- Name entry ----
-  if (phase === "name" || correctName) {
+  if (enteringName) {
     return (
       <NameScreen
         subject={subject}

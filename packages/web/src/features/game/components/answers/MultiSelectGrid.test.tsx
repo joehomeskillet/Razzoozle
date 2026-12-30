@@ -1,12 +1,13 @@
+import { createInstance } from "i18next"
 import { describe, test, expect, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import MultiSelectGrid from "./MultiSelectGrid"
 
-// Mock i18next and motion/react for node-based rendering
+const translations = createInstance()
+await translations.init({ lng: "en", resources: { en: { common: {} } }, defaultNS: "common" })
+
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (key: string) => key,
-  }),
+  useTranslation: () => ({ t: translations.t }),
 }))
 
 vi.mock("motion/react", () => ({
@@ -22,6 +23,14 @@ vi.mock("motion/react", () => ({
 
 describe("MultiSelectGrid — Parity RED Characterization (Issue #319 / WP #435)", () => {
   const defaultAnswers = ["Option A", "Option B", "Option C", "Option D"]
+
+  test("gives players readable controls if the quiz locale is unavailable", () => {
+    const html = renderToStaticMarkup(
+      <MultiSelectGrid value={[]} onChange={() => {}} onSubmit={() => {}} disabled={false} answers={defaultAnswers} />,
+    )
+    expect(html).toContain("Select all that apply")
+    expect(html).toContain("Submit answers")
+  })
 
   test("lets the solo tiles rise one after the other, 40 ms apart", () => {
     const html = renderToStaticMarkup(

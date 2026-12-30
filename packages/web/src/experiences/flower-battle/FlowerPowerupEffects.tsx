@@ -25,7 +25,7 @@ import {
   getMotionTiming,
   UmbrellaTiming,
 } from "./flower-battle-motion"
-import { ANCHOR_POSITIONS, extractSvgInner } from "./flower-plant.constants"
+import { ANCHOR_POSITIONS, extractSvgInner, PLANT_VIEW, PLANT_VIEW_BOX } from "./flower-plant.constants"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 
@@ -247,7 +247,7 @@ export function AcidRainEffect({ reduced }: { reduced: boolean }) {
 }
 
 function StatusLines({ activeEffects }: { activeEffects: FlowerBattleActiveEffect[] }) {
-  const { t } = useTranslation("game")
+  const { t } = useTranslation("game", { useSuspense: false })
   const rows = STATUS.filter(([id]) => activeEffects.includes(id))
   if (rows.length === 0) return null
   return (
@@ -270,7 +270,7 @@ export function FlowerPowerupEffects({
 }: FlowerPowerupEffectsProps) {
   const reduced = Boolean(useReducedMotion()) || staticMode
   const labelId = useId()
-  const { t } = useTranslation("game")
+  const { t } = useTranslation("game", { useSuspense: false })
   const playFertilizer = fertilizerPlayKey > 0
   if (activeEffects.length === 0 && !playFertilizer) return null
 
@@ -292,10 +292,11 @@ export function FlowerPowerupEffects({
       aria-labelledby={labelId}
     >
       <span id={labelId} className="sr-only">{aria.join(". ")}</span>
-      <div className="absolute left-1/2 z-10 w-max max-w-full -translate-x-1/2" style={{ top: `${(ay / 300) * 100}%` }}>
+      {/* The card below a static plant names them with icons. */}
+      {!staticMode && <div className="absolute left-1/2 z-10 w-max max-w-full -translate-x-1/2" style={{ top: `${((ay - PLANT_VIEW.y) / PLANT_VIEW.height) * 100}%` }}>
         <StatusLines activeEffects={activeEffects} />
-      </div>
-      <svg viewBox="0 0 200 300" className="absolute inset-0 h-full w-full text-ink" aria-hidden="true" focusable="false">
+      </div>}
+      <svg viewBox={PLANT_VIEW_BOX} preserveAspectRatio="xMidYMax" className="absolute inset-0 h-full w-full text-ink" aria-hidden="true" focusable="false">
         <g data-anchor="status-anchor" transform={`translate(${ax} ${ay})`}>
           {!staticMode && playFertilizer ? <FertilizerEffect playKey={fertilizerPlayKey} reduced={reduced} /> : null}
           {activeEffects.includes("sunbeam") && (staticMode ? <SvgIcon html={sunbeamInner} /> : <SunbeamEffect reduced={reduced} />)}

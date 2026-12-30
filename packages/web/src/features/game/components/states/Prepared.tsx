@@ -20,13 +20,17 @@ const TILE_TYPES = ["choice", "boolean", "multiple-select", "poll"]
 const TEXT_TYPES = ["type-answer", "mathematik", "word-cloud", "brainstorm", "fill-blank"]
 const CHIP_TYPES = ["sentence-builder", "wortarten", "matching"]
 
+// Measured in em, so the whole preview grows with the letters of the stage.
+const PREVIEW = "w-[15em] text-base lg:text-stage-label"
+const MINI = `flex aspect-[5/2] ${PREVIEW} ${ANSWER_TILE_SURFACE}`
+
 const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
   const { t } = useTranslation()
   const reveal = useReveal()
 
   const tileGrid = (n: number) => (
     <motion.div
-      className={clsx("grid w-60 grid-cols-2 gap-4 p-5", n > 2 && "aspect-square", ANSWER_TILE_SURFACE)}
+      className={clsx("grid grid-cols-2 gap-[1em] p-[1.25em]", PREVIEW, n > 2 && "aspect-square", ANSWER_TILE_SURFACE)}
       variants={reveal.pop(0.92)}
       transition={reveal.spring}
     >
@@ -34,11 +38,11 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
         <div
           key={key}
           className={clsx(
-            "button flex aspect-square h-full w-full items-center justify-center rounded-theme border border-hairline",
+            "button flex aspect-square h-full w-full items-center justify-center rounded-theme border-2 border-ink",
             answerColor(key),
           )}
         >
-          <ShapeIcon colorIndex={key} className="size-8" />
+          <ShapeIcon colorIndex={key} className="size-[2em]" />
         </div>
       ))}
     </motion.div>
@@ -50,10 +54,10 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
       data-testid="prepared-slider"
       variants={reveal.pop(0.92)}
       transition={reveal.spring}
-      className={`flex aspect-[5/2] w-60 items-center px-6 ${ANSWER_TILE_SURFACE}`}
+      className={`${MINI} items-center px-[1.5em]`}
     >
-      <div className="relative h-2 w-full rounded-full bg-surface-4 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--surface-muted)]/25">
-        <span className="absolute top-1/2 left-1/2 size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border border-hairline bg-accent shadow-flat" />
+      <div className="relative h-[0.5em] w-full rounded-full bg-surface-4 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--surface-muted)]/25">
+        <span className="absolute top-1/2 left-1/2 size-[1.75em] -translate-x-1/2 -translate-y-1/2 rounded-full border border-hairline bg-accent shadow-flat" />
       </div>
     </motion.div>
   )
@@ -63,11 +67,11 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
       aria-hidden="true"
       variants={reveal.pop(0.92)}
       transition={reveal.spring}
-      className={`flex aspect-[5/2] w-60 items-center gap-2 px-6 ${ANSWER_TILE_SURFACE}`}
+      className={`${MINI} items-center gap-[0.5em] px-[1.5em]`}
     >
-      <span className="h-3 w-2/3 rounded-full bg-surface-5 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--surface-muted)]/30" />
+      <span className="h-[0.75em] w-2/3 rounded-full bg-surface-5 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--surface-muted)]/30" />
       <motion.span
-        className="h-7 w-0.5 rounded bg-accent"
+        className="h-[1.75em] w-[0.125em] rounded bg-accent"
         animate={reveal.reduced ? undefined : { opacity: [1, 0.2, 1] }}
         transition={{ duration: 1, repeat: Infinity }}
       />
@@ -79,14 +83,14 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
       aria-hidden="true"
       variants={reveal.pop(0.92)}
       transition={reveal.spring}
-      className={`flex aspect-[5/2] w-60 flex-wrap content-center items-center justify-center gap-2 p-4 ${ANSWER_TILE_SURFACE}`}
+      className={`${MINI} flex-wrap content-center items-center justify-center gap-[0.5em] p-[1em]`}
     >
       {[0, 1, 2, 3].map((i) => (
         <span
           key={i}
           className={clsx(
-            "h-6 rounded-full border border-hairline shadow-flat",
-            i % 2 === 0 ? "w-10 bg-white" : "w-14 bg-accent",
+            "h-[1.5em] rounded-full border border-hairline shadow-flat",
+            i % 2 === 0 ? "w-[2.5em] bg-surface-2" : "w-[3.5em] bg-accent",
           )}
         />
       ))}
@@ -99,12 +103,12 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
       aria-hidden="true"
       variants={reveal.pop(0.92)}
       transition={reveal.spring}
-      className={`flex aspect-[5/2] w-60 flex-wrap content-center items-center justify-center gap-2 p-4 ${ANSWER_TILE_SURFACE}`}
+      className={`${MINI} flex-wrap content-center items-center justify-center gap-[0.5em] p-[1em]`}
     >
       {[1, 2, 3, 4].map((n) => (
         <span
           key={n}
-          className="inline-flex h-8 min-w-8 items-center justify-center rounded-theme border border-hairline bg-white px-2 text-sm font-bold tabular-nums text-answer-text shadow-flat"
+          className="inline-flex size-[2.25em] items-center justify-center rounded-theme border border-hairline bg-surface-2 text-[0.875em] font-bold lg:text-[1em] tabular-nums text-field-ink shadow-flat"
         >
           {n}
         </span>
@@ -128,9 +132,9 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
           aria-hidden="true"
           variants={reveal.pop(0.92)}
           transition={reveal.spring}
-          className={clsx("flex aspect-[5/2] w-60 items-center justify-center text-field-ink", ANSWER_TILE_SURFACE)}
+          className={`${MINI} items-center justify-center text-field-ink`}
         >
-          <TypeIcon className="size-14" />
+          <TypeIcon className="size-[3.5em]" />
         </motion.div>
       )
     // Fallback when type is absent (older payloads): previous behaviour.

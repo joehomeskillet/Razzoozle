@@ -23,11 +23,13 @@ import {
   CountdownDisplay,
   type CountdownDisplayProps,
 } from "../shared/hud/CountdownDisplay"
+import { PhaseIndicator } from "../shared/hud/PhaseIndicator"
 import { StatusBanner } from "../shared/hud/StatusBanner"
 import type {
   FlowerBattleSeasonHudState,
   FlowerBattleSeasonKind,
   FlowerBattleWeatherKind,
+  FlowerBattleWeatherStatus,
   FlowerBattleTeamState,
   PowerUpData,
 } from "./flower-battle-scene.types"
@@ -117,16 +119,9 @@ const WEATHER_NAME_KEY: Record<
   },
 }
 
-/**
- * Owner-decision D3 visibility rule: render the season/weather row only when
- * season.mode !== "off" AND (mode === "chaotic" OR activeWeather is set).
- * Pure predicate, no side effects.
- */
-const shouldRenderSeasonRow = (season: FlowerBattleSeasonHudState): boolean => {
-  if (season.mode === "off") return false
-  if (season.mode === "chaotic") return true
-  return Boolean(season.activeWeather)
-}
+/** Season and weather are named only while weather has an effect: the picture does not follow the season yet. */
+const weatherOf = (season: FlowerBattleSeasonHudState | undefined) =>
+  season && season.mode !== "off" ? season.activeWeather : undefined
 
 type FlowerBattleCountdownProps = CountdownDisplayProps
 
@@ -156,20 +151,17 @@ export interface FlowerBattlePresenterHudProps extends Omit<
    */
   variant?: "overlay" | "flow"
   countdown?: FlowerBattleCountdownProps
-  /** Season/Weather forecast line (WP-SEASON-1C, owner-decision D3 visibility). */
+  /** Season and weather, shown only while weather has an effect. */
   season?: FlowerBattleSeasonHudState
 }
 
-/**
- * WP-SEASON-1C — compact Season/Weather pill (presenter HUD side). Owner-
- * decision D3 visibility: render iff season.mode !== "off" AND
- * (mode === "chaotic" OR activeWeather is set). Sr-only aria sentence +
- * visible icon+text pair, middle-dot separator only when activeWeather is set.
- */
+/** Compact season/weather pill: sr-only sentence plus two visible icon+text pairs. */
 const FlowerBattleSeasonRow = ({
   season,
+  weather,
 }: {
   season: FlowerBattleSeasonHudState
+  weather: FlowerBattleWeatherStatus
 }) => {
   const { t } = useTranslation("experience_hud")
   const seasonMeta = SEASON_NAME_KEY[season.current]
@@ -177,50 +169,31 @@ const FlowerBattleSeasonRow = ({
   const seasonName = t(seasonMeta.i18nKey, {
     defaultValue: seasonMeta.defaultValue,
   })
-  const activeWeather = season.activeWeather
-  const ariaSentence = activeWeather
-    ? t("flowerBattlePresenter.season.ariaLabel", {
-        defaultValue: "Season {{season}}, aktuelles Wetter: {{weather}}.",
-        season: seasonName,
-        weather: t(WEATHER_NAME_KEY[activeWeather.kind].i18nKey, {
-          defaultValue: WEATHER_NAME_KEY[activeWeather.kind].defaultValue,
-        }),
-      })
-    : t("flowerBattlePresenter.season.ariaLabelNoWeather", {
-        defaultValue: "Season {{season}}, kein aktives Wetter.",
-        season: seasonName,
-      })
+  const WeatherIcon = WEATHER_ICON[weather.kind]
+  const weatherName = t(WEATHER_NAME_KEY[weather.kind].i18nKey, {
+    defaultValue: WEATHER_NAME_KEY[weather.kind].defaultValue,
+  })
   return (
     <span
       data-testid="flower-battle-season-row"
       data-season-mode={season.mode}
       data-season-kind={season.current}
-      data-weather-kind={activeWeather?.kind}
+      data-weather-kind={weather.kind}
       role="status"
-      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-field-ink lg:px-3 lg:text-stage-label"
+      className="inline-flex shrink-0 items-center gap-[0.3em] rounded-full bg-surface px-[0.6em] py-[0.15em] text-stage-label leading-tight font-semibold text-field-ink"
     >
-      <span className="sr-only">{ariaSentence}</span>
-      <SeasonIcon aria-hidden="true" className="size-3.5 lg:size-5" />
+      <span className="sr-only">
+        {t("flowerBattlePresenter.season.ariaLabel", {
+          defaultValue: "Season {{season}}, aktuelles Wetter: {{weather}}.",
+          season: seasonName,
+          weather: weatherName,
+        })}
+      </span>
+      <SeasonIcon aria-hidden="true" className="size-[0.9em]" />
       <span aria-hidden="true">{seasonName}</span>
-      {activeWeather ? (
-        <>
-          <span aria-hidden="true">·</span>
-          {(() => {
-            const WeatherIcon = WEATHER_ICON[activeWeather.kind]
-            const weatherMeta = WEATHER_NAME_KEY[activeWeather.kind]
-            return (
-              <>
-                <WeatherIcon aria-hidden="true" className="size-3.5 lg:size-5" />
-                <span aria-hidden="true">
-                  {t(weatherMeta.i18nKey, {
-                    defaultValue: weatherMeta.defaultValue,
-                  })}
-                </span>
-              </>
-            )
-          })()}
-        </>
-      ) : null}
+      <span aria-hidden="true">·</span>
+      <WeatherIcon aria-hidden="true" className="size-[0.9em]" />
+      <span aria-hidden="true">{weatherName}</span>
     </span>
   )
 }
@@ -230,12 +203,12 @@ const FlowerBattleSeasonRow = ({
  * Composes ExperienceHud + kit primitives; never renders question/answer text.
  *
  * FB-HUD4 (Gartenmodus-Korrektur): team cards are NOT part of this HUD
- * anymore. The presenter HUD only owns the central timer (CountdownDisplay)
- * and the bottom-right answer counter (AnswerCounter), plus an optional
- * status banner. Per-team compact cards live UNDER each plant in the scene
- * (PlantTeamCard). The wrapper is fully transparent — the visual scene
- * (PixiJS canvas) shines through everywhere except the explicit safe-zone
- * chips. `flower-battle-team-meters` and `flower-battle-team-hud-*` testids
+ * anymore. Per-team compact cards live UNDER each plant in the scene
+ * (PlantTeamCard) and are the only standings. The presenter HUD is one row in
+ * the sky, clear of plants and cards: question and weather, timer, answer
+ * counter; plus an optional status banner. The wrapper is fully transparent —
+ * the visual scene (PixiJS canvas) shines through everywhere except the
+ * explicit safe-zone chips. `flower-battle-team-meters` and `flower-battle-team-hud-*` testids
  * no longer exist; tests must update to use the scene-level team cards.
  */
 export const FlowerBattlePresenterHud = ({
@@ -245,6 +218,7 @@ export const FlowerBattlePresenterHud = ({
   className = "",
   statusBanner,
   variant = "overlay",
+  phaseIndicator,
   answerCounter,
   countdown,
   season,
@@ -252,9 +226,7 @@ export const FlowerBattlePresenterHud = ({
 }: FlowerBattlePresenterHudProps) => {
   const { t } = useTranslation("experience_hud")
   // Teams are rendered as compact cards UNDER each plant (PlantTeamCard) in
-  // the garden scene, not as a global bottom HUD anymore (FB-HUD4). The
-  // presenter HUD only owns the central timer + answer counter plus the
-  // status banner. Keeping the `teams` prop on the interface so callers
+  // the garden scene. Keeping the `teams` prop on the interface so callers
   // (and flow-variant tests) keep working, but never mapping it to a global
   // card row.
   void teams
@@ -279,7 +251,9 @@ export const FlowerBattlePresenterHud = ({
         : undefined
 
   const mergedStatusBanner = powerUpBanner ?? statusBanner
-  const showBottomHud = Boolean(countdown || answerCounter)
+  const weather = weatherOf(season)
+  const seasonRow = season && weather ? <FlowerBattleSeasonRow season={season} weather={weather} /> : null
+  const showTopRow = Boolean(phaseIndicator || seasonRow || countdown || answerCounter)
 
   if (variant === "overlay") {
     return (
@@ -288,41 +262,36 @@ export const FlowerBattlePresenterHud = ({
         data-hud-variant="overlay"
         className={`garden-top-hud relative h-full w-full bg-transparent ${className}`.trim()}
       >
-        {season && shouldRenderSeasonRow(season) ? (
+        {showTopRow ? (
           <div
-            data-testid="flower-battle-season-row-slot"
-            className="pointer-events-none absolute top-[var(--experience-safe-top,4.75rem)] left-[var(--experience-safe-left,0.75rem)] z-20"
+            data-testid="flower-battle-top-row"
+            className="pointer-events-none absolute top-[var(--experience-safe-top,4.75rem)] right-[var(--experience-safe-right,0.75rem)] left-[var(--experience-safe-left,0.75rem)] z-20 grid grid-cols-2 items-start gap-2 sm:grid-cols-[1fr_auto_1fr] sm:gap-3"
           >
-            <FlowerBattleSeasonRow season={season} />
-          </div>
-        ) : null}
-        {mergedStatusBanner ? (
-          <div
-            data-testid="flower-battle-event-banner"
-            className="pointer-events-auto absolute top-[var(--experience-safe-top,4.75rem)] left-1/2 z-[25] w-[min(36rem,90%)] -translate-x-1/2"
-          >
-            <StatusBanner {...mergedStatusBanner} />
-          </div>
-        ) : null}
-
-        {showBottomHud ? (
-          <div
-            data-testid="flower-battle-bottom-hud"
-            className="garden-bottom-hud pointer-events-none absolute right-[var(--experience-safe-right,0.75rem)] bottom-[var(--experience-safe-bottom-pad,0.75rem)] left-[var(--experience-safe-left,0.75rem)] z-20 flex items-end justify-between gap-2 sm:gap-3"
-          >
+            <div className="pointer-events-auto col-span-2 flex flex-col items-start gap-2 sm:col-span-1">
+              {phaseIndicator ? <PhaseIndicator {...phaseIndicator} /> : null}
+              {seasonRow}
+            </div>
             <div
               data-testid="flower-battle-timer-slot"
-              className="pointer-events-auto flex flex-1 items-end justify-center"
+              className="pointer-events-auto flex justify-center"
             >
               {countdown ? <CountdownDisplay {...countdown} /> : null}
             </div>
-
             <div
               data-testid="flower-battle-answer-counter-slot"
-              className="pointer-events-auto flex items-end justify-end"
+              className="pointer-events-auto flex justify-end"
             >
               {answerCounter ? <AnswerCounter {...answerCounter} /> : null}
             </div>
+          </div>
+        ) : null}
+
+        {mergedStatusBanner ? (
+          <div
+            data-testid="flower-battle-event-banner"
+            className="pointer-events-auto absolute top-[calc(var(--experience-safe-top,4.75rem)+14vh)] left-1/2 z-[25] w-[min(36rem,90%)] -translate-x-1/2"
+          >
+            <StatusBanner {...mergedStatusBanner} />
           </div>
         ) : null}
       </div>
@@ -337,13 +306,10 @@ export const FlowerBattlePresenterHud = ({
       data-hud-variant="flow"
       className={`flex w-full flex-col gap-3 bg-transparent ${className}`.trim()}
     >
-      {season && shouldRenderSeasonRow(season) ? (
-        <div className="shrink-0">
-          <FlowerBattleSeasonRow season={season} />
-        </div>
-      ) : null}
+      {seasonRow ? <div className="shrink-0">{seasonRow}</div> : null}
       <ExperienceHud
         {...experienceHudProps}
+        phaseIndicator={phaseIndicator}
         answerCounter={answerCounter}
         countdown={countdown}
         statusBanner={mergedStatusBanner}

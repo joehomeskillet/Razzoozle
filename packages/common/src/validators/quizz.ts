@@ -1,4 +1,5 @@
 import { MEDIA_TYPES, QUESTION_TYPES, TYPE_ANSWER_MAX_CHARS } from "@razzoozle/common/constants"
+import { SLIDER_PRECISIONS } from "@razzoozle/common/utils/slider"
 import { z } from "zod"
 
 const I32_MIN = -2147483648
@@ -227,6 +228,7 @@ const buildQuestionValidator = (strict: boolean) => {
           .number({ error: "errors:quizz.sliderStepPositive" })
           .positive("errors:quizz.sliderStepPositive")
           .optional(),
+        precision: z.enum(SLIDER_PRECISIONS, { error: "errors:quizz.invalidPayload" }).optional(),
         unit: z.string({ error: "errors:quizz.invalidPayload" }).optional(),
         // Sentence-builder: word chunks in correct order.
         chunks: z
@@ -803,7 +805,7 @@ const typeSpecificFields = [
     ["answers"],
   ],
   [["choice", "boolean", "multiple-select", "wortarten"], ["solutions"]],
-  [["slider"], ["min", "max", "step"]],
+  [["slider"], ["min", "max", "step", "precision"]],
   [["slider", "mathematik"], ["correct", "unit"]],
   [["mathematik"], ["tolerance", "decimals"]],
   [["type-answer"], ["acceptedAnswers", "matchMode"]],

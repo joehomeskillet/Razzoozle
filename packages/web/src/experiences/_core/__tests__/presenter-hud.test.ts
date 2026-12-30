@@ -1,5 +1,5 @@
 /**
- * Tests for the canvas HUD: entry factories plus the on-screen placement,
+ * Tests for the canvas HUD: entry factory plus the on-screen placement,
  * type size and contrast of the chips after the cover-fit scene transform.
  */
 
@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Container } from "pixi.js"
 
 import { ensureReadableColor, pixiContrastRatio } from "../color/contrast"
-import { PresenterHud, createGardenHudEntries, createDeepSeaHudEntries } from "../presenter-hud"
+import { displayFontSize } from "../display-text"
+import { PresenterHud, createDeepSeaHudEntries } from "../presenter-hud"
 import { fitLogicalViewport } from "../viewport"
 
 // Pixi measures Text through a real 2d canvas, which node does not have. The
@@ -16,7 +17,7 @@ vi.mock("pixi.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("pixi.js")>()
   class MeasuredText extends actual.Container {
     text: string
-    style: { fontSize: number; fontFamily: string; fill: number }
+    style: { fontSize: number; fontFamily: string; fill: number; wordWrap?: boolean; wordWrapWidth?: number }
     constructor(options: { text: string; style: MeasuredText["style"] }) {
       super()
       this.text = options.text
@@ -25,49 +26,14 @@ vi.mock("pixi.js", async (importOriginal) => {
     override get width() {
       // Like Rubik, the default "1" is narrower than the other digits.
       const ones = this.text.split("1").length - 1
-      return (this.text.length - ones * 0.3) * this.style.fontSize * 0.55
+      const width = (this.text.length - ones * 0.3) * this.style.fontSize * 0.55
+      return this.style.wordWrap ? Math.min(width, this.style.wordWrapWidth!) : width
     }
     override get height() {
       return this.style.fontSize * 1.2
     }
   }
   return { ...actual, Text: MeasuredText }
-})
-
-describe("createGardenHudEntries", () => {
-  it("maps teams to HudEntry with growth stage as value", () => {
-    const teams = [
-      { name: "Team A", growthStage: 3 },
-      { name: "Team B", growthStage: 5 },
-    ]
-    const entries = createGardenHudEntries(teams)
-
-    expect(entries).toHaveLength(2)
-    // Note: sorted by growth stage descending, so Team B (5) comes first
-    expect(entries[0]).toMatchObject({
-      label: "Team B",
-      value: 5,
-      id: "Team B",
-    })
-    expect(entries[1]).toMatchObject({
-      label: "Team A",
-      value: 3,
-      id: "Team A",
-    })
-  })
-
-  it("sorts teams by growth stage descending", () => {
-    const teams = [
-      { name: "Slow", growthStage: 1 },
-      { name: "Fast", growthStage: 5 },
-      { name: "Medium", growthStage: 3 },
-    ]
-    const entries = createGardenHudEntries(teams)
-
-    expect(entries[0]!.label).toBe("Fast")
-    expect(entries[1]!.label).toBe("Medium")
-    expect(entries[2]!.label).toBe("Slow")
-  })
 })
 
 describe("createDeepSeaHudEntries", () => {
@@ -178,12 +144,13 @@ function mountDeepSeaHud(
   const scene = new Container()
   fitScene(scene, width, height)
   const hud = new PresenterHud({
-    sceneName: "deepSea",
     ...LOGICAL,
     bgColor: WATER_MID,
     textColor: ACCENT_CYAN,
     accentColor: ACCENT_CYAN,
     secondaryTextColor: LIGHT_RAY,
+    maxEntries: 5,
+    moreLabel: (count) => `und ${count} weitere`,
   })
   hud.mount(scene)
   hud.update(raceEntries(NAMES, scoreOf, progress))
@@ -250,8 +217,8 @@ describe("PresenterHud on screen", () => {
     const bounds = chips.getBounds()
     expect(bounds.minX).toBeGreaterThanOrEqual(0)
     expect(bounds.maxX).toBeLessThanOrEqual(width)
-    // Below the presenter toolbar (--experience-safe-top: 4.75rem).
-    expect(bounds.minY).toBeGreaterThanOrEqual(75)
+    // Below the presenter toolbar (--experience-safe-top: 4.75rem), less half of the border.
+    expect(bounds.minY).toBeGreaterThanOrEqual(73.9)
 
     // Name, rank and "score · percent" for each of the four players.
     expect(items.children).toHaveLength(12)
@@ -259,7 +226,7 @@ describe("PresenterHud on screen", () => {
       const box = screenBox(item)
       expect(box.left).toBeGreaterThanOrEqual(0)
       expect(box.right).toBeLessThanOrEqual(width)
-      expect(box.fontSize).toBeGreaterThanOrEqual(17.99)
+      expect(box.fontSize).toBeGreaterThanOrEqual(displayFontSize(width, height) - 0.01)
       for (const text of textsOf(item)) {
         expect(text.style.fontFamily).toContain("Rubik Variable")
         expect(
@@ -270,8 +237,8 @@ describe("PresenterHud on screen", () => {
   })
 
   it.each([
-    [440, 956, 1],
-    [820, 1180, 2],
+    [440, 956, 3],
+    [820, 1180, 4],
     [1366, 768, 4],
     [1920, 1080, 4],
   ])("keeps race names readable at %ix%i in %i columns", (width, height, columns) => {
@@ -281,41 +248,57 @@ describe("PresenterHud on screen", () => {
     const labels = names.map((name) => items.getChildByLabel(`hud-name-${name}`)!)
     expect(contentOf(labels[0]!)).toBe(names[0])
     expect(new Set(labels.map((label) => label.x)).size).toBe(columns)
-    expect(new Set(labels.map((label) => label.y)).size).toBe(4 / columns)
-    if (width === 1920) expect(screenBox(labels[0]!).fontSize).toBeGreaterThanOrEqual(24)
+    expect(new Set(labels.map((label) => label.y)).size).toBe(Math.ceil(4 / columns))
     hud.destroy()
   })
 
-  it.each([1024, 1366, 1920])("counts the players beyond the first four at width %i", (width) => {
+  it.each([1024, 1366, 1920])("names five players and counts the others at width %i", (width) => {
     const { hud, items } = mountDeepSeaHud(width, 768)
     const names = Array.from({ length: 20 }, (_, i) => `Child ${i}`)
     hud.update(raceEntries(names, () => 100, 0.5))
     const more = items.getChildByLabel("hud-overflow")!
     expect(more).toBeTruthy()
-    expect(contentOf(more)).toBe("…+16")
-    expect(items.getChildByLabel("hud-value-Child 3")!.y).toBe(items.getChildByLabel("hud-value-Child 0")!.y)
-    expect(screenBox(more).right).toBeLessThanOrEqual(width)
-    expect(screenBox(more).left).toBeGreaterThan(screenBox(items.getChildByLabel("hud-value-Child 3")!).right)
+    expect(contentOf(more)).toBe("und 15 weitere")
+    expect(items.children.filter((item) => item.label.startsWith("hud-name-")).map(contentOf)).toEqual(names.slice(0, 5))
+    expect(items.getChildByLabel("hud-value-Child 4")!.y).toBe(items.getChildByLabel("hud-value-Child 0")!.y)
+    expect(screenBox(more).left).toBeGreaterThan(screenBox(items.getChildByLabel("hud-score-progress-Child 4")!).right)
     hud.update(raceEntries(NAMES, () => 100, 0.5))
     expect(items.getChildByLabel("hud-overflow")).toBeFalsy()
     hud.destroy()
   })
 
-  it("shortens long names instead of running into the score", () => {
-    const { items } = mountDeepSeaHud(1024, 768)
-    const name = items.getChildByLabel(/^hud-name-Max/) as RenderedText
-    const detail = items.getChildByLabel(/^hud-score-progress-Max/)!
-
-    expect(name.text).toMatch(/^Max.*…$/)
-    expect(screenBox(name).right).toBeLessThan(screenBox(detail).left)
+  it.each([
+    [1920, 1080, false],
+    [1366, 768, false],
+    [1024, 768, true],
+    [390, 844, true],
+  ])("shows points and percent of all five at %ix%i, on two lines: %s", (width, height, twoLines) => {
+    const { hud, scene, chips, items } = mountDeepSeaHud(width, height)
+    const names = Array.from({ length: 20 }, (_, i) => `Child ${i}`)
+    hud.update(raceEntries(names, () => 12_345, 0.5))
+    for (const name of names.slice(0, 5)) {
+      const [rank, points, percent] = ["value", "score-progress", "score-percent"].map((part) => items.getChildByLabel(`hud-${part}-${name}`))
+      expect(contentOf(points!)).toBe(twoLines ? "12345" : "12345 · 50%")
+      expect(screenBox(rank!).right).toBeLessThan(screenBox(points!).left)
+      expect(Boolean(percent)).toBe(twoLines)
+      if (!percent) continue
+      expect(contentOf(percent)).toBe("50%")
+      expect(screenBox(percent).top).toBeGreaterThanOrEqual(screenBox(points!).bottom - 0.01)
+      expect(screenBox(percent).right).toBeCloseTo(screenBox(points!).right)
+      expect(screenBox(items.getChildByLabel(`hud-name-${name}`)!).bottom).toBeLessThanOrEqual(screenBox(points!).top)
+    }
+    // The first lane starts below the taller chips.
+    expect(hud.bottom() * scene.scale.y + scene.y).toBeGreaterThanOrEqual(chips.getBounds().maxY - 1)
+    hud.destroy()
   })
 
-  it("stacks rank and score without overlap", () => {
+  it("gives the name its own line above rank and score", () => {
     const { items } = mountDeepSeaHud(1366, 768)
-    const rank = items.getChildByLabel("hud-value-Ben")!
-    const detail = items.getChildByLabel("hud-score-progress-Ben")!
+    const [name, rank, detail] = ["name", "value", "score-progress"].map((part) =>
+      screenBox(items.getChildByLabel(`hud-${part}-Ben`)!))
 
-    expect(screenBox(rank).bottom).toBeLessThanOrEqual(screenBox(detail).top)
+    expect(name!.bottom).toBeLessThanOrEqual(Math.min(rank!.top, detail!.top))
+    expect(rank!.right).toBeLessThan(detail!.left)
   })
 
   it("keeps digits in equal cells when the score changes", () => {
@@ -408,7 +391,7 @@ describe("PresenterHud on screen", () => {
       resolve()
       await loading
 
-      const names = ["Ірина", ...NAMES]
+      const names = ["Ірина", "Lea", ...NAMES]
       hud.update(raceEntries(names, () => 0, 0))
       expect(load).toHaveBeenCalledTimes(2)
       expect(load).toHaveBeenLastCalledWith(
@@ -441,7 +424,8 @@ describe("PresenterHud on screen", () => {
     }
     vi.stubGlobal("HTMLCanvasElement", Canvas)
     root.onRender!({ canvas: new Canvas() } as never)
-    expect(chips.getBounds().maxY).toBeLessThan(70)
+    // The name above the fish in the first lane starts at 113px.
+    expect(chips.getBounds().maxY).toBeLessThan(113)
   })
 
   it("follows the lowest top overlay relative to the canvas on the next frame", () => {
@@ -488,24 +472,24 @@ describe("PresenterHud on screen", () => {
     [1920, 1080],
     [3840, 2160],
     [1600, 1200],
-  ])("fills 2.2% of a display at %ix%i and gives a long name the first line", (width, height) => {
+  ])("fills 3.4% of a display at %ix%i and gives a long name the first line", (width, height) => {
     const { root, items, hud } = mountDeepSeaHud(width, height)
-    // More than four players, so the chips are at their narrowest.
-    hud.update(raceEntries(["DZ-Harald Zimmermann", ...NAMES], () => 12_345, 1))
+    // More than five players, so the chips are at their narrowest.
+    hud.update(raceEntries(["DZ-Harald Zimmermann", ...NAMES, "Elif"], () => 12_345, 1))
     renderFor("display", root)
     const name = items.getChildByLabel("hud-name-DZ-Harald Zimmermann")!
     const detail = items.getChildByLabel("hud-score-progress-DZ-Harald Zimmermann")!
     expect(contentOf(name)).toBe("DZ-Harald Zimmermann")
     expect(screenBox(name).bottom).toBeLessThanOrEqual(screenBox(detail).top)
     for (const item of items.children) {
-      expect(screenBox(item).fontSize).toBeGreaterThanOrEqual(0.022 * height)
+      expect(screenBox(item).fontSize).toBeGreaterThanOrEqual(0.0339 * height)
     }
   })
 
-  it("keeps the host console at 36px on a 4K screen", () => {
+  it("shows the host the race as large as the paired screen", () => {
     const { root, items } = mountDeepSeaHud(3840, 2160)
     renderFor("presenter", root)
-    expect(screenBox(items.getChildByLabel("hud-name-Ben")!).fontSize).toBeCloseTo(36)
+    expect(screenBox(items.getChildByLabel("hud-name-Ben")!).fontSize).toBeCloseTo(displayFontSize(3840, 2160))
   })
 
   it("follows a resize on the next rendered frame", () => {

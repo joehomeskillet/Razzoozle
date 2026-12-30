@@ -290,7 +290,7 @@ const AnswerTiles = () => {
                     <span
                       aria-hidden="true"
                       className={clsx(
-                        "flex size-7 items-center justify-center rounded-full border-2 transition group-enabled:group-hover:shadow-flat",
+                        "flex size-7 items-center justify-center rounded-full border-2 transition group-enabled:group-hover:ring-2",
                         isSelected
                           ? "border-answer-text bg-surface text-status-online-text"
                           : "border-answer-text supports-[color:color-mix(in_oklab,black,white)]:border-answer-text/70 bg-transparent supports-[color:color-mix(in_oklab,black,white)]:bg-surface/30 group-aria-invalid:border-status-offline-text group-aria-invalid:bg-status-offline-bg",

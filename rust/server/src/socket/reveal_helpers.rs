@@ -558,12 +558,39 @@ pub async fn perform_reveal_and_broadcast(
             info!("Answer revealed: gameId={}", game_id);
         }
 
+        // Reuse the manager's histogram so every phone sees the very same counts.
+        let manager_status = build_manager_show_responses(&game);
         // Send SHOW_RESULT to each player with their personalized data
         {
             let total_players = game.engine.players.len() as i32;
 
             // STEP 1: One-time extraction of constant fields (same across all players)
             let question = game.engine.current_question().clone();
+            let correct_indices = match question.r#type {
+                None
+                | Some(
+                    QuestionType::Choice | QuestionType::Boolean | QuestionType::MultipleSelect,
+                ) => question.solutions.as_ref().and_then(|solutions| {
+                    solutions
+                        .iter()
+                        .map(|&i| u32::try_from(i).ok())
+                        .collect::<Option<Vec<_>>>()
+                }),
+                _ => None,
+            };
+            let response_count = match question.r#type {
+                Some(QuestionType::Poll) => question.answers.as_ref().map(Vec::len),
+                Some(QuestionType::Confidence) => Some(3),
+                _ => None,
+            };
+            let responses = match (&manager_status, response_count) {
+                (GameStatus::ShowResponses(manager), Some(count)) => Some(
+                    (0..count)
+                        .map(|i| manager.responses.get(&i.to_string()).copied().unwrap_or(0) as u32)
+                        .collect::<Vec<_>>(),
+                ),
+                _ => None,
+            };
             let correct_options = format_correct_options(&question);
             let correct_matches = format_correct_matches(&question);
             let correct_match_pairs =
@@ -763,6 +790,8 @@ pub async fn perform_reveal_and_broadcast(
 
                     // STEP 1 parity fields
                     show_result_data.correct_answer = correct_answer.clone();
+                    show_result_data.correct_indices = correct_indices.clone();
+                    show_result_data.responses = responses.clone();
                     show_result_data.correct_chunks = correct_chunks.clone();
                     show_result_data.correct_options = correct_options.clone();
                     show_result_data.correct_matches = correct_matches.clone();
@@ -873,7 +902,6 @@ pub async fn perform_reveal_and_broadcast(
         // Manager SHOW_RESPONSES + content-free answers_locked display.
         // Works without a connected manager socket (display room still gets
         // game:experience). Resolution is owned by the lifecycle after this lock.
-        let manager_status = build_manager_show_responses(&game);
         send_locked_status_to_manager(&io_handle, &mut game, &game_id, &manager_status);
 
         match game.selected_modes.experience_mode {
@@ -918,6 +946,82 @@ mod tests {
         )
         .unwrap();
         game
+    }
+
+    #[tokio::test]
+    async fn w0_extra_round_fields_wire_and_snapshot() {
+        use serde_json::json;
+        let (_layer, io) = SocketIo::builder().build_layer();
+        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+        let quiz = json!({"subject":"S","questions":[
+            {"question":"Q","type":"multiple-select","answers":["A","B","B","A"],"solutions":[1,3],"bonus":true,"practice":false,"time":20,"cooldown":5},
+            {"question":"Q","answers":["A","A"],"solutions":[1],"time":20,"cooldown":5},
+            {"question":"Q","type":"poll","answers":["A","B","C","D"],"time":20,"cooldown":5},
+            {"question":"Q","type":"confidence","time":20,"cooldown":5},
+            {"question":"Q","type":"slider","min":0,"max":3,"correct":2,"time":20,"cooldown":5},
+            {"question":"Q","type":"boolean","answers":["Y","N"],"solutions":[0],"time":20,"cooldown":5}
+        ]});
+        for (index, indices, counts) in [
+            (0, Some(json!([1, 3])), None),
+            (1, Some(json!([1])), None),
+            (2, None, Some(json!([2, 0, 1, 0]))),
+            (3, None, Some(json!([2, 0, 1]))),
+            (4, None, None),
+            (5, Some(json!([0])), None),
+        ] {
+            let mut game = game_with_quiz(&quiz.to_string());
+            for id in ["Bob", "Eve"] {
+                game.add_player(id.into(), id.into(), id.into(), None)
+                    .unwrap();
+            }
+            assert_eq!(json!(game.start().unwrap())["questionCount"], 6);
+            game.engine.show_question(index).unwrap();
+            if index == 0 {
+                game.engine.current_display_order = Some(vec![2, 3, 1, 0]);
+            }
+            let read = json!(game.engine.current_show_question_data());
+            if index == 0 {
+                assert_eq!(read["bonus"], true);
+                assert_eq!(read["practice"], false);
+                assert_eq!(read["displayOrder"], json!([2, 3, 1, 0]));
+            }
+            let open = json!(crate::socket::lifecycle::build_select_answer_data(
+                game.engine.current_question(),
+                3,
+                0,
+                0,
+                20_000,
+                None,
+                game.engine.current_display_order.clone(),
+                None,
+                None,
+            ));
+            for key in ["solutions", "correctIndices", "responses"] {
+                assert!(read.get(key).is_none());
+                assert!(open.get(key).is_none());
+            }
+            game.engine.open_answers().unwrap();
+            if counts.is_some() {
+                for (id, key) in [("client-1", 0), ("Bob", 0), ("Eve", 2)] {
+                    game.engine
+                        .record_answer(id, Some(key), None, None)
+                        .unwrap();
+                }
+            }
+            let game = Arc::new(Mutex::new(game));
+            perform_reveal_and_broadcast(game.clone(), "game-rh".into(), io.clone(), false).await;
+            let game = game.lock().unwrap();
+            let result = json!(game.last_show_result_data["player-socket"]);
+            assert_eq!(result.get("correctIndices"), indices.as_ref());
+            assert_eq!(result.get("responses"), counts.as_ref());
+            assert_eq!(game.player_reconnect_status_for("player-socket").1, result);
+            if counts.is_some() {
+                assert_eq!(
+                    game.manager_reconnect_status().1["responses"],
+                    json!({"0":2,"2":1})
+                );
+            }
+        }
     }
 
     #[tokio::test]

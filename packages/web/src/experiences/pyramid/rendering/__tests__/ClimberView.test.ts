@@ -9,6 +9,7 @@
 import { describe, it, expect, vi } from "vitest"
 import { Container, Graphics, Sprite, Text, Texture } from "pixi.js"
 
+import { pixiContrastRatio } from "../../../_core/color/contrast"
 import { ClimberView, POSE_CONFIG } from "../ClimberView"
 import {
   CLIMBER_POSE_FRAME_MAP,
@@ -44,8 +45,6 @@ describe("ClimberView", () => {
     const label = findByLabel(view.root, "climber-label") as Text
     expect(label.text).toBe("Team A")
     expect(label.style.fontSize).toBeGreaterThanOrEqual(20)
-    expect(label.style._stroke.width).toBe(4)
-    expect(label.style._stroke.color).not.toBe(label.style._fill.color)
 
     const teamBase = findByLabel(view.root, "climber-team-base") as Graphics
     expect(teamBase.fillStyle.color).toBe(TEAM_RED)
@@ -56,20 +55,52 @@ describe("ClimberView", () => {
     view.destroy()
   })
 
-  it("enlarges the name on a display and lifts what stands above it", () => {
-    const build = (display: boolean) =>
-      new ClimberView({ teamTint: TEAM_RED, teamName: "Rot", teamSymbol: "▲", ink: INK, display })
-    const host = build(false)
-    const beamer = build(true)
-    const fontSize = (view: ClimberView) =>
-      Number((findByLabel(view.root, "climber-label") as Text).style.fontSize)
-    expect(fontSize(host)).toBe(20)
-    expect(fontSize(beamer)).toBeGreaterThanOrEqual(0.022 * 1080)
-    for (const label of ["climber-symbol", "climber-marker"]) {
-      expect(findByLabel(beamer.root, label)!.y).toBeLessThan(findByLabel(host.root, label)!.y)
+  it("reads from the last row and lifts what stands above a larger name", () => {
+    const view = new ClimberView({ teamTint: TEAM_RED, teamName: "Fuchs", teamSymbol: "▲", ink: INK })
+    const label = findByLabel(view.root, "climber-label") as Text
+    const above = () => ["climber-symbol", "climber-marker"].map((name) => findByLabel(view.root, name)!.y)
+    const plate = () => findByLabel(view.root, "climber-label-plate")!.getLocalBounds().height
+    expect(label.style.fontSize).toBeGreaterThanOrEqual(0.0339 * 1080)
+    const [symbol, marker] = above()
+    const height = plate()
+    view.setNameSize(50)
+    expect(label.style.fontSize).toBe(50)
+    expect(above()[0]).toBeLessThan(symbol!)
+    expect(above()[1]).toBeLessThan(marker!)
+    expect(plate()).toBeGreaterThan(height)
+    view.destroy()
+  })
+
+  it("writes the name on a plate in the team colour", () => {
+    const view = new ClimberView({ teamTint: TEAM_RED, teamName: "Fuchs", teamSymbol: "▲", ink: INK })
+    const label = findByLabel(view.root, "climber-label") as Text
+    const plate = findByLabel(view.root, "climber-label-plate") as Graphics
+    const LIGHT = 0xffe577
+    for (const tint of [TEAM_RED, TEAM_BLUE, LIGHT]) {
+      view.setTeamTint(tint)
+      expect(plate.fillStyle.color).toBe(tint)
+      expect(pixiContrastRatio(label.style._fill.color, tint)).toBeGreaterThanOrEqual(4.5)
     }
-    host.destroy()
-    beamer.destroy()
+    // Under the text, and it grows with the name.
+    expect(view.root.getChildIndex(plate)).toBeLessThan(view.root.getChildIndex(label))
+    const { width } = plate.getLocalBounds()
+    view.setLabel("Murmeltier")
+    expect(plate.getLocalBounds().width).toBeGreaterThan(width)
+    view.destroy()
+  })
+
+  it("shows the name in Rubik once the font is there", async () => {
+    const load = vi.fn(async () => [])
+    vi.stubGlobal("document", { fonts: { load } })
+    const view = new ClimberView({ teamTint: TEAM_RED, teamName: "Fuchs", teamSymbol: "▲", ink: INK })
+    const label = findByLabel(view.root, "climber-label") as Text
+    expect(label.style.fontFamily).toBe("sans-serif")
+    await load.mock.results[0]?.value
+    await Promise.resolve()
+    expect(load).toHaveBeenCalledWith(expect.stringContaining("Rubik Variable"), "Fuchs")
+    expect(label.style.fontFamily).toContain("Rubik Variable")
+    view.destroy()
+    vi.unstubAllGlobals()
   })
 
   it("draws the figure as team-tinted head + body shapes, sheets or not (pyrpol-6)", () => {
@@ -725,20 +756,14 @@ describe("ClimberView — P2-6 animation (TweenController-backed)", () => {
   })
 
   it("reacts to reduced-motion changes, cancels active motion, and removes listener", () => {
-    let listener: ((event: MediaQueryListEvent) => void) | undefined
-    const addEventListener = vi.fn(
-      (_type: string, next: (event: MediaQueryListEvent) => void) => {
-        listener = next
-      },
-    )
+    let listener: (() => void) | undefined
     const removeEventListener = vi.fn()
-    vi.stubGlobal("window", {
-      matchMedia: () => ({
-        matches: false,
-        addEventListener,
-        removeEventListener,
-      }),
-    })
+    const media = {
+      matches: false,
+      addEventListener: (_type: string, next: () => void) => { listener = next },
+      removeEventListener,
+    }
+    vi.stubGlobal("matchMedia", () => media)
 
     const view = new ClimberView({
       teamTint: TEAM_RED,
@@ -750,7 +775,8 @@ describe("ClimberView — P2-6 animation (TweenController-backed)", () => {
     view.setPose("ready")
     view.updateTweens(100)
 
-    listener?.({ matches: true } as MediaQueryListEvent)
+    media.matches = true
+    listener?.()
     expect(figure.rotation).toBeCloseTo(POSE_CONFIG.ready.rotation, 5)
     view.updateTweens(10_000)
     expect(figure.rotation).toBeCloseTo(POSE_CONFIG.ready.rotation, 5)

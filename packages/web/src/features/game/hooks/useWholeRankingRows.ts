@@ -4,7 +4,8 @@ import { useLayoutEffect, useRef, useState, type UIEvent } from "react"
 export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, teamCount = 0) {
   const viewport = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  // A display lays its hint over the end of the frame. The host's floats and takes no room.
+  // The hint below the frame: over its end by a negative margin, or in a row that costs
+  // the frame its height. One that keeps its row in any case takes no ref.
   const hint = useRef<HTMLParagraphElement>(null)
   const [{ visibleRows, teamsBesideRows }, setLayout] = useState({
     visibleRows: rows.length,
@@ -21,13 +22,23 @@ export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, 
     if (!enabled || !frame || !content || !layout || typeof ResizeObserver === "undefined") return
     const teams = content.previousElementSibling
 
-    // The hint never resizes this frame, with or without a text. Otherwise the row
-    // count and the text would keep changing each other.
     const measure = () => {
+      // As high as without the row of the hint. Otherwise the row count and the hint
+      // would keep changing each other.
+      const row = hint.current
+      const height = frame.clientHeight +
+        (row ? Math.max(0, row.offsetHeight + parseFloat(getComputedStyle(row).marginTop)) : 0)
       // Measure the stacked layout even when the teams are beside the rows.
       const stackedTop = teams instanceof HTMLElement
         ? teams.offsetHeight + (parseFloat(getComputedStyle(layout).rowGap) || 0)
         : 0
+      // A grid stretches its rows into free room and may fill its columns top down.
+      // What counts is the height they need, in the order of the places.
+      const styles = content.getAttribute("style")
+      content.style.gridAutoFlow = "row"
+      content.style.gridTemplateRows = "none"
+      content.style.gridAutoRows = "min-content"
+      content.style.alignContent = "start"
       const fit = (available: number): [visible: number, beside: boolean] => {
         // Layout offsets ignore the leaderboard's temporary animation transforms.
         // Leave one pixel for rounding in these integer DOM measurements.
@@ -43,14 +54,14 @@ export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, 
           if (bottom + stackedTop <= available - 1) stackedCount += 1
         }
         // A display held upright has no width for two columns.
-        const beside = teamCount > 0 && frame.clientWidth >= 600 && stackedCount < Math.min(5, rows.length)
+        const beside = teamCount > 0 && frame.clientWidth >= 600 && stackedCount < rows.length
         return [beside ? count : stackedCount, beside]
       }
-      let [visible, beside] = fit(frame.clientHeight)
+      let [visible, beside] = fit(height)
       // Only missing names need the hint, and only the hint costs a name its place.
-      if (visible < rows.length && hint.current) {
-        [visible, beside] = fit(frame.clientHeight - hint.current.offsetHeight)
-      }
+      if (visible < rows.length && row) [visible, beside] = fit(height - row.offsetHeight)
+      if (styles === null) content.removeAttribute("style")
+      else content.setAttribute("style", styles)
       setLayout(previous => previous.visibleRows === visible && previous.teamsBesideRows === beside
         ? previous
         : { visibleRows: visible, teamsBesideRows: beside })
@@ -71,6 +82,8 @@ export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, 
     onScroll,
     visibleRows: scrolled ? rows.length : visibleRows,
     teamsBesideRows,
+    /** Not every row fits, scrolled or not. */
+    overflows: visibleRows < rows.length,
     remaining: scrolled ? 0 : Math.max(0, rows.length - visibleRows),
   }
 }

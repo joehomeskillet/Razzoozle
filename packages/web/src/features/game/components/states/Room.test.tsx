@@ -1,6 +1,7 @@
 import type { Player } from "@razzoozle/common/types/game"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
+import type { ComponentProps } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
@@ -59,9 +60,9 @@ const makePlayer = (index: number): Player => ({
   connected: true,
 })
 
-const renderRoom = () =>
+const renderRoom = (data: Partial<ComponentProps<typeof Room>["data"]> = {}) =>
   renderToStaticMarkup(
-    <Room data={{ text: WAITING_TEXT_KEY, inviteCode: "123456" }} />,
+    <Room data={{ text: WAITING_TEXT_KEY, inviteCode: "123456", ...data }} />,
   )
 
 describe("Room lobby layout and waiting state (AG-02)", () => {
@@ -144,6 +145,14 @@ describe("Room lobby layout and waiting state (AG-02)", () => {
     expect(counterIndex).toBeLessThan(qrIndex)
   })
 
+  it("pairs the PIN card with its own ink and the counter with that of the scene", () => {
+    const html = renderRoom()
+    expect(html.match(/<div class="[^"]*bg-surface text-field-ink[^"]*">/g) ?? []).toHaveLength(1)
+    const counter = /<p data-testid="player-count" class="([^"]*)">game:playersJoined0</.exec(html)?.[1]
+    expect(counter).toContain("text-game-fg")
+    expect(counter).not.toContain("bg-")
+  })
+
   it("groups the 6-digit PIN visually into 3+3 while keeping exact textContent", () => {
     const html = renderRoom()
     const match = /data-testid="game-pin"[^>]*>([\s\S]*?)<\/p>/.exec(html)
@@ -166,5 +175,15 @@ describe("Room lobby layout and waiting state (AG-02)", () => {
     expect(html).toContain("game:teams.blue: 1")
     expect(html).toContain("game:teams.green: 0")
     expect(html).toContain("game:teams.yellow: 0")
+  })
+
+  it.each([
+    [2, ["red", "blue"]],
+    [3, ["red", "blue", "green"]],
+    [4, ["red", "blue", "green", "yellow"]],
+  ] as const)("counts only the %i teams of the game", (teamCount, teams) => {
+    useManagerStore.getState().setPlayers([{ ...makePlayer(1), teamId: "red" }])
+    const html = renderRoom({ teamCount })
+    expect([...html.matchAll(/game:teams\.(\w+): \d/g)].map(([, team]) => team)).toEqual(teams)
   })
 })

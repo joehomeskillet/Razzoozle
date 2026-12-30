@@ -523,6 +523,73 @@ async fn late_joiners_open_and_keep_an_opponent_for_a_single_starting_team() {
     server.abort();
 }
 
+/// Flower Battle and Pyramid with the global team toggle off store self-select
+/// and used to hand out teams only when the host confirmed the start. A phone
+/// in the lobby then had no team to show.
+#[tokio::test]
+async fn flower_and_pyramid_name_a_team_on_join_when_choice_is_off() {
+    use crate::socket::manager::game_flow::experience::{
+        build_selected_modes_snapshot, team_assignment_for_create,
+    };
+    use razzoozle_engine::state::GamePhase;
+    use razzoozle_protocol::game::{EndScreen, ExperienceMode, TeamAssignment};
+    use razzoozle_protocol::status::ScoringMode;
+
+    for mode in [ExperienceMode::FlowerBattle, ExperienceMode::PyramidClimb] {
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(1).await;
+        let mut registry = registry_with_quiz().await;
+        let game_id = create_test_game(&mut registry);
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        {
+            let mut game = game_ref.lock().unwrap();
+            // register_create drops a requested auto mode while the toggle is off.
+            let stored = team_assignment_for_create(false, TeamAssignment::Auto);
+            game.selected_modes = build_selected_modes_snapshot(
+                ScoringMode::Speed,
+                false,
+                false,
+                EndScreen::Full,
+                None,
+                Some(mode),
+                stored,
+            );
+            assert_eq!(game.engine.phase, GamePhase::ShowRoom);
+            assert_eq!(
+                game.selected_modes.team_assignment,
+                TeamAssignment::SelfAssign
+            );
+        }
+        let registry = Arc::new(RwLock::new(registry));
+        register_login(&sockets[0], handler_ctx(&registry, &io, "phone", None));
+        clients[0]
+            .emit(
+                constants::player::LOGIN,
+                json!({ "gameId": game_id, "data": { "username": "Mia" } }),
+            )
+            .await;
+        let events = poll_through(&clients[0], &[constants::game::STATUS]).await;
+        let status = events
+            .iter()
+            .find(|(event, data)| event == constants::game::STATUS && data["name"] == "WAIT")
+            .expect("lobby status")
+            .1
+            .clone();
+
+        let game = game_ref.lock().unwrap();
+        for players in [&game.players, &game.engine.players] {
+            let mia = players
+                .iter()
+                .find(|player| player.username == "Mia")
+                .unwrap();
+            assert_eq!(mia.team_id.as_deref(), Some("red"), "{mode:?}");
+        }
+        assert_eq!(status["data"]["teamMode"], false, "{mode:?}");
+        assert_eq!(status["data"]["teamAssignment"], "auto", "{mode:?}");
+        assert_eq!(status["data"]["teamId"], "red", "{mode:?}");
+        server.abort();
+    }
+}
+
 #[tokio::test]
 async fn unknown_join_lock_rejects_new_players_but_not_returning_ones() {
     let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
@@ -587,6 +654,228 @@ fn server_busy() -> (String, Value) {
         constants::game::ERROR_MESSAGE.into(),
         json!("errors:game.serverBusy"),
     )
+}
+
+#[tokio::test]
+async fn w0_join_hint_does_not_block_returning_client() {
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+    let _server = crate::socket::test_support::AbortOnDrop(server);
+    let (_, pool) = FakeDatabase::start(Reply::Rows, Reply::Rows).await;
+    let mut registry = registry_with_quiz().await;
+    let game_id = create_test_game(&mut registry);
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    let invite_code = {
+        let mut game = game_ref.lock().unwrap();
+        game.player_cap = Some(2);
+        game.add_player("old-socket".into(), "tablet".into(), "Alice".into(), None)
+            .unwrap();
+        game.invite_code.clone()
+    };
+    registry.index_player_socket("old-socket".into(), game_id.clone());
+    let registry = Arc::new(RwLock::new(registry));
+    for (socket, (client_id, db)) in sockets.iter().zip([
+        ("new-tablet", pool.clone()),
+        ("tablet", pool.clone()),
+        ("no-database", unavailable_db().await),
+    ]) {
+        let ctx = handler_ctx(&registry, &io, client_id, db);
+        register_join(socket, ctx.clone());
+        register_login(socket, ctx);
+    }
+
+    let legacy_room = json!({
+        "gameId": game_id, "inviteCode": invite_code, "requireIdentifier": false,
+    });
+    let check_pin = |index: usize, hint: Option<&str>| {
+        let mut expected = legacy_room.clone();
+        if let Some(hint) = hint {
+            expected["joinBlocked"] = json!(hint);
+        }
+        let client = &clients[index];
+        let pin = json!(invite_code);
+        async move {
+            client.emit(constants::player::JOIN, pin).await;
+            assert_eq!(
+                poll_through(
+                    client,
+                    &[
+                        constants::game::SUCCESS_ROOM,
+                        constants::game::ERROR_MESSAGE
+                    ],
+                )
+                .await,
+                vec![("game:successRoom".into(), expected)],
+            );
+        }
+    };
+
+    check_pin(0, None).await;
+    check_pin(2, None).await;
+    clients[2]
+        .emit(
+            constants::player::LOGIN,
+            json!({ "gameId": game_id, "data": { "username": "Clara" } }),
+        )
+        .await;
+    assert_eq!(clients[2].poll_events().await, vec![server_busy()]);
+
+    game_ref
+        .lock()
+        .unwrap()
+        .add_player(
+            "second-socket".into(),
+            "other-tablet".into(),
+            "Bruno".into(),
+            None,
+        )
+        .unwrap();
+    check_pin(0, Some("full")).await;
+    check_pin(1, None).await;
+
+    registry
+        .write()
+        .await
+        .mark_player_disconnected("old-socket", false)
+        .unwrap();
+    check_pin(0, Some("full")).await;
+    crate::db::update_game_config(&pool, &json!({ "joinLocked": true }))
+        .await
+        .unwrap();
+    check_pin(0, Some("locked")).await;
+    check_pin(1, None).await;
+
+    clients[1]
+        .emit(
+            constants::player::LOGIN,
+            json!({ "gameId": game_id, "data": { "username": "Alice" } }),
+        )
+        .await;
+    let events = poll_through(
+        &clients[1],
+        &[
+            constants::game::TOTAL_PLAYERS,
+            constants::game::ERROR_MESSAGE,
+        ],
+    )
+    .await;
+    assert!(
+        events
+            .iter()
+            .any(|(event, _)| event == constants::game::SUCCESS_JOIN),
+        "{events:?}"
+    );
+    let game = game_ref.lock().unwrap();
+    assert_eq!(game.players.len(), 2);
+    let socket_id = sockets[1].id.to_string();
+    assert!(game
+        .players
+        .iter()
+        .any(|p| p.connected && p.id == socket_id));
+}
+
+async fn room_answer(client: &PollingSocketClient, invite_code: &str) -> Value {
+    client
+        .emit(constants::player::JOIN, json!(invite_code))
+        .await;
+    let mut events = poll_through(
+        client,
+        &[
+            constants::game::SUCCESS_ROOM,
+            constants::game::ERROR_MESSAGE,
+        ],
+    )
+    .await;
+    let (event, payload) = events.remove(0);
+    assert_eq!(event, constants::game::SUCCESS_ROOM, "{payload}");
+    payload
+}
+
+/// A child takes its slot back on any device after the picture PIN, so a class
+/// game must never tell a phone that the room is closed.
+#[tokio::test]
+async fn w0_join_hint_stays_away_from_class_games() {
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(1).await;
+    let _server = crate::socket::test_support::AbortOnDrop(server);
+    let (_, pool) = FakeDatabase::start(Reply::Rows, Reply::Rows).await;
+    let (registry, _, game_ref) = class_registry().await;
+    let invite_code = {
+        let mut game = game_ref.lock().unwrap();
+        game.owner_user_id = Some(1);
+        game.player_cap = Some(1);
+        game.add_player("old-socket".into(), "tablet".into(), "Alice".into(), None)
+            .unwrap();
+        game.invite_code.clone()
+    };
+    register_join(
+        &sockets[0],
+        handler_ctx(&registry, &io, "new-tablet", pool.clone()),
+    );
+    crate::db::update_game_config(&pool, &json!({ "joinLocked": true }))
+        .await
+        .unwrap();
+
+    let room = room_answer(&clients[0], &invite_code).await;
+    assert_eq!(room["klassen"], true);
+    assert_eq!(room.get("joinBlocked"), None, "{room}");
+}
+
+/// The room answer used to wait for nothing. A hanging database may delay it
+/// only briefly, and then no hint is sent.
+#[tokio::test]
+async fn w0_join_hint_gives_up_quickly_on_a_hanging_database() {
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(1).await;
+    let _server = crate::socket::test_support::AbortOnDrop(server);
+    let (database, pool) = FakeDatabase::start(Reply::Rows, Reply::Stall).await;
+    let mut registry = registry_with_quiz().await;
+    let game_id = create_test_game(&mut registry);
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    let invite_code = {
+        let mut game = game_ref.lock().unwrap();
+        game.player_cap = Some(1);
+        game.add_player("old-socket".into(), "tablet".into(), "Alice".into(), None)
+            .unwrap();
+        game.invite_code.clone()
+    };
+    let registry = Arc::new(RwLock::new(registry));
+    register_join(
+        &sockets[0],
+        handler_ctx(&registry, &io, "new-tablet", pool.clone()),
+    );
+
+    let room = room_answer(&clients[0], &invite_code).await;
+    assert_eq!(room.get("joinBlocked"), None, "{room}");
+    // A stalled connection left in the pool would starve the logins behind it.
+    assert_eq!(pool.unwrap().size(), 0);
+
+    // The stalled connection is dropped, so the next phone gets its hint.
+    database.set(Reply::Rows, Reply::Rows);
+    let room = room_answer(&clients[0], &invite_code).await;
+    assert_eq!(room["joinBlocked"], "full", "{room}");
+}
+
+/// Timed with paused time: the limit is 500 ms, not just "below the 1 s read".
+#[tokio::test]
+async fn w0_join_hint_stops_waiting_after_exactly_500_ms() {
+    let (_, pool) = FakeDatabase::start(Reply::Rows, Reply::Stall).await;
+    let mut registry = registry_with_quiz().await;
+    let game_id = create_test_game(&mut registry);
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.player_cap = Some(1);
+        game.add_player("old-socket".into(), "tablet".into(), "Alice".into(), None)
+            .unwrap();
+    }
+
+    tokio::time::pause();
+    let asked = tokio::time::Instant::now();
+    assert_eq!(super::join_hint(&pool, &game_ref).await, None);
+    let waited = asked.elapsed();
+    // Timers fire on the next full millisecond.
+    assert!(
+        (Duration::from_millis(500)..=Duration::from_millis(501)).contains(&waited),
+        "{waited:?}"
+    );
 }
 
 #[derive(Clone, Copy)]

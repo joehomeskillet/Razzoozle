@@ -13,6 +13,7 @@
  * channel (e.g. cloud → surface, sun → accent, fence → field-cream).
  */
 
+import { FLOWER_BATTLE_TOKEN_MAP } from "../../_core/svg-bake/configs"
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 
 import {
@@ -92,12 +93,30 @@ export const GARDEN_PALETTE_TOKENS = {
   teamMeterFrame: "--flower-battle-ink",
 } as const satisfies Record<keyof GardenPalette, CssTokenName>
 
+/** Static palette for art prepared without a document or active theme. */
+export const GARDEN_FALLBACK = {
+  ink: Number.parseInt(FLOWER_BATTLE_TOKEN_MAP["--flower-battle-ink"]!.slice(1), 16),
+  sun: Number.parseInt(FLOWER_BATTLE_TOKEN_MAP["--flower-battle-sun"]!.slice(1), 16),
+  cloud: Number.parseInt(FLOWER_BATTLE_TOKEN_MAP["--flower-battle-cloud"]!.slice(1), 16),
+  leaf: Number.parseInt(FLOWER_BATTLE_TOKEN_MAP["--flower-battle-bush"]!.slice(1), 16),
+  neutralTeam: 0x808080,
+  leafPeach: 0xf4a261,
+  leafCoral: 0xe76f51,
+  windLine: 0xfff5d1,
+}
+
+/** Blend an RGB tint toward paper white without depending on color-mix(). */
+export function lightenColor(color: number, white: number): number {
+  const channel = (shift: number) => Math.round(((color >> shift) & 255) * (1 - white) + 255 * white)
+  return (channel(16) << 16) | (channel(8) << 8) | channel(0)
+}
+
 /** Stable team order for plot tinting (matches TEAMS / presenter slots). */
 export const TEAM_PLOT_COLOR_TOKENS = [
-  "--team-red",
-  "--team-blue",
-  "--team-green",
-  "--team-yellow",
+  "--flower-battle-petal-red",
+  "--flower-battle-petal-blue",
+  "--flower-battle-petal-green",
+  "--flower-battle-petal-yellow",
 ] as const satisfies readonly CssTokenName[]
 
 export function resolveGardenPalette(

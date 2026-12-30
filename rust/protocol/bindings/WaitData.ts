@@ -6,4 +6,9 @@ export type WaitData = { text: string, teamMode?: boolean,
  * Sent only when the server assigns the team. Omitted for self-select and
  * for payloads from before the field existed, so old phones keep the picker.
  */
-teamAssignment?: TeamAssignment, };
+teamAssignment?: TeamAssignment, teamCount?: 2 | 3 | 4, 
+/**
+ * This player's team while the server assigns it. Omitted for self-select
+ * and for phones that joined before the field existed.
+ */
+teamId?: string, };

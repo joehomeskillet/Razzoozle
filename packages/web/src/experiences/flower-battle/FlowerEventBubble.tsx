@@ -4,9 +4,8 @@
  *
  * Rendered as an HTML overlay above the Pixi canvas host. Auto-dismisses after
  * ~3s, replaces prior event on new arrival (no stacking), and respects
- * prefers-reduced-motion (opacity-only fade, no slide/scale). Anchored to the
- * top of the safe area so it never sits under the presenter shell and never
- * blocks any of the four plant slots.
+ * prefers-reduced-motion (opacity-only fade, no slide/scale). Stands in the
+ * sky under the HUD row, so it covers neither the clock nor a plant.
  */
 
 import { useEffect, useId, useRef } from "react"
@@ -97,7 +96,7 @@ const resolvePowerupType = (raw: string): PowerupType => {
  */
 export function FlowerEventBubble({ event, onDismiss }: FlowerEventBubbleProps) {
   const reduced = Boolean(useReducedMotion())
-  const { t } = useTranslation("game")
+  const { t } = useTranslation("game", { useSuspense: false })
   const labelId = useId()
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -117,14 +116,14 @@ export function FlowerEventBubble({ event, onDismiss }: FlowerEventBubbleProps) 
   if (!event) return <AnimatePresence />
 
   const powerup = resolvePowerupType(event.powerupType)
-  const teamName = t(`flowerBattle.teams.${event.teamId}`, {
+  const teamName = t(`teams.${event.teamId}`, {
     defaultValue: event.teamId,
   })
   const powerupName = t(POWERUP_I18N_NAME_KEYS[powerup], {
     defaultValue: POWERUP_DEFAULTS[powerup],
   })
   const message = t("flowerBattle.eventBubble.teamAction", {
-    defaultValue: "Team {{teamName}} setzt {{powerupName}} ein",
+    defaultValue: "Team {{teamName}}: {{powerupName}}",
     teamName,
     powerupName,
   })
@@ -145,11 +144,11 @@ export function FlowerEventBubble({ event, onDismiss }: FlowerEventBubbleProps) 
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.12, ease: "linear" } }}
       transition={{ duration: reduced ? 0 : 0.2, ease: [0.16, 1, 0.3, 1] }}
-      className="pointer-events-none absolute left-1/2 top-[18%] z-10 -translate-x-1/2"
+      className="pointer-events-none absolute left-1/2 top-[calc(var(--experience-safe-top,4.75rem)+14vh)] z-10 -translate-x-1/2"
     >
       <div
         data-testid="flower-event-bubble-card"
-        className="border-line bg-surface-2 text-ink relative inline-flex max-w-[80vw] items-center gap-3 rounded-theme border-2 px-5 py-3 shadow-flat"
+        className="border-line bg-surface-2 text-ink relative inline-flex max-w-[80vw] items-center gap-3 rounded-theme border-2 px-5 py-3 text-stage-label leading-tight shadow-flat"
       >
         {/* Comic accent burst — small SVG sticker that anchors the bubble to the
             comic language. Pure stroke + current color, no hardcoded hex. */}
@@ -157,12 +156,12 @@ export function FlowerEventBubble({ event, onDismiss }: FlowerEventBubbleProps) 
           data-testid="flower-event-bubble-burst"
           viewBox="0 0 24 24"
           aria-hidden="true"
-          className="text-accent h-6 w-6 shrink-0 fill-current"
+          className="text-accent size-[1em] shrink-0 fill-current"
           focusable="false"
         >
           <path d="M12 1 14.5 8.5 22 11l-7.5 2.5L12 22l-2.5-8.5L2 11l7.5-2.5z" />
         </svg>
-        <span id={labelId} className="text-base font-semibold md:text-lg lg:text-stage-label lg:leading-tight">
+        <span id={labelId} className="font-semibold">
           {message}
         </span>
       </div>

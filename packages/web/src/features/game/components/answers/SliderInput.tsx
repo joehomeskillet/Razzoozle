@@ -1,4 +1,5 @@
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
+import { STAGE_READING } from "@razzoozle/web/features/game/utils/answers"
 import type { AnswerViewProps } from "@razzoozle/web/features/game/components/answers/types"
 import SubmitButton from "@razzoozle/web/features/game/components/answers/SubmitButton"
 import {
@@ -113,7 +114,8 @@ export default function SliderInput({
 
   return (
     <div ref={boardRef} className={clsx(
-      "mx-auto mb-4 flex w-full max-w-2xl items-center px-4",
+      "mx-auto flex w-full items-center px-4",
+      readOnly ? "max-w-5xl" : "mb-4 max-w-2xl",
       oneRow ? "flex-wrap gap-x-2" : "flex-col gap-4 pt-1 phone-sideways:gap-0 phone-sideways:pt-0",
     )}>
       {/* Slider value display */}
@@ -130,7 +132,13 @@ export default function SliderInput({
       </div>}
 
       {/* Slider input */}
-      {readOnly ? <div className="h-1 w-full rounded-full bg-surface-5 supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/20" /> : <input
+      {readOnly ? (
+        // The scale has a mark above each of its three numbers.
+        <div aria-hidden className="relative flex h-[6vh] w-full justify-between *:rounded-full *:bg-scene-fg-muted">
+          <span className="absolute inset-x-0 top-1/2 h-[1vh] -translate-y-1/2" />
+          {[min, midpoint, max].map((mark, index) => <span key={index} data-mark={mark} className="w-[1vh]" />)}
+        </div>
+      ) : <input
         ref={rangeRef}
         data-testid={`${testIdPrefix}slider-input`}
         type="range"
@@ -154,7 +162,10 @@ export default function SliderInput({
       />}
 
       {/* Min/Mid/Max labels */}
-      <div className="order-last grid w-full grid-cols-3 gap-2 text-sm font-semibold wrap-anywhere tabular-nums text-game-fg/70 lg:text-stage-label">
+      <div className={clsx(
+        "order-last grid w-full grid-cols-3 gap-2 wrap-anywhere tabular-nums",
+        readOnly ? `font-bold text-game-fg ${STAGE_READING}` : "text-sm font-semibold text-scene-fg-muted lg:text-stage-label",
+      )}>
         <span className="text-left">
           {min}
           {unit ? ` ${unit}` : ""}

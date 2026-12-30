@@ -11,10 +11,14 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import { EVENTS } from "../../../../common/src/constants"
+import { measure } from "./fixtures/kontrast"
 import deCommon from "../../locales/de/common.json" with { type: "json" }
 import deGame from "../../locales/de/game.json" with { type: "json" }
+import deJoin from "../../locales/de/join.json" with { type: "json" }
+import deSubmit from "../../locales/de/submit.json" with { type: "json" }
 import frCommon from "../../locales/fr/common.json" with { type: "json" }
 import frGame from "../../locales/fr/game.json" with { type: "json" }
+import frJoin from "../../locales/fr/join.json" with { type: "json" }
 import enCommon from "../../locales/en/common.json" with { type: "json" }
 import esCommon from "../../locales/es/common.json" with { type: "json" }
 import itCommon from "../../locales/it/common.json" with { type: "json" }
@@ -60,8 +64,12 @@ test.beforeAll(async () => {
             const connection = new Set()
             const subscribe = (listener) => { connection.add(listener); return () => connection.delete(listener) }
             window.emissions = []
-            const socket = { connected: true, emit: (...args) => window.emissions.push(args), on: noop, off: noop, onAny: noop, offAny: noop }
-            window.setConnected = (connected) => { socket.connected = connected; connection.forEach((listener) => listener()) }
+            const socket = { connected: true, emit: (...args) => window.emissions.push(args), on: noop, off: noop, onAny: noop, offAny: noop, timeout: () => ({ emit: noop }) }
+            window.setConnected = (connected) => {
+              socket.connected = connected
+              connection.forEach((listener) => listener())
+              window.receive(connected ? "connect" : "disconnect")
+            }
             export const socketClient = socket
             export const getClientId = () => "client-0"
             export const useSocket = () => ({
@@ -86,26 +94,43 @@ test.beforeAll(async () => {
             import "@razzoozle/web/index.css"
             import { createElement } from "react"
             import { createRoot } from "react-dom/client"
-            import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
+            import { createMemoryHistory, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
             import { Route as Shell } from "@razzoozle/web/pages/__root"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+            import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
             import { Route as AuthLayout } from "@razzoozle/web/pages/(auth)/layout"
             import { Route as AuthIndex } from "@razzoozle/web/pages/(auth)/index"
             import { Route as DisplayPlay } from "@razzoozle/web/pages/display/play"
             import { Route as Trophies } from "@razzoozle/web/pages/trophies/index"
             import { Route as Shared } from "@razzoozle/web/pages/r/$id"
+            import { Route as Submit } from "@razzoozle/web/pages/submit/index"
             import { Route as ManagerLogin } from "@razzoozle/web/pages/(auth)/manager/index"
+            import { Route as PlayerGame } from "@razzoozle/web/pages/party/$gameId"
+            import { Route as Solo } from "@razzoozle/web/pages/quizz/$id/solo"
             import { applyTheme } from "@razzoozle/web/features/theme/apply"
             import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
             import QuizzEditorShell from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
             import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-            import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
+            import i18n from "@razzoozle/web/i18n"
 
+            window.saveAnswer = () => useAnswerStore.getState().setAnswerSaved("game-1")
             window.applyWhiteAnswerText = () => applyTheme({ ...DEFAULT_THEME, answerTextColor: "white" })
-            const root = createRootRoute()
-            const page = (route, path) => route.update({ id: path, path, getParentRoute: () => root })
-            const auth = AuthLayout.update({ id: "/(auth)", getParentRoute: () => root })
-            const routeTree = root.addChildren([
+            window.changeLanguage = (language) => i18n.changeLanguage(language)
+            window.gameCopyReady = () => i18n.hasResourceBundle(i18n.language, "game")
+            window.holdGameCopy = () => {
+              const backend = i18n.services.backendConnector.backend
+              const read = backend.read.bind(backend)
+              const ready = new Promise((resolve) => { window.releaseGameCopy = resolve })
+              backend.read = (language, namespace, callback) => {
+                if (namespace === "game") {
+                  window.requestedGameCopy = true
+                  void ready.then(() => read(language, namespace, callback))
+                } else read(language, namespace, callback)
+              }
+            }
+            const page = (route, path) => route.update({ id: path, path, getParentRoute: () => Shell })
+            const auth = AuthLayout.update({ id: "/(auth)", getParentRoute: () => Shell })
+            const routeTree = Shell.addChildren([
               auth.addChildren([
                 AuthIndex.update({ id: "/", path: "/", getParentRoute: () => auth }),
                 ManagerLogin.update({ id: "/manager", path: "/manager", getParentRoute: () => auth }),
@@ -113,6 +138,9 @@ test.beforeAll(async () => {
               page(DisplayPlay, "/display/play"),
               page(Trophies, "/trophies/"),
               page(Shared, "/r/$id"),
+              page(Submit, "/submit/"),
+              page(PlayerGame, "/party/$gameId"),
+              page(Solo, "/quizz/$id/solo"),
             ])
             window.renderEditor = async () => {
               await i18n.changeLanguage("fr")
@@ -132,7 +160,6 @@ test.beforeAll(async () => {
             window.renderPage = async (path, room, language) => {
               if (room) usePlayerStore.getState().join("game-1", room)
               await i18n.changeLanguage(language)
-              await loadRouteTranslations(path)
               const router = createRouter({ history: createMemoryHistory({ initialEntries: [path] }), routeTree })
               createRoot(document.getElementById("root")).render(createElement(RouterProvider, { router }))
               await document.fonts.ready
@@ -187,6 +214,12 @@ async function openPage(
   await page.route(`${FIXTURE_URL}**`, (route) => {
     const url = route.request().url()
     if (url === `${FIXTURE_URL}api/emoji-pin-set`) return route.fulfill({ json: EMOJI_SET })
+    if (url === `${FIXTURE_URL}api/quizz/long/solo`) {
+      return route.fulfill({ json: { subject: "Winterlandschaften und Berufsbildungszusammenarbeit: Flüsse, Seen, Pässe", studyAllowed: true, questions: [{ type: "choice", question: "Frage?", answers: ["Ja", "Nein"], time: 60, cooldown: 1 }] } })
+    }
+    if (url === `${FIXTURE_URL}api/quizz/learn/solo`) {
+      return route.fulfill({ json: { subject: "Schweizer Geografie: Flüsse, Seen, Pässe und Berge", studyAllowed: true, questions: [{ type: "choice", question: "Frage?", answers: ["Ja", "Nein"], time: 60, cooldown: 1 }] } })
+    }
     return url === FIXTURE_URL
       ? route.fulfill({
           contentType: "text/html",
@@ -245,7 +278,7 @@ const box = async (locator: Locator) => {
 }
 
 /** Contrast as painted: every ancestor's background and opacity takes part. */
-const contrast = (locator: Locator, kind: "text" | "outline" = "text") =>
+const contrast = (locator: Locator, kind: "text" | "outline" | "placeholder" = "text") =>
   locator.evaluate((el, kind) => {
     type Rgba = [number, number, number, number]
     const canvas = document.createElement("canvas")
@@ -272,7 +305,9 @@ const contrast = (locator: Locator, kind: "text" | "outline" = "text") =>
       // An offset outline is painted against the background behind the link.
       const fill = kind === "outline" && isTarget ? below : over(parse(style.backgroundColor), below)
       const inner = isTarget
-        ? { fill, text: over(parse(kind === "outline" ? style.outlineColor : style.color), fill) }
+        ? { fill, text: over(parse(kind === "outline"
+            ? style.outlineColor
+            : kind === "placeholder" ? getComputedStyle(el, "::placeholder").color : style.color), fill) }
         : paint(index + 1, fill)
       const opacity = Number(style.opacity)
       return { fill: over(inner.fill, below, opacity), text: over(inner.text, below, opacity) }
@@ -319,7 +354,7 @@ for (const viewport of VIEWPORTS) {
     await shoot(page, `start-${size}`)
     const targets = [
       ...(await digits.all()),
-      page.getByRole("link", { name: deGame.achievements.gallery.title }),
+      page.getByRole("link", { name: deJoin.achievements.gallery.title }),
       versionLink(page),
     ]
     for (const target of targets) {
@@ -333,7 +368,7 @@ for (const viewport of VIEWPORTS) {
   test(`trophies are readable and free of the version link at ${size}`, async ({ page }) => {
     await openPage(page, viewport, "/trophies")
     const back = page.getByRole("link", { name: deCommon.back })
-    const heading = page.getByRole("heading", { name: deGame.achievements.gallery.title, level: 2 })
+    const heading = page.getByRole("heading", { name: deJoin.achievements.gallery.title, level: 2 })
     await expect(heading).toBeVisible()
     await shoot(page, `trophaeen-gesperrt-${size}`)
     expect((await box(back)).height).toBeGreaterThanOrEqual(TOUCH)
@@ -515,10 +550,10 @@ for (const viewport of PHONES) {
     const name = page.getByText(LONG_NAME, { exact: true })
     await expect(name).toBeVisible()
     await expect(page.locator("#emoji-pin-1")).toBeFocused()
-    await expect(page.getByRole("combobox", { name: frGame.emojiPin.pickerLabel })).toHaveCount(0)
+    await expect(page.getByRole("combobox", { name: frJoin.emojiPin.pickerLabel })).toHaveCount(0)
     expect(await overflow(name)).toBeLessThanOrEqual(0)
     const submit = page.getByTestId("class-join-submit")
-    await expect(submit).toHaveText(frGame.classJoin.submit)
+    await expect(submit).toHaveText(frJoin.classJoin.submit)
     await expect(submit).toHaveAccessibleDescription(LONG_NAME)
     expect((await box(submit)).height).toBeLessThanOrEqual(48)
     await shoot(page, `klasse-gewaehlt-${size}`)
@@ -530,6 +565,71 @@ const setConnected = (page: Page, connected: boolean) =>
 
 const emitted = (page: Page) =>
   page.evaluate(() => (window as unknown as { emissions: [string, unknown][] }).emissions.map(([event]) => event))
+
+const receive = (page: Page, event: string, payload: unknown) =>
+  page.evaluate(([name, data]) => (window as unknown as {
+    receive: (name: string, payload: unknown) => number
+  }).receive(name, data), [event, payload] as const)
+
+const replayPlayer = (page: Page, text: string) => receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, {
+  gameId: "game-1",
+  player: { username: "Mia", points: 0 },
+  currentQuestion: { current: 1, total: 3 },
+  status: { name: "WAIT", data: { text } },
+})
+
+for (const viewport of PHONES) {
+  test(`a fast login waits for the localized game at ${viewport.width}px`, async ({ page }) => {
+    await openPage(page, viewport, "/")
+    await expect(page.getByRole("heading", { name: deJoin.join.prompt })).toBeVisible()
+    expect(await page.evaluate("window.gameCopyReady()")).toBe(false)
+    await page.evaluate("window.changeLanguage('fr')")
+    await expect(page.getByRole("heading", { name: frJoin.join.prompt })).toBeVisible()
+    expect(await page.evaluate("window.gameCopyReady()")).toBe(false)
+
+    await page.evaluate("window.holdGameCopy()")
+    const digits = page.getByTestId("pin-input").getByRole("textbox")
+    await digits.first().click()
+    await page.keyboard.type("123456")
+    await page.getByTestId("join-submit").click()
+    await expect.poll(() => emitted(page)).toContain(EVENTS.PLAYER.JOIN)
+    await receive(page, EVENTS.GAME.SUCCESS_ROOM, { gameId: "game-1", inviteCode: "123456" })
+    const name = page.getByTestId("username-input")
+    await expect(name).toHaveAttribute("placeholder", frJoin.usernamePlaceholder)
+    await page.waitForFunction("window.requestedGameCopy")
+    await name.fill("Mia")
+    await name.press("Enter")
+    await expect.poll(() => emitted(page)).toContain(EVENTS.PLAYER.LOGIN)
+    await receive(page, EVENTS.GAME.SUCCESS_JOIN, { gameId: "game-1", playerToken: "fixture-token" })
+    await expect(name).toBeVisible()
+    expect(await emitted(page)).not.toContain(EVENTS.PLAYER.RECONNECT)
+
+    await page.evaluate("window.releaseGameCopy()")
+    await expect.poll(() => emitted(page)).toContain(EVENTS.PLAYER.RECONNECT)
+    await replayPlayer(page, "game:waitingForPlayers")
+    await expect(page.getByRole("status").filter({ hasText: frGame.waitingRoom.joined })).toHaveCount(1)
+    await expect(page.getByText(frGame.avatar.title, { exact: true })).toBeVisible()
+    await page.evaluate("window.changeLanguage('de')")
+    await expect(page.getByText(deGame.avatar.title, { exact: true })).toBeVisible()
+  })
+}
+
+test("a direct game load and reconnect translate the restored game status", async ({ page }) => {
+  await openPage(page, PHONES[0], "/party/game-1")
+  await expect.poll(() => emitted(page)).toContain(EVENTS.PLAYER.RECONNECT)
+  await replayPlayer(page, "game:waitingForAnswers")
+  await expect(page.getByRole("heading", { name: deGame.waitingForAnswers })).toBeVisible()
+  await setConnected(page, false)
+  await setConnected(page, true)
+  await expect.poll(async () => (await emitted(page)).filter((event) => event === EVENTS.PLAYER.RECONNECT)).toHaveLength(2)
+  await replayPlayer(page, "game:waitingForPlayers")
+  await expect(page.getByText(deGame.avatar.title, { exact: true })).toBeVisible()
+
+  await openPage(page, PHONES[0], "/party/game-1")
+  await expect.poll(() => emitted(page)).toContain(EVENTS.PLAYER.RECONNECT)
+  await replayPlayer(page, "game:waitingForAnswers")
+  await expect(page.getByRole("heading", { name: deGame.waitingForAnswers })).toBeVisible()
+})
 
 test("a lost connection keeps the typed PIN and holds back the join", async ({ page }) => {
   await openPage(page, { width: 320, height: 568 }, "/")
@@ -604,7 +704,7 @@ test("the opened emoji picker is scrolled into view", async ({ page }) => {
   const reply = await holdEmojiResponse(page)
   await page.getByRole("option", { name: LONG_NAME }).click()
   await page.locator("#emoji-pin-1").click()
-  const combo = page.getByRole("combobox", { name: deGame.emojiPin.pickerLabel })
+  const combo = page.getByRole("combobox", { name: deJoin.emojiPin.pickerLabel })
   await expect(combo).toBeFocused()
   reply()
   await expect(page.getByRole("option").first()).toBeVisible()
@@ -617,9 +717,9 @@ test("loading the emoji list preserves focus and scroll after tabbing out", asyn
   const reply = await holdEmojiResponse(page)
   await page.getByRole("option", { name: LONG_NAME }).click()
   await page.locator("#emoji-pin-1").press("Enter")
-  const combo = page.getByRole("combobox", { name: deGame.emojiPin.pickerLabel })
+  const combo = page.getByRole("combobox", { name: deJoin.emojiPin.pickerLabel })
   await expect(combo).toBeFocused()
-  await expect(page.getByRole("status")).toHaveText(deGame.emojiPin.loading)
+  await expect(page.getByRole("status")).toHaveText(deJoin.emojiPin.loading)
   await page.keyboard.press("Shift+Tab")
   const lastSlot = page.locator("#emoji-pin-4")
   await expect(lastSlot).toBeFocused()
@@ -688,7 +788,7 @@ test("class join and emoji PIN use stage colours, not console tokens", async ({ 
   const search = page.locator("#student-search")
   const row = page.getByRole("option", { name: "Anna" })
   await expectStagePaint(page, {
-    subheading: page.getByText(deGame.classJoin.subheading),
+    subheading: page.getByText(deJoin.classJoin.subheading),
     search,
     row,
     rowName: row.getByText("Anna", { exact: true }),
@@ -699,7 +799,7 @@ test("class join and emoji PIN use stage colours, not console tokens", async ({ 
   await search.fill("")
   await row.click()
   await page.locator("#emoji-pin-1").click()
-  const combo = page.getByRole("combobox", { name: deGame.emojiPin.pickerLabel })
+  const combo = page.getByRole("combobox", { name: deJoin.emojiPin.pickerLabel })
   await combo.press("ArrowDown")
   const emoji = page.getByRole("option").first()
   await expect(emoji).toHaveAttribute("aria-selected", "true")
@@ -708,12 +808,12 @@ test("class join and emoji PIN use stage colours, not console tokens", async ({ 
     emojiRow: emoji,
   })
   await combo.fill("ZZZ")
-  await expectStagePaint(page, { emojiEmpty: page.getByText(deGame.emojiPin.noResults) })
+  await expectStagePaint(page, { emojiEmpty: page.getByText(deJoin.emojiPin.noResults) })
 })
 
 test("an empty class keeps its own message", async ({ page }) => {
   await openJoin(page, { klassen: true, roster: [] })
-  await expect(page.getByRole("status")).toHaveText(deGame.nameSelect.empty)
+  await expect(page.getByRole("status")).toHaveText(deJoin.nameSelect.empty)
   await expect(page.locator("#student-search")).toHaveCount(0)
   await expect(page.getByTestId("class-join-submit")).toHaveCount(0)
   await shoot(page, "klasse-leer-375x667")
@@ -731,18 +831,18 @@ test("French class search, picker and rejected PIN at 390x844", async ({ page })
   await openJoin(page, classRoom, PHONES[1], "fr")
   const search = page.locator("#student-search")
   await search.fill("ZZZ")
-  await expect(page.getByRole("status")).toHaveText(frGame.nameSelect.noMatch)
+  await expect(page.getByRole("status")).toHaveText(frJoin.nameSelect.noMatch)
   await shoot(page, "klasse-kein-treffer-390x844")
   await search.clear()
   await page.getByRole("option", { name: LONG_NAME }).click()
   await page.locator("#emoji-pin-1").click()
   await expect(page.getByRole("option").first()).toBeVisible()
   await shoot(page, "klasse-emoji-390x844")
-  const combo = page.getByRole("combobox", { name: frGame.emojiPin.pickerLabel })
+  const combo = page.getByRole("combobox", { name: frJoin.emojiPin.pickerLabel })
   for (let slot = 0; slot < 4; slot++) await combo.press("Enter")
   await page.getByTestId("class-join-submit").click()
   await sendJoinError(page, "errors:game.invalidCredentials")
-  await expect(page.getByRole("alert")).toHaveText(frGame.classJoin.error)
+  await expect(page.getByRole("alert")).toHaveText(frJoin.classJoin.error)
   await shoot(page, "klasse-pin-fehler-390x844")
 })
 
@@ -752,8 +852,8 @@ test("the French emoji picker shows an empty search at 820x1180", async ({ page 
   await page.locator("#emoji-pin-1").click()
   await expect(page.getByRole("option").first()).toBeVisible()
   await shoot(page, "klasse-emoji-820x1180")
-  await page.getByRole("combobox", { name: frGame.emojiPin.pickerLabel }).fill("ZZZ")
-  await expect(page.getByRole("status")).toHaveText(frGame.emojiPin.noResults)
+  await page.getByRole("combobox", { name: frJoin.emojiPin.pickerLabel }).fill("ZZZ")
+  await expect(page.getByRole("status")).toHaveText(frJoin.emojiPin.noResults)
   await shoot(page, "klasse-emoji-kein-treffer-820x1180")
 })
 
@@ -771,7 +871,7 @@ for (const viewport of [PHONES[0], PHONES[1], VIEWPORTS[3], VIEWPORTS[4], VIEWPO
       await expectStagePaint(page, {
         nameLabel: labels[0],
         identifierLabel: labels[1],
-        hint: page.getByText(deGame.join.identifierHint),
+        hint: page.getByText(deJoin.join.identifierHint),
       })
       await identifier.fill("K-7")
       await shoot(page, `name-kennung-${size}`)
@@ -823,5 +923,300 @@ for (const [viewport, whitePrimary] of [[PHONES[0], false], [VIEWPORTS[3], true]
     await expect(skip).toHaveCSS("outline-width", "2px")
     expect.soft(await contrast(skip)).toBeGreaterThanOrEqual(4.5)
     expect.soft(await contrast(skip, "outline")).toBeGreaterThanOrEqual(3)
+  })
+}
+
+/** The focus ring against what lies under it, which need not be an ancestor of the control. */
+const ringContrast = (locator: Locator) => locator.evaluate((el) => {
+  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!
+  const { outlineColor, outlineOffset, outlineWidth } = getComputedStyle(el)
+  const { left, right, top, height } = el.getBoundingClientRect()
+  const distance = parseFloat(outlineOffset) + parseFloat(outlineWidth) / 2
+  const x = left - distance < 0 ? right + distance : left - distance
+  // Bottom to top: every fill under the ring, then the ring itself.
+  const fills = document.elementsFromPoint(x, top + height / 2).reverse().map((node) => getComputedStyle(node).backgroundColor)
+  const paint = (colors: string[]) => {
+    context.clearRect(0, 0, 1, 1)
+    for (const color of colors) {
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+    }
+    return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).reduce((sum, value, i) => {
+      const c = value / 255
+      return sum + [0.2126, 0.7152, 0.0722][i]! * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+    }, 0)
+  }
+  const [light, dark] = [paint(fills), paint([...fills, outlineColor])].sort((a, b) => b - a)
+  return (light + 0.05) / (dark + 0.05)
+})
+
+/** Every visible text, and the placeholder of every empty field. */
+async function expectReadable(page: Page, state: string) {
+  const elements = page.locator("body *")
+  const found = await elements.evaluateAll((nodes) => nodes.flatMap((node, index) => {
+    const { width, height } = node.getBoundingClientRect()
+    if (width <= 1 || height <= 1 || !node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return []
+    if (node instanceof HTMLInputElement) {
+      // The active PIN field hides its dash.
+      if (!node.value && getComputedStyle(node, "::placeholder").color === "rgba(0, 0, 0, 0)") return []
+      return [{ index, kind: node.value ? "text" as const : "placeholder" as const, name: node.value || node.placeholder || node.name }]
+    }
+    const name = [...node.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE).map((child) => child.textContent!.trim()).join(" ").trim()
+    return name && !node.closest("script, style") ? [{ index, kind: "text" as const, name }] : []
+  }))
+  expect(found.length, state).toBeGreaterThan(5)
+  for (const { index, kind, name } of found) {
+    expect.soft(await contrast(elements.nth(index), kind), `${state}: ${name}`).toBeGreaterThanOrEqual(4.5)
+  }
+}
+
+/** Walks through the page with Tab until the first element comes round again. */
+async function expectVisibleFocus(page: Page, state: string, count: number) {
+  const seen = new Set<string>()
+  for (let step = 0; step < 40; step += 1) {
+    await page.keyboard.press("Tab")
+    const focused = page.locator(":focus")
+    if (await focused.count() === 0) continue
+    const name = await focused.evaluate((el) =>
+      `${el.tagName} ${el.getAttribute("aria-label") ?? el.id} ${el.textContent}`.trim())
+    if (seen.has(name)) break
+    seen.add(name)
+    await expect.soft(focused, `${state}: ${name}`).toHaveCSS("outline-style", "solid")
+    expect.soft(await ringContrast(focused), `${state}: ${name}`).toBeGreaterThanOrEqual(3)
+    if (await focused.evaluate((el) => !!el.closest(".entry"))) {
+      expect.soft(await focused.evaluate((el) => parseFloat(getComputedStyle(el).outlineWidth)), `${state}: ${name}`)
+        .toBeGreaterThanOrEqual(3)
+    }
+  }
+  expect(seen.size, state).toBeGreaterThanOrEqual(count)
+}
+
+for (const viewport of [PHONES[1], VIEWPORTS[4], VIEWPORTS[5]]) {
+  for (const { name, path, room, submit, fields } of [
+    { name: "PIN", path: "/", room: undefined, submit: "join-submit", fields: 6 },
+    { name: "Name", path: "/", room: { klassen: false, requireIdentifier: true }, submit: "join-submit", fields: 2 },
+    { name: "Anmeldung", path: "/manager", room: undefined, submit: "login-submit", fields: 2 },
+  ]) {
+    test(`Einstieg ist lesbar: ${name} at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      const shot = `einstieg-${name.toLowerCase()}-${viewport.width}`
+      await openPage(page, viewport, path, {}, room)
+      await expect(page.getByTestId(submit)).toBeVisible()
+      await expect(page.locator("html")).toHaveAttribute("data-scene", "start")
+      await expect(page.locator("html")).toHaveAttribute("data-surface", "phone")
+      await expectReadable(page, name)
+      await shoot(page, shot)
+      await expectVisibleFocus(page, name, fields + 4)
+
+      await page.getByTestId(submit).click()
+      await expect(page.getByRole("alert")).toBeVisible()
+      await expectReadable(page, `${name} mit Fehler`)
+      await shoot(page, `${shot}-fehler`)
+      await expectVisibleFocus(page, `${name} mit Fehler`, fields + 4)
+
+      await page.getByRole("combobox", { name: deCommon.language.label }).press("Enter")
+      const chosen = page.getByRole("option", { name: deCommon.language.de })
+      await expect(chosen).toBeFocused()
+      await expectReadable(page, `${name} mit Sprachmenü`)
+      await shoot(page, `${shot}-sprache`)
+      for (const option of [chosen, page.getByRole("option", { name: deCommon.language.en })]) {
+        await expect(option).toBeFocused()
+        await expect(option).toHaveCSS("outline-style", "solid")
+        expect(await ringContrast(option)).toBeGreaterThanOrEqual(3)
+        // The fill marks the chosen language, the ring the active one.
+        await expect(chosen).toHaveCSS("background-color", "rgb(227, 237, 241)")
+        await expect(page.locator('.entry-languages [role="option"]').filter({ hasNotText: deCommon.language.de }).first())
+          .toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+        await page.keyboard.press("ArrowDown")
+      }
+    })
+  }
+
+  test(`the information window is readable at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await openPage(page, viewport, "/")
+    await versionLink(page).click()
+    const dialog = page.getByRole("dialog")
+    await expect(dialog).toBeVisible()
+    for (const text of [dialog.getByText("Razzoozle · v3.0.0"), dialog.getByRole("link"), dialog.getByRole("button")]) {
+      expect(await contrast(text)).toBeGreaterThanOrEqual(4.5)
+    }
+    for (const control of [dialog.getByRole("link"), dialog.getByRole("button")]) {
+      await control.focus()
+      await page.keyboard.press("Shift+Tab")
+      await page.keyboard.press("Tab")
+      await expect(control).toBeFocused()
+      expect(await ringContrast(control)).toBeGreaterThanOrEqual(3)
+    }
+    await shoot(page, `einstieg-info-${viewport.width}`)
+  })
+}
+
+test("the active PIN field has a wide bright ring on the dark ground", async ({ page }) => {
+  await openPage(page, PHONES[1], "/")
+  const [active, other] = (await page.getByTestId("pin-input").getByRole("textbox").all()).slice(0, 2)
+  await active.click()
+  await expect(active).toHaveCSS("outline-width", "5px")
+  await expect(active).toHaveCSS("outline-color", "rgb(255, 229, 119)")
+  await expect(other).toHaveCSS("background-color", "rgb(255, 255, 255)")
+  await expect(page.getByTestId("join-submit")).toHaveCSS("background-color", "rgb(255, 229, 119)")
+})
+// A020: the old phone views on the Tagwerk ground.
+const A020_PHONES = [PHONES[1]!, PHONES[0]!]
+
+/** Every visible text reaches 4.5:1 against what really lies behind it. */
+async function expectViewReadable(page: Page, name: string, expected: string[]) {
+  // The screens fade in.
+  await page.waitForTimeout(900)
+  await shoot(page, `a020-${name}-${page.viewportSize()!.width}`)
+  const { texts, findings } = await measure(page, false)
+  for (const text of expected) expect.soft(texts.join("\n"), `${name}: measured`).toContain(text)
+  // The class login button is disabled until the PIN is complete: no contrast rule (WCAG 1.4.3).
+  expect.soft(findings.filter(({ kind, text, where }) => kind === "contrast" && !where.startsWith("class-join-submit div") &&
+    // The drifting question marks of the suggestion page are pure decoration (QuestionMarksField).
+    !(text === "?" && where.startsWith("span.absolute"))), `${name}: contrast`).toEqual([])
+}
+
+/** The landscape shows and no text or control lies on it. */
+async function expectFreeLandscape(page: Page, name: string) {
+  const landscape = page.locator(".landscape")
+  await expect(landscape, `${name}: landscape`).toBeVisible()
+  const cut = await landscape.evaluate((picture) => {
+    const { top, bottom } = picture.getBoundingClientRect()
+    return [...document.querySelectorAll<HTMLElement>("h1, h2, p, button, a, input, label")]
+      // sr-only texts and the closed skip link take no room.
+      .filter((el) => el.getBoundingClientRect().height > 1 && el.getBoundingClientRect().width > 1)
+      .filter((el) => el.getBoundingClientRect().bottom > top + 0.5 && el.getBoundingClientRect().top < bottom - 0.5)
+      .map((el) => el.textContent)
+  })
+  expect.soft(cut, `${name}: nothing on the landscape`).toEqual([])
+}
+
+const status = (page: Page, name: string, data: unknown) => receive(page, EVENTS.GAME.STATUS, { name, data })
+
+async function openPlayer(page: Page, viewport: { width: number; height: number }) {
+  await openPage(page, viewport, "/party/game-1")
+  await expect.poll(() => emitted(page)).toContain(EVENTS.PLAYER.RECONNECT)
+  await replayPlayer(page, "game:waitingForPlayers")
+  await expect(page.getByTestId("waiting-room")).toBeVisible()
+}
+
+for (const viewport of A020_PHONES) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  test(`A020 waiting room, avatar and team choice are readable at ${size}`, async ({ page }) => {
+    await openPlayer(page, viewport)
+    await expectViewReadable(page, "avatar", [deGame.avatar.title, "Mia"])
+    // The open choice needs the whole screen.
+    await expect(page.locator(".landscape")).toHaveCount(0)
+
+    await page.getByRole("button", { name: deGame.avatar.done }).click()
+    await expect(page.getByRole("heading", { name: deGame.waitingRoom.joined })).toBeVisible()
+    await expectViewReadable(page, "waiting", [deGame.waitingRoom.joined, deGame.waitingRoom.soon, deGame.avatar.change])
+    await expectFreeLandscape(page, "waiting")
+
+    await status(page, "WAIT", { text: "game:waitingForPlayers", teamMode: true })
+    await expectViewReadable(page, "teams", [deGame.teams.pick])
+    await status(page, "WAIT", { text: "game:waitingForPlayers", teamMode: true, teamAssignment: "auto" })
+    // The fixture socket has no id, so the roster row without one is the own player.
+    await receive(page, EVENTS.PLAYER.UPDATE_LEADERBOARD, { leaderboard: [{ username: "Mia", points: 0, teamId: "red" }] })
+    await expect(page.getByTestId("assigned-team")).toBeVisible()
+    await expectViewReadable(page, "team-assigned", [deGame.waitingRoom.joined, deGame.teams.red])
+  })
+
+  test(`A020 pause and the wait after an answer are readable at ${size}`, async ({ page }) => {
+    await openPlayer(page, viewport)
+    await status(page, "PAUSED", {})
+    await expectViewReadable(page, "pause", [deGame.pause.paused, deGame.pause.resumeHint])
+    await expectFreeLandscape(page, "pause")
+
+    await status(page, "WAIT", { text: "game:waitingForAnswers" })
+    await expectViewReadable(page, "wait-open", [deGame.waitingForAnswers])
+    await page.evaluate("window.saveAnswer()")
+    await expect(page.getByTestId("answer-submitted")).toBeVisible()
+    await expectViewReadable(page, "wait-saved", [deGame.hud.answerSaved, deGame.waitingForAnswers])
+  })
+
+  test(`A020 verdict, end and closed room are readable at ${size}`, async ({ page }) => {
+    await openPlayer(page, viewport)
+    for (const correct of [true, false]) {
+      await status(page, "SHOW_RESULT", {
+        correct, message: correct ? "game:correct" : "game:wrong", points: correct ? 950 : 0, myPoints: 950,
+        rank: 4, aheadOfMe: "Noah", streak: 1, correctAnswer: "Bern",
+      })
+      await expect(page.getByTestId("answer-result")).toBeVisible()
+      await expectViewReadable(page, correct ? "correct" : "wrong", [correct ? deGame.correct : deGame.wrong])
+    }
+
+    const top = ["Lena", "Noah", "Mia"].map((username, i) => ({ id: username, username, points: 900 - i * 100 }))
+    await status(page, "FINISHED", { subject: "Schweizer Geografie", top, rank: 3, endScreen: "full" })
+    await expect(page.getByTestId("player-finished-new-game")).toBeVisible()
+    await expectViewReadable(page, "finished", ["Schweizer Geografie", deGame.finalResults.newGame])
+
+    // A finished game ignores the reset.
+    await openPlayer(page, viewport)
+    await receive(page, EVENTS.GAME.RESET, "errors:game.managerDisconnected")
+    await expect(page.getByRole("heading", { name: deGame.ended.byHost.title })).toBeVisible()
+    await expectViewReadable(page, "ended", [deGame.ended.byHost.title, deGame.ended.byHost.hint])
+  })
+
+  test(`A020 class name and emoji PIN are readable at ${size}`, async ({ page }) => {
+    await openJoin(page, classRoom, viewport)
+    await expect(page.getByRole("combobox")).toBeVisible()
+    await expectViewReadable(page, "class-name", [])
+    await page.getByRole("option").first().click()
+    await expectViewReadable(page, "emoji-pin", [])
+  })
+}
+
+test("A020 the solo name card leaves the landscape free", async ({ page }) => {
+  await openPage(page, PHONES[1]!, "/quizz/learn/solo")
+  await expect(page.getByRole("textbox")).toBeVisible()
+  await expectViewReadable(page, "solo-name", ["Schweizer Geografie"])
+  await expectFreeLandscape(page, "solo-name")
+})
+
+test("A020 the solo name card is measured without a ResizeObserver too", async ({ page }) => {
+  await page.addInitScript(() => {
+    // Only the screen under test goes without it, the rest of the page keeps a stand-in.
+    Object.defineProperty(window, "ResizeObserver", { value: undefined, configurable: true })
+  })
+  await openPage(page, PHONES[0]!, "/quizz/long/solo")
+  await expect(page.getByRole("textbox")).toBeVisible()
+  await expect(page.locator(".landscape")).toHaveCount(0)
+})
+
+for (const [viewport, fits] of [[VIEWPORTS[4]!, true], [PHONES[1]!, true], [PHONES[0]!, false]] as const) {
+  test(`A020 the solo name card shares ${viewport.width}x${viewport.height} with the landscape only if it fits`, async ({ page }) => {
+    await openPage(page, viewport, fits ? "/quizz/learn/solo" : "/quizz/long/solo")
+    await expect(page.getByRole("textbox")).toBeVisible()
+    await expectViewReadable(page, "solo-name-fit", [fits ? "Schweizer Geografie" : "Winterland"])
+    const last = page.getByRole("button", { name: deGame.practice.action, exact: true })
+    if (fits) await expectFreeLandscape(page, "solo-name-fit")
+    else await expect(page.locator(".landscape")).toHaveCount(0)
+    // Nothing of the card waits below the fold.
+    await expect(last).toBeInViewport({ ratio: 1 })
+    await expect(page.locator("#root section p").last()).toBeInViewport({ ratio: 1 })
+  })
+}
+
+for (const viewport of A020_PHONES) {
+  test(`A020 trophies, shared result and suggestion page are readable on the console ground at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    for (const [name, path, expected] of [
+      ["trophies", "/trophies", [deJoin.achievements.gallery.title]],
+      ["shared", "/r/share-1", ["Winterland", "Maximiliane"]],
+      ["submit", "/submit", [deSubmit.form.title]],
+    ] as const) {
+      await openPage(page, viewport, path)
+      if (name === "shared") {
+        await expect.poll(() => page.evaluate(
+          ([event, data]) => (window as unknown as { receive: (_: string, __: unknown) => number }).receive(event, data),
+          [EVENTS.RESULTS.SHARED_DATA, sharedResult] as const,
+        )).toBe(1)
+      }
+      await expect(page.getByText(expected[0]!).filter({ visible: true }).first()).toBeVisible()
+      // The real shell: working surface, so no landscape behind it.
+      await expect(page.locator("html")).toHaveAttribute("data-surface", "console")
+      await expect(page.locator(".landscape")).toHaveCount(0)
+      await expectViewReadable(page, `console-${name}`, [...expected])
+    }
   })
 }

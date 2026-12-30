@@ -1,3 +1,4 @@
+import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import type { Player, PlayerRecap } from "@razzoozle/common/types/game"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import Button, { buttonClass } from "@razzoozle/web/components/Button"
@@ -259,7 +260,7 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
       </motion.h3>
 
       {!hasAny && (
-        <p className="text-sm text-game-fg/70">
+        <p className="text-sm text-scene-fg-muted">
           {t("game:recap.trophies.empty")}
         </p>
       )}
@@ -356,7 +357,7 @@ const ShareStickerButton = ({
     if (!node) return
     try {
       const outcome = await exportSticker(node, {
-        backgroundColor: safeHex(theme.colorSecondary, "#2e1065"),
+        backgroundColor: safeHex(theme.colorSecondary, DEFAULT_THEME.colorSecondary),
       })
       toast.success(t(`game:recap.sticker.${outcome}`))
     } catch (err) {
@@ -443,7 +444,7 @@ const PlayerFinished = ({
           </motion.p>
 
           <motion.p
-            className="text-center text-4xl font-extrabold tabular-nums text-game-fg"
+            className="text-center text-4xl font-extrabold tabular-nums text-field-ink"
             variants={reveal.item()}
             transition={reveal.spring}
           >
@@ -545,7 +546,7 @@ const PlayerFinished = ({
 
         <motion.a
           href="/submit"
-          className="text-field-ink inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-center text-base font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
+          className="text-scene-fg inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-center text-base font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-scene-fg"
           variants={reveal.item()}
           transition={reveal.spring}
         >

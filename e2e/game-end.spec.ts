@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
+  advanceLiveQuestion,
   answerLiveQuestion,
   joinLivePlayer,
   openBeamer,
@@ -210,9 +211,9 @@ test("classic finale shows the podium, readable results and exit confirmation", 
       await expect(podium).toBeVisible()
     })
 
-    await test.step("P14: Gesamtrangliste lists rank, name and points instead of JSON", async () => {
+    await test.step("P14: Rangliste lists rank, name and points instead of JSON", async () => {
       await host
-        .getByRole("button", { name: "Gesamtrangliste", exact: true })
+        .getByRole("button", { name: "Rangliste", exact: true })
         .click()
       await expect(
         host.getByRole("button", { name: "Zurück", exact: true }),
@@ -220,7 +221,7 @@ test("classic finale shows the podium, readable results and exit confirmation", 
       await expect
         .soft(host.getByText(/"displayResults":/), "No raw results projection")
         .toHaveCount(0)
-      const standings = host.getByRole("region", { name: "Gesamtrangliste" })
+      const standings = host.getByRole("region", { name: "Rangliste" })
       const rows = standings.getByRole("list").getByRole("listitem")
       await expect.soft(rows).toHaveCount(phones.length)
       if ((await rows.count()) === 0) return
@@ -260,6 +261,72 @@ test("classic finale shows the podium, readable results and exit confirmation", 
         { timeout: 1_500 },
       )
     })
+  } finally {
+    await game.cleanup()
+  }
+})
+
+test("a paired display shows the ranking between two questions, then the podium", async ({
+  page: host,
+  browser,
+}) => {
+  const game = await openLiveGame(host, {
+    questions: [
+      ...questions,
+      { ...questions[0], question: "Wie viel ist drei plus drei?", answers: ["Sieben", "Acht", "Neun", "Sechs"], solutions: [3] },
+    ],
+    endScreen: "full",
+  })
+  try {
+    // The error page makes room for the next state, so a look at the end would miss it.
+    // Kept here, as a reload would clear a mark in the document.
+    const errorPages: string[] = []
+    const beamer = await openBeamer(browser, game, async (page) => {
+      await page.exposeFunction("reportErrorPage", (text: string) => { errorPages.push(text) })
+      await page.addInitScript(() => {
+        new MutationObserver(() => {
+          const errorPage = document.querySelector('[data-testid="error-page"]')
+          if (errorPage) {
+            (window as unknown as { reportErrorPage: (text: string) => void })
+              .reportErrorPage(errorPage.textContent ?? "")
+          }
+        }).observe(document, { childList: true, subtree: true })
+      })
+    })
+    const players = await Promise.all(
+      phones.map((phone) => joinLivePlayer(browser, game, phone)),
+    )
+    const answer = (right: string, wrong: string) =>
+      Promise.all(
+        players.map((player, index) =>
+          answerLiveQuestion(player, index === 0 ? right : wrong),
+        ),
+      )
+    await startLiveGame(game)
+
+    await test.step("Ranking after the first question, one player with a trophy", async () => {
+      await answer("Vier", "Drei")
+      await expect(host.getByTestId("responses-view")).toBeVisible({ timeout: 20_000 })
+      const next = host.getByTestId("next-btn")
+      await next.click()
+      await expect(beamer.getByTestId("leaderboard-table")).toBeVisible({ timeout: 20_000 })
+      for (const { name } of phones) {
+        await expect(beamer.getByTestId(`leaderboard-row-${name}`)).toBeVisible()
+      }
+      await expect(beamer.getByTestId("leaderboard-banner-slot")).toContainText(phones[0].name, {
+        timeout: 10_000,
+      })
+      await next.click()
+    })
+
+    await test.step("Podium after the second question", async () => {
+      await answer("Sechs", "Acht")
+      await advanceLiveQuestion(game, true)
+      await walkThroughAwards(host)
+      await expect(beamer.getByTestId("podium")).toBeVisible({ timeout: 20_000 })
+      await expect(winnerName(beamer)).toHaveCSS("opacity", "1", { timeout: 45_000 })
+    })
+    expect(errorPages, "The error page never showed").toEqual([])
   } finally {
     await game.cleanup()
   }

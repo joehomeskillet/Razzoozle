@@ -59,7 +59,6 @@ function makeFakeEnvironment() {
   const listeners: Record<string, EventListenerOrEventListenerObject[]> = {}
   return {
     devicePixelRatio: 1,
-    matchMedia: vi.fn().mockReturnValue({ matches: false }),
     ResizeObserver: class {
       observe = vi.fn()
       unobserve = vi.fn()

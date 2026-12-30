@@ -47,21 +47,21 @@ const baseData: ExperienceTransition = {
 describe("FinalePresenter", () => {
   it("rendert FlowerBattle-Finale als Team-Platzierung", async () => {
     const html = await renderPresenter(baseData)
-    expect(html).toContain("Endergebnisse")
+    expect(html).toContain("Rangliste")
     expect(html).toContain("Team-1")
     expect(html).toContain("180")
   })
 
   it("rendert Pyramiden-Finale als Team-Platzierung", async () => {
     const html = await renderPresenter({ ...baseData, mode: "pyramidClimb" })
-    expect(html).toContain("Endergebnisse")
+    expect(html).toContain("Rangliste")
     expect(html).toContain("Team-1")
     expect(html).toContain("180")
   })
 
   it("rendert Tiefsee-Finale bei mode=deepSeaEscape", async () => {
     const html = await renderPresenter({ ...baseData, mode: "deepSeaEscape" })
-    expect(html).toContain("Endergebnisse")
+    expect(html).toContain("Rangliste")
     expect(html).toContain("Alice")
   })
 
@@ -70,7 +70,7 @@ describe("FinalePresenter", () => {
       ...baseData,
       terminalView: "recap_leaderboard" as TerminalViewKind,
     })
-    expect(html).toContain("Gesamtrangliste")
+    expect(html).toContain("Rangliste")
   })
 
   it("rendert nichts ohne terminalView", async () => {

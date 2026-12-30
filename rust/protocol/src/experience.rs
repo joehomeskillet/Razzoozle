@@ -94,8 +94,9 @@ pub enum ExperiencePhase {
 
 /// S2C envelope for `game:experience` transitions.
 ///
-/// Seven structural fields + mode-tagged `payload`. No free-text / media / solution
-/// fields — anti-cheat and separation from `game:status`.
+/// Seven structural fields + mode-tagged `payload`. No question / media / solution
+/// fields — anti-cheat and separation from `game:status`. The only free text is
+/// the title of the quiz, and only in the intro.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
@@ -119,6 +120,11 @@ pub struct ExperienceTransition {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub results_projection: Option<FinalResultsProjection>,
+    /// Title of the quiz while the scene loads: in the intro and for a screen that
+    /// reconnects. Paired screens get no `SHOW_START`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub subject: Option<String>,
     pub payload: ExperiencePayload,
 }
 
@@ -1198,6 +1204,7 @@ mod tests {
             total: Some(12),
             terminal_view: None,
             results_projection: None,
+            subject: None,
             payload: ExperiencePayload::Pyramid(PyramidPayload {
                 team_steps: vec![],
                 step_count: PYRAMID_STEP_COUNT,
@@ -1912,6 +1919,7 @@ mod tests {
                 team_standings: None,
                 winner_team_ids: None,
             }),
+            subject: None,
             payload: ExperiencePayload::Pyramid(PyramidPayload {
                 team_steps: vec![],
                 step_count: 9,
@@ -1944,11 +1952,13 @@ mod tests {
             total: None,
             terminal_view: None,
             results_projection: None,
+            subject: None,
             payload: ExperiencePayload::Classic,
         };
         let v = serde_json::to_value(&t).unwrap();
         assert!(v.get("terminalView").is_none());
         assert!(v.get("resultsProjection").is_none());
+        assert!(v.get("subject").is_none());
     }
 
     #[test]

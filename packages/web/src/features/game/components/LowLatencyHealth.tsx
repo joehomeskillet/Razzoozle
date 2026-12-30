@@ -1,3 +1,4 @@
+import { getThemeTokenCssVar } from "@razzoozle/common/theme-tokens"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { MetricsHealthSnapshot } from "@razzoozle/common/types/game/socket"
 import Button from "@razzoozle/web/components/Button"
@@ -192,8 +193,9 @@ const LowLatencyHealth = () => {
         <span
           className={clsx(
             "size-2 rounded-full",
-            degraded ? "bg-amber-500" : "bg-green-500",
+            !degraded && "bg-state-correct",
           )}
+          style={degraded ? { backgroundColor: getThemeTokenCssVar("--streak-color") } : undefined}
         />
       </Button>
 

@@ -92,28 +92,12 @@ describe("getTeamSlotLayout (WP-D-1, SDD §20.3)", () => {
     }
   })
 
-  it("returns a 2x2 grid for 4 teams — compact slots (SDD §20.3)", () => {
+  it("returns 4 slots in one row for 4 teams, wide enough for the cards of 22%", () => {
     const slots = slotsByIndex(4)
     expect(slots).toHaveLength(4)
-
-    const xs = slots.map((s) => s.xPercent)
-    const ys = slots.map((s) => s.yPercent)
-    const distinctX = new Set(xs).size
-    const distinctY = new Set(ys).size
-    expect(distinctX).toBe(2)
-    expect(distinctY).toBe(2)
-
-    // Compact vs. 2-team layout: 4-team slots are smaller in HEIGHT (2 rows
-    // sharing the actor band). Width is identical to the 2-team layout
-    // (same 2-column row geometry); the compactness comes from height.
-    const twoTeam = slotsByIndex(2)
-    const fourTeamSlot = slots[0]!
-    const twoTeamSlot = twoTeam[0]!
-    expect(fourTeamSlot.heightPercent).toBeLessThan(twoTeamSlot.heightPercent)
-    // And the 4-team grid area covers a comparable total footprint.
-    const fourArea = fourTeamSlot.widthPercent * fourTeamSlot.heightPercent
-    const twoArea = twoTeamSlot.widthPercent * twoTeamSlot.heightPercent
-    expect(fourArea).toBeLessThan(twoArea)
+    expect(new Set(slots.map((s) => s.xPercent)).size).toBe(4)
+    expect(new Set(slots.map((s) => s.yPercent)).size).toBe(1)
+    for (const slot of slots) expect(slot.widthPercent).toBeGreaterThanOrEqual(22)
   })
 
   it("returns a 5-slot grid fallback for 5 teams", () => {

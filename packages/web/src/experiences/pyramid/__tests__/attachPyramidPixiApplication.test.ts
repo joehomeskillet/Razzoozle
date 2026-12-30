@@ -60,7 +60,6 @@ function makeFakeEnvironment() {
   const listeners: Record<string, EventListenerOrEventListenerObject[]> = {}
   return {
     devicePixelRatio: 1,
-    matchMedia: vi.fn().mockReturnValue({ matches: false }),
     ResizeObserver: class {
       observe = vi.fn()
       unobserve = vi.fn()
@@ -249,8 +248,7 @@ describe("attachPyramidPixiApplication asset wiring (pyw-1)", () => {
   })
 })
 
-// pyrfix-1: `reducedMotion` was read from `environment.matchMedia` but never
-// forwarded past `createHostedPyramidScene` — the real scene's atmosphere
+// pyrfix-1: `reducedMotion` was read but never forwarded past `createHostedPyramidScene` — the real scene's atmosphere
 // controllers always saw `reducedMotion: false` regardless of the host's
 // prefers-reduced-motion state. This exercises the real (unmocked)
 // `createHostedPyramidScene` → `createPyramidScene` path end to end.
@@ -275,7 +273,8 @@ describe("attachPyramidPixiApplication reducedMotion wiring (pyrfix-1)", () => {
 
   it("forwards host prefers-reduced-motion into the atmosphere controllers", async () => {
     const canvas = makeFakeCanvas()
-    const env = { ...makeFakeEnvironment(), matchMedia: vi.fn().mockReturnValue({ matches: true }) }
+    vi.stubGlobal("matchMedia", () => ({ matches: true }))
+    const env = makeFakeEnvironment()
     const app = makeFakePixiApp(canvas)
 
     const result = await attachPyramidPixiApplication(

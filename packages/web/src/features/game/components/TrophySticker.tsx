@@ -24,7 +24,7 @@
  * webfont/oklch concern).
  */
 
-import { getCustomAppTitle, getCustomLogo } from "@razzoozle/common/types/theme"
+import { DEFAULT_THEME, getCustomAppTitle, getCustomLogo } from "@razzoozle/common/types/theme"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import logoMark from "@razzoozle/web/assets/logo-mark.svg"
 import {
@@ -45,23 +45,6 @@ export interface TrophyStickerProps {
   subject: string
   achievements?: string[]
 }
-
-// ─── Fallback hex (spec §3) ───────────────────────────────────────────────────
-
-const FALLBACK = {
-  bgStart: "#2e1065", // colorSecondary
-  bgEnd: "#7c3aed", // colorPrimary
-  text: "#ffffff", // colorText
-  accent: "#ff9900", // accentColor
-  footerBg: "#ffffff",
-  footerText: "#1f2937",
-  tier: {
-    gold: "#eab308",
-    silver: "#9ca3af",
-    bronze: "#b45309",
-    diamant: "#38bdf8",
-  } as Record<"gold" | "silver" | "bronze" | "diamant", string>,
-} as const
 
 const RANK_TIER: Record<1 | 2 | 3, "gold" | "silver" | "bronze"> = {
   1: "gold",
@@ -187,13 +170,13 @@ const TrophySticker = ({
   const CREAM = "#F4F1EA"
   const bgStart = lighten(CREAM, 0.45)
   const bgEnd = darken(CREAM, 0.06)
-  const textColor = "#0E1120" // ink — page text on cream
-  const accent = safeHex(theme.accentColor, FALLBACK.accent)
-  const footerBg = safeHex(theme.footerColors?.bg, FALLBACK.footerBg)
-  const footerText = safeHex(theme.footerColors?.text, FALLBACK.footerText)
+  const textColor = DEFAULT_THEME.colorPrimary
+  const accent = safeHex(theme.accentColor, DEFAULT_THEME.accentColor)
+  const footerBg = safeHex(theme.footerColors?.bg, DEFAULT_THEME.footerColors.bg)
+  const footerText = safeHex(theme.footerColors?.text, DEFAULT_THEME.footerColors.text)
 
   const tierKey = RANK_TIER[rank]
-  const tierHex = safeHex(theme.tierColors?.[tierKey], FALLBACK.tier[tierKey])
+  const tierHex = safeHex(theme.tierColors?.[tierKey], DEFAULT_THEME.tierColors[tierKey])
 
   const textMuted = rgba(textColor, 0.7)
   const subjectColor = rgba(textColor, 0.8)
@@ -214,7 +197,7 @@ const TrophySticker = ({
       // Diamant and other tiers use dedicated theme colors; fallback to spec hex.
       const aTierHex = safeHex(
         theme.tierColors?.[t],
-        FALLBACK.tier[t],
+        DEFAULT_THEME.tierColors[t],
       )
       return { id, tier: t, tierHex: aTierHex }
     })

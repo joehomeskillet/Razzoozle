@@ -69,7 +69,7 @@ export interface PowerupOfferView {
 // Mirrors the server's POWERUP_VOTE_TIMEOUT_MS. Caps the countdown when no
 // clock sync has run (low-latency mode off): `expiresAt` alone is then not
 // comparable with the client clock.
-export const POWERUP_VOTE_WINDOW_MS = 8_000
+export const POWERUP_VOTE_WINDOW_MS = 11_000
 
 // How long a vote dialog keeps showing "submitted" / "time is up" before it
 // closes and uncovers the game again. Shared by both vote dialogs.

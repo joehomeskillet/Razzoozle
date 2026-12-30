@@ -28,14 +28,14 @@ const VIEWPORT = { width: 1280, height: 720 }
 
 /** Deterministic token → tint map shared across this suite. */
 const TINTS = {
-  "--team-red": 0xff2244,
-  "--team-blue": 0x3355ff,
-  "--team-green": 0x22c55e,
-  "--team-yellow": 0xffaa00,
-  "--team-green-ring": 0x178640,
-  "--state-correct-soft": 0xffffff,
-  "--color-accent": 0xffd54a,
-  "--color-field-cream": 0xfaf6e8,
+  "--flower-battle-petal-red": 0xff2244,
+  "--flower-battle-petal-blue": 0x3355ff,
+  "--flower-battle-petal-green": 0x22c55e,
+  "--flower-battle-petal-yellow": 0xffaa00,
+  "--flower-battle-bush": 0x178640,
+  "--flower-battle-sun": 0xffd54a,
+  "--flower-battle-cream": 0xfaf6e8,
+  "--flower-battle-ink": 0x241234,
 } as const
 
 /** Token resolver that returns deterministic 0xRRGGBB integers. */
@@ -144,13 +144,13 @@ describe("4 teams × 4 stages = 16 combinations", () => {
 
 describe("team tint mapping (no hardcoded hex; only theme tokens)", () => {
   it("maps the four team ids onto four distinct CSS tokens", () => {
-    expect(TEAM_COLOR_TOKENS.violet).toBe("--team-red")
-    expect(TEAM_COLOR_TOKENS.blue).toBe("--team-blue")
-    expect(TEAM_COLOR_TOKENS.green).toBe("--team-green")
-    expect(TEAM_COLOR_TOKENS.orange).toBe("--team-yellow")
+    expect(TEAM_COLOR_TOKENS.violet).toBe("--flower-battle-petal-red")
+    expect(TEAM_COLOR_TOKENS.blue).toBe("--flower-battle-petal-blue")
+    expect(TEAM_COLOR_TOKENS.green).toBe("--flower-battle-petal-green")
+    expect(TEAM_COLOR_TOKENS.orange).toBe("--flower-battle-petal-yellow")
   })
 
-  it("routes tint resolution via `resolveColor` so callers can inject test tokens", () => {
+  it("Blütenblätter: every colour of the flower is one of the garden, none follows the design", () => {
     const calls: string[] = []
     const spy = (token: string): number => {
       calls.push(token)
@@ -160,12 +160,9 @@ describe("team tint mapping (no hardcoded hex; only theme tokens)", () => {
       baseOpts({ teamId: "blue", stage: 4, resolveColor: spy }),
     )
     try {
-      // First call should resolve the team-blue token for the head tint.
-      expect(calls).toContain("--team-blue")
-      // Stem + head share the team tint; leaves use --team-green-ring; petal
-      // uses --state-correct-soft — all flow through the resolver.
-      expect(calls).toContain("--team-green-ring")
-      expect(calls).toContain("--state-correct-soft")
+      expect(calls).toContain("--flower-battle-petal-blue")
+      // --color-accent, --color-field-cream and the team colours can be changed in the design.
+      expect(calls.filter((token) => !token.startsWith("--flower-battle-"))).toEqual([])
     } finally {
       instance.destroy()
     }
@@ -298,15 +295,12 @@ describe("2/3/4 team plot layout integration (no overlap, deterministic)", () =>
     expect(layout[1]!.xPercent).toBeLessThan(layout[2]!.xPercent)
   })
 
-  it("4 teams → 2×2 grid (two columns, two rows)", () => {
+  it("4 teams → four slots side by side", () => {
     const layout = getTeamSlotLayout(4, VIEWPORT)
-    expect(layout).toHaveLength(4)
-    const gridShape = {
-      colMax: Math.max(...layout.map((s: { xPercent: number }) => s.xPercent)),
-      rowMax: Math.max(...layout.map((s: { yPercent: number }) => s.yPercent)),
-    }
-    expect(gridShape.colMax).toBeGreaterThan(0)
-    expect(gridShape.rowMax).toBeGreaterThan(0)
+    const xs = layout.map((s) => s.xPercent)
+    expect(new Set(xs).size).toBe(4)
+    expect(xs).toEqual([...xs].sort((a, b) => a - b))
+    expect(new Set(layout.map((s) => s.yPercent)).size).toBe(1)
   })
 
   it("each slot dimensions remain finite and non-negative for all team counts", () => {

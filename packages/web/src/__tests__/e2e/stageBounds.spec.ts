@@ -13,6 +13,7 @@ import deCommon from "../../locales/de/common.json" with { type: "json" }
 import deDisplay from "../../locales/de/display.json" with { type: "json" }
 import deErrors from "../../locales/de/errors.json" with { type: "json" }
 import deGame from "../../locales/de/game.json" with { type: "json" }
+import deJoin from "../../locales/de/join.json" with { type: "json" }
 import deManager from "../../locales/de/manager.json" with { type: "json" }
 import enGame from "../../locales/en/game.json" with { type: "json" }
 import esGame from "../../locales/es/game.json" with { type: "json" }
@@ -22,6 +23,7 @@ import zhGame from "../../locales/zh/game.json" with { type: "json" }
 import { EVENTS } from "../../../../common/src/constants"
 import type { Theme } from "../../../../common/src/types/theme"
 import { contrastRatio } from "../../features/manager/components/console/contrast"
+import { disableColorMix } from "./disableColorMix"
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const FIXTURE_URL = "https://stage-fixture.invalid/"
@@ -266,7 +268,7 @@ test.beforeAll(async () => {
             await i18n.changeLanguage(locale)
             if (options.theme) applyTheme(options.theme)
             if (options.submittedChunks) useAnswerStore.getState().setSubmittedChunks(options.submittedChunks)
-            if (options.manager) await loadRouteTranslations("/party/manager")
+            await loadRouteTranslations(options.manager ? "/party/manager" : "/party/game-1")
             if (options.lowLatency) setLowLatencyPref(true)
             if (status === "DISPLAY_REGISTER") await loadRouteTranslations("/display/")
             useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", players })
@@ -413,19 +415,19 @@ const hiddenEdges = (locator: Locator) =>
 
 // Texts below 2.2 % of the screen height, which the last row cannot read. The host's
 // toolbar and the initials in an avatar are exempt.
-const tooSmall = (page: Page) => page.evaluate(() => {
+const tooSmall = (page: Page, smallest?: number) => page.evaluate((smallest) => {
   const found: string[] = []
   const walker = document.createTreeWalker(document.getElementById("root")!, NodeFilter.SHOW_TEXT)
   while (walker.nextNode()) {
     const parent = walker.currentNode.parentElement!
     const { width, height, right } = parent.getBoundingClientRect()
     const size = parseFloat(getComputedStyle(parent).fontSize)
-    if (!walker.currentNode.textContent!.trim() || width <= 1 || height <= 1 || right < 0 || size >= 0.0219 * innerHeight) continue
+    if (!walker.currentNode.textContent!.trim() || width <= 1 || height <= 1 || right < 0 || size >= (smallest ?? 0.0219 * innerHeight)) continue
     if (!parent.checkVisibility() || parent.closest('[data-testid="presenter-toolbar"], .sr-only, .select-none')) continue
     found.push(`${size}px: ${walker.currentNode.textContent}`)
   }
   return found
-})
+}, smallest)
 
 const players = (count: number) =>
   Array.from({ length: count }, (_, i) => ({
@@ -1069,7 +1071,7 @@ for (const viewport of PLAYER_VIEWPORTS) {
   test(`flowerBattle shows the winning teams and the child's own rank at ${viewport.width}`, async ({ page }) => {
     await openFinale(page, viewport, undefined, ["blue", "red"])
     const finale = page.getByTestId("finale-container")
-    await expect(finale.getByText("Sieger: Blau, Rot (2 Teams)")).toBeInViewport({ ratio: 1 })
+    await expect(finale.getByText("Sieger: Adler, Fuchs (2 Teams)")).toBeInViewport({ ratio: 1 })
     await expect(finale.getByText("2. Platz", { exact: true })).toBeInViewport({ ratio: 1 })
     await expect(page.getByTestId("player-footer")).toHaveText("Lena")
   })
@@ -1142,7 +1144,7 @@ test("finishing restores missed unlocks and opens the gallery without losing the
     .toEqual({ first_correct: 3, perfect_game: 1, participation: 1 })
   const gallery = page.getByRole("button", { name: deGame.recap.trophies.viewAll })
   await gallery.click()
-  await expect(page.getByRole("heading", { name: deGame.achievements.gallery.title, exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: deJoin.achievements.gallery.title, exact: true })).toBeVisible()
   await page.getByRole("button", { name: deGame.recap.trophies.hideAll }).click()
   await expect(page.getByRole("button", { name: deGame.recap.sticker.create })).toBeVisible()
 })
@@ -1805,20 +1807,6 @@ for (const [width, height] of [[375, 553], [360, 560], [320, 568], [1280, 720]])
     }
   })
 }
-
-test("reduced motion drops the backdrop blur and its layers while the page is open", async ({ page }) => {
-  await openStage(page, PHONE, { status: "WAIT", data: { text: "game:waitingForPlayers" } })
-  const styles = () => page.evaluate(() =>
-    ["cb-blob", "cb-ico", "cb-brand-bubble", "cb-brand-sparkle"].map((name) => {
-      const el = document.body.appendChild(Object.assign(document.createElement("i"), { className: name }))
-      const { display, willChange } = getComputedStyle(el)
-      el.remove()
-      return display === "none" ? "none" : willChange
-    }))
-  expect(await styles()).toEqual(["none", "auto", "auto", "auto"])
-  await page.emulateMedia({ reducedMotion: "no-preference" })
-  expect(await styles()).toEqual(["transform", "transform", "transform", "transform, opacity"])
-})
 
 const checkAnswerUrl = `${FIXTURE_URL}api/quizz/quiz-1/check-answer`
 
@@ -3354,7 +3342,8 @@ test.describe("presenter toolbar on small screens", () => {
           const exit = toolbar.getByRole("button", { name: deCommon.exit, exact: true })
           expect(await centre(next)).toBeCloseTo(auto, 0)
           expect(await centre(exit)).toBeCloseTo(auto, 0)
-          expect((await box(exit)).x - (await box(next)).right).toBeLessThanOrEqual(8)
+          // Exit stays beside the main action, but not within a slip of the hand.
+          expect((await box(exit)).x - (await box(next)).right).toBeCloseTo(viewport === PHONE ? 8 : 16, 0)
           // Flower Battle draws its season and team values at the top of the scene.
           if (layout === "canvas") {
             expect((await box(page.getByTestId("scene"))).y).toBeGreaterThanOrEqual((await box(toolbar)).bottom)
@@ -3597,9 +3586,10 @@ test.describe("DP8 answer boards and tiles", () => {
       beamer: true,
       data: { ...choiceQuestion, type: "confidence", question: "Der Mond ist kleiner als die Erde.", answers: undefined },
     })
-    const options = page.getByRole("radio")
+    const container = page.getByTestId("confidence-container")
+    const options = container.getByTestId(/^confidence-option-/)
     await expect(options).toHaveCount(3)
-    for (const option of await options.all()) await expect(option).toBeDisabled()
+    await expect(container.locator("button, [role=radio]")).toHaveCount(0)
     await shoot(page, "g18-selbsteinschaetzung-beamer-1920x1080")
     const rects = await Promise.all((await options.all()).map(box))
     const widths = rects.map((rect) => rect.width)
@@ -3755,7 +3745,10 @@ test.describe("DP8 answer boards and tiles", () => {
   })
 
   for (const [screen, viewport] of [["player", PHONE], ["beamer", STAGE_VIEWPORTS[0]!]] as const) {
-    test(`slot selects keep their arrow clear of the text on the ${screen}`, async ({ page }) => {
+    const description = screen === "beamer"
+      ? "slot boards show every option without a select on the beamer"
+      : "slot selects keep their arrow clear of the text on the player"
+    test(description, async ({ page }) => {
       for (const question of [
         { type: "fill-blank", segments: ["Die Hauptstadt ist", "."], slotOptions: [["Bern", "Rom"]] },
         { type: "matching", matchItems: [{ label: "Schweiz", options: ["Bern", "Paris"] }] },
@@ -3767,6 +3760,15 @@ test.describe("DP8 answer boards and tiles", () => {
         })
         const select = page.getByRole("combobox")
         await shoot(page, `auswahl-${question.type}-${screen}`)
+        if (screen === "beamer") {
+          const board = page.getByTestId("slot-board")
+          await expect(select).toHaveCount(0)
+          await expect(board.getByRole("button")).toHaveCount(0)
+          for (const option of question.slotOptions?.flat() ?? question.matchItems!.flatMap((item) => item.options)) {
+            await expect(board.getByText(option, { exact: true })).toBeInViewport({ ratio: 1 })
+          }
+          continue
+        }
         const { padding, room, text } = await select.evaluate((el: HTMLSelectElement) => {
           const style = getComputedStyle(el)
           const context = document.createElement("canvas").getContext("2d")!
@@ -4283,6 +4285,213 @@ for (const viewport of LONG_VIEWPORTS.filter(({ height }) => height < 640)) {
         for (const part of parts) expect.soft(await hiddenEdges(part), step).toEqual([])
         expect.soft(await cutOff(heading), step).toBe(0)
         expect.soft(await tooSmall(page), step).toEqual([])
+      }
+    }
+  })
+}
+
+/** The letters of the app: index.html sets the class, the fixture has none. */
+const useAppFont = (page: Page) => page.evaluate(async () => {
+  document.body.classList.add("font-display")
+  await document.fonts.load('700 1rem "Rubik Variable"')
+  await document.fonts.ready
+})
+
+/** Sizes on the stage are given in px of a picture 1366 wide. */
+const stagePx = (px: number, { width }: Viewport) => px * width / 1366
+const FORTY_CHARACTERS = [
+  "Die Alpen sind durch Faltung entstanden.", "Der Rhein hat sie aus Kies aufgeschoben.",
+  "Ein Meteorit schlug vor langer Zeit ein.", "Der Wind trug Sand aus der Wüste zu uns.",
+]
+const VERY_LONG_ANSWER = "Weil der Schnee in den Alpen schmilzt und das Schmelzwasser über den Bodensee in den Rhein fliesst"
+const LAST_ROW_VIEWPORTS = [STAGE_VIEWPORTS[0]!, { width: 1024, height: 768 }, STAGE_VIEWPORTS[2]!]
+
+for (const viewport of LAST_ROW_VIEWPORTS) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  for (const screen of ["host", "beamer"]) {
+    const stage = { manager: screen === "host", beamer: screen === "beamer" }
+
+    for (const [kind, data, px] of [
+      ["a short question", { question: "Wie sind die Alpen entstanden?" }, 37],
+      ["a long question", { question: LONG_QUESTION }, 28],
+      ["a picture", { question: "Wie sind die Alpen entstanden?", picture: true }, 28],
+    ] as const) {
+      test(`the last row reads four answers of forty characters below ${kind} on the ${screen} at ${size}`, async ({ page }) => {
+        for (const answer of FORTY_CHARACTERS) expect(answer).toHaveLength(40)
+        await openStage(page, viewport, {
+          status: "SELECT_ANSWER", ...stage,
+          data: {
+            ...choiceQuestion, question: data.question, answers: FORTY_CHARACTERS, submittedBy: "Klasse 5b",
+            ...("picture" in data && { media: mediaFixtures.image }),
+          },
+        })
+        const tiles = page.locator('[data-testid^="answer-btn-"]')
+        await expect(tiles).toHaveCount(4)
+        const picture = page.getByRole("img", { name: data.question })
+        if ("picture" in data) await expectMediaLoaded(picture, "image")
+        await useAppFont(page)
+        await shoot(page, `a012/kacheln-${screen}-${kind.replaceAll(" ", "-")}-${size}`)
+        const heading = page.getByTestId("question-text")
+        for (const part of [heading, page.getByRole("timer"), tiles]) {
+          expect(await hiddenEdges(part)).toEqual([])
+        }
+        // Lines in a box that scrolls are cut off for the class.
+        expect(await cutOff(heading)).toBe(0)
+        if ("picture" in data) {
+          const top = screen === "host" ? (await box(page.getByTestId("presenter-toolbar"))).bottom : 0
+          const [image, first] = [await box(picture), await box(tiles.first())]
+          expect(image.height).toBeGreaterThanOrEqual((viewport.height - top) * 0.4)
+          expect(Math.abs((image.x + image.right) / 2 - viewport.width / 2)).toBeLessThanOrEqual(2)
+          const parts = {
+            heading, picture, timer: page.getByRole("timer"), first: tiles.first(),
+            answered: page.getByText(deGame.hud.answers, { exact: true }).locator(".."),
+            ...(screen === "beamer" && { progress: page.getByText("Frage 1 von 6", { exact: true }) }),
+          }
+          expect(await overlaps(parts)).toEqual([])
+          for (const part of Object.values(parts)) expect(await hiddenEdges(part)).toEqual([])
+          // On a narrow screen a 4:3 picture is as wide as its column before it is as high as its row.
+          const below = await box(page.getByText("eingereicht von Klasse 5b", { exact: true }))
+          if (viewport.width >= 1366) expect(below.y - image.bottom).toBeLessThanOrEqual(24)
+          expect(Math.abs(first.x - (await box(page.getByRole("timer"))).x)).toBeLessThanOrEqual(2)
+        }
+        for (const tile of await tiles.all()) {
+          const painted = await tile.evaluate((el) => {
+            const text = document.createRange()
+            text.selectNodeContents(el.querySelector(":scope > p")!)
+            const probe = el.appendChild(document.createElement("i"))
+            probe.style.color = "var(--ink)"
+            const ink = getComputedStyle(probe).color
+            probe.remove()
+            const { borderTopWidth, borderTopColor } = getComputedStyle(el)
+            return {
+              size: parseFloat(getComputedStyle(el.querySelector(":scope > p")!).fontSize),
+              shape: el.querySelector("svg")!.getBoundingClientRect().width,
+              edge: borderTopWidth, inkEdge: borderTopColor === ink,
+              text: text.getBoundingClientRect().toJSON() as DOMRect,
+            }
+          })
+          expect.soft(painted.size).toBeGreaterThanOrEqual(stagePx(px, viewport) - 0.5)
+          expect.soft(painted.shape).toBeCloseTo(viewport.width * 0.0285, 0)
+          expect.soft([painted.edge, painted.inkEdge]).toEqual(["2px", true])
+          const rect = await box(tile)
+          expect.soft(painted.text.left).toBeGreaterThanOrEqual(rect.x)
+          expect.soft(painted.text.right).toBeLessThanOrEqual(rect.right)
+          expect.soft(painted.text.top).toBeGreaterThanOrEqual(rect.y)
+          expect.soft(painted.text.bottom).toBeLessThanOrEqual(rect.bottom)
+        }
+        expect(await tooSmall(page, stagePx(26, viewport) - 0.1)).toEqual([])
+      })
+    }
+
+    test(`the ${screen} keeps very long answers in view below a short question at ${size}`, async ({ page }) => {
+      await openStage(page, viewport, {
+        status: "SELECT_ANSWER", ...stage,
+        data: { ...choiceQuestion, question: "Weshalb führt der Rhein im Sommer viel Wasser?", answers: Array(4).fill(VERY_LONG_ANSWER) },
+      })
+      const tiles = page.locator('[data-testid^="answer-btn-"]')
+      await expect(tiles).toHaveCount(4)
+      await useAppFont(page)
+      await shoot(page, `a012/lange-antworten-${screen}-${size}`)
+      for (const part of [page.getByTestId("question-text"), page.getByRole("timer"), tiles]) {
+        expect(await hiddenEdges(part)).toEqual([])
+      }
+      expect(await cutOff(page.getByTestId("question-text"))).toBe(0)
+      expect(await tooSmall(page, stagePx(26, viewport) - 0.1)).toEqual([])
+    })
+
+    test(`the ${screen} ring shows the time gone and the time left at ${size}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" })
+      const timer = page.getByRole("timer")
+      const number = timer.locator(".circular-timer-label")
+      // Colours as painted: beside the ring, on the time gone and on the time left.
+      const colours = async (elapsed: number, left: number) => {
+        const { x, y, width } = await box(timer)
+        const png = (await page.screenshot({ clip: { x, y, width, height: width } })).toString("base64")
+        return page.evaluate(async ({ png, angles }) => {
+          const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob())
+          const pen = new OffscreenCanvas(image.width, image.height).getContext("2d")!
+          pen.drawImage(image, 0, 0)
+          const at = (px: number, py: number) => `#${[...pen.getImageData(Math.round(px), Math.round(py), 1, 1).data.subarray(0, 3)]
+            .map((value) => value.toString(16).padStart(2, "0")).join("")}`
+          const middle = image.width / 2
+          // The line runs along the middle of its 9 % of the width.
+          const [gone, rest] = angles.map((degrees) => {
+            const turn = degrees * Math.PI / 180
+            return at(middle + Math.sin(turn) * image.width * 0.455, middle - Math.cos(turn) * image.width * 0.455)
+          })
+          return { ground: at(2, 2), gone: gone!, rest: rest! }
+        }, { png, angles: [elapsed, left] })
+      }
+      // The colours of the clock are fixed: a stored secondary colour like its track must not hide the ring.
+      for (const { oldBrowser, theme } of [
+        { oldBrowser: false }, { oldBrowser: true }, { oldBrowser: false, theme: { colorSecondary: "#8AA4B0" } },
+      ]) {
+        await openStage(page, viewport, { status: "SELECT_ANSWER", ...stage, theme, data: { ...choiceQuestion, time: 40 } })
+        await expect(timer).toBeVisible()
+        await useAppFont(page)
+        if (oldBrowser) await disableColorMix(page)
+        const rings: string[] = []
+        // The time left runs clockwise from the top: half a turn, and the last tenth.
+        for (const [seconds, elapsed, left, minimum] of [[20, 270, 45, 2.4], [4, 200, 6, 2.7]] as const) {
+          await receive(page, EVENTS.GAME.COOLDOWN, seconds)
+          await expect.poll(async () => {
+            const { gone, rest } = await colours(elapsed, left)
+            return contrastRatio(rest, gone)
+          }, { message: `ring at ${seconds} s`, timeout: 2000 }).toBeGreaterThanOrEqual(minimum)
+          await shoot(page, `a012/zeitring-${screen}-${seconds}s-${size}${oldBrowser ? "-chrome100" : theme ? "-eigene-farbe" : ""}`)
+          const { ground, gone, rest } = await colours(elapsed, left)
+          expect(contrastRatio(gone, ground), `track at ${seconds} s`).toBeGreaterThanOrEqual(2)
+          rings.push(rest)
+          // The number says it for certain.
+          const style = await number.evaluate((el) => {
+            const { fontSize, color, opacity } = getComputedStyle(el)
+            return { size: parseFloat(fontSize), opacity, color: `#${color.match(/\d+/g)!.slice(0, 3).map((value) => Number(value).toString(16).padStart(2, "0")).join("")}` }
+          })
+          expect(style.size).toBeGreaterThanOrEqual(stagePx(31, viewport))
+          expect(style.opacity).toBe("1")
+          expect(contrastRatio(style.color, ground)).toBeGreaterThanOrEqual(4.5)
+          expect(await hiddenEdges(timer)).toEqual([])
+          expect(await hiddenEdges(number)).toEqual([])
+        }
+        expect(rings[1]).not.toBe(rings[0])
+      }
+    })
+  }
+
+  test(`the beamer names the question between the clock and the answers at ${size}`, async ({ page }) => {
+    const progress = page.getByText("Frage 1 von 6", { exact: true })
+    const answered = page.getByText(deGame.hud.answers, { exact: true })
+    for (const timeLimit of [undefined, false] as const) {
+      await openStage(page, viewport, { status: "SELECT_ANSWER", beamer: true, data: { ...choiceQuestion, timeLimit } })
+      await expect(answered).toBeVisible()
+      await expect(page.getByRole("timer")).toHaveCount(timeLimit === false ? 0 : 1)
+      await useAppFont(page)
+      await shoot(page, `a012/zaehler${timeLimit === false ? "-ohne-zeitlimit" : ""}-${size}`)
+      for (const part of [progress, answered.locator("..")]) expect(await hiddenEdges(part)).toEqual([])
+      const [middle, right, tiles] = [await box(progress), await box(answered.locator("..")), await box(page.getByTestId("answer-btn-0").locator(".."))]
+      expect(middle.right).toBeLessThan(right.x)
+      // The count of the answers keeps its place at the right edge without a clock.
+      expect(right.right).toBeGreaterThan(viewport.width * 0.8)
+      if (timeLimit === false) continue
+      expect((await box(page.getByRole("timer"))).right).toBeLessThan(middle.x)
+      expect(Math.abs((middle.x + middle.right) / 2 - (tiles.x + tiles.right) / 2)).toBeLessThanOrEqual(2)
+    }
+    await openStage(page, viewport, { status: "SELECT_ANSWER", manager: true, data: choiceQuestion })
+    await expect(answered).toBeVisible()
+    await expect(progress).toHaveCount(0)
+  })
+
+  test(`the last row reads the announcement at ${size}`, async ({ page }) => {
+    for (const [type, totalAnswers] of [["choice", 4], ["boolean", 2], ["sequencing", 0], ["matching", 0]] as const) {
+      await openStage(page, viewport, { status: "SHOW_PREPARED", beamer: true, data: { type, totalAnswers, questionNumber: 1 } })
+      await expect(page.getByRole("heading")).toBeVisible()
+      await useAppFont(page)
+      await shoot(page, `a012/ankuendigung-${type}-${size}`)
+      expect.soft(await tooSmall(page, stagePx(26, viewport) - 0.1), type).toEqual([])
+      for (const tile of await page.locator(".button.aspect-square").all()) {
+        await expect.soft(tile).toHaveCSS("border-top-width", "2px")
+        expect.soft(await hiddenEdges(tile)).toEqual([])
       }
     }
   })

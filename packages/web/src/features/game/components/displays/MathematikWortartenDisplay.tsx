@@ -26,7 +26,7 @@ export const MathematikWortartenDisplay = ({
       <motion.div
         variants={reveal.item()}
         transition={reveal.spring}
-        className="text-lg font-semibold text-game-fg/70 lg:text-stage-value"
+        className="text-lg font-semibold text-scene-fg-muted lg:text-stage-value"
       >
         {t("game:reveal.correctAnswer")}
       </motion.div>

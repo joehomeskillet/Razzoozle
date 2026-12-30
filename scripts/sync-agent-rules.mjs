@@ -14,7 +14,7 @@ const DESIGN_GOVERNANCE_BANNER = `
      - \`pnpm g:player <Name>\`    -> Scaffold Mobile Phone Client component + Vitest test
 
 2. **NO Hardcoded Hex Colors or Arbitrary Unmapped Class Syntax**:
-   - Hardcoded hex styles (e.g. \`#7c3aed\`, \`#22c55e\`) or unmapped arbitrary classes (e.g. \`bg-[#7c3aed]\`) are STRICTLY FORBIDDEN.
+   - Hardcoded hex styles (e.g. \`#0c3149\`, \`#007353\`) or unmapped arbitrary classes (e.g. \`bg-[#0c3149]\`) are STRICTLY FORBIDDEN.
    - ALWAYS use mapped Tailwind v4 semantic utility classes (\`bg-brand-primary\`, \`bg-answer-1\`, \`bg-surface-2\`, \`text-ink\`, \`bg-status-online-bg\`).
    - For JS/Canvas/Confetti dynamic color references, ALWAYS use \`getThemeTokenCssVar()\` from \`@razzoozle/common/theme-tokens\`.
 

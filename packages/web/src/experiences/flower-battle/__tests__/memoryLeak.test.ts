@@ -36,11 +36,6 @@ type StoredListener = EventListenerOrEventListenerObject
 function createBrowserFake() {
   let resizeCallback: ResizeObserverCallback | undefined
   const visibilityListeners = new Set<StoredListener>()
-  const mediaQuery = {
-    matches: false,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  }
   const resizeObserver = {
     observe: vi.fn(),
     unobserve: vi.fn(),
@@ -68,7 +63,6 @@ function createBrowserFake() {
   return {
     environment: {
       devicePixelRatio: 1,
-      matchMedia: vi.fn(() => mediaQuery),
       ResizeObserver:
         ResizeObserverFake as unknown as GardenPixiEnvironment["ResizeObserver"],
       document: documentFake as unknown as GardenPixiDocument,

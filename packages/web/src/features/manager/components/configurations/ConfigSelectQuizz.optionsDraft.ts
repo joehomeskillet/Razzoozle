@@ -1,3 +1,4 @@
+import type { LeaderboardMode } from "@razzoozle/common/types/game/socket"
 import type { ExperienceModeKey } from "./ConfigSelectQuizz"
 import type { ParticipantCapDraft } from "./ParticipantCapSetting"
 
@@ -18,6 +19,7 @@ export interface OptionsDraft {
   classId: string
   endScreen: string
   roundRecap: boolean
+  leaderboard: LeaderboardMode
   participantCap: ParticipantCapDraft
   experienceMode: ExperienceModeKey
 }
@@ -31,6 +33,7 @@ export const buildOptionsDraft = (committed: OptionsDraft): OptionsDraft => ({
   classId: committed.classId,
   endScreen: committed.endScreen,
   roundRecap: committed.roundRecap,
+  leaderboard: committed.leaderboard,
   participantCap: committed.participantCap,
   experienceMode: committed.experienceMode,
 })
@@ -51,6 +54,7 @@ export const hasOptionsDraftChanges = (
   draft.classId !== committed.classId ||
   draft.endScreen !== committed.endScreen ||
   draft.roundRecap !== committed.roundRecap ||
+  draft.leaderboard !== committed.leaderboard ||
   draft.participantCap !== committed.participantCap ||
   draft.experienceMode !== committed.experienceMode
 
@@ -90,6 +94,7 @@ export interface OptionsDraftSetters {
   setClassId: (value: string) => void
   setEndScreen: (value: string) => void
   setRoundRecap: (value: boolean) => void
+  setLeaderboard: (value: OptionsDraft["leaderboard"]) => void
   setParticipantCap: (value: number | null) => void
   setExperienceMode: (value: OptionsDraft["experienceMode"]) => void
 }
@@ -113,6 +118,7 @@ export const applyOptionsDraft = (
   setters.setClassId(draft.classId)
   setters.setEndScreen(draft.endScreen)
   setters.setRoundRecap(draft.roundRecap)
+  setters.setLeaderboard(draft.leaderboard)
   setters.setParticipantCap(draft.participantCap)
   setters.setExperienceMode(draft.experienceMode)
   return true

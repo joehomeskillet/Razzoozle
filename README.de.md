@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/screenshots/hero.webp" width="640" alt="Razzoozle Willkommensbildschirm mit PIN-Eingabe und animiertem Hintergrund" />
+<img src="docs/screenshots/hero.webp" width="640" alt="Razzoozle Willkommensbildschirm mit PIN-Eingabe über einer Bergsee-Landschaft" />
 
 # Razzoozle
 
-### Selbstgehostete, quelloffene Live-Quiz-Plattform — ein Kahoot-Stil-Präsentator + Handyspiel mit warmem Creme-Design.
+### Selbstgehostete, quelloffene Live-Quiz-Plattform — ein Kahoot-Stil-Präsentator + Handyspiel mit ruhigem Bergsee-Design.
 
 [English](README.md) · 🌐 **Deutsch** · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [中文](README.zh.md)
 
@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![7327 bestandene Tests](https://img.shields.io/badge/tests-7327%20passed-3DBFA0)
+![7645 bestandene Tests](https://img.shields.io/badge/tests-7645%20passed-3DBFA0)
 
 **[▶ Live-Demo](https://rust.razzoozle.xyz)** · **[🌐 Showcase](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Dokumentation](docs/)** · **[Problem melden](https://github.com/joehomeskillet/Razzoozle/issues)** · *geforkt von [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -68,9 +68,9 @@ Verwende [docker-compose.yaml](docker-compose.yaml) für PostgreSQL (`postgres:1
 | | Feature |
 | --- | --- |
 | 🎨 | **Design-Cockpit** — ein Live-Moderator-„Design"-Tab mit Farben, ansichtenabhängigen Hintergründen, Logo, Radius, Presets und kontrastbewusstem Farbwähler. |
-| ☕ | **Flaches Creme-Design** — eine warme, flache Creme-Schnittstelle mit lebendigem animiertem Hintergrund (treibende Blobs + schwebende Schul-/Wissens-Icons), flachem Logo und Tinte-auf-Creme-Antwort-Kacheln. |
+| 🏔️ | **Bergsee-Design** — ein ruhiges, flaches Erscheinungsbild: Nachtblau mit Bergsee-Landschaft beim Beitreten und im Warteraum, helle Tagesfarben für Fragen und Ergebnisse, Antwort-Kacheln mit dunkler Schrift und Umrandung. Die Landschaft lässt sich für Beamer und Handys getrennt ausschalten. |
 | 🎯 | **Kahoot-treue Spielbildschirme** — Antwort-Kacheln mit den klassischen Form-Icons (Dreieck / Diamant / Kreis / Quadrat), zirkulärer Countdown-Timer, Antwort-Zähler und animiertes Podium. |
-| 🧑‍🎨 | **Spieler-Avatare** — jeder Spieler erhält einen generierten DiceBear-Avatar (Stil wählen + erneuern oder eigene hochladen); Avatare schweben in der Lobby und erscheinen auf Leaderboards, Podium und Auszeichnungen. |
+| 🧑‍🎨 | **Spieler-Avatare** — jeder Spieler erhält einen generierten DiceBear-Avatar (Stil wählen + erneuern oder eigene hochladen); Avatare stehen in der Lobby rund um den QR-Code und erscheinen auf Leaderboards, Podium und Auszeichnungen. |
 | 🏆 | **Gamification** — 14 Erfolge, Medaillen, Serien, Konfetti und Soundklingel, plus persönliche Pokalgalerie. |
 | 🥇 | **End-Game-Auszeichnungs-Recap** — eine animierte Superlative-Sequenz (schnellster Finger, größter Aufsteiger, längste Serie, Comeback-Kind…) mit Avatar und Namen jedes Gewinner, automatisch im Autoplay-Modus. |
 | 👥 | **Spiel- & Teammodi** — klassisches Präsentations-Quiz plus 3 visuelle Erlebnis-Modi (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), Teammodus (`red`/`blue`/`green`/`yellow`, Zuweisung `self` oder `auto` + Ausgleich), Scoring (`speed` vs. `accuracy`), Endbildschirme (`full`/`top3`/`private`) sowie optionaler Low-Latency-Modus (`lowLatencyMode`). |
@@ -85,7 +85,7 @@ Verwende [docker-compose.yaml](docker-compose.yaml) für PostgreSQL (`postgres:1
 | 📺 | **Beamer-Kiosk + Neustart-Wiederherstellung** — `/display`- & `/satellite`-Ansichten, Low-Latency-Modus, automatische Checkpoints für Spielstand und Ergebnis-Outbox, Reconnect-Grace (`10 s`) und MCP-Server für KI-Tool-Steuerung. |
 | 🎛️ | **Einheitliche Moderator-Konsole** — eine redesignete Moderator-UI mit zeilen-basiertem System, Multi-Select-Aktionen, Massenoperationen und konsistenten Kontrollen über alle `17` integrierten Management-Tabs. |
 
-Für Release 9.3 sind **7327 bestandene Tests** dokumentiert (5447 Web, 311 Common und 1569 im Standardlauf des Rust-Workspace). Dazu kommen 1909 Layoutprüfungen und 254 End-to-End-Tests in Chromium. Die PostgreSQL-Integrationstests laufen separat über `rust/gate.sh`.
+Für Release 10.0 sind **7645 bestandene Tests** dokumentiert (5685 Web, 341 Common und 1619 im Standardlauf des Rust-Workspace). Dazu kommen 2504 Layoutprüfungen und 290 End-to-End-Tests in Chromium. Die PostgreSQL-Integrationstests laufen separat über `rust/gate.sh`.
 
 Zu den Schutzmassnahmen des Servers gehören eine Allowlist gegen Path-Traversal, Obergrenzen von 100 aktiven Spielen und 200 Spielern pro Spiel, Rate-Limits von 1200 Solo-Anfragen pro Minute und Schlüssel sowie 60 Spielerstellungen pro Stunde und Konto, Login- und PIN-Drosseln und vom Server ausgestellte Host-Tokens. Das Docker-Image enthält eine Liveness-Prüfung (`rust/Dockerfile`). Historisch lastgetestet auf **600 gleichzeitige Spieler**.
 

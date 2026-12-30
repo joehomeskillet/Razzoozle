@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest"
-import { buildTypePatch, getClearedNonEmptyFields } from "./questionTypeTransition"
+import { buildTypePatch, getClearedNonEmptyFields, projectQuestionForSave } from "./questionTypeTransition"
 import type { Question } from "@razzoozle/common/types/game"
+import { questionValidator } from "@razzoozle/common/validators/quizz"
 
 /**
  * Characterization test suite for buildTypePatch and getClearedNonEmptyFields.
@@ -114,6 +115,23 @@ describe("buildTypePatch — Characterization Matrix", () => {
       expect(patch.correct).toBe(50)
       expect(patch.step).toBe(1)
       expect(patch.unit).toBe("")
+    })
+
+    it("new_slider_remains_saveable_in_the_current_editor", () => {
+      const defaults = buildTypePatch({}, "slider")
+      const question = { ...defaults, question: "Guess", cooldown: 5, time: 20 }
+      expect(questionValidator.safeParse(projectQuestionForSave(question)).success).toBe(true)
+      expect(questionValidator.safeParse({ ...question, correct: undefined }).success).toBe(false)
+    })
+
+    it("slider_precision_survives_saving_and_clears_on_type_change", () => {
+      const slider = { type: "slider", precision: "exact" } as const
+      expect({ ...slider, ...buildTypePatch(slider, "slider") }).toHaveProperty("precision", "exact")
+      expect(projectQuestionForSave(slider)).toHaveProperty("precision", "exact")
+      const patch = buildTypePatch(slider, "mathematik")
+      expect({ ...slider, ...patch }.precision).toBeUndefined()
+      expect(projectQuestionForSave({ ...slider, type: "mathematik" })).not.toHaveProperty("precision")
+      expect(getClearedNonEmptyFields(slider, patch)).not.toContain("precision")
     })
 
     it("slider: clears CHOICE_CLEAR fields (answers, solutions)", () => {

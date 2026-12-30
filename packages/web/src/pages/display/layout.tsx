@@ -48,7 +48,7 @@ const DisplayLayout = () => {
   }, [])
 
   return (
-    <div className="display-kiosk cream-field relative h-dvh w-dvw overflow-hidden text-field-ink select-none">
+    <div className="display-kiosk relative h-dvh w-dvw overflow-hidden text-field-ink select-none">
       <Outlet />
     </div>
   )

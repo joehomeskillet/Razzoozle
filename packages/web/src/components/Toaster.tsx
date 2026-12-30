@@ -8,6 +8,11 @@ const NO_LIVE_REGION = {} as Toast["ariaProps"]
 
 const CONNECTION_TOAST_ID = "connection-status"
 
+// The last row reads a notice on the stage too. The library's own width is not in a layer,
+// so only an important rule beats it.
+const ON_STAGE =
+  "in-data-[surface=stage]:text-stage-label in-data-[surface=stage]:max-w-[min(92vw,48rem)]!"
+
 // GameWrapper must not subscribe to the toaster store. react-hot-toast 2.6
 // removes the first listener with this id on unmount, and that listener is
 // this bar. While the player already shows the in-game reconnect banner, the
@@ -44,7 +49,7 @@ const Toaster = () => {
           top: "calc(env(safe-area-inset-top, 0px) + 16px)",
         }}
         toastOptions={{
-          className: "",
+          className: ON_STAGE,
           error: { duration: 6000 },
         }}
       >
@@ -56,6 +61,8 @@ const Toaster = () => {
               toast={{ ...t, ariaProps: NO_LIVE_REGION }}
               style={{
                 ...t.style,
+                background: "var(--surface)",
+                color: "var(--ink)",
                 fontWeight: 700,
               }}
             >

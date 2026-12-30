@@ -55,6 +55,7 @@ vi.mock("motion/react", () => ({
   },
 }))
 
+import { GameAudienceContext } from "@razzoozle/web/features/game/audience"
 import { FlowerBattleDisplay } from "../FlowerBattleDisplay"
 import { GardenBattleCanvasHost } from "../GardenBattleCanvasHost"
 import type {
@@ -307,6 +308,19 @@ describe("FlowerBattleDisplay", () => {
     expect(html).toContain('data-testid="flower-battle-presenter-hud"')
   })
 
+  it("counts the questions only on the paired screen, the host has them in its toolbar", () => {
+    const shown = (audience: "display" | "presenter", phase: ExperienceTransition["phase"] = "question") =>
+      renderToStaticMarkup(
+        <GameAudienceContext.Provider value={audience}>
+          <FlowerBattleDisplay data={flowerBattleEnvelope({ phase })} />
+        </GameAudienceContext.Provider>,
+      )
+    // Three questions are answered, so the fourth runs. Its resolution is counted by the server.
+    expect(shown("display")).toContain(">4 phaseIndicator.of 10<")
+    expect(shown("display", "resolution")).toContain(">3 phaseIndicator.of 10<")
+    expect(shown("presenter")).not.toContain("hud-phase-indicator")
+  })
+
   it("retains deterministic FlowerGardenScene static fallback contract via host", () => {
     // Display always mounts GardenBattleCanvasHost; static/error path inside
     // the host still renders FlowerGardenScene (seed/recipe/teams).
@@ -385,18 +399,19 @@ describe("FlowerBattleDisplay", () => {
 
   // WP-SEASON-WIRE: envelope season → presenter HUD season row + canvas host.
   describe("season envelope passthrough (WP-SEASON-WIRE)", () => {
-    it("threads season from envelope into presenter HUD season row (chaotic ⇒ visible)", () => {
+    it("threads season and weather from the envelope into the presenter HUD", () => {
       const envelope = flowerBattleEnvelope()
       envelope.payload.data.state.season = seasonState({
         mode: "chaotic",
         current: "summer",
+        activeWeather: { kind: "thunderstorm", roundsRemaining: 1 },
       })
 
       const html = renderToStaticMarkup(
         <FlowerBattleDisplay data={envelope} />,
       )
 
-      expect(html).toContain('data-testid="flower-battle-season-row-slot"')
+      expect(html).toContain('data-weather-kind="thunderstorm"')
       expect(html).toContain('data-testid="flower-battle-season-row"')
       expect(html).toContain('data-season-mode="chaotic"')
       expect(html).toContain('data-season-kind="summer"')
@@ -407,7 +422,6 @@ describe("FlowerBattleDisplay", () => {
         <FlowerBattleDisplay data={flowerBattleEnvelope()} />,
       )
 
-      expect(html).not.toContain('data-testid="flower-battle-season-row-slot"')
       expect(html).not.toContain('data-testid="flower-battle-season-row"')
     })
   })

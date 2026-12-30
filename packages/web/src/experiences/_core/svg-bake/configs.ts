@@ -10,23 +10,23 @@ import type { RasterBudgetEntry, TokenSubstitutionMap } from "./types"
  */
 export const FLOWER_BATTLE_TOKEN_MAP: TokenSubstitutionMap = {
   // Longer patterns first to avoid partial matches
-  "--flower-battle-sky": "#7a9db6", // Sky base
-  "--flower-battle-cloud": "#b4d4e8", // Cloud white
-  "--flower-battle-hill-back": "#8ba991", // Hill background
-  "--flower-battle-hill-mid": "#9eb89f", // Hill middle
-  "--flower-battle-bush": "#6b8e5e", // Bush green
-  "--flower-battle-fence": "#a89968", // Fence wood
-  "--flower-battle-grass": "#7aa860", // Grass green
-  "--flower-battle-soil": "#8b7355", // Soil brown
-  "--flower-battle-foreground": "#5a7c52", // Foreground dark
-  "--flower-battle-primary": "#ff6b35", // Primary accent
-  "--flower-battle-sun": "#ffc93c", // Sun yellow
-  "--flower-battle-ink": "#2d1f0f", // Ink dark brown
-  "--flower-battle-cream": "#f5e8d0", // Cream beige
-  "--sky-color-": "#7a9db6", // Sky color fallback
-  "--status-pending-bg": "#ff6b35", // Status pending
-  "--status-online-text": "#2d1f0f", // Status online
-  "--line": "#2d1f0f", // Generic line stroke
+  "--flower-battle-sky": "#c9eaef", // Sky base
+  "--flower-battle-cloud": "#fefbf2", // Cloud white
+  "--flower-battle-hill-back": "#d5d962", // Hill background
+  "--flower-battle-hill-mid": "#80a72d", // Hill middle
+  "--flower-battle-bush": "#59832c", // Bush green
+  "--flower-battle-fence": "#fefbf2", // Fence wood
+  "--flower-battle-grass": "#d5d962", // Grass green
+  "--flower-battle-soil": "#7e4f2c", // Soil brown
+  "--flower-battle-foreground": "#59832c", // Foreground dark
+  "--flower-battle-primary": "#0C3149", // Primary accent
+  "--flower-battle-sun": "#f9b20b", // Sun yellow
+  "--flower-battle-ink": "#242236", // Ink dark brown
+  "--flower-battle-cream": "#fefbf2", // Cream beige
+  "--sky-color-": "#c9eaef", // Sky color fallback
+  "--status-pending-bg": "#fef3c7", // Status pending
+  "--status-online-text": "#166534", // Status online
+  "--line": "#D0DBDF", // Generic line stroke
 }
 
 /**

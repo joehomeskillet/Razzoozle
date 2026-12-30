@@ -13,6 +13,7 @@ import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
 import SoloMessageCard from "@razzoozle/web/features/game/components/solo/SoloMessageCard"
 import NameScreen from "@razzoozle/web/features/game/components/solo/SoloNameScreen"
 import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
+import { sceneFromStatus, useScene } from "@razzoozle/web/features/theme/scene"
 
 const PracticePage = () => {
   const { id } = useParams({ from: "/quizz/$id/practice" })
@@ -55,7 +56,9 @@ const PracticePage = () => {
   const goHome = () => void navigate({ to: "/" })
   const assignmentOpen = error === "errors:assignments.assignment_open"
   const interrupted = assignmentOpen && (phase === "answering" || phase === "finished")
-  if (error && !interrupted) {
+  const showsError = error && !interrupted
+  useScene(showsError ? "work" : phase === "name" ? "start" : sceneFromStatus(phase), "phone")
+  if (showsError) {
     return (
       <SoloMessageCard message={t(error)}>
         <Button size="lg" onClick={load}>{t(assignmentOpen ? "game:study.checkAgain" : "common:offlinePage.retry")}</Button>
@@ -121,12 +124,12 @@ const PracticePage = () => {
           className="flex flex-col items-center gap-4 p-6"
           data-testid="practice-finished"
         >
-          <p className="text-lg font-semibold">
+          <p className="text-lg font-semibold text-scene-fg">
             {t("game:practice.finished", {
               defaultValue: "Practice complete",
             })}
           </p>
-          <p className="text-sm text-game-fg/70">
+          <p className="text-sm text-scene-fg-muted">
             {t("game:practice.notRanked", {
               defaultValue: "Not ranked — practice only",
             })}

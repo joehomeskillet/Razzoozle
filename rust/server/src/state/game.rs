@@ -352,6 +352,8 @@ pub struct Game {
     pub flower_battle_winner_team_ids: Option<Vec<String>>,
     /// Idempotency: `finish_and_broadcast` must run at most once per game.
     pub finish_broadcast_done: bool,
+    /// Shared by concurrent finish attempts. A failed lookup leaves both hints absent.
+    pub(crate) finale_study: Arc<tokio::sync::OnceCell<Option<crate::http::solo::FinaleStudy>>>,
     /// Garden-background PRNG seed (WP #939A). Generated ONCE via a real CSPRNG
     /// (`rand::thread_rng()`, same source as `add_player`'s token generation)
     /// at game creation and never re-rolled — unlike the pre-#939A behavior of
@@ -518,6 +520,9 @@ impl Game {
                 participant_cap: None,
                 experience_mode: None,
                 team_assignment: Default::default(),
+                leaderboard: None,
+                time_limit: None,
+                team_count: None,
             },
             player_cap: None,
             flower_battle_votes: HashMap::new(),
@@ -528,6 +533,7 @@ impl Game {
             flower_battle_player_status_revision: 0,
             flower_battle_winner_team_ids: None,
             finish_broadcast_done: false,
+            finale_study: Arc::default(),
             flower_battle_seed,
             flower_battle_settings: FlowerBattleSettings::default(),
             season_state: SeasonState::default(),
@@ -690,7 +696,21 @@ impl Game {
         data
     }
 
+    fn with_reconnect_team_count(&self, mut data: serde_json::Value) -> serde_json::Value {
+        if let Some(fields) = data.as_object_mut() {
+            if let Some(count) = self.selected_modes.team_count {
+                fields.insert("teamCount".into(), count.into());
+            } else {
+                fields.remove("teamCount");
+            }
+        }
+        data
+    }
+
     fn replay_data(&self, status: &Status, mut data: serde_json::Value) -> serde_json::Value {
+        if matches!(status, Status::ShowRoom | Status::Wait) {
+            data = self.with_reconnect_team_count(data);
+        }
         if *status == Status::SelectAnswer {
             data["answeredCount"] = serde_json::json!(self.completed_player_count());
         }
@@ -709,22 +729,28 @@ impl Game {
     /// + teamMode so the manager UI can restore the lobby, not a bare WAIT.
     pub fn manager_reconnect_status(&self) -> (String, serde_json::Value) {
         if let Some((s, data)) = self.reconnect_status() {
-            return (Self::status_wire_name(s), self.replay_data(s, data.clone()));
+            let mut data = self.replay_data(s, data.clone());
+            if *s == Status::Finished && data.is_object() {
+                data["quizId"] = self.quiz_id.clone().into();
+            }
+            return (Self::status_wire_name(s), data);
         }
         if self.engine.phase == GamePhase::ShowRoom {
             return (
                 "SHOW_ROOM".to_string(),
-                serde_json::json!({
+                self.with_reconnect_team_count(serde_json::json!({
                     "text": "game:waitingForPlayers",
                     "inviteCode": self.invite_code,
                     "teamMode": self.selected_modes.team_mode,
-                }),
+                })),
             );
         }
-        (
-            self.reconnect_phase_name(),
-            serde_json::json!({ "text": "game:waitingForPlayers" }),
-        )
+        let name = self.reconnect_phase_name();
+        let mut data = serde_json::json!({ "text": "game:waitingForPlayers" });
+        if name == "WAIT" {
+            data = self.with_reconnect_team_count(data);
+        }
+        (name, data)
     }
 
     /// `game:status` for a display that joins a Classic game: the status the
@@ -756,7 +782,7 @@ impl Game {
         }
         (
             "WAIT".to_string(),
-            serde_json::json!({ "text": "game:waitingForPlayers" }),
+            self.with_reconnect_team_count(serde_json::json!({ "text": "game:waitingForPlayers" })),
         )
     }
 
@@ -873,6 +899,9 @@ impl Game {
                 .then_with(|| left.username.cmp(&right.username))
         });
         Some(FinishedData {
+            player_count: None,
+            quiz_id: None,
+            study_allowed: None,
             subject: self.engine.quiz.subject.clone(),
             top: results
                 .display_results
@@ -903,16 +932,47 @@ impl Game {
 
     /// Lobby WAIT the phone sees on join and on reconnect.
     /// `teamAssignment` is sent only for automatic assignment, so self-select
-    /// and older snapshots keep the JSON they already send.
+    /// and older snapshots keep the JSON they already send. `teamMode` stays
+    /// the stored toggle: a cached phone ignores `teamAssignment` and must not
+    /// grow a picker when the host turned team choice off.
     pub fn player_lobby_wait(&self) -> WaitData {
+        self.player_lobby_wait_for("")
+    }
+
+    /// Same lobby state, plus this player's team when the server assigns one.
+    pub fn player_lobby_wait_for(&self, socket_id: &str) -> WaitData {
         let team_mode = self.selected_modes.team_mode.unwrap_or(false);
+        let auto = self.assigns_team_without_a_picker();
         WaitData {
             text: "game:waitingForPlayers".to_string(),
             team_mode: Some(team_mode),
-            team_assignment: (team_mode
-                && self.selected_modes.team_assignment == TeamAssignment::Auto)
-                .then_some(TeamAssignment::Auto),
+            team_count: self.selected_modes.team_count,
+            team_assignment: auto.then_some(TeamAssignment::Auto),
+            team_id: auto
+                .then(|| {
+                    self.players
+                        .iter()
+                        .find(|player| player.id == socket_id)
+                        .and_then(|player| player.team_id.clone())
+                })
+                .flatten(),
         }
+    }
+
+    /// Classic automatic assignment, or Flower Battle / Pyramid while the host
+    /// left the picker off. Self-select stays a picker until the game starts.
+    pub(crate) fn assigns_team_without_a_picker(&self) -> bool {
+        let team_mode = self.selected_modes.team_mode.unwrap_or(false);
+        let auto = self.selected_modes.team_assignment == TeamAssignment::Auto;
+        if team_mode && !auto {
+            return false;
+        }
+        (team_mode && auto)
+            || matches!(
+                self.selected_modes.experience_mode,
+                Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle)
+                    | Some(razzoozle_protocol::game::ExperienceMode::PyramidClimb)
+            )
     }
 
     /// Status block for player:successReconnect: what this player would see now
@@ -931,11 +991,11 @@ impl Game {
             Some((Status::Paused, data)) => (Self::status_wire_name(&Status::Paused), data.clone()),
             _ if phase == GamePhase::ShowRoom => (
                 "WAIT".to_string(),
-                serde_json::to_value(self.player_lobby_wait()).unwrap_or_else(|_| {
-                    serde_json::json!({
+                serde_json::to_value(self.player_lobby_wait_for(socket_id)).unwrap_or_else(|_| {
+                    self.with_reconnect_team_count(serde_json::json!({
                         "text": "game:waitingForPlayers",
                         "teamMode": self.selected_modes.team_mode.unwrap_or(false),
-                    })
+                    }))
                 }),
             ),
             // The answer window is over, the reveal still waits for a target vote.
@@ -944,7 +1004,9 @@ impl Game {
             {
                 (
                     "WAIT".to_string(),
-                    serde_json::json!({ "text": "game:waitingForAnswers" }),
+                    self.with_reconnect_team_count(
+                        serde_json::json!({ "text": "game:waitingForAnswers" }),
+                    ),
                 )
             }
             Some((Status::SelectAnswer, data)) if phase == GamePhase::SelectAnswer => {
@@ -958,11 +1020,12 @@ impl Game {
                 Self::status_wire_name(&Status::ShowQuestion),
                 self.replay_data(&Status::ShowQuestion, data.clone()),
             ),
+            Some((Status::Wait, data)) => (
+                "WAIT".to_string(),
+                self.with_reconnect_team_count(data.clone()),
+            ),
             Some((
-                status @ (Status::ShowStart
-                | Status::ShowPrepared
-                | Status::Finished
-                | Status::Wait),
+                status @ (Status::ShowStart | Status::ShowPrepared | Status::Finished),
                 data,
             )) => (Self::status_wire_name(status), data.clone()),
             _ => {
@@ -978,7 +1041,9 @@ impl Game {
                 }
                 (
                     "WAIT".to_string(),
-                    serde_json::json!({ "text": "game:waitingToContinue" }),
+                    self.with_reconnect_team_count(
+                        serde_json::json!({ "text": "game:waitingToContinue" }),
+                    ),
                 )
             }
         }

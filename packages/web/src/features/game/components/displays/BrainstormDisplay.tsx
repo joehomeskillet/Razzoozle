@@ -1,37 +1,13 @@
-import { useReveal } from "@razzoozle/web/features/game/animation/presets"
-import { motion } from "motion/react"
+import { RankedAnswerList } from "./RankedAnswerList"
 
 interface Props {
   textResponses: Record<string, number> | undefined
 }
 
-const BrainstormDisplay = ({ textResponses }: Props) => {
-  const reveal = useReveal()
-
-  return (
-    <motion.div
-      className="flex max-h-[40vh] flex-col gap-2 overflow-y-auto"
-      variants={reveal.container()}
-      initial="hidden"
-      animate="visible"
-    >
-      {Object.entries(textResponses ?? {})
-        .sort(([, a], [, b]) => b - a)
-        .map(([text, count]) => (
-          <motion.div
-            key={text}
-            variants={reveal.item()}
-            transition={reveal.spring}
-            className="flex items-center justify-between rounded-theme border border-hairline bg-surface px-5 py-3 text-lg md:px-6 md:py-4 md:text-2xl lg:text-stage-value lg:leading-tight"
-          >
-            <span className="min-w-0 font-semibold wrap-anywhere">{text}</span>
-            <span className="ml-4 flex shrink-0 items-center gap-2 font-bold tabular-nums">
-              {count}
-            </span>
-          </motion.div>
-        ))}
-    </motion.div>
-  )
-}
+const BrainstormDisplay = ({ textResponses }: Props) => (
+  <div className="flex w-full max-w-7xl flex-col px-4 lg:min-h-0 lg:max-w-[85vw]">
+    <RankedAnswerList textResponses={textResponses} />
+  </div>
+)
 
 export default BrainstormDisplay

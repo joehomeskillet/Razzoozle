@@ -418,6 +418,9 @@ pub struct ManagerGameCreated {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub host_token: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "2 | 3 | 4")]
+    pub team_count: Option<u8>,
 }
 
 pub type ManagerStatusUpdate = StatusUpdate;

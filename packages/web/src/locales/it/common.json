@@ -9,6 +9,7 @@
   "back": "Indietro",
   "skipToContent": "Vai al contenuto",
   "networkError": "Errore di rete",
+  "bootFailure": "Razzoozle non si carica. Ricarica la pagina.",
   "offlinePage": {
     "title": "Connessione interrotta",
     "description": "La pagina si ricaricherà quando sarai di nuovo online.",

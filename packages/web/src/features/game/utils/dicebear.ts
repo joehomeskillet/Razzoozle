@@ -9,10 +9,8 @@ import {
   funEmoji,
   thumbs,
 } from "@dicebear/collection/async"
-
-export const AVATAR_STYLES = ["bottts", "thumbs", "fun", "people"] as const
-
-export type AvatarStyle = (typeof AVATAR_STYLES)[number]
+import type { Style } from "@dicebear/core"
+import type { AvatarStyle } from "./avatarStyles"
 
 // The collection's async entry point lets the bundler retain only these loaders.
 const loadStyle = {
@@ -20,6 +18,101 @@ const loadStyle = {
   thumbs,
   fun: funEmoji,
   people: avataaars,
+}
+
+type PartLists = {
+  mouth?: string[]
+  eyes?: string[]
+  eyebrows?: string[]
+  clothingGraphic?: string[]
+}
+
+// Narrow part lists so a stored `dicebear:<style>:<seed>` stays valid while the
+// face drops the unfriendly variants. Order follows the plan; "all except"
+// keeps the DiceBear 9.4.2 schema order with those names removed.
+const friendlyParts: Record<AvatarStyle, PartLists> = {
+  bottts: {
+    mouth: [
+      "diagram",
+      "grill01",
+      "grill02",
+      "grill03",
+      "smile01",
+      "smile02",
+      "square01",
+    ],
+    eyes: [
+      "bulging",
+      "eva",
+      "frame1",
+      "frame2",
+      "happy",
+      "hearts",
+      "robocop",
+      "round",
+      "roundFrame01",
+      "roundFrame02",
+      "sensor",
+      "shade01",
+    ],
+  },
+  thumbs: {
+    mouth: ["variant1", "variant2", "variant3", "variant4"],
+  },
+  fun: {
+    mouth: [
+      "lilSmile",
+      "cute",
+      "shy",
+      "wideSmile",
+      "smileTeeth",
+      "smileLol",
+      "tongueOut",
+    ],
+    eyes: [
+      "cute",
+      "plain",
+      "wink",
+      "wink2",
+      "glasses",
+      "closed",
+      "closed2",
+      "love",
+      "stars",
+      "shades",
+    ],
+  },
+  people: {
+    mouth: ["default", "smile", "tongue", "twinkle"],
+    eyes: [
+      "default",
+      "happy",
+      "hearts",
+      "side",
+      "squint",
+      "surprised",
+      "wink",
+      "winkWacky",
+    ],
+    eyebrows: [
+      "default",
+      "defaultNatural",
+      "flatNatural",
+      "raisedExcited",
+      "raisedExcitedNatural",
+      "upDown",
+      "upDownNatural",
+    ],
+    clothingGraphic: [
+      "bat",
+      "bear",
+      "cumbia",
+      "deer",
+      "diamond",
+      "hola",
+      "pizza",
+    ],
+  },
 }
 
 export async function generateAvatar(
@@ -32,10 +125,10 @@ export async function generateAvatar(
     import("@dicebear/core"),
     loadStyle[style](),
   ])
-  // Each collection style has its own incompatible Options generic; we only pass
-  // the shared `seed` option, so widen to the createAvatar arg type via unknown.
-  return createAvatar(
-    collection as Parameters<typeof createAvatar>[0],
-    { seed },
-  ).toDataUri()
+  // Each collection style has its own Options generic. The part lists are the
+  // same shape, so one widened style type carries them.
+  return createAvatar(collection as Style<PartLists>, {
+    seed,
+    ...friendlyParts[style],
+  }).toDataUri()
 }

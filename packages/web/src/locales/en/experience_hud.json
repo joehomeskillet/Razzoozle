@@ -47,7 +47,8 @@
     "effect": {
       "sunbeam": "Sunbeam active",
       "umbrellaShield": "Shield active",
-      "acidRain": "Next growth −1"
+      "acidRain": "Next growth −1",
+      "locustSwarm": "No growth this round"
     },
     "season": {
       "name": {
@@ -66,8 +67,7 @@
         "thunderstorm": "Thunderstorm",
         "snow": "Snow"
       },
-      "ariaLabel": "Season {{season}}, current weather: {{weather}}.",
-      "ariaLabelNoWeather": "Season {{season}}, no active weather."
+      "ariaLabel": "Season {{season}}, current weather: {{weather}}."
     }
   },
   "flowerPlant": {

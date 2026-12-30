@@ -4,15 +4,11 @@
     "quizMismatch": "This assignment link points to the wrong quiz."
   },
   "auth": {
-    "invalidInviteCode": "Invalid invite code",
-    "usernameTooLong": "Username cannot exceed 20 characters",
-    "usernameTooShort": "Username cannot be less than 2 characters",
     "nameTooLong": "The name cannot exceed 100 characters",
     "nameInvalidCharacter": "The name contains an invalid character",
     "roleConflict": "This account is already connected in another role."
   },
   "avatar": {
-    "tooLarge": "Your avatar is too large.",
     "invalid": "This avatar is not supported."
   },
   "display": {
@@ -21,9 +17,6 @@
     "notManager": "Only the game manager can pair a display"
   },
   "game": {
-    "expired": "Game expired",
-    "gameEnded": "The game has ended",
-    "gameFull": "This game is full",
     "invalidAnswer": "Invalid answer",
     "answerTextTooLong": "Your answer is too long. Shorten it a bit.",
     "answerTooLate": "The question was already over. Your answer was not confirmed.",
@@ -32,19 +25,10 @@
     "managerAlreadyConnected": "Manager already connected",
     "managerDisconnected": "Manager disconnected",
     "noPlayersConnected": "No players connected",
-    "notFound": "Game not found",
-    "playerAlreadyConnected": "This device is already in the game. Enter the same name as before.",
-    "serverBusy": "Server busy, please try again later",
     "commandOutdated": "Not carried out: the game has already moved on.",
     "createLimit": "You have opened a lot of games in a short time. You can open the next one in {{minutes}} min.",
-    "locked": "This game is locked — no new players can join.",
     "playerNotFound": "Game or player not found — please rejoin",
-    "invalidCredentials": "Name or PIN doesn’t match the class.",
-    "classPinLocked": "Too many attempts. Wait {{minutes}} more minutes or ask your teacher.",
-    "classPinLocked_one": "Too many attempts. Wait {{minutes}} more minute or ask your teacher.",
-    "alreadyJoined": "This name has already joined.",
     "classInactive": "This class is deactivated.",
-    "duplicateName": "This name is already taken.",
     "statusError": "Failed to load the quiz.",
     "networkError": "Network error while loading the quiz.",
     "submitRejectedTitle": "Submission not accepted",
@@ -59,7 +43,6 @@
     "submitDiscard": "Discard submission",
     "submitDiscardConfirmTitle": "Discard this submission?",
     "submitDiscardConfirmMessage": "The saved submission on this device will be lost.",
-    "invalidPayload": "The game data is invalid.",
     "noScoredQuestions": "This quiz has no scored questions."
   },
   "manager": {
@@ -340,12 +323,7 @@
     "invalidUserKey": "Enter an API key with 1 to 400 characters."
   },
   "back": "Go back home",
-  "detail": {
-    "toggle": "Technical details"
-  },
   "connection": {
-    "lost": "Connection lost — trying to reconnect",
-    "restored": "Connection restored",
     "timeout": "The server did not respond. Check the current state.",
     "interrupted": "Connection interrupted. Check the current state after reconnecting.",
     "offline": "No connection. Try again after reconnecting."

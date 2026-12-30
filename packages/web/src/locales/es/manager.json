@@ -392,10 +392,10 @@
       },
       "fields": {
         "teamColors": {
-          "red": "Equipo rojo",
-          "blue": "Equipo azul",
-          "green": "Equipo verde",
-          "yellow": "Equipo amarillo"
+          "red": "Equipo Zorro",
+          "blue": "Equipo Águila",
+          "green": "Equipo Lobo",
+          "yellow": "Equipo Castor"
         },
         "tierColors": {
           "bronze": "Bronce",
@@ -447,26 +447,10 @@
     },
     "animatedBg": {
       "uploadDisabled": "Fondo animado activo",
-      "color": "Color de fondo",
-      "mode": {
-        "animated": "Animado",
-        "none": "Sin fondo"
-      },
-      "title": "Fondo animado",
-      "toggle": "Activar o desactivar la animación",
-      "wallpaper": "Imagen de fondo",
       "css": {
         "description": "CSS propio para el fondo animado. Al guardar se aplica el diseño actual.",
         "placeholder": "/* CSS aquí */",
         "title": "CSS de animación"
-      },
-      "iconCount": "Iconos",
-      "intensity": "Intensidad",
-      "speed": "Velocidad",
-      "slot": {
-        "auth": "Trofeos, partidas en solitario y resultados",
-        "managerGame": "Pantalla del anfitrión",
-        "playerGame": "Móvil del jugador"
       }
     },
     "animation": {
@@ -480,7 +464,12 @@
       "saved": "Diseño guardado"
     },
     "upload": "Subir",
-    "leaveDescription": "Los cambios del diseño no están guardados y se perderán si sales."
+    "leaveDescription": "Los cambios del diseño no están guardados y se perderán si sales.",
+    "landscape": {
+      "title": "Paisaje",
+      "stage": "Proyector",
+      "phone": "Móviles"
+    }
   },
   "submissions": {
     "empty": "No hay sugerencias pendientes.",
@@ -890,7 +879,12 @@
       },
       "powerupThresholdSaved": "Umbral: {{threshold}} puntos de sol"
     },
-    "intro": "Define cómo se desarrollan las partidas y cómo se puntúan."
+    "intro": "Define cómo se desarrollan las partidas y cómo se puntúan.",
+    "leaderboardTitle": "Clasificación parcial",
+    "leaderboard": {
+      "top5": "Los cinco mejores",
+      "all": "Todos"
+    }
   },
   "achievementsConfig": {
     "title": "Trofeos",
@@ -925,7 +919,6 @@
     "resetAsset": "Restablecer"
   },
   "themePreview": {
-    "join": "Unirse",
     "playerName": "Jugador {{rank}}"
   },
   "runningGames": {
@@ -1370,7 +1363,7 @@
     "unlimited": "Ilimitado",
     "custom": "Personalizado"
   },
-  "showLeaderboard": "Clasificación general",
+  "showLeaderboard": "Clasificación",
   "backToFinale": "Atrás",
   "actionFooter": {
     "options": "Opciones"

@@ -57,6 +57,10 @@ function mockResolveColor(_token: string): number {
   // Return a simple palette of team colors for test context
   const colors: Record<string, number> = {
     "--team-red": 0xff0000,
+    "--team-red-contrast": 0xffffff,
+    "--team-blue-contrast": 0xffffff,
+    "--team-green-contrast": 0xffffff,
+    "--team-yellow-contrast": 0xffffff,
     "--team-blue": 0x0000ff,
     "--team-green": 0x00ff00,
     "--team-yellow": 0xffff00,

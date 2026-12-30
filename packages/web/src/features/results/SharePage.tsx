@@ -1,5 +1,6 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { SharedResult } from "@razzoozle/common/types/game"
+import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import Background from "@razzoozle/web/components/Background"
 import Button, { buttonClass } from "@razzoozle/web/components/Button"
 import Card from "@razzoozle/web/components/Card"
@@ -62,7 +63,7 @@ const medalColor = [
   {
     background: "bg-tier-bronze",
     border: "border-tier-bronze",
-    text: "text-white",
+    text: "text-surface",
   },
 ]
 
@@ -78,9 +79,9 @@ const Medal = ({ rank }: { rank: number }) => {
         color.text,
       )}
     >
-      <div className={clsx("pointer-events-none absolute inset-0 overflow-hidden rounded-full", rank === 3 && "opacity-20")}>
-        <div className="absolute top-[30%] left-1/2 h-6 w-[160%] -translate-x-1/2 -rotate-40 bg-white/60" />
-        <div className="absolute top-[70%] left-1/2 h-3 w-[160%] -translate-x-1/2 -rotate-40 bg-white/60" />
+      <div className={clsx("pointer-events-none absolute inset-0 overflow-hidden rounded-full", rank === 3 && "hidden")}>
+        <div className="absolute top-[30%] left-1/2 h-6 w-[160%] -translate-x-1/2 -rotate-40 bg-surface opacity-60" />
+        <div className="absolute top-[70%] left-1/2 h-3 w-[160%] -translate-x-1/2 -rotate-40 bg-surface opacity-60" />
       </div>
       <p className="relative z-10">{rank}</p>
     </div>
@@ -110,7 +111,7 @@ const WinnerStickerButton = ({
     if (!node) return
     try {
       const outcome = await exportSticker(node, {
-        backgroundColor: safeHex(theme.colorSecondary, "#2e1065"),
+        backgroundColor: safeHex(theme.colorSecondary, DEFAULT_THEME.colorSecondary),
       })
       toast.success(t(`game:recap.sticker.${outcome}`))
     } catch (err) {

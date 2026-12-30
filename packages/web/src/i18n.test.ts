@@ -1,16 +1,27 @@
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import i18n, { loadRouteTranslations } from "./i18n"
+import frJoin from "./locales/fr/join.json"
 
 it("keeps route translations out of startup and loads them before navigation", async () => {
   await i18n.changeLanguage("en")
   await loadRouteTranslations("/")
   expect(i18n.t("common:loading")).not.toBe("loading")
   expect(Object.keys(i18n.getDataByLanguage("en") ?? {}).sort()).toEqual([
-    "common", "errors", "game", "submit",
+    "common", "join", "submit",
   ])
+  await i18n.changeLanguage("fr")
+  expect(i18n.t("join:join.prompt")).toBe(frJoin.join.prompt)
+  expect(i18n.t("errors:game.notFound")).toBe(frJoin.game.notFound)
+  expect(i18n.t("game:usernameRequired")).toBe(frJoin.usernameRequired)
+  expect(i18n.hasResourceBundle("fr", "game")).toBe(false)
+  expect(i18n.hasResourceBundle("fr", "errors")).toBe(false)
 
   await loadRouteTranslations("/party/test-game")
-  expect(i18n.t("quizz:multipleSelect.selectHint")).not.toBe("multipleSelect.selectHint")
+  await vi.waitFor(() => {
+    expect(i18n.hasResourceBundle("fr", "game")).toBe(true)
+    expect(i18n.hasResourceBundle("fr", "errors")).toBe(true)
+    expect(i18n.t("quizz:multipleSelect.selectHint")).not.toBe("multipleSelect.selectHint")
+  })
   expect(i18n.hasResourceBundle("en", "manager")).toBe(false)
   expect(i18n.hasResourceBundle("en", "experience_hud")).toBe(false)
 

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react"
+import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 
@@ -27,13 +28,14 @@ export interface FlowerBattleDisplayProps extends ExperienceFinaleCallbacks {
  * update between snapshots.
  */
 export function FlowerBattleDisplay({ data, onSceneReady, onFinaleShown }: FlowerBattleDisplayProps) {
+  const audience = useGameAudience()
   const storedWinnerTeamIds = useManagerStore((s) => s.flowerBattleWinnerTeamIds)
   const winnerTeamIds = data.resultsProjection?.winnerTeamIds ?? storedWinnerTeamIds
   const state =
     data.payload?.mode === "flowerBattle" ? data.payload.data?.state : undefined
   const season = state?.season
   const teams = state?.teams ?? []
-  const { countdown, answerCounter } = usePresenterProgress(
+  const { countdown, answerCounter, phaseIndicator } = usePresenterProgress(
     data,
     teams.reduce((total, team) => total + team.members.length, 0),
     state?.answeredCount ?? 0,
@@ -50,14 +52,13 @@ export function FlowerBattleDisplay({ data, onSceneReady, onFinaleShown }: Flowe
       data-flower-battle-phase={state?.phase}
       data-phase-duration-ms={data.phaseDurationMs}
       data-presenter-layout="experience-immersive"
-      // Timer and answer count stand above the team cards, which grow at 2xl.
-      className="display-stage absolute inset-0 overflow-hidden [--experience-safe-bottom:7.5rem] 2xl:[--experience-safe-bottom:9.5rem]"
+      className="display-stage absolute inset-0 overflow-hidden"
       style={
         {
           // Defaults when parent shell has not set the experience safe-area
           // contract (e.g. satellite without immersive presenterLayout).
-          "--experience-safe-top": "4.75rem",
-          "--experience-safe-bottom-pad": "var(--experience-safe-bottom, 0.75rem)",
+          // A paired display has no toolbar.
+          "--experience-safe-top": audience === "display" ? "0.75rem" : "4.75rem",
           "--experience-safe-left": "0.75rem",
           "--experience-safe-right": "0.75rem",
         } as CSSProperties
@@ -92,6 +93,8 @@ export function FlowerBattleDisplay({ data, onSceneReady, onFinaleShown }: Flowe
           variant="overlay"
           teams={teams}
           sunPoints={{}}
+          // The host has the question number in its toolbar.
+          phaseIndicator={audience === "display" ? phaseIndicator : undefined}
           countdown={showProgress ? countdown : undefined}
           answerCounter={showProgress ? answerCounter : undefined}
           season={

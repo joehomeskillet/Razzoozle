@@ -1,12 +1,9 @@
 /**
  * Unified Presenter HUD component (WP-1 Presenter-HUD / Issue #1380).
  *
- * Manages a dynamic, scene-agnostic HUD strip that displays:
- * - Garden: Team standings (name + growth stage as score proxy)
- * - Deep-Sea: Player rankings (name + rank; score + progress on right)
- *
- * Pyramid has no canvas strip: its HTML rank row (PyramidPresenterHud) already
- * shows every team at the same spot.
+ * The standings strip of the deep sea: name, rank, score and progress.
+ * Pyramid and garden have no canvas strip: their standings are HTML
+ * (PyramidPresenterHud, PlantTeamCard).
  *
  * Uses Graphics for pill backgrounds + Pixi v8 Text for labels/values.
  * Mounted into the scene's `layer-presenter-hud` (empty Container in all scenes).
@@ -18,16 +15,16 @@
 import { Container, Graphics, Matrix, Text } from "pixi.js"
 
 import { ensureReadableColor } from "./color/contrast"
-import { displayFontSize, isDisplayStage } from "./display-text"
+import { FALLBACK_FONT, FONT_FAMILY, wallFontSize } from "./display-text"
 import { computeVisibleLogicalRect } from "./viewport"
 
-/** Base HUD entry — common shape across all scenes. */
+/** One chip of the strip. */
 export interface HudEntry {
-  /** Team/Player name. */
+  /** Player name. */
   label: string
-  /** Numeric score/rank/progress. */
+  /** Rank. */
   value: number
-  /** Optional team/player identifier (used for sorting, identity). */
+  /** Optional player identifier. */
   id?: string
   /** Optional progress percent (0–100), e.g. Deep-Sea race completion. */
   progress?: number
@@ -35,13 +32,8 @@ export interface HudEntry {
   score?: number
 }
 
-/**
- * HUD configuration per scene.
- * Each scene knows its palette, viewport, and how to format entries.
- */
+/** The scene knows its palette, viewport, and how to format entries. */
 export interface PresenterHudConfig {
-  /** Scene name (garden / deepSea) for diagnostics. */
-  sceneName: "garden" | "deepSea"
   /** Viewport width (logical px). */
   width: number
   /** Viewport height (logical px). */
@@ -61,28 +53,32 @@ export interface PresenterHudConfig {
   /**
    * Secondary line (score · percent). One step darker than textColor so
    * hierarchy stays primary > secondary in brightness. Defaults to
-   * textColor when omitted (garden has no secondary line).
+   * textColor when omitted.
    */
   secondaryTextColor?: number
-  /** Maximum entries to display (usually 4 or fewer). */
+  /** Maximum entries to display (4 by default). */
   maxEntries?: number
+  /** The text for everyone beyond `maxEntries`. */
+  moreLabel?: (count: number) => string
   /** Optional printf-style value label (scenes pass for diagnostics; unused by draw). */
   valueFormat?: string
 }
 
 /** Chip metrics in CSS px — see PresenterHud.placeRoot for the scale. */
 const CHIP_WIDTH = 280
-const MIN_CHIP_WIDTH = { garden: 200, deepSea: CHIP_WIDTH } as const
+/** Five names and the count share one line even on a 1024px projector. */
+const MIN_CHIP_WIDTH = 104
+/** Room for "weitere" below its number. */
+const MORE_WIDTH = 72
 const CHIP_HEIGHT = 56
-const CHIP_GAP = 12
-const CHIP_PADDING = 10
+const CHIP_GAP = 6
+const CHIP_PADDING = 5
 const CHIP_LINE_INSET = 5
-/** On a display a name that is too long takes a second line instead of an ellipsis. */
+/** A name that is too long takes more lines before it gets an ellipsis. */
 const NAME_LINE_HEIGHT = 20
-/** Smallest size that stays legible from the back of a classroom. */
+const MAX_NAME_LINES = 3
+/** Chip units. The strip scales them for the last row of the classroom. */
 const FONT_SIZE = 18
-export const FALLBACK_FONT = "sans-serif"
-export const FONT_FAMILY = `Rubik Variable, ${FALLBACK_FONT}`
 /**
  * Fraction slash: as tall as the digits, so centred on a zero it gives the
  * slashed zero of design.md §4. Rubik has no OpenType `zero` feature. The
@@ -92,30 +88,29 @@ const ZERO_SLASH = " \u2044 "
 
 /**
  * Screen inset in CSS px, mirroring the `--experience-safe-left/top` defaults
- * (0.75rem / 4.75rem): below the presenter toolbar. The garden additionally
- * clears its HTML season pill, which sits at that same corner.
+ * (0.75rem / 4.75rem): below the presenter toolbar.
  */
 const SAFE_LEFT = 12
-const SAFE_TOP = { deepSea: 76, garden: 112 } as const
+const SAFE_TOP = 76
 const TOP_OVERLAYS = [
   '[data-toolbar-variant="overlay"]',
-  '[data-testid="flower-battle-season-row-slot"]',
-  '[data-testid="flower-battle-event-banner"]',
   '[data-testid="deep-sea-event-banner"]',
 ].join(", ")
 
-/** Shorten a label with an ellipsis until it fits the free chip width, or two lines of it. */
-function fitText(text: Text, maxWidth: number, wrap = false): void {
-  if (wrap && text.width > maxWidth) {
-    Object.assign(text.style, {
-      wordWrap: true,
-      breakWords: true,
-      wordWrapWidth: maxWidth,
-      lineHeight: NAME_LINE_HEIGHT,
-    })
-  }
+function wrapText(text: Text, maxWidth: number): void {
+  Object.assign(text.style, {
+    wordWrap: true,
+    breakWords: true,
+    wordWrapWidth: maxWidth,
+    lineHeight: NAME_LINE_HEIGHT,
+  })
+}
+
+/** Shorten a label with an ellipsis until it fits the free chip width, or as many lines of it. */
+function fitText(text: Text, maxWidth: number, maxLines = 1): void {
+  if (maxLines > 1 && text.width > maxWidth) wrapText(text, maxWidth)
   const tooLong = () => text.style.wordWrap
-    ? text.height > 2.5 * NAME_LINE_HEIGHT
+    ? text.height > (maxLines + 0.5) * NAME_LINE_HEIGHT
     : text.width > maxWidth
   const chars = Array.from(text.text)
   while (tooLong() && chars.length > 1) {
@@ -123,6 +118,12 @@ function fitText(text: Text, maxWidth: number, wrap = false): void {
     text.text = `${chars.join("").trimEnd()}…`
   }
 }
+
+type RankedEntry = HudEntry & { score: number; progress: number }
+const hasDetail = (entry: HudEntry): entry is RankedEntry =>
+  entry.score !== undefined && entry.progress !== undefined
+const detailParts = ({ score, progress }: RankedEntry): string[] =>
+  [String(Math.round(score)), `${Math.round(progress)}%`]
 
 /**
  * Pixi Text needs a real canvas 2d context to measure glyphs.
@@ -157,8 +158,10 @@ export class PresenterHud {
   private rowWidth = 0
   /** Lines the chips wrap to. */
   private rows = 0
+  /** Lines of the longest name beyond the first, and one for the percent if it has its own. */
+  private extraLines = 0
+  private splitDetail = false
   private overlayBottom: number
-  private display = false
   /** Texture pixels per chip unit; undefined leaves it to the renderer. */
   private textResolution?: number
   private fontFamily = FONT_FAMILY
@@ -166,7 +169,7 @@ export class PresenterHud {
 
   constructor(config: PresenterHudConfig) {
     this.config = config
-    this.overlayBottom = SAFE_TOP[config.sceneName]
+    this.overlayBottom = SAFE_TOP
     this.textColor = ensureReadableColor(config.textColor, config.bgColor)
     this.secondaryTextColor = ensureReadableColor(
       config.secondaryTextColor ?? config.textColor,
@@ -185,13 +188,12 @@ export class PresenterHud {
         typeof HTMLCanvasElement !== "undefined" &&
         canvas instanceof HTMLCanvasElement
       ) {
-        this.display = isDisplayStage(canvas)
         const stage =
           canvas.closest('[data-audience][data-presenter-layout="experience-immersive"]')
-          ?? canvas.closest('[data-testid="deep-sea-display"], [data-testid="flower-battle-display"]')
+          ?? canvas.closest('[data-testid="deep-sea-display"]')
         const overlays = stage?.querySelectorAll(TOP_OVERLAYS)
         // A measured race stage needs no toolbar reserve above the first lane.
-        this.overlayBottom = stage && config.sceneName === "deepSea" ? CHIP_GAP : SAFE_TOP[config.sceneName]
+        this.overlayBottom = stage ? CHIP_GAP : SAFE_TOP
         if (overlays?.length) {
           const canvasTop = canvas.getBoundingClientRect().top
           for (const overlay of overlays) {
@@ -222,7 +224,8 @@ export class PresenterHud {
     const names = this.lastEntries
       .slice(0, this.config.maxEntries ?? 4)
       .map(({ label }) => label)
-    const sample = `${names.sort().join(" ")} 0123456789 ·%⁄…`
+    const more = this.config.moreLabel?.(names.length) ?? ""
+    const sample = `${names.sort().join(" ")} ${more} 0123456789 ·%⁄…`
     if (sample === this.fontSample) return
     this.fontSample = sample
     this.fontFamily = FALLBACK_FONT
@@ -248,12 +251,11 @@ export class PresenterHud {
   }
 
   /**
-   * Lower edge of the standings in the units of the scene. A display counts the
-   * second name line even while no name needs it, so the edge does not move
-   * with the leaders.
+   * Lower edge of the standings in the units of the scene. The second name line
+   * counts even while no name needs it, so the edge rarely moves with the leaders.
    */
   bottom(): number {
-    const chipHeight = CHIP_HEIGHT + (this.display ? NAME_LINE_HEIGHT : 0)
+    const chipHeight = CHIP_HEIGHT + Math.max(1, this.extraLines) * NAME_LINE_HEIGHT
     const height = Math.max(0, this.rows * (chipHeight + CHIP_GAP) - CHIP_GAP)
     return this.root.y + height * this.root.scale.y
   }
@@ -305,14 +307,7 @@ export class PresenterHud {
       },
       logical: { width, height },
     })
-    // Grow with the projector, limited by width so a tall tablet keeps two columns.
-    // Only a display follows a 4K projector, where the host sits right at the screen.
-    const screenWidth = visible.width * scale
-    const screenHeight = visible.height * scale
-    const share = Math.min(screenHeight / 720, screenWidth / 1280)
-    const growth = this.display
-      ? Math.max(share, displayFontSize(screenWidth, screenHeight) / FONT_SIZE)
-      : Math.min(1.5, share)
+    const growth = wallFontSize(visible.width * scale, visible.height * scale) / FONT_SIZE
     const chipScale = Math.max(1, growth, scale)
     const hudScale = chipScale / scale
     this.root.scale.set(hudScale)
@@ -322,7 +317,7 @@ export class PresenterHud {
     )
 
     const rowWidth = (visible.width - (2 * SAFE_LEFT) / scale) / hudScale
-    const textResolution = this.display && rendererResolution
+    const textResolution = rendererResolution
       ? Math.ceil(chipScale * rendererResolution)
       : this.textResolution
     const changed = Math.abs(rowWidth - this.rowWidth) > 0.5 || textResolution !== this.textResolution
@@ -344,16 +339,13 @@ export class PresenterHud {
     this.rows = 0
     if (entries.length === 0) return
 
-    const extra = this.config.sceneName === "deepSea" ? this.lastEntries.length - entries.length : 0
-    const overflowWidth = 84
-    const available = this.rowWidth - (extra > 0 ? overflowWidth + CHIP_GAP : 0)
-    // Keep four names and the count on one line even on a 1024px projector.
-    const minWidth = extra > 0 ? 210 : MIN_CHIP_WIDTH[this.config.sceneName]
+    const extra = this.lastEntries.length - entries.length
+    const available = this.rowWidth - (extra > 0 ? MORE_WIDTH + CHIP_GAP : 0)
     const columns = Math.min(
       entries.length,
       Math.max(
         1,
-        Math.floor((available + CHIP_GAP) / (minWidth + CHIP_GAP)),
+        Math.floor((available + CHIP_GAP) / (MIN_CHIP_WIDTH + CHIP_GAP)),
       ),
     )
     const chipWidth = Math.min(
@@ -365,11 +357,14 @@ export class PresenterHud {
     const withText = canRenderHudText()
     // Rubik's tabular digits all share the advance of its zero.
     const digitWidth = withText ? this.measureWidth("0") : 0
-    const extraLine = withText && this.display && entries.some((entry) =>
-      entry.score !== undefined &&
-      entry.progress !== undefined &&
-      this.measureWidth(entry.label, "600") > chipWidth - 2 * CHIP_PADDING)
-    const chipHeight = CHIP_HEIGHT + (extraLine ? NAME_LINE_HEIGHT : 0)
+    const nameLines = withText
+      ? Math.max(...entries.map((entry) => hasDetail(entry) ? this.countNameLines(entry.label, chipWidth) : 1))
+      : 1
+    // Five chips on a 4:3 beamer have no room for the percent beside the points.
+    this.splitDetail = withText && entries.some((entry) => hasDetail(entry) &&
+      this.measureWidth(`${entry.value} ${detailParts(entry).join(" · ")}`.replace(/\d/g, "0")) + 3 * CHIP_PADDING > chipWidth)
+    this.extraLines = nameLines - 1 + (this.splitDetail ? 1 : 0)
+    const chipHeight = CHIP_HEIGHT + this.extraLines * NAME_LINE_HEIGHT
     entries.forEach((entry, index) => {
       const x = (index % columns) * (chipWidth + CHIP_GAP)
       const y = Math.floor(index / columns) * (chipHeight + CHIP_GAP)
@@ -378,10 +373,14 @@ export class PresenterHud {
     })
     if (extra > 0) {
       const x = columns * (chipWidth + CHIP_GAP)
-      this.drawChipBackground(x, 0, overflowWidth, chipHeight)
+      this.drawChipBackground(x, 0, MORE_WIDTH, chipHeight)
       if (withText) {
-        const more = this.addNumber("hud-overflow", `…+${extra}`, this.textColor, digitWidth)
-        more.node.position.set(x + (overflowWidth - more.width) / 2, (chipHeight - more.height) / 2)
+        const more = this.createText(this.moreText(extra), this.textColor)
+        more.label = "hud-overflow"
+        more.style.align = "center"
+        wrapText(more, MORE_WIDTH - CHIP_PADDING)
+        more.position.set(x + (MORE_WIDTH - more.width) / 2, (chipHeight - more.height) / 2)
+        this.textContainer.addChild(more)
       }
     }
   }
@@ -401,9 +400,10 @@ export class PresenterHud {
   }
 
   /**
-   * Left: team/player name, shortened to the free width.
-   * Right: value (rank/stage), plus "score · percent" below it when provided.
-   * On a display the name has the full width and the rank moves down to the score.
+   * Left: player name, shortened to the free width.
+   * Right: value (rank). With a score the name has the full width, and the
+   * rank stands below it on the left of "score · percent". A narrow chip has the
+   * percent below the score.
    */
   private drawChipText(
     entry: HudEntry,
@@ -425,39 +425,47 @@ export class PresenterHud {
     let nameWidth = w - 3 * CHIP_PADDING - value.width
     let nameLine: number | undefined
 
-    // Secondary line (Deep-Sea only), one step behind the primary (#1380).
-    if (entry.score !== undefined && entry.progress !== undefined) {
-      const detail = this.addNumber(
-        `hud-score-progress-${entry.label}`,
-        `${Math.round(entry.score)} · ${Math.round(entry.progress)}%`,
-        this.secondaryTextColor,
-        digitWidth,
-      )
-      value.node.y = y + CHIP_LINE_INSET
-      detail.node.x = right - detail.width
-      detail.node.y = y + h - CHIP_LINE_INSET - detail.height
-      if (this.display) {
-        value.node.position.set(x + CHIP_PADDING, detail.node.y)
-        nameLine = y + CHIP_LINE_INSET
-        nameWidth = w - 2 * CHIP_PADDING
-      } else {
-        nameWidth = Math.min(nameWidth, w - 3 * CHIP_PADDING - detail.width)
+    // Secondary line, one step behind the primary (#1380).
+    if (hasDetail(entry)) {
+      const parts = detailParts(entry)
+      const [score, percent] = this.splitDetail ? parts : [parts.join(" · ")]
+      let bottom = y + h - CHIP_LINE_INSET
+      for (const [label, content] of [["percent", percent], ["progress", score]] as const) {
+        if (!content) continue
+        const detail = this.addNumber(`hud-score-${label}-${entry.label}`, content, this.secondaryTextColor, digitWidth)
+        bottom -= detail.height
+        detail.node.position.set(right - detail.width, bottom)
       }
+      value.node.position.set(x + CHIP_PADDING, bottom)
+      nameLine = y + CHIP_LINE_INSET
+      nameWidth = w - 2 * CHIP_PADDING
     }
 
     const name = this.createText(entry.label, this.textColor, "600")
     name.label = `hud-name-${entry.label}`
     this.textContainer.addChild(name)
-    fitText(name, nameWidth, this.display)
+    fitText(name, nameWidth, MAX_NAME_LINES)
     name.x = x + CHIP_PADDING
     name.y = nameLine ?? y + (h - name.height) / 2
   }
 
-  private measureWidth(content: string, fontWeight?: "400" | "600"): number {
-    const text = this.createText(content, this.textColor, fontWeight)
+  private measureWidth(content: string): number {
+    const text = this.createText(content, this.textColor)
     const { width } = text
     text.destroy()
     return width
+  }
+
+  private countNameLines(label: string, chipWidth: number): number {
+    const text = this.createText(label, this.textColor, "600")
+    fitText(text, chipWidth - 2 * CHIP_PADDING, MAX_NAME_LINES)
+    const lines = text.style.wordWrap ? Math.round(text.height / NAME_LINE_HEIGHT) : 1
+    text.destroy()
+    return lines
+  }
+
+  private moreText(count: number): string {
+    return this.config.moreLabel?.(count) ?? `+${count}`
   }
 
   /**
@@ -542,22 +550,6 @@ export class PresenterHud {
     this.root.destroy({ children: true })
     this.lastEntries = []
   }
-}
-
-/**
- * Factory: Create a garden HUD from palette + snapshot teams.
- * Returns HudEntry[] sorted by growth stage (descending, so highest first).
- */
-export function createGardenHudEntries(
-  teams: Array<{ name: string; displayName?: string; growthStage: number }>,
-): HudEntry[] {
-  return teams
-    .map((team) => ({
-      label: team.displayName ?? team.name,
-      value: team.growthStage,
-      id: team.name,
-    }))
-    .sort((a, b) => b.value - a.value) // Sort by growth descending
 }
 
 /**

@@ -39,7 +39,9 @@ import {
   useState,
 } from "react"
 import { useTranslation } from "react-i18next"
+import { useLandscapeFit } from "@razzoozle/web/components/landscapeFit"
 import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
+import { STAGE_TITLE } from "@razzoozle/web/features/game/utils/answers"
 import { playFinaleFanfareSound, preloadFinaleFanfareSound } from "../../utils/finaleFanfareSound"
 import { FinalePresenter } from "./FinalePresenter"
 
@@ -79,6 +81,12 @@ const SCENE_FINALE_MS = 2000
 /** The results must not depend on a scene that never gets ready. */
 const SCENE_FINALE_MAX_WAIT_MS = 10_000
 
+/** The scenes and results of a game world fill the screen. A classic game keeps its landscape. */
+const NoLandscape = () => {
+  useLandscapeFit("none")
+  return null
+}
+
 export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   const { t } = useTranslation("experience_hud")
   const { terminalView } = data
@@ -92,6 +100,9 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   const stopCue = useRef<(() => void) | undefined>(undefined)
   const remaining = useRef(SCENE_FINALE_MS)
   const handleFinaleShown = useCallback(() => setFinaleShown(true), [])
+  // The intro brings the title, or a reconnect. A slow machine still loads the scene in the first question.
+  const [quizTitle, setQuizTitle] = useState(data.subject)
+  if (data.subject && data.subject !== quizTitle) setQuizTitle(data.subject)
 
   const sceneFinishing =
     (data.mode === "deepSeaEscape" || data.mode === "pyramidClimb" || data.mode === "flowerBattle") &&
@@ -170,7 +181,12 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   // WP-FIN-SHELL: Terminal-view presenter switch. If terminalView is set,
   // we render FinalePresenter which routes to FinalResults or RecapLeaderboard.
   if (showFinale) {
-    return <FinalePresenter data={data} />
+    return (
+      <>
+        {data.mode !== "classic" && <NoLandscape />}
+        <FinalePresenter data={data} />
+      </>
+    )
   }
 
   const answered = data.answered ?? 0
@@ -180,7 +196,7 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   const placeholder = (
     <div className="display-stage flex h-full flex-col items-center justify-center gap-8 p-8 text-center text-game-fg">
       <div className="flex flex-col items-center gap-4">
-        <p className="text-[3vh] font-semibold">{t("roundProgress.label")}</p>
+        <p className="text-stage-label font-semibold">{t("roundProgress.label")}</p>
         <div className="h-3 w-64 overflow-hidden rounded-full border border-hairline bg-surface">
           <div
             className="bg-primary h-full origin-left rounded-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
@@ -195,7 +211,7 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
         <span className="text-[4vh] font-semibold"> / {total}</span>
       </div>
 
-      <p className="text-[3vh] font-medium tabular-nums">{`${progressPct} ${t("roundProgress.unit")}`}</p>
+      <p className="text-stage-label font-medium tabular-nums">{`${progressPct} ${t("roundProgress.unit")}`}</p>
     </div>
   )
 
@@ -203,24 +219,33 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   if (!Stage) return placeholder
 
   return (
-    // The placeholder stands in for a stage that did not load, so a display
-    // keeps its connection. Other errors still reach the error page.
-    <ExperienceCanvasErrorBoundary
-      key={data.mode}
-      onError={() => setFailedStage(data.mode)}
-      fallback={(error) => {
-        if (error && !isChunkFailure(error)) throw error
-        return placeholder
-      }}
-    >
-      <Suspense fallback={null}>
-        <Stage
-          data={data}
-          onSceneReady={setSceneReady}
-          onFinaleShown={sceneFinishing ? handleFinaleShown : undefined}
-        />
-      </Suspense>
-    </ExperienceCanvasErrorBoundary>
+    <>
+      <NoLandscape />
+      {/* The placeholder stands in for a stage that did not load, so a display
+          keeps its connection. Other errors still reach the error page. */}
+      <ExperienceCanvasErrorBoundary
+        key={data.mode}
+        onError={() => setFailedStage(data.mode)}
+        fallback={(error) => {
+          if (error && !isChunkFailure(error)) throw error
+          return placeholder
+        }}
+      >
+        <Suspense fallback={null}>
+          <Stage
+            data={data}
+            onSceneReady={setSceneReady}
+            onFinaleShown={sceneFinishing ? handleFinaleShown : undefined}
+          />
+        </Suspense>
+        {/* Over the empty canvas, under the panels of the scene (z-20). */}
+        {quizTitle && !sceneReady && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-scene-bg px-[5vw]">
+            <h2 className={STAGE_TITLE}>{quizTitle}</h2>
+          </div>
+        )}
+      </ExperienceCanvasErrorBoundary>
+    </>
   )
 }
 

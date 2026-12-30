@@ -202,6 +202,7 @@ impl GameState {
 
         self.phase = GamePhase::ShowStart;
         Ok(ShowStartData {
+            question_count: Some(self.quiz.questions.len() as u32),
             // Seconds, not ms — matches Node's `{time: 3, subject}` broadcast
             // (round-manager.ts start(), which then `sleep(3)`s before the
             // real 3s START_COOLDOWN).
@@ -754,7 +755,7 @@ impl GameState {
             });
         }
 
-        let leaderboard = self.sorted_leaderboard();
+        let mut leaderboard = self.sorted_leaderboard();
         // First leaderboard has no prior ranking — everyone started tied — so use
         // the current order as `old` to avoid spurious rank arrows on round 1
         // (matches the Node twin). Round 2+ keeps the previous round's sorted order.
@@ -762,6 +763,14 @@ impl GameState {
             self.old_leaderboard = leaderboard.clone();
         }
         self.players = leaderboard.clone();
+        // Only the shown rows name the trophies of this round. On the players they
+        // would come back in the finale and as the old ranking of the next round.
+        for row in &mut leaderboard {
+            row.achievements = self
+                .result_for(&row.client_id)
+                .filter(|result| !result.achievements.is_empty())
+                .map(|result| result.achievements.clone());
+        }
 
         // Last round: Node's showLeaderboard() (round-manager.ts:1778-1882)
         // skips the intermediate SHOW_LEADERBOARD screen entirely and jumps
@@ -779,6 +788,7 @@ impl GameState {
         Ok(ShowLeaderboardData {
             old_leaderboard: self.old_leaderboard.clone(),
             leaderboard,
+            view: None,
             round_recap: None,
             team_standings: None,
             auto_advance_ms: None,
@@ -881,6 +891,8 @@ impl GameState {
         let question = self.current_question();
         ShowQuestionData {
             question: question.question.clone(),
+            bonus: question.bonus,
+            practice: question.practice,
             answers: question.answers.clone(),
             display_order: self.current_display_order.clone(),
             media: question.media.clone(),

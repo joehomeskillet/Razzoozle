@@ -118,6 +118,7 @@ mod tests {
             max: None,
             correct: None,
             step: None,
+            precision: None,
             unit: None,
             chunks: None,
             disabled_tokens: None,

@@ -55,10 +55,11 @@ type PlayerStoreSlice = {
     offer: MockPowerupOffer | null
     selection: MockPowerupSelection | null
   }
-  player: { username?: string; points?: number } | null
+  player: { username?: string; points?: number; teamId?: string | null } | null
   setPlayer: ReturnType<typeof vi.fn>
   setGameId: ReturnType<typeof vi.fn>
   setStatus: ReturnType<typeof vi.fn>
+  receiveTeamStanding: ReturnType<typeof vi.fn>
   reset: ReturnType<typeof vi.fn>
   hydrateFlowerBattlePlayerStatus: ReturnType<typeof vi.fn>
   hydratePyramidPlayerStatus: ReturnType<typeof vi.fn>
@@ -82,6 +83,7 @@ const playerStore: PlayerStoreSlice = {
   setPlayer: vi.fn(),
   setGameId: vi.fn(),
   setStatus: vi.fn(),
+  receiveTeamStanding: vi.fn(),
   reset: vi.fn(),
   hydrateFlowerBattlePlayerStatus: vi.fn(),
   hydratePyramidPlayerStatus: vi.fn(),
@@ -328,6 +330,34 @@ const setGameStatus = (name: Status, data: unknown = {}) => {
   playerStore.status = { name, data }
 }
 
+it("labels the player lobby, answer wait, and restored pause from the current view", async () => {
+  const doc = createDomDocument()
+  const html = doc.createElement("html")
+  vi.stubGlobal("document", Object.assign(doc, { documentElement: html }))
+  vi.stubGlobal("window", doc.defaultView)
+  vi.stubGlobal("localStorage", { getItem: () => null })
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  const root = createRoot(doc.createElement("div") as unknown as HTMLElement)
+  const previousStatus = playerStore.status
+
+  try {
+    for (const [status, data, scene] of [
+      [STATUS.WAIT, { text: "game:waitingForPlayers" }, "lobby"],
+      [STATUS.WAIT, { text: "game:waitingForAnswers" }, "question"],
+      [STATUS.PAUSED, { reason: "paused" }, "lobby"],
+    ] as const) {
+      setGameStatus(status, data)
+      await act(async () => root.render(<PlayerGamePage />))
+      expect(html.getAttribute("data-scene")).toBe(scene)
+      expect(html.getAttribute("data-surface")).toBe("phone")
+    }
+  } finally {
+    await act(async () => root.unmount())
+    playerStore.status = previousStatus
+    vi.unstubAllGlobals()
+  }
+})
+
 it("renders a polite status outside the game wrapper for waiting and results", () => {
   const previousStatus = playerStore.status
   const region = '<div class="sr-only" role="status" aria-live="polite" aria-atomic="true">'
@@ -375,6 +405,22 @@ it("renders a polite status outside the game wrapper for waiting and results", (
   }
 })
 
+it("stores the team the lobby status names", () => {
+  vi.mocked(useEvent).mockClear()
+  playerStore.setPlayer.mockClear()
+  renderToStaticMarkup(<PlayerGamePage />)
+  handlerFor(EVENTS.GAME.STATUS)({
+    name: STATUS.WAIT,
+    data: {
+      text: "game:waitingForPlayers",
+      teamMode: false,
+      teamAssignment: "auto",
+      teamId: "green",
+    },
+  })
+  expect(playerStore.setPlayer).toHaveBeenCalledWith({ teamId: "green" })
+})
+
 it("announces the parts of speech in English in the player live region", async () => {
   const i18n = createInstance()
   await i18n.init({ lng: "en", resources: { en: { game: enGame, quizz: enQuizz } } })
@@ -402,6 +448,27 @@ const handlerFor = (event: string) => {
   }
   return call[1] as (_payload: unknown) => void
 }
+
+it("w0_team_standing_reaches_the_store_without_a_status_change", async () => {
+  const { usePlayerStore } = await vi.importActual<
+    typeof import("@razzoozle/web/features/game/stores/player")
+  >("@razzoozle/web/features/game/stores/player")
+  const store = usePlayerStore.getState()
+  store.join("game-a")
+  const standing = { rank: 1, points: 800 }
+  const original = playerStore.receiveTeamStanding
+  try {
+    playerStore.receiveTeamStanding = vi.fn(store.receiveTeamStanding)
+    vi.mocked(useEvent).mockClear()
+    renderToStaticMarkup(<PlayerGamePage />)
+    handlerFor(EVENTS.GAME.TEAM_STANDING)(standing)
+    expect(usePlayerStore.getState().teamStanding).toEqual(standing)
+    expect(usePlayerStore.getState().status).toBeNull()
+  } finally {
+    playerStore.receiveTeamStanding = original
+    store.reset()
+  }
+})
 
 it("discards another player's answer on a direct result replay", () => {
   const answers = useAnswerStore.getState()

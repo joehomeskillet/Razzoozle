@@ -137,6 +137,8 @@ fn send_answer_wait(socket: &SocketRef, game: &crate::state::Game, question_inde
             text: "game:waitingForAnswers".into(),
             team_mode: None,
             team_assignment: None,
+            team_count: game.selected_modes.team_count,
+            team_id: None,
         });
         socket.emit(constants::game::STATUS, &wait_status).ok();
     }

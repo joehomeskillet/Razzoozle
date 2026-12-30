@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/screenshots/hero.webp" width="640" alt="Schermata di benvenuto di Razzoozle con inserimento PIN e sfondo animato" />
+<img src="docs/screenshots/hero.webp" width="640" alt="Schermata di benvenuto di Razzoozle con inserimento PIN sopra un paesaggio di lago di montagna" />
 
 # Razzoozle
 
-### Piattaforma di quiz live self-hosted e open source — un presentatore in stile Kahoot + gioco su telefono con design crema pulito.
+### Piattaforma di quiz live self-hosted e open source — un presentatore in stile Kahoot + gioco su telefono con un design tranquillo di lago di montagna.
 
 [English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · 🌐 **Italiano** · [中文](README.zh.md)
 
@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![7327 test superati](https://img.shields.io/badge/tests-7327%20passed-3DBFA0)
+![7645 test superati](https://img.shields.io/badge/tests-7645%20passed-3DBFA0)
 
 **[▶ Demo live](https://rust.razzoozle.xyz)** · **[🌐 Galleria](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Documentazione](docs/)** · **[Segnala un problema](https://github.com/joehomeskillet/Razzoozle/issues)** · *derivato da [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -68,9 +68,9 @@ Apri `/manager` tramite il proxy inverso. Il proxy deve riscrivere `/_rust/socke
 | | Caratteristica |
 | --- | --- |
 | 🎨 | **Cabina di temi** — una scheda "Design" dell'host dal vivo con colori, sfondi per vista, logo, raggio, preset e selettori di colore consapevoli del contrasto. |
-| ☕ | **Design crema piatto** — un'interfaccia crema piatta calda con uno sfondo animato vivente (gocce alla deriva + icone di scuola/conoscenza galleggianti), un logo piatto e tessere di risposta inchiostro-su-crema. |
+| 🏔️ | **Design lago di montagna** — un aspetto piatto e tranquillo: blu notte con un paesaggio di lago di montagna per l'accesso e la sala d'attesa, colori chiari diurni per domande e risultati, tessere di risposta con testo e contorno scuri. Il paesaggio si può disattivare separatamente per il proiettore e i telefoni. |
 | 🎯 | **Schermi di gioco fedeli a Kahoot** — tessere di risposta con le icone di forma classiche (triangolo / diamante / cerchio / quadrato), timer di conto alla rovescia circolare, contatore di risposte ricevute e podio animato. |
-| 🧑‍🎨 | **Avatar dei giocatori** — ogni giocatore ottiene un avatar DiceBear generato (scegli uno stile + rinnova o carica il tuo); gli avatar galleggiano intorno alla lobby e appaiono su classifiche, podio e premi. |
+| 🧑‍🎨 | **Avatar dei giocatori** — ogni giocatore ottiene un avatar DiceBear generato (scegli uno stile + rinnova o carica il tuo); gli avatar circondano il codice QR nella lobby e appaiono su classifiche, podio e premi. |
 | 🏆 | **Gamification** — 14 successi, medaglie, serie, coriandoli e campanelli sonori, più una galleria di trofei personale. |
 | 🥇 | **Riepilogo premi di fine partita** — una sequenza animata di superlativi (dito più veloce, scalatore più grande, serie più lunga, bambino che ritorna…) che mostra avatar e nome di ogni vincitore, auto-ritmo in autoplay. |
 | 👥 | **Modalità di gioco e squadra** — quiz classico più 3 modalità visive (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), modalità squadra rosso / blu / verde / giallo (`self` o `auto` + bilanciamento), punteggio (`speed` vs `accuracy`), schermate finali (`full`/`top3`/`private`) e modalità bassa latenza (`lowLatencyMode`). |
@@ -85,7 +85,7 @@ Apri `/manager` tramite il proxy inverso. Il proxy deve riscrivere `/_rust/socke
 | 📺 | **Chiosco proiettore + ripristino dopo riavvio** — viste `/display` e `/satellite`, modalità a bassa latenza, checkpoint automatici dello stato di gioco e della coda di invio dei risultati, tolleranza di riconnessione (`10 s`) e server MCP per il controllo tramite strumenti di IA. |
 | 🎛️ | **Console dell'host unificata** — un'interfaccia host riprogettata con sistema basato su righe, azioni multi-selezione, operazioni di massa e controlli coerenti in tutte le `17` schede integrate. |
 
-La versione 9.3 ha registrato **7327 test superati** (5447 per il web, 311 per common e 1569 nell’esecuzione predefinita del workspace Rust). Si aggiungono 1909 controlli del layout e 254 test end-to-end in Chromium. I test di integrazione PostgreSQL si eseguono separatamente con `rust/gate.sh`.
+La versione 10.0 ha registrato **7645 test superati** (5685 per il web, 341 per common e 1619 nell’esecuzione predefinita del workspace Rust). Si aggiungono 2504 controlli del layout e 290 test end-to-end in Chromium. I test di integrazione PostgreSQL si eseguono separatamente con `rust/gate.sh`.
 
 Le protezioni del server includono una allowlist contro il path traversal, limiti di 100 partite attive e 200 giocatori per partita, limiti di 1200 richieste in solitaria al minuto per chiave e di 60 creazioni di partite all’ora per account, limitazioni su accessi e PIN e token host emessi dal server. L’immagine Docker include un controllo di liveness (`rust/Dockerfile`). Storicamente testato con **600 giocatori simultanei**.
 

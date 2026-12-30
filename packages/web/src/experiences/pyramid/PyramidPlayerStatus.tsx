@@ -114,7 +114,7 @@ export function PyramidPlayerStatus({
   playerStatus,
   maxStep = 10,
 }: PyramidPlayerStatusProps) {
-  const { t } = useTranslation("game")
+  const { t } = useTranslation("game", { useSuspense: false })
 
   // Prefer personalized playerStatus over broadcast teamState (WP-1306/pyws-1).
   const team = playerStatus

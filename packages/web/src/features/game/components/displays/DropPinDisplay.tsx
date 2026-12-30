@@ -44,7 +44,7 @@ export function DropPinDisplay({
           className="max-h-[40vh] max-w-full rounded-theme border border-hairline object-contain"
         />
       )}
-      <p className="text-sm font-semibold text-game-fg lg:text-stage-label">
+      <p className="text-sm font-semibold text-field-ink lg:text-stage-label">
         {t("game:dropPin.correctLocation")}
       </p>
       {correctAnswer && (

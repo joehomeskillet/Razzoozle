@@ -609,10 +609,10 @@
       },
       "fields": {
         "teamColors": {
-          "red": "Red team",
-          "blue": "Blue team",
-          "green": "Green team",
-          "yellow": "Yellow team"
+          "red": "Team Fox",
+          "blue": "Team Eagle",
+          "green": "Team Wolf",
+          "yellow": "Team Beaver"
         },
         "tierColors": {
           "bronze": "Bronze",
@@ -664,26 +664,10 @@
     },
     "animatedBg": {
       "uploadDisabled": "Animated background is active",
-      "color": "Background color",
-      "mode": {
-        "animated": "Animated",
-        "none": "No background"
-      },
-      "title": "Animated background",
-      "toggle": "Toggle animation",
-      "wallpaper": "Wallpaper image",
       "css": {
         "description": "Custom CSS for the animated background. Saving applies the current theme.",
         "placeholder": "/* CSS here */",
         "title": "Animated CSS"
-      },
-      "iconCount": "Icons",
-      "intensity": "Intensity",
-      "speed": "Speed",
-      "slot": {
-        "auth": "Trophies, solo and results",
-        "managerGame": "Host screen",
-        "playerGame": "Player phone"
       }
     },
     "animation": {
@@ -697,7 +681,12 @@
       "saved": "Theme saved"
     },
     "upload": "Upload",
-    "leaveDescription": "Your design changes are not saved and will be lost if you leave."
+    "leaveDescription": "Your design changes are not saved and will be lost if you leave.",
+    "landscape": {
+      "title": "Landscape",
+      "stage": "Projector",
+      "phone": "Phones"
+    }
   },
   "submissions": {
     "empty": "No pending suggestions.",
@@ -890,7 +879,12 @@
       },
       "powerupThresholdSaved": "Threshold: {{threshold}} sun points"
     },
-    "intro": "Set how games run and how they are scored."
+    "intro": "Set how games run and how they are scored.",
+    "leaderboardTitle": "Interim leaderboard",
+    "leaderboard": {
+      "top5": "Top five",
+      "all": "All"
+    }
   },
   "achievementsConfig": {
     "title": "Trophies",
@@ -925,7 +919,6 @@
     "resetAsset": "Reset"
   },
   "themePreview": {
-    "join": "Join",
     "playerName": "Player {{rank}}"
   },
   "runningGames": {
@@ -1370,7 +1363,7 @@
     "unlimited": "Unlimited",
     "custom": "Custom"
   },
-  "showLeaderboard": "Overall standings",
+  "showLeaderboard": "Leaderboard",
   "backToFinale": "Back",
   "actionFooter": {
     "options": "Options"

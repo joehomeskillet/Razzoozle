@@ -4,6 +4,7 @@ interface Props {
 
 const CricleCheck = ({ className }: Props) => (
   <svg
+    color="var(--state-correct-text)"
     fill="var(--state-correct)"
     width="800px"
     height="800px"
@@ -20,7 +21,7 @@ const CricleCheck = ({ className }: Props) => (
         width="56.00"
         height="56.00"
         rx="28"
-        fill="#ffffff"
+        fill="currentColor"
         strokeWidth="0"
       />
     </g>
@@ -28,7 +29,7 @@ const CricleCheck = ({ className }: Props) => (
     <g
       strokeLinecap="round"
       strokeLinejoin="round"
-      stroke="#CCCCCC"
+      stroke="var(--surface-4)"
       strokeWidth="0.6719999999999999"
     />
 

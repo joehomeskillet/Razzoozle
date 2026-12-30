@@ -4,6 +4,7 @@ interface Props {
 
 const CricleXmark = ({ className }: Props) => (
   <svg
+    color="var(--state-wrong-text)"
     fill="var(--state-wrong)"
     width="800px"
     height="800px"
@@ -19,7 +20,7 @@ const CricleXmark = ({ className }: Props) => (
         width="56.00"
         height="56.00"
         rx="28"
-        fill="#ffffff"
+        fill="currentColor"
         strokeWidth="0"
       />
     </g>
